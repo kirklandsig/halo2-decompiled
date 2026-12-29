@@ -2,7 +2,8 @@
    that 64-bit ARM does in its own way (graphics_neon.h, and what
    graphics_halves.h makes of them). A host C test of port/speed/test.py's.
 
-   It puts the same numbers through every step in every rounding: random ones,
+   It uses the same random sequence for every step in every rounding.
+   Some inputs are rounded as they are made. The inputs include random numbers
    and those where processors differ (the ends of the whole numbers' range, very
    small numbers, infinities, NaN, all sixteen places of a byte). It
    prints a sum of each step's answers and one of them all at the end.

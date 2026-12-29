@@ -1,6 +1,6 @@
 // Check how two split-screen windows light the same vehicle or machine at different detail levels.
-// The console lights the object once per picture at the first window's level. Parts at another
-// level find no light and look flat. HALO2_PORT_SPLIT_SCREEN_DETAIL asks light_transfer_light_object
+// The console lights the object once per picture at the first window's level. Parts missing from
+// that level find no light and can look flat. HALO2_PORT_SPLIT_SCREEN_DETAIL asks light_transfer_light_object
 // to light the object again for that window. With the setting off, the console's result must stand.
 // @with src/rendering/spherical_harmonics.cpp src/base/math/matrix4x3.cpp src/base/math/matrix_products.cpp
 //

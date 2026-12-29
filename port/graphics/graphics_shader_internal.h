@@ -64,8 +64,8 @@ static inline void port_words_put(struct port_spirv *s, struct port_words *w, ui
 }
 
 /* an instruction: its operation and operands (the word count is put first).
-   A level's shaders are some millions of words, written while the game
-   waits */
+   A level's shaders are some millions of words. Workers can keep writing
+   them after the game stops waiting. */
 static inline void port_words_op(struct port_spirv *s, struct port_words *w, uint32_t code, int n,
 	uint32_t const *operands)
 {
@@ -159,6 +159,10 @@ uint32_t *port_spirv_finish(struct port_spirv *s, size_t *count);
 void port_spirv_head(struct port_spirv *s, uint32_t model, uint32_t function, uint32_t const *interface, int n);
 uint32_t port_discard_if(struct port_spirv *s, uint32_t condition);
 void port_shader_set_division(struct port_shader_key const *key, struct port_spirv *s);
+
+/* graphics_shader_fixed.c */
+void port_shader_begin(struct port_spirv *s, uint32_t function);
+uint32_t *port_shader_end(struct port_spirv *s, size_t *count);
 
 /* ---- single steps ---- */
 
@@ -349,7 +353,9 @@ uint32_t port_to_whole_in_range(struct port_spirv *s, uint32_t x);
     7       Level of detail for each of the four texture stages.
     8-9     Depth or 1/w plane, index of the triangle's first float in the buffer, flag for interpolation
             through 1/w, and reciprocal of the area or plane denominator.
-   11-22    Planes of each texture coordinate divided by w for all four stages, in port_lod_planes order.
+   11-22    Planes of each texture coordinate divided by w, in port_lod_planes order.
+            Only stages that need planes have their rows filled. If depth does not use w and any corner
+            fails the positive w test, the planes use 1 in place of 1/w.
    23       Window z plane for depth on z, the first three numbers from port_triangle_z_plane. */
 #define PORT_CORNER_VECTORS 24
 /* The rows as the fragment shader's inputs, which leave out the place and so count from row 1.
@@ -357,6 +363,8 @@ uint32_t port_to_whole_in_range(struct port_spirv *s, uint32_t x);
 #define PORT_SHADER_LODS_INPUT 6
 #define PORT_SHADER_W_INPUT 7
 #define PORT_SHADER_ORIGIN_Y_INPUT 8
+/* The first corner's offset and the interpolation parameters share the origin's y vector. */
+#define PORT_SHADER_TRIANGLE_INPUT PORT_SHADER_ORIGIN_Y_INPUT
 #define PORT_SHADER_FOG_INPUT 9
 #define PORT_SHADER_LOD_PLANES_INPUT 10
 #define PORT_SHADER_Z_INPUT 22
@@ -400,8 +408,8 @@ struct port_fragment
 	DWORD shadow_function;
 	uint32_t shadow_reference;
 	/* the corners' buffer: the variable, a pointer to a vector of four floats
-	   in it; and the corners' vectors read in the block the code is in
-	   (port_shader_corner_vector), 0 for one not read there */
+	   in it, and the corners' vectors available for reuse in the current block
+	   (port_shader_corner_vector), 0 for one unavailable there */
 	uint32_t corners, p_corner_vector;
 	uint32_t corner_vectors[3][PORT_PIXEL_CORNER_FLOATS / 4];
 	/* the target's colour image as an input attachment (with key->blend):
@@ -473,6 +481,8 @@ static inline uint32_t port_shader_lod_number(struct port_fragment *f, DWORD sta
 
 uint32_t port_shader_colour(struct port_spirv *s, uint32_t out[4]);
 int port_fragment_outputs(struct port_fragment *f, uint32_t *interface);
+void port_fragment_entry(struct port_fragment *f, uint32_t const *interface, int n, int depth_greater);
+void port_fragment_offsets(struct port_fragment *f, uint32_t *across, uint32_t *down);
 void port_fragment_uniforms(struct port_fragment *f);
 void port_fragment_textures(struct port_fragment *f);
 uint32_t port_shader_stipple(struct port_fragment *f, uint32_t frag_coord);

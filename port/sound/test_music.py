@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 import functools
 import shutil
 import struct
+import subprocess
 
 from test_build import OUT
 from test_runs import first_difference
@@ -211,6 +212,7 @@ def music_cases(bench):
     refused = [music_block(n, n == 7) for n in range(40)]
     lost_parts, wrong_ends = music_with_lost_parts(blocks), music_with_wrong_ends(blocks)
     cases = [Case("one block a packet, as the game's own", whole, sound, opened),
+             Case("asked for one stereo frame at a time", whole, sound, opened, request=4),
              Case("asked for 1,000 bytes at a time", whole, sound, opened, request=1000),
              Case("three blocks a packet", music_file(blocks, "several"), sound, opened),
              Case("blocks in three parts over packets", music_file(blocks, "parts"), sound, opened),
@@ -269,6 +271,26 @@ def library_cases(folder, whole, sound, opened, silent):
 def music_part(bench, check):
     bench.program("music_test", ("music", "music_" + bench.system, "decoder"))
     cases = music_cases(bench)
+
+    def setup_failure(name, request, **settings):
+        source, sound = bench.folder / "setup.in", bench.folder / "setup.out"
+        source.write_bytes(cases[0].data)
+        started = bench.start("music_test", [f"{bench.drive}{source}", f"{bench.drive}{sound}", request], **settings)
+        # A setup failure exits before DONE, so finish() rejects the expected exit.
+        # A zero request used to loop forever.
+        try:
+            status = started.process.wait(timeout=60 if bench.system == "windows" else 10)
+            check(name, [] if status == 2 else [f"exit {status}, expected 2"])
+        except subprocess.TimeoutExpired as timeout:
+            started.process.kill()
+            started.process.wait()
+            check(name, [f"still running after {timeout.timeout} seconds"])
+        for path in (source, sound, *started.paths):
+            path.unlink(missing_ok=True)
+
+    setup_failure("no memory for the input buffer stops the test", REQUEST_BYTES, MUSIC_TEST_NO_INPUT_MEMORY="1")
+    for request in (0, 6, -4, "4x", 2**32 + 4):
+        setup_failure(f"the test rejects a request of {request} bytes", request)
 
     def one(numbered_case):
         number, case = numbered_case

@@ -1,6 +1,6 @@
 /* port/runtime/windows/start.c: the program's start on Windows. port_windows_start is the image's entry point: it sets the
-   crash report, makes the C library's arguments and environment, gets the program its fixed places in memory, runs the
-   constructors and main, and ends with main's result. When a player started the program, the launcher
+   crash report, makes the C library's arguments and environment, tries to reserve the program's fixed places in memory,
+   runs the constructors and main, and ends with main's result. When a player started the program, the launcher
    (port/runtime/launch_windows.c) takes over before the fixed places, and this process ends with the launcher's status.
    What the two C libraries differ in is in start_msvcrt.c and
    start_ucrtbase.c.

@@ -7,7 +7,7 @@ from harness.script_copy import DIFFICULTIES, DIFFICULTY_DEFAULT
 
 def game_path(f):
     """Format a file's drive and path as the game sees them.
-    The caller supplies the path with map names already replaced by letters."""
+    The caller supplies the path with map names on drive d: already replaced by letters."""
     return "%s:\\%s" % (f["drive"].rstrip(":") or "?", f["path"].replace("/", "\\"))
 
 
@@ -164,16 +164,18 @@ def gamepad_lines(steps):
 
 
 def held_text(held):
-    """Format a nonempty list of presses from outcome.held_frames using their common pace window."""
+    """Format a nonempty list of presses from outcome.held_frames using their common pace window.
+    A gap needs two frames in that window, even if one frame fell within the hold."""
     around = held[0].get("around", PACE_WINDOW)
     lines = ["presses and the frames presented while each was held (about the game's reads that saw it: a d-pad move "
              "needs one or two, a stick push one; the pace %g s around it: the median and longest time between two "
              "frames and the shortest two frames in a row, in seconds):" % around]
     for h in held:
         gaps = [h[k] for k in ("median gap", "longest gap", "shortest two") if h[k] is not None]
-        lines.append("  line %-3d %-24s %7.1f to %7.1f s (%4.1f s): %d frames; %s  %s" % (
-            h["line"], h["press"], h["from"], h["to"], h["to"] - h["from"], h["frames"],
-            "pace " + " / ".join("%.2f" % gap for gap in gaps) if gaps else "no frames near it", h["note"]))
+        pace = "pace " + " / ".join("%.2f" % gap for gap in gaps) if gaps else "too few frames to measure the pace"
+        frames = "1 frame" if h["frames"] == 1 else "%d frames" % h["frames"]
+        lines.append("  line %-3d %-24s %7.1f to %7.1f s (%4.1f s): %s; %s  %s" % (
+            h["line"], h["press"], h["from"], h["to"], h["to"] - h["from"], frames, pace, h["note"]))
     return lines
 
 

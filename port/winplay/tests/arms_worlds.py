@@ -148,7 +148,7 @@ class Field:
         """Build the object record at PLACE and its entry in slot I of the object list.
         SORT is the object's type in that list, such as arms.WEAPON_KIND. KIND is the number of its weapon definition.
         ROUNDS are its two round counts, and SPENT is the share of its charge that is gone.
-        The parent can identify a carrier. A flags value of zero marks a free slot."""
+        The parent can identify a carrier. A flags value of zero marks the object as inactive."""
         raw = bytearray(self.OBJECT_SIZE)
         struct.pack_into("<I", raw, 0, kind)
         struct.pack_into("<I", raw, arms.PARENT_AT, parent)
@@ -163,7 +163,7 @@ class Field:
         self.lay(3, (1.0, 0.0, 0.0))                                # (empty, by a definition whose weapons have magazines)
         self.lay(4, (1.5, 0.0, 0.0), (0, 30), parent=0x1230005)     # (somebody carries it)
         self.lay(5, (1.2, 0.0, 0.0), (0, 30), sort=0)               # (no weapon)
-        self.lay(6, (1.2, 0.0, 0.0), (0, 30), flags=0)              # (a free place of the list)
+        self.lay(6, (1.2, 0.0, 0.0), (0, 30), flags=0)              # (an inactive object)
         self.lay(7, (1.0, 0.0, 3.0), (60, 30))                      # (a floor above)
         self.lay(8, (6.0, 0.0, 0.1), (60, 30))
         self.lay(9, (3.0, 0.0, 0.1), spent=0.4, kind=CHARGE)        # (sixty hundredths of a charge)

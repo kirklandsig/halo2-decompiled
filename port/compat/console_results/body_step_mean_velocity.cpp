@@ -1,4 +1,5 @@
-// Checks a rigid body's sweep distance after one tick at the solver's mean velocity, starting from the identity rotation.
+// Checks a rigid body's sweep distance after one tick at the solver's mean velocity.
+// The rotation matrix starts at identity. The orientation quaternion starts at zero.
 // The mean velocity is the accumulated one times a scale. The scale is 1.0f here, so the two are equal.
 
 #include "../../../src/physics_library/dynamics/physlib_mean_velocity_integration.cpp"

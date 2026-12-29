@@ -1,5 +1,6 @@
 """{game holds NAME}: whether a running game shows what its variant sets, in one look at its level.
 Start with judge_level. docs/measuring.md names the settings by their numbers ("How a game ends")."""
+from measures.fights import juggernauts_of
 from measures.game import (
     ASSAULT, CLOCK_SLACK, CTF, GRENADE_PLACE, JUGGERNAUT, KING, NEUTRAL, NEUTRAL_MODE, ODDBALL,
     ONE_SIDED, POWER_PLACE, TEAMS_MOST, TERRITORIES, WEAPON_PLACE, Level, has_teams, placed, read_game,
@@ -15,6 +16,8 @@ SHIELD_TOLERANCE, MIN_CHARGING_SHIELD = 0.02, 0.9
 FULL_JUGGERNAUT_SHIELD, MIN_CAMOUFLAGE = 2.99, 0.5
 RESET_WAIT = 1  # Seconds left at a place that has never counted down since game_engine_restart_map_items.
 NO_TAG = 0xffff                                         # Empty entry in the list of weapon tags.
+STARTING_WEAPON_SLOTS = (0x59, 0x5e)  # Settings for the primary and secondary weapons.
+EMPTY_WEAPON_SLOT = 1
 # The random value of setting 0x53 draws one weapon set for the whole map.
 RANDOM_WEAPON_SET = 19
 WEAPON_SETS = range(2, RANDOM_WEAPON_SET)
@@ -32,7 +35,7 @@ class LevelLook:
         self.values, self.engine = settings_of(got)
         units = {i: self.level.carried(player["unit"]) for i, player in self.players.items() if player["unit"] != -1}
         self.alive = {i: unit for i, unit in sorted(units.items()) if unit}         # what each player who lives has
-        self.juggernauts = [i for i in self.alive if self.engine == JUGGERNAUT and got["juggernauts"] >> i & 1]
+        self.juggernauts = sorted(i for i in juggernauts_of(got) if i in self.alive)
 
     def setting(self, i, juggernauts, others):
         """A setting's value for player I: a juggernaut has some of its own."""
@@ -159,9 +162,12 @@ def judge_bodies(look):
 
 def judge_hands(look):
     """The weapons that the players who live have in their hands."""
-    listed, hands, starts = look.level.listed(), [look.values[0x59], look.values[0x5e]], start_choices()
+    listed = look.level.listed()
+    hands = [look.values[slot] for slot in STARTING_WEAPON_SLOTS]
+    starts = start_choices()
     if not look.alive or not listed or not any(hands):
         return []
+    max_weapons = len(hands) - hands.count(EMPTY_WEAPON_SLOT)
     tags = [(v, listed[starts[v]]) for v in hands if v in starts and starts[v] < len(listed)]
     # (the rules' list has numbers without a weapon: such a hand stays empty)
     want, lacks = set(tag for _, tag in tags if tag != NO_TAG), [v for v, tag in tags if tag == NO_TAG]
@@ -170,7 +176,7 @@ def judge_hands(look):
         " (the map's rules have no weapon %d)" % v for v in lacks)),
              "; ".join(" ".join("number %d" % listed.index(t) if t in listed else "another" for t in held) or "none"
                        for held in shown),
-             all(want <= set(held) and len(held) <= 2 - hands.count(1) and all(t in listed for t in held)
+             all(want <= set(held) and len(held) <= max_weapons and all(t in listed for t in held)
                  for held in shown))]
 
 
@@ -218,19 +224,21 @@ def judge_equipment(look):
     game_engine_filter_item_by_options goes by the items a place names, not by its kind, and lets other items through."""
     values, (grenades, powers), out = look.values, look.level.extras(), []
     places = look.level.places((POWER_PLACE, GRENADE_PLACE))
-    lets = dict([(t, values[0x56]) for t in grenades] +
-                list(zip(powers, (values[0x55], values[0x54] and values[0x13] != 1))))
-    for those, what in ((grenades, "grenades on the map"), (powers[1:], "overshields on the map"),
-                        (powers[:1], "camouflage on the map")):
-        named = [p for p in places if set(p.names) & set(those)]
+    allowed_by_tag = {tag: values[0x56] for tag in grenades}
+    allowed_by_tag.update(zip(powers, (values[0x55], values[0x54] and values[0x13] != 1)))
+    for item_tags, what in ((grenades, "grenades on the map"), (powers[1:], "overshields on the map"),
+                            (powers[:1], "camouflage on the map")):
+        named = [p for p in places if set(p.names) & set(item_tags)]
         if not named:
             continue
-        sure = [p for p in named if len(set(bool(lets.get(t, True)) for t in p.names)) == 1]
-        on, there = bool(lets[those[0]]), sum(p.stands is not None for p in sure)
+        places_with_one_verdict = [p for p in named if len({bool(allowed_by_tag.get(t, True)) for t in p.names}) == 1]
+        count = len(places_with_one_verdict)
+        mixed = len(named) - count
+        on = bool(allowed_by_tag[item_tags[0]])
+        there = sum(p.stands is not None for p in places_with_one_verdict)
         out.append((what, "on" if on else "off", "%d of %d places full%s" % (
-            there, len(sure),
-            ", %d more with other things in turn" % (len(named) - len(sure)) if len(named) > len(sure) else ""),
-                    not sure or (there > len(sure) // 2 if on else there == 0)))
+            there, count, ", %d more with other things in turn" % mixed if mixed else ""),
+                    not count or (there > count // 2 if on else there == 0)))
     return out
 
 
@@ -243,8 +251,8 @@ def is_grown(probe):
     values, engine = settings_of(got) if got else ({}, None)
     if engine != JUGGERNAUT:
         return True
-    juggernauts = [Level(probe).carried(p["unit"]) for i, p in got["players"].items()
-                   if p["unit"] != -1 and got["juggernauts"] >> i & 1]
+    units = [got["players"][i]["unit"] for i in juggernauts_of(got)]
+    juggernauts = [Level(probe).carried(unit) for unit in units if unit != -1]
     return (any(juggernauts)
             and all(unit.shield > FULL_JUGGERNAUT_SHIELD or not values[0x47] for unit in juggernauts if unit)
             and all(unit.camouflage > MIN_CAMOUFLAGE or not values[0x48] for unit in juggernauts if unit))

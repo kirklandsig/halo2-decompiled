@@ -14,7 +14,7 @@ static unsigned opened_channels;
 enum { own_channels = 0x20000, fixed_channel_map = 1, max_offered_maps = 4 };
 static struct stand_in_stream query_device;
 struct stand_in_shape { unsigned fewest, most; };
-struct stand_in_map { unsigned channels; unsigned position[8]; };
+struct stand_in_map { unsigned channels; unsigned position[max_speaker_positions]; };
 struct stand_in_offered { int kind; struct stand_in_map map; };
 static struct stand_in_map offered_maps[max_offered_maps];
 static unsigned offered_count;
@@ -61,7 +61,6 @@ int snd_pcm_open(struct stand_in_stream **out, const char *name, int direction, 
         return gone ? -ENODEV : -EBUSY;
     }
     stream.dry = 0;
-    buffer_frames = rate / 2;
     *out = &stream;
     return 0;
 }

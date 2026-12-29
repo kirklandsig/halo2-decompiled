@@ -19,17 +19,17 @@ from measures.endings import (
 from measures.game import (
     ASSAULT, CTF, GRENADE_PLACE, JUGGERNAUT, KING, NEUTRAL, ODDBALL, POWER_PLACE, SLAYER, TERRITORIES, WEAPON_PLACE,
     CLOCK, EXTRAS, GLOBALS_READ_SIZE, GUEST, HILL_AT, HILL_HIDES, HILL_MIDDLE, MODE_AT, NEAR_BY, NEAR_RULES, OWN_AT,
-    PLAYER_HANDICAP, PLAYER_INSIDE, PLAYER_LIVES, PLAYER_LOCAL, PLAYER_TEAM, PLAYER_WAIT, REQUESTED_ROUND_STATE,
-    ROUNDS_AT, ROUND_BEGAN, ROUND_NUMBER, ROUND_STATE, SCORES, SCORE_SIZE, SCORE_TABLE, SCORE_WORDS, STATE_AT,
-    TEAM_SCORES, TEAM_SCORE_SIZE, TERRITORIES_AT, THINGS, THINGS_MOST, THING_SIZE, UNIT_CAMOUFLAGE,
-    WEAPONS_LISTED, WINS, Carried, Level, check_camouflage, has_teams, placed, read_game, start_choices,
-    weapon_choices)
+    PLAYER_HANDICAP, PLAYER_INSIDE, PLAYER_LIVES, PLAYER_LOCAL, PLAYER_PAD, PLAYER_TEAM, PLAYER_WAIT,
+    REQUESTED_ROUND_STATE, ROUNDS_AT, ROUND_BEGAN, ROUND_NUMBER, ROUND_STATE, SCORES, SCORE_SIZE, SCORE_TABLE,
+    SCORE_WORDS, STATE_AT, TEAM_SCORES, TEAM_SCORE_SIZE, TERRITORIES_AT, THINGS, THINGS_MOST, THING_SIZE,
+    UNIT_CAMOUFLAGE, WEAPONS_LISTED, WINS, Carried, Level, check_camouflage, has_teams, placed, player_at, read_game,
+    start_choices, weapon_choices)
 from measures.hill import hill_points, stand_in_hill
 from measures.layout import (
     DIFFICULTY, ENGINE, HEADER_SIZE, MAP_GLOBALS, MAP_NAME, OBJECTS, PLAYER_SIZE, PLAYER_UNIT, SCENARIO,
     STORE_SAVED, STORE_TIME, TICKS, UNIT_GRENADES, UNIT_LIFE)
 from measures.level_things import OBJECT_ADDRESS_AT, object_address
-from measures.lives import judge_active, wait_of
+from measures.lives import judge_active, judge_deaths, wait_of
 from measures.places import PLACES, PLACE_SIZE, STATES_AT, STATE_SIZE, MapPlace
 from measures.probe import Probe
 from measures.results import PAGES, PAGE_AT
@@ -59,6 +59,7 @@ TERRITORY_COUNT, NEUTRALIZE_SECONDS, CAPTURE_SECONDS = 0x4a, 0x62, 0x63
 BALL_COUNT, FLAG_MODE, BOMB_MODE = 0x2b, 0x32, 0x3b
 
 TWO_ROUNDS = 1  # Play both rounds regardless of the first result.
+RESPAWN_TOLERANCE_TICKS = 6
 SUICIDES = 6  # Column of the player's score row, between deaths and betrayals.
 
 
@@ -108,6 +109,7 @@ def the_games_readings_are_where_the_source_keeps_them():
         ("offsetof(s_game_engine_globals, engine_index) + 4", THINGS),
         ("offsetof(s_game_engine_globals, statborg.players)", SCORES), ("sizeof(s_statborg_player)", SCORE_SIZE),
         ("offsetof(s_game_engine_globals, statborg.teams)", TEAM_SCORES), ("sizeof(s_statborg_team)", TEAM_SCORE_SIZE),
+        ("offsetof(s_player_datum, controller_index)", PLAYER_PAD),
         ("offsetof(s_engine_player, local_index)", PLAYER_LOCAL),
         ("offsetof(s_engine_player, unit_index)", PLAYER_UNIT), ("offsetof(s_engine_player, team)", PLAYER_TEAM),
         ("offsetof(s_engine_player, handicap)", PLAYER_HANDICAP),
@@ -233,18 +235,25 @@ def a_running_game_shows_what_its_variant_sets():
 def the_things_of_a_type_are_those_its_variant_sets():
     """Check the roles, teams, timers and objects required by each game type."""
     own = PlayedGame.ENGINE + OWN_AT
-    one = {JUGGERNAUT_SHIELDS: 1, JUGGERNAUT_HIDES: 0, JUGGERNAUT_SENSOR: 1}
+    juggernaut_settings = {JUGGERNAUT_SHIELDS: 1, JUGGERNAUT_HIDES: 0, JUGGERNAUT_SENSOR: 1}
 
     def choose_juggernaut(game):
         """Make the first player the juggernaut."""
         game.put(own, "<H", 1)
 
-    assert judge_setup(JUGGERNAUT, one, choose_juggernaut, shields=(3.0, 0.5)) == []
-    assert judge_setup(JUGGERNAUT, one, choose_juggernaut, waits=True) == ["shields"]
-    hides = one | {JUGGERNAUT_HIDES: 1}         # (both come up over some seconds, and the look waits for them)
+    def dead_juggernaut(game):
+        """Leave the first player marked as juggernaut after losing the unit."""
+        choose_juggernaut(game)
+        game.put(game.player(0) + PLAYER_UNIT, "<i", -1)
+
+    assert judge_setup(JUGGERNAUT, juggernaut_settings, dead_juggernaut, waits=True) == ["juggernaut"]
+    assert judge_setup(JUGGERNAUT, juggernaut_settings, choose_juggernaut, shields=(3.0, 0.5)) == []
+    assert judge_setup(JUGGERNAUT, juggernaut_settings, choose_juggernaut, waits=True) == ["shields"]
+    # The runner waits for both shields and camouflage to build up.
+    hides = juggernaut_settings | {JUGGERNAUT_HIDES: 1}
     wrong = judge_setup(JUGGERNAUT, hides, choose_juggernaut, shields=(3.0, 0.5), waits=True, hidden=0.3)
     assert wrong == ["camouflage"], wrong
-    assert judge_setup(JUGGERNAUT, one, waits=True) == ["juggernaut"]
+    assert judge_setup(JUGGERNAUT, juggernaut_settings, waits=True) == ["juggernaut"]
     waits = {TERRITORY_COUNT: 3, NEUTRALIZE_SECONDS: 7, CAPTURE_SECONDS: 9}
     cases = ((1, SLAYER), (0, SLAYER), (0, TERRITORIES), (0, CTF), (1, JUGGERNAUT))
     assert [bool(has_teams({TEAM_PLAY: bit}, engine)) for bit, engine in cases] == [True, False, True, True, False]
@@ -297,7 +306,7 @@ def a_weapon_can_be_kept_replaced_or_removed():
 @check
 def what_stands_in_the_map_goes_by_the_variant():
     """Check the weapons, grenades and powers at the map's places against the variant's settings.
-    An object that the rules do not name (20) always stands."""
+    The rules always allow an object they do not name (20)."""
     full = ((GRENADE_PLACE, [10], 10, 0), (POWER_PLACE, [12], 12, 0),
             (POWER_PLACE, [13], 13, 0), (GRENADE_PLACE, [20], 20, 0))
     empty = tuple((kind, names, None if names != [20] else 20, 0) for kind, names, _, _ in full)
@@ -375,18 +384,18 @@ def the_hills_points_go_to_whom_its_settings_say():
             self.probe = probe
 
         def carried(self, unit):
-            return Carried(1.0, shows, [0, 0], [], (hill_distance(self.probe.tick), 0.0, 0.0))
+            return Carried(1.0, camouflage, [0, 0], [], (hill_distance(self.probe.tick), 0.0, 0.0))
 
-    with replaced(feet=walking_sticks, player_at=lambda probe, pad=None: 0, Level=LevelWithHill):
-        for setting, does, shows, wrong in (
+    with replaced(feet=walking_sticks, Level=LevelWithHill):
+        for variant_settings, overrides, camouflage, wrong in (
                 ({}, {}, 0.0, []), ({HILL_UNCONTESTED: 1}, {}, 0.0, []),
                 ({HILL_UNCONTESTED: 1}, {HILL_UNCONTESTED: 0}, 0.0, ["the hill's points"]),
                 ({HILL_HIDES: 1}, {}, 1.0, []), ({HILL_HIDES: 1}, {}, 0.0, ["camouflage in the hill"]),
                 ({}, {}, 1.0, ["camouflage in the hill"]),
                 ({TEAM_PLAY: 1}, {}, 0.0, []), ({TEAM_PLAY: 1, HILL_EACH_PLAYER: 1}, {}, 0.0, []),
                 ({TEAM_PLAY: 1}, {HILL_EACH_PLAYER: 1}, 0.0, ["the hill's points"])):
-            values = {HILL_UNCONTESTED: 0, HILL_EACH_PLAYER: 0, HILL_HIDES: 0, TEAM_PLAY: 0, **setting}
-            keeps = values | does
+            values = {HILL_UNCONTESTED: 0, HILL_EACH_PLAYER: 0, HILL_HIDES: 0, TEAM_PLAY: 0, **variant_settings}
+            settings_in_force = values | overrides
             game = PlayedGame(KING, values, teams=[0, 0] if values[TEAM_PLAY] else None)
             lines = []
             game.put(game.ENGINE + OWN_AT + HILL_MIDDLE, "<4f", 0.0, 0.0, 0.0, 3.0)
@@ -400,25 +409,27 @@ def the_hills_points_go_to_whom_its_settings_say():
                 # (the second player has stood in the hill all the time)
                 ticks = [ticks[0] + 1 if hill_distance(tick) < 3 else 0, ticks[1] + 1]
                 if tick % TICKS == 0:
-                    award_hill_points(keeps, ticks, scores)
+                    award_hill_points(settings_in_force, ticks, scores)
                 for i in (0, 1):
-                    game.put(game.player(i) + PLAYER_INSIDE, "<h", ticks[i] % 30000)
+                    game.put(game.player(i) + PLAYER_INSIDE, "<h", ticks[i])
                     game.put(game.ENGINE + SCORES + i * SCORE_SIZE, "<h", scores[i])
                 wait = advance_steps(steps, wait)
                 if wait is None:
                     break
             assert probe.results and failed_measurement_names(probe.results) == wrong, (
-                    setting, does, shows, probe.results)
+                    variant_settings, overrides, camouflage, probe.results)
             assert lines[-1] == "stick right 0 0", lines[-3:]
 
 
 def check_replacement_ticks():
     """Check when the respawn or abandonment timer can replace a vehicle once nearby players leave."""
-    for wait, begun, off, free, left, due in ((50, 300, True, 900, 0, 1800), (50, 300, True, 2400, 0, 2400),
-                                              (25, 300, True, 900, 0, 1050), (50, 300, True, 900, 10, 1230),
-                                              (50, 300, False, 900, 10, 1800), (-1, None, True, 900, 10, None),
-                                              (50, None, True, 900, 10, 1230), (50, None, True, 900, 0, None)):
-        assert comes_back(wait, begun, off, free, left) == due, (wait, begun, off, free, left)
+    for delay_seconds, start_tick, moved_off, free_tick, abandonment_seconds, expected_tick in (
+            (50, 300, True, 900, 0, 1800), (50, 300, True, 2400, 0, 2400),
+            (25, 300, True, 900, 0, 1050), (50, 300, True, 900, 10, 1230),
+            (50, 300, False, 900, 10, 1800), (-1, None, True, 900, 10, None),
+            (50, None, True, 900, 10, 1230), (50, None, True, 900, 0, None)):
+        inputs = delay_seconds, start_tick, moved_off, free_tick, abandonment_seconds
+        assert comes_back(*inputs) == expected_tick, inputs
 
 
 def check_vehicle_reading():
@@ -440,9 +451,9 @@ def check_vehicle_reading():
     header = level.objects + 5 * HEADER_SIZE
     mem.put(header, 7, 2)
     mem.put(header + OBJECT_ADDRESS_AT, 0x3800)
-    one = Vehicle(level, 2)
-    assert (one.remove_old_vehicle, one.abandonment_seconds, one.respawn_on_destruction,
-            one.home, one.first, one.now()) == (
+    vehicle = Vehicle(level, 2)
+    assert (vehicle.remove_old_vehicle, vehicle.abandonment_seconds, vehicle.respawn_on_destruction,
+            vehicle.home, vehicle.first, vehicle.now()) == (
             True, 40, 1, (1.0, 2.0, 3.0), 0x70005, (0x70005, 29, 4))
     assert is_there(level, 0x70005) and not is_there(level, 0x80005) and not is_there(level, -1)
     return level
@@ -509,7 +520,8 @@ def a_vehicle_driven_away_is_replaced_by_the_games_rule():
 def a_tie_is_nobodys_and_settled_only_by_its_setting():
     """Check how a tie affects round wins and final standings.
     In a game that requires a set number of wins, a tie for first place gives nobody a win.
-    Another round must follow. Check the final standings against the game's ranking criteria
+    Another round follows unless the game reaches its limit of 32 rounds.
+    Check the final standings against the game's ranking criteria
     with and without the tiebreaker setting 0xc."""
     code = read_source("game_engine_standings.cpp")
     criteria = {name: int(number, 0) for name, number in re.findall(r"(_rank_\w+) = (0x[\da-f]+|\d+)", code)}
@@ -628,7 +640,9 @@ def a_guests_game_ends_by_what_a_guest_keeps():
         assert game.wrongs("score") == [], (guest, judge_end(game.seen.games[-1], "score"))
         assert game.wrongs("time") and game.wrongs("menu")
         waits = [d for d in game.seen.games[-1]["deaths"] if d["back"] is not None]
-        assert len(waits) == 1 and abs(waits[0]["back"] - waits[0]["tick"] - 150) <= 6, waits
+        assert len(waits) == 1, waits
+        elapsed = waits[0]["back"] - waits[0]["tick"]
+        assert abs(elapsed - 5 * TICKS) <= RESPAWN_TOLERANCE_TICKS, waits
         game = PlayedGame(SLAYER, {TIME_LIMIT: 40}, guest=guest)
         game.run(40)
         game.over()
@@ -638,7 +652,8 @@ def a_guests_game_ends_by_what_a_guest_keeps():
         game.put(game.OPTIONS + FINISH_FLAG, "<B", 1)
         game.run(0.2)
         assert game.wrongs("menu") == [] and game.wrongs("time"), judge_end(game.seen.games[-1], "menu")
-        # (a guest that comes in with 29 of the 40 seconds left sees those; a host's round has them all)
+        # The guest sees 29 seconds left and records 28 after one second.
+        # The host's 29-second round falls outside the 1.5-second tolerance for a 40-second round.
         game = PlayedGame(SLAYER, {TIME_LIMIT: 40}, guest=guest, wrong={TIME_LIMIT: 29})
         game.run(29)
         game.over()
@@ -685,6 +700,21 @@ def a_measurement_times_out_only_past_its_deadline():
 
 
 @check
+def a_player_is_found_by_controller_after_out_of_order_sign_in():
+    """Player records, local users and controllers can all have different numbers."""
+    game = PlayedGame(SLAYER, {}, players=3)
+    for i, (pad, user) in enumerate(((2, 1), (-1, -1), (0, 0))):
+        game.put(game.player(i) + PLAYER_PAD, "<i", pad)
+        game.put(game.player(i) + PLAYER_LOCAL, "<h", user)
+    probe = Probe(None, game.names.get, None, pad=2)
+    probe.mem = game
+    assert player_at(probe) == 0
+    assert player_at(probe, 0) == 2
+    assert player_at(probe, 1) is None
+    assert player_at(probe, -1) is None
+
+
+@check
 def a_measurement_waits_for_its_game():
     """A step that measures a player can come while the lobby still counts down: it waits for the game and a living
     player, and says after two minutes that none came."""
@@ -693,7 +723,7 @@ def a_measurement_waits_for_its_game():
         for i in (0, 1):
             game.put(game.player(i) + PLAYER_UNIT, "<i", -1)
         probe = Probe(None, game.names.get, lambda mem: None)
-        probe.mem, probe.now, probe.tick = game, 0.0, 100
+        probe.mem, probe.tick = game, 100
         steps, ran = step_measurement(probe, "game runs 5"), []
         with deed("runs", lambda probe, seconds: ran.append((probe.now, seconds)) or iter(())):
             wait = next(steps)
@@ -797,16 +827,18 @@ def check_deaths_and_respawns():
         return game
     level = fought()
     assert level.wrongs("score") == [] and fought(own=True).wrongs("score") == []
-    for one, any_death, score, right in ((0, 0, 0, True), (1, 0, -1, True), (1, 1, -2, True), (0, 1, 0, False),
-                                         (1, 1, -4, True), (1, 1, -6, False)):
-        game = PlayedGame(SLAYER, {SLAYER_LIMIT: 0, SLAYER_SUICIDE_COST: one, SLAYER_DEATH_COST: any_death, LIVES: 2})
+    for suicide_cost, death_cost, score, right in (
+            (0, 0, 0, True), (1, 0, -1, True), (1, 1, -2, True), (0, 1, 0, False),
+            (1, 1, -4, True), (1, 1, -6, False)):
+        game = PlayedGame(SLAYER, {SLAYER_LIMIT: 0, LIVES: 2,
+                                   SLAYER_SUICIDE_COST: suicide_cost, SLAYER_DEATH_COST: death_cost})
         game.run(2)
         game.dies(1, True, None)
         game.put(game.ENGINE + SCORES + SCORE_SIZE, "<h", score)
         game.run(12)
         game.over()
         wrong = game.wrongs("menu")
-        assert wrong == ([] if right else ["points for one's own death"]), (one, any_death, wrong)
+        assert wrong == ([] if right else ["points for one's own death"]), (suicide_cost, death_cost, wrong)
     assert fought({RESPAWN_DELAY: 3}).wrongs("score") == ["respawn time"]
     assert fought({SUICIDE_PENALTY: 0}, True).wrongs("score") == ["respawn time"]
     assert fought({SUICIDE_PENALTY: 0}).wrongs("score") == []
@@ -821,7 +853,8 @@ def check_team_results():
     assert [team_score(way, (3, 1)) for way in (0, 1, 2)] == [4, 1, 3] and [
         team_score(way, (-1, 0)) for way in (0, 1, 2)] == [-1, 0, 0]
     # A game can start with both players on one team and keep going.
-    # Ending it from the pause screen counts as "menu". For "left", a team must leave during play.
+    # Ending it from the pause screen counts as "menu". For "left", at least two teams must have played
+    # and fewer than two must remain in play.
     for sides, asked, right in (((0, 0), "menu", True), ((0, 0), "left", False), ((0, 1), "menu", True)):
         game = PlayedGame(SLAYER, {TIME_LIMIT: 300, TEAM_PLAY: 1}, teams=sides)
         game.run(5)
@@ -885,6 +918,37 @@ def only_the_earliest_eligible_teammate_shortens_a_wait():
 
 
 @check
+def the_last_player_count_selects_the_respawn_check():
+    """Use the ordinary wait when the last reading has no player limit or no reading was taken."""
+    values = {RESPAWN_DELAY: 1, SUICIDE_PENALTY: 0, PLAYER_LIMIT: 1, LIVES: 0}
+    death = dict(player=0, team=0, tick=0, asked=30, back=30, own=False, owes=0)
+    waiting = [(0, 0, False), (0, 1, False)]
+    game = {"deaths": [death], "alive": []}
+    assert judge_deaths(game, values, False)[-1][0] == "the next life"
+    game["alive"].append((0, 0, waiting))
+    assert judge_deaths(game, values, False)[-1][0] == "players at once"
+    game["alive"].append((30, 0, [(0, 0, True)]))
+    assert judge_deaths(game, values, False)[-1][0] == "the next life"
+
+
+@check
+def a_player_out_of_lives_leaves_the_next_place_free():
+    """Player 0 died first. Player 1 waits too long only if the earlier death exhausted this round's lives."""
+    players = [(0, 0, False), (0, 1, False)]
+    waiting = dict(player=1, team=0, tick=30, round=1, lives=1, asked=30, back=None, own=False, owes=0)
+    for limit, last, number, asked, back, right in (
+            (2, 0, 1, None, None, False), (2, 1, 1, None, None, True),
+            (2, 0, 0, None, None, True), (0, 0, 1, None, None, True),
+            # The game can assign a timer even on the last life. Only player 1 is due back.
+            (2, 0, 1, 30, 60, True)):
+        values = {RESPAWN_DELAY: 1, SUICIDE_PENALTY: 0, PLAYER_LIMIT: 1, LIVES: limit}
+        first = dict(waiting, player=0, tick=10, round=number, lives=last, asked=asked)
+        game = {"alive": [(30, 1, players)], "deaths": [first, dict(waiting, back=back)], "over": 120, "rounds": []}
+        verdict = judge_deaths(game, values, False)[1]
+        assert verdict[0] == "players at once" and verdict[-1] == right, (limit, last, number, asked, back, verdict)
+
+
+@check
 def the_last_reading_counts_until_respawn_or_game_end():
     """A place free on the only reading stays free until the wait ends."""
     players = [(0, 0, False), (0, 1, False)]
@@ -909,19 +973,19 @@ def who_may_come_back_and_when_is_held_to_the_variant():
         VARIANT_AT + FIELDS[TEAM_RESPAWN][1]) in read_source("globals.h")
     assert "long next = (now / interval + 1) * interval; while (next < now + delay) next += interval;" in shared
     code = read_rules_source("game_engine_respawn_rules.cpp")
-    assert ("0x%x" % (VARIANT_AT + FIELDS[PLAYER_LIMIT][1]) == "0x1b4"
-            and "g_current_game->living_player_limit > living_count" in code)
+    assert VARIANT_AT + FIELDS[PLAYER_LIMIT][1] == 0x1b4
+    assert "g_current_game->living_player_limit > living_count" in code
     assert "_variant_respawn_balance_bit = %d" % FIELDS[BALANCE_TEAMS][2] in read_source("game_variant_validation.h")
     assert "g_current_game->rule_flags >> _variant_respawn_balance_bit) & 1)" in code
     assert "k_minimum_team_places = 2 " in code
     assert "if (minimum <= k_minimum_team_places) minimum = k_minimum_team_places;" in code
 
-    def together(way, does=None):
+    def together(way, overrides=None):
         """Play a game in which three teammates and one opponent die one after another.
-        Return its record and the names of what judge_end finds wrong. WAY is the variant's TEAM_RESPAWN. DOES has the
+        Return its record and the names of what judge_end finds wrong. WAY is the variant's TEAM_RESPAWN. OVERRIDES has the
         settings that the game follows in place of its variant's."""
         variant = {TEAM_PLAY: 1, TEAM_RESPAWN: way, RESPAWN_DELAY: 15, SUICIDE_PENALTY: 0, TIME_LIMIT: 300}
-        game = PlayedGame(SLAYER, variant, 4, teams=(0, 0, 0, 1), wrong=does)
+        game = PlayedGame(SLAYER, variant, 4, teams=(0, 0, 0, 1), wrong=overrides)
         for i, seconds in ((0, 4), (1, 3), (3, 2), (2, 20)):
             game.run(seconds)
             game.dies(i, True)

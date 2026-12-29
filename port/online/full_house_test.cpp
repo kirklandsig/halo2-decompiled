@@ -54,7 +54,8 @@
    about more than the fighting: full_house_test_objective.h says how the
    copies play them and what each writes down. In a game of teams the talkers
    of every second turn in the map hold the white button: while alive they
-   reach their living teammates, however far. PORT_TEST_VARIANT2 and so on are the kinds of
+   reach their living teammates, however far, unless either player mutes the other.
+   PORT_TEST_VARIANT2 and so on are the kinds of
    the games that follow the first (play_the_later_games), and PORT_TEST_PRESET
    takes one of the ready-made variants of the kind (choose_the_variant).
 
@@ -89,8 +90,8 @@
    PORT_TEST_WAY says what the meetings of PORT_TEST_HITS are fought with
    (_hits.h). PORT_TEST_LACKS 1 says that the last client lacks the first map
    (one_lacks_the_map). PORT_TEST_HOUSES is the number of sessions on the network
-   (_meet.h). PORT_TEST_VOICE_LOST is how many frames of a turn of talk the
-   network may lose (_voice.h). PATH can be
+   (_meet.h). PORT_TEST_VOICE_LOST gives the extra number of lost frames
+   the test allows per turn of talk (_voice.h). PATH can be
    "tables", the first map of the game's own level tables, or
    "tables/NAME,NAME": a map for each game, and the list goes round. */
 
@@ -161,7 +162,7 @@ static struct
 static long scene;
 static long original_machine;		/* 0 for the original host, unchanged when another copy takes over */
 static long locals = 1;
-static long house_frames;		/* of all plays: every third is a sample */
+static long house_frames;		/* of all plays: every third is a sample until the buffer fills */
 static long house_play_frames;		/* the frames of this play */
 static long frame_sleep_milliseconds;		/* PORT_TEST_SLOW: milliseconds to sleep each frame of play_the_house, as on a PC that draws slowly */
 static real house_path[PLAYERS];	/* how far each player went here, in steps of less than 2 */
@@ -207,6 +208,8 @@ static void sign_in_controllers(long first, long last)
 		users += network_session_interface_get_user_xuid(i, &xuid);
 	}
 	check(users == last, "every controller so far has a local user");
+	if (scene == SCENE_JOINS)
+		check(users == locals, "the repeated joins count only the signed-in users");
 }
 
 static void wait_for_files(const char *directory, const char *what, long from, long to, unsigned int limit);
@@ -233,7 +236,8 @@ static bool objective_put(long player, const real *target);
 /* Sets this copy's gamepads for one frame, now milliseconds into the play.
    Each player runs in turns of two seconds, turning. From ten seconds on it
    also jumps, shoots, throws a grenade and strikes a blow, once in every eight
-   seconds. Each gamepad is 1700 ms ahead of the one before it, so every one
+   seconds. Each gamepad slot is 1700 ms ahead of the one before it.
+   Each machine has four slots, including unused ones, so every player
    does this at another time. host_stick gets 1000 ms more, since it rests in
    its first second. The kind of game and the settings then change what they
    need (objective_pad and the calls after it). The X button stays up unless an
@@ -280,7 +284,8 @@ static void house_pads_still(void)
 		port_gamepad_set_state((int)i, 0, none, 0, 0, 0, 0);
 }
 
-/* a frame of the play: how far each player went, and in every third frame where all are */
+/* a frame of the play: how far each player went, and in every third frame where all are
+   until the sample buffer fills */
 static void house_sample(void)
 {
 	bool keep = house_frames++ % 3 == 0 && house_samples.count < HOUSE_SAMPLES;
@@ -351,7 +356,7 @@ static bool into_the_map(unsigned int limit)
 	return there;
 }
 
-/* plays for so many milliseconds, or until the game is over by itself */
+/* plays for so many milliseconds, or until this copy leaves the in-game state */
 static void play_the_house(unsigned int milliseconds)
 {
 	unsigned int start = port_link_test_milliseconds(), shown = start, longest = 0;
@@ -594,8 +599,8 @@ static const char *map_of_this_game(const char *names)
 	return name;
 }
 
-/* Selects the leader's map through the same call the lobby uses.
-   Returns true if the map has a path and the session accepts the selection. */
+/* Requests the leader's map without asking to stop the countdown as the lobby does.
+   Returns true if the map has a path and the party is live, even if this copy is not the leader. */
 static bool choose_the_map(long map_id, const char *map_path)
 {
 	/* with a second team the lobby's screen stops the countdown for a map
@@ -636,7 +641,7 @@ static void start_the_game(long map_id, const char *map_path)
 	frames(1000, NULL);
 	if (objective_teams)
 	{
-		/* everybody picks a team before the countdown */
+		/* Give each copy time to pick teams before the first team game's countdown. */
 		objective_take_teams();
 		frames(3000, NULL);
 	}
@@ -829,8 +834,8 @@ extern "C" int __cdecl full_house_test_main(int argc, char **argv)
 	}
 	port_link_test_report_faults();
 	members_expected = port_link_test_setting_number("PORT_TEST_MEMBERS", 2);
-	locals = port_link_test_setting_number("PORT_TEST_LOCAL", 1);
 	scene = port_link_test_setting_number("PORT_TEST_SCENE", SCENE_WHOLE);
+	locals = scene == SCENE_JOINS ? 1 : port_link_test_setting_number("PORT_TEST_LOCAL", 1);
 	long board = port_link_test_setting_number("PORT_TEST_BOARD", 0);
 	board_asked = board != 0;
 	board_roofs_only = board == 2;

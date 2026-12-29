@@ -129,9 +129,18 @@ unsigned __stdcall stand_in_open(void **device, unsigned which, const struct sta
         /* the extended format's 22 bytes, read where the system reads
            them: after the plain format's 18 */
         const unsigned char *more = (const unsigned char *)shape + plain_bytes;
-        snprintf(line, sizeof(line), "extended %u %lu %02x%02x%02x%02x-%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x",
-                 (unsigned)sound_le16(more), (unsigned long)sound_le32(more + 2), more[6], more[7], more[8], more[9], more[10], more[11], more[12],
-                 more[13], more[14], more[15], more[16], more[17], more[18], more[19], more[20], more[21]);
+        /* The format identifier follows the valid bits and speaker mask. Log it in byte order. */
+        enum { id_offset = 2 + 4, id_bytes = extension_bytes - id_offset };
+        char id[2 * id_bytes + 2]; /* hex pairs, hyphen and terminator */
+        unsigned at = 0;
+        for (unsigned i = 0; i < id_bytes; ++i) {
+            if (i == 4)
+                id[at++] = '-';
+            snprintf(id + at, sizeof(id) - at, "%02x", more[id_offset + i]);
+            at += 2;
+        }
+        snprintf(line, sizeof(line), "extended %u %lu %s",
+                 (unsigned)sound_le16(more), (unsigned long)sound_le32(more + 2), id);
         note(line);
     }
     stall("open");
@@ -322,7 +331,7 @@ unsigned __stdcall stand_in_close(void *device)
         finish("close fails");
         return answer_playing;
     }
-    /* the device's thread stays, and marks nothing more */
+    /* The device's thread stays. It can still mark blocks kept from an earlier failed close. */
     pthread_mutex_lock(&lock);
     running = 0;
     pthread_mutex_unlock(&lock);

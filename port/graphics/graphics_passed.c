@@ -19,7 +19,9 @@
 
    For the last two kinds, count both the settings and the draws they
    could affect. Skip a blend factor when blending is off, for example,
-   and skip a stage's settings when the program reads no texel there.
+   and skip a stage's settings when it has no texture or its mode is
+   not one that reads texels. The report does not check whether the
+   pixel stage accepts that mode on that stage.
 
    A draw that reads a state the game has not set yet is counted apart. The
    tables start at 0 (but for the colour channels, all written), and the
@@ -37,11 +39,12 @@
    state tables in those files. It expects a reference for a state
    classified as read and none for a state classified as ignored.
    The check also matches writes. It skips HOW_PROGRAM because the
-   setter copies those words into the pixel program by number.
+   setter copies those words into the pixel program or its separate
+   final combiner constants.
 
-   The list is written when the program ends. A run that is stopped (a function
-   the port does not have, a fault, a signal) runs no exit-time function, so a
-   list that goes to a file is also written anew every so many draws
+   The list is written when the program ends. A missing function, a fault
+   or a signal can stop the run without calling the exit-time functions.
+   A list that goes to a file is also written anew every so many draws
    (HALO2_PORT_PASSED_OVER_EVERY: unset a million, 0 at the end alone). */
 
 #define _GNU_SOURCE
@@ -142,13 +145,15 @@ static struct port_passed_rule const port_passed_render_rules[] = {
 	{ D3DRS_DEPTHCLIPCONTROL, HOW_CLIP, 0, "D3DRS_DEPTHCLIPCONTROL" },
 	{ D3DRS_STIPPLEENABLE, HOW_SWITCH, 0, "D3DRS_STIPPLEENABLE" },
 	{ D3DRS_FOGENABLE, HOW_SWITCH, 0, "D3DRS_FOGENABLE" },
-	/* the device runs vertex programs alone: no lighting of its own, and
-	   the program's second colour always reaches the pixel program */
+	/* The device runs vertex programs alone and does no lighting of its own.
+	   It passes the second color to the pixel program. With two-sided lighting
+	   on, back-facing triangles use the second back color instead. */
 	{ D3DRS_LIGHTING, HOW_FIXED, 0, "D3DRS_LIGHTING" },
 	{ D3DRS_SPECULARENABLE, HOW_FIXED, 1, "D3DRS_SPECULARENABLE" },
 	{ D3DRS_POINTSPRITEENABLE, HOW_SWITCH, 0, "D3DRS_POINTSPRITEENABLE" },
-	/* port_point_triangles always takes point size from the vertex
-	   program. Public console tests find the same with point scaling on.
+	/* port_point_triangles takes point size from the vertex program.
+	   If the program writes no size, the port supplies one pixel.
+	   Public console tests find the same with point scaling on.
 	   They vary factor A. We treat B and C alike because all three enter
 	   the same sum. With scaling off the console uses a fixed size, so
 	   count point draws with scaling off. The game enables scaling for
@@ -242,14 +247,15 @@ static struct
 	unsigned long draws, clears;
 	unsigned long draws_no_program, draws_no_program_textured;
 	unsigned long draws_compare_word;
-	/* draws with fog on whose pixel program reads the fog register, and of
-	   them those whose vertex program wrote no fog output (the count of
-	   such vertices as it stood at the draw before) */
+	/* Draws with fog on whose pixel program reads the fog register, and
+	   those among them for which the count of vertices without fog output
+	   differs from the previous draw's count. The last field holds the previous count.
+	   A vertex finished after the check can count toward the next draw. */
 	unsigned long draws_fog, draws_fog_unwritten, fog_unwritten_seen;
 	unsigned long clear_flags[256], clears_other_bits;
 	/* draws counted once per stage with a color sign, by the format of the
 	   texture the stage reads (carried out for every one but a depth) */
-	unsigned long sign_draws[256];
+	unsigned long sign_stages[256];
 	/* draws with a nonzero slope and depth offset enabled on w.
 	   Only the constant offset contributes to the pixel's w. */
 	unsigned long draws_slope_on_w;
@@ -536,7 +542,8 @@ static void port_passed_draw_kinds(void)
 	/* the fog factor is the vertex program's fog output; a program that
 	   writes none leaves it 1, no fog (graphics_program.c), as the public
 	   description of such vertex programs has it. A game that meant fog
-	   there gets none, so the draws that read it then are counted */
+	   there gets none. Count draws that read fog when the number of vertices
+	   without fog output differs from the count at the previous check. */
 	if (port_graphics.has_pixel_shader_program && D3D__RenderState[D3DRS_FOGENABLE] &&
 		port_pixel_reads_fog(&port_graphics.pixel_shader_program))
 	{
@@ -575,23 +582,24 @@ static int port_passed_state_in_use(unsigned state, D3DPRIMITIVETYPE primitive)
 static void port_passed_draw_states(D3DPRIMITIVETYPE primitive)
 {
 	unsigned state;
-	if (port_passed.render_wrong)
-		for (state = 0; state < PORT_RENDER_STATE_COUNT; state++)
-			if (port_passed.render[state].sets && port_passed.render[state].now_kind >= PASSED_VALUE &&
-				port_passed_state_in_use(state, primitive))
-				port_passed_drawn(&port_passed.render[state]);
-	/* a read state the game has not set yet: the drawing code reads the
-	   table's 0 there, where the console's device has a value of its own
-	   from the start */
-	if (port_passed.render_unset)
-		for (state = 0; state < PORT_RENDER_STATE_COUNT; state++)
-			if (!port_passed.render[state].sets && port_passed_reads(port_passed.render[state].rule) &&
-				port_passed_state_in_use(state, primitive))
-				port_passed.render[state].unset_draws++;
+	if (!port_passed.render_wrong && !port_passed.render_unset)
+		return;
+	for (state = 0; state < PORT_RENDER_STATE_COUNT; state++)
+	{
+		struct port_passed_row *row = &port_passed.render[state];
+		int const count = row->sets ? port_passed.render_wrong && row->now_kind >= PASSED_VALUE :
+			port_passed.render_unset && port_passed_reads(row->rule);
+		if (!count || !port_passed_state_in_use(state, primitive))
+			continue;
+		if (row->sets)
+			port_passed_drawn(row);
+		else
+			row->unset_draws++;
+	}
 }
 
 /* Count this draw for unsupported settings and states read before their
-   first set on this stage. Also count draws with a color sign by texture
+   first set on this stage. Count each stage with a color sign by texture
    format. Skip the stage if it has no texture or its mode reads no texel. */
 static void port_passed_draw_stage(unsigned stage)
 {
@@ -601,7 +609,7 @@ static void port_passed_draw_stage(unsigned stage)
 	if (!texture || !port_pixel_mode_reads(mode))
 		return;
 	if (D3D__TextureState[stage][D3DTSS_COLORSIGN] >> 28)
-		port_passed.sign_draws[(texture->Format >> 8) & 0xff]++;
+		port_passed.sign_stages[(texture->Format >> 8) & 0xff]++;
 	if (!port_passed.stage_wrong && !port_passed.stage_unset[stage])
 		return;
 	for (state = 0; state < PORT_TEXTURE_STATE_COUNT; state++)
@@ -852,7 +860,7 @@ static void port_passed_calls_write(FILE *file)
 {
 	port_passed_bytes_write(file, "clears by the low byte of their flags", port_passed.clear_flags);
 	fprintf(file, "passed over\tclears with a bit the clear does not know\t%lu\n", port_passed.clears_other_bits);
-	port_passed_bytes_write(file, "draws under a colour sign by the format of the texture read", port_passed.sign_draws);
+	port_passed_bytes_write(file, "stages under a colour sign by the format of the texture read", port_passed.sign_stages);
 	fprintf(file, "passed over\tdraws with the depth offset's slope set while the depth test is on w (the slope is not "
 		"read there)\t%lu\n", port_passed.draws_slope_on_w);
 	fprintf(file, "passed over\tdraws with no pixel program (the vertex colour alone is drawn), of them with a texture "
@@ -882,14 +890,14 @@ static void port_passed_undrawn_write(FILE *file)
 		"drawn (an attribute type not read)\t%lu; %lu\n", port_target_counts.undrawn, undrawn);
 	fprintf(file, "passed over\tvertex program operations not known\t%lu\n", faults);
 	/* The texture counters below count stages. A single draw can contribute several times. */
-	fprintf(file, "passed over\tdraws with a texture of a format not read, with a stage in a texture mode not run"
+	fprintf(file, "passed over\tstages with a texture format not read, stages in a texture mode not run"
 		"\t%lu, %lu\n", port_pixel_counts.formats_unknown, port_pixel_counts.texture_modes_unknown);
 	for (i = 0; i < 256; i++)
 		if (port_pixel_unread.formats[i])
-			fprintf(file, "passed over\ttexture format 0x%02x not read\tdraws %lu\n", i, port_pixel_unread.formats[i]);
+			fprintf(file, "passed over\ttexture format 0x%02x not read\tstages %lu\n", i, port_pixel_unread.formats[i]);
 	for (i = 0; i < 32; i++)
 		if (port_pixel_unread.modes[i])
-			fprintf(file, "passed over\ttexture mode %u not run\tdraws %lu\n", i, port_pixel_unread.modes[i]);
+			fprintf(file, "passed over\ttexture mode %u not run\tstages %lu\n", i, port_pixel_unread.modes[i]);
 }
 
 /* the whole list, to where it goes */

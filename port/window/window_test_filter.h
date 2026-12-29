@@ -5,6 +5,16 @@
    each displayed channel with filtered_byte. Include window_backend.h before
    this, for the filters' names. */
 
+/* Mix the position and seed down to one byte, also used for row padding
+   in the identical-frame test. */
+static unsigned char noise_byte(unsigned h)
+{
+	h ^= h >> 13;
+	h *= 0x5bd1e995u;
+	h ^= h >> 15;
+	return (unsigned char)h;
+}
+
 /* Hash each pixel's position and channel so a misplaced sample gives
    a conspicuously different colour, even one pixel away. */
 static void make_noise_frame(unsigned char *frame, unsigned width, unsigned height, unsigned pitch, unsigned seed)
@@ -17,10 +27,7 @@ static void make_noise_frame(unsigned char *frame, unsigned width, unsigned heig
 			for (c = 0; c < 3; c++)
 			{
 				unsigned h = (x * 73856093u) ^ (y * 19349663u) ^ ((c + 1) * 83492791u) ^ (seed * 2654435761u);
-				h ^= h >> 13;
-				h *= 0x5bd1e995u;
-				h ^= h >> 15;
-				p[c] = (unsigned char)h;
+				p[c] = noise_byte(h);
 			}
 			p[3] = 0x5a;
 		}

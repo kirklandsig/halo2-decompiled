@@ -30,8 +30,8 @@ struct port_disc_image
 	size_t count, room;
 	int folders;
 	long long bytes; /* of all files */
-	/* What tells two images apart: a sum of the sector that names the first folder, and one of that sector and every
-	   list of files. Two images of one disc have the same sums. */
+	/* The first sum covers the sector that names the first folder. The second covers that sector
+	   and every folder table the reader visits. Changes to file contents alone leave both sums unchanged. */
 	unsigned long long first_sum, list_sum;
 };
 
@@ -43,7 +43,7 @@ struct port_disc_image
    what the file looks like.
    PORT_DISC_BAD means the file cannot be read or used as a disc image.
    This includes empty files, packed files and damaged images. why says
-   what is wrong and what to do. */
+   what is wrong and sometimes what to do. */
 enum port_disc_kind
 {
 	PORT_DISC_IS,
@@ -67,8 +67,8 @@ const struct port_disc_image_file *port_disc_image_find(const struct port_disc_i
 /* where a file begins, in bytes from the image's own start */
 long long port_disc_image_place(const struct port_disc_image *image, const struct port_disc_image_file *file);
 
-/* Reads up to size bytes at a place of an open file: how many are there, or -1 on an error. No position is used, so
-   several threads can read at once. */
+/* Reads up to size bytes at a place of an open file: how many are there, or -1 on an error.
+   Several threads can read at explicit offsets. On Windows, do not rely on the file's current position. */
 long port_disc_read_at(int descriptor, long long place, void *bytes, size_t size);
 
 /* what to do about an image that is not whole */

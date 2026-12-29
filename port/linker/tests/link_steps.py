@@ -36,15 +36,18 @@ def check_work_list(link, out):
     if none is not None or "port_made (called by port/made/up.c)" not in said or said.count("called by") != 1:
         return failed("worklist: a function of the port's that no file gives: %s, %s" % (said, none))
     # Check the marker at its source, including a weak reference supplied by the host.
-    symbols = link.Symbols({"port.o": [("optional", "w", 0), ("host", "w", 0), ("needed", "U", 0), ("shared", "w", 0)],
+    symbols = link.Symbols({"port.o": [("optional", "w", 0), ("host", "w", 0), ("needed", "U", 0), ("shared", "w", 0),
+                                       ("mixed", "v", 0)],
+                            "other.o": [("needed", "w", 0), ("mixed", "U", 0), ("optional", "w", 0)],
                             "game.o": [("shared", "w", 0)]})
-    made = small_link(fresh(out / "work-list"), [("game.o", "game.cpp")], [("port.o", "port.c")], symbols=symbols)
+    made = small_link(fresh(out / "work-list"), [("game.o", "game.cpp")],
+                      [("port.o", "port.c"), ("other.o", "other.c")], symbols=symbols)
     made.readable = lambda names: {name: name for name in names}
     groups = SimpleNamespace(group_of=lambda name: ("runtime" if name == "host" else "platform", ""))
     with link.replaced(Grouping=lambda _: groups):
         link.group_missing(made)
     marked = [r.name for r in made.rows if r.where == link.OPTIONAL_WHERE]
-    if marked != ["optional"] or [r.name for r in link.platform_work(made.rows)] != ["shared", "needed"]:
+    if marked != ["optional"] or [r.name for r in link.platform_work(made.rows)] != ["mixed", "needed", "shared"]:
         return failed("worklist: optional names in undefined.tsv: %s" % (made.rows,))
     return passed("worklist: the platform's names by how many objects reference them; a weak name of the port's own code alone "
                   "is left out, and the summary names it")
@@ -203,8 +206,22 @@ def check_type_differences(link, out):
     return verdict("type differences", [str(row) for row in rows], "conflicting global and function types only")
 
 
+def check_callback_types(link, out):
+    """A global function pointer's type includes the parameters after its name."""
+    step = small_link(fresh(out / "callback-types"), microsoft=True, index=link.SourceIndex(),
+                      tables={"a": [("?callback@@3A", "D", 4)], "b": [("?callback@@3B", "U", 0)]},
+                      plain={"?callback@@3A": "int (__cdecl *callback)(int)",
+                             "?callback@@3B": "int (__cdecl *callback)(float)"})
+    link.list_type_clashes(step)
+    rows = (step.out / "type-clashes.tsv").read_text().splitlines()[1:]
+    if [r.split("\t")[:3] for r in rows] != [["callback", "type", "int (__cdecl*)(%s)" % t] for t in ("int", "float")]:
+        return failed("callback types: %s" % rows)
+    return passed("callback types: different parameter types in the two files")
+
+
 def check_function_sites(link):
-    """Prefer a qualified definition, then the plain name, then a local declaration, then a header definition."""
+    """Prefer a qualified definition, then the plain name, then a local declaration.
+    Only a definition lookup falls back to a header definition."""
     index = link.SourceIndex()
     index.scan_file("a.h", "inline void A::f() {}")
     index.scan_file("a.cpp", "void f();\nvoid B::f() {}\nvoid A::f() {}")
@@ -224,7 +241,8 @@ def check_function_sites(link):
 
 
 def check_report_limits(link, out):
-    """Check that the summary names at most six names and bodies.tsv at most four files for each form.
+    """Check that the summary lists at most six new names and six gone names.
+    Check that bodies.tsv lists at most four files for each form.
     What is left over is marked. Zero names and an exact fit of six get no mark."""
     keys = [("body", name) for name in "abcdefg"]
     note = link.names_known_note({}, keys, [], {"a": "first"})
@@ -268,11 +286,22 @@ def check_duplicate_sizes(link, out):
     return passed("duplicate sizes: strong and weak definitions, repeated and unknown sizes")
 
 
+def check_cdecl_results(link):
+    """A returning __cdecl stand-in places a floating-point zero on the x87 stack only for a floating-point result."""
+    for result in ("float", "double", "long double", "float *", "int"):
+        plain = result + " __cdecl f(void)"
+        pop, floating = link.callee_pops("?f", plain, True, False)
+        code = link.standins_text([("?f", plain, "platform", pop, floating)], through=True)
+        if pop != 0 or floating != (result in ("float", "double", "long double")) or ("\tfldz\n" in code) != floating:
+            return failed("cdecl results: %s gave (%s, %s)" % (plain, pop, floating))
+    return passed("cdecl results: only floating-point results get fldz")
+
+
 def check_keep_members(link):
     """Check the statements keep_statement writes to make the compiler emit an inline function.
     The "call" form calls it directly. The "typed" form takes its address with the type spelled out.
     Only Microsoft nonstatic members need an object for the direct call and a member pointer for the typed form.
-    For such a member callee_pops counts 4 bytes more."""
+    For such a member with __stdcall, callee_pops counts 4 bytes more."""
     for prefix, member in (("public: ", True), (" private: ", True), ("protected: static ", False), ("", False)):
         args = (3, "?f", prefix + "void __thiscall A::f(int) const", "A::f")
         _, call = link.keep_statement(*args, "call")
@@ -348,6 +377,28 @@ def check_link_summary(link, out):
     if status or output.getvalue() != saved or not saved.endswith("first\nsecond\ntime: compile 1 s, total 2 s\n"):
         return failed("link summary: %r, %r" % (saved, output.getvalue()))
     return passed("link summary: printed and saved text agree")
+
+
+def check_short_build(link, out):
+    """--short limits progress and printed summaries. The saved report keeps every character."""
+    tag = str((out / "short").relative_to(ROOT / "build" / "port"))
+    flags = "x" * 150
+    faults = []
+    with link.replaced(SAID_MOST=[None], HELD=[], hold_tag=lambda folder: -1, stop_without_tools=lambda *args: None):
+        for short, failed_link in ((True, False), (True, True), (False, False)):
+            args = link.read_options(["--tag", tag, "--define", flags] + (["--short"] if short else []))
+            with contextlib.redirect_stdout(io.StringIO()) as output:
+                step = link.open_link(args)
+                step.compiled_after = 1
+                step.start_attempted = step.lack_refused = failed_link
+                status = link.finish(step)
+            saved = (step.out / "summary.txt").read_text()
+            lines = output.getvalue().splitlines()
+            expected = [link.said(line, 118 if short else None) for line in saved.splitlines()]
+            progress = "port link: %d files, clang (flags: %s), tag %s" % (len(step.files), step.flags_source, tag)
+            if bool(status) != failed_link or flags not in saved or lines != [link.said(progress, 118 if short else None)] + expected:
+                faults.append("short %s, failed %s, line lengths %s" % (short, failed_link, list(map(len, lines))))
+    return verdict("short build", faults, "progress and summaries fit, full reports saved")
 
 
 def check_host_warnings(link, out):

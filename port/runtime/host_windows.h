@@ -26,8 +26,9 @@
    libraries, define those names first; and no code in the program may
    import one of them (__imp__Name@N), or the import library's member is
    loaded and its stub of the same name clashes (lld-link stops with
-   "duplicate symbol"). So the runtime reaches the host's services only
-   through other names: the C library's _read, _write, _lseeki64,
+   "duplicate symbol"). So the runtime imports host services under other
+   names. It also looks up CloseHandle and GetSystemTimeAsFileTime by
+   name when needed. The calls it uses include the C library's _read, _write, _lseeki64,
    _wfindfirst64, _beginthread; SleepEx for Sleep, slim locks and
    condition variables for the mutexes and semaphores, the system's
    GetCurrentThreadId looked up by name (GetProcAddress, so never
@@ -162,9 +163,10 @@ int __cdecl printf(const char *format, ...);
 FILE *__cdecl port_windows_c_library_stdout(void);
 #define stdout (port_windows_c_library_stdout())
 /* a header's form of stderr differs between C libraries, so here stderr
-   is a marker: fprintf, fputs and fputc write a text for it to the C
-   library's handle 2 (port_host_error_text; fprintf's text is cut at 1 KB
-   there), and pass any other stream on to the C library. The formats are
+   is a marker: fprintf and fputs write text to the C library's handle 2
+   through port_host_error_text. fprintf cuts the text to 1023 bytes.
+   fputc writes one byte to handle 2 through port_error_write. All three
+   pass any other stream on to the C library. The formats are
    the Windows C library's (msvcrt.dll knows no %zu). */
 #define stderr ((FILE *)0)
 int port_host_fprintf(FILE *stream, const char *format, ...);
@@ -235,8 +237,8 @@ typedef unsigned short mode_t;
 #define O_TRUNC 0x0200
 #define O_EXCL 0x0400
 #define O_CLOEXEC 0x0080 /* not inherited by a child process */
-/* an open that may not wait: no named pipes or devices among what the
-   port opens, so the flag means nothing here. An open may still wait
+/* an open that may not wait: the flag has no effect here. The port
+   opens the NUL device without this flag. An open may still wait
    to try again when another program holds the file */
 #define O_NONBLOCK 0
 #define SEEK_SET 0
@@ -452,7 +454,8 @@ struct tm *port_host_localtime_r(const time_t *when, struct tm *parts);
 struct tm *port_host_gmtime_r(const time_t *when, struct tm *parts);
 #define localtime_r port_host_localtime_r
 #define gmtime_r port_host_gmtime_r
-/* the host's offset from UTC at that time, in seconds */
+/* the host's offset from UTC at that time, in seconds.
+   Returns 0 if _localtime64_s fails. */
 long port_host_local_offset(int64_t seconds);
 
 /* ---- threads ---- */
@@ -591,7 +594,7 @@ int port_host_program_inside(const unsigned short *variable);
 /* These calls let host_memory.h show the same memory at two addresses.
    port_host_shared_new creates a zero-filled block of size bytes backed
    by the page file. It returns the block's handle or NULL with errno set.
-   port_host_shared_map maps the whole block at the requested address.
+   port_host_shared_map maps the first size bytes of the block at the requested address.
    It returns that address or NULL on failure. errno is EINVAL for a
    zero size or an address outside a 64 KB boundary, EEXIST if the range
    is occupied, and ENOMEM otherwise.

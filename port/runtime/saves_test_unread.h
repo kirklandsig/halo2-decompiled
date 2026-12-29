@@ -14,15 +14,8 @@
 
 static const s_namesake g_one = {"u:\\00000001", L"Profile: One", L"Profile: One"};
 static const s_namesake g_two = {"u:\\00000002", L"Profile: Two", L"Profile: Two"};
-/* A complete file gets this name before it takes the profile's place (saves.c). */
+/* The runtime tries to give a complete file this name before it takes the profile's place (saves.c). */
 static const char g_whole[] = "profile.port-whole";
-
-/* a file of a save, signed, with NUMBER and the save's name in it */
-static void signed_file(const s_namesake &save, const char *name, DWORD number)
-{
-	own_bytes(save, number, save.copied);
-	make_file_in(save, name, g_data, own_file_size(save) + MARK);
-}
 
 /* Leave a signed profile in another program's numbered file beside the old one. */
 static void write_waiting_profile(const s_namesake &save, DWORD number)
@@ -39,7 +32,7 @@ static void small_campaign(const s_namesake &save, const char *name, DWORD numbe
 	make_file_in(save, name, g_data, PROFILE + MARK);
 }
 
-/* the file of a new save as the game begins it: its full length, and all zeros */
+/* A zero-filled profile at its full signed length. During a rename the game reserves only the data length. */
 static void file_of_zeros(const s_namesake &save)
 {
 	memset(g_data, 0, PROFILE + MARK);
@@ -59,10 +52,11 @@ static void put_away(const char *next)
 /* the number that the second of two would get is taken by a third */
 static void a_number_that_is_taken()
 {
-	static const s_namesake three[3] = {{"u:\\00000001", L"Profile: Halo0001", NULL}, {"u:\\00000002", L"Profile: Halo0001", NULL},
+	static const s_namesake three[] = {{"u:\\00000001", L"Profile: Halo0001", NULL}, {"u:\\00000002", L"Profile: Halo0001", NULL},
 		{"u:\\00000003", L"Profile: Halo0001 2", NULL}};
-	for (int i = 0; i < 3; i++)
-		copied_save(three[i], i + 1);
+	DWORD number = 1;
+	for (const auto &save : three)
+		copied_save(save, number++);
 }
 
 static void two_names_that_differ() { numbered_beside_alone(2); }
@@ -261,11 +255,11 @@ static bool same_saves(const char *wanted, const char *got)
 /* ---- the two starts ---- */
 
 /* unread() tries open failures on files, listing failures on folders and status failures on both.
-   WAY_HELD blocks every open of the file. WAY_HELD_FAST blocks its rename and its delete too.
+   WAY_HELD blocks every open of the file. WAY_OPEN_RENAME_DELETE_REFUSED blocks its rename and its delete too.
    WAY_LIST_ENDS breaks each listing off after a few names. WAY_LISTED_ONCE refuses each listing after the first. */
 enum e_way
 {
-	WAY_NONE, WAY_HELD, WAY_HELD_FAST, WAY_OPEN_AND_STATUS_REFUSED,
+	WAY_NONE, WAY_HELD, WAY_OPEN_RENAME_DELETE_REFUSED, WAY_OPEN_AND_STATUS_REFUSED,
 	WAY_STATUS_REFUSED, WAY_UNLISTED, WAY_LIST_ENDS, WAY_LISTED_ONCE, WAYS
 };
 static const char *const g_ways[WAYS] = {"", "cannot be opened", "is held", "can neither be opened nor told of", "cannot be told of",
@@ -274,8 +268,8 @@ static const char *const g_ways[WAYS] = {"", "cannot be opened", "is held", "can
 static void out_of_reach(const char *path, int way)
 {
 	if (way >= WAY_HELD && way <= WAY_OPEN_AND_STATUS_REFUSED)
-		g_held = path;
-	g_held_fast = way == WAY_HELD_FAST;
+		g_held_suffix = path;
+	g_block_rename_and_delete = way == WAY_OPEN_RENAME_DELETE_REFUSED;
 	if (way == WAY_OPEN_AND_STATUS_REFUSED || way == WAY_STATUS_REFUSED)
 		g_refused_status_suffix = path;
 	if (way >= WAY_UNLISTED)

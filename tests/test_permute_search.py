@@ -1,4 +1,5 @@
-"""Check how the permuter searches for a lower score. Zero means a retail match.
+"""Check how the permuter searches for a lower score. Zero means a provisional retail match.
+The full checker can still find differences in address targets.
 
 Run with pytest tests/test_permute_search.py. Only the game_state_malloc_aligned
 test needs the Xbox SDK and retail XBE. The other tests simulate builds or

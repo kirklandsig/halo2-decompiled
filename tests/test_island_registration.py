@@ -27,7 +27,7 @@ def symbol(mapping, name):
 
 
 def initial(seed, grow, overflow):
-    """Build the heap for an entity moving from the fixed island to ISLAND.
+    """Build the heap for an entity on ISLAND with constraints and actions on the fixed island.
 
     The seed selects list lengths, fixed peers and the world's lock byte.
     grow fills the destination arrays. overflow leaves no free stack storage.

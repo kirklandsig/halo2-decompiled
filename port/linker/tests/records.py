@@ -32,7 +32,7 @@ s_record g_600800;                                      // the name is this file
 long g_600804;
 s_start g_600900;                                       // no start value, a name of its own with one
 long g_600a00[4] = { 0, 0, 0, 5 };
-s_outer g_600b00;                                       // used to its table's first place only
+s_outer g_600b00;                                       // only table[0] is used directly. The other file checks later elements through a pointer.
 struct s_storage { long first, second; long values[2]; long bits : 8; long last; };
 #include "port_test_fields.h"
 s_storage g_port_test_storage;                          // no address in its name: its fields' names give it
@@ -149,8 +149,9 @@ long *port_test_past_nowhere = &port_test_past_elsewhere[9];
 
 def check_past(link, compile_cmd, out):
     """Check which out-of-bounds references port/link/past.py reports.
-    The test files contain two in code and two in initializers. Each report gives the file and byte offset.
-    Moving all four references in bounds clears the report. A variable with no definition is skipped.
+    The test files contain two in code and three in initializers. Each report gives the file and byte offset.
+    Moving the four reported references in bounds clears the report. The fifth names a variable with no definition
+    and is skipped.
     For files marked as C, the check skips code but still examines initializers.
     The summary counts unreadable objects."""
     pdir, bad = fresh(out / "past"), []

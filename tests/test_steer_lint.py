@@ -69,6 +69,25 @@ def test_each_class(old, new, expected):
     assert found and found[0][0] == expected, found
 
 
+def test_address_filter_reviews_an_abstract_constructor(tmp_path):
+    before = '''// @retail 0x1000 deleting c_base
+// @retail 0x2000 abstract
+c_base::c_base()
+{
+    ready = false;
+}
+'''
+    after = before.replace('ready = false;', '__assume(0);')
+    found = steer_lint.lint_text(before, after, root=tmp_path, addresses={0x1000, 0x2000})
+    assert list(found) == [0x2000]
+    assert steer_lint.verdict(found[0x2000]) == 'banned'
+
+
+def test_a_prototype_can_come_between_the_marker_and_the_definition():
+    text = '// @retail 0x1000 standard\nvoid f();\nvoid f() { use("}"); }'
+    assert steer_lint.functions(text) == {0x1000: (0, len(text))}
+
+
 def test_a_removed_alias_is_an_inlined_local():
     after = edit('\ts_tag *tags = g_tags;\n', '').replace('tags[i]', 'g_tags[i]')
     assert {c for c, _ in classes(BEFORE, after)} == {'inlined local'}

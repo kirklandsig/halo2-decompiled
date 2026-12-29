@@ -203,7 +203,7 @@ MODE_SETTINGS = {
     # the same on a card whose shaders do not read the target in the order pixels are drawn: its own unit blends, a step or
     # a few apart where it did, which the checks allow
     "vulkan-host-blend": {"HALO2_PORT_GRAPHICS_CHECK": "1", "HALO2_PORT_VULKAN_HOST_BLEND": "1"},
-    # the backend asked for and no card to be had: one line in the log, and the headless device goes on
+    # the backend asked for and no card to be had: one backend-off message, and the headless device goes on
     "vulkan-refused": {"HALO2_PORT_VULKAN_DEVICE": "no such device"},
 }
 # the runs with no frame number: the newest frame, every frame the writer can take, or the notes alone
@@ -305,6 +305,11 @@ class Run:
     def checks(self, *kinds):
         return [check for kind in kinds for check in self.result["checks"].get(kind, [])]
 
+    def frame_checks(self):
+        """Return one list of frame checks in report order and the number that passed."""
+        checks = self.checks("frame", "depth", "draw", "pixel")
+        return checks, passed(checks)
+
     def left_over(self):
         """the names of the temporary files still there"""
         files = [pathlib.Path(str(name) + ".tmp") for name in (self.frame_file, self.notes_file)]
@@ -399,16 +404,17 @@ class FrameTest:
             self.frame(run)
 
     def frame(self, run):
-        """Check a run that saves frame FRAME_FILE_NUMBER. Every check the program printed must pass, and the file
-        must match that frame's size and checksum. Keep the run and its COUNTED numbers for compare."""
+        """Check a run that saves frame FRAME_FILE_NUMBER. Every frame, depth, draw and pixel check
+        must pass, and the file must match that frame's size and checksum.
+        Keep the run and its COUNTED numbers for compare."""
         if run.mode in VERTEX_MODES or run.mode == "headless":
             self.vertex_stage(run)
         if run.mode == "headless":
             self.only_drawn = only_drawn(run.frames, run.drawn)
         if run.mode == TURNS_MODE:
             self.rings(run)
-        checks, held = run.checks("frame", "depth", "draw", "pixel"), run.holds(FRAME_FILE_NUMBER)
-        good = passed(checks)
+        checks, good = run.frame_checks()
+        held = run.holds(FRAME_FILE_NUMBER)
         also = MODE_DESCRIPTIONS.get(run.mode)
         if run.mode in WINDOW_MODES:
             also += " (the library's %s driver)" % WINDOW_DRIVER
@@ -532,16 +538,16 @@ class FrameTest:
             if fine else "FAILS (%r)" % rows))
 
     def refused(self, run):
-        checks = run.checks("frame", "depth", "draw", "pixel")
-        good, noted = passed(checks), len(run.said("stderr: graphics: Vulkan backend off"))
+        checks, good = run.frame_checks()
+        noted = len(run.said("stderr: graphics: Vulkan backend off"))
         fine = run.backend == "headless" and checks and good == len(checks) and noted == 1 and run.whole
         self.record_check(fine, "frame (%s, the switch on and no Vulkan device to be had): %s" % (
             self.test, "one note and the headless device goes on, %d checks pass" % good if fine else
             "FAILS (backend %s, %d of %d checks, %d notes)" % (run.backend, good, len(checks), noted)))
 
     def no_card(self, run):
-        """a Vulkan run on the headless device: the host has no card; or the test stopped and its backend line is lost with
-        the rest of its output, which is a failure"""
+        """Report a Vulkan run that does not identify its backend as Vulkan.
+        The backend may fail to start even when the host has a card. An incomplete or failed run is a failure."""
         note = next((line[8:] for line in run.lines if line.startswith("stderr: graphics:")), "no note")
         if not run.whole:
             self.record_check(False, "frame (%s, %s): FAILS: stopped early or failed (exit %s; %s)" % (
@@ -750,7 +756,8 @@ class FrameTest:
             (counts, self.visibility_late))
 
     def resource_waits(self, counts):
-        """the locks and busy tests that waited for the queued draws on their own memory alone, compared, different"""
+        """Count waits by memory range, comparisons and differences.
+        Locks use the container's range. Type 0 busy tests use the page containing the start address."""
         plain, waits, checked = (counts.get(mode) for mode in ("headless", WAITS_MODE, SWIZZLED_CHECK_MODE))
         self.report_count_comparison(
             plain and plain[0] > 0 and plain[1:] == [0, 0] and waits == [0, 0, 0] and checked == [plain[0], plain[0], 0],
@@ -807,7 +814,7 @@ class FrameTest:
 
     def busy_own(self, counts):
         """Check that a busy test marks the tested texture on Vulkan and lets the other
-        texture skip its next comparison. The headless device keeps no copies and marks none.
+        texture skip its next comparison. The headless device reports no Vulkan textures marked.
         The first three counts are comparisons skipped, comparisons made and cached textures marked.
         The last three count busy tests of the texture's own memory, tests of type 0 and tests
         of other types."""
@@ -857,7 +864,8 @@ class FrameTest:
             self.test, "the same counts (%d lines)" % len(threaded) if agree else "DIFFERENT counts"))
 
     def same_depth_words(self):
-        """pixel_test.cpp's light passes: the same words of depth in every run"""
+        """Compare the light passes' depth checksums and the eye-plane test's color checksum across runs.
+        Skip vulkan-refused and Vulkan runs that do not use Vulkan."""
         words = self.depth_words
         if not any(words.values()):
             return

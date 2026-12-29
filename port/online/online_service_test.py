@@ -10,7 +10,7 @@ of its own; nothing leaves this machine. With --windows it is a Windows program,
 run under Wine, and the start-up's time limit ends it if it is still going
 (nothing here stops a Wine process).
 
-Usage, from any directory:
+Run the script from any directory. These examples use the repository root:
 
     python3 port/online/online_service_test.py            # link, build, run
     python3 port/online/online_service_test.py --reuse    # keep an earlier link of the same tag

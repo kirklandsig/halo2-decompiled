@@ -10,7 +10,8 @@
    texture whose texels the port has in memory as 32-bit words, row by row (graphics_kept.c). A look is one step along the
    line: it tests every texel that the filter can weigh for a place in that step. */
 
-/* A look covers at most so many texels of the line. With the filter's second texel and the margins it reads sixteen. */
+/* A look covers at most so many texels along either axis. With the filter's second texel and the margins,
+   it covers at most sixteen along each axis. */
 #define PORT_DARK_STEP 13.0f
 /* The most looks along one line. They have one end more than there are looks, and 40 ends fill five vectors. What lies past
    the last of these looks is not known, so the way ends there. */
@@ -116,8 +117,8 @@ PORT_W_INLINE int PORT_W(dark_look)(struct PORT_W(dark_line) const *line, int k)
    unevenly over them.
    The texels of the group at LEFT have just left it as it is. FIRST and LAST are the inputs of the groups at the two ends
    (PORT_W(span)'s), of which this reads the coordinates of the stages in port_wide_dark_stages at LEFT and at RIGHT. The
-   caller has seen to it that both ends lie in the triangle, and that its corners have a q of 1 for every stage and no
-   texture coordinate past REACH (port_raster_dark_reach). */
+   caller has seen to it that both ends lie in the triangle. For each stage whose coordinates it interpolates,
+   every corner has a q of 1 and absolute values of u and v at most REACH (port_raster_dark_reach). */
 float PORT_W(dark_way)(struct port_pixel_plan const *plan, unsigned band, long left, long right, long row,
 	void const *first, void const *last, float reach)
 {

@@ -19,7 +19,7 @@
    Their arguments take the same space, but Windows expects a pad number
    where the game passes a handle from XInputOpen. The game's calls must
    reach input.c. To keep those names separate, the backend looks up the
-   Windows calls at run time. The link checks the rule in host_windows.h.
+   Windows calls at run time. This follows the rule in host_windows.h.
 
    HALO2_PORT_GAMEPAD_LIBRARY selects another library by path or name,
    including a test stand-in. XInputGetState is required. XInputSetState
@@ -49,9 +49,11 @@
 
    Checking an empty slot or sending motor speeds can delay a read long
    enough to miss a press. A separate thread handles both jobs. It looks
-   for new pads once a second. While one that had a port is away, it looks
-   for that one four times a second. If the reader thread cannot start, the
-   search thread also polls the pads.
+   for new pads once a second. While a library pad that had a port is away,
+   it checks that number four times a second. It also searches outside
+   the library four times a second while a joystick that had a port is
+   missing or a report pad that had a port is closed. If the reader
+   thread cannot start, the search thread also polls the pads.
 
    Ports. A gamepad found gets the port its number had when it was last
    plugged in, when that is free, and otherwise the lowest free one, so two
@@ -60,15 +62,17 @@
    Rumble. The searching thread sends a gamepad's two motor speeds when the
    game has changed them (the game's speeds and the library's are both 0 to
    65535), outside the game's thread except at exit, since the library may wait for the
-   device. A gamepad's motors are stopped when it is plugged in, and
-   at exit the runtime stops them all before it returns. Windows may leave
+   device. If the library supplies XInputSetState, the runtime asks each
+   library pad to stop its motors when it is plugged in. At exit it tries
+   to stop all motors before it returns.
+   A busy report pad can miss the stop. Windows may leave
    a gamepad's motors running after the program that started them has ended.
 
    The library presents some pads only. PlayStation 4 and 5 pads, the Switch Pro
    Controller and the Joy-Con are read by their own reports
    (gamepad_reports.c), which also lets us compare their sticks with those of
    a possible copy. One that has a line in the port's own settings goes to the
-   joystick reader instead.
+   joystick reader instead. Both readers skip a pad that a launcher excludes.
 
    Two kinds. This file polls library pads and mapped pads. The latter
    use the older joystick calls and a map from the player, SDL or the port
@@ -370,9 +374,9 @@ static void PORT_HOST_CALL port_winpad_send_rumble(void)
 	pthread_mutex_unlock(&port_winpad_send_lock);
 }
 
-/* Sends the motor stop before returning at exit. The caller must see
-   the motors stopped then. A change of focus can wait for the worker's
-   next pass. */
+/* Tries to stop the motors before returning at exit. A failed write
+   or a busy report pad can prevent the stop. A change of focus can
+   wait for the worker's next pass. */
 static void PORT_HOST_CALL port_winpad_finish(void)
 {
 	if (port_gamepad_ending())
@@ -544,23 +548,28 @@ static int port_winpad_find_press(const short stick[4], long long since)
 	return -1;
 }
 
-/* Finds a library pad in a port with similar sticks and a press at or after
-   SINCE_OR_NUMBER, in milliseconds on the steady clock. Gives the time of its
-   last press and its count of presses. With STICK NULL there is no search:
-   SINCE_OR_NUMBER is then the number of a pad found before. Returns the pad's
-   number, or -1 with *WHEN and *PRESSES unchanged. */
-int port_windows_gamepad_like(const short stick[4], long long since_or_number, long long *when, unsigned *presses)
+/* Find a playing library pad with similar sticks and a press at or after since,
+   in milliseconds on the steady clock. Return its number and put its last press
+   time in *when. Return -1 without changing *when if no pad matches.
+   Read the press time before releasing the lock so it belongs to the match. */
+int port_windows_gamepad_like(const short stick[4], long long since, long long *when)
 {
 	int found;
 	pthread_mutex_lock(&port_winpad_lock);
-	found = stick ? port_winpad_find_press(stick, since_or_number) : (int)since_or_number;
+	found = port_winpad_find_press(stick, since);
 	if (found >= 0)
-	{
 		*when = port_winpads[found].pressed;
-		*presses = port_winpads[found].presses;
-	}
 	pthread_mutex_unlock(&port_winpad_lock);
 	return found;
+}
+
+unsigned port_windows_gamepad_presses(int number)
+{
+	unsigned presses;
+	pthread_mutex_lock(&port_winpad_lock);
+	presses = port_winpads[number].presses;
+	pthread_mutex_unlock(&port_winpad_lock);
+	return presses;
 }
 
 void port_windows_gamepad_moves(int number, int port)
@@ -588,8 +597,8 @@ static int port_winpad_any_playing(int count)
 	return playing;
 }
 
-/* Warns the player once per unmapped model, up to eight models, after a full
-   search if no library or mapped pad has a port. Skips models handled by the report reader. */
+/* Warns the player once per unmapped model, up to eight models, after a search
+   outside the library if no library or mapped pad has a port. Skips models handled by the report reader. */
 static void port_winpad_tell_others(const unsigned long *models, int count)
 {
 	static unsigned long told[8];

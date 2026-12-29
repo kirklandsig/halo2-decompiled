@@ -20,11 +20,9 @@
 #include "globals.h"
 #include "input_gamepads.h"
 
-extern "C" int __cdecl close(int fd);
-
 /* what input_gamepads.cpp needs from the rest of the game: the device
    changes go to input_on_gamepad_change (recorded here), the rumble test reads the
-   game options and game time, and the player slots' vibration setting.
+   game options and game time, and checks whether the player is signed in.
    In g_changes bit N is a removal on port N, and bit 12 + N an insertion */
 static dword g_changes;
 void input_on_gamepad_change(dword device_changes)
@@ -48,7 +46,8 @@ enum
 };
 
 /* runs the game's input update (input_update_all, once a frame in the
-   game) until a condition holds, at most 400 tries */
+   main loop and also during initialization and loading) until a condition
+   holds, at most 400 tries */
 #define UPDATE_UNTIL(condition) \
 	do { \
 		for (long tries_ = 0; tries_ < 400 && !(condition); tries_++) \

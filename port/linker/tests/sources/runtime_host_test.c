@@ -4,8 +4,9 @@
    The printf, sprintf and fscanf calls pass their arguments on as they are.
    game_runtime.c passes them on as an argument list.
 
-   Builds with Linux names also compare floorf, C++ allocation and deletion,
-   64-bit division and the exit status of a child that calls __cxa_pure_virtual. */
+   Builds with Linux names also compare C++ allocation and deletion,
+   64-bit division and the exit status of a child that calls __cxa_pure_virtual.
+   With Linux names, only clang builds compare floorf. */
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>

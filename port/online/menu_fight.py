@@ -75,9 +75,14 @@ REQUESTED_ROUND_STATE, FINISHED = 0xc04, 2
 CELL = 0.2              # the grid's columns are this wide
 LAYER = 0.1             # and their solid parts are marked in layers this high
 LAYER_ORIGIN = -200.0   # world height at the bottom of layer zero, unless a mesh has its own (Mesh.low)
+COLUMN_BOUNDARY_INSET = 0.004  # ignore slivers at the edges of a steep surface
+FLOOR_EDGE_MARGIN = 1e-4       # include column centers this close to a floor's edge along Y
+STEP_MARGIN = 0.02             # start the body check this far above a step
 STEP = 0.28             # a floor this much higher is walked onto
 JUMP = 0.6              # and this much higher is jumped onto
 DROP = 4.0              # a floor this much lower is dropped onto
+DROP_CLEARANCE_START = 0.15  # above the departure floor between the two columns
+JUMP_CLEARANCE_START = 0.17  # above the landing floor along the whole jump
 HEAD = 0.68             # a player's height
 # These two limits decide how Mesh.lay marks a surface. level() gives a height at each column's center. steep() gives
 # solid layers throughout the columns the surface touches. A slope between the two limits gets both.
@@ -115,7 +120,7 @@ AMMO_PICKUP_DISTANCE = 0.4
 AMMO_SEARCH_TICKS = 300
 
 TURN_SHARE = 0.6        # fraction of the remaining turn to make with one steer line
-TRACK_READS = 3         # hold a steer line this many gamepad reads in a fight or on a route
+TRACK_READS = 3         # hold a steer line for up to this many gamepad reads in a fight or on a route
 SEARCH_READS = 4        # while looking for an enemy or moving without a route
 TIMING_WEIGHT = 0.2     # share of the newest sample in each pad timing estimate
 READ_SAMPLE_LIMIT = 3   # cap the gap between samples when estimating how long a line lasts
@@ -123,6 +128,8 @@ READ_SAMPLE_LIMIT = 3   # cap the gap between samples when estimating how long a
 NEAREST_POINTS = 25     # route points to check, starting at the last one reached
 LOOKAHEAD_LIMIT = 14    # stop before this many steps ahead
 IMMEDIATE_STEPS = 2     # take a jump or drop this close, or walk without checking the line
+ROUTE_REUSE_TICKS = 45
+ROUTE_REUSE_DISTANCE = 2.5
 ROUTE_HEIGHT_WEIGHT = 0.7  # cost of vertical distance relative to horizontal when finding the nearest point
 ROUTE_MAX_OFFSET = 1.6     # abandon the route beyond this weighted distance
 SEEK_ANGLE = 0.7            # radians to either side of the destination without a route
@@ -130,8 +137,11 @@ SEEK_SIDE_TICKS = 60
 STUCK_WINDOW_TICKS = 30
 STUCK_MIN_TICKS = 20
 STUCK_MIN_PROGRESS = 0.25
+BLOCKED_DISTANCE_AHEAD = 0.35
+BLOCKED_HEIGHT_OFFSET = 0.1
 RECOVERY_JUMP_TICKS = 8
 RECOVERY_SIDESTEP_TICKS = 15
+RECOVERY_SIDESTEP_ANGLE = 0.9  # radians
 
 
 def mesh_layer_number(height, origin):
@@ -284,7 +294,7 @@ class Mesh:
         return out
 
     def lay(self, polygons, matrix):
-        """Apply the instance transform, if any, and mark the columns each surface touches."""
+        """Apply the instance transform, if any, and mark columns according to each surface's slope."""
         for corners, normal in polygons:
             if matrix is not None:
                 scale, forward, left, up, position = matrix[0], matrix[1:4], matrix[4:7], matrix[7:10], matrix[10:13]
@@ -313,8 +323,8 @@ class Mesh:
                     ys.append(a[1] + (px - a[0]) * (b[1] - a[1]) / (b[0] - a[0]))
             if not ys:
                 continue
-            for iy in range(int(math.ceil((min(ys) - 1e-4) / CELL - 0.5)),
-                            int(floor((max(ys) + 1e-4) / CELL - 0.5)) + 1):
+            for iy in range(int(math.ceil((min(ys) - FLOOR_EDGE_MARGIN) / CELL - 0.5)),
+                            int(floor((max(ys) + FLOOR_EDGE_MARGIN) / CELL - 0.5)) + 1):
                 z = (d - nx * px - ny * (iy + 0.5) * CELL) / nz
                 key = (ix, iy)
                 solid[key] = solid.get(key, 0) | 1 << mesh_layer_number(z, low)
@@ -334,8 +344,8 @@ class Mesh:
     def cut(points, k):
         """[(column, the part of the convex POINTS in it)] along axis K."""
         values = [p[k] for p in points]
-        first = int(math.floor((min(values) + 0.004) / CELL))
-        last = max(first, int(math.floor((max(values) - 0.004) / CELL)))
+        first = int(math.floor((min(values) + COLUMN_BOUNDARY_INSET) / CELL))
+        last = max(first, int(math.floor((max(values) - COLUMN_BOUNDARY_INSET) / CELL)))
         out = []
         for column in range(first, last):
             at = (column + 1) * CELL
@@ -365,7 +375,7 @@ class Mesh:
     def body(self, x, y, z):
         """Whether a player standing at height Z in column X, Y touches
         something solid (its own column and the four beside it)."""
-        bits = self.layers(z + STEP + 0.02, z + HEAD)
+        bits = self.layers(z + STEP + STEP_MARGIN, z + HEAD)
         solid = self.solid
         return bool((solid.get((x, y), 0) | solid.get((x + 1, y), 0) | solid.get((x - 1, y), 0) |
                      solid.get((x, y + 1), 0) | solid.get((x, y - 1), 0)) & bits)
@@ -441,28 +451,29 @@ class Ways:
     def edge(self, place):
         """Count the eight neighbouring columns that lack a floor within
         STEP of this place's height."""
-        got = self.tight.get(place)
-        if got is None:
-            z, got = self.height(place), 0
+        missing_neighbors = self.tight.get(place)
+        if missing_neighbors is None:
+            z = self.height(place)
+            missing_neighbors = 0
             for dx, dy, _ in AROUND:
                 if not any(abs(h - z) <= STEP for h in self.mesh.floors.get((place[0] + dx, place[1] + dy), ())):
-                    got += 1
-            self.tight[place] = got
-        return got
+                    missing_neighbors += 1
+            self.tight[place] = missing_neighbors
+        return missing_neighbors
 
     def steps(self, place):
         """Return the reachable places, each with its cost and the move that reaches it."""
-        got = self.near.get(place)
-        if got is not None:
-            return got
-        got = []
+        moves = self.near.get(place)
+        if moves is not None:
+            return moves
+        moves = []
         mesh, floors = self.mesh, self.mesh.floors
         x, y, z = place[0], place[1], self.height(place)
         for dx, dy, length in AROUND:
             level = False
             for i, h in enumerate(floors.get((x + dx, y + dy), ())):
                 if abs(h - z) <= STEP:
-                    got.append(((x + dx, y + dy, i), length * CELL, "walk"))
+                    moves.append(((x + dx, y + dy, i), length * CELL, "walk"))
                     level = True
             if level:
                 continue
@@ -473,16 +484,18 @@ class Ways:
                     if STEP < z - h <= DROP:
                         free = mesh.layers(h + STEP, z + HEAD)
                         if not mesh.solid.get(column, 0) & free and all(
-                                not mesh.solid.get((x + dx * j, y + dy * j), 0) & mesh.layers(z + 0.15, z + HEAD)
+                                not mesh.solid.get((x + dx * j, y + dy * j), 0) &
+                                mesh.layers(z + DROP_CLEARANCE_START, z + HEAD)
                                 for j in range(1, k)):
                             cost = length * k * CELL + DROP_COST + DROP_COST_PER_HEIGHT * (z - h)
-                            got.append(((column[0], column[1], i), cost, "drop"))
+                            moves.append(((column[0], column[1], i), cost, "drop"))
                     elif STEP < h - z <= JUMP:
-                        if all(not mesh.solid.get((x + dx * j, y + dy * j), 0) & mesh.layers(h + 0.17, h + HEAD)
+                        if all(not mesh.solid.get((x + dx * j, y + dy * j), 0) &
+                               mesh.layers(h + JUMP_CLEARANCE_START, h + HEAD)
                                for j in range(0, k + 1)):
-                            got.append(((column[0], column[1], i), length * k * CELL + JUMP_COST, "jump"))
-        self.near[place] = got
-        return got
+                            moves.append(((column[0], column[1], i), length * k * CELL + JUMP_COST, "jump"))
+        self.near[place] = moves
+        return moves
 
     def way(self, start, goal, most=60000):
         """Find a way from START to GOAL: [(place, how it is reached)], with
@@ -774,14 +787,14 @@ class Fighter:
             if rate < curve[0][1] * 0.5:
                 return 0.0
             before = curve[0]
-            got = curve[0][0]
+            stick_position = curve[0][0]
             for point in curve[1:]:
                 if rate <= point[1]:
-                    got = before[0] + (point[0] - before[0]) * max(0.0, rate - before[1]) / (point[1] - before[1])
+                    stick_position = before[0] + (point[0] - before[0]) * max(0.0, rate - before[1]) / (point[1] - before[1])
                     break
                 before = point
-                got = 1.0
-            return math.copysign(got, want)
+                stick_position = 1.0
+            return math.copysign(stick_position, want)
         # (a turn to the left is a rise of the yaw)
         return (-deflection(want_x, LOOK_ACROSS), deflection(want_y, LOOK_UP))
 
@@ -856,8 +869,9 @@ class Fighter:
         """Whether the player walks to where it last saw its enemy, for the rounds
         there. It has few, and the nearest foe is out of sight or far enough away.
         Also keeps that place: self.fell is set when the enemy fought last is no
-        longer among FOES. It is cleared once the player is there, has rounds
-        again or has tried for AMMO_SEARCH_TICKS."""
+        longer among FOES. It is cleared once the player is there, has more
+        than FEW_ROUNDS rounds or more than AMMO_SEARCH_TICKS pass since
+        the enemy disappears."""
         mine = self.players[self.me]
         if self.target is not None and not any(p.unit == self.target[0] for p in foes):
             self.fell, self.target = (self.target[1], self.tick), None
@@ -961,8 +975,8 @@ class Fighter:
         player's position along it. Return False if no route is found."""
         mine, ways, old = self.players[self.me], self.ways, self.way
         goal = ways.place(there)
-        if old is not None and self.tick - self.way_made <= 45 and goal is not None and \
-                flat(ways.point(old[-1][0]), there) <= 2.5:
+        if old is not None and self.tick - self.way_made <= ROUTE_REUSE_TICKS and goal is not None and \
+                flat(ways.point(old[-1][0]), there) <= ROUTE_REUSE_DISTANCE:
             return True
         self.way, self.way_at = ways.way(ways.place(mine.at), goal), 0
         self.way_made = self.tick
@@ -1010,7 +1024,9 @@ class Fighter:
         if self.tick - since < STUCK_MIN_TICKS or distance(start, mine.at) >= STUCK_MIN_PROGRESS:
             return
         self.stuck += 1
-        self.ways.blocked((mine.at[0] + 0.35 * math.cos(yaw), mine.at[1] + 0.35 * math.sin(yaw), mine.at[2] + 0.1))
+        self.ways.blocked((mine.at[0] + BLOCKED_DISTANCE_AHEAD * math.cos(yaw),
+                           mine.at[1] + BLOCKED_DISTANCE_AHEAD * math.sin(yaw),
+                           mine.at[2] + BLOCKED_HEIGHT_OFFSET))
         self.jump_until = self.tick + RECOVERY_JUMP_TICKS
         self.side_until = self.tick + RECOVERY_SIDESTEP_TICKS
         self.side = -self.side
@@ -1029,7 +1045,7 @@ class Fighter:
         self.get_free(yaw)
         buttons = ["a-button"] if jump or self.tick < self.jump_until else []
         # (the second time it is held in place, and every third time after that, it also walks to one side for a while)
-        push = yaw + (0.9 * self.side if self.tick < self.side_until and self.stuck % 3 == 2 else 0.0)
+        push = yaw + (RECOVERY_SIDESTEP_ANGLE * self.side if self.tick < self.side_until and self.stuck % 3 == 2 else 0.0)
         # the view: along the way, or on the enemy when it is in sight
         view, tilt = yaw, 0.0
         if foe is not None and self.sees(foe):

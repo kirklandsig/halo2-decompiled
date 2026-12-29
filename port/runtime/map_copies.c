@@ -70,7 +70,7 @@ unsigned long port_copy_length(const char *path)
    src/maps/cache_file_reads.cpp) */
 #define PORT_COPY_HEADER 0x800
 /* what a copy's header has of its own beside the map's: the map's path, and
-   when the copy was last used (s_copy_header_view, include/maps/cache_copy_globals.h) */
+   when the game made the copy (s_copy_header_view, include/maps/cache_copy_globals.h) */
 #define PORT_COPY_PATH 0x20
 #define PORT_COPY_PATH_SIZE 0x100
 #define PORT_COPY_USED 0x14c
@@ -117,7 +117,7 @@ static int port_copy_header(const char *path, char *host_path, char *header)
 }
 
 /* Invalidates copies whose headers differ from their source maps' headers
-   apart from the path and time of last use. Keeps the copy if either header
+   apart from the path and copy time. Keeps the copy if either header
    cannot be read in full or lacks the "daeh" signature.
    The game identifies a cached map by its path alone (cache_file_find).
    A player can replace a map at the same path with one in another language. */
@@ -150,7 +150,8 @@ static void port_copies_compare(void)
    black and the fade can be over before the film is. The title and the music still wait for its end.
 
    Level copies stay so the game need not copy them again before the player can skip an opening
-   scene. HALO2_PORT_KEEP_COPIES keeps the menu copy for repeated tests unless its value is "0". */
+   scene. A nonempty HALO2_PORT_KEEP_COPIES value other than "0" skips the menu reset for repeated tests.
+   The header comparison still applies. */
 static void port_menu_copy_empty(void)
 {
 	const char *keep = port_setting("HALO2_PORT_KEEP_COPIES");
@@ -290,14 +291,14 @@ static int port_flusher_discard; /* its failure is not the next copy's: a write 
 static int port_flusher_closes = -1; /* the old opening that the thread still flushes and then closes, once port_behind_move has given the file another one; -1: none */
 static int port_flusher_state; /* 0 not begun, 1 runs, -1 the host gave no thread */
 
-/* Has the player told of a flush that failed (port_drive_fault) and saves the
-   error for the next write. The error of a background flush is not saved while
+/* Reports a failed flush to port_drive_fault and saves the error for the
+   next write. The error of a background flush is not saved while
    port_flusher_discard is set: a write of the same copy has failed already, or
    the file has a new opening.
 
    The game ignores the result of a flush. On the console the write of the
    lost piece fails. Here port_WriteFile fails the next write so the game
-   copies the map again. */
+   requests another copy unless it has reached its failure limit. */
 static void port_flush_failed(struct port_file *file, int e, int background_flush)
 {
 	pthread_mutex_lock(&port_flusher_lock);
@@ -330,7 +331,8 @@ static void *port_flusher(void *unused)
 		if (e)
 			port_flush_failed(file, e, 1);
 		/* The handle is dropped before port_flusher_done is signaled. The game may close the file right after its wait
-		   for this flush. With the handle still held the host's file would stay open, and Windows deletes no open file. */
+		   for this flush. With the handle still held the host's file would stay open, which can delay deletion on
+		   Windows. */
 		port_handle_drop(handle);
 		pthread_mutex_lock(&port_flusher_lock);
 		if (port_flusher_closes >= 0)

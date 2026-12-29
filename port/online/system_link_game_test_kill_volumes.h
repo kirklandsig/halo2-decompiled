@@ -219,8 +219,8 @@ static void survey_places(bool armed, long others)
    With this switch the host moves a vehicle, before the first cycle, to the
    ground just outside a kill volume, its left towards it. The vehicle is the
    first armed one, beside which the first shooter is put. The first place on
-   its left lies in the volume. The rules must refuse at least one place beside
-   a vehicle or in front of one (check_host_fire).
+   its left lies in the volume. In runs longer than 40 seconds, the rules must
+   refuse at least one place beside a vehicle or in front of one (check_host_fire).
 
    The search follows each side of every active, upright, unscaled box.
    It samples points about KILL_EDGE_STEP apart along the side. At each
@@ -327,7 +327,8 @@ static bool kill_edge_side(s_kill_edge *best, const transform4x3f *matrix, const
 	real sign = far_side ? 1.0f : -1.0f;
 	real out[2] = {sign * across->i, sign * across->j};
 	real length = (real)sqrt((double)(out[0] * out[0] + out[1] * out[1]));
-	/* The game copies the box axes from the scenario without normalizing them. */
+	/* The game copies forward and up without normalizing them and computes
+	   left from their cross product. Attached boxes also use the node transform. */
 	if (length < 0.5f)
 		return false;
 	out[0] /= length;

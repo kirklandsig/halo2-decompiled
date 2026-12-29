@@ -16,12 +16,6 @@
 #include "test_root.h"
 #include "host_waits.h"
 
-#ifdef __ELF__
-extern "C" int *__cdecl __errno_location(void);
-#else
-extern "C" int *__cdecl _errno(void);
-#endif
-
 /* the host's flush, counted, and made to fail when asked (the linker puts it
    in the runtime's way). The runtime calls it on two threads */
 static volatile LONG g_flushes, g_flushes_here, g_flushes_done; /* all, those on the game's own thread, successful simulated flushes */
@@ -35,7 +29,7 @@ enum { HOST_FAILS = 5 }; /* EIO on both */
 #ifdef __ELF__
 #define HOST_WRITE(prefix) prefix##write
 #define HOST_FLUSH(prefix) prefix##fsync
-static void host_fails() { *__errno_location() = HOST_FAILS; }
+static void host_fails() { host_errno() = HOST_FAILS; }
 #else
 #define HOST_WRITE(prefix) prefix##_write
 #define HOST_FLUSH(prefix) prefix##_commit
@@ -43,7 +37,7 @@ extern "C" unsigned long *__cdecl __doserrno(void);
 enum { HOST_BAD_DESCRIPTOR = 9 }; /* EBADF */
 static void host_fails()
 {
-	*_errno() = HOST_FAILS;
+	host_errno() = HOST_FAILS;
 	*__doserrno() = 0;
 }
 #endif
@@ -93,7 +87,7 @@ extern "C" int __cdecl HOST_FLUSH(__wrap_)(int file)
 	host_fails();
 #else
 	/* The C library reports a bad descriptor when Windows denies the flush. */
-	*_errno() = HOST_BAD_DESCRIPTOR;
+	host_errno() = HOST_BAD_DESCRIPTOR;
 	*__doserrno() = ERROR_ACCESS_DENIED;
 #endif
 	return -1;
@@ -166,16 +160,6 @@ static DWORD WINAPI disk_goes_on(void *)
 	return 0;
 }
 
-static bool bytes_are(const char *bytes, long count, char value)
-{
-	while (count > 0 && *bytes == value)
-	{
-		bytes++;
-		count--;
-	}
-	return count == 0;
-}
-
 /* Move the file pointer to the requested length and set the end there. */
 static bool set_file_length(HANDLE file, DWORD length)
 {
@@ -222,11 +206,11 @@ static void copy_on_a_stick()
 	test_fill(piece, 'm', sizeof(piece));
 	SetFilePointer(file, 0, NULL, FILE_BEGIN);
 	WriteFile(file, piece, HEADER, &count, NULL);
-	good = page_at(file, 0, sizeof(g_page), sizeof(g_page)) && bytes_are(g_page, HEADER, 'm') &&
-		bytes_are(g_page + HEADER, sizeof(g_page) - HEADER, 0) &&
+	good = page_at(file, 0, sizeof(g_page), sizeof(g_page)) && test_bytes_equal(g_page, HEADER, 'm') &&
+		test_bytes_equal(g_page + HEADER, sizeof(g_page) - HEADER, 0) &&
 		SetFilePointer(file, 0, NULL, FROM_CURRENT_POSITION) == sizeof(g_page);
 	TEST_CHECK("ReadFile", "there, across what was written: zeros after it, and the position goes on", good);
-	good = page_at(file, WHOLE - 0x10, 0x20, 0x10) && bytes_are(g_page, 0x10, 0) && bytes_are(g_page + 0x10, 0x10, 'k') &&
+	good = page_at(file, WHOLE - 0x10, 0x20, 0x10) && test_bytes_equal(g_page, 0x10, 0) && test_bytes_equal(g_page + 0x10, 0x10, 'k') &&
 		ReadFile(file, g_page, 0x20, &count, NULL) && count == 0;
 	TEST_CHECK("ReadFile", "there, across the length the game gave: no more than that", good);
 	SetFilePointer(file, HEADER, NULL, FILE_BEGIN);
@@ -292,8 +276,9 @@ static void copy_lengths()
 
 /* ---- the way to the disk ---- */
 
-/* a map's copy: opened unbuffered, written 1 MB at a time and flushed at
-   its end. On the console the bytes are on the disk as they are written;
+/* a map's copy: opened unbuffered and flushed at its end. The test writes
+   1 MB at a time. The game writes up to 256 KB at a time by default.
+   On the console the bytes are on the disk as they are written;
    here a thread of the runtime's flushes them 4 MB and more at a time
    beside the game's, which reads the textures and sounds too. The write
    that begins a flush waits for its end where the disk is quick about it.
@@ -639,6 +624,7 @@ static void game_waits()
 
 /* the longest that a write waits for the flush it began, in milliseconds (map_copies.c, PORT_FLUSH_WAIT_MS) */
 enum { FLUSH_WAIT_LIMIT_MS = 150 };
+enum { TEST_FLUSH_MS = 60, MIN_WAITED_MS = TEST_FLUSH_MS - 5, NEAR_LIMIT_FLUSH_MS = FLUSH_WAIT_LIMIT_MS - 10 };
 
 /* Checks that a map write stops waiting for its background flush when
    the game waits for the file thread. The game's final flush still waits
@@ -650,7 +636,7 @@ static void copy_gives_way_to_the_game()
 	DWORD alone;
 	/* nobody waits: the write that begins the flush stays for it */
 	g_flushes_done = g_flushes = 0;
-	g_flush_ms = 60;
+	g_flush_ms = TEST_FLUSH_MS;
 	DWORD begun = GetTickCount();
 	write_a_copy_that_flushes(copy);
 	alone = GetTickCount() - begun;
@@ -663,21 +649,22 @@ static void copy_gives_way_to_the_game()
 	{
 		FlushFileBuffers(copy);
 		g_flushes_done = g_flushes = 0;
-		g_flush_ms = FLUSH_WAIT_LIMIT_MS - 10;
+		g_flush_ms = NEAR_LIMIT_FLUSH_MS;
 		waited_for(write_a_copy_that_flushes, copy, &whole);
 		went_on = g_flush_left && g_write_ms < FLUSH_WAIT_LIMIT_MS;
 	}
-	printf("     a write that begins a flush of 60 ms: %lu ms; one of %d ms with the game waiting: %lu ms\n", alone, FLUSH_WAIT_LIMIT_MS - 10, g_write_ms);
-	TEST_CHECK("WriteFile", "the write that begins a flush waits for it while the game does not wait", alone >= 55);
+	printf("     a write that begins a flush of %d ms: %lu ms; one of %d ms with the game waiting: %lu ms\n",
+		TEST_FLUSH_MS, alone, NEAR_LIMIT_FLUSH_MS, g_write_ms);
+	TEST_CHECK("WriteFile", "the write that begins a flush waits for it while the game does not wait", alone >= MIN_WAITED_MS);
 	TEST_CHECK("WriteFile", "and goes on without it when the game stands and waits", went_on);
 	/* the flush runs to its end, and the game's own waits for all of it */
 	FlushFileBuffers(copy);
 	TEST_CHECK("FlushFileBuffers", "the flush that was left goes to its end, and the last one waits for it", g_flushes_done == g_flushes && g_flushes == 2);
 	/* no slow disk for that: the next write waits again */
-	g_flush_ms = 60;
+	g_flush_ms = TEST_FLUSH_MS;
 	begun = GetTickCount();
 	write_a_copy_that_flushes(copy);
-	TEST_CHECK("WriteFile", "after a flush left for the game the next one is waited for", GetTickCount() - begun >= 55);
+	TEST_CHECK("WriteFile", "after a flush left for the game the next one is waited for", GetTickCount() - begun >= MIN_WAITED_MS);
 	g_flush_ms = -1;
 	FlushFileBuffers(copy);
 	CloseHandle(copy);

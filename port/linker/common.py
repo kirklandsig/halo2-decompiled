@@ -10,7 +10,7 @@ import source_tree
 
 from . import ROOT
 
-SHORT_LINE = 118                # The longest line printed with --short, in characters. run_program.py puts it in SAID_MOST.
+SHORT_LINE = 118                # Maximum characters in a progress or summary line printed with --short.
 SAID_MOST = [None]              # Shared line limit for say(). None prints full lines, 0 silences progress.
 
 
@@ -43,7 +43,7 @@ def load_file(path, name):
 
 
 def from_root(path):
-    """A path as it is written from the tree's root, where every tool is run."""
+    """A path as it is written from the tree's root, where run() starts its tools."""
     return os.path.relpath(path, ROOT)
 
 
@@ -93,6 +93,27 @@ def run(cmd, **kw):
                           errors="replace", **kw)
 
 
+NM_BATCH_SIZE = 200
+
+
+def nm_records(tool, objects, run, step=NM_BATCH_SIZE, flags=()):
+    """Yield (object, record) for each symbol that nm lists.
+    The -A option prefixes each line with the object's path. Read up to
+    step objects per call because starting nm takes longer than reading one object."""
+    by_path = {str(obj): obj for obj in objects}
+    paths = list(by_path)
+    for first in range(0, len(paths), step):
+        for line in run([tool, "-A", *flags, *paths[first:first + step]]).stdout.splitlines():
+            # A path can itself contain colons. GNU nm can omit the space after the separator.
+            end = line.find(":")
+            while end >= 0:
+                path = line[:end]
+                if path in by_path:
+                    yield by_path[path], line[end + 1:]
+                    break
+                end = line.find(":", end + 1)
+
+
 def gnu_ld():
     """Find ld.bfd, falling back to ld unless it resolves to lld. Return None if neither qualifies.
     Microsoft names contain '@', which ld.lld reads as a symbol version."""
@@ -123,4 +144,4 @@ LEFT_OUT_STATUS, LEFT_OUT_FLAG = 3, "--allow-left-out"      # a port file does n
 MISSING_STATUS, MISSING_FLAG = 4, "--allow-missing"         # missing names or a mismatch in doubled.tsv
 APART_STATUS, APART_FLAG = 6, "--allow-apart"               # a global that lies in another's record could not be put there
 WINDOWS_STATUS = 7                                          # a Windows program was asked for and is not made
-DIFFER_STATUS = 8                                           # both are made, and a network game between them can drift apart
+DIFFER_STATUS = 8                                           # the game objects differ in ways that can cause network drift

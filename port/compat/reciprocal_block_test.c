@@ -226,9 +226,9 @@ static const struct routine
 };
 #define ROUTINES ((int)(sizeof(routines) / sizeof(routines[0])))
 
-/* changed counts calls expected to change the destination register.
-   table_words counts table calls where lane 0 differs from the CPU result. */
-static unsigned long long changed, table_words;
+/* Count expected changes even when the routine gives a wrong result.
+   For table calls, compare only lane 0 with the processor's instruction. */
+static unsigned long long expected_changes, table_lane_differences;
 
 /* Return the expected result bits for one float without calling the routine.
    Use the table when table is set and the processor instruction otherwise. */
@@ -299,7 +299,7 @@ static int leaves_the_rest(const struct registers *in, const struct registers *n
 static int test_routine(const struct routine *routine, int table)
 {
 	static struct registers in, none, real;
-	int wrong = 0, wrong_result = 0, below = 0, good;
+	int wrong = 0, wrong_result = 0, calls_overwriting_mark = 0, good;
 	for (int call = 0; call < CALLS; call++)
 	{
 		unsigned int arguments[4], expected[8][4];
@@ -314,17 +314,17 @@ static int test_routine(const struct routine *routine, int table)
 		memcpy(expected, none.xmm, sizeof(expected));
 		for (int lane = 0; lane < routine->lanes; lane++)
 			expected[routine->destination][lane] = word_for(routine, table, arguments[lane]);
-		changed += memcmp(expected, none.xmm, sizeof(expected)) != 0;
-		table_words += table && word_for(routine, 1, arguments[0]) != word_for(routine, 0, arguments[0]);
+		expected_changes += memcmp(expected, none.xmm, sizeof(expected)) != 0;
+		table_lane_differences += table && expected[routine->destination][0] != word_for(routine, 0, arguments[0]);
 		wrong_result += memcmp(expected, real.xmm, sizeof(expected)) != 0;
 		wrong += !leaves_the_rest(&in, &none, &real);
-		below += real.mark != UNUSED_STACK;
+		calls_overwriting_mark += real.mark != UNUSED_STACK;
 	}
-	good = !wrong && !wrong_result && below == table * CALLS;
+	good = !wrong && !wrong_result && calls_overwriting_mark == table * CALLS;
 	printf("%s: %s, %s: of %d calls %d give another result, %d leave another register, flag or stack, and %d went through the table\n",
 		good ? "ok" : "FAIL", routine->name,
 		table ? "the table's word" : "the processor's instruction",
-		CALLS, wrong_result, wrong, below);
+		CALLS, wrong_result, wrong, calls_overwriting_mark);
 	return good;
 }
 
@@ -335,11 +335,11 @@ int main(void)
 	for (int table = 0; table < 2; table++)
 		for (int which = 0; which < ROUTINES; which++)
 			failed += !test_routine(&routines[which], table);
-	printf("%llu of %d calls changed the result's register; in %llu the table's word is not this processor's\n", changed,
-		total_calls, table_words);
-	if (changed < 9ull * total_calls / 10)
+	printf("%llu of %d calls should change the destination register. In %llu table calls lane 0 differs from the processor's result\n",
+		expected_changes, total_calls, table_lane_differences);
+	if (expected_changes < 9ull * total_calls / 10)
 	{
-		printf("FAIL: the calls did not change their results\n");
+		printf("FAIL: fewer than 90%% of calls were expected to change the destination register\n");
 		failed++;
 	}
 	return failed != 0;

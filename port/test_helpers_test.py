@@ -5,6 +5,7 @@ hook that stops a program from starting without a test root.
 
 Run it as a process of its own: the hook is installed only once in a process."""
 
+import os
 import shutil
 import subprocess
 import sys
@@ -21,8 +22,12 @@ def main():
     with tempfile.TemporaryDirectory(dir=test_settings.BUILD) as temp:
         folder = Path(temp)
         with patch.object(sys, "addaudithook", wraps=sys.addaudithook) as install:
-            test_settings.own(folder / "first")
+            os.environ.update(HALO2_PORT_WINDOW="1", PORT_TEST="", XDG_DATA_HOME="elsewhere", UNRELATED="stay")
+            test_settings.own(folder / "first", keep=("HALO2_PORT_WINDOW",))
+            assert os.environ["HALO2_PORT_WINDOW"] == "1" and os.environ["UNRELATED"] == "stay"
+            assert "PORT_TEST" not in os.environ and "XDG_DATA_HOME" not in os.environ
             root = test_settings.own(folder / "second")
+            assert "HALO2_PORT_WINDOW" not in os.environ
             install.assert_called_once_with(test_settings._check)
         program = test_programs.write_program(folder / "show", '#!/bin/sh\necho "$HALO2_PORT_ROOT"\n')
         assert subprocess.check_output([program], text=True).strip() == str(root)

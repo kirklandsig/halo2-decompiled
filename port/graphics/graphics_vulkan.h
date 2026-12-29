@@ -25,8 +25,8 @@ float port_vulkan_depth_fraction(DWORD depth, int float_depth);
    PORT_DEPTH_STEP by the floating-point depth fraction gives the reciprocal
    depth, and vice versa.
    A triangle's 1/w varies evenly across the screen, so the card can compute
-   and test it before the shader runs. A float gives as much precision as
-   the word far away and more up close. Nearer depths are larger, so the
+   and test it before the shader runs. A float gives more precision up close but can
+   map adjacent depth words to the same value far away. Nearer depths are larger, so the
    comparison functions reverse direction. */
 float port_vulkan_depth_over(DWORD depth);
 /* a floating-point depth buffer's fraction back to its word: the nearest
@@ -56,8 +56,9 @@ void port_vulkan_memory_access(DWORD physical, int why);
    of bytes starting at physical. This covers every active image that
    overlaps the range, including later faces and levels of a texture.
    The range can also cover a container or a target.
-   Set written if the caller may write. Memory then counts as newer
-   than each affected image. A texture read leaves each memory_newer
+   Set written if the caller may write. Outside check mode, memory then
+   counts as newer than each affected image. With the check on, the
+   backend finds changes by comparison. A texture read leaves each memory_newer
    flag unchanged. An image already in step needs no upload on its
    next draw. */
 void port_vulkan_memory_range(DWORD physical, DWORD bytes, int why, int written);
@@ -82,8 +83,8 @@ void port_vulkan_check_swizzled(void);
 /* drops all images over this physical address, or every image, with their carried bytes */
 void port_vulkan_forget(DWORD physical);
 void port_vulkan_forget_all(void);
-/* Drops every image over the length bytes from physical, and what is carried
-   for them, without copying pixels back. The game has given that memory to a
+/* Drops every image that overlaps the length bytes from physical, without
+   copying pixels back. It also drops carried bytes in that range. The game has given that memory to a
    new user (the runtime's page-protection call says so, port/runtime/host_memory.h).
    Returns the number dropped. Parked images go too but are not counted.
    The runtime calls it through port_vk_memory_handed_on, even with the backend
@@ -100,7 +101,8 @@ void port_vulkan_submit_counts(unsigned long counts[3]);
    counts[4] counts color and depth comparisons that find a change.
    counts[5] counts color and depth bytes passed to memcmp.
    At target use and at present, port_vk_upload_changes compares memory
-   with its saved copy. Checked draws update that copy from software
+   with its saved copy if the check is on and no full upload is due.
+   Checked draws update that copy from software
    memory even if the backend's image differs. */
 void port_vulkan_memory_compare_counts(unsigned long long counts[6]);
 /* Marks cached textures for another comparison at their next draw
@@ -124,8 +126,10 @@ unsigned port_vulkan_memory_marked(void const *bits, size_t bytes);
 void port_vulkan_record_test(struct port_pixel_state const *pixel, int wide, struct port_triangle const *triangles,
 	struct port_vertex_out const *vertices, unsigned const (*places)[3], unsigned count, float *corners, size_t first_float,
 	unsigned long counts[5]);
-/* Writes a draw's triangles for lighter shading with each vertex once and
-   compares each with the full calculation of its corners (host/wide_test.c).
+/* Writes a draw's triangles for lighter shading and compares each with
+   the full calculation of its corners (host/wide_test.c).
+   A vertex can be written twice, once for triangles whose three w values
+   match and once for triangles whose w values differ.
    The USED vertices must already have x and y on the rasterizer's grid.
    corners has room for three corners a triangle. numbers has room for three
    numbers a triangle, which name its corners there. A triangle with a

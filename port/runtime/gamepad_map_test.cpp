@@ -210,8 +210,8 @@ static int attach(stand_in *pad, int *other)
 	return port_evdev_attach(fd);
 }
 
-/* A alone is down among the analog buttons, within a second: what a new pad
-   holds is read before the insertion and handed over just after it */
+/* Checks up to 1000 times for A alone among the analog buttons. The backend
+   marks the insertion before it reads and publishes what a new pad holds. */
 static bool a_alone_comes(HANDLE pad)
 {
 	for (long i = 0; i < 1000; i++)
@@ -574,7 +574,7 @@ static void plain_dropped(stand_in *plain, int plain_end, HANDLE pad, DWORD *cou
 
 /* Checks that a button does not stay down when the kernel forgot the end of its press. The program stood still, and the
    kernel's queue ran over: one read gives what the kernel put behind the gap, with the beginning of a press whose end the
-   kernel forgets as it is asked for the keys. All goes in one write, as a queue that ran over is read in one piece.
+   kernel forgets as it is asked for the keys. All goes in one write so the backend can read these events together.
    BTN_THUMB2, the game's A, is still held from plain_dropped. */
 static void plain_dropped_in_the_middle(int plain_end, HANDLE pad, DWORD *counter)
 {

@@ -1,6 +1,7 @@
 """port/compat/float_rules/divisions.py: part of a compiler pass over LLVM's text form (__init__.py): divisions the
 console's way, as products with an inverse."""
 
+import math
 import re
 
 from float_rules.forms import DIVISION, NAME, WIDENED, number, plain, written
@@ -57,7 +58,9 @@ def by_variables(lines):
                 inverse = written(1.0 / divisor, m.group(3))
             except (ZeroDivisionError, OverflowError):
                 continue
-            lines[i] = replacement_product(m, m.group(4), inverse)
+            # Conversion to the result type can give infinity without raising OverflowError.
+            if math.isfinite(number(inverse)):
+                lines[i] = replacement_product(m, m.group(4), inverse)
     return found
 
 
@@ -104,12 +107,12 @@ class Quotients:
         over, block = self.over, self.f.block
         heads = []               # (line, block, name) of the divisions of 1 that others can use
         for i, m in those:
-            alone = number(m.group(4)) == 1.0
+            numerator_is_one = number(m.group(4)) == 1.0
             head = next((h for h in heads if h[0] < i and h[1] in over[block[i]]), None)
             if head is None:
                 if not any(k > i and block[i] in over[block[k]] for k, _ in those):
                     continue
-                if alone and m.group(3) == kind:
+                if numerator_is_one and m.group(3) == kind:
                     heads.append((i, block[i], m.group(1)))
                     continue
                 head = i, block[i], '%%"%s.inverse"' % plain(m.group(1))
@@ -117,9 +120,9 @@ class Quotients:
                 self.new[i] = ["  %s = fdiv %s%s %s, %s" % (head[2], m.group(2), kind, written(1.0, kind), divisor)]
             inverse, own = head[2], self.new.setdefault(i, [])
             if m.group(3) != kind:
-                inverse = m.group(1) if alone else '%%"%s.by"' % plain(m.group(1))
+                inverse = m.group(1) if numerator_is_one else '%%"%s.by"' % plain(m.group(1))
                 own.append("  %s = fpext float %s to double" % (inverse, head[2]))
-                if alone:
+                if numerator_is_one:
                     continue
             own += self.product(i, m, inverse)
 
@@ -143,7 +146,8 @@ class Quotients:
         return out + [replacement_product(m, have, order[-1])]
 
     def factors(self, name, user):
-        """Return (factors, lines) for a product that only line user reads, in the same basic block: its factors, and the
+        """Return (factors, lines) for a product with one recorded use, on line user in the same basic block.
+        The product must have the contract flag and no replacement yet. The result gives its factors and the
         lines that compute it. A factor that is such a product itself is taken apart too. Any other value gives itself
         as the only factor, and no lines."""
         f, i = self.f, self.f.defined.get(name)

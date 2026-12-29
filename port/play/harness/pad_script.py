@@ -42,22 +42,31 @@ def read_when(word):
         if m.group("players"):
             return int(m.group("players")), "players", "wait"
         return int(m.group("screen"), 16 if m.group("screen")[:2] == "0x" else 10), "screens", "wait"
-    if word == "now" or word.startswith("now+"):
-        return read_amount("0" if word == "now" else word[4:]) + ("now",)
+    if word == "now":
+        return 0.0, "seconds", "now"
     if word.startswith("level"):
         if word == "level":
             return 1, "levels", "previous"
-        if not word[5:].isdigit() or int(word[5:]) < 1:
+        digits = word[len("level"):]
+        level = int(digits) if digits.isdigit() else 0
+        if level < 1:
             raise ValueError(word)
-        return int(word[5:]), "levels", "start"
-    if word.startswith("+"):
-        return read_amount(word[1:]) + ("previous",)
-    return read_amount(word) + ("start",)
+        return level, "levels", "start"
+    if word.startswith("now+"):
+        amount, mode = word[4:], "now"
+    elif word.startswith("+"):
+        amount, mode = word[1:], "previous"
+    else:
+        return read_amount(word) + ("start",)
+    offset, clock = read_amount(amount)
+    if offset >= 0:
+        return offset, clock, mode
+    raise ValueError(word)
 
 
 def wrong_words(action, words, clock, pad):
     """Return the problem with an action's arguments or timing, or None if valid.
-    Reads count polls of pad 1, so plugging that pad back in needs another clock, such as ticks or seconds."""
+    Screen and player waits also count polls of pad 1. Plugging that pad back in needs another clock."""
     if action in ("press", "down"):
         if not words or words[0] not in BUTTONS or len(words) > 2:
             return "a button the game does not name"
@@ -89,8 +98,8 @@ def wrong_words(action, words, clock, pad):
             return "focus takes the number of a row, from 1"
     elif words:
         return "words after an action that takes none"
-    elif action == "plug" and clock == "reads" and pad == 1:
-        return "plug takes a time in seconds (the game does not read an empty port)"
+    elif action == "plug" and pad == 1 and clock in ("reads", "screens", "players"):
+        return "pad 1 plug takes a time in seconds, ticks or levels (the game does not read an empty port)"
     return None
 
 
@@ -135,12 +144,13 @@ def script_steps(lines):
         if not rest or rest[0] not in ACTIONS:
             problems.append((number, "no action this script knows"))
             continue
-        wrong = wrong_words(rest[0], rest[1:], clock, pad)
+        action, *arguments = rest
+        wrong = wrong_words(action, arguments, clock, pad)
         if wrong:
             problems.append((number, wrong))
             continue
         previous, previous_clock = at, clock
-        steps.append({"line": number, "time": at, "clock": clock, "pad": pad, "action": rest[0], "words": rest[1:],
+        steps.append({"line": number, "time": at, "clock": clock, "pad": pad, "action": action, "words": arguments,
                       "note": note.strip(), "wait": when if timing_mode == "wait" else None})
     return steps, problems
 

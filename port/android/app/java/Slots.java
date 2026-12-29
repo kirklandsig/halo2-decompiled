@@ -6,10 +6,11 @@ import java.util.Arrays;
 // share it, and the one that was used last plays. Each other slot has a controller of its own.
 // A controller gets its slot when the player uses it, not when Android lists it, and keeps it until it is gone.
 final class Slots {
-    private final int[] ids = new int[4];
+    static final int COUNT = 4;
+    private final int[] ids = new int[COUNT];
     // The descriptor of the controller that had each slot last. A controller that comes back may have another number, but
     // it has the same descriptor, by which free() finds its old slot.
-    private final String[] last = new String[4];
+    private final String[] last = new String[COUNT];
     private final Runnable releaseTouch;
     private boolean touch = true;   // Whether the touch controls play in slot zero.
 

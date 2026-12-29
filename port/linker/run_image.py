@@ -71,8 +71,8 @@ def release_interrupt(held):
 
 def ends_with_link(env, first):
     """Return a Popen preexec_fn that requests TIME_SIGNAL when link.py dies, then calls first if supplied.
-    Return first unchanged if prctl is unavailable or the game has a window. Closing the terminal already
-    signals a windowed game, and a second signal could interrupt its save."""
+    Return first unchanged if prctl is unavailable or HALO2_PORT_WINDOW is nonempty and differs from "0".
+    Closing the terminal already signals a windowed game, and a second signal could interrupt its save."""
     if env.get("HALO2_PORT_WINDOW", "0") not in ("", "0"):
         return first
     try:
@@ -157,10 +157,12 @@ class Run(object):
         self.pressed = []           # the times of the Ctrl+C that ended the last wait
 
     def go(self):
-        """Runs the program to its end or to the time limit, where it gets TIME_SIGNAL: its handler reports where it was,
-        port/link/time_limit.c ends it through exit, and it is killed if it is still going TIME_GRACE seconds later. Ctrl+C
-        ends it the same way. One that comes at the moment the program ends by itself changes nothing here: it is left in the
-        caller's notes, or raised once the end is collected. However go() is left, no program stays behind."""
+        """Runs the program to its end or to the time limit, where it gets TIME_SIGNAL. Its handler reports where it was
+        and asks port/link/time_limit.c to end it through exit. If the request fails or that file is absent, the handler
+        ends it directly. The program is killed if it is still going TIME_GRACE seconds after the signal. Ctrl+C
+        ends it the same way. If the wait collects the program's own exit first, a simultaneous Ctrl+C stays in the
+        caller's notes or is raised once the end is collected. If the wait collects Ctrl+C first, ended records it.
+        On leaving go(), if the process is still running, try to kill it and wait up to CLEANUP_WAIT_SECONDS."""
         own = self.notes is None
         if own:
             self.notes = InterruptNotes()

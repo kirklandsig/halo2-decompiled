@@ -8,14 +8,13 @@ import struct
 from winplay.geometry import flat
 from winplay.memory import UNIT_CENTRE
 from winplay.player.common import (
-    LEVEL_SHIELD_FULL, LEVEL_TRACK_GAP, LEVEL_VITALS_EVERY, MOVER_EVERY, MOVER_FAR, MOVER_FAST, OBJECT_PARENT, OBJECT_TEAM,
-    OBJECT_VITALITY, PLAYER_UNIT_HANDLE, TEAMS, TEAMS_AT_PEACE, TEAMS_AT_PEACE_AT)
+    GAME_TICKS_PER_SECOND, LEVEL_SHIELD_FULL, LEVEL_TRACK_GAP, LEVEL_VITALS_EVERY, MOVER_EVERY, MOVER_FAR, MOVER_FAST,
+    OBJECT_PARENT, OBJECT_TEAM, OBJECT_VITALITY, PLAYER_UNIT_HANDLE, TEAMS, TEAMS_AT_PEACE, TEAMS_AT_PEACE_AT)
 from winplay.player.riding import (
-    CHILD_LIMIT, FIRST_CHILD, NEXT_CHILD, OBJECT_BIPED, OBJECT_HANDLE, OBJECT_VEHICLE, VECTOR3, VEHICLE_CLOSED,
-    VEHICLE_READ_SIZE, VEHICLE_UP, VEHICLE_WRECK, vehicle_flag)
-from winplay.player.saves import GAME_TICKS_PER_SECOND
+    CHILD_LIMIT, FIRST_CHILD, NEXT_CHILD, OBJECT_BIPED, OBJECT_HANDLE, OBJECT_VEHICLE, UNIT_DEAD_FLAG, VECTOR3,
+    VEHICLE_CLOSED, VEHICLE_READ_SIZE, VEHICLE_UP, unit_flag)
 
-FIGHT_EVERY, AIM_EVERY = 0.4, 0.1   # seconds between two reads of the units in a fight, and while the aim follows one
+FIGHT_EVERY, AIM_EVERY = 0.4, 0.1   # seconds between reads in a fight and while tracking aim, unless MOVER_EVERY applies
 LEVEL_NEAR_UNITS, NEAR_KEPT = 25.0, 6   # the enemies a read keeps the places of: this near, so many
 BODY_CHANGE = 0.01              # record a change this large and count a loss as a hit
 SHIELD_CHANGE = 0.05            # minimum shield change for a reading in the report
@@ -27,37 +26,39 @@ TEAM_NUMBER = struct.Struct("<h")
 # The unit keeps up to four attackers. The largest contributor keeps its place.
 UNIT_STRIKES, STRIKE_COUNT = 0x2f0, 4
 STRIKE_RECORD = struct.Struct("<ifii")   # game time, total damage, object handle, player
+STRIKE_DAMAGE_LIMIT = 1e6       # reject damage readings at or above this value
 STRIKE_AFTER = 6.0              # seconds to keep checking the unit's last handle after its loss
 DEATH_CUTOFF_ALLOWANCE = 0.05   # seconds allowed past the cutoff for rounded reading times
 DEATH_BODY_TOLERANCE = 0.01     # how far above the lowest body reading still counts
-DEATH_STRIKE_AGE = 15.0         # maximum age of the attacker record in seconds
+DEATH_STRIKE_AGE = 15.0         # maximum age of the reading of the attacker list in seconds
 TRACK_STEP, TRACK_KEPT = 0.5, 240   # the places of the unit's track: this far apart, so many
 TRACK_DROP = 0.6                # a fall this high between two of them: nothing before it can be walked back to
 VEHICLE_NEAR, VEHICLES_KEPT = 40.0, 200    # maximum distance and number of vehicles in the report
 STRIKE_KINDS = {OBJECT_VEHICLE: "a vehicle", OBJECT_BIPED: "a biped"}
 
 
-def strike_source(q):
-    """Describe the attacker, including its object index and definition when known."""
-    if q["itself"]:
+def strike_source(attacker):
+    """Describe the attacker, including its object index and definition when known.
+    Omit both when the unit strikes itself."""
+    if attacker["itself"]:
         return "itself or its fall"
-    if q["index"] is None:
+    if attacker["index"] is None:
         return "nobody known"
-    kind = STRIKE_KINDS.get(q["kind"], "object")
-    definition = "-" if q["definition"] is None else "0x%x" % q["definition"]
-    return "%s %d (definition %s)" % (kind, q["index"], definition)
+    kind = STRIKE_KINDS.get(attacker["kind"], "object")
+    definition = "-" if attacker["definition"] is None else "0x%x" % attacker["definition"]
+    return "%s %d (definition %s)" % (kind, attacker["index"], definition)
 
 
-def strike_description(q):
+def strike_description(attacker):
     """Describe one attacker's damage and how long before the latest strike it occurred."""
-    words = strike_source(q)
-    if q["away"] is not None:
-        words += " %.1f away" % q["away"]
-    if q["peace"]:
+    words = strike_source(attacker)
+    if attacker["away"] is not None:
+        words += " %.1f away" % attacker["away"]
+    if attacker["peace"]:
         words += " of its own side"
-    words += " %.2f in all" % q["amount"]
-    if q["ago"]:
-        words += " %.1f s before" % (q["ago"] / GAME_TICKS_PER_SECOND)
+    words += " %.2f in all" % attacker["amount"]
+    if attacker["ago"]:
+        words += " %.1f s before" % (attacker["ago"] / GAME_TICKS_PER_SECOND)
     return words
 
 
@@ -65,7 +66,7 @@ def strike_words(strike):
     """Who hurt a unit last (Vitals.read_strikes), in words."""
     if not strike or not strike["by"]:
         return ""
-    attackers = ", ".join(strike_description(q) for q in strike["by"][:STRIKE_COUNT])
+    attackers = ", ".join(strike_description(attacker) for attacker in strike["by"][:STRIKE_COUNT])
     return "; hurt last by %s (body %.2f, shield %.2f then)" % (attackers, strike["body"], strike["shield"])
 
 
@@ -82,7 +83,7 @@ def read_team(watcher, obj):
 
 
 def peace_mask_spec(team):
-    """Return the watch for TEAM's 16-bit mask of allies, one bit per team."""
+    """Return the watch for TEAM's 16-bit mask of teams at peace with it, one bit per team."""
     return TEAMS_AT_PEACE % (TEAMS_AT_PEACE_AT + 2 * team)
 
 
@@ -112,7 +113,7 @@ class Vitals:
     """What is read of the player's unit and the others."""
 
     def fresh(self):
-        self.vital, self.vital_at = None, None  # the newest read of the unit, and when that was
+        self.vital, self.vital_at = None, None  # the newest successful read of the unit, and when the last attempt began
         self.vital_rows, self.vital_recent = [], []     # those the report keeps; the last few
         self.others = []                        # the units near at that read
         self.hits, self.deaths = [], []
@@ -123,7 +124,7 @@ class Vitals:
 
     def begin_again(self):
         """What is kept only until the level is set back."""
-        self.hit_at = None                      # when its shield or body last fell
+        self.hit_at = None                      # when a shield or body loss last reached the hit timer's threshold
         self.track = []                         # its places, TRACK_STEP apart: {"at", "full", "second"}
 
     def read_vitals(self, second):
@@ -153,7 +154,8 @@ class Vitals:
         self.unit_was = (handle, second)
         self.read_strikes(w, me, second, False)
         foes, friends = [o for o in self.others if not o["peace"]], [o for o in self.others if o["peace"]]
-        before, v = self.vital, {
+        before = self.vital
+        current = {
             "second": round(second, 1), "game time": self.scripts.game_time(), "body": round(body, 3),
             "shield": round(shield, 3), "max body": round(most_body, 2), "max shield": round(most_shield, 2), "team": team,
             "place": self.frame_place(centre), "centre": centre,
@@ -163,10 +165,10 @@ class Vitals:
             "nearest": [[round(o["distance"], 2), o["kind"], round(o["height"], 2), self.frame_place(o["at"]),
                          round(o["body"], 2), round(o["shield"], 2)]
                         for o in foes if o["distance"] <= LEVEL_NEAR_UNITS][:NEAR_KEPT]}
-        self.vital = v
-        self.vital_recent = (self.vital_recent + [v])[-RECENT_KEPT:]
-        self.note_read(before, v, second)
-        self.note_track(centre, shield >= LEVEL_SHIELD_FULL, most_shield <= 0.0, v["second"])
+        self.vital = current
+        self.vital_recent = (self.vital_recent + [current])[-RECENT_KEPT:]
+        self.note_read(before, current, second)
+        self.note_track(centre, shield >= LEVEL_SHIELD_FULL, most_shield <= 0.0, current["second"])
 
     def vitals_every(self):
         if any(m["speed"] >= MOVER_FAST and m["away"] <= MOVER_FAR for m in self.movers.values()):
@@ -190,36 +192,38 @@ class Vitals:
                 continue
             other_team = read_team(w, obj)
             held = w.read_at(obj + OBJECT_PARENT, OBJECT_HANDLE.size) if kind == OBJECT_BIPED else None
-            same = other_team is not None and other_team == team
-            others.append({"distance": flat(centre, at), "kind": kind, "same team": same, "index": index, "team": other_team,
+            others.append({"distance": flat(centre, at), "kind": kind, "index": index, "team": other_team,
                            "rides": held is not None and OBJECT_HANDLE.unpack(held)[0] != -1,
                            "peace": at_peace(team, other_team, peace),
                            "height": at[2] - centre[2], "at": at, "body": body, "shield": shield})
         return sorted(others, key=lambda o: o["distance"])
 
-    def note_read(self, before, v, second):
-        """Compare V with BEFORE to decide whether to record a reading or a hit.
+    def note_read(self, before, current, second):
+        """Compare CURRENT with BEFORE to decide whether to record a reading or a hit.
         Keep the first reading and changes in nearby enemy counts, body or shield that meet the reporting thresholds.
         A smaller shield loss can restart the hit timer without adding a hit to the report."""
-        body, shield = (before["body"] - v["body"], before["shield"] - v["shield"]) if before is not None else (0.0, 0.0)
-        if (before is None or abs(body) >= BODY_CHANGE or abs(shield) >= SHIELD_CHANGE or
-                before["others within"] != v["others within"]) and len(self.vital_rows) < ROWS_KEPT:
-            self.vital_rows.append([v["second"], v["game time"], v["body"], v["shield"], v["place"], v["others within"],
-                                    v["nearest"][0][0] if v["nearest"] else None])
-        if (shield >= HIT_DROP or body >= BODY_CHANGE) and len(self.hits) < HITS_KEPT:
-            hit = {k: v[k] for k in ("game time", "body", "shield", "place", "others within", "nearest")}
+        body_lost = before["body"] - current["body"] if before is not None else 0.0
+        shield_lost = before["shield"] - current["shield"] if before is not None else 0.0
+        if (before is None or abs(body_lost) >= BODY_CHANGE or abs(shield_lost) >= SHIELD_CHANGE or
+                before["others within"] != current["others within"]) and len(self.vital_rows) < ROWS_KEPT:
+            nearest = current["nearest"][0][0] if current["nearest"] else None
+            self.vital_rows.append([current["second"], current["game time"], current["body"], current["shield"],
+                                    current["place"], current["others within"], nearest])
+        if (shield_lost >= HIT_DROP or body_lost >= BODY_CHANGE) and len(self.hits) < HITS_KEPT:
+            hit = {k: current[k] for k in ("game time", "body", "shield", "place", "others within", "nearest")}
             hit.update(self.doing())
-            hit["fell"] = [round(body, 3), round(shield, 3)]
-            hit["run second"] = v["second"]
+            hit["fell"] = [round(body_lost, 3), round(shield_lost, 3)]
+            hit["run second"] = current["second"]
             self.hits.append(hit)
-        if shield >= SHIELD_DROP or body >= BODY_CHANGE:
+        if shield_lost >= SHIELD_DROP or body_lost >= BODY_CHANGE:
             self.hit_at = second
 
     def doing(self):
         """What the unit was at, for a note of a hit or a death."""
+        way = self.current_way
         return {"answering": None if self.target is None else list(self.target), "state": self.state,
-                "way place": None if self.kept is None else [self.kept["volume"], self.kept["at"] + 1],
-                "way aim": None if self.kept is None else self.kept["note"].get("aim")}
+                "way place": None if way is None else [way["volume"], way["at"] + 1],
+                "way aim": None if way is None else way["note"].get("aim")}
 
     def note_track(self, centre, full, no_shield, second):
         """Add the unit's place to its own track, which a retreat goes back by.
@@ -235,7 +239,7 @@ class Vitals:
 
     def note_vehicles(self, w, second):
         """Record each vehicle near the unit once for the report, as it was first read there.
-        The record says where it stood, whether the game lets anybody in and how many bipeds sat in it. It shows which
+        The record says where it stood, whether its flag blocks player entry and how many bipeds sat in it. It shows which
         part of a level has a vehicle that could be driven."""
         for o in self.others:
             if o["kind"] != OBJECT_VEHICLE or o["distance"] > VEHICLE_NEAR or o["index"] in self.vehicles or \
@@ -261,8 +265,8 @@ class Vitals:
             self.vehicles[o["index"]] = {
                 "run second": round(second, 1), "place": self.frame_place(o["at"]), "away": round(o["distance"], 1),
                 "height": round(o["height"], 1), "kind": struct.unpack_from("<I", raw)[0] & 0xffff, "sit in it": sits,
-                "carried": parent != 0xffff, "wreck": vehicle_flag(raw, VEHICLE_WRECK),
-                "closed": vehicle_flag(raw, VEHICLE_CLOSED),
+                "carried": parent != 0xffff, "wreck": unit_flag(raw, UNIT_DEAD_FLAG),
+                "closed": unit_flag(raw, VEHICLE_CLOSED),
                 "upright": round(VECTOR3.unpack_from(raw, VEHICLE_UP)[2], 2), "peace": o["peace"],
                 "speed": round(m.get("speed", 0.0), 1), "after": self.last_passed()}
 
@@ -270,31 +274,38 @@ class Vitals:
         """Record the attackers of the unit at ME, most recent first.
         AFTER is true when the current unit cannot be found and ME comes from its previous handle.
         In that case, save the reading even if the attacker list is empty."""
-        raw, vitality = (w.read_at(me + UNIT_STRIKES, STRIKE_COUNT * STRIKE_RECORD.size), read_vitality(w, me)) \
-            if me else (None, None)
+        if not me:
+            return
+        raw = w.read_at(me + UNIT_STRIKES, STRIKE_COUNT * STRIKE_RECORD.size)
+        vitality = read_vitality(w, me)
         if raw is None or vitality is None:
             return
         got = sorted(((time, amount, handle, player) for time, amount, handle, player in STRIKE_RECORD.iter_unpack(raw)
-                      if time > 0 and 0.0 < amount < 1e6), reverse=True)
+                      if time > 0 and 0.0 < amount < STRIKE_DAMAGE_LIMIT), reverse=True)
         newest = got[0][0] if got else 0
-        known, by = {o["index"]: o for o in self.others}, []
+        known = {o["index"]: o for o in self.others}
+        attackers = []
         own, _ = self.unit_was or (None, None)
         for time, amount, handle, _ in got:
             index = None if handle == -1 else handle & 0xffff
-            o, tag = known.get(handle & 0xffff), None if index is None else w.read_at(w.object_address(handle) or 0, 4)
-            by.append({"ago": newest - time, "amount": round(amount, 2), "index": index,
-                       "itself": own is not None and handle == own,
-                       "definition": None if tag is None else struct.unpack("<I", tag)[0] & 0xffff,
-                       "kind": o and o["kind"], "away": o and round(o["distance"], 2), "peace": o and o["peace"]})
-        if by or after:
+            unit = known.get(handle & 0xffff)
+            tag = None if index is None else w.read_at(w.object_address(handle) or 0, 4)
+            attackers.append({"ago": newest - time, "amount": round(amount, 2), "index": index,
+                              "itself": own is not None and handle == own,
+                              "definition": None if tag is None else struct.unpack("<I", tag)[0] & 0xffff,
+                              "kind": unit and unit["kind"], "away": unit and round(unit["distance"], 2),
+                              "peace": unit and unit["peace"]})
+        if attackers or after:
             body, shield = vitality[2:]
             self.strike = {"second": round(second, 1), "body": round(body, 3), "shield": round(shield, 3), "after": after,
-                           "by": by}
+                           "by": attackers}
 
     def note_death(self, second, gt):
         """Record a death for the report, with the latest read near the unit's lowest body.
-        GT is the game time the level was set back to. Reads made after fresh_before, the read of the scripts before the
-        newest, are left out. A read made after the level was loaded again is of the checkpoint, though the game time is
+        GT is the game time the level was set back to. The cutoff is fresh_before, the time of the previous poll
+        that saw a new script reading, plus DEATH_CUTOFF_ALLOWANCE for rounding.
+        Without fresh_before, all recent reads count.
+        A read made after the level was loaded again is of the checkpoint, though the game time is
         still the old one until the scripts are read."""
         cut = self.fresh_before
         before = [r for r in self.vital_recent if cut is None or r["second"] <= cut + DEATH_CUTOFF_ALLOWANCE]

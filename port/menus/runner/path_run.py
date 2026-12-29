@@ -6,7 +6,7 @@ import shutil
 import time
 
 from measures.profile import KEPT_FILE, keep_profiles
-from runner import PLAY_OUT
+from runner import PLAY_OUT, run_name
 from runner.commands import PREFERENCES_OPTIONS, last_of, preferences_mode, run_command
 from runner.linux_program import LinuxProgram
 from runner.ready import READY_ROOM, append_lines, ready_copy, ready_steps
@@ -38,7 +38,7 @@ class PathRun:
     def __init__(self, args, play, path, steps, own, ready, say):
         self.args, self.play, self.steps, self.own, self.say = args, play, steps, own, say
         self.name = path_name(path)
-        self.run_dir = os.path.join(args.winplay_out if args.windows else args.out or PLAY_OUT, "menus-" + self.name)
+        self.run_dir = os.path.join(args.winplay_out if args.windows else args.out or PLAY_OUT, run_name(self.name))
         self.driver, script = None, os.path.abspath(path)
         if ready:
             self.own = dict(own, **{"--seconds": ["%g" % (
@@ -119,7 +119,7 @@ class PathRun:
         return watched
 
     def watch_windows(self):
-        """The same on the Windows program, which has port/play's kept cache for as long as it runs."""
+        """The same on the Windows program. If the settings name a kept cache, the runner locks it for the run."""
         program = WindowsProgram(self.settings["tag"], self.name, self.args.winplay_out, self.args.port_out)
         held = None
         if "cache folder" in self.settings:

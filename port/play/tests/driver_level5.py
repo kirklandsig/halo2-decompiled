@@ -154,8 +154,9 @@ def no_grenade_from_behind_the_crates():
 
 @check
 def jump_past_a_friend():
-    """A friend who stands before the ledge's rim sends the jump from there short, so the unit goes along the rim until its
-    way is free. One behind it, or beside the way, is let be; and an enemy is no friend."""
+    """A friend who stands before the ledge's rim sends the jump from there short, so the unit tries other spots along
+    the rim. If none is clear, it chooses LEDGE. A friend at least 0.3 units behind the start or more than 0.45
+    units from the jump path does not block it. An enemy is no friend."""
     w = Aboard()
     d, ledge = w.d, level5.LEDGE
     to = at4(ledge[0], ledge[1] - 4.0, ledge[2] - 1.4)
@@ -344,7 +345,8 @@ def run_through_the_hall():
 def weapon_of_the_yard():
     """Check how the driver approaches the weapon in the yard.
     It chooses no route from the ledge above the weapon. Near the end of the ledge it goes around the end.
-    On the weapon's floor it walks straight toward the weapon. It goes with many rounds left too, but once only."""
+    On the weapon's floor it walks straight toward the weapon. It goes with many rounds left too, but normally
+    skips the weapon for 3,000 ticks after starting a trip to it."""
     d = on_level5(2024, rounds=(250, 60), arms={})
     for at, first in (((821.3, 789.24, -19.46), None), ((807.5, 786.9, -18.8), (807.85, 786.25)),
                       ((812.0, 784.6, -20.0), (811.0, 785.2))):
@@ -628,9 +630,10 @@ def seen_on_the_way_down():
 
 @check
 def crew_that_is_fought():
-    """On board, fight enemies on the same floor, only within striking distance when out of ammunition.
+    """On board, fight enemies on the same floor, only within 2.2 units when out of ammunition.
     From the ledge, target enemies upstairs even when they cannot see the unit. A nearly beaten enemy can
-    take priority if it is within 2.5 units of the nearest enemy's distance."""
+    take priority if it is at most 2.5 units farther away than the first candidate. Enemies that see the unit
+    can come first even when another enemy is nearer."""
     for on, up, rounds, far, fights in ((1, -1.8, (8, 144), 3.0, False), (1, 0.0, (8, 144), 3.0, True),
                                         (None, -1.7, (8, 144), 6.0, True), (None, -3.7, (8, 144), 5.0, False),
                                         (1, 0.0, (0, 0), 3.0, False), (1, 0.0, (0, 0), 1.4, True)):

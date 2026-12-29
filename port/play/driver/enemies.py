@@ -24,10 +24,11 @@ MAX_VITALITY_READING = 1e5  # ignore implausible body and shield readings
 HUNT_FOR = 900              # ticks one enemy is gone to at most
 UNSEEN = 45                 # ticks an enemy must not have seen the unit before a fight passes over it
 IDLE = 300                  # ticks with nobody to go to before those left alone are enemies again
-AT_ITS_BACK = 5.0           # one so near that hits the unit is never left alone
+AT_ITS_BACK = 5.0           # a hit removes the nearest seeing enemy within this distance from the list left alone
 KNOWN_MOST = 4096           # more than the actors can know of
 HALF_HIGH = 0.35            # how far under its middle the place of a unit that sits is put (standing: geometry.UNIT_MIDDLE)
-# What is left of a body that a script protects from death (k_vitality_floor_threshold in object_vitality_floor.cpp)
+# A positive sum of body and shield this low suggests protection from death.
+# The game uses this threshold for the body alone (k_vitality_floor_threshold in object_vitality_floor.cpp).
 VITALITY_FLOOR = 0.0002
 
 
@@ -267,6 +268,7 @@ class Enemies:
             self.log("%.1f s t%d: to the enemy %d (squad %s) at %s, %.1f away, from %s%s" % (
                 seconds, tick, a.record, a.squad, self.where(a.place), math.dist(a.place, pos), self.where(pos), ", by a planned way"
                 if h["way"] else ""))
+        s.pop("hunt_idle", None)
         if self.approach("hunt", h["box"], pos, fw, tick, seconds, {"hunt": h["way"]} if h.get("way") else None):
             self.reset_walk()
         return True

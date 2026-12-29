@@ -7,11 +7,11 @@ import threading
 
 from planner import GRIDS, HERE
 
-AHEAD_FREE = 16         # GB of memory that must be free before floors are laid out ahead: the largest structure takes 7
+AHEAD_FREE = 16         # GiB of available memory needed to lay out floors ahead. The largest structure takes 7 GiB.
 
 
 def memory_free():
-    """GB of memory that a new process can have, as the system says; 0 where it does not."""
+    """Available memory in GiB as the system reports it. Return 0 if unavailable."""
     try:
         with open("/proc/meminfo") as f:
             return next(int(l.split()[1]) for l in f if l.startswith("MemAvailable:")) / 2.0 ** 20
@@ -52,7 +52,8 @@ class Planner:
         return self.answers.pop(number, None)
 
     def ahead(self, structures):
-        """Build grids for upcoming structures in one low-priority process. A large grid can take a minute.
+        """Build grids for upcoming structures in a low-priority process with four workers.
+        A large grid can take a minute.
         If memory is short or that process is busy, leave the request for a later call.
         Once requested, a structure stays in requested_ahead even if its process fails."""
         wanted = [st for st in structures if st not in self.requested_ahead]

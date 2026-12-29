@@ -18,7 +18,8 @@
 extern "C" void PORT_WINDOW_CALL port_window_on_focus(int gained);
 extern "C" void PORT_WINDOW_CALL port_window_on_motion(int right, int down);
 
-static const real MOUSE_STEP = 0.05f * 3.14159265f / 180.0f;	/* what one step of the mouse turns the view by, at the speed it has unless set */
+/* Radians per step at default sensitivity, before zoom and stun */
+static const real MOUSE_STEP = 0.05f * 3.14159265f / 180.0f;
 
 /* Presents a black picture each frame in the map when a window is requested.
    The first picture opens the window. The test gives it focus and checks

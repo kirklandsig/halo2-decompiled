@@ -97,7 +97,7 @@ def test_ballast_source_is_unreferenced_code_only():
 
 
 def fake_lib_tool(monkeypatch, members):
-    """Replace build.run_tool and return a list that records each call's first argument.
+    """Replace build.run_tool and return a list that records the first argument passed to the tool on each call.
 
     /LIST returns the supplied member names. /EXTRACT writes a COFF object
     followed by the member name so the test can identify what was extracted.
@@ -500,8 +500,8 @@ def test_immediate_restart_keeps_abandoned_writer_out_of_the_new_build(tmp_path,
 
     driver.py runs the build. sdk.py copies the source into the object and
     the object into the image. The selected tool signals ready after reading
-    its input, then waits for release while the test kills its build parent
-    and starts another build.
+    its input, then waits for release while the test kills the build driver
+    and starts another build. The tool's supervisor stays alive.
     """
     import sys
 

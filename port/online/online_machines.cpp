@@ -24,7 +24,10 @@
 
    The port gives each peer it knows a secure address of its own, 0.x.y.z.
    An "association" links that address to the peer's console address and
-   the identifier of the last key used with it. Every secure datagram carries
+   the identifier of the last key used with it. When the game releases the
+   last registration of that key, the association switches to another key
+   it still has, if any.
+   Every secure datagram carries
    the sender's console address and the key identifier in its header
    (online_host.h). The receiver checks that the identifier is registered,
    finds or creates the sender's association and gives the game its secure
@@ -49,12 +52,13 @@ static int port_key_capacity = port_key_default;
 static port_key port_keys[port_key_room];
 
 /* Returns true if at least one session key is registered.
-   The game keeps a key from the moment it makes or joins a system link
-   lobby until it returns to the main menu. It has none in its menus.
+   The game registers a key when it makes a system link lobby or tries
+   to join one. It releases the key if the attempt fails or the session closes.
    The game calls transport_security_register_key 0x7a920 when it hosts
    a network session (network_session_host 0x59bd0), joins one or plays
    an online match. A local session (mode 0) needs no key.
-   While a key is registered, port_net_keep keeps this machine's address. */
+   While a key is registered, port_net_keep keeps this machine's address
+   unless the port sees no network cards for 10 seconds. */
 bool port_key_in_use(void)
 {
 	for (int i = 0; i < port_key_room; i++)
@@ -102,8 +106,7 @@ typedef char port_xnaddr_size[sizeof(XNADDR) == 0x24 ? 1 : -1];
 
 /* port_own_address, below, fills in this machine's console address from the
    port's settings (online_host.h). Returns true on success. Returns false and
-   clears the address when the port has no host address. If base_out is
-   nonnull, it receives the port base either way.
+   clears the address when the port has no host address.
    The fields are:
    - ina (+0): the host address;
    - inaOnline (+4): 0, since there is no online service;
@@ -123,15 +126,13 @@ const int port_address_name = 0xa;         /* abEnet */
 const int port_address_copy = 8;
 const int port_address_copy_size = 2 + PORT_NET_NAME;
 
-bool port_own_address(XNADDR *address, unsigned *base_out)
+bool port_own_address(XNADDR *address)
 {
 	unsigned char host[4];
 	unsigned base = 0;
 	bool none = port_net_title(host, &base) != 0;
 	BYTE *bytes = (BYTE *)address;
 	memset(address, 0, sizeof(*address));
-	if (base_out)
-		*base_out = base;
 	if (none)
 		return false;
 	memcpy(bytes, host, 4);
@@ -201,8 +202,8 @@ DWORD port_loopback(void)
    - A peer is there for port_association_silence after its last datagram. Two
      clients of one host say nothing to each other during a game, so that alone
      would not do. One that the game asked for, and has not closed the
-     connection to since, is there as long as its hellos (online_probes.cpp)
-     come from the same address, unless this copy has been sending to it for
+     connection to since, is there as long as its plain datagrams or hellos
+     (online_probes.cpp) come from the same address, unless this copy has been sending to it for
      port_association_silence without an answer.
    - The game knows a machine that comes back with another address by its name.
      So the same holds for a datagram under the name of a peer that the game
@@ -215,9 +216,10 @@ DWORD port_loopback(void)
    If another association in the same slot loses its last key, its record
    replaces the first one. Only port_find_parting finds these records.
    A copy that leaves a session releases the key first
-   (network_session_close 0x5a520). Only in its next frame does the observer
-   see that the peer is not connected, close the connection with a word to the
-   peer and flush that word (0x76f50, 0x784a0). Were the word refused, a host
+   (network_session_close 0x5a520). The observer can close the connection
+   in the same frame, either as it winds down the channel or when it finds
+   the peer disconnected. It flushes the closing message when it forgets
+   the address (0x76f50, 0x784a0). Were the word refused, a host
    still waiting for an answer to its last datagram would keep the dead
    connection (0x77580 closes one at once only when nothing is unanswered) and
    hand it to the same machine when it joins again (0x76aa0), and that join
@@ -226,7 +228,7 @@ const int port_association_room = 64;
 const int port_association_default = 40;   /* transport_start_network_libraries's cfgSecRegMax */
 const unsigned port_association_idle = 60000;     /* milliseconds */
 const unsigned port_association_silence = 2000;   /* milliseconds */
-const unsigned port_association_hello = 12000;    /* two hellos of port_hello_time may be lost */
+const unsigned port_association_hello = 12000;    /* one hello of port_hello_time may be lost */
 const unsigned port_association_parting = 2000;   /* milliseconds */
 static int port_association_capacity = port_association_default;
 
@@ -441,7 +443,7 @@ static bool port_is_here(int place)
 bool port_heard(const XNADDR *sender, const port_net_address *from)
 {
 	XNADDR own;
-	if (from->family != PORT_NET_FAMILY_IPV4 || !port_is_machine(sender) || !port_own_address(&own, NULL) ||
+	if (from->family != PORT_NET_FAMILY_IPV4 || !port_is_machine(sender) || !port_own_address(&own) ||
 		port_same_machine(sender, &own) || !port_is_here(port_net_place(from->address)))
 		return false;
 	unsigned now = port_net_milliseconds();
@@ -484,7 +486,7 @@ static bool port_does_not_answer(const port_association *entry)
 
 /* Returns true if the peer is still where its last datagram came from. Either that
    datagram is recent, or the game needs the peer, the peer has not stopped
-   answering, and its hellos still come from there. */
+   answering, and its plain datagrams or hellos still come from there. */
 static bool port_is_there(const port_association *entry)
 {
 	unsigned now = port_net_milliseconds();
@@ -568,7 +570,7 @@ int port_ways(const XNADDR *address, unsigned game_port, port_net_address *ways)
 	const BYTE *named;
 	XNADDR own;
 	int count = 0;
-	if (port_own_address(&own, NULL) && memcmp(address, &own, sizeof(own)) == 0)
+	if (port_own_address(&own) && memcmp(address, &own, sizeof(own)) == 0)
 	{
 		DWORD loopback = port_loopback();
 		count = port_add_way(ways, count, &loopback);
@@ -831,7 +833,7 @@ DWORD __stdcall XNetGetConnectStatus(IN_ADDR address)
 DWORD __stdcall XNetGetTitleXnAddr(XNADDR *address)
 {
 	XNADDR own;
-	bool found = port_own_address(&own, NULL);
+	bool found = port_own_address(&own);
 	if (address)
 		*address = own;
 	return found ? XNET_GET_XNADDR_STATIC : XNET_GET_XNADDR_NONE;
@@ -845,7 +847,7 @@ int __stdcall XNetXnAddrToInAddr(const XNADDR *address, const XNKID *kid, IN_ADD
 	if (!address || !key || !result)
 		return 1;
 	XNADDR own;
-	if (port_own_address(&own, NULL) && memcmp(&own, address, sizeof(own)) == 0)
+	if (port_own_address(&own) && memcmp(&own, address, sizeof(own)) == 0)
 	{
 		result->s_addr = port_loopback();
 		return 0;

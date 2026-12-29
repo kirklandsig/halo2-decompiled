@@ -17,7 +17,8 @@ GAME_IMAGE_RE = re.compile(r"^image(?:-[\w-]+)?\.(?:elf|exe)$")
 
 def drives_summary(path):
     """Return (drive count, file count, total size, disk space used) or
-    None if path cannot be listed. Each subdirectory counts as a drive.
+    None if path cannot be listed. Each subdirectory counts as a drive
+    unless it is a symbolic link.
     Both sizes are in bytes. Sparse cache files can use less than their size."""
     try:
         entries = sorted(pathlib.Path(path).iterdir())

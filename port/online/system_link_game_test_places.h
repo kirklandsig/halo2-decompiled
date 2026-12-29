@@ -15,7 +15,7 @@
    the group selected to move and from every place already assigned in
    this pass. The search ignores the current positions of all players
    selected to move, even if one of them fails to get a place. */
-static const real PLACE_APART = 2.0f;	/* as VOICE_APART */
+static const real PLACE_APART = 2.0f;
 
 enum
 {
@@ -23,24 +23,17 @@ enum
 	PLACE_KILL_VOLUME,
 	PLACE_NEAR_PLAYER,	/* within PLACE_APART of a player that stays */
 	PLACE_NEAR_PLACE,	/* within PLACE_APART of a place given before it */
-	PLACE_SEAT_TEST,	/* the seat tries only: the game would offer no seat of the vehicle there */
+	PLACE_SEAT_TEST,	/* the seat tries only: the host predicts no seat entry there */
 	PLACE_REASONS
 };
 
-/* Returns PLACE_ACCEPTED or the first rule the place breaks.
-   Check kill volumes before spacing so a nearby player cannot hide a kill volume.
-   Skip every player marked in moving and check the given_count places
-   assigned so far. Voice placement skips only the listener and talker.
-   volume gets the kill volume, or NONE. */
-static int place_refused(const real *place, const bool *moving, real given[][3], long given_count, long *volume)
+/* Return PLACE_ACCEPTED unless a player or a previously assigned place is too close. */
+static int check_place_spacing(const real *place, const bool *exempt, real given[][3], long given_count)
 {
-	*volume = kill_volume_at(place);
-	if (*volume != NONE)
-		return PLACE_KILL_VOLUME;
 	for (long j = 0; j < SAMPLED_PLAYERS; j++)
 	{
 		real there[3];
-		if (!moving[j] && player_unit_position(j, there) && separation(there, place) < PLACE_APART)
+		if (!exempt[j] && player_unit_position(j, there) && separation(there, place) < PLACE_APART)
 			return PLACE_NEAR_PLAYER;
 	}
 	for (long k = 0; k < given_count; k++)
@@ -49,9 +42,21 @@ static int place_refused(const real *place, const bool *moving, real given[][3],
 	return PLACE_ACCEPTED;
 }
 
+/* Return the first rule a vehicle placement breaks, or PLACE_ACCEPTED.
+   Check kill volumes first so a nearby player cannot hide a kill volume.
+   Voice placement checks spacing first and counts only otherwise usable places. */
+static int place_refused(const real *place, const bool *moving, real given[][3], long given_count, long *volume)
+{
+	*volume = kill_volume_at(place);
+	if (*volume != NONE)
+		return PLACE_KILL_VOLUME;
+	return check_place_spacing(place, moving, given, given_count);
+}
+
 /* the host's counts of one game: the places refused, by reason, and how often a
    player was left without one; beside a vehicle (the seat tries and the fire),
-   and the ways out in front of one (the fire) */
+   and the ways out in front of one (the fire). The final search for a way
+   without a clear shot does not count refusals. */
 static long beside_refused[PLACE_REASONS];
 static long beside_unplaced;
 static long front_ways_refused[PLACE_REASONS];
@@ -225,7 +230,8 @@ static bool placing_is_told(long i)
 	return placed_count[i] < 6 || placed_count[i] % 8 == 0;
 }
 
-/* Report the search totals and the first seat and kill volume refusals. */
+/* Report the search totals and the first kill volume refusal. Report the first
+   seat refusal if the search fails or placing_is_told returns true. */
 static void tell_beside_search(long i, long vehicle, long this_try, const s_beside_search *search)
 {
 	const s_place_refusals &refused = search->refused;
@@ -242,7 +248,8 @@ static void tell_beside_search(long i, long vehicle, long this_try, const s_besi
 }
 
 /* Beside a vehicle the lift starts at its origin's height. In front of
-   the vehicle it starts at the ground under the target. */
+   the vehicle it starts at the ground under the target. If the probe
+   misses, it starts at the row's reference height. */
 static const real UNIT_CLEARANCE = 0.3f;
 
 /* Detach the object before setting its position and turning it upright. */
@@ -253,7 +260,8 @@ static void put_upright(long object_index, const point3f &place, const vector3f 
 }
 
 /* Moves player i's unit beside a vehicle and turns it to face the vehicle
-   as the game's teleporters do. Returns true if the unit moves.
+   as the game's teleporters do. Returns true if it finds a place and
+   requests the move. It does not check whether the game accepts the position.
    The search starts at table entry first_entry and takes the first place that passes
    the rules. If seat_test is true, the place must also pass seat_test_at_place.
    moving identifies the players whose current positions the search ignores.
@@ -290,7 +298,7 @@ static bool put_beside_vehicle(long i, long unit_index, long vehicle, long first
 	if (placing_is_told(i))
 		printf("%splayer %ld is put beside vehicle 0x%lx (%ld of %ld here, at %.3f %.3f %.3f): side %ld, %.1f away, at game time %ld (try %ld; "
 			"it stood %.2f from its last place)\n", who, i, (unsigned long)vehicle, slot, count, centre.x, centre.y, centre.z, search.side,
-			search.distance, game_ticks(), placed_count[i], off);
+			search.distance, game_ticks(), this_try, off);
 	placed_where[i][0] = place.x;
 	placed_where[i][1] = place.y;
 	placed_where[i][2] = place.z;

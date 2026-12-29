@@ -5,18 +5,20 @@ On stretches marked "edges", check proposed steps against the unit's track and t
 
 import math
 
-from winplay.geometry import angles, bearing, flat, off, off_leg
+from winplay.geometry import angle_change, angles, bearing, flat, off_leg
 from winplay.player.common import (
     FOOTING, LEVEL_VITALS_EVERY, MOVER_EVERY, MOVER_FAR, MOVER_FAST, MOVER_HIGH, MOVER_WARY, WAY_HIGH)
 from winplay.player.pushes import reads_for
 from winplay.player.riding import OBJECT_VEHICLE
 
 BLIND_JUMP_UP = 0.15            # beside an edge a held push jumps only at a place this much higher than the unit
-# Clearance, seconds to closest approach and maximum age of a vehicle reading in seconds.
+# Clearance, seconds to closest approach and maximum reading age in seconds for wary() and coming().
 MOVER_WIDE, MOVER_SOON, MOVER_OLD = 1.8, 2.0, 1.0
 # During a dash, dodge only closer, more imminent passes. Turn halfway toward the dodge direction
 # unless it differs from the way ahead by more than DASH_AGAINST degrees.
 DASH_WIDE, DASH_SOON, DASH_AGAINST = 1.1, 1.3, 150.0
+VELOCITY_MIN_AGE, VELOCITY_MAX_AGE = 0.4, 1.5   # seconds between the two positions used to estimate the unit's speed
+DODGE_MIN_READS = 3             # shortest dodge push in gamepad reads
 DODGE_MARGIN = 0.2              # extra distance beyond the required clearance
 DODGE_HEAD_ON = 0.3             # below this clearance, dodge to the side the route takes
 # The shortest step aside, the most reads of its push, and how many notes of such steps the report keeps.
@@ -59,8 +61,10 @@ class Movers:
         got = [q for q in self.vital_recent if q.get("centre") is not None]
         for q in reversed(got[:-1]):
             t = got[-1]["second"] - q["second"]
-            if t >= 0.4:
-                return [(got[-1]["centre"][k] - q["centre"][k]) / t for k in (0, 1)] if t <= 1.5 else [0.0, 0.0]
+            if t >= VELOCITY_MIN_AGE:
+                if t <= VELOCITY_MAX_AGE:
+                    return [(got[-1]["centre"][k] - q["centre"][k]) / t for k in (0, 1)]
+                break
         return [0.0, 0.0]
 
     def coming(self, u, second, wide=MOVER_WIDE, soon=MOVER_SOON, own=(0.0, 0.0)):
@@ -83,10 +87,11 @@ class Movers:
         return first
 
     def by_edges(self):
-        """The volumes of the way file's "edges" lines while the unit is on the way to one of them or stands after it."""
+        """Return the marked volumes if the target or the current way leads to one of them.
+        With no target, check the last passed volume in its place. Otherwise return an empty tuple."""
         edges = self.rules("edges")
         _, now_for = self.target or (None, self.last_passed())
-        return edges if now_for in edges or self.kept is not None and self.kept["volume"] in edges else ()
+        return edges if now_for in edges or self.current_way is not None and self.current_way["volume"] in edges else ()
 
     def blind_jump(self, u, goal):
         """May a blocked push toward GOAL be retried with a jump?
@@ -96,8 +101,9 @@ class Movers:
         return not self.by_edges() or goal[2] - u[2] > BLIND_JUMP_UP
 
     def footing(self, u, degrees, far):
-        """Whether FAR from U toward DEGREES there is floor as far as the unit knows: within FOOTING of its own track or of
-        the way file's legs. Always so but on the stretches of an "edges" line."""
+        """Whether the unit knows of floor FAR from U toward DEGREES.
+        Return True away from marked edges or without a frame. Otherwise require a leg of the track or a marked
+        way within FOOTING horizontally. Its start must be within WAY_HIGH of the unit's height."""
         edges = self.by_edges()
         if not edges or self.frame is None:
             return True
@@ -108,7 +114,7 @@ class Movers:
 
     def dodge_step(self, view, pad, now, second, r):
         """One push out of a coming vehicle's way; False when none is needed, or there is nowhere to step."""
-        u, v, k = r.get("unit centre"), self.vital, self.kept
+        u, v, k = r.get("unit centre"), self.vital, self.current_way
         if u is None or v is None or not self.movers or self.riding(u, second):
             return False
         place = k["places"][k["at"]] if k is not None and k["at"] < len(k["places"]) else None
@@ -125,21 +131,21 @@ class Movers:
         side = math.degrees(math.atan2(m["v"][1] - own[1], m["v"][0] - own[0])) + (90.0 if left else -90.0)
         if dash:
             on = bearing(u, place)
-            turned = off(on, side)
+            turned = angle_change(on, side)
             side = side if abs(turned) > DASH_AGAINST else on + 0.5 * turned
         side = next((s for s in (side, side + 180.0) if self.footing(u, s, DODGE_STEP)), None)
         if side is None:
             return False
         clearance = aside if left else -aside
         far = max(DODGE_STEP, wide + DODGE_MARGIN - clearance)
-        reads = reads_for(far, self.pace(), DODGE_READS, 3)
+        reads = reads_for(far, self.pace(), DODGE_READS, DODGE_MIN_READS)
         note = {"run second": round(second, 1), "place": v["place"], "speed": round(m["speed"], 1),
                 "away": round(flat(u, m["at"]), 1), "seconds": round(when, 1), "aside": round(aside, 2),
                 "peace": m["peace"], "after": None}
         self.dodged += 1
         if len(self.dodges) < DODGES_KEPT:
             self.dodges.append(note)
-        self.walk_by(view, pad, now, second, r, off(angles(r["direction"])[1], side), reads,
+        self.walk_by(view, pad, now, second, r, angle_change(angles(r["direction"])[1], side), reads,
                      "the level: aside, %d reads, from a vehicle %.1f away that comes at %.1f a second (%.1f s, %.1f to the "
-                     "side)" % (reads, note["away"], m["speed"], when, abs(aside)), retreat=note, quick=True, dodge=note)
+                     "side)" % (reads, note["away"], m["speed"], when, abs(aside)), off_way=True, quick=True, dodge=note)
         return True

@@ -1,6 +1,7 @@
 // Tests how many breakable surfaces, such as panes of glass, get a network slot. The structure can have 256
-// breakable surfaces and each piece in it can have 8. A network game keeps up to 256 of them in step,
-// in groups of 32.
+// breakable surfaces and each piece in it can have 8. The network table has 256 slots in groups of 32.
+// Once the last group gets an identifier, usually at surface 225, the game skips the remaining surfaces.
+// This test leaves the groups without identifiers while it builds them.
 
 #include "../../../src/network/simulation/breakable_surface_groups.cpp"
 #include "../network_limits/limits.h"

@@ -65,7 +65,8 @@ int port_draw_room_for(unsigned count)
    vertex by itself gives, bit for bit; a program that writes constants or
    has an operation the blocks do not know runs each vertex as it ends.
    HALO2_PORT_VERTEX_HELD=0 runs each vertex as it ends. Unset or any other
-   value leaves the blocks on. */
+   value allows blocks if HALO2_PORT_VERTEX_FOUR permits them and
+   HALO2_PORT_VERTEX_PLAN selects the decoded program without checks. */
 static float port_draw_held[PORT_PROGRAM_BLOCK][PORT_VERTEX_REGISTERS][4];
 static unsigned port_draw_held_count;          /* the last of the primitive's vertices, not run yet */
 static int port_draw_held_mode = -1;
@@ -201,8 +202,9 @@ static void port_vertex_data(int index, float a, float b, float c, float d)
 	}
 }
 
-/* D3DDevice_SetVertexData2f/2s/4f/4ub/Color(index, ...): between begin and end (and the
-   game's own push words), a register's two or four values. The two-value forms fill the
+/* D3DDevice_SetVertexData2f/2s/4f/4ub/Color(index, ...) sets two or four values in a register.
+   The game mixes these calls with push words between Begin and End. It also sets registers
+   before stream draws outside Begin and End. The two-value forms fill the
    other two with 0 and 1. The colour and byte forms give each byte as a fraction of 255:
    interface_quad_draw_corners gives its colour in register 9 as a colour word, and the
    game's built-in program (g_vertex_shader_builtin_code) moves register 9 straight to the

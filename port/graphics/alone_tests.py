@@ -1,5 +1,5 @@
 """Build and run the host tests that need neither a driver nor the device that test.py builds.
-Most include the file they check, to reach what is private in it. watch_limits_test.c links the files it checks,
+Each includes the file it checks, to reach what is private in it. watch_limits_test.c links the rest of the watch,
 and vulkan_test.py builds the rest of the device for itself. test.py runs them all as one of its parts.
 To run them without the rest, from the worktree's root:
 
@@ -20,14 +20,15 @@ ALONE_LIBRARIES = ["-lm", "-ldl", "-lpthread"]
 # each test, the files it links and the words its build adds. In 64 bits the shape's record has gaps, which its own check
 # refuses, so texture_cache_test.c is a 32-bit program like the game
 ALONE_TESTS = {
-    "threads_test.c": ([], []),
-    "storage_test.c": ([GRAPHICS / ("graphics_%s.c" % name) for name in (
+    "tests/bands_test.c": ([], []),
+    "host/threads_test.c": ([], []),
+    "host/storage_test.c": ([GRAPHICS / ("graphics_%s.c" % name) for name in (
         "draw", "files", "formats", "frame_file", "frames", "log", "present")], []),
-    "pixel_checks_test.c": ([], []),
-    "texture_cache_test.c": ([], ["--target=i686-linux-gnu", "-msse2", "-mfpmath=sse"]),
-    "watch_limits_test.c": (sorted(HOST.glob("vulkan_watch*.c")), []),
+    "host/pixel_checks_test.c": ([], []),
+    "host/texture_cache_test.c": ([], ["--target=i686-linux-gnu", "-msse2", "-mfpmath=sse"]),
+    "host/watch_limits_test.c": (sorted(HOST.glob("vulkan_watch_*.c")), []),
 }
-BACKEND_TEST = "vulkan_test.py"     # builds and runs vulkan_test.c, which links the rest of the device
+BACKEND_TEST = "host/vulkan_test.py"     # builds and runs vulkan_test.c, which links the rest of the device
 
 
 def alone_program(test, log):
@@ -35,10 +36,10 @@ def alone_program(test, log):
     The Vulkan script builds its own test when it runs.
     """
     if test == BACKEND_TEST:
-        return [sys.executable, "-B", HOST / test]
+        return [sys.executable, "-B", GRAPHICS / test]
     files, words = ALONE_TESTS[test]
-    program = OUT / test.removesuffix(".c")
-    built = run(ALONE_CC + words + [HOST / test] + files + ALONE_LIBRARIES + ["-o", program], log)
+    program = OUT / pathlib.Path(test).stem
+    built = run(ALONE_CC + words + [GRAPHICS / test] + files + ALONE_LIBRARIES + ["-o", program], log)
     return None if built.returncode else [program]
 
 
@@ -47,14 +48,14 @@ def run_alone_test(test):
     log = []
     command = alone_program(test, log)
     if command is None:
-        return False, ["host/%s: did not build" % test], log
+        return False, ["%s: did not build" % test], log
     output, errors, status = run_test_program(command, test_settings.fresh())
     log.append("$ %s\n%s%s" % (" ".join(map(str, command)), output, errors))
     result = test_result(output, status)
     checks = [(state, "%s: %s" % (subject, what)) for subject, found in result["checks"].items() for state, what in found]
     failed = [what for state, what in checks if state == "FAIL"]
     whole = status == 0 and result["done"] and bool(checks)
-    lines = ["host/%s, built alone: %d checks pass, %d fail%s" % (
+    lines = ["%s, built alone: %d checks pass, %d fail%s" % (
         test, len(checks) - len(failed), len(failed), "" if whole or failed else "; stopped early (exit %s)" % status)]
     return whole and not failed, lines + ["  FAIL %s" % what for what in failed], log
 

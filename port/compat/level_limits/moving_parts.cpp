@@ -5,7 +5,7 @@
 #include "../../../src/ai/movement/path_node_bindings.cpp"
 #include "record_pool_test.h"
 
-enum { ROOM = k_path_node_binding_count, LIFT = 1 };
+enum { ROOM = k_path_node_binding_count, LIFT = 1, FAR_PAST_END = 30000 };
 
 s_record_pool *g_object_headers;
 
@@ -48,9 +48,9 @@ static void port_test(void)
 	limit_check(last_has(ROOM - 1) == LIFT && told == 0, "the part with number 99 has its place");
 	limit_check(path_node_point_to_world(NONE, &point, &place) && place.y == 2.0f, "a point on the ground is in the world already");
 	limit_check(last_has(ROOM) == NONE && told == 1, "the part with number 100 has none, and the limit is told");
-	limit_check(last_has(-5) == NONE && last_has(30000) == NONE, "nor has one with another number");
+	limit_check(last_has(-5) == NONE && last_has(FAR_PAST_END) == NONE, "nor has one with another number");
 	limit_check(!path_node_point_to_world(ROOM, &point, &place) && place.x == 1.0f, "a point on such a part stays as it is");
-	limit_check(!path_node_point_from_world(30000, &point, &place) && place.z == 3.0f, "also on the way back");
+	limit_check(!path_node_point_from_world(FAR_PAST_END, &point, &place) && place.z == 3.0f, "also on the way back");
 	limit_check(!path_node_vector_to_world(ROOM, &step, &way_to) && way_to.i == 4.0f, "so does a direction");
-	limit_check(!path_node_vector_from_world(30000, &step, &way_to) && way_to.k == 6.0f, "also on the way back");
+	limit_check(!path_node_vector_from_world(FAR_PAST_END, &step, &way_to) && way_to.k == 6.0f, "also on the way back");
 }

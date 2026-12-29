@@ -1,7 +1,7 @@
 """Identify the results that the console computes on the float unit in one LLVM function.
 This is part of the compiler pass described in __init__.py.
 
-Start with held(function, whole). It finds operations that use the float unit directly.
+Start with held(function). It finds operations that use the float unit directly.
 For files that also use SSE, follow Beside.held. It assigns whole expressions to the two units
 and repeats the analysis as it finds more values that must be stored or used only on the float unit."""
 
@@ -11,12 +11,13 @@ from float_rules.forms import (
 from float_rules.waiting import reaches
 
 
-def held(function, whole):
+def held(function):
     """Returns two sets of line numbers. The first contains results computed on the float unit and calls that
     return a rounded float in SSE. Both need a double form. The second contains results that an SSE expression
     in the same block reads from memory. It is None for a file without SSE. in_memory also treats the rounded
-    calls as stored as soon as they return. whole is true for a file that the console builds without SSE."""
-    f, sources, on = function, set(), set()
+    calls as stored as soon as they return. function.whole is true for a file that the console builds without SSE."""
+    f, whole = function, function.whole
+    sources, on = set(), set()
     for i, (kind, m) in f.steps.items():
         if kind == "narrow":
             # a double from another basic block was stored there: where the source narrows it, it means the rounded number
@@ -79,8 +80,8 @@ class Beside:
     def joined(self, i):
         """Return true if line i selects the value of a source variable where branches meet.
         Skip stores that clang combines. A variable's name ends in a number after a period, or
-        starts with cond for a choice in the source. The other names stand for record fields
-        that clang keeps out of memory."""
+        starts with cond for a choice in the source. Other names can stand for record fields
+        that clang keeps out of memory or for choices that the pass restores."""
         kind, m = self.f.steps.get(i, ("", None))
         return kind in ("phi", "choice") and i not in self.f.merged and VARIABLE.search(plain(m.group(1)))
 
@@ -182,8 +183,8 @@ class Beside:
             f.steps.get(u, ("",))[0] == "widen" for u in f.reads(d)))
 
     def reads_stored_field(self, i):
-        """whether line i works with a value of the float unit and a field that the function has stored: behind a branch the float
-        unit reads that from memory"""
+        """Does line i have the mark for a field read and an operand on the float unit?
+        Behind a branch the rule treats the field as available in memory."""
         f = self.f
         kind, m = f.steps.get(i, ("", None))
         return kind == "binary" and float_order.READS_FIELD in m.group(3) and any(
@@ -202,20 +203,21 @@ class Beside:
         places = [m.group(2) for m in map(STORE.match, f.lines[d:k]) if m and m.group(1) == name]
         return self.arithmetic(d) and any(f.block[d] != f.block[k] or not on_the_stack(f, place) for place in places)
 
+    def has_memory_source(self, d, k, eligible):
+        """Return true if line k can use a store, a branch variable or an eligible shared load of line d."""
+        return self.is_stored(d, k) or bool(self.joined(d)) or d in self.shared and eligible()
+
     def lies_in_memory(self, d, k):
-        """whether line k finds the value of line d in memory: it is stored, or a variable that the arms of a branch set, or a
-        number that was read from there for several uses, but not a part of a variable of the function that clang has taken
-        apart (sroa)"""
-        of_a_variable = ".sroa." in RESULT.match(self.f.lines[d]).group(1)
-        return self.is_stored(d, k) or bool(self.joined(d)) or d in self.shared and not of_a_variable
+        """Return true if line k finds the value of line d in memory when choosing a unit for a variable.
+        A load from a local record that clang split into separate values (.sroa.) belongs to SSE."""
+        return self.has_memory_source(d, k, lambda: ".sroa." not in RESULT.match(self.f.lines[d]).group(1))
 
     def can_be_read(self, d, k):
-        """whether line k can take the value of line d from memory: it is stored, or a variable that the arms of a branch set, or
-        the source reads it anew each time, from a field, a global variable or a parameter. A copy of one of these in a variable
-        of the function is SSE's."""
+        """Return true if the float unit can read the value of line d from memory at line k.
+        It can reread a field, global or parameter directly. A local copy belongs to SSE."""
         f = self.f
-        return self.is_stored(d, k) or bool(self.joined(d)) or d in self.shared and not any(
-            f.steps[u][0] == "binary" and OF_A_COPY in f.steps[u][1].group(1) for u in f.reads(d))
+        return self.has_memory_source(d, k, lambda: not any(
+            f.steps[u][0] == "binary" and OF_A_COPY in f.steps[u][1].group(1) for u in f.reads(d)))
 
     def is_on_the_unit(self, i, starts, ends_in_variable):
         """Return true if the float unit computes the expression that ends at line i and has these starts (expression).
@@ -341,7 +343,7 @@ class Beside:
         needs no value held only in SSE. For a variable set by branches, check that the float
         unit supplies at least one of the incoming values."""
         f, widens = self.f, lambda u: self.f.steps.get(u, ("",))[0] == "widen"
-        # the variables that a single line gives: loads for several uses, and arithmetic that is not on the unit yet
+        # the variables that a single line gives: loads from variables_in_memory and arithmetic not on the unit yet
         variables = self.shared | {i for i in f.steps if self.arithmetic(i) and not self.once(i) and i not in self.on}
         more = set()
         for i in variables - self.only:

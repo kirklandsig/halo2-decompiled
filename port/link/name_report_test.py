@@ -7,7 +7,7 @@ It also checks which reports and programs name_report.py refuses.
 
     python3 port/link/name_report_test.py
 
-It needs clang, lld, nm, readelf, c++filt and llvm-undname, and none of the game's files.
+It needs clang, lld, nm, readelf, strip, c++filt and llvm-undname, and none of the game's files.
 """
 
 import contextlib

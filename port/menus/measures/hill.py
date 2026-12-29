@@ -2,7 +2,7 @@
 import math
 
 from measures.game import (
-    HILL_HIDES, Level, check_camouflage, has_teams, in_hill, player_at, read_game, settings_of)
+    HILL_HIDES, Level, check_camouflage, has_teams, in_hill, read_game, read_game_and_player, settings_of)
 from measures.layout import PROBE_MOST, TICKS
 from measures.walking import Walker
 
@@ -32,7 +32,7 @@ def walk_into_hill(probe, most):
     shows the player in the hill, or None otherwise."""
     walker = Walker(probe, probe.pad)
     while probe.now < most:
-        got, me = read_game(probe.mem, probe.at), player_at(probe)
+        got, me = read_game_and_player(probe)
         if not got or me is None or got["finish"]:
             break
         unit = got["players"][me]["unit"]

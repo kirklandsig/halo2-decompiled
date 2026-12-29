@@ -1,4 +1,4 @@
-// Checks that a menu model's view supplies empty fog and turns off scaling to avoid a full-screen clear,
+// Checks that a menu model's view supplies empty fog and turns off scaling so shaders can use the screen copy,
 // whatever the stack held. The test records frame activations and the scaling flag. It draws no pixels.
 // @with port/compat/msvc_runtime.c
 

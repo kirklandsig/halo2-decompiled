@@ -1,8 +1,9 @@
 """port/runtime/disc_checks.py: the made-up copies of the game for disc_files_test.cpp and lost_files_test.cpp, and what a
 run of the first has to leave of them.
 
-make_disc_folder makes them before each run (port/test_discs.py): for disc_files_test.cpp one set of files as a folder and
-as images, for lost_files_test.cpp a folder and an image on the stick that it pulls out. After disc_files_test.cpp image_file_checks
+make_disc_folder makes them before each run (port/test_discs.py). For disc_files_test.cpp it makes images and a folder
+with only the files the game takes. For lost_files_test.cpp it makes a folder and an image on the stick that the test
+pulls out. After disc_files_test.cpp image_file_checks
 looks at the images, which nobody may have changed, and player_line_checks at the lines for the player. Each gives a list
 of (PASS or FAIL, the call, what)."""
 

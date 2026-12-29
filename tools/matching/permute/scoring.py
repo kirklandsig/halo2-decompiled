@@ -74,7 +74,7 @@ class Scorer:
             m = next(m for m in marked if m.retail == self.va)
             symbol = check.resolve(linkmap, m, standin_calls)
             # The linker can fold identical functions together or omit an unreferenced function.
-            # Reject this variant and let the search continue.
+            # If the target has no matching symbol, reject this variant and let the search continue.
             if symbol is None:
                 return WORST, 'not in the image'
             start, end = linkmap.extent(symbol)

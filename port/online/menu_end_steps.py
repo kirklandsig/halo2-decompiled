@@ -41,8 +41,9 @@ class EndSteps:
 
     Planner.step calls the step under way again and again, about once a
     second, and each call does what is due then. T is the run's second.
-    SCREENS are the screens the copy shows now. HISTORY says what each copy
-    has shown and since when. Between calls a step keeps its place in a
+    SCREENS gives the last screens read successfully from the copy.
+    HISTORY gives each copy's last known screens and marks and how long
+    each has been present, as a start time. Between calls a step keeps its place in a
     list: [phase, time, count] in ending, look, leaving and review, and
     [time, taps] in results. It is None until the step begins. A step that
     is done adds 1 to index. One that cannot go on stops the plan."""
@@ -69,7 +70,8 @@ class EndSteps:
         ("end-if-leader",), with IF_LEADER: the first way on a copy that
         may or may not lead the session. A pause list with no end game
         item says it does not: B closes the pause screen, and the step
-        ends. So does it when the game has ended meanwhile.
+        ends. The step also ends if it finds the game over before
+        it starts or while it tries to open the pause screen.
 
         Only quit-game and end-if-leader need the copy's history."""
         item = (PAUSE_QUIT, "quit") if quit else (PAUSE_END_GAME, "end game")
@@ -289,8 +291,9 @@ class EndSteps:
             self.end_is_done()
 
     def await_quit(self, t, screens, history):
-        """After the quit: mark the copy "=left" when out of the game with a
-        screen shown, or after twice CHANGE_WAIT regardless."""
+        """After the quit, mark the copy "=left" when the owner state shows
+        it is out of the game and it shows a screen without the pause menu,
+        or after twice CHANGE_WAIT regardless."""
         seen = history.get(self.copy.name, {}) if history is not None else {}
         state = session_state(seen)
         if state not in (None, SESSION_IN_GAME) and screens and PAUSE_SCREEN not in screens or \
@@ -315,8 +318,9 @@ class EndSteps:
         host quits a running game). When the dialog that asks whether to
         leave follows the B, the machine does not lead: the dialog is read
         from the copy's memory, which must be dialog 0x98, and answered
-        with B, its second choice; the step then waits for the leader's
-        way back to the lobby and taps nothing more."""
+        with B, its second choice. The step then waits for the leader's
+        way back to the lobby. It can tap B again if a choice dialog
+        stays open or appears again."""
         seen = history.get(self.copy.name, {})
         in_lobby = seen.get(SESSION_MARK % SESSION_PRE_GAME) if RESULTS_SCREEN not in screens and LOBBY_SCREEN in screens else None
         after_game = (SESSION_MARK % SESSION_POST_GAME) in seen
@@ -368,10 +372,11 @@ class EndSteps:
     def results_dialog(self, t):
         """Answer the dialog that asks whether to leave with B, its second choice,
         so that this copy stays. The dialog follows the B of a machine that does
-        not lead. Stop the plan if it is another dialog, cannot be read or stays
-        after END_STEP_TAPS taps."""
+        not lead. Stop the plan if the first dialog is wrong or remains
+        unreadable until the timeout. Stop if the dialog stays after
+        END_STEP_TAPS taps. Later taps skip the dialog check."""
         if self.results_asked is None:
-            # Record each new question here. While moving to leave, end_view logs only changes.
+            # Record the first question here. While moving to leave, end_view logs only changes.
             view, text = read_focused_view(self.read_choice, ChoiceDialog)
             if view is None:
                 self.end_view_timeout(t, self.results[0], "the dialog")
@@ -409,9 +414,10 @@ class EndSteps:
                 self.look_is_done()
             return
         if self.look is None:
-            if screens:
+            began = self.play_start_time(screens, seen)
+            if began is None:
                 return
-            self.look = ["wait", max(seen[SESSION_MARK % SESSION_IN_GAME], self.since), 0]
+            self.look = ["wait", began, 0]
         phase, at, count = self.look
         if phase == "wait":
             if not screens and t - at >= seconds:

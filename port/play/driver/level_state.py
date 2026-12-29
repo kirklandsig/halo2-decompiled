@@ -69,8 +69,10 @@ class LevelState:
         self.switches(reads)
 
     def threads(self, tick, scripts, pos):
-        """The scripts that run, in s["threads"]: what each evaluates by its four innermost frames, a function as f33
-        and a script as s368. (The later levels' play tells of its scripts itself.)"""
+        """Record up to four innermost frames per script in s["threads"], a function as f33 and a script as s368.
+        The thread list can include finished scripts. An empty list leaves the previous readings in place.
+        Levels three and four keep only the scripts in their WATCHED_SCRIPTS.
+        (The later levels' play tells of its scripts itself.)"""
         s = self.s
         try:
             _, running = scripts or (None, None)
@@ -183,7 +185,8 @@ class LevelState:
         return got
 
     def kills(self, tick, reads):
-        """The volumes that kill, in s["kill"] as (volume, box) while their bits are clear; a search keeps out of them.
+        """The volumes that kill, in s["kill"] as (volume, box) while their bits are clear. A search avoids their cells
+        at its starting height unless they are goals.
         To the log those the level has and those that are on."""
         s, have, on = self.s, [], []
         count = reads.get(watches.VOLUMES)

@@ -58,10 +58,45 @@ static inline void test_copy(char *destination, const char *source)
 		;
 }
 
+/* True when all count bytes have the given value. Reject a negative count. */
+static inline bool test_bytes_equal(const char *bytes, long count, char value)
+{
+	for (long i = 0; i < count; i++)
+		if (bytes[i] != value)
+			return false;
+	return count >= 0;
+}
+
+/* A host path under the test root, overwritten by the next call. */
+static inline const char *test_host_path(const char *root, const char *relative)
+{
+	static char path[1024];
+	test_copy(path, root);
+	test_copy(path + test_length(path), "/");
+	test_copy(path + test_length(path), relative);
+	return path;
+}
+
+/* Return the 100 ns count stored in the two halves of a file time. */
+static inline unsigned __int64 file_time_units(const FILETIME &time)
+{
+	return ((unsigned __int64)time.dwHighDateTime << 32) | time.dwLowDateTime;
+}
+
+/* The host's errno, read by checks and set by stand-ins. */
+#ifdef __ELF__
+extern "C" int *__cdecl __errno_location(void);
+static inline int &host_errno() { return *__errno_location(); }
+#else
+extern "C" int *__cdecl _errno(void);
+static inline int &host_errno() { return *_errno(); }
+#endif
+
 /* The platform header names only the seek methods the game uses. */
 enum { FROM_CURRENT_POSITION = 1 };
 
-/* Opens a console path with the game's own call and leaves out what no test changes. */
+/* Opens a console path with the game's own call. Passes zero for the sharing mode
+   and NULL for the security attributes and template file. */
 static inline HANDLE test_open(const char *path, DWORD access_mode, DWORD disposition, DWORD flags = FILE_ATTRIBUTE_NORMAL)
 {
 	return CreateFileA(path, access_mode, 0, NULL, disposition, flags, NULL);

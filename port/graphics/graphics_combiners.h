@@ -38,6 +38,12 @@ static inline void port_code_byte(struct port_code *c, unsigned value)
 		c->failed = 1;
 }
 
+/* Emit the x86 ModR/M byte for two registers, with no memory operand. */
+static inline __attribute__((always_inline)) void port_code_register_byte(struct port_code *c, unsigned reg, unsigned rm)
+{
+	port_code_byte(c, 0xc0 | (reg << 3) | rm);
+}
+
 static inline void port_code_u32_le(struct port_code *c, uint32_t value)
 {
 	port_code_byte(c, value & 0xff);
@@ -50,6 +56,7 @@ static inline void port_code_u32_le(struct port_code *c, uint32_t value)
 enum
 {
 	PORT_CODE_RET = 0xc3,
+	PORT_CODE_LOAD_SPAN = 0x0424448b,   /* mov eax, [esp + 4] */
 	/* The operations on vectors. SSE has the byte 0x0f ahead of these codes. AVX has a prefix of its own there, which says
 	   the same (port_mix_put in graphics_combiners_eight_code.h). */
 	PORT_CODE_LOAD = 0x28, PORT_CODE_STORE = 0x29, PORT_CODE_ADD = 0x58, PORT_CODE_MUL = 0x59, PORT_CODE_SUB = 0x5c,
@@ -59,13 +66,6 @@ enum
 	   equality of integers. The eight-pixel compiler gives port_mix_put that prefix apart from the code. */
 	PORT_CODE_TRUNCATE = 0xf35b, PORT_CODE_INT_AND = 0x66db, PORT_CODE_INT_EQUAL = 0x6676
 };
-
-/* What port_pixel_code_mode and port_pixel_wide_mode return when their
-   settings ask for a check. The code check runs the four-pixel code
-   against C. The wide check draws each band both ways (graphics_raster.c).
-   It also compares cached eight-pixel programs and their descriptions
-   with a fresh build. */
-enum { PORT_PIXEL_CODE_CHECK = 2, PORT_PIXEL_WIDE_CHECK = 2 };
 
 /* Return 1 if the stage computes the products and sums its writes need,
    each destination fits and each unknown input reads a valid slot.
@@ -101,7 +101,7 @@ static inline __attribute__((always_inline)) int port_code_final_inputs_valid(st
 	int input;
 	if (plan->g_slot >= PORT_PLAN_SLOTS || plan->g_lane > 3)
 		return 0;
-	for (input = 0; input < 6; input++)
+	for (input = 0; input < PORT_FINAL_INPUTS; input++)
 		if (!plan->final_known[input] && plan->final[input].kind == PORT_PLAN_FINAL_SLOT &&
 			plan->final[input].slot >= PORT_PLAN_SLOTS)
 			return 0;

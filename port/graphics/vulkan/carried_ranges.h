@@ -16,11 +16,13 @@
    The carried ranges mark bytes that are newer in the buffer than in console memory.
    port_vk_upload_carried fills gaps from console memory before copying the buffer to the next image.
    Carrying depth or swizzled pixels requires compute shaders. If an image cannot be carried,
-   the host waits for the card and copies the pixels back to console memory.
+   the host tries to copy the pixels back to console memory. A successful copy requires a wait for the card.
+   The image is parked even if the copy fails.
 
-   The carried bytes come to the memory (port_vk_carry_settle, a wait) before the game reads or
-   writes them there: a lock, the surface found within a texture, a draw or clear the software path
-   takes, a texture read from that memory. They are dropped when the memory is handed on
+   Before the game reads or writes carried bytes, the host tries to copy them back to memory
+   (port_vk_carry_settle, which waits if needed). This applies to a lock, a surface found within a texture,
+   a draw or clear the software path takes, or a texture read from that memory.
+   The carried bytes are dropped when the memory is handed on
    (port_vulkan_handed_on) or when an image over them is copied back, as its pixels are newer. A
    target whose first use is a clear of all of it needs no fill outside the check. The check
    (HALO2_PORT_GRAPHICS_CHECK) carries nothing: its images are never ahead of the memory. */
@@ -53,11 +55,11 @@ enum
 {
 	PORT_CARRY_PARKED,      /* colour images parked with pixels carried, including swizzled ones */
 	PORT_CARRY_FILLED,      /* images filled over carried bytes */
-	PORT_CARRY_SETTLED,     /* times carried bytes came to the memory, each a wait */
+	PORT_CARRY_SETTLED,     /* times carried bytes came to the memory, with a wait if needed */
 	PORT_CARRY_REUSED,      /* parked images taken up again */
-	PORT_CARRY_CLEARED,     /* targets not filled, as their first use cleared all of them */
+	PORT_CARRY_CLEARED,     /* full clears that skip a fill from memory or the carry buffer */
 	PORT_CARRY_SNAPSHOTS,   /* copies of a target for a draw into it that reads it (port_vk_target_snapshot) */
-	PORT_CARRY_TURNS,       /* times a full ring part led to submission without a wait (port_vk_ring_turn) */
+	PORT_CARRY_TURNS,       /* attempts to submit without waiting when a ring part fills (port_vk_ring_turn) */
 	PORT_CARRY_COUNTS
 };
 static unsigned long port_vk_carry_count[PORT_CARRY_COUNTS];

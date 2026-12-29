@@ -24,7 +24,8 @@ ORDER = ("files", "port files", "linux names", "replaced", "doubled", "own copie
 
 def note_left_out(link):
     """Adds the Linux link's rows for port-left-out.tsv to link.left_out: the port files that do not compile, and those
-    left out by rule. Prints the summary's line on them at once if a failed compile counts against the link."""
+    left out by rule. Prints the summary's line on them at once if a failed compile counts against the link,
+    unless an early start silences progress messages."""
     link.left_out.extend(left_out_unbuilt(r, link.args.compiler) for r in link.port_results if r["status"] != "built")
     link.left_out.extend(LeftOut("linux", file, why, fails="no") for file, why in files_left_out_by_rule())
     if left_out_failing(link.left_out, "linux"):
@@ -48,9 +49,9 @@ def say_left_out(link):
     --allow-left-out cannot excuse a file required by every Windows program."""
     failing = left_out_failing(link.left_out)
     write_left_out(link.out / "port-left-out.tsv", link.left_out)
-    fails = bool(failing) and (not link.args.allow_left_out or bool(link.needed_left_out))
     if not failing:
         return False
+    fails = not link.args.allow_left_out or bool(link.needed_left_out)
     links, files = sorted({r.link for r in failing}), len({r.file for r in failing})
     named = left_out_named(failing) if len(links) == 1 else "; ".join(
         "%s link: %s" % (LEFT_OUT_LINKS[l], left_out_named(left_out_failing(link.left_out, l))) for l in links)
@@ -118,8 +119,10 @@ def finish(link):
         past=[[p.name, p.size, p.at] for p in link.past])
     (link.out / "results.json").write_text(json.dumps(link.record, indent=1))
     if link.args.short and link.start_attempted and not status:
-        say("port link: the program has ended; the link's whole report (%d lines) is in %s" % (
+        say("port link: the whole report (%d lines) is in %s" % (
             len(lines), from_root(link.out / "summary.txt")))
+    elif link.args.short:
+        say(*lines)
     else:
         sys.stdout.write(summary)
     return INTERRUPT_STATUS if link.interrupted else status

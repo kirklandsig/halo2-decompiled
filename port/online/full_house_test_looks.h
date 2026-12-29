@@ -19,20 +19,24 @@
    beside another the player's own copy holds Y. With PORT_TEST_FINDS 1,
    a player holding two weapons taps Y to drop the second during the first
    FIND_TAP milliseconds of each FIND_KEEP interval. The intervals follow
-   the test clock and do not start at pickup. The rest is the game's: the host gives a
-   client's player the weapon (simulation_event_request_weapon_pickup), and tells
-   the others. For some of the meetings (full_house_test_hits.h) the host does so
-   too, with what they are fought with: second weapons, or grenades that stick. */
+   the test clock and do not start at pickup. The rest is the game's. The client
+   asks for the weapon (simulation_event_request_weapon_pickup). The host checks
+   the request and, if it succeeds, gives the player the weapon and tells the others.
+   For some of the meetings (full_house_test_hits.h) the host also puts players
+   beside second weapons or grenades that stick. The host handles grenade
+   pickups by touch. */
 #ifndef PORT_ONLINE_FULL_HOUSE_TEST_LOOKS_H
 #define PORT_ONLINE_FULL_HOUSE_TEST_LOOKS_H
 
 #include "equipment.h"
 #include "full_house_test_pad.h"
+#include "full_house_test_world.h"	/* world_object_at */
 #include "items.h"
 #include "object_datum.h"
 #include "object_dispatch.h"
 #include "object_lifecycle.h"
 #include "player_datum.h"
+#include "tag_links.h"
 #include "unit_object_type.h"
 #include "unit_record.h"
 #include "weapons.h"
@@ -53,14 +57,14 @@ enum
 	/* milliseconds */
 	FIND_EVERY = 700,		/* the host puts somebody so often, */
 	FIND_REST = 5000,		/* and the same player not again for so long */
-	FIND_HOLD = 1200,		/* a player beside a weapon holds Y for so long, */
-	FIND_LET_GO = 300,		/* and lets it go for a moment before it tries again */
+	FIND_HOLD = 1200,		/* beside a weapon, hold Y for this part of each test clock cycle, */
+	FIND_LET_GO = 300,		/* and release it for the rest */
 	FIND_KEEP = 7000,		/* who holds two taps it so often, */
 	FIND_TAP = 150,			/* for so long */
 
 	STICKING_GRENADE = 1		/* a unit's second kind of grenade: it sticks to who is hit */
 };
-static const real FIND_REACH = 0.8f;	/* a weapon so near can be taken */
+static const real FIND_REACH = 0.8f;	/* how close a weapon must be for the test to try a pickup */
 
 static bool finds_asked;		/* PORT_TEST_FINDS */
 static struct { unsigned int clock; long about; long value; } look_notes[LOOK_NOTES];
@@ -182,11 +186,11 @@ enum
    it is for FIND_NOTHING. */
 static int find_at(long slot, real *at)
 {
-	const s_object_header_datum *header = (const s_object_header_datum *)(g_object_headers->data + slot * g_object_headers->size);
-	const s_object_common_datum *object = header->identifier ? header->object : NULL;
-	if (!object || object->parent_index != NONE || (header->flags & k_object_header_pending_deletion))
+	long index;
+	byte flags;
+	const s_object_common_datum *object = world_object_at(slot, &index, &flags);
+	if (!object || object->parent_index != NONE || (flags & k_object_header_pending_deletion))
 		return FIND_NOTHING;
-	long index = (long)(((dword)(word)header->identifier << 16) | (dword)slot);
 	int found = FIND_NOTHING;
 	if (object->object_type == _object_kind_weapon)
 	{
@@ -195,7 +199,8 @@ static int find_at(long slot, real *at)
 	}
 	else if (object->object_type == _object_kind_equipment)
 	{
-		const s_pickup_equipment_tag *equipment = (const s_pickup_equipment_tag *)g_tag_instances[object->definition_index & 0xffff].bytes;
+		long tag = object->definition_index & k_tag_index_mask;
+		const s_pickup_equipment_tag *equipment = (const s_pickup_equipment_tag *)g_tag_instances[tag].bytes;
 		short kind = equipment->kind;
 		if (kind == _equipment_shield_overcharge || kind == _equipment_camouflage)
 			found = FIND_POWER_UP;
@@ -265,8 +270,8 @@ static bool weapon_beside(const real *at)
 	return false;
 }
 
-/* the gamepad of a player beside a weapon that it can take in its other hand: it
-   stands still and holds Y; and of one who has taken one and lets it fall */
+/* the gamepad of a player beside a weapon that supports dual wielding. It
+   stands still and holds Y to try a pickup. A player with two weapons can drop the second. */
 static void finds_pad(long local, s_pad_state *pad)
 {
 	long player = house_local_player(local), parent = NONE;

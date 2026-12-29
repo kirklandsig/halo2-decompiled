@@ -80,7 +80,7 @@ void port_vulkan_check_swizzled(void)
 /* Drop the carried bytes for the whole image before freeing it. */
 static void port_vk_forget_image(struct port_vulkan_image *image)
 {
-	port_vk_carry_drop(image->physical, image->physical + image->pitch * image->height);
+	port_vk_carry_drop(image->physical, port_vk_image_end(image));
 	port_vk_image_destroy(image);
 }
 

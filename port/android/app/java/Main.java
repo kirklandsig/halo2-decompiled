@@ -1,6 +1,6 @@
 // Manage the player's game files and map packs, launch the game and share
 // the last run's report. Start at onCreate for the buttons and onResume
-// for the check of the installed files.
+// for the check of the chosen disc image and installed files.
 // The game plays from copied files, or straight from the player's disc image
 // (ImageChoice), which goes first where both are there.
 // The launcher runs in a separate process from the game.
@@ -40,7 +40,7 @@ public final class Main extends Activity {
     private File parent;        // the app's folder on the phone's storage, or null if there is none
     private Copy copy;
     private Uri playFrom;       // the disc image that the game plays from, or null for the copied files
-    private boolean installed, busy;
+    private boolean readyToPlay, busy;
     private boolean playing;    // The game's window is on its way or in front, until this page is back.
     private String lastLog = "";        // the report of the last run, as the game's process gave it back
     private String pendingMessage, decoder;
@@ -128,13 +128,13 @@ public final class Main extends Activity {
 
     private void buttons() {
         boolean partial = preferences.contains(COPY_TREE);
-        show(R.id.play, !busy && installed);
+        show(R.id.play, !busy && readyToPlay);
         show(R.id.choose, !busy && parent != null);
-        choose.setText(installed && playFrom == null ? R.string.replace : R.string.choose);
+        choose.setText(readyToPlay && playFrom == null ? R.string.replace : R.string.choose);
         show(R.id.image, !busy && parent != null);
         chooseImage.setText(playFrom == null ? R.string.choose_image : R.string.change_image);
         show(R.id.extract, !busy && playFrom != null);
-        show(R.id.packs, !busy && installed);
+        show(R.id.packs, !busy && readyToPlay);
         show(R.id.resume, !busy && partial && parent != null);
         show(R.id.delete, !busy && parent != null && (partial || Copy.gameFolder(parent).exists()));
         show(R.id.settings, !busy);
@@ -178,7 +178,7 @@ public final class Main extends Activity {
             }
             runOnUiThread(() -> {
                 busy = false;
-                installed = state.ready;
+                readyToPlay = state.ready;
                 playFrom = state.ready ? state.image : null;
                 status.setText(pendingMessage != null ? pendingMessage : state.installationStatus);
                 pendingMessage = null;
@@ -187,7 +187,7 @@ public final class Main extends Activity {
         });
     }
 
-    // Looks at the player's disc image, if there is one, else at the copied files, and at the map packs beside them.
+    // Checks the installed files and map packs first. Prefers the chosen disc image if the game can play from it.
     // Runs on the worker.
     private void inspect(State state) throws IOException {
         File game = new Copy(parent).installed();
@@ -220,7 +220,7 @@ public final class Main extends Activity {
 
     // Opens the image and returns the page's words about it: its name, its size and whether it has films.
     // Throws DiscImage.Unusable if the game cannot play from it.
-    // copied: the files of an earlier copy are still on the phone.
+    // copied tells whether to mention an earlier copy that passes the file checks.
     private String describe(Uri document, boolean copied) throws IOException {
         Bridge.load();
         try (DiscImage disc = image.look(document)) {
@@ -291,11 +291,7 @@ public final class Main extends Activity {
         Uri document = image.document();
         if (document != null && document.toString().equals(tree))
             return;
-        try {
-            getContentResolver().releasePersistableUriPermission(Uri.parse(tree), READ);
-        } catch (SecurityException revoked) {
-            // The player or the document provider already withdrew access.
-        }
+        image.release(Uri.parse(tree));
     }
 
     private String missingFile(String path) {

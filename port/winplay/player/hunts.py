@@ -4,20 +4,24 @@ A hunt can begin while a script waits for a squad to die (waits.py), while the w
 too early (choosing.py), and at a door that is shut on the way or that somebody holds open (doors.py).
 
 Give allies time to finish the fight. Then approach a nearby enemy directly or ask the planner for
-a way to one. Keep the unit near the vehicles while it waits for a flight."""
+a way to one. Start with hunt_step. It checks flight_waited to keep the unit near the vehicles
+while it waits for a flight. On a moving deck, deck.py can call plan_hunt directly."""
 
-from winplay.geometry import angles, bearing, box_parts, flat, off, volume_inside
+from winplay.geometry import angle_change, angles, bearing, box_parts, flat, volume_inside
 from winplay.player.common import (
     LEVEL_FIGHT_CLOSE, LEVEL_FIGHT_LEAST, LEVEL_HUNT_AFTER, LEVEL_HUNT_MOVED, LEVEL_SEARCH_READS, PLAN_HUNTS, STAND_FAR,
     STAND_FARTHER)
-from winplay.player.doors import OBJECT_BIPED
 from winplay.player.pushes import reads_for
+from winplay.player.riding import OBJECT_BIPED
 
 HUNT_FAR = 15.0                 # maximum distance for a direct approach
 LEVEL_HUNT_LEASH = 9.0          # beyond this radius, a direct approach must not lead farther from the stand
+HUNT_INSIDE = 0.3               # aim this far inside LEVEL_FIGHT_CLOSE on a direct approach
+HUNT_MIN_READS = 3              # shortest push toward the enemy, in gamepad reads
 HUNT_BLOCKED = 6                # give up after this many consecutive blocked pushes
 HUNT_NEARER, HUNT_STALE = 0.3, 8    # minimum improvement on the best distance, and pushes allowed without it
 HUNT_LET = 40.0                 # seconds to skip that enemy on direct approaches, doubling on each failure up to eight times this
+HUNT_MAX_DOUBLINGS = 3          # cap on successive doublings of HUNT_LET for one enemy
 HUNT_ASIDE = 80.0               # degrees to turn aside when blocked
 PLAN_HUNT_AGAIN = 60.0          # seconds before retrying an enemy after the planning limit
 PLAN_HUNT_FAR = 45.0            # initial search radius for a planned approach
@@ -43,9 +47,9 @@ class Hunts:
           index             the enemy walked to now, or None
           best, stale       that enemy's best distance so far, and the pushes since without a gain of HUNT_NEARER.
                             note_hunt() adds both with the first enemy
-          blocked, was      the blocked pushes in a row, and the unit's place before the last push
-          note              the hunt's entry in the report, None until the first enemy is walked to"""
-        self.hunt = {"since": since, "at": list(at), "index": None, "blocked": 0, "was": None, "note": None}
+          blocked, before   the blocked pushes in a row, and the unit's place before the last push
+          note              the hunt's entry in the report, None until the first target for a direct approach is chosen"""
+        self.hunt = {"since": since, "at": list(at), "index": None, "blocked": 0, "before": None, "note": None}
 
     def end_hunt(self, why, second):
         h, self.hunt = self.hunt, None
@@ -53,7 +57,8 @@ class Hunts:
             h["note"]["to"], h["note"]["ended"] = round(second, 1), why
 
     def flight_waited(self):
-        """Whether a wait that is still too early leads to a flight: the unit stays by the vehicles meanwhile."""
+        """Whether a deferred wait or the next goal calls for the unit to stay by the vehicles for a flight.
+        The next goal can count before a script asks for it."""
         flies = self.rules("flies")
         return any(n["to"] is None and vol in flies and vol not in self.flown for (_, vol), n in self.early.items()) or \
             self.flight_next(flies)
@@ -87,7 +92,7 @@ class Hunts:
     def hunt_step(self, view, pad, now, second, r):
         """Asks the unit to step toward an enemy or asks the planner for a way to one.
         Returns True if it sends a walking push, requests a plan or waits for an answer or a retry.
-        A plan ready to walk is left in self.kept for the caller's next pass."""
+        A plan ready to walk is left in self.current_way for the caller's next pass."""
         h, u = self.hunt, r.get("unit centre")
         if self.flight_waited() or h is None or not self.fight_on or self.vital is None or u is None or \
                 second - h["since"] < LEVEL_HUNT_AFTER:
@@ -95,7 +100,8 @@ class Hunts:
         enemies = self.enemies()
         if any(o["distance"] <= LEVEL_FIGHT_CLOSE and self.in_sight(o) for o in enemies):
             return False
-        foes = [o for o in enemies if o["distance"] <= HUNT_FAR and self.hunt_left.get(o["index"], 0.0) <= second]
+        # A direct step needs a horizontal bearing. The planner can still try another floor.
+        foes = [o for o in enemies if 0 < o["distance"] <= HUNT_FAR and self.hunt_left.get(o["index"], 0.0) <= second]
         if self.planned is not None or not foes:
             return self.plan_hunt(second, r)
         if not any(self.in_sight(o) for o in foes) and self.plan_hunt(second, r):
@@ -104,18 +110,18 @@ class Hunts:
         self.note_hunt(h, o, second, r)
         if self.hunt_vain(h, o, u):
             times = self.hunt_times[o["index"]] = self.hunt_times.get(o["index"], 0) + 1
-            self.hunt_left[o["index"]] = second + HUNT_LET * 2 ** min(times - 1, 3)
+            self.hunt_left[o["index"]] = second + HUNT_LET * 2 ** min(times - 1, HUNT_MAX_DOUBLINGS)
             h["note"]["let be"] += 1
-            h["index"], h["blocked"], h["was"] = None, 0, None
+            h["index"], h["blocked"], h["before"] = None, 0, None
             return False
-        reads = reads_for(o["distance"] - LEVEL_FIGHT_CLOSE + 0.3, self.pace(), LEVEL_SEARCH_READS, 3)
-        want = off(angles(r["direction"])[1], bearing(u, o["at"]))
+        reads = reads_for(o["distance"] - LEVEL_FIGHT_CLOSE + HUNT_INSIDE, self.pace(), LEVEL_SEARCH_READS, HUNT_MIN_READS)
+        want = angle_change(angles(r["direction"])[1], bearing(u, o["at"]))
         # On odd blocked counts try a jump if safe. On even counts from 2 on alternate sides.
         aside = h["blocked"] >= 2 and h["blocked"] % 2 == 0
         jump = h["blocked"] % 2 == 1 and self.blind_jump(u, o["at"])
         if aside:
             want += HUNT_ASIDE if h["blocked"] % 4 == 0 else -HUNT_ASIDE
-        h["was"] = list(u)
+        h["before"] = list(u)
         h["note"]["pushes"] += 1
         self.walk_by(view, pad, now, second, r, want, reads,
                      "the level: to an enemy the script waits for (%d reads%s, %.2f away)" % (
@@ -127,7 +133,7 @@ class Hunts:
         """Track progress toward enemy O in hunt H and record blocked pushes.
         Start fresh progress counters when the target changes. Keep one report entry for the hunt."""
         if o["index"] != h["index"]:
-            h["index"], h["blocked"], h["was"], h["best"], h["stale"] = o["index"], 0, None, o["distance"], 0
+            h["index"], h["blocked"], h["before"], h["best"], h["stale"] = o["index"], 0, None, o["distance"], 0
         elif o["distance"] <= h["best"] - HUNT_NEARER:
             h["best"], h["stale"] = o["distance"], 0
         else:
@@ -137,8 +143,8 @@ class Hunts:
                          "blocked": 0, "let be": 0, "to": None, "ended": None}
             self.hunts.append(h["note"])
             self._row(second, "the script waits for a squad's end: to the nearest enemy, %.2f away" % o["distance"], r)
-        if h["was"] is not None:
-            h["blocked"] = h["blocked"] + 1 if flat(h["was"], r["unit centre"]) < LEVEL_HUNT_MOVED else 0
+        if h["before"] is not None:
+            h["blocked"] = h["blocked"] + 1 if flat(h["before"], r["unit centre"]) < LEVEL_HUNT_MOVED else 0
             h["note"]["blocked"] += 1 if h["blocked"] else 0
 
     @staticmethod
@@ -154,9 +160,10 @@ class Hunts:
 
     def plan_hunt(self, second, r):
         """Ask for a way to the nearest eligible enemy on any floor, or collect the pending answer.
-        Widen the search after STAND_FAR seconds without contact. Return True while planning or retrying.
+        Widen the search after STAND_FAR seconds waiting for a squad without contact or other activity.
+        Return True while planning or retrying.
         A pending plan is for an enemy when its key is a number, the enemy's index. A wait's key is a pair."""
-        if self.planner is None or self.kept is not None:
+        if self.planner is None or self.current_way is not None:
             return False
         if self.planned is not None and isinstance(self.planned["key"], int):
             return self.take_plan(second, r) is None

@@ -13,10 +13,10 @@
 
    Each library function here is one the game's compiled objects need and
    the image lacks, with the calling convention the game calls it with
-   (__stdcall: the callers push the arguments and never take them back), so
+   (__stdcall on x86: the callers push the arguments and never take them back), so
    each has the same decorated name as the game's reference. Built as a
-   game file is built (port/probe.py's command; the port's compiler is
-   clang with Microsoft's layout and the __fastcall default). It uses only
+   game file is built (port/probe.py's command uses clang with Microsoft's
+   layout and defaults to __fastcall on x86). ARM has one calling convention. It uses only
    the host's C library (the clock, for the random seed) and opens no host
    socket: the port starts offline. online_offline_test.cpp checks the
    answers; build_test.py builds and runs it. online_service_test.cpp
@@ -207,7 +207,7 @@ DWORD __stdcall XNetGetEthernetLinkStatus(void) { return 0; }
 DWORD __stdcall XNetGetTitleXnAddr(XNADDR *address)
 {
 	port_clear(address, sizeof(*address));
-	return XNET_GET_XNADDR_NONE;       /* network_session_host keeps mode 0 */
+	return XNET_GET_XNADDR_NONE;       /* network_session_host refuses network games */
 }
 #endif
 
@@ -216,7 +216,7 @@ DWORD __stdcall XNetGetTitleXnAddr(XNADDR *address)
    generator if that fails.
    transport_get_random_bytes calls this even offline.
    transport_get_random_identifier asks again while all 8 bytes are zero.
-   On a network the game uses these bytes for session identifiers. The host
+   The game uses these bytes for game IDs, search IDs and join requests. The host
    supplies them when possible because two copies of the local generator
    give the same sequence if their states have the same address and both
    copies first ask in the same second. */
@@ -465,7 +465,8 @@ HRESULT __stdcall XOnlineCleanup(void) { return S_OK; }
    0x6c8b0. On this failure online_logon_add_user frees its task slot
    (online_task_close), sets g_online_logon_task_index back to NONE and
    returns NONE. sign_in_live then runs sign_in_failed 0x24ba33, which
-   restarts the voice engine and passes false to the screen's callback. */
+   tries to restart the voice engine and passes false to the screen's
+   callback if one is set. */
 HRESULT __stdcall XOnlineLogon(const XONLINE_USER *users, const DWORD *services, DWORD service_count, HANDLE event, PXONLINETASK_HANDLE task)
 {
 	PORT_CALLED(XOnlineLogon);
@@ -571,7 +572,9 @@ CXo *g_pXo = NULL;
 #ifndef PORT_ONLINE_NATIVE
 /* online_task_continue 0x6c670, only for a task with a handle. Sign-in
    needs only the transport, other tasks need a connection. A failure marks
-   the task failed and finished in online_task_update 0x6c450 */
+   the task failed and finished in online_task_update 0x6c450. Sign-in
+   ignores this result and checks the logon status instead. Changes of users
+   have their own update function. */
 HRESULT __stdcall XOnlineTaskContinue(XONLINETASK_HANDLE task) { PORT_CALLED(XOnlineTaskContinue); (void)task; return port_offline_failure; }
 
 /* online_task_close 0x6b640, only for a task with a handle */
@@ -846,14 +849,16 @@ HRESULT __stdcall XOnlineStatRead(DWORD count, XONLINE_STAT_SPEC *specs, HANDLE 
 /* online_stats_read_result 0x92330, for a read task */
 HRESULT __stdcall XOnlineStatReadGetResult(XONLINETASK_HANDLE task, DWORD count, XONLINE_STAT_SPEC *specs, DWORD extra_size, BYTE *extra) { PORT_CALLED(XOnlineStatReadGetResult); (void)task; (void)count; (void)specs; (void)extra_size; (void)extra; return port_offline_failure; }
 
-/* online_stats_write 0x923c0, behind the same test: no task */
+/* online_stats_write 0x923c0, behind online_task_new_if_logged_on's sign-in test: no task */
 HRESULT __stdcall XOnlineStatWrite(DWORD count, const XONLINE_STAT_SPEC *specs, HANDLE event, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlineStatWrite); (void)count; (void)specs; (void)event; PORT_NO_TASK(task); }
 
 /* online_stats_write_succeeded 0x92450, for a write task */
 HRESULT __stdcall XOnlineStatWriteGetResult(XONLINETASK_HANDLE task, HANDLE *result, PXONLINE_STAT_ATTACHMENT_REFERENCE *references, DWORD *count) { PORT_CALLED(XOnlineStatWriteGetResult); (void)task; (void)result; (void)references; (void)count; return port_offline_failure; }
 
 /* online_round_create_id 0x73ae0, behind its own sign-in status test: a failure
-   and round 0, so no round is registered */
+   and round 0. online_round_create_id returns false. The matchmaking host
+   ignores that result and can still try to register round 0.
+   Registration fails separately. */
 HRESULT __stdcall XOnlineArbitrationCreateRoundID(ULONGLONG *round)
 {
 	PORT_CALLED(XOnlineArbitrationCreateRoundID);

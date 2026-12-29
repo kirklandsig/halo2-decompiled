@@ -80,8 +80,9 @@ say()
 	done
 }
 
-# the folder of the saves, as the runtime finds it (port/runtime/paths.c): in
-# the user's home, or beside the program for a user with none
+# The default saves folder, as the runtime finds it (port/runtime/paths.c).
+# Use XDG_DATA_HOME if it is an absolute path. Otherwise use .local/share
+# in the user's home, or beside the program for a user with none.
 home=${HOME:-$(getent passwd "$(id -u)" 2> /dev/null | cut -d : -f 6)}
 case ${XDG_DATA_HOME:-} in
 /*) shares=$XDG_DATA_HOME ;;
@@ -252,8 +253,8 @@ fi
 
 # ---- after the game ----
 
-# Whether this game kept a log. A new log is a new file with another inode
-# number (ls -i). A game that kept none has left the log of the game before.
+# Check whether this game creates a log with a different inode number (ls -i).
+# This misses a log that reuses an empty file or one that cannot be renamed.
 log=$saves/log.txt
 log_before=$(ls -i "$log" 2> /dev/null)
 kept_a_log()
@@ -261,9 +262,11 @@ kept_a_log()
 	[ -r "$log" ] && [ "$(ls -i "$log")" != "$log_before" ]
 }
 
-# If the game's pictures had stopped when it was ended, tells the player so
-# and returns what say returns. Fails without a word where the pictures went on
-# or this game kept no log, so the caller can say something else.
+# Tell the player if the log records more stops than recoveries and return
+# what say returns. The watch records up to 20 stops. It reports a stop
+# after 10 checks with no new picture, normally one check per second.
+# Fail without a word if no stop remains unmatched or this game kept no log,
+# so the caller can say something else.
 # port/link/standstill.c writes the two lines looked for. A player ends such a
 # game by Ctrl+C, in the desktop's list of programs or by force.
 told_of_standstill()
@@ -352,8 +355,9 @@ case $status in
 	told_of_standstill
 	;;
 4 | 99 | 126 | 127)
-	# (99 is a fault, which the log has. One of them the check knows more of:
-	# a window library that is made on SDL 3 ends the program where that lacks)
+	# (99 can mean a fault or a call to a missing function. The check knows
+	# more about one fault: a window library that is made on SDL 3 ends the
+	# program where that lacks)
 	if [ $status = 99 ] && ! grep -qs 'Failed loading SDL3 library' "$saves/log.txt"
 	then
 		:
@@ -367,7 +371,8 @@ case $status in
 	fi
 	;;
 137)
-	# (the message in a group of its own, which nobody asks to end)
+	# (try to put the message in a group of its own so it can stay open
+	# when the desktop asks the game's group to end)
 	group="systemd-run --user --scope --quiet --collect"
 	$group true 2> /dev/null && apart=$group
 	told_of_standstill ||

@@ -14,7 +14,7 @@
    The Linux stand-in also skips the first two blocks unless flags2
    is set to +skip_manual or MUSIC_STAND_IN_OLDER is set.
    An empty block at the end, as music_linux.c sends it, brings the last
-   one whole. When it is drained with NULL instead, that one fades.
+   one whole. When it is drained with NULL instead, that one plays at half strength.
 
    The settings, in the environment:
 

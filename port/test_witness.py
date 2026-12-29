@@ -12,9 +12,9 @@ A successful retry does not rule out an intermittent fault in the port.
         ...
 
 A program can also wait for a system resource that another program holds.
-The witness can time a call that needs the same resource. For example,
-network_cards asks for the list of network cards and can wait for the
-kernel's lock on all networks.
+Pass a probe to Witness to time a call that needs the same resource.
+For example, network_cards asks for the list of network cards and can
+wait for the kernel's lock on all networks.
 
 It needs nothing else of the port, as test_settings.py beside it.
 Python 3's standard library only.
@@ -25,21 +25,21 @@ import time
 
 
 def network_cards():
-    """Ask the kernel for the list of network cards, as the game does once a second. The answer waits while any program
-    of the PC makes or removes a network, which every sandbox does"""
+    """Ask the kernel for the list of network cards. The game requests a refresh at most once a second.
+    The call can wait while another program creates or removes a network."""
     socket.if_nameindex()
 
 
 class Witness(threading.Thread):
     """Measure the longest delay beyond a requested 5 ms sleep while a test runs.
-    If the caller supplies a function, the witness calls it after every fiftieth sleep.
-    The time the call takes counts toward that sleep's delay.
+    After every fiftieth sleep, call the optional probe and count its running
+    time toward that sleep's delay. The return value is ignored.
     saw_a_hold_up says whether the longest delay reached HELD_UP seconds, or another limit given to it."""
-    NAP, HELD_UP, NAPS_A_QUESTION = 0.005, 0.03, 50
+    NAP, HELD_UP, NAPS_PER_PROBE = 0.005, 0.03, 50
 
-    def __init__(self, question=None):
+    def __init__(self, probe=None):
         super().__init__(daemon=True)
-        self.question, self.over, self.longest = question, threading.Event(), 0.0
+        self.probe, self.over, self.longest = probe, threading.Event(), 0.0
 
     def run(self):
         naps = 0
@@ -47,8 +47,8 @@ class Witness(threading.Thread):
             before = time.monotonic()
             time.sleep(self.NAP)
             naps += 1
-            if self.question and naps % self.NAPS_A_QUESTION == 0:
-                self.question()
+            if self.probe and naps % self.NAPS_PER_PROBE == 0:
+                self.probe()
             self.longest = max(self.longest, time.monotonic() - before - self.NAP)
 
     def __enter__(self):

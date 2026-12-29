@@ -52,7 +52,7 @@ static const double answers_after = 20;
    records in pieces of 30, every tenth of which is a hole */
 enum { bytes_a_millisecond = 16, ahead = 60, piece = 30, piece_samples = piece * 8, hole_every = 10 };
 
-/* the hum, 38 decibels: no two samples in a row are the same (headset_server_test.c
+/* the hum, about 37 decibels: no two samples in a row are the same (headset_server_test.c
    looks for the order) */
 const short stand_in_hum[] = { 75, -75, 80, -80, 70, -70, 0 };
 

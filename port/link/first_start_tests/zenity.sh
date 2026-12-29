@@ -13,6 +13,14 @@ case "$1" in
 	while read line; do
 		echo "$line" >> "$here/progress"
 		if [ "$line" = "$(cat "$here/close" 2> /dev/null)" ]; then
+			if [ "$PORT_TEST_CANCEL_RENAME" ]; then
+				tries=0
+				while [ ! -f "$here/rename" ]; do
+					tries=$((tries + 1))
+					[ "$tries" -lt 1000 ] || exit 2
+					sleep 0.01
+				done
+			fi
 			# The player closes the window at this line. The file closed gets this script's process ID, and stand_in_game.c
 			# waits for that process to end (PORT_TEST_CLOSED). mv gives the file its name once the whole ID is in it.
 			echo $$ > "$here/closing"

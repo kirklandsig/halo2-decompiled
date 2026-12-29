@@ -81,8 +81,8 @@ def ids_given_to_bases(texts, constructors):
 
 
 def ids_given_later(texts, constructors):
-    """(id, class) for each load procedure that gives a constructor the id or sets it on the screen it made, and each
-    constructor that sets another one for another window (the pause screen's stick and button layouts)."""
+    """(id, class) for each load procedure that gives a constructor the id or assigns it directly to screen->screen_id,
+    and each constructor that sets another one for another window (the pause screen's stick and button layouts)."""
     takes_it_fourth = set(cls for cls, params, _, _ in constructors
                           if len(params) > 3 and params[3].split()[-1:] == ["screen_id"])
     for text in texts:

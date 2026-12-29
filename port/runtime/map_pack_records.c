@@ -22,7 +22,7 @@
 
    The log describes each record and each stretch of bytes between or
    outside the records. The player hears about the highest-priority fault
-   in each pack.
+   in each pack. The log counts the lines that do not fit and leaves them out.
 
    Start at port_pack_look. It takes the steps for one pack.
    port_pack_give decides which records become packages for the game. */
@@ -70,8 +70,8 @@ static const char *const port_fault_words[] = {
 };
 
 /* The game's search in its list for a map's number (level_find_multiplayer_map,
-   src/maps/level_catalog.cpp): the address of the entry, or 0. Only while the game asks
-   for the packages is there a list, and it has the disc's own maps alone. By the game's name
+   src/maps/level_catalog.cpp): the address of the entry, or 0. The port searches the list only
+   when the game asks for the packages. It then has the disc's own maps alone. By the game's name
    and defined weakly, as its screens in gamepad_script_screens.h: a program without
    the game has no list. */
 port_game_address __attribute__((fastcall)) port_map_on_disc(LONG map)
@@ -88,7 +88,7 @@ port_game_address __attribute__((fastcall)) port_map_on_disc(LONG map)
 struct port_pack
 {
 	const char *folder;
-	const struct port_names *files; /* all that is in the folder */
+	const struct port_names *files; /* the names in the folder except those that begin with a dot */
 	int has_patch, has_patch_v3;
 	struct port_names map_names;     /* the names of the map files in the folder, */
 	struct port_pack_map *maps;      /* and what is known of each */
@@ -96,7 +96,8 @@ struct port_pack
 	int records;                     /* the valid ones, and those that the port made */
 	int used;                        /* those of them whose map is in the folder */
 	int refused;                     /* the game is to say that something is wrong with it */
-	enum port_pack_fault list_fault; /* what is wrong with its lists: the pack's own fault only if a map lacks its record */
+	enum port_pack_fault list_fault; /* what is wrong with its lists. port_pack_judge uses it when the pack
+	                                   has no records but has patch.lvl, or has records but leaves a map out. */
 	enum port_pack_fault fault;
 };
 
@@ -426,8 +427,9 @@ static int port_pack_record(const struct port_pack *pack, const struct port_pack
 	return !wrong;
 }
 
-/* Makes the record of the pack's map file MAP_INDEX in BYTES (port_pack_record) and gives it to the game. A map that no match
-   can begin on gets none. */
+/* Makes the record of the pack's map file MAP_INDEX in BYTES (port_pack_record) and gives it to the game. A map that
+   fails
+   the file or header checks in port_say_map gets none. */
 static void port_pack_make_one(struct port_packs *found, struct port_pack *pack, const struct port_pack_list *patch_v3,
 	int may_use_entry, int map_index, unsigned char *bytes)
 {
@@ -523,7 +525,9 @@ static void port_pack_begin(struct port_pack *pack, struct port_pack_list *patch
 	}
 }
 
-/* Reads the list that the pack is to be read by, patch_v3.lvl if there is one, and logs which files the folder contains.
+/* Reads the list that the pack is to be read by, patch_v3.lvl if there is one, and logs which lists the folder
+   contains,
+   their sizes and the number of map files.
    Of patch.lvl at most one record is read, from its start, just as the game does. */
 static void port_pack_read(struct port_packs *found, struct port_pack *pack, struct port_pack_list *patch_v3,
 	struct port_pack_list *patch)
@@ -562,8 +566,9 @@ static void port_pack_fall_back(struct port_packs *found, struct port_pack *pack
 	port_list_records(found, pack, patch);
 }
 
-/* Decides what the player hears of the pack once all is tried. What is wrong with a list counts only where a map has no
-   record for it. REFUSED makes the game's menu report the pack. It is set here if the pack gave no record, or if a list is
+/* Decides what the player hears of the pack once all is tried. With no records, a missing patch.lvl takes
+   precedence over a list fault. With some records, the list fault matters if a map has no record.
+   REFUSED makes the game's menu report the pack. It is set here if the pack gave no record, or if a list is
    damaged and a map has no record for it. */
 static void port_pack_judge(struct port_packs *found, struct port_pack *pack)
 {
@@ -616,7 +621,7 @@ void port_pack_look(struct port_packs *found, const char *folder, const struct p
 		const int patch_v3_records = pack.records;
 		enum port_pack_fault patch_v3_fault;
 		if (!patch_v3_records && pack.list_fault == PACK_IS_GOOD)
-			pack.list_fault = PACK_LIST_IS_BAD; /* (it is empty or too short for one) */
+			pack.list_fault = PACK_LIST_IS_BAD; /* (the scan gets less than a record's worth of data) */
 		patch_v3_fault = pack.list_fault;
 		if (!pack.used && pack.has_patch)
 			port_pack_fall_back(found, &pack, &patch);

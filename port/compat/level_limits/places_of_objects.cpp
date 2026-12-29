@@ -1,5 +1,5 @@
-// Tests that pathfinding lists scenery before machines and skips slots that turn negative
-// when the game converts the placement number to a signed short.
+// Tests that pathfinding lists scenery before machines and leaves negative slots untouched.
+// When a slot number turns negative as a signed short, the port stops collecting objects of that kind.
 
 #include "../../../src/ai/movement/pathfinding_object_owners.cpp"
 #include "../network_limits/limits.h"

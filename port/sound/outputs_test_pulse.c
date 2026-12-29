@@ -7,7 +7,7 @@
 #include "outputs_test_host.h"
 #include "pulse_server.h"
 
-/* What a sink's public description begins with. */
+/* A sink is a playback device. The server describes it with these fields first. */
 struct stand_in_sink {
     const char *name;
     uint32_t index;
@@ -21,8 +21,8 @@ typedef void (*stand_in_told)(void *stream, int good, void *data);
 enum { context_connecting = 1, context_failed = 5 };
 enum { stream_none = 0, stream_creating = 1, stream_failed = 3 };
 enum { no_autospawn = 1 }; /* the connection's flag that the question for the speakers gives, and the output does not */
-/* The server asks for more in pieces of so many frames. */
-enum { asked_frames = rate / 100 };
+/* The server requests multiples of 10 ms and defaults to a two-second buffer. */
+enum { asked_frames = rate / 100, default_buffer_frames = 2 * rate };
 
 static int loop_token, calls_token, operation_token;
 static struct {
@@ -39,11 +39,11 @@ static struct {
     void *timing_data, *drain_data;
 } stream;
 
-/* ---- The connection. It is ready after one turn of the main loop. There are
-   two kinds. The speaker query's connection (context.asks) fails when the
-   server is refused or SOUND_STAND_IN_SPEAKERS is "fail", and gets no answer
-   when that is "never". The output's connection always succeeds, and its
-   stream says whether there is a device. */
+/* ---- The connection. A successful connection is ready after one turn of the main loop. There are
+   two kinds. The speaker query's connection (context.asks) gets no answer
+   when SOUND_STAND_IN_SPEAKERS is "never". Otherwise it fails when the
+   server is refused or SOUND_STAND_IN_SPEAKERS is "fail". The output's
+   connection always succeeds, and its stream says whether there is a device. */
 
 static void log_if_query(const char *text)
 {
@@ -145,7 +145,7 @@ static void describe_sink(void)
     const char *setting = speakers_setting();
     struct stand_in_sink sink;
     static const char front_left_and_right[] = "1,2";
-    unsigned positions[8];
+    unsigned positions[max_speaker_positions];
     memset(&sink, 0, sizeof(sink));
     sink.name = "stand-in";
     sink.description = "stand-in sink";
@@ -169,7 +169,7 @@ void *pa_stream_new(void *c, const char *name, const struct pulse_spec *spec, co
     (void)c;
     if (map) {
         int at = snprintf(positions, sizeof(positions), "map%u", (unsigned)map->channels);
-        for (unsigned i = 0; i < map->channels && i < 8 && at > 0 && at < (int)sizeof(positions); ++i)
+        for (unsigned i = 0; i < map->channels && i < max_speaker_positions && at > 0 && at < (int)sizeof(positions); ++i)
             at += snprintf(positions + at, sizeof(positions) - (size_t)at, "%c%d", i ? ',' : ':', map->map[i]);
     }
     snprintf(stream.line, sizeof(stream.line), "%s %d %u %u %s", name, spec->format, spec->rate, spec->channels,
@@ -186,7 +186,7 @@ int pa_stream_connect_playback(void *s, const char *device, const struct pulse_b
     snprintf(line, sizeof(line), "play %s|%s|%s %ld %x%s", context.name, device ? device : "-", stream.line,
              buffer ? (long)buffer->target : -1L, (unsigned)flags, volume || together ? " more" : "");
     note(line);
-    stream.buffer_frames = buffer && buffer->target != ~0u ? buffer->target / frame_bytes : 2 * rate;
+    stream.buffer_frames = buffer && buffer->target != ~0u ? buffer->target / frame_bytes : default_buffer_frames;
     stream.state = stream_creating;
     return 0;
 }

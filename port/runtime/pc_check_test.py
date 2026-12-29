@@ -66,7 +66,8 @@ CARD_EXPORTS = {"vkCreateInstance": "_stand_in_create@12", "vkEnumeratePhysicalD
                 "vkGetPhysicalDeviceProperties": "_stand_in_properties@8"}
 SOUND_LIBRARY = "port_test_sound_wave.dll"
 
-# words in the made folders' and files' names and bytes: none may come back
+# These words from the test folders and files must stay out of the report
+# and the screen output. The final explanation on the screen may show folder and file names.
 FOLDER_WORD, FILE_WORD, BYTES_WORD = "Zyxfolder", "zyxlevel", b"ZYXBYTES"
 LETTERS_LOCALE = "C.UTF-8"
 # the user's folder for programs' data: under a user's name with letters of its own, as many have
@@ -75,8 +76,10 @@ CASE_SECONDS = 400
 
 # Size limits for pc-check.txt and the complete report.txt in the long-log case.
 MAX_CHECK_BYTES = 8000
-REPORT_WIDTH = 96  # windows/pc_check.c wraps both the report and the words for the screen at this width.
-# windows/report.c keeps 96 KB and 384 KB of the long log (FIRST_PART and LAST_PART).
+# add_wrapped in windows/pc_check.c indents continuations past the label and its two leading spaces.
+REPORT_WIDTH = 96
+REPORT_LABEL_WIDTH = 17
+# windows/report.c keeps up to 96 KB and 384 KB of the long log (FIRST_PART and LAST_PART).
 # Allow room for the other logs, settings and PC check too.
 MAX_REPORT_BYTES = 700000
 
@@ -149,8 +152,8 @@ class MadeFolders:
 
     def image(self):
         """Build a disc image from the player's files and return its path.
-    The image builder creates folders from file paths. Add font_table.txt
-    so the empty fonts folder appears in the image."""
+        The image builder creates folders from file paths. Add font_table.txt
+        so the empty fonts folder appears in the image."""
         image = self.folder / (FILE_WORD + ".iso")
         files = {path.relative_to(self.data).as_posix(): path.read_bytes() for path in self.data.rglob("*") if path.is_file()}
         test_discs.make_image(image, dict(files, **{"maps/fonts/font_table.txt": b"\r\n"}), test_discs.WHOLE_DISC)
@@ -180,9 +183,11 @@ class MadeFolders:
             (self.own / "settings.txt").write_bytes(changes["file beside"].encode())
         if change == "read only":
             self.shut(0o555)
+        data = changes.get("data", "whole")
+        if data == "an image":
+            return self.image()
         return {"whole": self.data, "gone": self.folder / (FOLDER_WORD + " gone"), "maps itself": self.data / "maps",
-                "a file": self.map("a"), "an image": self.image() if changes.get("data") == "an image" else None,
-                "default.xbe": self.data / "default.xbe", "one further out": self.folder, None: None}[changes.get("data", "whole")]
+                "a file": self.map("a"), "default.xbe": self.data / "default.xbe", "one further out": self.folder, None: None}[data]
 
     def shut(self, rights):
         """Set permissions on the game folder and its drives folder if present.
@@ -318,7 +323,7 @@ def results(text):
             break
         if m:
             found.append([m.group(1), m.group(2)])
-        elif found and re.match(r"^ {17}\S", line):
+        elif found and re.match(r"^ {%d}\S" % REPORT_LABEL_WIDTH, line):
             found[-1][1] += " " + line.strip()
     m = re.search(r"^Of the list for you, by-hand\.txt, these have nothing to show on this PC now: ([\d, ]+)\.$", text, re.M)
     return [tuple(r) for r in found] + [("spared", m.group(1) if m else "")]
@@ -340,8 +345,9 @@ class CaseRun:
         self.first_port, self.desktop, self.problems = first_port, self.changes.get("desktop"), []
         self.folder = out / re.sub(r"\W+", "-", self.name)
         self.made = MadeFolders(self.folder, self.changes)
-        self.temporary = self.folder / "temp" if self.changes.get("temp") == "own" else self.folder
-        self.report = (self.temporary if self.changes.get("temp") == "own" else self.made.own) / REPORT
+        separate_temp = self.changes.get("temp") == "own"
+        self.temporary = self.folder / "temp" if separate_temp else self.folder
+        self.report = (self.temporary if separate_temp else self.made.own) / REPORT
 
     def run(self, images, wine, before_start):
         """Sets up one case, runs the check and records failures in self.problems.
@@ -490,7 +496,8 @@ class CaseRun:
                 words = free_ports_line(self.first_port)
             there = any(words in w and label == "passed" for label, w in found)
             slow = key == "files" and any("200 small files were written, but" in w for _, w in found)
-            if there == (key in self.unwanted) and not slow:
+            expected = key not in self.unwanted
+            if there != expected and not slow:
                 self.problems.append(("a line that should not come: %s" if there else "no line \"passed: %s\"") % words)
         for words in ONLY_WHEN_ASKED:
             if any(w.startswith(words) for _, w in found) and not any(words in want for want in self.wanted):
@@ -668,9 +675,10 @@ def text_problems():
     found = []
     if len(items) < 20 or any(len(text) < 40 for _, _, text in items) or not pc_check.by_hand_text().isascii():
         found.append("by-hand.txt: the README's list reads as %d items" % len(items))
-    if '"those of %s in the source' % pc_check.README not in own_text():
+    source = own_text()
+    if '"those of %s in the source' % pc_check.README not in source:
         found.append("pc-check.txt names another page than %s for its numbers" % pc_check.README)
-    failing = re.findall(r'result\(FAILED,\s*((?:"(?:[^"\\\n]|\\.)*"\s*)+)', own_text())
+    failing = re.findall(r'result\(FAILED,\s*((?:"(?:[^"\\\n]|\\.)*"\s*)+)', source)
     texts = ["".join(re.findall(r'"((?:[^"\\]|\\.)*)"', text)) for text in failing]
     if len(texts) < 60:
         found.append("only %d failing lines were found" % len(texts))
@@ -707,7 +715,7 @@ def claim_ports(first):
 
 def wait_for_ports(end):
     """waits until no other game or test on this host holds the game's own ports: a run that needs them would tell of that one,
-    not of its case. Whether they are free before the time END"""
+    not of its case. Returns True when the ports are free. Returns False if they are still busy after END."""
     if not ports_free(FIRST_PORT) and time.time() < end:
         print("waiting, %.0f seconds at most: another program on this PC has the game's own ports, %d to %d" % (
             end - time.time(), FIRST_PORT, last_port(FIRST_PORT)), flush=True)
@@ -806,7 +814,7 @@ class Suite:
                 return run
             taken = taken or not ports_free(FIRST_PORT)
         if run and not taken:
-            return run          # nobody else had them: the check's own fault
+            return run          # the checks before waiting and after each run found the ports free, so keep the failure
         self.unchecked.append("%s, %s" % (library, case[0]))
         return None
 

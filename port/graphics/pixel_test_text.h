@@ -79,8 +79,22 @@ static void test_text_on_the_grid(void)
 		"(render_state_set_blend_mode mode 0), within one step", drawn_as_expected("shades") && blended);
 }
 
+/* Build a color texture in swizzled order, with the bits of x and y interleaved in each texel's address. */
+static inline __attribute__((always_inline)) D3DTexture *make_swizzled_texture(DWORD width, DWORD height,
+	DWORD (*texel)(DWORD, DWORD))
+{
+	D3DTexture *texture = D3DDevice_CreateTexture2(width, height, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
+	D3DLOCKED_RECT locked;
+	D3DTexture_LockRect(texture, 0, &locked, NULL, 0);
+	for (DWORD y = 0; y < height; y++)
+		for (DWORD x = 0; x < width; x++)
+			((DWORD *)locked.pBits)[swizzled(x, y, width, height)] = texel(x, y);
+	D3DTexture_UnlockRect(texture, 0);
+	return texture;
+}
+
 /* the texel of the 8 x 4 texture below: the column in the red, the row in the green, both in the blue */
-static DWORD eight_by_four_texel(DWORD x, DWORD y)
+static inline __attribute__((always_inline)) DWORD eight_by_four_texel(DWORD x, DWORD y)
 {
 	return 0xff000000u | (x * 32 << 16) | (y * 64 << 8) | (x * 8 + y);
 }
@@ -92,13 +106,7 @@ static DWORD eight_by_four_texel(DWORD x, DWORD y)
    the texture's size both ways, a texel a pixel, so the address mode shows in its right and lower halves. */
 static void test_swizzled_texture(void)
 {
-	D3DTexture *texture = D3DDevice_CreateTexture2(8, 4, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
-	D3DLOCKED_RECT locked;
-	D3DTexture_LockRect(texture, 0, &locked, NULL, 0);
-	for (DWORD y = 0; y < 4; y++)
-		for (DWORD x = 0; x < 8; x++)
-			((DWORD *)locked.pBits)[swizzled(x, y, 8, 4)] = eight_by_four_texel(x, y);
-	D3DTexture_UnlockRect(texture, 0);
+	D3DTexture *texture = make_swizzled_texture(8, 4, eight_by_four_texel);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
 	set_text_registers(1.0f / 8.0f, 1.0f / 4.0f);
@@ -123,24 +131,19 @@ static void test_swizzled_texture(void)
 }
 
 /* the texel of the 4 x 4 sprite below */
-static DWORD sprite_texel(DWORD x, DWORD y)
+static inline __attribute__((always_inline)) DWORD sprite_texel(DWORD x, DWORD y)
 {
 	return 0xff000000u | ((x * 80 + 10) << 16) | ((y * 70 + 5) << 8) | (x * 16 + y * 4);
 }
 
-/* Checks the size and texture coordinates of a point sprite drawn as in view_projection_and_weather.cpp.
-   The vertex program takes the size from v3.x. The pixel program from weather_particles_set_shader multiplies
+/* Checks the size and texture coordinates of a point sprite.
+   The test's vertex program takes the size from v3.x. view_projection_and_weather.cpp supplies the scaled size
+   in v0.w. The pixel program from weather_particles_set_shader multiplies
    the vertex color by the stage 3 texel, with texture coordinates starting at the top left of the sprite. */
 static void test_point_sprite(void)
 {
 	static own_move const size_program[1] = { { 3, 6 } };
-	D3DTexture *sprite = D3DDevice_CreateTexture2(4, 4, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
-	D3DLOCKED_RECT locked;
-	D3DTexture_LockRect(sprite, 0, &locked, NULL, 0);
-	for (DWORD y = 0; y < 4; y++)
-		for (DWORD x = 0; x < 4; x++)
-			((DWORD *)locked.pBits)[swizzled(x, y, 4, 4)] = sprite_texel(x, y);
-	D3DTexture_UnlockRect(sprite, 0);
+	D3DTexture *sprite = make_swizzled_texture(4, 4, sprite_texel);
 	load_own_program(size_program, 1);
 	set_text_registers(1.0f, 1.0f);
 	/* weather_particles_set_shader (points) */
@@ -184,6 +187,12 @@ static void test_point_sprite(void)
 	plain_program(MODE_FLAT, FIRST_TEXTURE_REGISTER);
 }
 
+/* Give each texel of the 4 x 4 texture a distinct palette entry. */
+static inline __attribute__((always_inline)) BYTE palette_index(DWORD x, DWORD y)
+{
+	return (BYTE)(y * 60 + x * 13);
+}
+
 /* the palette's colour of an index below */
 static DWORD palette_color(DWORD index)
 {
@@ -206,7 +215,7 @@ static void test_palette_and_block(void)
 	D3DTexture_LockRect(indexed, 0, &locked, NULL, 0);
 	for (DWORD y = 0; y < 4; y++)
 		for (DWORD x = 0; x < 4; x++)
-			((BYTE *)locked.pBits)[swizzled(x, y, 4, 4)] = (BYTE)(y * 60 + x * 13);
+			((BYTE *)locked.pBits)[swizzled(x, y, 4, 4)] = palette_index(x, y);
 	D3DTexture_UnlockRect(indexed, 0);
 	set_text_registers(1.0f / 4.0f, 1.0f / 4.0f);
 	D3DDevice_SetTexture(0, (D3DBaseTexture *)indexed);
@@ -215,7 +224,7 @@ static void test_palette_and_block(void)
 	glyph(250, 100, 4, 4, 0, 0, 0xffffffff);
 	for (DWORD y = 0; y < 4; y++)
 		for (DWORD x = 0; x < 4; x++)
-			expect_pixel(250 + x, 100 + y, 0xffffffffu, palette_color(y * 60 + x * 13));
+			expect_pixel(250 + x, 100 + y, 0xffffffffu, palette_color(palette_index(x, y)));
 	TEST_CHECK("pixel", "a palette texture's index reads the colour from the stage's palette",
 		drawn_as_expected("palette"));
 	D3DTexture *block = D3DDevice_CreateTexture2(4, 4, 1, 1, 0, (D3DFORMAT)FORMAT_DXT1, D3DRTYPE_TEXTURE);
@@ -447,8 +456,8 @@ static void test_halves_go_down(void)
 		float const xs[4] = { left, left + 2.0f, left + 2.0f, left }, ys[4] = { 440.0f, 440.0f, 444.0f, 444.0f };
 		for (int i = 0; i < 4; i++)
 		{
-			D3DDevice_SetVertexData4f(9, half, half, half, half);
-			D3DDevice_SetVertexData2f(0, xs[i], ys[i]);
+			D3DDevice_SetVertexData4f(TEST_COLOR_INPUT, half, half, half, half);
+			D3DDevice_SetVertexData2f(D3DVSDE_POSITION, xs[i], ys[i]);
 		}
 		expect_rectangle(64 + 2 * byte, 440, 66 + 2 * byte, 444, 0xffffffffu, byte * 0x01010101u);
 	}

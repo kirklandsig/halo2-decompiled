@@ -103,7 +103,7 @@ static int answer(const char *who, unsigned long request, void *out)
 	{
 		struct input_id *id = out;
 		id->bustype = BUS_USB;
-		id->vendor = 0x1209; /* the number the USB list keeps for tests */
+		id->vendor = 0x1209; /* pid.codes assigns product 1 under this vendor number for tests */
 		id->product = 1;
 		return 0;
 	}

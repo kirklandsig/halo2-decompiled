@@ -54,9 +54,9 @@ def structure_waits():
     reversed_test = script_call(LEVEL_EQUAL, ("value", LEVEL_BOOLEAN, 3), script_call(CURRENT_STRUCTURE))
     assert wanted(script_call(IF, reversed_test)) == 3
     assert wanted(script_volume_test(9, VOLUME_HAS_ALL)) is None
-    specs, row = structures.structure_specs(), structures.STRUCTURE_ROWS
+    specs, row = structures.structure_specs(), structures.STRUCTURE_FIELD_SPEC
     assert specs == ["g_scenario_loaded_structure:u16", "g_scenario->0x130:i32", "g_game_allegiance_globals->0xc6:u16"], specs
-    assert row % (structures.STRUCTURE_ROW * 3 + 4) == "g_scenario->0x134->0x2e:u16"
+    assert row % (structures.STRUCTURE_ROW_SIZE * 3 + 4) == "g_scenario->0x134->0x2e:u16"
     assert not memory.watch_specs(specs + [row % 0x2e])[1]
     return "2 waits read and one that is none; 3 values and the rows"
 
@@ -64,25 +64,28 @@ def structure_waits():
 @check
 def level_structure():
     """Checks that --answer-level follows the level's table of structure changes to reach the index a script waits for.
-    After volume 9, script 40 waits for an index of at least 2. At index 0 the answer skips the nearer row that
-    leads away from 2 and rows that start at another index. The unit enters the volume for 0 to 1. Once the answer
+    After volume 9, script 40's expression tests whether the index equals 2. The simulation ends the wait
+    at any index of 2 or more. At index 0 the answer skips the nearer row that leads away from 2 and rows
+    that start at another index. The unit enters the volume for 0 to 1. Once the answer
     reads 1, it follows the row from 1 to 2. The wait ends and the report gives the table and both changes."""
     w, lv = structure_world_run()
     s = lv.summary()
-    assert [p[0] for p in w.passed] == [9] and [c[0] for c in w.changed] == [1, 3] and w.now == 2, (
+    assert w.passed_waits() == [9] and [c[0] for c in w.changed] == [1, 3] and w.now == 2, (
         w.passed, w.changed, w.now, [r["what"] for r in lv.rows][-8:])
     hops = [(h["script"], h["index"], h.get("structure")) for h in lv.hops]
     assert hops == [(40, 9, None), (40, 20, [1, 0, 1]), (40, 22, [3, 1, 2])], hops
-    ch, tb = s["structure changes"], s["structure tables"]
-    assert [c["became"] for c in ch] == [1, 2] and all(c["done at"] is not None for c in ch) and ch[0]["wanted"] == 2, ch
-    assert tb and tb[0]["now"] == 0 and tb[0]["rows"] == 4 and tb[0]["table"][1] == [20, 0, 1] and tb[0]["waiting"] == [40], tb
+    changes, tables = s["structure changes"], s["structure tables"]
+    assert [c["became"] for c in changes] == [1, 2] and changes[0]["wanted"] == 2, changes
+    assert all(c["done at"] is not None for c in changes), changes
+    assert tables and tables[0]["now"] == 0 and tables[0]["rows"] == 4, tables
+    assert tables[0]["table"][1] == [20, 0, 1] and tables[0]["waiting"] == [40], tables
     text = level_report_text(s, lv.rows)
     for words in ("The level's structure index read 0 at", "its table of structure changes: 4 rows",
                   "A structure change gone for from", "row 3, from 1 to 2 in volume 22; done at",
                   "Script 40's structure change in volume 20"):
         assert words in text, (words, text)
     assert any("the level's structure index went from 0 to 1: the change is done" in r["what"] for r in lv.rows)
-    return "volume 9, then the rows from 0 to 1 and from 1 to 2 (done at %.0f and %.0f s)" % tuple(c["done at"] for c in ch)
+    return "volume 9, then the rows from 0 to 1 and from 1 to 2 (done at %.0f and %.0f s)" % tuple(c["done at"] for c in changes)
 
 
 @check
@@ -100,7 +103,7 @@ def level_structure_choices():
     first = lv.hops[0]
     assert (first["script"], first["index"]) == (40, 9) and [c[0] for c in w.changed] == [1, 3] and w.now == 2, (first, w.changed)
     w, lv = structure_world_run(limit=200.0, table=())
-    assert [p[0] for p in w.passed] == [9] and not w.changed and not lv.summary()["structure changes"]
+    assert w.passed_waits() == [9] and not w.changed and not lv.summary()["structure changes"]
     return "a dead row left alone, the volumes before an early wait, and no table"
 
 
@@ -119,11 +122,14 @@ def level_structure_back():
     return "the finished thread and the row back both left alone"
 
 
+DORMANT = -2  # The thread sleeps until another script wakes it.
+
+
 class WaveWorld(StructureWorld):
     """StructureWorld with a script (46) that begins once the structure is WANTED: it waits for volume WAVE, then for the
     structure index to be 0 again (its waves over, the way back let open). The game time runs 30 ticks a second. For the
     first BEFORE seconds the level before is still read: its script 76 waits for volume WAVE, by its own later clock; script
-    76 of this level is dormant from then on (its sleep is -2)."""
+    76 of this level is dormant from then on."""
 
     def __init__(self, start, boxes, waits, scene_end=20.0, also=None, wave=9, before=0.0, **world):
         StructureWorld.__init__(self, start, boxes, waits, scene_end, also, **world)
@@ -144,7 +150,7 @@ class WaveWorld(StructureWorld):
             return [volume_wait_thread(0x004c0009, 76, self.wave)]
         got = StructureWorld.threads(self)
         if self.before:
-            got.append((0x004c0001, 76, None, None, -2, []))
+            got.append((0x004c0001, 76, None, None, DORMANT, []))
         if self.now == self.wanted:
             if self.wave_at:
                 got.append(structure_wait_thread(0x002e0006, 46, 0))

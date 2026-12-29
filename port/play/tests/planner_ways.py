@@ -256,7 +256,7 @@ def ways_round_shut_doors():
 @check
 def ways_that_drop():
     """Check how a limit on drop height changes the route.
-    Without a limit the planner takes the shorter route over the edge.
+    With the default drop limit of 8.0 the planner takes the shorter route over the edge.
     With a maximum drop of 1.5 it takes the stairs. If there are no stairs, it reports "near"."""
     def deepest(got):
         return max([a[2] - b[2] for a, b in zip(got["way"], got["way"][1:]) if b[3] == "drop"], default=0.0)
@@ -383,8 +383,8 @@ def footing_by_the_ground():
 @check
 def region_of_a_structure():
     """Check how the planner chooses the bounds of a structure's floor grid.
-    It uses the volumes the level names for the structure if it supplies a list. Otherwise it starts with
-    all volumes unattached to objects. It narrows the grid only if at least three of their centers lie
+    It uses only volumes unattached to objects. If the level supplies a list for the structure, it uses
+    only those on the list. Otherwise it narrows the grid only if at least three of their centers lie
     inside the structure and their bounds give a smaller grid."""
     at = [(10.0 * i, 0.0, 0.0) for i in range(6)] + [(900.0 + 10.0 * i, 40.0, 700.0)
                                                      for i in range(6)] + [(20.0, 0.0, 400.0)]
@@ -402,10 +402,23 @@ def region_of_a_structure():
         assert level.region(1, inside) == round_them(900.0, 912.0, 40.0, 42.0, 700.0, 702.0)
 
 
+def check_deep_floor():
+    """Check that a floor below the mesh's lowest layer keeps its world height and a matching solid layer."""
+    z = menu_fight.LAYER_ORIGIN - 2.0
+    part = Region(None, Frame((0.0, 0.0, 0.0), 0.0), (-1.0, 3.0, -1.0, 3.0, z - 1.0, z + 1.0))
+    part.PARTS = 1
+    square = ([(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)], AXES[2])
+    matrix = (2.0,) + AXES[1] + (-1.0, 0.0, 0.0) + AXES[2] + (2.0, 0.0, z)
+    part.share([([square], matrix)])
+    assert part.floors[0, 0] == [z] and part.low < z
+    assert part.solid[0, 0] == 1 << menu_fight.mesh_layer_number(z, part.low)
+
+
 @check
 def surfaces_in_a_region():
     """Check that the planner finds the bounds of the structure's surfaces after applying their transformations.
-    It passes those bounds to the region function and clips an oversized surface to the region."""
+    It passes those bounds to the region function, clips an oversized surface and restores a deep floor's height."""
+    check_deep_floor()
     square = ([[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [4.0, 4.0, 1.0], [0.0, 4.0, 1.0]], [0.0, 0.0, 1.0])
     seen = []
 

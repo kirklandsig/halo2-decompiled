@@ -146,7 +146,7 @@ static int put_file(const char *path, const char *text)
 
 /* Counts entries in this folder whose names begin with port~.
    The Windows file layer uses this prefix for temporary names when it
-   replaces or deletes open files. */
+   moves an old file aside to replace it. */
 static int count_temporary_names(const char *folder)
 {
 	DIR *list = opendir(folder);
@@ -441,9 +441,10 @@ static int make_saves_folder(const char *root, size_t *there)
 {
 	char path[PATH_ROOM];
 	size_t at = strlen(root);
+	const size_t least = at >= DRIVE_ROOT && root[1] == ':' && (root[2] == '\\' || root[2] == '/') ? DRIVE_ROOT : 0;
 	snprintf(path, sizeof(path), "%s", root);
-	while (at > DRIVE_ROOT && !is_folder(path))
-		at = cut_last_name(path, at, DRIVE_ROOT);
+	while (at > least && !is_folder(path))
+		at = cut_last_name(path, at, least);
 	*there = at;
 	while (root[at])
 	{
@@ -574,7 +575,8 @@ static void *run_holder(void *argument)
 /* Checks that two copies of the game cannot hold one folder at once, and that
    the folder is free again when the copy that holds it is ended. The other
    copy is part_lock_holder in a process of its own, which run_holder starts on
-   a second thread. This process asks for the lock until it gets it */
+   a second thread. This process asks for the lock until it gets it,
+   an error occurs or five seconds pass. */
 void part_lock(void)
 {
 	char root[PATH_ROOM], folder[PATH_ROOM];

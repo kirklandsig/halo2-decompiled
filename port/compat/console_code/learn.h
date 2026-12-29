@@ -32,7 +32,8 @@ static int is_start_of_fault(struct function const *f, int at)
 	return moved;
 }
 
-/* Starting at *at, find a word that points to a place less than FAR before the failed address.
+/* Starting at *at, find a new pointer candidate at the failed address or less than FAR bytes before it.
+   Skip known pointers. Increasing the word must move the fault address by the same amount.
    Leave its index in *at and return 1, or return 0 if there is none. */
 static int next_pointer(struct function const *f, int *at)
 {

@@ -1,4 +1,4 @@
-"""Read values from the running game without stopping it.
+"""Read values from the running game without stopping it. told_fault() describes exceptions caught during a run.
 
 Watcher finds the process that holds the image and reads its memory through /proc.
 A watch spec names a global in the symbol map, a sequence of address steps and a value type. For example,
@@ -39,7 +39,7 @@ WATCH_KINDS = {"u8": "<B", "u16": "<H", "u32": "<I", "i32": "<i", "u64": "<Q", "
                "f32x3": "<3f", "f32x4": "<4f", "unit": "<i"}
 WATCH_EVERY = 1.0               # seconds between two reads (--watch-every)
 # names for groups of specs: the render camera's point and forward vector, the first player's unit, and the count of the
-# game's sound work calls, which port/link.py's Windows images keep
+# game's sound work calls, when port/link.py can add the counter to the Windows image
 WATCH_ALIASES = {"camera": ("g_render_view_storage:f32x3", "g_render_view_storage+0xc:f32x3"),
                  "player": ("g_player_records->0x44->0x2c:unit",), "sound-work": ("port_link_work_calls:u32",)}
 # the globals read with no watch that asks for them: the record steps' tables, the look stick's settings and the objects the
@@ -78,13 +78,18 @@ def watch_specs(specs):
     Each parsed spec is (text, global, [(step, offset)], kind). The default kind is u32."""
     got, bad = [], []
     for raw in specs:
-        for spec in WATCH_ALIASES.get(raw.strip(), (raw.strip(),)):
-            m = WATCH_SPEC_RE.match(spec)
-            if not m or (m.group(3) or "u32") not in WATCH_KINDS:
+        text = raw.strip()
+        for spec in WATCH_ALIASES.get(text, (text,)):
+            match = WATCH_SPEC_RE.match(spec)
+            if not match:
                 bad.append(raw)
                 continue
-            steps = [(k, int(v, 0)) for k, v in WATCH_STEP_RE.findall(m.group(2) or "")]
-            got.append((spec, m.group(1), steps, m.group(3) or "u32"))
+            name, path, kind = match.groups(default="u32")
+            if kind not in WATCH_KINDS:
+                bad.append(raw)
+                continue
+            steps = [(operator, int(offset, 0)) for operator, offset in WATCH_STEP_RE.findall(path)]
+            got.append((spec, name, steps, kind))
     return got, bad
 
 

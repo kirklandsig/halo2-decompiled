@@ -8,9 +8,9 @@ shows what came of it."""
 import math
 
 from winplay.watched import WATCH_IDLE
-from winplay.player.common import DEVICE_LOST
+from winplay.player.common import PUSH_LOST
 
-SETTLE = 0.6            # seconds after a push's end before it is judged; two pictures at least
+SETTLE = 0.6            # default wait in seconds after a push ends. judge_push() waits at least two frames.
 
 
 def toward(degrees, share=1.0):
@@ -26,6 +26,11 @@ def held(stick, words, reads):
     return [("stick", [stick] + words), ("stick", [stick, "0", "0"], "+%dr" % reads)]
 
 
+def release_sticks():
+    """Return the steps to centre the move stick and then the look stick."""
+    return [("stick", ["left", "0", "0"]), ("stick", ["right", "0", "0"])]
+
+
 def reads_for(way, rate, most, least=1):
     """The reads a push takes for WAY at RATE a read."""
     return max(least, min(most, int(round(way / rate))))
@@ -36,7 +41,7 @@ class Pushes:
     A subclass supplies cols and two methods. read(samples, after) gives its newest read not older than AFTER, or None.
     judge(view, push, r, second) learns from the read R what the push did."""
 
-    keeper = None               # view.ViewKeeper: which reads are the player's own view
+    keeper = None               # view_keeper.ViewKeeper: which reads are the player's own view
     # The push that is out: {"kind", "line", "notes", "began", "ended", "before", "note", ...}. "line" is its last line in the
     # script. "notes" is how many of the runtime's notes on that line end it: 1 for a stick, 2 for a press, down and up.
     # "before" is the read it began from, and "note" its words for the report.
@@ -65,13 +70,13 @@ class Pushes:
 
     def push_ended(self, pad, now, second, settle):
         """Whether the push that is out is over, and SETTLE seconds have gone since. One whose end the runtime has not noted
-        is taken to be over after DEVICE_LOST seconds."""
+        is taken to be over after PUSH_LOST seconds."""
         p = self.push
         if p["ended"] is None:
             made = pad.made_lines.get(p["line"])
             if made and made.notes >= p["notes"]:
                 p["ended"] = second - max(0.0, now - made.at)
-            elif second - p["began"] > DEVICE_LOST:
+            elif second - p["began"] > PUSH_LOST:
                 p["ended"] = second
             else:
                 return False
@@ -81,7 +86,7 @@ class Pushes:
         """The read an ended push is judged by: one from after it, or the newest there is when none comes; None before."""
         ended = self.push["ended"] + settle
         r = self.read(samples, ended)
-        return newest if r is None and second >= ended + DEVICE_LOST else r
+        return newest if r is None and second >= ended + PUSH_LOST else r
 
     def judge_push(self, view, pad, now, second, samples, newest):
         """The push that is out judged once its end can be seen: (it, the read it was judged by), or None before that."""

@@ -1,8 +1,8 @@
 /* The build includes this header before every game file. It adapts
    Microsoft's keywords, calling conventions and intrinsics to clang
    and GCC, and keeps the game's layout and rounding rules. It also has
-   the runtime report each __assume(0) that the game reaches and puts the
-   count of the console's clock behind rdtsc. The switches at the end say
+   the runtime report up to 64 distinct __assume(0) locations by default
+   and puts the count of the console's clock behind rdtsc. The switches at the end say
    which headers in include/ get their answers from the port. */
 
 #ifndef PORT_MSVC_H

@@ -18,12 +18,12 @@
    real card's bus adds to a write is not in the measure.
 
    The settings:
-     QUIET_PIXELS   the pixels every visibility test has seen (1000), so that
+     QUIET_PIXELS   the pixel count for each occlusion query (1000), so that
                     what the game draws only when a test saw something is drawn
      QUIET_ORDER    set to anything: a card with those ordered reads, of depths too
      QUIET_LOG      a file with counts for the calls in PORT_VULKAN_CALLS
-                    and the bytes that copies to images and between buffers
-                    would move. The file is rewritten every 256 submissions.
+                    and the bytes that copies from buffers to images and between
+                    buffers would move. Every 256 calls to vkQueueSubmit rewrite the file.
                     A normal exit writes it once more. The game ends by _exit
                     (port/link/start.cpp), which does not run its
                     libraries' final functions, so its log ends with
@@ -673,7 +673,7 @@ void vkCmdSetStencilCompareMask(VkCommandBuffer c, VkFlags f, uint32_t m) { (voi
 void vkCmdSetStencilWriteMask(VkCommandBuffer c, VkFlags f, uint32_t m) { (void)c; (void)f; (void)m; COUNT(vkCmdSetStencilWriteMask); }
 void vkCmdSetStencilReference(VkCommandBuffer c, VkFlags f, uint32_t r) { (void)c; (void)f; (void)r; COUNT(vkCmdSetStencilReference); }
 
-/* ---- the visibility tests: the same answer to each ---- */
+/* ---- the visibility tests: the same answer to each occlusion query ---- */
 
 void vkCmdResetQueryPool(VkCommandBuffer c, VkQueryPool p, uint32_t first, uint32_t n)
 {
@@ -686,7 +686,7 @@ void vkCmdEndQuery(VkCommandBuffer c, VkQueryPool p, uint32_t q) { (void)c; (voi
 /* the answers as the specification lays them out: a number of 64 or 32 bits,
    with this flag another behind it that says whether the answer is there */
 #define VK_QUERY_RESULT_WITH_AVAILABILITY_BIT 0x4
-/* Writes the same pixel count for each visibility test, marking each result available if asked. */
+/* Writes the same pixel count for each occlusion query, marking each result available if asked. */
 static void answer(unsigned char *to, uint32_t n, VkDeviceSize step, VkFlags f)
 {
 	uint64_t const wide[] = { pixels_seen, 1 };

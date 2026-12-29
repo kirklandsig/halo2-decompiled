@@ -9,7 +9,8 @@
    looks, and kept until its time has come: the delay and a random part of
    the jitter, so a datagram can overtake an earlier one. Some are dropped.
    With the same setting the far end's copy does the same with what this
-   one sends, so the way there and back takes twice the delay. With PORT_NET_LAG_ROOM datagrams
+   one sends, so the round trip adds twice the fixed delay plus the jitter
+   from each end. With PORT_NET_LAG_ROOM datagrams
    kept, what comes stays in the host's buffer, and is lost when that is
    full, as on a real link. */
 

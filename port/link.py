@@ -31,7 +31,7 @@ from linker import (
 from linker.commands import (
     GAME_OPT_FLAGS, MEMBER_TABLES_DEFINE, MEMBER_TABLES_FILE, PORT_C_FLAGS, folder_c_command, game_command, load_probe
 )
-from linker.common import find_tool
+from linker.common import delete, find_tool
 from linker.leftovers import other_files
 from linker.port_files import port_link_files, port_object_stem
 from linker.runtime_calls import WORK_COUNTER, WORK_ENTRY, sound_work_call
@@ -80,7 +80,7 @@ def link_objects(link):
 
 def list_findings(link):
     """Write the reports and collect their summary lines.
-    Checks that need an image use the last available stage of the Linux link."""
+    The alignment, joined name and replacement checks use the last available stage of the Linux link."""
     image = next((file for file in (link.program_file, link.out / "image-host.elf", link.out / "image.elf")
                   if file.exists()), None)
     definitions.list_port_definitions(link)
@@ -109,6 +109,10 @@ def main():
     if args.check_tools:
         return tools_needed.list_tools(args)
     link = state.open_link(args)
+    if args.no_host_link:
+        # Neither skipped link replaces its old image. The checks look for both images. --run looks for image-run.elf.
+        program = link.out / "image-run.elf"
+        delete(link.out / "image-host.elf", program, link.out / (program.name + host_link.DEBUG_FILE_SUFFIX))
 
     # With --reuse --run, an unchanged program can start while the build checks its inputs.
     # run_program below follows that process if it has already started.

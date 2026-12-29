@@ -596,7 +596,17 @@ def check_renamed(whole_tree, windows, jobs):
           (folder / "keep" / "later.cpp").is_file(), status, names(), output[-500:], errors[-500:])
     check("renamed: a list that the next link is not asked for, and the report of a run it does not make, are gone",
           not (folder / "signatures.tsv").exists() and not (folder / "run.txt").exists() and (folder / "undefined.tsv").is_file())
+    check_no_host_link(tree, jobs)
     shutil.rmtree(tree)
+
+
+def check_no_host_link(tree, jobs):
+    """A second link without host libraries must check the plain image and leave no old program to run."""
+    folder = tree / "build" / "port" / "small"
+    status, output, errors = link_tree(tree, False, jobs, ["--no-host-link"])
+    left = [name for name in ("image-host.elf", "image-run.elf", "image-run.elf.debug") if (folder / name).exists()]
+    check("link without host libraries after a full link", status == 0 and not left and "data alignment (image.elf)" in output,
+          status, left, output[-500:], errors[-500:])
 
 
 def main():

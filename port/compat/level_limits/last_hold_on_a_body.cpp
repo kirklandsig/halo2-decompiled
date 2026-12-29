@@ -1,6 +1,6 @@
-// Tests that the game checks whether a body still sleeps before it releases the reference it holds for the physics
-// step. The console releases the reference first. If it is the last reference, the body is already gone when the
-// console asks.
+// Tests that the game keeps a body alive while it checks whether the body still sleeps and requests any update.
+// The port takes an extra reference before it releases the one for the physics step. The console releases the
+// step's reference without taking another. If it is the last reference, the body is already gone when the console asks.
 
 #include "../../../src/physics/physlib_world_step.cpp"
 #include "../network_limits/limits.h"

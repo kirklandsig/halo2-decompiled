@@ -1,6 +1,6 @@
 """Build and run the tests for network_limits_test.py, file_limits_test.py and level_limits_test.py.
 
-Each test calls a game function with valid data and with made-up data that exceeds a limit.
+The tests call game functions with made-up data to check limits and other failure cases.
 By default each one runs as a Linux program at -O0 and at -O2, both with the port's checks and without them.
 With the checks (GAME_BUILD=1) it must pass, and without them (GAME_BUILD=0) it must fail: a test that passes either way
 would not notice that a check is gone. A test marked @without is the exception.
@@ -126,9 +126,9 @@ class Arm:
         self.compiler = compiler
         self.name = ", " + {"arm": "32-bit ARM", "arm64-32": "64-bit ARM"}[kind]
         answers = game_tests.load("same_answers", ARM + "/same_answers.py")
-        self.own = game_tests.load("link_arm", ARM + "/link_arm.py")
+        self.link_arm = game_tests.load("link_arm", ARM + "/link_arm.py")
         self.target, self.cc, self.link, self.start = answers.KINDS[kind]
-        self.nm, self.objcopy = self.own.tool("llvm-nm"), self.own.tool("llvm-objcopy")
+        self.nm, self.objcopy = self.link_arm.tool("llvm-nm"), self.link_arm.tool("llvm-objcopy")
         self.low = kind == "arm64-32"       # its addresses have four bytes, so its stack and heap lie below 4 GB
         self.host = [HOST, RUNTIME] + ([ARM + "/low_memory.c"] if self.low else [])
 
@@ -167,8 +167,8 @@ class Arm:
     def compile(self, source, level, obj):
         """Compile a file as the port's ARM build does: a C file of the port's that hands the game structures with addresses
         in them, another C file, or a file of the game's or a test."""
-        if self.low and source in self.own.GAME_C:
-            done = self.own.game_c(self.compiler.probe, source, Path(obj))
+        if self.low and source in self.link_arm.GAME_C:
+            done = self.link_arm.game_c(self.compiler.probe, source, Path(obj))
         elif source.endswith(".c"):
             done = run(["clang", *self.cc, "-std=gnu11", "-O2", "-ffp-contract=off", "-w", "-fms-extensions", "-Iport/platform",
                         "-I" + ARM, "-include", ARM + "/x86_names.h", "-c", source, "-o", obj])

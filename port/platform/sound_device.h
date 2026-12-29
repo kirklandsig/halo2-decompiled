@@ -18,8 +18,8 @@
    forward to those calls, exactly as the build compiles them. Only the
    stream's release, status, process, discontinuity and flush calls, and
    the decoder's release and process calls, go through a table of virtual
-   methods, at the slots the build reads. Where the game never reads a
-   call's result, the call is declared void. */
+   methods, at the slots the build reads. Calls declared void have
+   results the game never reads. */
 #ifndef PORT_SOUND_DEVICE_H
 #define PORT_SOUND_DEVICE_H
 
@@ -115,8 +115,10 @@ typedef struct port_dsbufferdesc
 #define DSBCAPS_FXIN 0x80000                    /* sound_driver_voice_new */
 #define DSBCAPS_FXIN2 0x100000                  /* sound_driver_initialize */
 
-/* the callback a stream calls as each packet completes (context, packet
-   context, status), as sound_driver_stream_callback is written */
+/* the callback for a completed packet (context, packet context, status),
+   as sound_driver_stream_callback is written. The port queues callbacks
+   and delivers them during DirectSoundDoWork, a synchronous flush or
+   a stream release. */
 typedef void (WINAPI *port_dsstream_callback)(LPVOID context, LPVOID packet_context, DWORD status);
 
 /* 0x18 bytes, cleared whole by sound_driver_create_channel, which writes flags +0,
@@ -348,7 +350,8 @@ struct XWmaFileMediaObject
 /* wma_codec_read_callback gives the decoder a pointer to compressed
    data at the requested offset and returns the number of bytes it
    can read, up to byte_count. The context is the codec. The callback
-   writes the pointer to *data. */
+   writes the pointer to *data. Past the end of the chunk it writes
+   NULL but can return a nonzero count. */
 typedef DWORD (CALLBACK *port_wma_read_callback)(LPVOID context, DWORD offset, DWORD byte_count, PORT_ADDRESS(LPVOID) *data);
 
 /* ---- the calls (C linkage; argument counts as in the game's build) ---- */

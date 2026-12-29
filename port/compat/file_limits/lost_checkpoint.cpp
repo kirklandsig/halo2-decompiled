@@ -1,6 +1,7 @@
 // Check that the game restores a checkpoint or a core file and retries a checkpoint with the wrong header.
-// A short read or a checkpoint whose header never matches must send the player to the menu
-// and leave the running game's data intact. After a checkpoint the player also hears why.
+// If all checkpoint reads are short or have the wrong header, or the full core read fails,
+// the game must send the player to the menu and leave the running game's body intact.
+// After a checkpoint the player also hears why.
 // After a core file only the log says it.
 // @with src/saves/game_state_cache.cpp
 

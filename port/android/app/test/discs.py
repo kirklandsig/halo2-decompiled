@@ -11,6 +11,8 @@ sys.dont_write_bytecode = True
 sys.path.append(str(Path(__file__).resolve().parents[3]))
 import test_discs  # noqa: E402  (port/test_discs.py)
 
+MAIN_MENU = 2
+
 folder = Path(sys.argv[1])
 folder.mkdir()
 files = test_discs.game_files()
@@ -22,8 +24,8 @@ test_discs.make_image(folder / "filmless.iso", {name: data for name, data in fil
 def refused(name, words, data=b"", held=None, cut=None):
     """Write NAME.iso, which the game cannot play from, and NAME.txt with the words that the app must say about it.
 
-    The file has the bytes of data. With held or cut it is a disc image instead: of the files in held, or else of the
-    whole made-up game. cut is the length in bytes that is left of it."""
+    The file has the bytes of data. With held or cut it is a disc image instead. It contains the files in held if
+    that collection is nonempty, or else the whole made-up game. A nonzero cut sets its length in bytes."""
     path = folder / (name + ".iso")
     if held is None and cut is None:
         path.write_bytes(data)
@@ -41,7 +43,7 @@ refused("small", "small.iso is a disc image that was made smaller", b"CISO" + by
 # The mark in sector 16 is the one of the disc's film part.
 refused("films", "reads only the small film part", bytes(16 * test_discs.SECTOR) + b"\1CD001\1" + bytes(90000))
 refused("words", "words.iso is no image of an Xbox disc.", b"words " * 9000)
-refused("build", "another build of the game (01.02.03.4567)",
-        held=dict(files, **{"maps/mainmenu.map": test_discs.made_map(3000, 2, build=b"01.02.03.4567")}))
+wrong_build = test_discs.made_map(extra=3000, kind=MAIN_MENU, build=b"01.02.03.4567")
+refused("build", "another build of the game (01.02.03.4567)", held=files | {"maps/mainmenu.map": wrong_build})
 refused("other", "it is not the disc of Halo 2 for the Xbox: maps/mainmenu.map is not in it",
         held={"default.xbe": b"XBEH", "maps/a.map": files["maps/a.map"]})

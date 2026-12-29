@@ -84,19 +84,33 @@ __asm__(".globl __tls_array\n.set __tls_array, 0x2c\n");
 __asm__(
 	".section .rsrc$01,\"dr\"\n"
 	".p2align 2\n"
+	"Lresource_tree:\n"
+	".long 0, 0, 0\n"
 #ifdef PORT_VERSION_FILE
-	".long 0, 0, 0\n.short 0, 2\n.long 16, 0x80000020, 24, 0x80000060\n"
-	".long 0, 0, 0\n.short 0, 1\n.long 1, 0x80000038\n"
-	".long 0, 0, 0\n.short 0, 1\n.long 1033, 0x50\n"
+	".short 0, 2\n"
+	".long 16, 0x80000000 + Lversion_names - Lresource_tree\n"
+#else
+	".short 0, 1\n"
+#endif
+	".long 24, 0x80000000 + Lmanifest_names - Lresource_tree\n"
+#ifdef PORT_VERSION_FILE
+	"Lversion_names:\n"
+	".long 0, 0, 0\n.short 0, 1\n"
+	".long 1, 0x80000000 + Lversion_languages - Lresource_tree\n"
+	"Lversion_languages:\n"
+	".long 0, 0, 0\n.short 0, 1\n"
+	".long 1033, Lversion_data - Lresource_tree\n"
+	"Lversion_data:\n"
 	".rva port_version_details\n"
 	".long port_version_end - port_version_details, 0, 0\n"
-	".long 0, 0, 0\n.short 0, 1\n.long 1, 0x80000078\n"
-	".long 0, 0, 0\n.short 0, 1\n.long 1033, 0x90\n"
-#else
-	".long 0, 0, 0\n.short 0, 1\n.long 24, 0x80000018\n"
-	".long 0, 0, 0\n.short 0, 1\n.long 1, 0x80000030\n"
-	".long 0, 0, 0\n.short 0, 1\n.long 1033, 0x48\n"
 #endif
+	"Lmanifest_names:\n"
+	".long 0, 0, 0\n.short 0, 1\n"
+	".long 1, 0x80000000 + Lmanifest_languages - Lresource_tree\n"
+	"Lmanifest_languages:\n"
+	".long 0, 0, 0\n.short 0, 1\n"
+	".long 1033, Lmanifest_data - Lresource_tree\n"
+	"Lmanifest_data:\n"
 	".rva port_manifest_text\n"
 	".long port_manifest_end - port_manifest_text, 0, 0\n"
 	".section .rsrc$02,\"dr\"\n"

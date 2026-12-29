@@ -9,8 +9,9 @@
 
    - "ask": the copy of last time, which data-folder.txt beside the saves
      names; without one, or when it is gone, the player is asked;
-   - "ask:NAME": NAME first, a folder or a disc image that was dropped on
-     the program; when it is of no use the player is told why, and asked.
+   - "ask:NAME": NAME first, a name the player gives or the program's own
+     folder when it contains maps; when it is of no use the player is told
+     why, and asked.
 
    Start at first_start. It calls start_with_question for "ask" and
    "ask:NAME". For a plain file name it calls start_with_file, which uses
@@ -233,15 +234,9 @@ static int last_reported_percent;
 /* Report changes in percent and return 1 on cancellation. Round log entries down to a multiple of STEP. */
 static int say_progress(void *user, long long done, long long all)
 {
-	static int before = -1;
 	int hundredths = all ? (int)(done * 100 / all) : 100;
 	char line[64];
 	(void)user;
-	if (last_reported_percent < 0)
-		before = last_reported_percent = 0;
-	if (hundredths == before)
-		return 0;
-	before = hundredths;
 	if (hundredths >= last_reported_percent + STEP)
 	{
 		last_reported_percent = hundredths - hundredths % STEP;
@@ -292,7 +287,7 @@ static int copy_image(const struct port_disc_image *image, const char *name, str
 	port_host_player_note(COPY_SPEAKER, text);
 	text[0] = 'T';
 	port_progress_begin(text);
-	last_reported_percent = -1;
+	last_reported_percent = 0;
 	answer = port_disc_image_copy(image, disc_folder, say_progress, NULL, fault, sizeof(fault));
 	port_progress_end();
 	if (answer == 0)
@@ -528,7 +523,8 @@ static int put_in_place(const char *part, const char *to)
    Drive u holds the saves. It is copied last, into u.part, which gets
    the name u only when the copy is complete. If u already exists, the
    next start retries only if u.part is still there and u has no saves
-   of its own. The game rebuilds drive z from the maps. */
+   of its own. Drive z is skipped. The game rebuilds its map cache,
+   but the old preferences on z are not copied. */
 static void bring_saves(void)
 {
 	char near[NAME], found[NAME] = "", from[NAME + 8], to[NAME + 16], part[NAME + 16], text[2 * NAME + 256];
@@ -714,8 +710,9 @@ static void ask_for_copy(void)
 	}
 }
 
-/* the plain name of a file: the game plays from an image, another file can
-   name the copy's folder. A bad image ends the program. */
+/* the plain name of a file: the game plays from an image or copies its
+   files if the setting requests it. Another file can name the copy's
+   folder. A bad image ends the program. */
 static void start_with_file(const char *name)
 {
 	enum port_disc_kind kind = PORT_DISC_BAD;
@@ -768,7 +765,7 @@ static int is_copied_before(const char *name)
 	static struct game_copy from;
 	struct port_disc_image image;
 	char mark[sizeof(from.mark)];
-	if (!port_setting_on(COPY_SETTING) || find_places() != 0 || !read_note(disc_folder, COPIED_FROM, &from) ||
+	if (!port_setting_on(COPY_SETTING) || is_folder(name) || find_places() != 0 || !read_note(disc_folder, COPIED_FROM, &from) ||
 		strcmp(from.name, name) != 0 || !has_folder(disc_folder, "maps"))
 		return 0;
 	if (port_disc_image_open(&image, name, fault, sizeof(fault)) != PORT_DISC_IS)

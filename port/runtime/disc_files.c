@@ -6,8 +6,9 @@
    files read (disc_image.c), which is kept. Where the setting names a folder,
    each call here is the host's own.
 
-   Each file that is opened gets a descriptor of its own on the image, and is
-   refused when another image lies at that name now. So a drive that was
+   Each file that is opened gets a descriptor of its own on the image. A new
+   open by name fails if the image's length or the checksum of the sector
+   that names its root folder changes. So a drive that was
    pulled out and put back works again, as with a folder, and threads that
    read different files do not wait for each other. */
 
@@ -50,8 +51,9 @@ struct disc
 	char name[]; /* as the setting has it, without slashes at its end */
 };
 
-/* Under the lock: the name that was looked at last, and the image it names,
-   NULL for a folder. An image is kept for as long as the program runs: another
+/* Under the lock: the last name cached and its image, or NULL if no image
+   opened. A failed stat leaves the cache unchanged.
+   An image is kept for as long as the program runs: another
    thread may still read its list after the setting has changed. */
 static pthread_mutex_t drive_lock = PTHREAD_MUTEX_INITIALIZER;
 static char *drive_name;

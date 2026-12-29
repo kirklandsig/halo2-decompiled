@@ -22,6 +22,8 @@
 #ifndef PORT_ONLINE_FULL_HOUSE_TEST_VOICE_H
 #define PORT_ONLINE_FULL_HOUSE_TEST_VOICE_H
 
+#include "voice_heard_test.h"
+
 bool voice_player_is_alive(long player_index);
 long voice_read_enabled_mask(void);
 
@@ -53,7 +55,7 @@ enum
 };
 /* Allow for movement between the copies' observations. A talker closer than
    voice_reach() minus this margin is surely in reach if both players are
-   alive and have units. Up to voice_reach() plus the margin, speech may
+   alive, have units and neither mutes the other. Up to voice_reach() plus the margin, speech may
    arrive. A runner covers half the margin in the time a frame takes. */
 static const real HOUSE_EDGE = 1.5f;
 
@@ -76,7 +78,7 @@ struct s_house_turn
 	unsigned int last;
 	bool radio;		/* the talkers hold the white button (a game of teams, every second turn) */
 	bool cut[2];		/* the talker was dead at some point in the turn */
-	bool mate[2];		/* one of this copy's players is of the talker's team */
+	bool mate[2];		/* on a radio turn, a local teammate and the talker have neither muted the other */
 	bool near[2];		/* the talker was, or may have been, in reach without the radio */
 	real least[2];		/* and came so near at the nearest, by this copy's places */
 };
@@ -93,19 +95,11 @@ static bool house_radio_down;		/* this copy's first gamepad holds the white butt
 static long house_turns_wrong;		/* turns with too much or too little speech, or with changed or out-of-order frames */
 static unsigned int house_ms_sure, house_ms_heard, house_ms_far_heard;	/* of all turns: surely in reach; heard; heard of a talker never in reach */
 
-/* Return this copy's counts for the talker so far, or zeros for an unknown talker. */
-static port_voice_heard house_heard_now(long talker)
-{
-	port_voice_heard now = {};
-	port_voice_heard_from((unsigned int)talker, &now);
-	return now;
-}
-
 /* how many of a talker's frames came with a good check word since its mark,
    and how many came changed or late */
 static void house_talk_since(const port_voice_heard *then, long talker, unsigned int *frames, unsigned int *spoiled)
 {
-	const port_voice_heard now = house_heard_now(talker);
+	const port_voice_heard now = voice_heard_now(talker);
 	*frames = now.frames - then->frames;
 	*spoiled = now.unknown - then->unknown + (now.out_of_order - then->out_of_order);
 }
@@ -114,7 +108,7 @@ static void house_talk_since(const port_voice_heard *then, long talker, unsigned
 static void house_mark(long talker, port_voice_heard *mark)
 {
 	port_voice_heard_anew((unsigned int)talker);
-	port_voice_heard_from((unsigned int)talker, mark);
+	*mark = voice_heard_now(talker);
 }
 
 /* frames until the clock that every copy shares has come so far */

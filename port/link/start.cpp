@@ -97,8 +97,8 @@ static void port_link_put_number(char **at, unsigned long value)
 /* Report each map the game gave up copying. The game plays from its own
    copy and stops retrying at the limit in map_location_get without naming
    the file. Pass ends through so the report can distinguish shutdown.
-   Where the answer is that the game should try again, clear its count: it
-   asks for the maps it wants in every frame, and gets this one then. The game
+   Where the answer is that the game should try again, clear its count.
+   The game checks which map to request every frame. The game
    itself no longer writes to a record at the limit unless it needs the place
    for another map, whose count may then be one too low. */
 static void look_at_maps(int ends)
@@ -126,7 +126,8 @@ static void __cdecl look_while_it_runs(void)
 
 /* Ends the process with STATUS, or on Linux by the signal that asked for the end. It runs after what the port
    registered and before the game's destructors, which never run (the head of this file). First it reports the maps
-   that the game gave up and the SSE fix-up's counts, and flushes the streams. It does not return. */
+   that the game gave up. On ELF builds it also reports the SSE fix-up's counts if available.
+   It flushes the streams and does not return. */
 static void __cdecl port_link_end(int status, void *data)
 {
 	(void)data;

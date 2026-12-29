@@ -80,10 +80,15 @@ int16_t (*sound_music_room(struct sound_music_pairs *sound, unsigned count))[2]
     return sound->pairs + sound->count;
 }
 
+/* Round a decoded sample to 16 bits, clipping at full scale and treating NaN as silence. */
 int16_t sound_music_sample(double value)
 {
     value *= 32768;
-    return (int16_t)(value >= 32767 ? 32767 : value <= -32768 ? -32768 : value == value ? lrint(value) : 0);
+    if (value >= 32767)
+        return 32767;
+    if (value <= -32768)
+        return -32768;
+    return isnan(value) ? 0 : (int16_t)lrint(value);
 }
 
 /* In the app, the game needs a 32-bit address for the callback's output
@@ -107,7 +112,8 @@ static void port_read_on_stack(void *argument)
 }
 #endif
 
-/* Ask the game once for COUNT bytes and return how many are available at *DATA. */
+/* Ask the game once for COUNT bytes and return its count. Past the end,
+   the game can return a positive count with *DATA set to NULL. */
 static DWORD read_once(struct sound_music *m, DWORD offset, DWORD count, PORT_ADDRESS(void *) *data)
 {
 #ifdef PORT_APP
@@ -161,7 +167,11 @@ static int read_header(struct sound_music *m, const uint8_t *header, unsigned si
     enum { file_properties_bytes = 80, duration_offset = 40, preroll_offset = 56,
            min_packet_offset = 68, max_packet_offset = 72 };
     enum { stream_prefix_bytes = 54, format_length_offset = 40, correction_length_offset = 44,
-           stream_flags_offset = 48, wave_header_bytes = 18, wave_min_bytes = wave_header_bytes + music_settings_bytes };
+           stream_flags_offset = 48 };
+    /* Offsets from the start of the wave format within the stream properties. */
+    enum { wave_channels_offset = 2, wave_rate_offset = 4, wave_bytes_per_second_offset = 8,
+           wave_block_offset = 12, wave_extra_length_offset = 16, wave_header_bytes = 18,
+           wave_min_bytes = wave_header_bytes + music_settings_bytes };
     int file = 0, stream = 0;
     for (unsigned at = container_head; size - at >= object_head;) {
         const uint8_t *object = header + at, *body = object + object_head;
@@ -187,13 +197,14 @@ static int read_header(struct sound_music *m, const uint8_t *header, unsigned si
             unsigned long wave_bytes = sound_le32(body + format_length_offset);
             unsigned long spread = sound_le32(body + correction_length_offset);
             m->stream = sound_le16(body + stream_flags_offset) & stream_number_mask;
-            m->form.channels = sound_le16(wave + 2);
-            m->form.rate = sound_le32(wave + 4);
-            m->form.bytes_a_second = sound_le32(wave + 8);
-            m->form.block = sound_le16(wave + 12);
+            m->form.channels = sound_le16(wave + wave_channels_offset);
+            m->form.rate = sound_le32(wave + wave_rate_offset);
+            m->form.bytes_a_second = sound_le32(wave + wave_bytes_per_second_offset);
+            m->form.block = sound_le16(wave + wave_block_offset);
             memcpy(m->form.settings, wave + wave_header_bytes, sizeof(m->form.settings));
             stream = wave_bytes >= wave_min_bytes && wave_bytes <= length - stream_prefix_bytes &&
-                     sound_le16(wave) == music_kind && sound_le16(wave + 16) >= music_settings_bytes &&
+                     sound_le16(wave) == music_kind &&
+                     sound_le16(wave + wave_extra_length_offset) >= music_settings_bytes &&
                      m->form.rate == music_rate && (m->form.channels == 1 || m->form.channels == 2) &&
                      m->form.block && m->form.bytes_a_second &&
                      /* SPREAD gives the byte count of the correction data
@@ -388,10 +399,10 @@ static void next_packet(struct sound_music *m)
     enum { multiple_payloads = 1, sequence_shift = 1, padding_shift = 3, packet_length_shift = 5 };
     if (*c.at & error_correction)
         c.at += 1 + (*c.at & correction_length_mask);
-    unsigned kinds = (unsigned)field(&c, 1), widths = (unsigned)field(&c, 1);
-    unsigned long length = field(&c, kinds >> packet_length_shift);
-    field(&c, kinds >> sequence_shift);
-    unsigned long padding = field(&c, kinds >> padding_shift);
+    unsigned packet_flags = (unsigned)field(&c, 1), widths = (unsigned)field(&c, 1);
+    unsigned long length = field(&c, packet_flags >> packet_length_shift);
+    field(&c, packet_flags >> sequence_shift);
+    unsigned long padding = field(&c, packet_flags >> padding_shift);
     field(&c, 3); /* send time */
     field(&c, 2); /* duration */
     if (!c.good)
@@ -402,13 +413,13 @@ static void next_packet(struct sound_music *m)
     if (size < used || padding > size - used)
         return;
     c.end = m->packet_data + size - padding;
-    if (kinds & multiple_payloads) {
+    if (packet_flags & multiple_payloads) {
         /* The low six bits give the payload count. The high two select
            the width of each payload's length field. */
         enum { payload_count_mask = 0x3f, payload_length_shift = 6 };
-        unsigned many = (unsigned)field(&c, 1);
-        for (unsigned i = 0; i < (many & payload_count_mask) && c.good; ++i)
-            payload(m, &c, widths, 1, many >> payload_length_shift);
+        unsigned payload_flags = (unsigned)field(&c, 1);
+        for (unsigned i = 0; i < (payload_flags & payload_count_mask) && c.good; ++i)
+            payload(m, &c, widths, 1, payload_flags >> payload_length_shift);
     } else {
         payload(m, &c, widths, 0, 0);
     }

@@ -76,8 +76,9 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
         self.o = dict(DEFAULTS)
         self.o.update(opts or {})
         self.s = state.new_state()
-        # set by Goals.read_view at each sample: the game's rule for the look stick (look.py), the seconds each of its
-        # axes has been held, and the sample's second
+        # set by Goals.read_view during play once position, facing and the starting frame are available:
+        # the game's rule for the look stick (look.py), the seconds each axis has stayed at or above
+        # the ramp threshold, and the sample's second
         self.look, self.look_held, self.now = None, (0.0, 0.0), 0.0
         self.ways = dict(levels.WAYS)
         if self.o.get("ways"):
@@ -104,7 +105,10 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
         self.write("drive: " + text + "\n")
 
     def send(self, lines):
-        """Appends the lines to the followed script; the last line number, or None if send_lines gives none."""
+        """Append lines to the followed script unless the pause menu is restoring a checkpoint.
+        Return the last line number if available, otherwise None."""
+        if "going_back" in self.s:
+            return None
         if any("right-trigger" in line for line in lines):
             self.s["trigger_line_at"] = self.s.get("newest_tick") or 0
         elif self.s.get("trigger") and "+0 drop" in lines:
@@ -118,14 +122,14 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
     def from_now(lines):
         """The lines with a mark before them, so that their times count from now. Of the lines the runtime reads
         together only the first one's +TIME counts from that moment, the others' from the line before
-        (port/runtime/gamepad_script_lines.h, port_script_place): without the mark a second batch would wait for the
-        last hold of the first."""
+        (port/runtime/gamepad_script_lines.h, port_script_place). Without the mark a second batch would count from
+        the first step of the last line of the first batch."""
         return ["now mark"] + list(lines) if lines and lines[0].startswith("+") else lines
 
     def steps_made(self, seconds, steps):
         """Record when the runtime executes each script line, in seconds from the start of the run.
         Each step gives a line number and seconds since the game's input starts.
-        Each sample gives one estimate of the clock offset from its latest step.
+        Each sample with reported steps gives one estimate of the clock offset from its latest step.
         Sort the last 200 estimates and take the first after the lowest twentieth.
         A step can run during sampling and give an unusually low estimate."""
         if not steps:
@@ -199,6 +203,8 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
         else:
             s["facing"] = fw
             self.play(seconds, tick, reads, scripts, pos, fw)
+            if "going_back" in s:
+                return
             if pos is not None and fw is not None and "origin" in s and not s.get("seat") and not s.get("board") and \
                     tick >= START_TICK and s.get("max_tick") == tick and not s.get("was_passive"):
                 self.moving(tick, pos)

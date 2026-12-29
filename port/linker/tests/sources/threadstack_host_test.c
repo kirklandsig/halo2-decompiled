@@ -32,7 +32,7 @@ void port_test_thread_overflow(void)
 		pthread_join(thread, 0);
 }
 /* Load the library and ask it to start its own stack overflow thread.
-   The port loads the graphics driver this way while the program runs. */
+   The port loads the Vulkan loader this way while the program runs. */
 void port_test_library_thread(const char *library)
 {
 	void *handle = dlopen(library, RTLD_NOW | RTLD_LOCAL);

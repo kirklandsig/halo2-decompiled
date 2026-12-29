@@ -10,14 +10,16 @@ REPORT is the player's report.txt or log.txt. PROGRAM must match the build that 
 
 "The build" in report.txt gives the source commit. The player's built-from.txt gives the command to rebuild it.
 
-For each crash the output gives the crash line, the function and its callers, innermost first.
+For each crash the output gives the crash line, the function when known and its callers, innermost first.
 Linux reports the callers directly. On Windows the stack can contain return addresses from calls that
 have already ended. The script finds the chain of calls that fits best and marks uncertain callers
-of the crashed thread with "perhaps". Where the report has the game's frame pointers, the callers
-along them are certain. The other Windows threads follow, those in the same place on one line.
+of the crashed thread with "perhaps". The script treats the reported frames as certain. The first
+may be a possible call into a library found on the stack.
+The other Windows threads follow, those in the same place on one line.
 
-A game that showed no new picture for 10 seconds has its threads in the log too. They come behind the crashes in
-the same form, the main thread first.
+When the game shows no new picture for 10 seconds, the log can include its threads too. The game reports
+up to 20 such stops per run. The script shows only stops with thread records. They come behind the crashes
+in the same form, the main thread first when present.
 
 To read the code, start at report_lines. windows_crashes, linux_crashes and standstills read the report.
 Program names the addresses, and crash_lines makes the lines for one crash.
@@ -70,8 +72,9 @@ class Unusable(Exception):
 # A thread's description (said), instruction address (at, possibly None),
 # caller addresses on Linux or candidate stack words on Windows (stack),
 # the Windows image base (base, None on Linux), and the callers that the
-# Windows program found itself (frames): those along the frame pointers of
-# the thread that crashed, or those of any thread at a standstill.
+# Windows program found itself (frames): those of the thread that crashed
+# or of any thread at a standstill. A possible call into a library can
+# come before the callers found along the frame pointers.
 Place = collections.namedtuple("Place", "said at stack base frames", defaults=[()])
 # One crash, or a standstill with the main thread's place. known: the return addresses that the player's program itself
 # found; others: the other threads' Places.

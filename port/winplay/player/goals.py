@@ -12,7 +12,7 @@ work wherever the level lies in the world. See way_files.py for the file format.
 import math
 import os
 
-from winplay.geometry import angles, box_centre, box_parts, flat, frame_to_world, off, volume_centre, world_to_frame
+from winplay.geometry import angle_change, angles, box_centre, box_parts, flat, frame_to_world, volume_centre, world_to_frame
 from winplay.player.common import LEVEL_GO_ON, WAY_HIGH, WAY_JOIN
 from winplay.player.scripts_read import expr_calls, structure_goal
 from winplay.player.way_files import complete, read_ways
@@ -114,7 +114,7 @@ class Goals:
         if self.index in told:
             self.plan_tries.pop(self.target, None)
             self.search_joins.pop(self.target, None)
-        if self.kept is None and self.goals() and self.goal_rank(self.index) is None:
+        if self.current_way is None and self.goals() and self.goal_rank(self.index) is None:
             self._row(second, "volume %d is no goal of the way file any more: another wait is gone for" % self.index, None)
             self.end_search("the volume is no goal any more", second)
             self.drop_wait()
@@ -129,7 +129,7 @@ class Goals:
 
     def note_frame(self, second, r):
         """Records the player's start frame, or reports the difference from the one in the way file.
-        Returns True once successive reads agree on horizontal position and facing.
+        Returns True once successive reads have increasing timestamps and agree on horizontal position and facing.
         The first view may still face the default direction."""
         if self.frame_read is not None:
             return True
@@ -137,7 +137,7 @@ class Goals:
         last, self.frame_last = self.frame_last, (centre, turned, r["second"])
         last_centre, last_turned, last_second = last or (None, None, None)
         if last is None or r["second"] <= last_second or flat(last_centre, centre) > SETTLED or \
-                abs(off(last_turned, turned)) > SETTLED:
+                abs(angle_change(last_turned, turned)) > SETTLED:
             return False
         self.frame_read = (centre, turned)
         if self.frame is None:
@@ -148,7 +148,7 @@ class Goals:
             there, (_, facing) = world_to_frame(self.frame, centre), self.frame
             self._row(second, "the player's start frame is the way file's; the run's first settled read of the player is at "
                               "%.2f %.2f %.2f in it, its view %.1f degrees from the frame's" % (
-                                  *there, off(math.degrees(facing), turned)), None)
+                                  *there, angle_change(math.degrees(facing), turned)), None)
         return True
 
     # ---- ways asked for from outside
@@ -266,7 +266,7 @@ class Goals:
 
     def goal_waits(self, waits):
         """Keep waits for unfinished volume goals, or all WAITS if the file lists no goals.
-        A "once" volume is done when it or a later goal passes. An "over" rule uses script globals
+        A "once" volume is done when it or a later volume goal passes. An "over" rule uses script globals
         to recognise a goal completed before the run began from a save."""
         goals, waits = self.goals(), list(waits or [])
         if not goals:
@@ -283,7 +283,9 @@ class Goals:
         """Return (rank, script, volume, row) for the next structure change, or None.
         For "sN", take a step toward a higher structure index without passing N.
         For "sN/V", require the change to N through V. This can lead back to an earlier structure.
-        Try it when its turn comes or the unit is near V's way, unless a later goal has passed.
+        Try it when it directly follows the highest passed volume goal or the unit is near V's way.
+        Also try it if it is first and no volume goal has passed.
+        Skip it if the current structure is N or a later volume goal has passed.
         When no row leads on to an "sN" that is still to be reached, return None and try no later goal.
         The script number is -1 if no thread tests the structure index."""
         now_at = self.structure_now()
@@ -387,8 +389,8 @@ class Goals:
         return min((flat(u, w) for w in self.way_places(vol) if abs(u[2] - w[2]) <= WAY_HIGH), default=math.inf)
 
     def past_by_way(self, vol):
-        """Whether a run from a kept save that has passed no wait yet stands past volume VOL: nearer to a way that leads on
-        from VOL's than to VOL's own."""
+        """Whether a run from a kept save that has passed no wait yet stands past volume VOL.
+        The unit must be within WAY_JOIN of a way that leads on from VOL's and nearer to it than to VOL's own."""
         u = self.unit_at
         if not self.resumed or self.passed or not self.ways or self.ways_off or self.frame is None or u is None:
             return False
@@ -410,7 +412,7 @@ class Goals:
 
     def way_near(self, vol, count, u):
         """How far the unit at U is (flat) from the way file's own way to volume VOL; None when that is more than WAY_JOIN,
-        or there is no such way. The ways linked before it do not count: they reach back to the level's first rooms."""
+        or there is no such way. The ways linked before it do not count. They can reach back to the level's first rooms."""
         ways = self.ways_here(count)
         if not ways or not ways["ways"].get(vol) or self.frame is None or u is None:
             return None

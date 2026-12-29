@@ -19,7 +19,7 @@ from .common import ROOT, from_root, plural
 TRACE_CALLS = ("open", "openat", "openat2", "creat")
 TRACE_STRING_BYTES = 4096  # Maximum string length strace prints with -s.
 TRACE_RE = re.compile(r'^\d+\s+openat2?\((?:AT_FDCWD|-?\d+), "(?P<path>(?:[^"\\]|\\.)*)"'
-                      r'(?:, (?P<flags>[A-Z_|0-9]+))?.*?\)\s+=\s+(?P<result>-?\d+)(?: (?P<error>E[A-Z]+))?')
+                      r'(?:, (?:\{flags=)?(?P<flags>[A-Z_|0-9]+))?.*?\)\s+=\s+(?P<result>-?\d+)(?: (?P<error>E[A-Z]+))?')
 TRACE_UNFINISHED_RE = re.compile(r'^(\d+)\s+(.*) <unfinished \.\.\.>$')
 TRACE_RESUMED_RE = re.compile(r'^(\d+)\s+<\.\.\. \w+ resumed>(.*)$')
 
@@ -117,6 +117,20 @@ class DriveTotals:
     folders: int = 0
 
 
+def format_inventory_size(size):
+    """Format a drive's byte count in decimal MB or GB, even for small drives."""
+    if size < 1e9:
+        return "%.1f MB" % (size / 1e6)
+    return "%.2f GB" % (size / 1e9)
+
+
+def format_trace_size(size):
+    """Show small totals in KB in the file trace and use the drive inventory units for larger totals."""
+    if size < 1e6:
+        return "%.1f KB" % (size / 1e3)
+    return format_inventory_size(size)
+
+
 def files_summary(rows):
     """Summarize traced paths by drive for run.txt. Omit byte totals for drives set by HALO2_PORT_DRIVE_<LETTER>.
     The individual sizes still appear in files.tsv."""
@@ -134,15 +148,16 @@ def files_summary(rows):
             totals.write_paths += 1
     parts = []
     for drive, totals in by_drive.items():
-        size = totals.opened_bytes
-        parts.append("%s: %d file%s opened%s%s%s%s" % (
-            drive, totals.opened_files, plural(totals.opened_files),
-            "" if mapped_drive(drive) else
-            " (%.1f KB)" % (size / 1e3) if size < 1e6 else " (%.1f MB)" % (size / 1e6) if size < 1e9
-            else " (%.2f GB)" % (size / 1e9),
-            ", %d folder%s listed" % (totals.folders, plural(totals.folders)) if totals.folders else "",
-            ", %d not found or refused" % totals.failed_paths if totals.failed_paths else "",
-            ", %d for writing" % totals.write_paths if totals.write_paths else ""))
+        words = "%s: %d file%s opened" % (drive, totals.opened_files, plural(totals.opened_files))
+        if not mapped_drive(drive):
+            words += " (%s)" % format_trace_size(totals.opened_bytes)
+        if totals.folders:
+            words += ", %d folder%s listed" % (totals.folders, plural(totals.folders))
+        if totals.failed_paths:
+            words += ", %d not found or refused" % totals.failed_paths
+        if totals.write_paths:
+            words += ", %d for writing" % totals.write_paths
+        parts.append(words)
     return ", ".join(parts)
 
 
@@ -172,8 +187,10 @@ def drive_summary(drives_root):
                 except OSError:
                     pass
                 count += 1
-        parts.append("%s: %s" % (letter, "empty" if not count else "%d file%s, %s nominal" % (
-            count, plural(count), "%.1f MB" % (size / 1e6) if size < 1e9 else "%.2f GB" % (size / 1e9))))
+        if not count:
+            parts.append("%s: empty" % letter)
+            continue
+        parts.append("%s: %d file%s, %s nominal" % (letter, count, plural(count), format_inventory_size(size)))
     return ", ".join(parts)
 
 
@@ -292,13 +309,18 @@ def frame_numbers(path):
         data = Path(path).read_bytes()
     except OSError:
         return None
+    return bitmap_numbers(data)
+
+
+def bitmap_numbers(data):
+    """Read the dimensions and pixel counts from the same bytes a sampler checksums."""
     if len(data) < BMP_HEADER_BYTES or data[:2] != b"BM":
         return None
     off = struct.unpack_from("<I", data, BMP_PIXEL_OFFSET)[0]
     width = struct.unpack_from("<i", data, BMP_WIDTH_OFFSET)[0]
     height = abs(struct.unpack_from("<i", data, BMP_HEIGHT_OFFSET)[0])
     bits = struct.unpack_from("<H", data, BMP_BITS_OFFSET)[0]
-    if bits != 32 or width <= 0 or len(data) < off + width * height * 4:
+    if bits != 32 or width <= 0 or height == 0 or len(data) < off + width * height * 4:
         return None
     px = struct.unpack_from("<%dI" % (width * height), data, off)
     colours = set(p & 0xffffff for p in px)

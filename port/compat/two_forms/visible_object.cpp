@@ -48,8 +48,8 @@ static void port_test(void)
 	static s_object_common_datum instance;
 	static byte list_memory[sizeof(c_visible_item_list)];
 	c_visible_item_list &list = *(c_visible_item_list *)list_memory;
-	static short flags, markers;
-	static long objects;
+	static short flags, cluster_mask_index;
+	static long object_index;
 	long counter = 0;
 
 	record.object = &instance;
@@ -57,8 +57,8 @@ static void port_test(void)
 	g_object_headers = &pool;
 	list.count = 1;
 	list.item_flags = &flags;
-	list.item_indices = &objects;
-	list.cluster_mask_indices = &markers;
+	list.item_indices = &object_index;
+	list.cluster_mask_indices = &cluster_mask_index;
 	port_query.lists[_visibility_list_objects] = &list;
 	for (unsigned int i = 0; i < sizeof(g_render_view_storage) / sizeof(real); i++)
 		((real *)&g_render_view_storage)[i] = port_between(-2.0f, 2.0f);
@@ -69,7 +69,7 @@ static void port_test(void)
 		instance.bounds_center.z = port_between(-50.0f, 50.0f);
 		instance.bounds_radius = port_between(0.1f, 5.0f);
 		flags = (short)(port_step() >> 16);
-		markers = (short)(port_step() >> 30) - 1;
+		cluster_mask_index = (short)(port_step() >> 30) - 1;
 		port_query.mode = modes[i % NUMBEROF(modes)];
 		port_seen = false;
 		port_dirty((long)port_step());

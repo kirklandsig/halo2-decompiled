@@ -25,8 +25,9 @@ def own_times(report, rows, made):
     from that second for each matching press. The runtime gets a step no earlier than the runner makes it.
     Some steps reach it at once, so the largest difference gives the offset to add to the runtime's clock.
 
-    The harness records a press when it reads the runtime's line. The delay varies by up to four tenths of a
-    second. A move can change the row in that time. The game's own reads cannot set the clock because the delay
+    The Linux harness records a press when it reads the runtime's line. The Windows harness estimates the
+    press time from nearby timestamps. A move can change the row before the line arrives.
+    The game's own reads cannot set the clock because the delay
     from a press to its read is what we want to measure."""
     apart = [made[r["line"]] - r["script second"] for r in rows
              if r["line"] in made and r.get("script second") is not None]
@@ -56,8 +57,8 @@ def presses_without_report(steps, watch, reads, made, moves):
 
 
 def released_read(press, releases, made):
-    """The read of a tap that the runner's look missed, since the count of one read lasts one frame: the runtime's
-    release says that the game read it, within a frame of the tap. None where there is no such release."""
+    """Recover a tap the runner missed between polls. Its count can disappear on the next gamepad read.
+    The runtime's release says that the game has read it by then. None where there is no such release."""
     at = press.get("run second")
     if at is None or not press["what"].endswith(" tap"):
         return None
@@ -94,7 +95,7 @@ def press_rows(report, watch, names, steps, reads=(), progress=(), saves=(), lin
                made=None, moves=None):
     """Return one row for each script press and check its screen and focused row against the script.
     Record the top screen when the press arrives. Use where_it_acted to find the screen and row to check.
-    For a read, record its second, frame, screen, highest count of frames held down and number of d-pad moves.
+    For a read, record its second, frame, screen, highest count of reads down and estimated number of d-pad moves.
     Record the screen before the next press or the end of the run. Keep the numbers from the newest frame
     before that boundary and, with SAVES, the save folder count.
 

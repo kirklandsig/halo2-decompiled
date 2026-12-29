@@ -13,7 +13,7 @@ from .reuse import COMPILER_SETTINGS, READ, changed_meanwhile, file_mark, tool_f
 from .run_endings import TIME_GRACE, TIME_SIGNAL
 from .run_files import fresh_folder, run_root
 from .run_image import InterruptNotes, started_image
-from .run_settings import off_the_network
+from .run_program import run_environment
 from .streams import stream_readers
 
 
@@ -81,8 +81,7 @@ class EarlyRun(object):
         self.drives = run_root(args.port_root, folder)
         self.notes = InterruptNotes()
         try:
-            root, _, _ = self.drives
-            env = dict(off_the_network(os.environ), HALO2_PORT_ROOT=str(root))
+            env = run_environment(args, self.drives.root)
             self.proc = started_image([str(image)], folder, env)
         except BaseException:
             self.notes.close()
@@ -136,7 +135,8 @@ def start_early(link):
 
 
 def check_early(link):
-    """If any object was rebuilt after an early start, warn the player and discard the start record.
+    """Warn the player and discard the start record if compile_files rebuilds any object after an early start.
+    This check runs before the link builds generated objects.
     The running game keeps the previous program until the next start."""
     other = [r["file"] for r in link.everything if not r.get("reused")]
     if link.early is not None and other:

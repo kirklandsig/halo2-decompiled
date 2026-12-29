@@ -152,8 +152,9 @@ static const struct { unsigned key; unsigned short digital; int analog; } switch
 enum { SWITCH_KEYS = sizeof(switch_game_keys) / sizeof(switch_game_keys[0]) };
 
 /* Returns true if the game reads the buttons expected for this row.
-   If the read fails or the buttons differ, prints the input bits and
-   the game's digital button bits. */
+   If the buttons differ, prints the input bits and the game's digital
+   button bits. If the read fails, prints the input bits and zero for
+   the digital button bits. */
 static bool switch_key_matches(HANDLE pad, int i)
 {
 	if (read_state(pad) && buttons_are(switch_game_keys[i].digital, switch_game_keys[i].analog, 0xff))
@@ -225,7 +226,7 @@ static bool switch_sticks(HANDLE pad, int number, const int ends[4][3])
 	return good && read_state(pad) && sticks_are(0, 0, 0, 0);
 }
 
-/* Check that the stand-in provides Switch pads and report calls before listing any devices. */
+/* Check that the stand-in provides Switch pads, a wait hook and a device list before listing any devices. */
 static bool switch_pads_there(void *library)
 {
 	g_switch_pads = (fake_switch_pad *)GetProcAddress(library, "port_fake_switch_pads");

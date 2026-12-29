@@ -25,10 +25,11 @@
    written to it (a header line first, then each frame's number, its time and
    each part's, in microseconds, its waits for the host device, its draws and
    triangles, and what the backend recorded: render passes, framebuffer switches
-   (the first framebuffer counts), pipeline barriers and copies, which a host
+   (the first framebuffer of the run counts), pipeline barriers and copies, which a host
    device may have to finish one by one). The last column gives the presenting
-   thread's processor time in microseconds. Measuring costs two clock reads per
-   part entered, a few per draw.
+   thread's processor time in microseconds. Each timed part costs two steady
+   clock reads. The game thread also reads its processor clock at transitions
+   between rare and other parts when the slow frame log or Android report needs it.
 
    Two clock reads for each part of each draw are 4% of the Vulkan path's main
    thread, so all parts are timed only when something reads their times: the
@@ -78,7 +79,7 @@ struct port_time_thread
 	uint64_t last;
 };
 static struct port_time_thread port_time_game, port_time_second;
-static unsigned long volatile port_time_other_threads;
+static unsigned long volatile port_time_entries_on_other_threads;
 
 static uint64_t port_time_frame_start;
 /* the measured thread's processor time: at its last look, and what it had since
@@ -140,7 +141,7 @@ uint64_t port_time_clock(void)
 }
 
 /* Return this thread's processor time in nanoseconds, or 0 if the clock is unavailable or fails.
-   The frame report needs that fallback. The worker clock in graphics_threads.c assumes success.
+   The frame report needs that fallback. The census clock port_thread_ns in graphics_threads.c assumes success.
    Windows counts in steps of about 16 ms, so a single frame's time is approximate. */
 static uint64_t port_time_worked(void)
 {
@@ -244,7 +245,7 @@ void port_time_enter(int part)
 	{
 		if (!port_time_is(&port_time_second))
 		{
-			port_time_other_threads++;
+			port_time_entries_on_other_threads++;
 			return;
 		}
 		thread = &port_time_second;
@@ -481,7 +482,7 @@ void port_time_all_parts(int all)
 void port_time_totals_get(struct port_time_totals *out)
 {
 	*out = port_time_all;
-	out->other_threads = port_time_other_threads;
+	out->other_threads = port_time_entries_on_other_threads;
 }
 
 char const *port_time_part_name(int part)

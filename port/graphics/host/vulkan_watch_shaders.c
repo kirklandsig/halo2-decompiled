@@ -236,7 +236,8 @@ struct shader_read
 
 /* Record what one decoration says: a binding, a result the driver must keep separate or a buffer block.
    With WATCH_LEAST, report a location of 16 or more.
-   Decorations come before the instructions that use their result IDs. */
+   Decorations come before the instructions that define the decorated IDs.
+   The entry point can name those IDs earlier. */
 static void shader_mark(struct shader_read *s, uint32_t const *word)
 {
 	uint32_t const name = word[1], mark = word[2];
@@ -251,7 +252,8 @@ static void shader_mark(struct shader_read *s, uint32_t const *word)
 }
 
 /* Report arithmetic whose result can vary from card to card.
-   Unless WATCH_JOINS is set, report operations that lack the NoContraction mark.
+   Unless WATCH_JOINS is set, check sums, differences, products, quotients, vector scaling and dot products.
+   Report a missing NoContraction mark only when the watch tracks the result ID.
    This mark keeps the driver from combining an operation with another one.
    Also report minimum, maximum and clamp operations that can give different results for NaN,
    and signed remainder operations that can give different results for negative operands. */
@@ -462,8 +464,8 @@ EXPORT void vkDestroyPipelineLayout(VkDevice d, VkPipelineLayout l, const void *
 EXPORT VkResult vkCreateDescriptorSetLayout(VkDevice d, const VkDescriptorSetLayoutCreateInfo *i, const void *a,
 	VkDescriptorSetLayout *l)
 {
-	/* Check what each stage reads of the set, by type, against what the card allows one stage.
-	   The port's pipelines bind one set, so this is all that a stage reads.
+	/* Check the descriptors visible to each stage, by type, against what the card allows one stage.
+	   The port's pipelines use at most one set, so this counts all descriptors visible to the stage.
 	   Skip the check while the card's limits are unknown (own_limits is still zero). */
 	static VkFlags const stages[] = { VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_FRAGMENT_BIT,
 		VK_SHADER_STAGE_COMPUTE_BIT };

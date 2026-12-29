@@ -14,11 +14,11 @@ from measures.fights import (
     saw_required_reload, strike_for_spite)
 from measures.game import (
     CARRIERS, HILL_HARMS, HILL_HIDES, HILL_RESISTS, JUGGERNAUT, JUGGERNAUT_HARMS, JUGGERNAUT_RESISTS,
-    KING, ODDBALL, OWN_AT, PLAYER_INSIDE, REQUESTED_ROUND_STATE, ROUNDS_AT, SCORES, SCORE_SIZE, SLAYER,
-    THINGS, UNIT_PLACE, Carried, Level, read_game, trait_of)
+    KING, ODDBALL, OWN_AT, PLAYER_INSIDE, PLAYER_LOCAL, PLAYER_PAD, REQUESTED_ROUND_STATE, ROUNDS_AT,
+    SCORES, SCORE_SIZE, SLAYER, THINGS, UNIT_PLACE, Carried, Level, read_game, trait_of)
 from measures.gamepad import controlled_unit
 from measures.layout import (
-    MAP_NAME, OBJECTS, PLAYER_UNIT, PROBE_MOST, TICKS, UNIT_GRENADES, UNIT_LIFE, UNIT_WEAPONS)
+    ENGINE, MAP_NAME, OBJECTS, PLAYER_UNIT, PROBE_MOST, TICKS, UNIT_GRENADES, UNIT_LIFE, UNIT_WEAPONS)
 from measures.level_things import OBJECT_ADDRESS_AT, header_offset, level_census
 from measures.probe import ControlState, Probe
 from measures.profile import MELEE
@@ -57,7 +57,7 @@ class MadeUpPlayer(NamedTuple):
 
 def arm_player(game):
     """Give the first player a weapon, make them the juggernaut and return the addresses of the unit and weapon.
-    The runner reads the juggernaut's bit in a game of Juggernaut only."""
+    The runner reads the mask in every game type but uses the juggernaut's bit only in Juggernaut."""
     unit, weapon = 0x7000, 0x7400
     game.install_objects((game.FIRST_UNIT, unit), (0x12, weapon))
     game.put(unit + UNIT_WEAPONS, "<4i", 0x12, -1, -1, -1)
@@ -103,9 +103,10 @@ def the_census_and_ammunition_include_the_last_weapon_slot():
     game = PlayedGame(SLAYER, {})
     unit, weapon = arm_player(game)
     probe = Probe(None, game.names.get, None)
-    probe.mem, probe.control = game, lambda: (0x70010,)
+    unit_handle = 0x70000 | game.FIRST_UNIT  # Only the low 16 bits select the object slot.
+    probe.mem, probe.control = game, lambda: (unit_handle,)
     level = Level(probe)
-    assert level.object(0x70010) == unit and level.object(-1) is None
+    assert level.object(unit_handle) == unit and level.object(-1) is None
     game.put(0x120 + POOL_MAXIMUM, "<I", 20)        # (0x120: the object pool of install_objects)
     game.put(unit + UNIT_LIFE, "<2f", 0.75, 0.25)
     game.put(unit + UNIT_GRENADES, "<BB", 2, 1)
@@ -137,7 +138,7 @@ def faults_of_a_run(verb, engine, variant, player, kept=None):
         probe.clock = lambda: probe.tick + tick_offset
     for tick in range(2000):
         probe.tick = tick
-        down = {line.split()[0] for line in lines[-1:]} if verb == "runs" else set(lines[-1:])
+        trigger_down = bool(lines) and lines[-1].startswith("down")
         game.put(weapon + ROUNDS_AT, "<2h", *rounds)
         tick_offset = player.late * (tick // 10 % 2) - player.old * (tick == 40)
         game.put(unit + UNIT_PLACE, "<3f", place + tick_offset * player.quick * RUN_SPEED / TICKS, 0.0, 0.0)
@@ -145,7 +146,7 @@ def faults_of_a_run(verb, engine, variant, player, kept=None):
         if wait is None:
             break
         place += player.quick * RUN_SPEED / TICKS
-        if any(line.startswith("down") for line in down) and tick % 3 == 0:
+        if trigger_down and tick % 3 == 0:
             rounds[1] -= rounds[1] > 0
             if not rounds[1] and (rounds[0] or player.free):
                 rounds = [max(rounds[0] - 30 * player.spends, 0), 20]
@@ -165,7 +166,8 @@ def a_reload_needs_two_changes_before_firing_stops():
 
 
 def reloads_follow_the_ammunition_setting():
-    """Check that only a juggernaut with unlimited ammunition can reload with an empty reserve."""
+    """Check that ordinary reloads draw from the reserve and that a juggernaut with unlimited ammunition
+    reloads with an empty reserve."""
     for variant, engine, spends, free, right in (
             ({}, ODDBALL, True, False, True), ({}, ODDBALL, False, False, False),
             ({}, JUGGERNAUT, True, False, True), ({}, JUGGERNAUT, False, False, False),
@@ -193,7 +195,7 @@ def a_juggernauts_speed_is_measured_against_the_first_run():
 @check
 def a_player_is_held_to_its_speed_and_rounds():
     """Check the player's ammunition and running speed against the variant settings."""
-    with replaced(feet=walking_sticks, player_at=lambda probe: 0):
+    with replaced(feet=walking_sticks):
         reloads_follow_the_ammunition_setting()
         a_juggernauts_speed_is_measured_against_the_first_run()
 
@@ -205,6 +207,8 @@ def faults_of_a_shot(kept, takes, variant={}, carrier=None, wall=False):
     A WALL blocks hits until player 0 turns away once."""
     engine = SLAYER if carrier is None else ODDBALL
     game = PlayedGame(engine, {EXTRA_DAMAGE: 0, DAMAGE_RESISTANCE: 0, BALL_HARMS: 1, BALL_RESISTS: 0} | variant)
+    for i in range(2):
+        game.put(game.player(i) + PLAYER_LOCAL, "<h", 1 - i)
     if carrier is not None:
         game.put(game.ENGINE + THINGS, "<Iihxxii", 1, 0x12, -1, game.FIRST_UNIT + carrier, 0x710000 + carrier)
     units, shield, lines = (0x7000, 0x7400), 3.0, []
@@ -262,7 +266,7 @@ def a_shot_takes_what_the_settings_say():
     """Check that {game hits N} measures 1.5 times the damage with extra damage and half with resistance.
     A carrier's strikes and the damage it takes depend on its game type's settings."""
     assert (BALL_HARMS, BALL_RESISTS) == (0x2c, 0x66)
-    with replaced(feet=walking_sticks, player_at=lambda probe: 0):
+    with replaced(feet=walking_sticks):
         kept = {}
         # (a measurement in which nothing came through goes wrong itself, and is no measure for the next)
         with replaced(PROBE_MOST=45.0):
@@ -284,15 +288,16 @@ def a_shot_takes_what_the_settings_say():
 @check
 def a_strikes_points_go_by_the_settings():
     """Check the minimum and maximum points for a kill in {game strikes N} and {game spites N}.
-    In Slayer, test bonus points on and off for victims who lead, share the lead or trail.
+    In Slayer, test bonus points on for victims who lead, share the lead or trail.
+    With bonus points off, test a sole leader and a joint leader.
     In Juggernaut, check the score when the killer, the victim or a third player is the juggernaut."""
     for on, points, killer, victim, wants in ((0, {0: 0, 1: 0}, 0, 1, (1, 1)), (1, {0: 0, 1: 0}, 0, 1, (2, 2)),
                                               (1, {0: 2, 1: 0}, 1, 0, (3, 3)), (1, {0: 1, 1: 0}, 1, 0, (2, 3)),
                                               (1, {0: 4, 1: 0, 2: 1}, 1, 2, (2, 2)), (0, {0: 4, 1: 0}, 1, 0, (1, 1))):
         assert points_of_a_strike({SLAYER_BONUS: on}, SLAYER, points, [], killer, victim) == wants, (on, points)
-    for on, ones, wants in ((1, [2], (-1, -1)), (0, [2], (0, 0)), (1, [0], (1, 1)), (1, [1], (0, 0))):
-        points = points_of_a_strike({JUGGERNAUT_PENALTY: on}, JUGGERNAUT, {0: 0, 1: 0, 2: 0}, ones, 0, 1)
-        assert points == wants, (on, ones)
+    for on, juggernauts, wants in ((1, [2], (-1, -1)), (0, [2], (0, 0)), (1, [0], (1, 1)), (1, [1], (0, 0))):
+        points = points_of_a_strike({JUGGERNAUT_PENALTY: on}, JUGGERNAUT, {0: 0, 1: 0, 2: 0}, juggernauts, 0, 1)
+        assert points == wants, (on, juggernauts)
     assert [FIELDS[n] for n in (SLAYER_BONUS, JUGGERNAUT_PENALTY)] == [("bit", 0xf0, 0), ("bit", 0xf0, 3)]
     code = source_in_numbers("game_engine_defaults.cpp")
     code = code[code.index("void c_kill_scoring_engine::on_player_kill("):][:1200]
@@ -315,10 +320,11 @@ def record_stick(sticks, words):
         sticks[words[1]] = float(words[2]), float(words[3])
 
 
-def propose_step(yaw, at, sticks):
-    """Turn for one tick and return the new heading and position before any collision."""
-    yaw -= math.radians(sticks["right"][0] * 8)
-    distance = sticks["left"][1] * 0.09
+def propose_step(yaw, at, sticks, degrees=8, distance=0.09):
+    """Turn for one tick and return the new heading and position before any collision.
+    DEGREES and DISTANCE are the turn and travel per tick at full stick deflection."""
+    yaw -= math.radians(degrees) * sticks["right"][0]
+    distance *= sticks["left"][1]
     return yaw, [at[0] + distance * math.cos(yaw), at[1] + distance * math.sin(yaw)]
 
 
@@ -326,8 +332,9 @@ def propose_step(yaw, at, sticks):
 def a_strike_is_judged_by_who_had_the_role():
     """Check who strikes whom and how many points the killer earns in a three-player game on one screen.
     In Slayer, {game strikes N} targets another player who leads alone. If nobody leads alone or the
-    attacker leads, any eligible opponent can be the target. In Juggernaut, {game spites N} waits for the game to
-    choose the juggernaut and leaves that player out of the fight. The simulated game follows the scoring
+    attacker leads, any eligible opponent can be the target. In Juggernaut, {game spites N} waits up to 20 seconds
+    for the game to choose the juggernaut. After another 30 ticks, it leaves out anyone with that role.
+    The simulated game follows the scoring
     rules or awards extra points that the runner must report."""
 
     # Import after registration so the checks in things_carried keep their place in the run.
@@ -337,6 +344,9 @@ def a_strike_is_judged_by_who_had_the_role():
         """Plays a simulated strike step and returns the players struck, the faults and the measurements.
         DRAWN is the tick at which the first player becomes the juggernaut. WRONG adds extra points for each kill."""
         game = PlayedGame(engine, {ROUND_FORMAT: 0, RESPAWN_DELAY: 5}, players=3)
+        # Players use their own controllers, but signed in last, first and second.
+        for i, user in enumerate((2, 0, 1)):
+            game.put(game.player(i) + PLAYER_LOCAL, "<h", user)
         at, yaw = [[0.0, 0.0], [5.0, 0.0], [0.0, 6.0]], [0.0] * 3
         raw = game.OPTIONS + VARIANT_AT
         for setting, value in variant.items():
@@ -353,8 +363,8 @@ def a_strike_is_judged_by_who_had_the_role():
             others = [i for i in range(3) if i != pad and i not in struck and math.dist(at[i], at[pad]) < 1.3]
             if others:
                 victim = min(others, key=lambda i: math.dist(at[i], at[pad]))
-                ones = [0] if engine == JUGGERNAUT and probe.tick >= drawn else []
-                award, _ = points_of_a_strike(scoring, engine, dict(enumerate(score)), ones, pad, victim)
+                juggernauts = [0] if engine == JUGGERNAUT and probe.tick >= drawn else []
+                award, _ = points_of_a_strike(scoring, engine, dict(enumerate(score)), juggernauts, pad, victim)
                 score[pad] += award + wrong
                 struck.append(victim)
 
@@ -364,8 +374,7 @@ def a_strike_is_judged_by_who_had_the_role():
                                                                    (*at[unit - game.FIRST_UNIT], 0.0)),
                                       harmed=lambda unit: False)
         steps, wait = None, lambda: True
-        with replaced(Level=lambda probe: level, player_at=lambda probe, pad=None: probe.pad if pad is None else pad,
-                      feet=walking_sticks):
+        with replaced(Level=lambda probe: level, feet=walking_sticks):
             for tick in range(6000):
                 probe.tick, probe.now = tick, tick / TICKS
                 for i in range(3):
@@ -390,6 +399,28 @@ def a_strike_is_judged_by_who_had_the_role():
         took, found, results = play(step, engine, variant, points, drawn, wrong)
         assert found == wants and len(took) == 1 and struck in (None, took), (
                 engine, variant, points, wrong, took, results)
+
+
+@check
+def a_spite_strike_needs_a_local_attacker():
+    """Check that a spite strike fails when the only local player is the juggernaut or the game disappears."""
+    game = PlayedGame(JUGGERNAUT, {})
+    game.put(game.ENGINE + OWN_AT, "<H", 1)
+    game.put(game.player(1) + PLAYER_PAD, "<i", -1)
+    game.put(game.player(1) + PLAYER_LOCAL, "<h", -1)
+    for leaves in (False, True):
+        probe = Probe(None, game.names.get, None)
+        probe.mem, probe.tick = game, 0
+        steps = strike_for_spite(probe, 1)
+        assert next(steps)()
+        wait = next(steps)
+        if leaves:
+            game.put(game.names[ENGINE], "<I", 0)
+        probe.tick = 30
+        with patch("measures.fights.FightForPoints") as fight:
+            assert wait() and next(steps, None) is None
+            fight.assert_not_called()
+        assert probe.pad == 0 and measurement_faults(probe.results), probe.results
 
 
 @check
@@ -456,11 +487,12 @@ def each_map_has_ground_of_its_own():
     """Check that returning to a map restores its own ground."""
     game = PlayedGame(SLAYER, {})
     probe = Probe(None, game.names.get, lambda mem: None)
-    probe.mem, one = game, []
+    probe.mem = game
+    grounds = []
     for name in (b"a", b"b", b"a"):
         game.put(game.OPTIONS + MAP_NAME, "8s", name)
-        one.append(ground_of(probe))
-    assert one[0] is one[2] is not one[1]
+        grounds.append(ground_of(probe))
+    assert grounds[0] is grounds[2] is not grounds[1]
 
 
 def record_gap(ground, gap):
@@ -525,13 +557,14 @@ def a_shot_goes_by_who_fires_it_and_who_takes_it():
     The check also compares each game type's bonus bits with those its own code reads."""
     assert (HILL_HIDES, HILL_HARMS, HILL_RESISTS) == (0x65, 0x29, 0x2a)
     assert (JUGGERNAUT_HARMS, JUGGERNAUT_RESISTS) == (0x45, 0x6c)
-    for engine, inside, ones, wants in ((KING, 5, 0, (HILL_HARMS, HILL_RESISTS)), (KING, 0, 1, (None, None)),
-                                        (JUGGERNAUT, 0, 1, (JUGGERNAUT_HARMS, JUGGERNAUT_RESISTS)),
-                                        (JUGGERNAUT, 5, 2, (None, None)), (SLAYER, 5, 1, (None, None))):
+    for engine, inside, juggernaut_mask, wants in (
+            (KING, 5, 0, (HILL_HARMS, HILL_RESISTS)), (KING, 0, 1, (None, None)),
+            (JUGGERNAUT, 0, 1, (JUGGERNAUT_HARMS, JUGGERNAUT_RESISTS)),
+            (JUGGERNAUT, 5, 2, (None, None)), (SLAYER, 5, 1, (None, None))):
         game = PlayedGame(engine, {})
         game.put(game.player(0) + PLAYER_INSIDE, "<h", inside)
-        game.put(game.ENGINE + OWN_AT, "<H", ones)
-        assert trait_of(read_game(game, game.names.get), 0) == wants, (engine, inside, ones)
+        game.put(game.ENGINE + OWN_AT, "<H", juggernaut_mask)
+        assert trait_of(read_game(game, game.names.get), 0) == wants, (engine, inside, juggernaut_mask)
     # (the kinds of bonus: 1 camouflage, 2 more harm, 3 less harm taken)
     for file, name, settings in (
             ("hill_and_territories", "c_hill_game_engine", (HILL_HIDES, HILL_HARMS, HILL_RESISTS)),
@@ -547,7 +580,7 @@ def a_kill_that_ends_its_round_is_counted():
     """Check that {game kills 1} counts a round-winning kill from the player's score and stops before the next round.
     On a slow machine the victim can be alive again before the runner sees the death.
     If the round ends without a gain in score, the runner must not count a kill."""
-    with replaced(feet=walking_sticks, player_at=lambda probe, pad=None: 0):
+    with replaced(feet=walking_sticks):
         for point, ends, right in ((1, 90, True), (0, 90, False), (1, None, False)):
             game, lines = PlayedGame(SLAYER, {ROUND_FORMAT: FIRST_TO_TWO, SLAYER_LIMIT: 1}), []
             game.install_objects()  # No target to approach or fire at.
@@ -576,7 +609,8 @@ def a_kill_that_ends_its_round_is_counted():
 def a_player_ends_its_own_life_only_straight_down():
     """{game dies N} on a made-up player with two grenades a life: a grenade ends the life when it was thrown with the
     view straight down, as far as it goes. On a slope it rolls away, and the next is thrown somewhere else. A player
-    whose grenades do nothing is given up as soon as they are gone, and one look that finds none ends nothing."""
+    whose grenades do nothing walks away after each throw. The runner gives up after it finds no grenades
+    for 30 ticks, and one look that finds none ends nothing."""
 
     def dies(harm=True, blinks=False, slope=False):
         """Play {game dies 2}. Return (whether nothing was wrong, the grenades thrown, the deaths reported, the walks to
@@ -596,13 +630,13 @@ def a_player_ends_its_own_life_only_straight_down():
                 state["left"] -= 1
                 state["thrown"] += 1
                 if harm and view[0] < -84 and not state["slope"]:
-                    state["back"] = probe.tick + 150
+                    state["back"] = probe.tick + int(5 * TICKS)
 
         def walks(probe, done, most):
             state["walks"], state["slope"] = state["walks"] + 1, False
             yield probe.ticks(int(TICKS))
         probe = Probe(None, game.names.get, lambda mem: None)
-        probe.mem, probe.tick, probe.now, probe.pad_line = game, 0, 0.0, line
+        probe.mem, probe.tick, probe.pad_line = game, 0, line
         probe.control = lambda pad=None: ControlState(
             -1 if state["back"] else game.FIRST_UNIT, 0.0, math.radians(view[0]), 0.0, 0.0, False)
         steps, wait = end_own_lives(probe, 2), lambda: True
@@ -619,7 +653,7 @@ def a_player_ends_its_own_life_only_straight_down():
                     break
         assert state["up"] == 0.0, "the look's stick is still held"
         return not measurement_faults(probe.results), state["thrown"], len(probe.seen.suicides), state["walks"], tick
-    with replaced(feet=walking_sticks, player_at=lambda probe, pad=None: 0):
+    with replaced(feet=walking_sticks):
         for settings, expected in (({}, (True, 2, 2, 0)), ({"blinks": True}, (True, 2, 2, 0)),
                                    ({"slope": True}, (True, 3, 2, 1))):
             result = dies(**settings)
@@ -659,30 +693,28 @@ def a_walker_finds_its_way_round_a_wall():
         assert random_turn(chance) == (side * expected.uniform(40, 140), side)
     with replaced(feet=walking_sticks):
         for wide in (0.0, 3.0, 6.0):
-            sticks, at, yaw = centered_sticks(), [0.0, 0.0], [0.0]
+            sticks, at, yaw = centered_sticks(), [0.0, 0.0], 0.0
 
             def line(text, pad=None):
                 words = text.split()
                 if words[0] == "stick":     # (a push of less than 0.3 does nothing)
                     sticks[words[1]] = tuple(x if abs(x) >= 0.3 else 0.0 for x in map(float, words[2:4]))
             probe = Probe(None, None, None)
-            probe.tick, probe.pad_line, probe.control = 0, line, lambda pad=None: (1, yaw[0], 0.0, 0.0, 0.0, False)
+            probe.tick, probe.pad_line, probe.control = 0, line, lambda pad=None: (1, yaw, 0.0, 0.0, 0.0, False)
             walker, there = Walker(probe, 0), (10.0, 0.0, 0.0)
             while probe.tick < 9000 and math.dist(at, there[:2]) > 1:
                 walker.step((at[0], at[1], 0.0), there, 0.9)
                 for _ in range(4):
                     probe.tick += 1
-                    yaw[0] -= math.radians(5) * sticks["right"][0]
-                    to = [at[0] + 0.07 * sticks["left"][1] * math.cos(yaw[0]),
-                          at[1] + 0.07 * sticks["left"][1] * math.sin(yaw[0])]
+                    yaw, to = propose_step(yaw, at, sticks, degrees=5, distance=0.07)
                     if not (abs(to[1]) < wide and (at[0] < 5) != (to[0] < 5)):
                         at = to
             assert probe.tick < (400 if not wide else 9000), (wide, probe.tick, at)
             # near enough to stand still, it still turns to the place
-            yaw[0], walker = math.radians(11), Walker(probe, 0)
+            yaw, walker = math.radians(11), Walker(probe, 0)
             for _ in range(5):
                 off = walker.step((9.0, 0.0, 0.0), there, 1.5)
-                yaw[0] -= math.radians(20) * sticks["right"][0]
+                yaw -= math.radians(20) * sticks["right"][0]
             assert abs(off) < 8 and sticks["left"] == (0.0, 0.0), (off, sticks)
             walker.stop()
             assert set(sticks.values()) == {(0.0, 0.0)}, sticks
@@ -693,14 +725,14 @@ def a_walk_goes_on_past_edges_and_walls():
     """Checks that explore() finds the bridge after the player falls off the edge and releases both sticks on arrival.
     A fall puts the player back in the middle of the ground and resets the level's clock."""
     place = [0.0, 0.0, 0.0]
-    does, falls, dead = centered_sticks(), [], 0
+    sticks, falls, dead = centered_sticks(), [], 0
     memory = PlayedGame(SLAYER, {})
     probe = Probe(None, memory.names.get, lambda mem: None)
-    view = [0.0]
+    yaw = 0.0
 
-    probe.pad_line = lambda text: record_stick(does, text.split())
-    probe.mem, probe.now, probe.tick = memory, 0.0, 1000
-    probe.control = lambda pad=None: (-1 if dead else 7, view[0], 0.0, 0.0, 0.0, False)
+    probe.pad_line = lambda text: record_stick(sticks, text.split())
+    probe.mem, probe.tick = memory, 1000
+    probe.control = lambda pad=None: (-1 if dead else 7, yaw, 0.0, 0.0, 0.0, False)
     level = type("Ground", (), {"object": staticmethod(lambda index: 0x7000 if index != -1 else None)})
     with replaced(feet=walking_sticks, Level=lambda probe: level):
         for wait in explore(probe, lambda: place[0] < -11, 220.0):
@@ -710,19 +742,19 @@ def a_walk_goes_on_past_edges_and_walls():
                 if dead:
                     dead -= 1
                     if not dead:
-                        place[:], view[0], probe.tick = [0.0, 0.0, 0.0], 0.0, 1000
+                        place[:], yaw, probe.tick = [0.0, 0.0, 0.0], 0.0, 1000
                 elif max(abs(place[0]), abs(place[1])) > 8 and not bridge:
                     place[2] -= 1.5
                     if place[2] < -12:
                         falls.append(probe.now)
                         dead = 10
                 else:
-                    view[0] -= does["right"][0] * 0.25
-                    ahead = does["left"][1] * 0.3
+                    yaw -= sticks["right"][0] * 0.25
+                    ahead = sticks["left"][1] * 0.3
                     if not (3 < place[1] < 5 and abs(place[0]) < 2):          # (a wall that holds it)
-                        place[0] += ahead * math.cos(view[0])
-                    place[1] += ahead * math.sin(view[0]) * (
-                        0 if 3 < place[1] < 3.5 and math.sin(view[0]) > 0 and abs(place[0]) < 2 else 1)
+                        place[0] += ahead * math.cos(yaw)
+                    place[1] += ahead * math.sin(yaw) * (
+                        0 if 3 < place[1] < 3.5 and math.sin(yaw) > 0 and abs(place[0]) < 2 else 1)
                 memory.put(0x7000 + UNIT_PLACE, "<3f", *place)
-    assert place[0] < -11 and falls and does == {"left": (0.0, 0.0), "right": (0.0, 0.0)}, (place, falls, does)
+    assert place[0] < -11 and falls and sticks == {"left": (0.0, 0.0), "right": (0.0, 0.0)}, (place, falls, sticks)
     print("    over the bridge after %.0f s and %d falls" % (probe.now, len(falls)))

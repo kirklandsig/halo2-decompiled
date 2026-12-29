@@ -10,6 +10,7 @@
    it, the bytes up to the next one, and its own words. Both ends count bytes without end; the calls up
    to `written` may run, those up to `read` have. The writer shows its calls to the reader in bunches
    (port_second_go, at each draw), as most calls only set a state.
+   In late mode the writer shows them only when it waits for room or for calls to finish.
 
    A thread that finds nothing to do looks a while and then sleeps. No wakeup can get lost. Each side sets
    a flag before it sleeps (port_second_sleeps, port_second_writer_waiting) and then looks at the other's

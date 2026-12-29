@@ -19,7 +19,8 @@
    Prints "one_colour: <scenes> scenes, <draws> draws, <pixels> pixels written
    in runs, <groups> groups another way, sum <sum>, <wrong> wrong". A group is
    the four or eight pixels that are drawn together. A run is whole groups side
-   by side that get the triangle's color with one product and one sum a part.
+   by side that get the triangle's color directly or blend it with one product
+   and one sum a part.
    The groups another way have that color too, but go through the usual tests
    and blend. The sum is a checksum of the colors and depths that the way with
    one color a triangle leaves. */
@@ -155,7 +156,7 @@ static inline __attribute__((always_inline)) void test_make_triangle_pairs(struc
 		float lean = test_next(2) ? 0.0f : 30.0f * (test_part() - 0.5f), color[2][4], far = 50.0f + 1000.0f * test_part(), fog = test_level();
 		for (part = 0; part < 8; part++)
 			color[part / 4][part % 4] = test_level();
-		if (test_next(3) == 0)   /* whole columns and rows */
+		if (test_next(3) == 0)   /* whole pixels for the origin, width and height */
 			x = floorf(x), y = floorf(y), wide = ceilf(wide), high = ceilf(high);
 		for (i = 0; i < 6; i++)
 		{

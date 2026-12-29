@@ -30,9 +30,9 @@ typedef struct port_vulkan_level_counts level_counts;
 
 static void *g_device;
 static D3DSurface *back, *depth;
-/* the materials' three bitmaps as the game has them in memory: one with a
-   level alone; one with six; and the small one the game draws the second
-   with until all of it has been read from the disk */
+/* the materials' three bitmaps in memory: one with a level alone, one
+   with six, and a small one the test uses in place of the second to
+   simulate loading it from disk */
 static D3DTexture *pictures[3];
 static DWORD g_pixels[WIDTH * HEIGHT];
 
@@ -342,15 +342,15 @@ static void build_material(int level, int m, DWORD tags)
 	enum
 	{
 		MATERIAL_GROUP = 0x73686164, MATERIAL_BYTES = 0x4c, PARAMETERS = 0x24,
-		SECONDARY_COLOR_MODE = 0x3e, MATERIAL_SWITCH = 0x40,
+		MATERIAL_SWITCH_4 = 0x3e, MATERIAL_SWITCH_5 = 0x40,
 		PARAMETER_BYTES = 0x40, BITMAPS_TABLE = 4, BITMAP_ENTRY_BYTES = 12
 	};
 	DWORD const mine = TAG_MATERIALS + TAGS_PER_MATERIAL * m;
 	DWORD const material = take(MATERIAL_BYTES), parameters = take(PARAMETER_BYTES), bitmaps = take(BITMAP_ENTRY_BYTES);
 	tag_at(tags, mine, MATERIAL_GROUP, material);
 	dword_at(material + PARAMETERS, parameters);
-	word_at(material + SECONDARY_COLOR_MODE, m & 1);
-	word_at(material + MATERIAL_SWITCH, 0);
+	word_at(material + MATERIAL_SWITCH_4, m & 1);
+	word_at(material + MATERIAL_SWITCH_5, 0);
 	dword_at(parameters, handle_of(mine + 1));
 	table_at(parameters + BITMAPS_TABLE, 1, bitmaps);
 	dword_at(bitmaps, handle_of(TAG_BITMAP + kinds[m % 4].bitmap));

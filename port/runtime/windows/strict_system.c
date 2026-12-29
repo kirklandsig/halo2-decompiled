@@ -8,6 +8,7 @@
 
    - Reject plain paths of 260 characters or more (error 3), or 248 when
      creating a folder (error 206). Both counts exclude the final zero.
+     The disk space query skips the length check for plain network share paths.
    - Reject extended paths ("\\?\" prefix) containing a forward slash or
      a "." or ".." component (error 123).
    - port_strict_hold is how many more calls fail because another program
@@ -33,8 +34,8 @@
    - port_strict_pending simulates a deleted file that is still open.
      Each call that checks for this condition decrements a positive count
      and fails with error 5 and status 0xc0000056.
-   - port_strict_mapped is how many more cuts of a file fail because another
-     program has the file mapped (error 1224).
+   - port_strict_mapped is how many more requests to set a file's length
+     fail because another program has the file mapped (error 1224).
    - port_strict_empty set: a search finds nothing at all, as at the top of
      an empty drive, where there is no "." either.
    - port_strict_unlisted, where it is not 0, is the system's error for every
@@ -45,8 +46,8 @@
    - port_strict_synced set: every name has the mark of a link too, and the
      tag of a file that a service keeps the same on several PCs.
    - port_strict_two_bytes set: the program's code page writes the letter
-     U+80FD with the two bytes 94 5C, as Japanese and Chinese Windows before
-     version 1903 of 10 do, and all else as UTF-8. 5C is the backslash's
+     U+80FD with the two bytes 94 5C, as Japanese Shift JIS does,
+     and all else as UTF-8. 5C is the backslash's
      number. The program lies in a folder with that letter's name.
    - Memory asked for at an address past the highest one the system says it
      gives the program (GetSystemInfo) is refused (error 487), as a 32-bit
@@ -123,7 +124,7 @@ unsigned long *__cdecl __doserrno(void);
    port_strict_box_open is 1 while a message window is open. The test sets
    it to 0 to close the window. port_strict_boxes counts the windows opened,
    port_strict_boxes_most is the most that were open at once, and
-   port_strict_box_text holds the last one's text. */
+   port_strict_box_text holds the first 399 UTF-16 code units of the last one's text, or all of it if shorter. */
 int port_strict_hold, port_strict_old, port_strict_early, port_strict_link, port_strict_refused;
 const char *port_strict_disk;
 int port_strict_shared_locks;
@@ -595,8 +596,8 @@ unsigned short __stdcall port_strict_GetUserDefaultUILanguage(void)
 	return port_strict_language ? (unsigned short)port_strict_language : GetUserDefaultUILanguage();
 }
 
-/* a message window: its text is kept, and it stays until the test, the
-   player here, closes it (port_strict_box_open made 0) */
+/* a message window: up to 399 UTF-16 code units of its text are kept,
+   and it stays until the test, the player here, closes it (port_strict_box_open made 0) */
 static int __stdcall strict_box(void *owner, const unsigned short *text, const unsigned short *title, unsigned int kind)
 {
 	static volatile int open_boxes;

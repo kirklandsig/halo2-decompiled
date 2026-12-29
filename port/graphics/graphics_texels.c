@@ -7,7 +7,7 @@
    port_bytes_level to choose a decoder. For an image of fours,
    port_texels_fours packs each decoded texel with three neighbors.
 
-   The backend's image of a texture holds each channel as a whole number, which
+   In an image of exact bytes or fours, each channel is a whole number, which
    over the channel's divisor is the value the software path reads. Most formats
    have that number in the texel itself, so it is taken from there: a new level's
    textures are ready much sooner than by way of the values
@@ -21,6 +21,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "graphics_settings.h"
 #include "graphics_plan.h"
 
 /* The byte readers and port_sampler_decode share the mode. Only port_sampler_bytes runs the check.
@@ -34,11 +35,7 @@ int port_decode_mode(void)
 {
 	static int value = -1;
 	if (value < 0)
-	{
-		char const *asked = getenv("HALO2_PORT_PIXEL_DECODE");
-		value = asked && !strcmp(asked, "0") ? PORT_DECODE_OFF :
-			asked && !strcmp(asked, "check") ? PORT_DECODE_CHECK : PORT_DECODE_BLOCKS;
-	}
+		value = port_graphics_check_mode(getenv("HALO2_PORT_PIXEL_DECODE"));
 	return value;
 }
 
@@ -63,13 +60,6 @@ static inline __attribute__((always_inline)) uint32_t port_bytes_narrow(int kind
 	}
 }
 
-/* Locate a texel in a swizzled level, where the column and row bits interleave.
-   For a volume, use the first slice. */
-static DWORD port_bytes_place(struct port_sampler const *s, DWORD x, DWORD y)
-{
-	return s->depth > 1 ? port_swizzle3(x, y, 0, s->width, s->height, s->depth) : port_swizzle(x, y, s->width, s->height);
-}
-
 /* a level a texel at a time, for one kind. narrow: its channels have fewer than
    8 bits (port_bytes_narrow) */
 static inline __attribute__((always_inline)) void port_bytes_rows(struct port_sampler const *s, int kind, int narrow,
@@ -80,17 +70,17 @@ static inline __attribute__((always_inline)) void port_bytes_rows(struct port_sa
 	   subtraction of SIDE under that mask goes on to the next column; otherwise each column's place is worked out */
 	int power_of_two = !(s->width & (s->width - 1));
 	if (s->swizzled)
-		side = port_bytes_place(s, s->width - 1, 0);
+		side = port_swizzled_texel_offset(s, s->width - 1, 0);
 	for (y = 0; y < s->height; y++, out += s->width)
 	{
-		BYTE const *row = s->bits + (s->swizzled ? port_bytes_place(s, 0, y) * bytes : y * s->pitch);
+		BYTE const *row = s->bits + (s->swizzled ? port_swizzled_texel_offset(s, 0, y) * bytes : y * s->pitch);
 		DWORD across = 0;
 		for (x = 0; x < s->width; x++)
 		{
 			BYTE const *p = row + (s->swizzled ? across : x) * bytes;
-			out[x] = narrow ? port_bytes_narrow(kind, p[0] | (uint32_t)p[1] << 8) :
+			out[x] = narrow ? port_bytes_narrow(kind, port_word16(p)) :
 				port_word_red_first(port_wide_word(s, kind, p));
-			across = power_of_two || !s->swizzled ? (across - side) & side : port_bytes_place(s, x + 1, 0);
+			across = power_of_two || !s->swizzled ? (across - side) & side : port_swizzled_texel_offset(s, x + 1, 0);
 		}
 	}
 }
@@ -101,10 +91,11 @@ static inline __attribute__((always_inline)) void port_bytes_rows(struct port_sa
 static void port_bytes_words(struct port_sampler const *s, uint32_t *out)
 {
 	__m128i const alpha = _mm_set1_epi32(s->kind == PORT_TEXEL_XRGB8888 ? (int)0xff000000u : 0);
-	DWORD x, y, side = port_bytes_place(s, s->width - 4, 0), second = port_bytes_place(s, 2, 0);
+	DWORD x, y, side = port_swizzled_texel_offset(s, s->width - 4, 0);
+	DWORD const second = port_swizzled_texel_offset(s, 2, 0);
 	for (y = 0; y < s->height; y++, out += s->width)
 	{
-		BYTE const *row = s->bits + (s->swizzled ? port_bytes_place(s, 0, y) * 4 : y * s->pitch);
+		BYTE const *row = s->bits + (s->swizzled ? port_swizzled_texel_offset(s, 0, y) * 4 : y * s->pitch);
 		DWORD across = 0;
 		for (x = 0; x < s->width; x += 4)
 		{
@@ -135,7 +126,7 @@ static inline __attribute__((always_inline)) void port_bytes_clipped_blocks(stru
 		{
 			DWORD const remaining = s->width - x;
 			uint32_t texels[16];
-			port_wide_block_texels(texels, block, kind, 1);
+			port_wide_block_texels(texels, block, kind, PORT_RED_FIRST);
 			for (j = 0; j < 4 && y + j < s->height; j++)
 			{
 				uint32_t *to = out + (size_t)(y + j) * s->width + x;
@@ -153,7 +144,7 @@ static inline __attribute__((always_inline)) void port_bytes_clipped_blocks(stru
 static inline __attribute__((always_inline)) void port_bytes_blocks(struct port_sampler const *s,
 	int kind, uint32_t *out)
 {
-	DWORD const block_bytes = kind == PORT_TEXEL_DXT1 ? 8 : 16;
+	DWORD const block_bytes = port_wide_block_bytes(kind);
 	DWORD x, y, width = s->width;
 	if ((width | s->height) & 3)
 	{
@@ -166,7 +157,7 @@ static inline __attribute__((always_inline)) void port_bytes_blocks(struct port_
 		for (x = 0; x < width; x += 4, block += block_bytes)
 		{
 			uint32_t texels[16], *to = out + (size_t)y * width + x;
-			port_wide_block_texels(texels, block, kind, 1);
+			port_wide_block_texels(texels, block, kind, PORT_RED_FIRST);
 			memcpy(to, texels, 16);
 			memcpy(to + width, texels + 4, 16);
 			memcpy(to + 2 * width, texels + 8, 16);

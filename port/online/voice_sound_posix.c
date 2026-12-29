@@ -34,7 +34,7 @@ static struct
 
 static int server_library(void)
 {
-	static const struct pulse_call calls[] = {
+	static const struct sound_library_call calls[] = {
 		{ &recording.connect, "pa_stream_connect_record" },
 		{ &recording.peek, "pa_stream_peek" },
 		{ &recording.drop, "pa_stream_drop" },
@@ -46,7 +46,7 @@ static int server_library(void)
 	library = dlopen(name ? name : PULSE_LIBRARY, RTLD_NOW | RTLD_LOCAL);
 	if (!library)
 		return 0;
-	if (pulse_look_up_common(library) && pulse_look_up(library, calls, sizeof(calls) / sizeof(calls[0])))
+	if (pulse_look_up_common(library) && sound_load_calls(library, calls, sizeof(calls) / sizeof(calls[0])))
 		return 1;
 	dlclose(library);
 	library = NULL;
@@ -62,8 +62,9 @@ static int server_library(void)
 
    A server can also stand still: it keeps its connections and says nothing any more.
    It counts as failed after SERVER_PATIENCE, as a device of Windows does whose next
-   block is not done in that time (voice_sound_windows.c). Only the first sound of a
-   stream may take OPENING_PATIENCE:
+   block is not done in that time (voice_sound_windows.c). While the stream opens
+   and until the first block succeeds, each wait for server activity allows
+   OPENING_PATIENCE:
    a wireless headset takes seconds over it, and a stream that is let go meanwhile
    would send it back to where it was */
 #define DEVICE_AGAIN (2000 / BLOCK_MILLISECONDS)

@@ -48,8 +48,7 @@ uint32_t *port_shader_light_vertex(size_t *count)
 	corners = port_declare_corners(&s, s.t_vec4, 16, &p_vector);
 	function = port_new_id(&s);
 	port_spirv_head(&s, SHADER_VERTEX, function, interface, (int)n);
-	PORT_OP(&s, &s.code, OP_FUNCTION, s.t_void, function, 0, s.t_function);
-	PORT_OP(&s, &s.code, OP_LABEL, port_new_id(&s));
+	port_shader_begin(&s, function);
 	first = port_binary_int(&s, OP_IMUL, port_load(&s, s.t_int, vertex),
 		port_const_int(&s, PORT_PIXEL_CORNER_FLOATS / 4));
 	for (i = 0; i <= PORT_LIGHT_PARTS; i++)
@@ -59,14 +58,13 @@ uint32_t *port_shader_light_vertex(size_t *count)
 			port_binary_int(&s, OP_IADD, first, port_const_int(&s, i)));
 		PORT_OP(&s, &s.code, OP_STORE, outputs[i], port_load(&s, s.t_vec4, pointer));
 	}
-	PORT_OP(&s, &s.code, OP_RETURN);
-	PORT_OP(&s, &s.code, OP_FUNCTION_END);
-	return port_spirv_finish(&s, count);
+	return port_shader_end(&s, count);
 }
 
 /* ---- the texture reads ---- */
 
-/* Tests whether the lighter shader uses the card's filter for this stage.
+/* Tests whether the lighter shader uses the card's sampler for this stage.
+   For shadows the card gathers four depths and the shader filters the comparisons.
    The water's ripples need bytes 127 and 128 interpreted as 127 and -128 before filtering.
    Some flat textures also need a border color the card cannot supply. */
 int port_light_filters(struct port_fragment const *f, DWORD stage)
@@ -74,12 +72,10 @@ int port_light_filters(struct port_fragment const *f, DWORD stage)
 	return f->key->light && !(f->key->fixed[stage] & PORT_FIXED_SET);
 }
 
-/* the type of a stage's image: flat (every shader has it), a cube map or a
-   volume, made when first needed. *dimensions: how many coordinates it takes */
-static uint32_t port_light_image_type(struct port_fragment *f, int kind, int *dimensions)
+/* Return the sampled image type, declaring a cube or volume type on first use. */
+static uint32_t port_light_image_type(struct port_fragment *f, int kind)
 {
 	struct port_spirv *s = &f->s;
-	*dimensions = kind == PORT_IMAGE_FLAT ? 2 : 3;
 	if (kind == PORT_IMAGE_FLAT)
 		return f->sampled_types[0];
 	if (!f->light_types[kind])
@@ -101,8 +97,7 @@ uint32_t port_light_sampler(struct port_fragment *f, DWORD stage)
 {
 	struct port_spirv *s = &f->s;
 	uint32_t pointer = port_new_id(s);
-	int dimensions;
-	uint32_t type = port_light_image_type(f, PORT_LIGHT_KIND_OF(f->key->fixed[stage]), &dimensions);
+	uint32_t type = port_light_image_type(f, PORT_LIGHT_KIND_OF(f->key->fixed[stage]));
 	PORT_OP(s, &s->globals, OP_POINTER, pointer, STORAGE_RESOURCE, type);
 	return port_declare(s, pointer, STORAGE_RESOURCE);
 }
@@ -117,9 +112,9 @@ void port_light_sample(struct port_fragment *f, DWORD stage, uint32_t const coor
 	struct port_spirv *s = &f->s;
 	int const kind = PORT_LIGHT_KIND_OF(f->key->fixed[stage]);
 	uint32_t place[3] = { coord[0], coord[1], wanted == PORT_IMAGE_FLAT ? 0 : coord[2] };
-	uint32_t vector = port_new_id(s), texel, type;
-	int dimensions, c;
-	type = port_light_image_type(f, kind, &dimensions);
+	uint32_t vector = port_new_id(s), texel;
+	uint32_t const type = port_light_image_type(f, kind);
+	int c;
 	if (wanted == PORT_IMAGE_FLAT && kind == PORT_IMAGE_VOLUME)
 		place[2] = port_const_f(s, 0.0f);
 	else if (wanted != PORT_IMAGE_CUBE && kind == PORT_IMAGE_CUBE)
@@ -135,7 +130,7 @@ void port_light_sample(struct port_fragment *f, DWORD stage, uint32_t const coor
 		port_shader_cube_place(s, coord, place, &valid);
 		place[2] = port_const_f(s, 0.0f);
 	}
-	if (dimensions == 2)
+	if (kind == PORT_IMAGE_FLAT)
 		PORT_OP(s, &s->code, OP_CONSTRUCT, s->t_vec2, vector, place[0], place[1]);
 	else
 		PORT_OP(s, &s->code, OP_CONSTRUCT, s->t_vec3, vector, place[0], place[1], place[2]);
@@ -145,7 +140,7 @@ void port_light_sample(struct port_fragment *f, DWORD stage, uint32_t const coor
 		port_light_relax(s, texel);
 
 	/* For water (mode 6), choose the mip level from the coordinates before the ripples displace them. */
-	if (f->level_place[0] && dimensions == 2)
+	if (f->level_place[0] && kind == PORT_IMAGE_FLAT)
 	{
 		uint32_t from = port_new_id(s);
 		PORT_OP(s, &s->code, OP_CONSTRUCT, s->t_vec2, from, f->level_place[0], f->level_place[1]);
@@ -191,8 +186,8 @@ void port_light_shadow(struct port_fragment *f, DWORD stage, uint32_t u, uint32_
 	uint32_t const coord[2] = { u, v };
 	uint32_t place[2], weight[2], corner = port_new_id(s), four = port_new_id(s), tap[4], top, bottom, lit;
 	int const at = PORT_U_TEXEL + 3 * (int)stage;
-	int dimensions, k, c;
-	uint32_t const type = port_light_image_type(f, PORT_IMAGE_FLAT, &dimensions);
+	int k, c;
+	uint32_t const type = port_light_image_type(f, PORT_IMAGE_FLAT);
 	for (k = 0; k < 2; k++)
 	{
 		uint32_t size = port_uniform(f, at, k);
@@ -284,8 +279,9 @@ static int port_light_chooses(struct port_shader_key const *key)
 static int port_light_mean(DWORD inputs, DWORD outputs)
 {
 	DWORD const weights = inputs & 0x00ff00ffu, one = 0x00200020u, one_half = 0x00a000a0u;
-	int const added = (outputs & 0xf00) != 0, halved = (outputs >> 15 & 7) == 6;
-	return added && weights == (halved ? one : one_half);
+	int const has_destination = port_plan_outputs_of(outputs).sum != 0;
+	int const halved = (outputs >> 15 & 7) == 6;
+	return has_destination && weights == (halved ? one : one_half);
 }
 
 /* Return 1 if any stage has the weights and destination of an average.
@@ -314,7 +310,7 @@ static int port_light_colours_alone(struct port_shader_key const *key)
 {
 	int stage;
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
-		if (key->modes[stage] > 4)
+		if (key->modes[stage] > PORT_MODE_COORDINATES)
 			return 0;
 	return 1;
 }
@@ -327,7 +323,7 @@ uint32_t *port_light_fragment(struct port_shader_key const *key, size_t *count)
 	struct port_fragment fragment;
 	struct port_fragment *f = &fragment;
 	struct port_spirv *s = &f->s;
-	uint32_t interface[PORT_LIGHT_PARTS + 3], out[4], function, vector;
+	uint32_t interface[PORT_LIGHT_PARTS + 3], out[4], vector;
 	int n;
 	memset(f, 0, sizeof(*f));
 	f->key = key;
@@ -338,13 +334,7 @@ uint32_t *port_light_fragment(struct port_shader_key const *key, size_t *count)
 	n = port_light_interface(f, interface);
 	port_fragment_uniforms(f);
 	port_fragment_textures(f);
-	function = port_new_id(s);
-	port_spirv_head(s, SHADER_FRAGMENT, function, interface, n);
-	PORT_OP(s, &s->head, OP_MODE, function, 7);                               /* OriginUpperLeft */
-	if (key->depth)
-		PORT_OP(s, &s->head, OP_MODE, function, 12);                          /* DepthReplacing */
-	PORT_OP(s, &s->code, OP_FUNCTION, s->t_void, function, 0, s->t_function);
-	PORT_OP(s, &s->code, OP_LABEL, port_new_id(s));
+	port_fragment_entry(f, interface, n, 0);
 	port_light_loads(f);
 	if (key->program)
 		port_fragment_program(f, out);
@@ -364,14 +354,14 @@ uint32_t *port_light_fragment(struct port_shader_key const *key, size_t *count)
 		port_shader_stipple(f, f->frag_coord);
 	if (key->depth)
 	{
-		/* Stop at the largest depth word, one step short of 1. A cleared buffer holds that word, and the sky, which can
-		   lie past it, passes the test for that depth or less. */
+		/* Limit the converted depth to one step short of 1. This is the largest depth word as a floating-point
+		   fraction. A maximum-depth clear stores 1 in a fixed-point buffer and 0 in a reciprocal buffer.
+		   The limit lets sky pixels beyond the largest depth pass the less-than-or-equal test
+		   against a maximum-depth clear. */
 		uint32_t z = port_extract(s, port_load(s, s->t_vec4, f->frag_coord), 2);
 		PORT_OP(s, &s->code, OP_STORE, f->depth_output, port_clamp_between(s,
 			port_mul(s, port_const_f(s, PORT_DEPTH_STEP), port_inverse(s, z)), 0.0f, 1.0f - PORT_DEPTH_STEP));
 	}
 	PORT_OP(s, &s->code, OP_STORE, f->output, vector);
-	PORT_OP(s, &s->code, OP_RETURN);
-	PORT_OP(s, &s->code, OP_FUNCTION_END);
-	return port_spirv_finish(s, count);
+	return port_shader_end(s, count);
 }

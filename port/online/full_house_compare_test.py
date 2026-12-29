@@ -132,7 +132,7 @@ def lying(moved=lambda clock, place: place, begin=1000, until=END, ground=1):
 
 
 def falling(clock, place):
-    """The second place is on an edge: there the flag tips over and falls."""
+    """The flag falls straight down at its second stop."""
     return place[:2] + (place[2] - (4.0 * (clock - 20000) / 1000 if 20000 <= clock < 40000 else 0),)
 
 

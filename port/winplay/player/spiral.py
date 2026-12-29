@@ -3,7 +3,7 @@ near by."""
 
 from winplay.geometry import distance
 
-WALK_LEGS = (4, 4, 8, 8, 12, 12, 16, 16, 20, 20, 24, 24)   # the seconds of its walks
+WALK_LEGS = (4, 4, 8, 8, 12, 12, 16, 16, 20, 20, 24, 24)   # base seconds per walk, scaled by the answer pace
 WALK_TURN = 0.5                 # base seconds to hold the look stick fully right after each walk
 
 

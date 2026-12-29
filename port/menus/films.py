@@ -42,7 +42,8 @@ def read_film(mem, address):
 
 
 class Films:
-    """The films of one run. TAP makes one short press of BUTTON."""
+    """The films of one run. TAP requests one short press of BUTTON.
+    The menu runner skips the press while a measurement watches the film."""
 
     def __init__(self, tap):
         self.tap = tap

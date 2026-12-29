@@ -26,16 +26,20 @@
 
    Argument 1: how many scenes.
    Argument 2 holds the program to that many processors, as a small PC has.
-   The last thread must then draw only while the device's thread says that it
-   sleeps, as it does here between some of the draws. With argument 3 three
+   In automatic mode with 2 to 16 workers, all start active. After the
+   first sleep, the last worker is active only while the device's thread
+   reports that it sleeps. It checks the limit between calls for work.
+   With argument 3 three
    of four requests for a list's memory are refused while the draws go through
-   the queue. Such a draw is made at once and in pieces, and none may be lost.
+   the queue. A draw refused a place is made at once, in pieces if its
+   own buffer cannot hold the whole list. No draw may be lost.
 
    Prints "waiting_bands: <scenes> scenes, <draws> draws, <met> of them behind
    an earlier one they meet, <passes> behind some rows, <opened> bands opened,
    <slept> sleeps, <called> called, <waited> waits by a second thread, <wrong>
-   wrong". <met> draws had to wait for the whole of an earlier one, <passes>
-   for certain rows of one. <opened> is how often a waiting band was opened
+   wrong". <met> draws had to wait for the whole of an earlier one. <passes>
+   counts draws with dependencies on particular rows, even if those rows
+   are ready when needed. <opened> is how often a waiting band was opened
    again. <slept> and <called> are how often a thread went to sleep and was
    called back to work. */
 
@@ -390,8 +394,8 @@ static void test_hold_to(unsigned count)
 	sched_setaffinity(0, sizeof(held), &held);
 }
 
-/* Return true if the last thread was put to work and parked again, and is parked now. With fewer than two threads
-   there is none to park, and the answer is true. */
+/* Return true if the active limit ranges from all but one thread to all threads and now excludes the last one.
+   With fewer than two threads there is none to park, and the answer is true. */
 static int test_last_thread_lent(void)
 {
 	return port_pipe_threads < 2 || (port_pipe_active == port_pipe_threads - 1 &&

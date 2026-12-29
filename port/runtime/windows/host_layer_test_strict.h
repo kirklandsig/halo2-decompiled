@@ -46,8 +46,8 @@ static void empty_folder(const char *folder)
    Return true if every replacement succeeds, the name holds the new
    bytes and the first open file still holds the original bytes.
 
-   port_rename_aside cycles through 256 temporary names per thread.
-   The caller asks for 300 replacements so the count wraps around.
+   port_rename_aside uses the thread ID and the low eight bits of a shared counter.
+   The caller asks for 300 replacements so those eight bits wrap around.
    The first 20 names then belong to open files. The rename must skip
    them even though 20 exceeds the usual retry limit for a held file. */
 static int replace_with_old_ones_open(const char *folder, int times)
@@ -157,8 +157,9 @@ static void *close_message(void *message_count)
 
 /* Check message windows: one at a time, none for a program that ends at
    once, and the two ways to wait. With 0 seconds port_host_message returns
-   at once and its window comes 500 ms later. With more it returns when the
-   player closes the window, or after that many seconds. */
+   at once. Its window thread requests a 500 ms sleep and then waits for
+   any earlier window to close. With more it returns when the player closes
+   the window, or after that many seconds. */
 static void test_strict_message(void)
 {
 	static const unsigned short want[] = {'T', 'h', 'e', ' ', 'd', 'i', 's', 'k', ' ', 0xe9, ' ', 0x65e5, 0};

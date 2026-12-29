@@ -46,6 +46,10 @@ extern DWORD port_push_segment_size __asm__("?m_PushSegmentSize@CDevice@D3D@@2KA
 void __stdcall port_XGSetPaletteHeader(D3DPALETTESIZE size, IDirect3DPalette8 *palette, UINT data)
 	PORT_SYMBOL(XGSetPaletteHeader, "_XGSetPaletteHeader@12");
 
+/* D3DRS_COLORWRITEENABLE uses the low bit of each byte, with alpha in the top byte. */
+#define PORT_WRITE_RGB 0x00010101u
+#define PORT_WRITE_RGBA 0x01010101u
+
 /* ---- the device object ---- */
 
 /* the words of the device the game reads and writes itself:
@@ -71,8 +75,8 @@ struct port_device_words
 
 /* The game keeps a resource's data word as a physical address and reads it
    at data | 0x80000000 (decal_vertex_cache_get_vertices, lightmap_palette_get_color's palette),
-   or write-combined at | 0xf0000000 (back_buffer_swap's and
-   screen_overlay_draw's read-backs), and stores its own data as address & 0xfffffff
+   or accesses it write-combined at | 0xf0000000 (back_buffer_swap reads pixels there
+   and screen_overlay_draw writes them), and stores its own data as address & 0xfffffff
    (texture_cache_bitmap_build_texture). Its own physical memory runs from 0x61000 to
    0x3145000 (physical_memory_reserve_game_range, kept by port/runtime); the device takes
    what lies above it, up to the console's 64 MB, for the resources it
@@ -80,6 +84,7 @@ struct port_device_words
    the same memory at 0x83145000 and 0xf3145000. If it cannot map both
    views, it tries the cached view at 0x83145000 alone.
    port_video_has_write_combined_view reports whether the second view exists. */
+#define PORT_PHYSICAL_START 0x61000u
 #define PORT_VIDEO_PHYSICAL_START 0x3145000u
 #define PORT_VIDEO_PHYSICAL_END 0x4000000u
 #define PORT_VIDEO_CACHED 0x80000000u
@@ -130,6 +135,14 @@ struct port_level
 	DWORD offset;     /* from the container's data */
 	DWORD size;       /* bytes of the level */
 };
+/* Returns the number of levels in a header's whole format word, at least 1.
+   A zero level count still includes the full-size image. */
+static inline __attribute__((always_inline)) DWORD port_container_levels(DWORD format)
+{
+	DWORD const levels = (format >> 16) & 0xf;
+	return levels ? levels : 1;
+}
+
 /* Find a level's dimensions, size and byte offset in the device's layout.
    Return 0 if the header does not describe the requested face and level.
    The game packs levels together in its map textures. See graphics_samplers.c
@@ -138,6 +151,8 @@ int port_container_level(struct D3DPixelContainer const *container, DWORD face, 
 /* Return the bytes for all faces and levels in the device's layout,
    including any padding after the last level. */
 DWORD port_container_bytes(struct D3DPixelContainer const *container);
+/* The format and size words of a linear resource. Returns its row pitch in bytes. */
+DWORD port_linear_layout(DWORD format, DWORD width, DWORD height, DWORD *format_word, DWORD *size_word);
 /* the size word of a linear container */
 DWORD port_linear_size_word(DWORD width, DWORD height, DWORD pitch);
 /* A device-created resource starts with the header the game sees.
@@ -281,6 +296,15 @@ void port_push_vertex_anew(void);
 void port_inline_attributes(void const *table);
 /* push words read, and those passed over (methods not run) */
 void port_push_counts(unsigned long *read, unsigned long *passed);
+/* The device and recorder reject the same command bits and read the same word count.
+   The recorder keeps the subchannel bits in its method number. If a command runs past the end of the block,
+   the device uses the remaining values. The recorder counts the incomplete command as unread. */
+#define PORT_PUSH_UNSUPPORTED 0xa0000003u
+static inline DWORD port_push_word_count(DWORD header)
+{
+	return (header >> 18) & 0x7ff;
+}
+
 /* the push recorder (graphics_record.c): with HALO2_PORT_PUSH_RECORD naming a
    file, every space request goes through it, so each block of words the
    game writes is read and counted under the game function that asked */

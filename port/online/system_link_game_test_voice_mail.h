@@ -2,8 +2,8 @@
    once to the end and once until stopped. Start at voice_mail_on_the_host.
    The screen for voice messages needs the online service, but the calls it
    makes do not. The test makes them in the screen's order
-   (voice_message_record_screen.cpp) and checks that the send list accepts
-   the recording (voice_data_is_wave 0x53db0). */
+   (voice_message_record_screen.cpp) and checks the recording's WAVE header
+   as the send list does (voice_data_is_wave 0x53db0). */
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_VOICE_MAIL_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_VOICE_MAIL_H
 
@@ -21,8 +21,8 @@ enum
 	VOICE_MAIL_AFTER_STOP_MS = 200
 };
 
-/* Runs game frames for the requested time and returns an upper bound on the
-   voice frames lost to slow game frames. With while_active the wait ends
+/* Runs game frames for the requested time and estimates how many voice
+   frames slow game frames can cost. With while_active the wait ends
    early when voice mail on port 0 stops. The headset skips the numbers of
    frames it drops beyond PORT_VOICE_BACKLOG. Allow one extra frame because
    a wait can start between two due times. */
@@ -75,17 +75,14 @@ static void voice_mail_on_the_host(void)
 	check(voice_data_is_wave((const long *)message, (long)size), "voice mail: the message is one the send list takes (voice_data_is_wave 0x53db0)");
 
 	/* played to its end */
-	port_voice_heard before, after;
 	port_voice_heard_anew(PORT_VOICE_MAIL_EAR);
-	memset(&before, 0, sizeof(before));
-	port_voice_heard_from(PORT_VOICE_MAIL_EAR, &before);
+	port_voice_heard before = voice_heard_now(PORT_VOICE_MAIL_EAR);
 	unsigned int start = port_link_test_milliseconds();
 	voice_play_voice_mail(0, (const long *)message, (long)size);
 	check(voice_mail_is_active(0), "voice mail: the game plays it (voice_xhv_play_voice_mail 0x554c0 marks the port)");
 	voice_frames_for(duration + VOICE_MAIL_PLAYBACK_EXTRA_MS, true);
 	unsigned int took = port_link_test_milliseconds() - start;
-	memset(&after, 0, sizeof(after));
-	port_voice_heard_from(PORT_VOICE_MAIL_EAR, &after);
+	port_voice_heard after = voice_heard_now(PORT_VOICE_MAIL_EAR);
 	printf("%svoice mail: the headset played %u frames (%u missing, %u out of order, %u changed, %u on the speakers) in %u ms\n", who,
 		after.frames - before.frames, after.lost - before.lost, after.out_of_order - before.out_of_order, after.unknown - before.unknown,
 		after.speakers - before.speakers, took);
@@ -99,8 +96,7 @@ static void voice_mail_on_the_host(void)
 	voice_frames_for(VOICE_MAIL_STOP_AFTER, false);
 	voice_mail_stop(0);
 	voice_frames_for(VOICE_MAIL_AFTER_STOP_MS, false);
-	memset(&after, 0, sizeof(after));
-	port_voice_heard_from(PORT_VOICE_MAIL_EAR, &after);
+	after = voice_heard_now(PORT_VOICE_MAIL_EAR);
 	check(!voice_mail_is_active(0) && after.frames > before.frames && after.frames - before.frames < recorded,
 		"voice mail: a play stopped part of the way stops (voice_mail_stop 0x53940)");
 	voice_set_port_mode(0, mode);

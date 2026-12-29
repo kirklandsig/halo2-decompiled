@@ -38,7 +38,7 @@ static void port_test(void)
 		  0xbc205200, 0xbf015d3a, 0xbfb4ad83 },
 		  { 0x3ece8824, 0xbe07dbf9, 0xbdbc56c6 }, 2 }
 	};
-	enum { count = sizeof(facets) / sizeof(facets[0]) };
+	enum { count = NUMBEROF(facets) };
 	s_physlib_recompute_plane_flag const reuse_saved_plane(false);
 	long const segment_on_first_shape = 1;
 	int wrong = 0;

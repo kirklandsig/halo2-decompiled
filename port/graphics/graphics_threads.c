@@ -110,13 +110,13 @@ static long port_raster_threads_worth(void)
 
 unsigned port_pipe_threads;
 static pthread_mutex_t port_pipe_lock = PTHREAD_MUTEX_INITIALIZER;
-/* port_pipe_looking counts workers checking for work and workers already
-   called to look for it, even if they have not run yet.
+/* port_pipe_looking counts workers polling or preparing to sleep and workers
+   already called that have not yet finished waking up.
    port_pipe_idle counts entries on the idle list. A worker joins the list
    before its last check for work. Hold port_pipe_lock to change this count. */
 static unsigned port_pipe_looking __attribute__((aligned(64))), port_pipe_idle;
-/* for the notes: times a thread slept, and was called; and the threads that
-   have stack space for fault reports */
+/* for the notes: times a thread sleeps on the idle list, wake-ups through
+   port_pipe_call, and the threads that have stack space for fault reports */
 static unsigned long port_pipe_slept, port_pipe_called;
 static unsigned port_pipe_stacks;
 
@@ -133,7 +133,8 @@ static unsigned port_pipe_stacks;
 
    At least PORT_PIPE_FOLLOW_NS apart, as draws are handed over, two times are taken:
    how long the threads at work were awake, and how long they ran by their own
-   clocks. The difference is the time they waited for a processor. Under
+   clocks. The difference estimates the time they waited for a processor.
+   Without a worker clock, all its awake time counts as waiting. Under
    PORT_PIPE_FOLLOW_GROW parts in 1000 of the time awake, two more threads are
    put to work. Over PORT_PIPE_FOLLOW_SHRINK parts, as many fewer as waited on
    average, two at least. Nothing changes where they slept nearly all the time.
@@ -182,7 +183,8 @@ static unsigned char port_pipe_sleeping[PORT_PIPE_THREADS_AT_MOST + 1];   /* wor
    started when the count does not follow) */
 static unsigned port_pipe_active = PORT_PIPE_THREADS_AT_MOST;
 static unsigned port_pipe_floor;
-static int port_pipe_spare;   /* the last thread is at work only while the device's thread sleeps */
+/* The device thread activates the last worker when it sleeps and asks it to park when it wakes. */
+static int port_pipe_spare;
 static pthread_cond_t port_pipe_unpark = PTHREAD_COND_INITIALIZER;
 enum port_pipe_policy
 {
@@ -245,7 +247,7 @@ static void port_pipe_wakes(unsigned self)
 }
 
 /* the count at work set (port_pipe_lock held): threads parked are woken
-   when it grows; one that parks sees it at its next look at the bands */
+   when it grows. A worker checks whether to park at the top of its loop. */
 static void port_pipe_set_active(unsigned next)
 {
 	unsigned now = port_pipe_active;

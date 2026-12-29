@@ -72,8 +72,8 @@ static struct
 	uint32_t message_time;
 	/* one of the system's own loops is under way: a move, a sizing, a menu */
 	int looping;
-	/* the keys held, by the window's own messages: the left and the right shift key,
-	   the left and the right control key */
+	/* The left and right Shift and Ctrl keys held. The window tracks them by their messages.
+	   It also checks both Shift keys with Windows. */
 	int shifts[2], controls[2];
 	unsigned buttons; /* the mouse's buttons held, a bit each */
 	int wheel_part;   /* the part of a wheel's notch turned so far */
@@ -91,7 +91,7 @@ static struct
 	int changing;
 	uint32_t changed_at;
 	/* under Wine, whether the desktop holds the pointer when it is asked to (port_system_motion_counts); the last
-	   motion, and when the pointer was last taken again */
+	   mouse report the filter sees, and when the pointer was last taken again */
 	int surely_held;
 	struct port_system_rect held_in; /* the window's inside at the last look */
 	uint32_t moved_at, retaken_at;
@@ -560,8 +560,8 @@ static void port_system_keep_hold(uint32_t now)
 		port_system.clip(&wanted);
 }
 
-/* Under Wine, lets the pointer go before a change to full screen or back, at a place that the window covers
-   before and after it. The pointer is held again once the desktop has had time for all of the change.
+/* Under Wine, lets the pointer go before a change to full screen or back, at the center of the window's
+   current or saved windowed bounds. The pointer is held again once the desktop has had time for all of the change.
    The reason: on a Linux desktop the window under Wine is another program's to place. GNOME moves the
    pointer that a window holds as far as the window's corner moves, but the other way. It can end outside
    the window, and the mouse then turns nothing.
@@ -625,7 +625,7 @@ static void port_system_end_hold_waits(void)
    Discard a large relative motion after a pause. Ignore all motion for
    a short time after renewing confinement. */
 #define PORT_SYSTEM_DEVICES "\\\\?\\unix/dev/input" /* Linux's folder of input devices, by Wine's name for it */
-#define PORT_SYSTEM_PAUSE_MS 100u /* without a motion: the next one is the first of a row, and a mouse may be new */
+#define PORT_SYSTEM_PAUSE_MS 100u /* without a mouse report: the next one starts a new row, and a mouse may be new */
 #define PORT_SYSTEM_RETAKEN_MS 100u
 #define PORT_SYSTEM_LEAP 50 /* more than a hand's first motion after a rest */
 static int port_system_motion_counts(const struct port_system_raw_input *input)
@@ -677,7 +677,7 @@ static void port_system_let_input_go(void)
 
 /* The window got the keyboard's focus (1) or lost it (0). If it seems lost to Ctrl+Escape,
    which opens the Start menu (port_system_start_kept), give the game a press of Escape.
-   The game then pauses behind the menu. */
+   With the default keys, Escape presses Start and can pause the game behind the menu. */
 void port_system_focus_came(int gained)
 {
 	const int start = !gained && port_system_start_kept();

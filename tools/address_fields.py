@@ -13,8 +13,9 @@ from collections import Counter
 DESCRIPTION = """Prints where the address fields that refer to a global imply it starts in
 retail, and which of those disagree. For an object named for no single
 address (a struct the sources give a name such as g_frame_storage), a
-disagreement in a function whose bytes match means our object's layout, or
-the order of the references, differs from retail's there."""
+disagreement in a function whose bytes match can mean our object's layout
+or the order of the references differs from retail's there. A field can
+also fall inside one global while referring to another."""
 
 sys.dont_write_bytecode = True
 

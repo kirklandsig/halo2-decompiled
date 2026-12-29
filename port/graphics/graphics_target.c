@@ -4,7 +4,8 @@
 
    The software path clears the target's own memory. The drawing backend (graphics_vulkan.c) clears its own image.
    Before the game reads or writes the memory, it gets the image's newer pixels. Before the backend uses the image
-   again, it gets any changes from memory. With HALO2_PORT_GRAPHICS_CHECK the clear runs both ways.
+   again, it gets any changes from memory. With HALO2_PORT_GRAPHICS_CHECK the software path also
+   clears memory for comparison when the backend requests it.
 
    Start at port_raster_wait for queued draws and port_memory_changes for texture comparisons after a write.
    port_target_passed decides which draws and clears to keep in a skipped frame. */
@@ -47,7 +48,7 @@ static int port_target_memory(DWORD physical, size_t bytes)
 {
 	if (port_video_contains(physical, bytes))
 		return 1;
-	return physical >= 0x61000u && physical < PORT_VIDEO_PHYSICAL_START && bytes <= PORT_VIDEO_PHYSICAL_START - physical;
+	return physical >= PORT_PHYSICAL_START && physical < PORT_VIDEO_PHYSICAL_START && bytes <= PORT_VIDEO_PHYSICAL_START - physical;
 }
 
 /* what the kinds of target below have in common: the surface's first level, its rows PITCH bytes apart */
@@ -132,7 +133,8 @@ int port_swizzled_describe(struct D3DPixelContainer const *surface, struct port_
 static struct port_step_counts port_step_counts;
 
 /* Wait until every draw the software path has queued is drawn (graphics_queue.c's port_raster_finish), and count the
-   wait under this step. The device calls it before it reads or writes memory that a queued draw may still write */
+   wait under this step. The device waits before it reads or writes memory a queued draw may still write.
+   For a known range it can instead call port_raster_wait_memory to wait for draws that touch that range. */
 void port_raster_wait(int step)
 {
 	uint64_t began, took;
@@ -321,17 +323,17 @@ void port_swizzled_count(struct port_target const *swizzled, int clear)
    - a linear colour target on the first request, if neither of the last two drawn frames used it.
      Some targets alternate between two buffers, so we check both frames.
 
-   The front and back buffers are always skipped. If the game keeps a picture after the limit, it may see
-   the last drawn frame's version, up to one drawing interval old.
+   The front and back buffers are always skipped. After the limit, the game may see an older picture.
+   It can be more than one drawing interval old if drawn frames do not update the target.
 
    A late target is one in the list below, port_late_targets: a target that a later frame may read. Its entry
-   holds the last frame that asked for it and the last drawn frame that drew into it. */
+   holds the last frame that asked for it and the last drawn frame that asked for it. */
 #define PORT_LATE_SWIZZLED_LIMIT 32
 #define PORT_LATE_TARGETS 64
 static struct port_late_target
 {
 	DWORD low, bytes;       /* its memory */
-	unsigned long drawn;    /* the last drawn frame that drew into it, by the count of drawn frames; 0 none */
+	unsigned long drawn;    /* the last drawn frame that asks for it, by the count of drawn frames. 0 means none. */
 	int swizzled;
 	unsigned long asked;    /* the last frame that asked for it, drawn or left out, by its present; 0 none */
 	unsigned previous_request_frames;  /* in this run, allowing a one-frame gap */
@@ -382,7 +384,7 @@ static int port_late_target_asked(struct port_target const *target, unsigned lon
 	return late->made;
 }
 
-/* whether the target is the back or the front buffer's memory, which every drawn frame begins anew */
+/* whether the target is the back or the front buffer's memory. A swap exchanges the two. */
 static int port_target_is_the_frame(struct port_target const *target)
 {
 	struct port_resource const *back = port_graphics.back_buffer, *front = port_graphics.front_buffer;
@@ -409,9 +411,9 @@ int port_target_passed(int clear)
 
 /* ---- the clear ----
 
-   A clear covers the viewport; every caller passes no rectangles. With a letterboxed picture
-   (g_frame_storage.scaled) on the frame buffer, render_target_clear first calls render_target_clear_full_screen,
-   which sets the viewport to
+   A clear covers the viewport; every caller passes no rectangles. When g_frame_storage.scaled requests
+   viewport scaling and the main target is the frame buffer, render_target_clear first calls
+   render_target_clear_full_screen, which sets the viewport to
    the whole 640 x 480, clears, and puts the saved viewport back.
 
    The flags are the graphics unit's clear word. render_target_clear makes it of the game's own flags: bit 0 gives 0xf0
@@ -568,7 +570,7 @@ void port_target_clear(DWORD flags, D3DCOLOR color, float z, DWORD stencil)
 	port_depth_clear(flags, z, stencil);
 	if (!mask || !port_target_describe(surface, &target))
 	{
-		/* (counted: no colour asked, or a target the device cannot work on, as a 16-bit render texture) */
+		/* Count a missing color request, an unsupported target or a failed allocation for swizzled rows. */
 		if (!mask || !port_swizzled_describe(surface, &target) || !port_swizzled_clear(&target, mask, color))
 			port_target_counts.uncleared++;
 		return;
@@ -680,11 +682,11 @@ void port_backend_draw_counts(unsigned long counts[10])
 	port_push_counts(&counts[8], &counts[9]);
 }
 
-void port_backend_counts(unsigned long counts[8])
+void port_backend_counts(unsigned long counts[PORT_BACKEND_COUNTS])
 {
 	port_raster_wait(PORT_STEP_CHECK);
-	counts[6] = port_target_counts.frames_checked;
-	counts[7] = port_target_counts.frames_different;
+	counts[PORT_BACKEND_FRAMES_CHECKED] = port_target_counts.frames_checked;
+	counts[PORT_BACKEND_FRAMES_DIFFERENT] = port_target_counts.frames_different;
 	counts[0] = port_target_counts.software_clears;
 	counts[1] = port_target_counts.backend_clears;
 	counts[2] = port_target_counts.uncleared;

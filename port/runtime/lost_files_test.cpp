@@ -20,7 +20,6 @@
 
 enum { HOST_NO_NAME = 2, HOST_FAILS = 5, HOST_NO_ROOM = 28 }; /* ENOENT, EIO and ENOSPC on both */
 #ifdef __ELF__
-extern "C" int *__cdecl __errno_location(void);
 #define HOST_OPEN(prefix) prefix##open64
 #define HOST_READ(prefix) prefix##read
 #define HOST_READ_AT(prefix) prefix##pread64
@@ -46,11 +45,10 @@ typedef int host_count;
 #endif
 static int host_error(int e)
 {
-	*__errno_location() = e;
+	host_errno() = e;
 	return -1;
 }
 #else
-extern "C" int *__cdecl _errno(void);
 extern "C" unsigned long *__cdecl __doserrno(void);
 #define HOST_OPEN(prefix) prefix##port_host_open
 #define HOST_READ(prefix) prefix##_read
@@ -72,7 +70,7 @@ enum { DEVICE_IS_NOT_CONNECTED = 1167 };
 static volatile int g_system_error = DEVICE_IS_NOT_CONNECTED; /* Windows' own number for HOST_FAILS */
 static int host_error(int e)
 {
-	*_errno() = e;
+	host_errno() = e;
 	*__doserrno() = e == HOST_FAILS ? g_system_error : 0;
 	return -1;
 }
@@ -91,7 +89,8 @@ static volatile bool g_loses_the_half;   /* what that write had done by then is 
 static volatile bool g_fails;            /* it is there, and every read and write of the files it has fails */
 static volatile bool g_lacks_the_file;   /* it is there, and its files are not */
 static volatile bool g_takes_nothing;    /* the system answers for its names and takes a new file, which does not reach it */
-static volatile bool g_folders_alone;    /* the system answers for its folders, and nothing else is there or can be changed */
+static volatile bool g_folders_alone;    /* only folders and trial files appear. Folders cannot be changed.
+                                           Trial files fail to flush. */
 static volatile bool g_fails_once;       /* it is there, and its next write fails, and nothing after it */
 static volatile bool g_is_full;          /* it is there, and has no room for a second file of a save */
 static volatile bool g_open[FILES], g_dead[FILES]; /* the files on it; those that were open as it went */
@@ -256,8 +255,8 @@ extern "C" host_count __cdecl HOST_READ(__wrap_)(int file, void *bytes, unsigned
 	return read_fails(file, size) ? host_error(g_error) : HOST_READ(__real_)(file, bytes, size);
 }
 
-/* A read at a given place, which leaves the file's position alone. On Windows the runtime reads a disc's image by this call,
-   and makes pread of the call above. */
+/* A read at a given place. On Linux it leaves the file's position alone. On Windows the position can change.
+   The Windows runtime reads a disc's image by this call and makes pread of the call above. */
 extern "C" host_count __cdecl HOST_READ_AT(__real_)(int file, void *bytes, unsigned int size, long long place);
 extern "C" host_count __cdecl HOST_READ_AT(__wrap_)(int file, void *bytes, unsigned int size, long long place)
 {
@@ -469,7 +468,8 @@ static void copy_is_read_on()
 	CloseHandle(file);
 }
 
-/* the game makes a copy anew when one write of it fails: what was written before may be lost */
+/* the game requests another copy after a failed write unless it has reached the failure limit.
+   What was written before may be lost. */
 static void copy_in_the_making_begins_anew()
 {
 	static char piece[COPY_WRITE_BYTES];
@@ -643,8 +643,9 @@ static void copies_of_the_levels_are_there_too(HANDLE own)
 }
 
 /* Checks the player's own maps. On the disk of the copies a read or an open waits for the disk. On a disk of their own it
-   fails and does not wait: the game reads these maps only to copy one, and plays on without. COPY is the name of the
-   player's copy of the game on the stick, a folder or the image of a disc. disc_checks.py makes both on one stick. */
+   fails and does not wait. The game reads these maps to make copies and to check the campaign shared map's copy.
+   COPY is the name of the player's copy of the game on the stick, a folder or the image of a disc.
+   disc_checks.py makes both on one stick. */
 static void own_files_wait_with_the_copies(const char *copy)
 {
 	static const char stick[] = "/stick";
@@ -828,7 +829,8 @@ static bool room_is_told()
 	return GetDiskFreeSpaceExA("n:\\", &available, &total, &room) && total.QuadPart;
 }
 
-/* each of these calls finds nothing while the disk is away, and the game would take that for the truth */
+/* each of these calls waits for the disk before looking up the name. The game would take a missing name for the
+   truth. */
 static void names_wait()
 {
 	static const struct
@@ -850,7 +852,9 @@ static void names_wait()
 
 /* ---- a save ---- */
 
-/* where the disk goes away while a save is written, in the game's order (signed_file_write_work, saved_game_file_tasks.cpp) */
+/* where the disk goes away while a save is written. The test follows signed_file_write_work in
+   saved_game_file_tasks.cpp
+   through the header. It skips the signature and adds a separate flush test. */
 enum { BEFORE_THE_OPEN, BEFORE_THE_BODY, IN_THE_BODY, BEFORE_THE_HEADER, BEFORE_THE_FLUSH, BEFORE_THE_CLOSE, STAYS };
 static char g_campaign[300];
 
@@ -1066,8 +1070,6 @@ static void failing_disk()
 
 #ifdef __ELF__
 /* the folder's lock goes with the disk: the disk that is back has a folder that nobody has locked */
-extern "C" int __cdecl rename(const char *from, const char *to);
-extern "C" int __cdecl mkdir(const char *path, unsigned int mode);
 extern "C" int __cdecl flock(int file, int how);
 
 /* whether another program could lock the folder now */
@@ -1089,13 +1091,20 @@ static void folder_is_locked_again()
 	pull_out();
 	test_copy(aside, g_folder);
 	test_copy(aside + test_length(aside), "-away");
-	rename(g_folder, aside);
-	mkdir(g_folder, 0777);
 	test_copy(from, aside);
 	test_copy(from + test_length(from), name);
 	test_copy(to, g_folder);
 	test_copy(to + test_length(to), name);
-	rename(from, to);
+	/* The simulated disk is away. Use the host directly to prepare its replacement. */
+	const bool ready = HOST_RENAME(__real_)(g_folder, aside) == 0 && HOST_MAKE_FOLDER(__real_)(g_folder, 0777) == 0 &&
+		HOST_RENAME(__real_)(from, to) == 0 && other_copy_takes_the_folder();
+	TEST_CHECK("XMountSecondaryUtilityDrive", "the replacement folder is free before the disk returns", ready);
+	if (!ready)
+	{
+		plug_in();
+		CloseHandle(file);
+		return;
+	}
 	HANDLE back = CreateThread(NULL, 0, plug_in_soon, NULL, 0, NULL);
 	const bool good = reads(file, PIECE, 'b');
 	TEST_CHECK("XMountSecondaryUtilityDrive", "a folder whose disk is back is this copy's own again",

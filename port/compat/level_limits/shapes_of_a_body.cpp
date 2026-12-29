@@ -1,4 +1,4 @@
-// Tests that a moving body keeps at most 32 shapes for collision checks along its path.
+// Tests that each list of shapes for collision checks along a moving body's path keeps at most 32 children.
 // The builder should take the first 32 children and report the limit once.
 
 #include "../../../src/physics/physlib_component_shape_sweeps.cpp"

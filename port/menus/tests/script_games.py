@@ -28,13 +28,15 @@ class LobbyRules:
     A lobby (screen 0xe) opens with the game's start focused. Its other entry, the squad settings, lies beside it
     (c_session_lobby_screen::handle_lobby_choice), and only left and right move between them
     (c_menu_push_button::on_event). So A or start is safe there only after one move right, or after a map or a
-    variant that was picked, which leaves the second entry focused. The squad settings (0x17) list the map, the game
-    type and the game options, and then the switch to a campaign (c_squad_setting_list). X is refused wherever the
+    variant that was picked, which leaves the second entry focused. In a custom game, the squad settings (0x17) list
+    the map, the game type and the game options, and then the switch to a campaign (c_squad_setting_list).
+    X is refused wherever the
     lobby's focus is: it can interrupt the session's countdown (session_lobby_interrupt_countdown).
 
-    On another gamepad, A opens sign-in if the pad is signed out (c_session_lobby_screen::on_event).
+    On another gamepad, A requests sign-in if the pad is signed out (c_session_lobby_screen::on_event).
+    The lobby menu must be active and have room. The game must not be counting down, starting or running.
     This starts no game. The rules count the pad as signed in from its first press on the profile list or
-    name keyboard until B on the lobby (session_lobby_back_pressed) or the first choice in the sign-out dialog.
+    name keyboard until B on the lobby (session_lobby_back_pressed) or a d-pad move followed by A on a choice dialog.
     The rules refuse A or Start on the lobby from a signed-in pad. A move from that pad makes the lobby
     focus unknown. B on the lobby from any other pad makes the focus unknown even if the pad is signed out.
 
@@ -45,7 +47,7 @@ class LobbyRules:
         self.focus = START
         self.downs = None       # how far down the squad settings' focus is, or None while they are not open
         self.signed_in = set()          # the other gamepads that are
-        self.on_sign_out = set()        # those whose sign-out dialog has its first choice focused
+        self.on_sign_out = set()        # pads whose last press on a choice dialog was a d-pad move
 
     def refuse(self, press, why):
         self.problems.append((press["line"], why))
@@ -159,7 +161,8 @@ def make_lobby_focus_cases():
 
     bad.append(["press x-button 8 # lobby [0xe]: X"])
     bad.append(open_settings + ["press b-button 8 # squad settings [0x17]: B", "press x-button 8 # lobby [0xe]: X"])
-    # X in squad settings opens privacy (0x19). A closes it, leaving the lobby focus unknown.
+    # X in squad settings opens privacy (0x19) unless the lobby is offline. A closes it, leaving the lobby focus
+    # unknown.
     closed_privacy = open_settings + ["press x-button 8 # squad settings [0x17]: X",
                                       "press a-button 8 # privacy [0x19]: A"]
     good.append(closed_privacy + ["press b-button 8 # lobby [0xe]: B"])
@@ -242,7 +245,7 @@ def game_start_allows_a_but_still_refuses_x(folder):
 @check
 def scripts_start_a_lobby_game_only_when_allowed():
     """Check the lobby rules against every script and against presses with known outcomes.
-    The runner's guard stops a run if an unintended start gets through anyway."""
+    Without --game-start, the runner's guard stops the run if it detects a game start."""
     scripts_obey_the_lobby_rules()
     good, bad = make_lobby_focus_cases()
     add_other_gamepad_cases(good, bad)
@@ -287,13 +290,15 @@ def later_lobby_press(mine):
 
     On the games list, a move down must come just before A to join another copy's game. A copy that has left its own
     session may do that.
-    B on the post-game statistics or A on sign-in opens the lobby with the start entry focused, so A starts another
-    game. One move right after that B selects the second entry, where A opens the squad settings to change the game
+    The leader's B on the post-game statistics returns to the lobby. On campaign or split screen sign-in,
+    a signed-in player's A opens the lobby if hosting succeeds. The start entry has the focus.
+    When the lobby is ready, the leader's A requests the countdown for another game.
+    One move right after that B selects the second entry, where A opens the squad settings to change the game
     type. Picking a map or variant there closes them and leaves that entry focused. After a variant, one move left
     selects the start entry again.
     Right followed by left on the lobby returns to the entry that had the focus.
 
-    After up and A on the sign-out dialog, a press marked "(not signed in)" asks for a profile
+    After up and A on a choice dialog, the rule allows a lobby A marked "(not signed in)" to ask for a profile
     wherever the lobby focus is."""
     found = [(expected_screen(s["note"]), s["words"][0]) for s in mine]
     if found[-1] == (GAMES_LIST, "a-button"):

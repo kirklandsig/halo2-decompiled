@@ -9,7 +9,8 @@
 
    The runtime's host layer loads the library and finds its calls
    (port_host_wave_calls, port/runtime/host_wave.h; the sound device's output
-   shares them), so a PC without it has a silent headset and loses nothing else.
+   shares them). If the loader cannot find the library, the headset cannot
+   use the system's sound devices.
    No Windows header is used. */
 
 #if defined(PORT_ONLINE_NATIVE) && defined(_WIN32)

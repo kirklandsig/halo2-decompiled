@@ -3,7 +3,8 @@
 import hashlib
 import pathlib
 
-# The runtime writes a SIDE file, renames it to WHOLE after flushing, then gives it the final name.
+# The runtime normally writes a SIDE file, renames it to WHOLE after flushing, then gives it the final name.
+# It can skip the WHOLE name if the rename fails or write in place if it cannot open a SIDE file.
 SIDE, WHOLE = ".port-new-", ".port-whole"
 LEFT_SECONDS = 30       # Age threshold for cleanup (PORT_SAVE_LEFT_SECONDS in port/runtime/saves.c).
 

@@ -13,8 +13,9 @@
                 error if the alternate signal stack is enabled (Linux)
 
    The first two print CLOCK_THREAD or FEED_THREAD with the word and what was
-   found, then DONE. "clock" first prints LIVE, with 1 if a host output is open
-   and 0 if not. The clock's thread runs only with one. */
+   found, then DONE. "clock" first prints LIVE, with 1 if a host output queue
+   exists and 0 if not. The queue can still be waiting for a device to open.
+   The clock's thread starts only with a queue. It keeps ticking if the output fails. */
 #include "checks.h"
 #include "host_output.h"
 #include "voice_source.h"
@@ -30,7 +31,7 @@
 ENTRY(DirectSoundCreate, 12);
 ENTRY(IDirectSound_Release, 4);
 
-enum { wait_ms = 10000, frame_bytes = 2048 };
+enum { wait_ms = 10000, stack_array_bytes = 2048 };
 
 static int overflow;
 static volatile int deeper = 1;
@@ -48,11 +49,11 @@ static unsigned long main_thread;
 /* Calls itself until the thread's stack is used up. */
 static int deep(int level)
 {
-    volatile char frame[frame_bytes];
-    frame[0] = (char)level;
+    volatile char stack_array[stack_array_bytes];
+    stack_array[0] = (char)level;
     if (!deeper)
         return 0;
-    return deep(level + 1) + frame[0];
+    return deep(level + 1) + stack_array[0];
 }
 
 /* Records the sound thread's alternate signal stack size on Linux or its priority on Windows.

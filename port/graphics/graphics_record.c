@@ -121,9 +121,9 @@ static void port_record_read(uintptr_t writer, DWORD const *word, DWORD const *e
 	while (word < end)
 	{
 		DWORD header = *word;
-		DWORD count = (header >> 18) & 0x7ff;
+		DWORD count = port_push_word_count(header);
 		struct port_record_row *row;
-		if ((header & 0xa0000003) || word + 1 + count > end)
+		if ((header & PORT_PUSH_UNSUPPORTED) || word + 1 + count > end)
 		{
 			port_record.unread_words += (unsigned long long)(end - word);
 			return;
@@ -278,9 +278,10 @@ static void port_record_write(void)
 	if (file)
 	{
 		whole = port_record_table(file);
-		if (fclose(file) == 0 && whole && port_file_replace(beside, port_record.path))
+		if (fclose(file) != 0 || !whole)
+			remove(beside);
+		else if (port_file_replace(beside, port_record.path))
 			return;
-		remove(beside);
 	}
 	port_graphics_note("graphics: the table of HALO2_PORT_PUSH_RECORD could not be written");
 }

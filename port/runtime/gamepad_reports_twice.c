@@ -21,9 +21,11 @@
      with the pad's first report after PORT_REPORT_AFTER_MS. If none has
      come PORT_REPORT_QUIET_MS after that, it ends in the sender's turn
      (port_report_judge_press).
-     Twelve matches in a row with similar delays, including four with
-     a stick pushed the same way, identify a copy. The library pad then
-     tries to take this pad's place at the player's port. Two players
+     Twelve matches in a row with the same library pad and similar delays,
+     including four with a stick pushed the same way, identify a copy.
+     The difference between the press counts must stay within one of its
+     value at the first match. The library pad then tries to take this
+     pad's place at the player's port. Two players
      pressing a button repeatedly to end a film can match many times
      with a steady delay, but their sticks rest. */
 
@@ -70,9 +72,8 @@ void port_report_forget_presses(struct port_report_pad *pad)
    exceeds PORT_REPORT_SPREAD_MS. */
 static void port_report_count_shared(struct port_report_pad *pad)
 {
-	long long when = 0;
-	unsigned theirs = 0, drift;
-	port_windows_gamepad_like(NULL, pad->like, &when, &theirs);
+	const unsigned theirs = port_windows_gamepad_presses(pad->like);
+	unsigned drift;
 	if (pad->distance < pad->least)
 		pad->least = pad->distance;
 	if (pad->distance > pad->most)
@@ -101,7 +102,6 @@ int port_report_compare(struct port_report_pad *pad, const struct port_report_st
 {
 	const long long now = port_monotonic_ms();
 	long long when = 0;
-	unsigned theirs = 0;
 	const unsigned down = port_report_down(state);
 	int i;
 	pad->compared = *state;
@@ -120,7 +120,7 @@ int port_report_compare(struct port_report_pad *pad, const struct port_report_st
 		return 0;
 	if (pad->like < 0)
 	{
-		pad->like = port_windows_gamepad_like(state->stick, pad->pressed - PORT_REPORT_BEFORE_MS, &when, &theirs);
+		pad->like = port_windows_gamepad_like(state->stick, pad->pressed - PORT_REPORT_BEFORE_MS, &when);
 		pad->distance = (int)(when - pad->pressed);
 		pad->push = 0;
 		for (i = 0; i < 4; i++)

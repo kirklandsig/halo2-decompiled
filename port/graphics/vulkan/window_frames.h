@@ -4,10 +4,10 @@
    until the caller calls port_vulkan_window_shown, which must follow each success.
    Part of graphics_vulkan.c. */
 
-/* ---- the window's frame without a wait ----
+/* ---- when the window can take a frame ----
 
-   With the window on (port/window), or when the frame file wants the frame, the presented frame's
-   image is copied into a buffer of host memory by the present's own commands. The frame is handed on
+   With the window on (port/window), or when the frame file's writer thread wants the frame, the present's
+   own commands try to copy the image into a buffer of host memory. The frame is handed on
    once the card has finished it. At a present the window gets the newest earlier frame it has not had yet (its submission
    waited for if need be), and otherwise this present's own frame if that one is known finished.
    So the window is usually a frame behind while presents go without a wait, at once while they
@@ -36,26 +36,15 @@ static int port_vk_wait_number(uint64_t number)
 	int k, wait = -1;
 	if (number <= port_vk_finished)
 		return 1;
-	/* the buffer given with its fence soonest at or after that submission */
+	/* A fence signals that its submission and all earlier ones finished.
+	   Pick the earliest pending submission that covers the requested number. */
 	for (k = 0; k < PORT_VULKAN_SUBMITS; k++)
 		if (port_vk_pending[k] && port_vk_numbers[k] >= number &&
 			(wait < 0 || port_vk_numbers[k] < port_vk_numbers[wait]))
 			wait = k;
 	if (wait < 0)
 		return 0;   /* not given yet (still being recorded) */
-	port_slow_waits_for("something in an earlier picture");
-	port_time_enter(PORT_TIME_WAIT);
-	{
-		VkResult waited = port_vk_wait_fence(wait);
-		port_time_leave();
-		if (waited != VK_SUCCESS)
-			return port_vk_broke(waited, "the host device did not finish a frame's commands");
-	}
-	port_vk_pending[wait] = 0;
-	if (port_vk_finished < port_vk_numbers[wait])
-		port_vk_finished = port_vk_numbers[wait];
-	port_vk_fence_waits++;
-	return 1;
+	return port_vk_wait_submission(wait, "something in an earlier picture");
 }
 
 /* whether there are copies not handed on yet and all are finished: taking one

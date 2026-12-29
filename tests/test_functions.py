@@ -244,7 +244,7 @@ def test_jump_back_after_an_instruction_ending_in_0xcc_stays_inside():
         '40'                # 1008 inc eax
         '83f805'            # 1009 cmp eax, 5
         '7d05'              # 100c jge 1013
-        'e9f4ffffff'        # 100e jmp 1007 (the last byte of movss)
+        'e9f5ffffff'        # 100e jmp 1008 (inc eax, just after movss)
         '5d'                # 1013 pop ebp
         'c3')               # 1014 ret
     found = discover(FakeImage(code))
@@ -338,7 +338,7 @@ def test_call_that_never_returns_ends_the_caller_after_its_pops():
 
 
 def test_a_function_that_only_calls_one_that_never_returns_never_returns():
-    # retail 0x236917 calls 0x2238f4 and nothing else; its own callers end at the call too
+    # Retail 0x236917 calls 0x2238f4 and nothing else. Here the direct caller also ends at the call.
     code = pad(bytes.fromhex(
         'e80b000000'        # 1000 call 1010
         'b801000000c3'), 0x10) + pad(bytes.fromhex(  # 1005 mov eax, 1 ; ret

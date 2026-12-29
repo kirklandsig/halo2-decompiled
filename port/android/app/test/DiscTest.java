@@ -1,6 +1,6 @@
 // Test DiscImage, which reads the player's disc image from an open document: the list of its files, what the player reads
 // about a file that the game cannot play from, and the copy of its files with progress, stop and resume.
-// Then test map packs that lie beside a disc image, with no copied game files.
+// Then test that a player who plays from a disc image can install map packs alone.
 // discs.py makes the images and the same files in a folder. An open file stands in for the document that Android gives.
 package io.github.kirklandsig.halo2port;
 
@@ -126,11 +126,11 @@ final class DiscTest {
         } catch (InterruptedIOException stopped) {
             assert left[0] > 0 && !game.exists();
         }
-        long half = 0;
+        long partialBytes = 0;
         for (byte[] bytes : contents(new File(parent, "incoming/parts"), "").values())
-            half += bytes.length;
-        assert half > 0;
-        long toCopy = left[0] + half;
+            partialBytes += bytes.length;
+        assert partialBytes > 0;
+        long toCopy = left[0] + partialBytes;
         // The app was closed meanwhile, and the document is opened anew.
         try (DiscImage image = open(new File(discs, "whole.iso"))) {
             long[] first = {-1};
@@ -146,20 +146,23 @@ final class DiscTest {
         System.out.println("PASS the copy out of a disc image: space, progress, stop and resume");
     }
 
-    // Map packs go beside an image where no other file of the game was copied.
+    // Check that map packs install without any other copied game files.
     private static void packsAlone(File parent) throws IOException {
-        File chosen = new File(parent, "chosen/content/one");
-        assert chosen.mkdirs();
-        for (String name : new String[] {"patch.lvl", "x.map"})
-            Files.write(new File(chosen, name).toPath(), new byte[] {1});
-        GameFiles packs = GameFiles.packs(GameFiles.disk(), new File(parent, "chosen").getPath());
+        File chosen = new File(parent, "chosen");
+        File pack = new File(chosen, "content/one");
+        assert pack.mkdirs();
+        File[] packFiles = {new File(pack, "patch.lvl"), new File(pack, "x.map")};
+        for (File file : packFiles)
+            Files.write(file.toPath(), new byte[] {1});
+        GameFiles packs = GameFiles.packs(GameFiles.disk(), chosen.getPath());
         new Copy(parent).installPacks(packs, "packs", () -> PLENTY, (total, rest) -> {});
         GameFiles installed = GameFiles.installed(new Copy(parent).installed());
         assert installed.onlyPacks() && installed.packs().equals(Collections.singleton("content/one"));
         new Copy(parent).delete();
-        for (String path : new String[] {"chosen/content/one/patch.lvl", "chosen/content/one/x.map", "chosen/content/one",
-                "chosen/content", "chosen"})
-            Files.delete(new File(parent, path).toPath());
+        for (File file : packFiles)
+            Files.delete(file.toPath());
+        for (File folder = pack; !folder.equals(parent); folder = folder.getParentFile())
+            Files.delete(folder.toPath());
         System.out.println("PASS map packs beside a disc image, with no copied game files");
     }
 

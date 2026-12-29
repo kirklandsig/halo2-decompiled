@@ -1,8 +1,9 @@
-"""Finds the small creatures that come in swarms. They run at the unit and burst on it, on easy each for a seventh of
-its shield, and one that reaches a dead body gets it up again as an enemy.
+"""Finds the small creatures that come in swarms. They run at the unit and can burst against its shield,
+on easy each for a seventh of its shield. A creature can also attach to a suitable dead biped and revive it.
 
-A whole swarm is one actor for the game, and that actor has no unit (swarm.h). So the creatures are looked up in
-the pool of objects, and each is kept like an actor (enemies.py), with SWARM for its squad."""
+One actor can lead a whole swarm, and that actor has no unit (swarm.h). A swarm can also have no leader.
+So the creatures are looked up in the pool of objects, and each is kept like an actor (enemies.py),
+with SWARM for its squad."""
 import struct
 
 from driver.enemies import Actor, SWARM
@@ -20,8 +21,8 @@ class Swarms:
     """The creatures that are about."""
 
     def swarmers(self, reads, sights):
-        """Every creature of a swarm that is alive and on no body, as an actor. It sees the unit as well as the swarm's
-        actor does."""
+        """Every creature of a swarm that is alive and on no body, as an actor. It shares the swarm leader's
+        sight reading, or has None if there is no leader or no reading."""
         got = []
         for handle, active, sort, at in self.pool(reads):
             raw = self.memory(at, SIZE) if active and sort == CREATURE and at else None

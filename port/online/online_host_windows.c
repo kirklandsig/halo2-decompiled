@@ -26,8 +26,8 @@
    - a socket cannot be asked whether it waits, so the answer is kept here
      for every socket port_net_socket opened, 256 at once; one more is refused,
      as by a system that has no more sockets;
-   - a read has no flag for not waiting: the socket is asked first whether
-     something is there;
+   - a read has no flag for not waiting. When a datagram read sets
+     no_wait, the socket is asked first whether something is there;
    - a datagram longer than the room for it is an error (with the room
      filled); here it is cut off, as on a POSIX host;
    - a datagram that could not be delivered (nothing held the far port, or
@@ -39,8 +39,8 @@
      At the 65th in a row a read says that nothing is there now (a blocking
      read goes on reading), and a send that it would have to wait;
    - a send for which the system has no room for the moment has an error of
-     its own; here it is a call that would have to wait, as on a POSIX
-     host. A cable pulled out, a network adapter that is off after a sleep
+     its own. Here it is a call that would have to wait.
+     A cable pulled out, a network adapter that is off after a sleep
      and a far host that is known to be down have errors of their own too,
      which are no route here;
    - two programs may hold one port at once unless the first said that it
@@ -299,8 +299,9 @@ static int ws_send_failed_with(int detail)
 	return detail == PORT_WS_NO_ROOM ? port_net_record(PORT_NET_ERROR_WOULD_BLOCK, detail) : ws_failed_with(detail);
 }
 
-/* Records that the socket library is not started and returns -1. Every call
-   fails this way when the library could not be loaded or started. */
+/* Records that the socket library is not started and returns -1. The
+   game's socket calls use this when they need the library and it
+   fails to load or start. */
 static int ws_down(void)
 {
 	return port_net_record(PORT_NET_ERROR_OTHER, PORT_WS_NOT_STARTED);
@@ -545,8 +546,8 @@ int PORT_NET_CALL port_net_connect(int s, const struct port_net_address *address
 }
 
 /* Sends bytes on a stream and returns the number sent, or -1 on failure.
-   A write to a connection the peer has closed fails without a signal
-   on Windows. */
+   After the peer closes the connection, a write can still succeed
+   until the reset arrives. A failed write raises no signal on Windows. */
 int PORT_NET_CALL port_net_send(int s, const void *buffer, int length)
 {
 	int sent;
@@ -578,7 +579,7 @@ static int ws_is_notice(int detail)
 }
 
 /* Describe a datagram without copying its bytes. Return one piece for
-   the header alone or two when the game supplies a payload. */
+   the header alone or two when the payload buffer has a nonzero length. */
 static unsigned long ws_frame_pieces(struct port_ws_piece pieces[2], const struct port_net_frame *frame,
 	const void *buffer, int length)
 {

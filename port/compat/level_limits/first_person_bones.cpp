@@ -1,7 +1,7 @@
 // Tests a weapon and arms with more bones than the 64 that the game keeps places for in first person, where a player sees
 // their own hands. The model of the weapon, the model of the arms and the weapon's animations each have bones, and the game
-// finds a bone of a model in the animations by its name. What is too much is left out as the level is loaded. A bone that
-// only the animations lack hangs on its parent, and the weapon is seen.
+// finds a bone of a model in the animations by its name. What is too much is left out as the level is loaded.
+// When the animations fill all 64 places, a bone they lack can hang on a parent already mapped.
 // @with src/animation/animation_graph_lookups.cpp src/cameras/first_person_users.cpp
 
 #include "../../../src/maps/map_tags_and_load_progress.cpp"

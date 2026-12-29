@@ -52,7 +52,8 @@ def processors_of_a_run():
           processors.own_processors(range(10), 8, 0, nodes) == set(range(2, 10)), held + near)
 
 
-def means():
+def turn_means_and_summary():
+    """Check turn measurements across a counter wrap, comparisons within rounds and the summary table."""
     mean, error = turn_tables.mean_error([1.0, 2.0, 3.0, 4.0])
     check("turns: a mean and its standard error, none for one value", mean == 2.5 and close(error, 0.6454972) and
           turn_tables.mean_error([5.0]) == (5.0, None) and turn_tables.mean_error([]) == (None, None))

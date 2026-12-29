@@ -17,7 +17,7 @@ ROUND_FOR, BESIDE_FOR = 400, 120
 # the read of what the game offers the first player to use, a seat among them (offered_seat)
 OFFER = watches.other_specs(1).offer
 CAR_PREFERENCE = 8.0        # subtract this distance from the car already being pursued
-ON_CAR = 3.4                # how near the middle of a car the action button takes the unit onto it
+ON_CAR = 3.4                # maximum horizontal distance to the target actor for a boarding attempt
 
 
 def approach_ticks(distance):
@@ -30,7 +30,8 @@ class LaterRides:
 
     def later_spring(self, seconds, tick, reads, pos, fw, goal, place, front, edge):
         """Jump across a wide gap. Start at front, run toward place and press the jump button just before edge.
-        The press goes into the script once the edge is 16 ticks of the run away or nearer.
+        Schedule the press when the horizontal distance to the edge minus 0.1 is at most 16 ticks of running.
+        If the unit is already past the edge, schedule it immediately.
         Restart the approach if someone blocks the run long enough for it to time out."""
         s, r = self.s, self.s.get("later_spring")
         if r and not 0 <= tick - r["t"] <= (IN_AIR if r["up"] else RUN_UP):

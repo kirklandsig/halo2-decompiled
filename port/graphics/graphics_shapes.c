@@ -9,6 +9,7 @@
    HALO2_PORT_SHAPES names the file. Set it to 0 to disable the list. The default is shapes.bin
    in the port's own folder if that folder exists. The keys include the game's pixel program words. */
 
+#include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -164,15 +165,17 @@ struct port_shapes_list
 };
 
 /* Reads the shape list in entries of step bytes each, keeping complete entries from a short read.
-   A missing file counts as an empty list ready for appends. */
-static void port_shapes_read(struct port_shapes_list *list, size_t step)
+   A missing file counts as an empty list ready for appends. Return 0 for
+   any other open failure because the file may belong to something else. */
+static int port_shapes_read(struct port_shapes_list *list, size_t step)
 {
 	struct port_shapes_head head;
 	long end;
-	FILE *file = fopen(port_shapes_path, "rb");
+	FILE *file;
 	memset(list, 0, sizeof(*list));
+	file = fopen(port_shapes_path, "rb");
 	if (!file)
-		return;
+		return errno == ENOENT;
 	if (fread(&head, 1, sizeof(head), file) != sizeof(head) ||
 		memcmp(head.name, PORT_SHAPES_NAME, sizeof(PORT_SHAPES_NAME)))
 	{
@@ -194,6 +197,7 @@ static void port_shapes_read(struct port_shapes_list *list, size_t step)
 		list->needs_rewrite = good != length || good % step != 0;
 	}
 	fclose(file);
+	return 1;
 }
 
 /* Keeps the last valid entry for each record, newest run first and in file order within each run.
@@ -282,7 +286,8 @@ int port_shapes_open(size_t size, int room)
 		return 0;
 	port_shapes_size = size;
 	port_shapes_run = 1;
-	port_shapes_read(&list, step);
+	if (!port_shapes_read(&list, step))
+		return 0;
 	if (list.foreign)
 	{
 		port_graphics_note(

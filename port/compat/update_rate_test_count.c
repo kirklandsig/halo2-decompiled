@@ -14,7 +14,8 @@
 #define PICTURES_PER_SAMPLE 200
 #define PICTURES_PER_RATE 32
 #define FUNCTIONS 24000
-#define KINDS 4   /* kinds of game: none, campaign, several players, the menus' */
+enum { KIND_NONE, KIND_CAMPAIGN, KIND_MULTIPLAYER, KIND_MENUS, KINDS };
+enum { GAME_MODE_BYTE = 8 }; /* s_current_game::game_mode in include/main/globals.h */
 #define UPDATES 4 /* updates in one picture, with three or more in the last group */
 
 /* The driver supplies code bounds and addresses of the frame and tick
@@ -106,12 +107,11 @@ static void write_counts(void)
 
 static void picture_done(void)
 {
-	unsigned kind = 0, u = updates < UPDATES ? updates : UPDATES - 1;
+	unsigned kind = KIND_NONE, u = updates < UPDATES ? updates : UPDATES - 1;
 	unsigned long options = game ? *(unsigned long *)game : 0;
-	/* Read s_current_game::game_mode at byte 8. Modes 1 and 2 are campaign and
-	   multiplayer. The remainder groups mode 4 with no game and mode 5 with campaign. */
+	/* The remainder groups mode 4 with no game and mode 5 with campaign. */
 	if (options)
-		kind = *(unsigned long *)(options + 8) % KINDS;
+		kind = *(unsigned long *)(options + GAME_MODE_BYTE) % KINDS;
 	pictures[kind][u]++;
 	for (unsigned i = 0; i < touched_count; i++)
 	{
@@ -126,7 +126,7 @@ static void picture_done(void)
 	   produces pictures with no update. main_time_advance_frame divides
 	   the number of display intervals by this rate, so a higher rate
 	   makes the same number of intervals count for less game time. */
-	if (clock_place && (kind == 1 || kind == 2))
+	if (clock_place && (kind == KIND_CAMPAIGN || kind == KIND_MULTIPLAYER))
 		*(short *)clock_place = (short)(60 << completed_pictures / PICTURES_PER_RATE % 3);
 	if (completed_pictures % PICTURES_PER_SAMPLE == 0)
 		write_counts();

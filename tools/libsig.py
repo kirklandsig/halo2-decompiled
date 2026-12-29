@@ -159,7 +159,9 @@ def find_in_dir(lib_dir, text, text_va):
     """Search all available COFF_LIBRARIES together using find()'s match criteria.
 
     Return one signature per retail address. The earliest library in
-    COFF_LIBRARIES wins ties. Within that library, keep the first hit.
+    COFF_LIBRARIES wins ties. Within that library, the first matching
+    signature in anchor-prefix group order wins. Groups follow the order
+    in which their prefixes first appear in the index.
     """
     index = {}  # the anchor's first four bytes -> [[rank, signature, anchor offset, places]]
     for rank, library in enumerate(COFF_LIBRARIES):

@@ -15,15 +15,17 @@
                   with its X button, ten tries of 0.9 s
      9 s          the host puts the others on foot before that vehicle, facing
                   it, where a shot can reach them if possible (place_before_vehicle)
-     10 to 16 s   the shooter picks the nearest other player and holds the
-                  right trigger. It keeps aiming at that player until it
-                  loses the player's position, then picks again
-     16 to 17 s   in the first 16 cycles, the shooter holds X while seated
-                  during the first 700 ms to leave the seat
+     10 to 16 s   while seated, the shooter picks the nearest other player
+                  and holds the right trigger. It keeps aiming at that player
+                  until it loses the player's position, then picks again
+     16 to 17 s   the shooter holds X while seated during the first 700 ms
+                  to leave the seat
      17 to 30 s   all still: a player killed comes back
 
-   Every copy keeps what it saw of each cycle (s_fire_cycle). The host hands its
-   own to the clients, in the file host-fire of the shared folder. ---- */
+   Every copy keeps what it sees of the first 16 cycles (s_fire_cycle).
+   Later cycles stop after the seat tries. The host hands its
+   own to the clients for runs longer than 40 seconds, in the shared folder's
+   host-fire file for the first game and host-fire-2 for the second. ---- */
 enum
 {
 	FIRST_FIRE_TRY = 1000,	/* first try number reserved for vehicle fire */

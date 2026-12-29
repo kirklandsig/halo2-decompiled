@@ -1,6 +1,7 @@
 /* Pass Bridge.java's calls through the Java Native Interface (JNI) to app.h.
    launch starts a run and last joins the log with its picture statistics.
-   Before a run, prepare_memory borrows the game's fixed addresses from the Java heap where they lie in it (heap_loan.h).
+   Before a run, prepare_memory borrows the game's fixed addresses where the Java heap's main space can lend them
+   (heap_loan.h).
    image says whether a file is an image of the player's disc. */
 #include <jni.h>
 #include <string.h>
@@ -146,8 +147,8 @@ METHOD(jbyteArray, last)(CLASS)
 	/* The four lines of counts are written here at each call and are not
 	   kept in the game's log. That log is circular and can wrap in the
 	   middle of a frame, which could cut them.
-	   The report calls PORT_WORK_NONE "memory". It counts all waits with
-	   no file work, including waits for another thread (host_waits.h). */
+	   The report calls PORT_WORK_NONE "memory". It counts wait time that
+	   the game does not assign to file work, including waits for another thread (host_waits.h). */
 	port_last(log, sizeof(log));
 	FILE *out = open_memstream(&text, &size);
 	if (!out)

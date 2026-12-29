@@ -359,8 +359,8 @@ def vehicle_that_points_back():
 
 @check
 def vehicle_left_before_the_last_volume():
-    """A gap lies before the last volume: the vehicle is stopped and left before it, and the rest is walked. Then comes
-    the fourth level's end, and the next level."""
+    """A gap lies before the last volume: the vehicle is stopped and left before it. The test places the unit at the
+    road's end. Then comes the fourth level's end, and the next level."""
     last = nearest(ROAD, (22.0, 921.5))
     w = ride(ROAD[last - 2], ROAD[last - 2], goal=1065)
     w.seat = 1
@@ -384,7 +384,7 @@ def vehicle_left_before_the_last_volume():
 
 @check
 def seats_not_to_be_driven():
-    """In a seat that is no driver's, or in another level: out by the action button, and it is walked on from there."""
+    """In a seat that is no driver's, or in another level: out by the action button, and the unit stays out."""
     for seat, level in ((3, 4), (0, 3)):
         w = ride((9.0, 272.0, -5.4))
         w.seat, w.place_no, w.driver.s["level"] = 1, seat, level

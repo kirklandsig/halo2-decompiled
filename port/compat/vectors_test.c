@@ -120,7 +120,7 @@ static void compare(char const *name, enum comparison kind)
 #define ONE(name, ...) (x.si = REAL(set1_epi32, REAL(name, __VA_ARGS__)), \
 	y.si = REAL(set1_epi32, written_##name(__VA_ARGS__)), \
 	TELL(name, exact_bits))
-/* a store: into a filled block, so that a byte too many shows */
+/* Store into a filled block so that extra writes within the block can show up. */
 #define TO(name, type, value) (memset(&x, 0x5a, 16), memset(&y, 0x5a, 16), REAL(name, (type)(void *)&x, value), \
 	written_##name((type)(void *)&y, value), TELL(name, exact_bits))
 
@@ -283,7 +283,8 @@ static void packing_and_shuffling(void)
 	SI(shuffle_epi32, a.si, 0xf6);
 }
 
-static void from_numbers(void)
+/* Convert integers to floats and doubles, and doubles to floats. */
+static void conversions_to_float_and_double(void)
 {
 	PS_FLOATS(cvtepi32_ps, a.si);
 	PD_DOUBLES(cvtepi32_pd, a.si);
@@ -311,13 +312,19 @@ static void ordered_steps(void)
 	TELL(add4_ordered, exact_bits);
 }
 
-static void to_numbers(void)
+/* Convert floats to integers with the current rounding mode and with truncation. */
+static void conversions_to_integer(void)
 {
-	union block usual;
 	ONE(cvtss_si32, a.ps);
 	SI(cvtps_epi32, a.ps);
 	SI(cvttps_epi32, a.ps);
-	/* doubles of a usual size, which random bits seldom are */
+}
+
+/* Test conversion, multiplication and comparison with doubles in the range of floats,
+   which random double bits seldom give. */
+static void ordinary_double_cases(void)
+{
+	union block usual;
 	usual.pd = REAL(setr_pd, a.f[0], (double)b.f[0] / 3.0);
 	PS_FLOATS(cvtpd_ps, usual.pd);
 	PS_FLOATS(cvtsd_ss, a.ps, REAL(unpackhi_pd, usual.pd, usual.pd));
@@ -338,9 +345,16 @@ static void every_call(int count)
 	single_bits(count);
 	comparing();
 	packing_and_shuffling();
-	from_numbers();
+	conversions_to_float_and_double();
 	ordered_steps();
-	to_numbers();
+	conversions_to_integer();
+	ordinary_double_cases();
+}
+
+/* Print the four words of a vector in memory order. */
+static void print_block(const union block *value)
+{
+	printf("%08x %08x %08x %08x", value->w[0], value->w[1], value->w[2], value->w[3]);
 }
 
 int main(int argc, char **argv)
@@ -374,11 +388,15 @@ int main(int argc, char **argv)
 	for (k = 0; k < call_count; k++)
 		if (calls[k].wrong)
 		{
-			printf("vectors: %s: %lu of %lu differ; first %08x %08x %08x %08x and %08x %08x %08x %08x: "
-				"%08x %08x %08x %08x, written out %08x %08x %08x %08x\n", calls[k].name, calls[k].wrong, inputs,
-				calls[k].a.w[0], calls[k].a.w[1], calls[k].a.w[2], calls[k].a.w[3], calls[k].b.w[0], calls[k].b.w[1],
-				calls[k].b.w[2], calls[k].b.w[3], calls[k].x.w[0], calls[k].x.w[1], calls[k].x.w[2], calls[k].x.w[3],
-				calls[k].y.w[0], calls[k].y.w[1], calls[k].y.w[2], calls[k].y.w[3]);
+			printf("vectors: %s: %lu of %lu differ; first ", calls[k].name, calls[k].wrong, inputs);
+			print_block(&calls[k].a);
+			printf(" and ");
+			print_block(&calls[k].b);
+			printf(": ");
+			print_block(&calls[k].x);
+			printf(", written out ");
+			print_block(&calls[k].y);
+			printf("\n");
 			wrong++;
 		}
 	if (argc > 2)

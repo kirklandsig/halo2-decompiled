@@ -42,7 +42,8 @@ def made_files(folder, *names):
 def check_left_out(link, out):
     """Check which port files the linker skips and which compile errors make the link fail.
     The linker skips tests and sources outside the immediate subfolders of port/.
-    A compile error makes the link fail unless GCC reports its first error under include/."""
+    A compile error counts against the Linux link unless --compiler is gcc and the first error is under include/.
+    --allow-left-out lets the Linux link continue despite these errors."""
     folder, faults = fresh(out / "left-out"), []
     made_files(folder, "port/a/in.c", "port/a/in.cpp", "port/a/in_test.c", "port/a/in_test_host.cpp", "port/a/b/deep.c",
                "port/a/b/deep_test.c", "port/top.c", "port/a/not.h")

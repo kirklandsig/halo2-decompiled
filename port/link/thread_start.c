@@ -60,8 +60,9 @@ volatile unsigned long port_link_library_threads_started, port_link_library_thre
 /* The threads' table: a row for each of the first PORT_LINK_THREAD_ROWS threads,
    written once as the thread begins, its kernel id last, so that a row with an id is
    whole. port/link.py reads it while the program runs (port/linker/run_threads.py,
-   THREAD_TABLE). A thread has no row if the table was full, if it started without
-   port_link_thread_begin, or if the C library started it inside itself, for a
+   THREAD_TABLE). The main thread gets its row from port_link_thread_main.
+   A thread has no row if the table was full. Other threads also have no row
+   if they start without port_link_thread_begin, or if the C library starts them inside itself, for a
    timer for example, by a name that nothing here can take the place of.
    The C library's timer and asynchronous I/O helpers block every signal, so
    sending them one, for its handler to install an alternate stack, fails too. */
@@ -71,7 +72,7 @@ enum
 	PORT_LINK_THREAD_PORT = 1,    /* started by the program's own code */
 	PORT_LINK_THREAD_LIBRARY = 2, /* started by a library inside itself */
 	PORT_LINK_THREAD_MAIN = 4,    /* the main thread (start.cpp's main) */
-	PORT_LINK_THREAD_GIVEN = 8,   /* has the runtime's stack for signals */
+	PORT_LINK_THREAD_GIVEN = 8,   /* has an alternate signal stack */
 	PORT_LINK_THREAD_OPENED = 16, /* a fault signal was blocked, and let in */
 	PORT_LINK_THREAD_BLOCKED = 32 /* and 32 << i: started with fault signal i of
 	                                 port_link_thread_faults blocked */

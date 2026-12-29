@@ -184,7 +184,8 @@ SLOW_STICK = 0.5
 # Angles are relative to the vehicle's heading. To enter, face the seat marker from its approach side
 # with the unit's centre within 1.25 of it.
 RIDES = {0: (0.85, (0.07, 0.26), (80, 45, 115, 25, 135)), 2: (0.7, (0.18, 0.0), (180, 125, -125, 95, -95, 150, -150))}
-# every kind's radius: what one in the way is passed by
+# Each vehicle kind's radius. The base clearance is 1.1 plus 0.55 times this radius.
+# The driver can increase the steering offset by up to 40 percent.
 RIDE_SIZE = {0: 1.1, 1: 5.6, 2: 0.8, 3: 2.4, 4: 5.2, 6: 4.6, 7: 0.9}
 RIDE_FROM = 1043                            # from this goal on a vehicle is gone to,
 RIDE_BACK = 75.0                            # and this much of the road back for one
@@ -210,22 +211,22 @@ ARMS = {"waves4": ARMS_YARD, "gate4": ARMS_YARD, 1016: ARMS_YARD,
         1021: ARMS_27, 1029: ARMS_27, 1034: ARMS_31, 1031: ARMS_31, 1037: ARMS_31}
 # Run toward these volumes when both weapons are dry. The last volume goal, 1065, allows a run with rounds left too.
 # RUSH gives the horizontal distance from each volume's centre at which the run can begin.
-RUSH_DRY = (1052, 1053, 1002, 1055, 1056, 1057, 1096, 1058, 1097, 1054, 1061, 1060, 1098, 1084, 1063, 1069,
-            1062, 1064, 1065)
+RUSH_DRY = GOALS[GOALS.index(1052):GOALS.index("end4")]
 RUSH = dict.fromkeys(RUSH_DRY[1:], 60.0)
 # (from 1019 to 1029 marksmen stand round a crossing and in the passage behind it: a unit that stops there to fight loses
 # its shield to one shot)
 RUSH.update({1052: 24.0, 1065: 110.0, 1019: 5.0, 1023: 9.0, 1027: 7.0, 1021: 18.0, 1029: 13.0})
 # and those run for with rounds left too, once turned back three times
 TURNED_BACK = RUSH_DRY[RUSH_DRY.index(1098):]
-# (past this y, getting out of the vehicle starts a run toward volume 65)
+# (when the goal is 1065, getting out of the vehicle past this y starts a run toward volume 65)
 LAST_RUN = 905.0
 # goals whose way is fought for: a run ends when one of them comes next. The five of squad 66 hold this doorway
 FIGHT_FOR = (1041,)
 # the two strong ones out of the yard's gate: nothing from the front harms them and no script waits for them, so they
 # are left alone unless one stands in the way
 ARMOURED = {1016: (31,), 1017: (31,), 1018: (31,)}
-# In volume 87 the driver waits for all players, including the third and fourth in a shared campaign.
+# In volume 87 the driver waits up to 1,800 ticks for all players, including the third and fourth in a shared campaign.
+# It skips the wait if any follower is seated.
 FOR_BOTH = (1087,)
 
 
@@ -236,7 +237,7 @@ class Level4:
         """Return a reason to start level 4, or None to keep waiting. last holds the previous volume count and tick.
         Near START, a tick that falls by more than 50, from below 5,050, marks the end of the opening scene.
         If the ticks keep increasing instead, start once the previous tick is at least 2,400, or at least 400
-        when the previous closing scene was skipped, but not from tick 9,000 on."""
+        when the driver tries to skip the previous closing scene, but not from tick 9,000 on."""
         last_count, last_tick = last or (None, None)
         if count != VOLUMES or last_count != count or None in (pos, tick, last_tick) or flat(pos, START) >= 3.0:
             return None

@@ -52,8 +52,8 @@ static unsigned long __stdcall worker(void *parameter)
 	{
 		long value;
 		WaitForSingleObject(g_work_semaphore, INFINITE);
-		/* The first post publishes the handle. Either thread may then
-		   set its priority, including at the same time. */
+		/* The first post publishes the handle. Both threads may then
+		   call SetThreadPriority on it at the same time. */
 		if (!g_queue_head)
 			SetThreadPriority(g_worker, 0);
 		WaitForSingleObject(g_list_mutex, INFINITE);
@@ -99,7 +99,7 @@ static __int64 time_stamp(void)
 
 /* Return true if the time stamp read preserves the four registers tested,
    the carry flag, a value on the x87 stack and a vector.
-   The runtime replaces rdtsc with a call to port_time_stamp_in_place.
+   The port calls port_time_stamp_in_place immediately after rdtsc.
    That call must preserve everything except edx and eax.
    The block sets the carry flag before the read and stores it in carry,
    as all ones if it was kept. It stores the x87 value 1.0 in one, whose
@@ -184,8 +184,8 @@ static void test_performance_counter()
 }
 
 /* the time stamp counter: 733,333,333 a second whatever the PC's own does, the rate the game has as a number. One
-   pair of readings of the performance counter lies inside the wait and one around it, so a busy machine cannot fail
-   it */
+   pair of performance counter readings lies between the time stamp readings and one surrounds them. Both pairs
+   surround the sleep, so a busy machine cannot fail the test */
 static void test_time_stamp()
 {
 	__int64 frequency, outer[2], inner[2], stamps[2];

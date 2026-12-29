@@ -157,8 +157,9 @@ struct XHVEngine
    The game creates the engine at the main menu even without
    sign-in. There the voice pool's mode is 2, full chat
    (voice_memory_initialize 0x53310, stage 1 from game_memory_select_stage 0x18eeb0), and
-   voice_start_engine 0x53510 runs once the sound layer has loaded its
-   effects image (sound_effects_image.cpp) and again after sign-in attempts.
+   voice_memory_initialize calls voice_xhv_create directly.
+   voice_start_engine 0x53510 runs after an effects image download attempt
+   during a reload (sound_effects_image.cpp) and after sign-in attempts.
    voice_xhv_create 0x55810 calls XHVEngineCreate only when the sound
    layer gave an effects image description (voice_xhv_get_runtime_parameters
    0x55780); without one, voice stays uninitialised and nothing below is
@@ -190,10 +191,10 @@ struct XHVEngine
    have one, and whether it carries numbered frames for a test or sound.
    Without those settings no local headset is present).
    - GetLocalTalkerStatus reports INSERTED for a port with a headset.
-     voice_xhv_create keeps it in communicator_present, and the game then
-     marks the port's player as one that can talk (voice_port_can_talk
-     0x536b0, voice_update_local_talker 0x541a0) and publishes that with the
-     player's properties. A headset put in or taken out later reaches the
+     voice_xhv_create keeps it in communicator_present. The game marks the
+     port's player as able to talk if voice output is on and the account
+     allows voice (voice_port_can_talk 0x536b0, voice_update_local_talker
+     0x541a0). It publishes that with the player's properties. A headset put in or taken out later reaches the
      game through CommunicatorStatusUpdate (0x555b0), made from DoWork.
    - RegisterRemoteTalker and UnregisterRemoteTalker keep a list; the
      game registers each other player that can talk, under the player's
@@ -230,7 +231,7 @@ struct XHVEngine
      Both ignore the mode. The game's table of modes
      (g_voice_processing_mode_table) holds the library's
      own objects on the console and stays empty in a build from source
-     (src/cameras/view_limits.cpp), so the engine reads nothing behind a mode:
+     (src/sound/network_voice.cpp), so the engine reads nothing behind a mode:
      the game itself drops the frames of a port that is off or not allowed
      (voice_send_local_chat_data 0x53a20).
    - SetVoiceMask keeps the mask of the player's profile (the game's table
@@ -257,9 +258,11 @@ struct XHVEngine
      forces onto the speakers goes the same way.
      When the game turns a talker on there (measured
      in the game test): in the lobby, for a listener with no headset
-     (voice_player_settings_update_passive 0x57960, route 2, bins 0 to 2); in a game, for any
-     listener the talker is in reach of (voice_talker_update_active_routes 0x56df0, route
-     3, bins from the talker's place).
+     (voice_player_settings_update_passive 0x57960, radio route 1,
+     playback mode 2, bins 0 to 2). In a game, nearby speech uses
+     positional playback when the route, mutes and output settings allow it
+     (voice_talker_update_active_routes 0x56df0, route 3, playback mode 3,
+     bins from the talker's place).
    - Voice mail (the voice message screen, voice_message_record_screen.cpp, through
      voice_xhv_record_voice_mail 0x55520 and voice_xhv_play_voice_mail
      0x554c0). VoiceMailRecord requires a port with a headset and no

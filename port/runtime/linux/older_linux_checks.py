@@ -1,5 +1,5 @@
-"""Check that a program linked with the runtime needs at most glibc 2.34
-and that the number readers in port/runtime/older_linux.c work."""
+"""Check that a program linked with the C files directly under port/runtime
+needs at most glibc 2.34 and that the number readers in older_linux.c work."""
 
 import concurrent.futures
 import re
@@ -11,6 +11,11 @@ from stand_ins import OUT, ROOT
 # the newest version of the C library the program may ask for, 2.N: Ubuntu
 # 22.04 has 2.35, Debian 12 has 2.36
 NEWEST_LIBRARY = 34
+
+
+def link_command(source, program):
+    """Return the link command for the 32-bit test program before any runtime objects are added."""
+    return ["clang", "--target=i686-linux-gnu", "-no-pie", "-o", str(program), str(source)]
 
 
 def with_runtime(source, program):
@@ -31,9 +36,8 @@ def with_runtime(source, program):
                     capture_output=True, text=True), files):
                 if p.returncode:
                     return p.stderr
-    p = subprocess.run(["clang", "--target=i686-linux-gnu", "-no-pie", "-o", str(program), str(source)] +
-                       [str(folder / (file.stem + ".o")) for file in files] + ["-lpthread"],
-                       capture_output=True, text=True)
+    objects = [str(folder / (file.stem + ".o")) for file in files]
+    p = subprocess.run(link_command(source, program) + objects + ["-lpthread"], capture_output=True, text=True)
     return p.stderr if p.returncode else ""
 
 
@@ -94,15 +98,15 @@ def check_library_version(image):
     """Return a description of the glibc requirement and a pass flag.
     The flag is True only if the program names a glibc version and
     the newest version it names is at most 2.NEWEST_LIBRARY."""
+    program = "a program linked with the C files directly under port/runtime"
     version = library_asked(image, default=None)
     if version is None:
-        return "a program with the whole runtime has no C library version", False
-    return ("a program with the whole runtime asks for version 2.%d of the C library, 2.%d at most" % (
-        version, NEWEST_LIBRARY), version <= NEWEST_LIBRARY)
+        return program + " has no C library version", False
+    return ("%s asks for glibc 2.%d, 2.%d at most" % (program, version, NEWEST_LIBRARY), version <= NEWEST_LIBRARY)
 
 
 def older_linux_checks():
-    """Check the glibc version required by a program linked with the runtime.
+    """Check the glibc version required by a program linked with the C files directly under port/runtime.
     Check that its dynamic symbol table has no __isoc23_ names and that
     the number and text readers in port/runtime/older_linux.c work.
     Return pairs of a check description and True if the check passes.
@@ -127,8 +131,7 @@ def older_linux_checks():
                    "-9000000000 1099511627775 -7000000000 7000000000 5 21 22 23 24 25 -31 4294967295 63 , 1 3 12 abc 1.5\n"))
 
     # For comparison, build the same source without the runtime.
-    p = subprocess.run(["clang", "--target=i686-linux-gnu", "-no-pie", "-o", str(plain), str(source)],
-                       capture_output=True, text=True)
+    p = subprocess.run(link_command(source, plain), capture_output=True, text=True)
     if p.returncode == 0:
         print("note: without the runtime's own names for them it asks for 2.%d on this system" % library_asked(plain.read_bytes()))
     return checks

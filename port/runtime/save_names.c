@@ -5,13 +5,13 @@
    On the console no two saves of a kind have
    one name. On a PC a player can copy a save beside itself, or one from another
    PC beside the ones there, and the name the game offers for a first profile is
-   the same on every PC. A delete of the second would then take the first.
+   the same on every PC. A request to delete the second then leaves both saves in place.
 
    A profile and a game type have their name in their own file too, and that is
    the one the game shows and saves under. Where the two differ, the game takes
    its next write of the save for a new name (saved_game_file_write_async). If
-   another save has that name, the game deletes that other save
-   (saved_game_file_copy_update).
+   another save has that name, the game asks to delete that other save
+   (saved_game_file_copy_update). The runtime refuses the request.
 
    So the program's start gives the second of two saves of one name a name of
    its own, in both places, and mends a save whose two names differ. Later the
@@ -90,9 +90,11 @@ int port_save_file_make(const char *folder, const char *file_name, const void *b
 
 /* ---- the part of a name that a player sees ---- */
 
-/* the game writes a save's kind and ": " before the name that a player sees, and
-   keeps this many letters of that (saved_game_format_display_name and
-   saved_game_parse_display_name, saved_game_file_names.cpp) */
+/* The game keeps this many letters of the name that a player sees.
+   It writes the save's kind and ": " before that name when a language is specified
+   and the type label is available.
+   It skips the prefix when reading only if it recognizes it (saved_game_format_display_name
+   and saved_game_parse_display_name, saved_game_file_names.cpp). */
 #define PORT_SAVE_NAME_SEEN 16
 
 /* where the part that a player sees begins */
@@ -259,8 +261,8 @@ static int port_save_own_change(const struct port_save_own *own, const WCHAR *na
 
 /* Replace the file at the path TO with the file named FROM in the save's
    folder. On success, ask the system to flush the folder and return 0. If the
-   rename fails, leave the contents of TO unchanged, try to remove FROM and
-   return -1. */
+   rename fails, try to remove FROM and return -1. On Windows a failed
+   restore can leave the old file under a temporary name. */
 static int port_save_put(const char *folder, const char *from, const char *to, int64_t until)
 {
 	char path[PORT_PATH_SIZE + 288];
@@ -281,8 +283,9 @@ static int port_save_put(const char *folder, const char *from, const char *to, i
    leaves a damaged main file untouched.
    If the display name cannot be replaced, the function tries to restore
    the original save file. If that fails or the program stops between
-   replacements, the old display name remains beside the file.
-   The next startup tries both changes again. */
+   replacements, the next startup can check the two names again if the
+   old display name is still in place. It changes only what still differs.
+   On Windows the display name file can remain under a temporary name. */
 static int port_save_name_change(const char *folder, const WCHAR *old, const WCHAR *name, int64_t until)
 {
 	struct port_save_own own;
@@ -294,7 +297,7 @@ static int port_save_name_change(const char *folder, const WCHAR *old, const WCH
 	if (port_save_settle(folder) != 0 || port_save_own_read(folder, &own) != 0)
 		return -1;
 	inside = port_save_own_change(&own, name, changed);
-	/* Both files are written before the first takes its place: a full disk cannot stop the change halfway then. */
+	/* Write both files before replacing either one. A full disk can still prevent a rename or a restore. */
 	if (renamed && port_save_file_make(folder, PORT_SAVE_NEW_NAME, name, port_save_name_length(name) * sizeof(WCHAR)) != 0)
 		return -1;
 	if (inside && (port_save_file_make(folder, PORT_SAVE_NEW_FILE, changed, (size_t)own.size) != 0 ||
@@ -351,8 +354,9 @@ static size_t port_save_leave_twins_out(XGAME_FIND_DATA *saves, size_t count)
 
 /* Tries to give each new save whose name stands for another one a name of its own, and each whose two names differ the one
    beside its file. Where not all names can be read none gets a new one, which could be one of those. The start waits a little
-   for other programs. A late search does not, since the game soon searches again, and it leaves out of the list each new save
-   that still has the name of another. Those that the game has already stay in it. Returns the number of saves in the list. */
+   for other programs. A late search skips the extra rename retries here. Windows can still retry a rename.
+   A late search leaves out a new save if another save with the same name takes precedence.
+   Saves the runtime already knows stay in the list. Returns the number of saves in the list. */
 size_t port_save_names_apart(XGAME_FIND_DATA *saves, size_t count, int all_read, int late, const char *host_root)
 {
 	const int64_t until = late ? 0 : port_monotonic_ms() + PORT_SAVE_NAMES_MS;

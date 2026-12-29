@@ -35,6 +35,8 @@ long test_kept_waiting(void)
 		char name[300];
 		unsigned long long worked, waited;
 		FILE *times;
+		if (thread->d_name[0] == '.')   /* ../schedstat repeats the main thread. */
+			continue;
 		snprintf(name, sizeof(name), "/proc/self/task/%s/schedstat", thread->d_name);
 		times = fopen(name, "r");
 		if (times && fscanf(times, "%llu %llu", &worked, &waited) == 2)

@@ -36,7 +36,8 @@ class Evening(command.Case):
     """One plan of an evening, named by self.name. The plan "evening" has a second start, the next day's."""
 
     def play(self):
-        """Play the plan until its player closes the window, and then the next day on the same drives."""
+        """Play the plan until its player closes the window.
+        Only the "evening" plan then plays the next day on the same drives."""
         kept, person = Kept(), functools.partial(Plans, self.args.seconds)
         run = self.start(person, lambda player: player.steps(self.name, kept), self.args.seconds + LAST_ROUND_SECONDS)
         self.judge_end(run, "")

@@ -70,7 +70,7 @@ static void test_error_bound(void)
    The pairs are signed zeros, signed infinities, quiet and signaling NaNs,
    the smallest positive and largest-magnitude negative subnormals, -1 and 1,
    the largest and smallest positive normal floats, and 2^126 and 4.
-   The reciprocal of 2^126 rounds down to zero in the table. */
+   The reciprocal function returns zero for 2^126 before it looks in the table. */
 static void test_special_arguments(void)
 {
 	static const struct { unsigned int argument, root, reciprocal; } special[] =
@@ -95,7 +95,8 @@ static void test_special_arguments(void)
 	check(!wrong, "nought, the infinite, the tiny and what is not a number");
 }
 
-/* Check that _mm_rsqrt_ss uses the table with the switch on and the instruction with it off. The other lanes must stay
+/* Check that _mm_rsqrt_ss gives the table's result with the switch on and the instruction's result with it off.
+   When the results agree, the test cannot tell which path runs. The other lanes must stay
    as they are. The table path is the port's own code, so lanes 1 to 3 are all checked after it. After the instruction
    only lane 1 is checked. */
 static void test_flag(void)

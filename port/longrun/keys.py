@@ -8,8 +8,8 @@
 port/window/docs/controls.md says what each key does in the game's own layout. Here the made-up player
 (person/keyboard.py) has no gamepad except in keys-own. It uses the window's scripted keyboard and mouse even in the menus.
 In a game it presses one key after another (rules/presses.py) and reads the player's
-own records in the game's memory before, during and after. Each press has a rule for what must have come of it
-(rules/keys.py). The cases are in docs/keys.md, "Every key, in a real game".
+own records in the game's memory before, during and after. Most presses have a rule for their expected effect
+(rules/keys.py). Some presses have no check. The cases are in docs/keys.md, "Every key, in a real game".
 """
 
 import importlib.util

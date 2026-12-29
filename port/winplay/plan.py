@@ -26,8 +26,9 @@ Each subsequent request gets one JSON line in reply.
 The reply repeats "id". "way" is null or a list of [x, y, z, how] points after the start.
 Each point gives the unit's centre in world coordinates and how to reach it (walk, drop or jump).
 "whole" means the route reaches a goal or joins the saved route. The caller supplies the rest after a join.
-"left" is the horizontal distance to the target or box centre, set to zero on a join.
+"left" is the horizontal distance to the target or box center, set to zero on a join.
 "length" is the horizontal distance along the route before shortening it.
+Both are null when the planner finds no route. An exception reply omits both fields.
 "seconds", "surfaces" and "why" give the planning time, number of surfaces laid out and reason for any shortfall.
 
 A third request asks what can be seen from a place:

@@ -12,8 +12,8 @@ files too. Both sides use PORT_ONLINE_NATIVE. The offline test checks that
 services without native support still answer offline. online_native_test.cpp
 tests native networking over the loopback interface. menu_pad_test.c checks
 the scripted gamepads. online_host_parts_test.c checks the POSIX port and
-wait limits and the packet trace. online_windows_parts_test.c checks two parts of the
-Windows code without Windows. network_cards_test.c checks that the game keeps
+wait limits and the packet trace. online_windows_parts_test.c checks child process state,
+socket waits and route lookup without Windows. network_cards_test.c checks that the game keeps
 running while the system takes its time listing network cards.
 
 On a POSIX host, the native programs also link RUNTIME_FAULTS. The headset
@@ -227,6 +227,14 @@ def without_settings(env):
     return {k: v for k, v in env.items() if not k.startswith("PORT_")}
 
 
+def nm_lines(build, command):
+    """Read one object's symbols. An incomplete list could hide a name shared by the host and the game."""
+    result = subprocess.run(command, capture_output=True, text=True, env=build.env)
+    if result.returncode:
+        sys.exit("%s failed (exit %d)\n%s" % (" ".join(command), result.returncode, result.stderr.strip()))
+    return result.stdout.splitlines()
+
+
 def plain_name(name):
     """Return the C name without the import prefix, leading underscore or argument byte count.
     For example, _Name, _Name@12 and __imp__Name@12 all give Name."""
@@ -319,7 +327,7 @@ def host_parts_test(build, host_cc, env):
     """Check port and wait limits and the packet trace with a stand-in for socket()."""
     return standalone_test(build, host_cc, env, "online_host_parts_test",
                            [NATIVE_FLAG, "-ffunction-sections", "-Wl,--gc-sections", "-Wl,--wrap=socket"],
-                           ("online_host.c", "online_host_posix.c", "online_host_trace.c"))
+                           ("online_host.c", "online_host_posix.c", "online_host_trace.c", "online_host_lag.c"))
 
 
 def windows_parts_test(build, host_cc, env):
@@ -383,8 +391,8 @@ def names_of(build, option, objects):
     """Return the sorted external names that nm lists for OBJECTS. OPTION is the list of nm's options to use."""
     names = set()
     for obj in objects:
-        nm = subprocess.run(["nm"] + option + [obj], capture_output=True, text=True, env=build.env)
-        names.update(line.split()[-1] for line in nm.stdout.splitlines() if line.strip())
+        lines = nm_lines(build, ["nm"] + option + [obj])
+        names.update(line.split()[-1] for line in lines if line.strip())
     return sorted(names)
 
 

@@ -232,21 +232,29 @@ static void test_sort_against_game(void)
 	}
 }
 
+/* Sort one random array and return whether every element and both guards survived. */
+static int sort_random_array(long count, sort_compare compare)
+{
+	sort_fill(count);
+	qsort(sort_array, count, sizeof(sort_item), compare);
+	return sort_elements_whole(count) && sort_guards_whole(count);
+}
+
+enum { SORT_RANDOM_ROUNDS = 10000 };
+
 /* Random arrays with few keys are sorted afterwards. Every element is there
    once, and nothing outside the array is written. */
 static void test_sort_by_key(void)
 {
-	long sorted = 0, whole = 0, rounds = 10000;
+	long sorted = 0, whole = 0, rounds = SORT_RANDOM_ROUNDS;
 	for (long round = 0; round < rounds; round++) {
 		long count = sort_count(round);
 		int in_order = 1;
-		sort_fill(count);
-		qsort(sort_array, count, sizeof(sort_item), sort_by_key);
+		whole += sort_random_array(count, sort_by_key);
 		for (long i = 1; i < count; i++)
 			if (sort_array[i - 1].key > sort_array[i].key)
 				in_order = 0;
 		sorted += in_order;
-		whole += sort_elements_whole(count) && sort_guards_whole(count);
 	}
 	CHECK(sorted == rounds);
 	CHECK(whole == rounds);
@@ -256,13 +264,9 @@ static void test_sort_by_key(void)
    once, and nothing outside the array is written. */
 static void test_sort_at_random(void)
 {
-	long whole = 0, rounds = 10000;
-	for (long round = 0; round < rounds; round++) {
-		long count = sort_count(round);
-		sort_fill(count);
-		qsort(sort_array, count, sizeof(sort_item), sort_at_random);
-		whole += sort_elements_whole(count) && sort_guards_whole(count);
-	}
+	long whole = 0, rounds = SORT_RANDOM_ROUNDS;
+	for (long round = 0; round < rounds; round++)
+		whole += sort_random_array(sort_count(round), sort_at_random);
 	CHECK(whole == rounds);
 }
 

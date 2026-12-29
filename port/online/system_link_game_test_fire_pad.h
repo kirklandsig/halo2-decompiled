@@ -82,9 +82,10 @@ static void fire_cycle_begins(long k, long shooter)
 		own_fire.count = k + 1;
 }
 
-/* Turns a shooter on foot towards the nearest armed vehicle. Returns true
-   when the shooter should press X to enter, or to leave a seat without a
-   gun if another try remains. t counts milliseconds into this try. */
+/* Turns a shooter on foot toward the nearest eligible armed vehicle
+   more than 0.01 and less than SEAT_NEAR away horizontally. Returns true
+   when the shooter should press X to enter, or to leave a seat without
+   the controls_weapon flag if another try remains. t counts milliseconds into this try. */
 static bool shooter_tries_for_seat(long own, long local_index, bool seated, unsigned int t, bool another_try)
 {
 	bool pressed = seat_try_presses_x(t);
@@ -118,7 +119,8 @@ static void note_the_start(s_fire_cycle *cycle, long shooter, long shooter_unit,
 	}
 }
 
-/* Returns true if any other player took damage during this cycle. */
+/* Returns true if another player's shield or body drops by more than
+   0.01 from its starting value or the test marks the unit as killed. */
 static bool fire_hurt_anybody(const s_fire_cycle *cycle)
 {
 	for (long i = 0; i < SAMPLED_PLAYERS; i++)
@@ -195,7 +197,7 @@ enum
 
 /* Sets the gamepad for this frame of the fire cycle, and keeps this copy's record
    of the cycle. The host also surveys the places and puts the players in theirs.
-   With PORT_TEST_KILL_EDGE it first moves a vehicle, once a game
+   With PORT_TEST_KILL_EDGE it first tries to move a vehicle, once a game
    (kill_edge_move) */
 static void pad_fire(bool hosting, s_pad_state *pad)
 {

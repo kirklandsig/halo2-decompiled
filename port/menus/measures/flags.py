@@ -5,7 +5,7 @@ import math
 from measures.carrying import goals, nearest_goal, set_out, step_aside
 from measures.game import (
     ASSAULT, CTF, FLAG_AWAY, NEUTRAL, NEUTRAL_MODE, ONE_SIDED, Level, carries_something, held_by,
-    player_at, read_game, settings_of, slot_state)
+    read_game, read_game_and_player, settings_of, slot_state)
 from measures.layout import TICKS, WALK_MOST
 from measures.walking import Walker
 
@@ -15,9 +15,9 @@ TOUCHES = {CTF: 0x34, ASSAULT: 0x5c}
 
 
 def walk_home(probe, walker, me, team, seconds):
-    """Guide the player ME, who carries a flag, to a goal of its own TEAM, until the flag is gone from its hands or it has
-    stood there for SECONDS. Gives (the tick at which it came there, or None; how near it came; whether its own flag was
-    away as it did, None before the first look)."""
+    """Guide the player ME, who carries a flag, to a goal of its own TEAM. Stop when the player loses the flag or
+    is at the goal at least SECONDS after first reaching it. Gives (the tick at which it came there, or None;
+    how near it came; whether its own flag was away as it did, None before the first look)."""
     level, most, aside = Level(probe), probe.now + WALK_MOST - 30, {}
     there, near, away = None, math.inf, None
     yield from set_out(probe, me, goals(probe, read_game(probe.mem, probe.at), team, True))
@@ -58,8 +58,8 @@ def bring_home(probe, seconds):
     In a two-flag game, setting 0x35 blocks scoring while the carrier's
     team flag is away. In that case, wait up to SECONDS at the goal and
     check that the carrier keeps the captured flag and earns no point."""
-    me, walker, began = player_at(probe), Walker(probe, probe.pad), probe.tick
-    got = read_game(probe.mem, probe.at)
+    got, me = read_game_and_player(probe)
+    walker, began = Walker(probe, probe.pad), probe.tick
     values, _ = settings_of(got)
     (thing, side), team, points = held_by(got, me), got["players"][me]["team"], got["players"][me]["score"]
     there, near, away = None, math.inf, None
@@ -82,8 +82,8 @@ def bring_home(probe, seconds):
 def judge_point(values, away, has, stood, home):
     """Return a verdict on the carrier's score gain HAS at its own goal.
     In a two-flag game, setting 0x35 blocks scoring while the carrier's own flag is AWAY.
-    In that case, expect zero points and the carrier to keep the other flag. STOOD is the time
-    in seconds at the goal, or None if the test cannot confirm the carrier still holds the flag there.
+    In that case, expect zero points and the carrier to keep the other flag. STOOD is the time in seconds
+    since the carrier first reaches the goal, or None without a recorded arrival or a current objective.
     Otherwise, expect one point and the other flag back HOME."""
     barred = bool(values[0x35]) and away and values[0x32] not in (ONE_SIDED, NEUTRAL_MODE)
     return ("the point", "setting 0x35 %s, its own flag %s: %s" % (
@@ -109,9 +109,9 @@ def send_home(probe, seconds):
     """The player at the step's gamepad goes to its own side's flag where that lies about, and stands at it for so many
     SECONDS: with setting 0x34 its touch sends the flag home at once, and without it the flag waits for its time. A bomb
     is sent home by the other side, with setting 0x5c."""
-    me, walker, level = player_at(probe), Walker(probe, probe.pad), Level(probe)
+    got, me = read_game_and_player(probe)
+    walker, level = Walker(probe, probe.pad), Level(probe)
     most = probe.now + WALK_MOST - 90
-    got = read_game(probe.mem, probe.at)
     values, engine = settings_of(got)
     thing, side = lying_about(got, got["players"][me]["team"], engine)
     away, last = got["flags"][side]                 # whether it is away from home, the seconds it had when last seen

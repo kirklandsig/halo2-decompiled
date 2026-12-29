@@ -7,8 +7,8 @@ import re
 from films import NO_FILMS
 from runner.gamepads import PADS
 
-# The runtime uses these phrases when the tick count falls between two readings: another level has begun, or the game
-# has restored the state it saved at the level's start, as it does after an opening scene.
+# The runtime uses these phrases when a falling tick count marks another level or a return to the state the game
+# saves at the level's start, as after an opening scene. A return to a later checkpoint has its own message.
 RUNTIME_LEVEL_COUNT = "the last level's end not seen"
 RUNTIME_LEVEL_RESTORED = "a state saved at the level's start restored"
 # How the runtime counted a level, for the report's line on the level mark.
@@ -93,6 +93,7 @@ def reads_of_presses(pad, reads):
 
 
 TAP_WHAT_RE = re.compile(r"^(\S+) tap\b")
+DOWN_WHAT_RE = re.compile(r"\S+ down(?: \d+\.\d+)?")
 
 
 def split_pad(what):
@@ -141,7 +142,7 @@ def pad_presses(report, line_map=None):
         m = TAP_WHAT_RE.match(bare)
         if m:
             p = dict(p, what="%s%s tap" % (prefix, m.group(1)))
-        elif not bare.endswith(" down"):
+        elif not DOWN_WHAT_RE.fullmatch(bare):
             continue
         else:
             p = dict(p, what=prefix + bare)
@@ -201,8 +202,9 @@ NO_FILMS_RE = re.compile(re.escape(NO_FILMS) + r"(?P<why>.+)")
 
 
 def said_in_run(run_dir, line, since=None):
-    """Return the first match of the pattern LINE in what the run's program wrote to its standard error, or None.
+    """Return the first match of the pattern LINE in the selected log, or None.
     Read link.py's run.log, which port/play copies beside its report, or else port/winplay's stderr.txt.
+    run.log includes the end of both standard output and standard error, up to 20,000 bytes each.
     A log that was not written since SINCE does not count."""
     path = next((p for p in (os.path.join(run_dir, n) for n in ("run.log", "stderr.txt")) if written_since(p, since)),
                 None)

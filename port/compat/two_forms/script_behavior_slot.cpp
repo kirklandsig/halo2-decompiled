@@ -40,7 +40,7 @@ static void port_test(void)
 	((s_command_script_behavior_state *)&actor->slots[0])->child_active = true;
 	for (int i = 0; i < 20000; i++)
 	{
-		/* The first two arguments have the same low byte but different upper bytes. */
+		/* The first two slot values have the same low byte but different upper bytes before the cast. */
 		long slot = i == 0 ? 0 : i == 1 ? (long)0xffffff00 : (long)port_step();
 		port_argument = ~slot; /* A missing call must also fail the comparison. */
 		short result = actor_behavior_command_script_choose(0, 0, (t_slot_choice_argument)slot);

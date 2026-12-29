@@ -11,8 +11,9 @@
    for the alpha kill.
 
    Each draw covers the target with two triangles or a mesh of small ones, on a
-   plane seen at a slant or straight on. The textures are random colors with
-   all their levels. A pixel gives one stage's texel, or the product of two
+   plane seen at a slant or straight on. The textures have random colors and
+   all their levels except in mode 6, which uses only level 0.
+   A pixel gives one stage's texel, or the product of two
    stages' texels with the first stage's alpha. A stage asks for up to four
    reads, for two, or for one. The expected color is worked out here from the
    rule alone, in double precision, with this file's own texel reads. Each

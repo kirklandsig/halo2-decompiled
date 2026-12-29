@@ -1,8 +1,8 @@
 """Find a low-cost route over the level's floors to a point or into a trigger volume.
 
-Start with Planner.answer. It sends sight requests to Surfaces.sees. For a route, plan searches one region,
-search finds a path through floor cells and places combines short walking steps. If the route falls short,
-by_way tries to join a saved route when the caller supplies one.
+Start with Planner.answer. It sends sight requests to Surfaces.sees. For a route, plan() searches one region,
+search() finds a path through floor cells and shortened() combines short walking steps. If the route falls short,
+by_way() tries to join a saved route when the caller supplies one.
 
 A single distant surface can span millions of grid columns. Laying out a whole campaign level can take 10 GB.
 Clip surfaces to a region around the start and goal, then try a wider region if the route falls short."""
@@ -23,7 +23,7 @@ INSIDE = 0.3            # a place this far inside the box's sides is taken befor
 PLACES_MOST = 400000    # places looked at in one search
 AVOID_COST = 25.0       # what a step inside an avoided place costs more
 BLOCKED_COST = 6.0      # and one at a place that held the player
-EDGE_COST = 0.12        # extra fraction of step length per neighbouring column without a matching floor
+EDGE_COST = 0.12        # extra fraction of step cost per neighboring column without a matching floor
 MARGINS = (10.0, 28.0)  # how far beyond the unit and the goal the laid out part reaches, flat
 MARGIN_UP = 6.0         # and up and down
 VIA_HIGH = 0.5          # maximum height difference between a saved point and the unit's centre on the chosen floor
@@ -167,7 +167,7 @@ class Planner(Surfaces):
             place = before
         return out[::-1], end is not None
 
-    def places(self, way):
+    def shortened(self, way):
         """Shortens WAY by combining walking steps into straight legs up to LEG apart horizontally.
         Returns (place, how) pairs after the start without skipping jumps or drops.
         Rejects a shortcut if a sample along it falls in a column that held up the unit."""
@@ -199,24 +199,24 @@ class Planner(Surfaces):
         got["why"] = self.level()
         if got["why"] is None:
             self.ride(req.get("on"))
-        a, box = req["from"], req.get("box")
+        unit_at, box = req["from"], req.get("box")
         aim = req["to"] if not box else volume_centre(*[box[k] for k in ("position", "forward", "up", "extents")])
         for margin in (req.get("margins") or MARGINS) if got["why"] is None else ():
-            self.around([a, aim], margin)
-            self.plan(req, got, a)
+            self.around([unit_at, aim], margin)
+            self.plan(req, got, unit_at)
             if got["whole"]:
                 break
         if got["way"] is not None and not got["whole"] and req.get("via"):
-            self.by_way(req, got, a)
+            self.by_way(req, got, unit_at)
         got["seconds"], got["surfaces"] = round(time.time() - began, 2), self.laid
         return got
 
-    def by_way(self, req, got, a):
-        """Looks for a way from the unit's place A to the saved route, joining it as far along as possible.
+    def by_way(self, req, got, unit_at):
+        """Looks for a way from UNIT_AT to the saved route, joining it as far along as possible.
         On success, replaces the partial route in GOT with the route to the join and stores the join's
         zero-based index in GOT["via"]."""
         w, up = self.ways, self.up
-        start = w.place(a)
+        start = w.place(unit_at)
         for k in range(len(req["via"]) - 1, -1, -1):
             goals, centre = self.goals({"to": req["via"][k]}, up)
             if not goals or abs(w.point(goals[0])[2] + up - req["via"][k][2]) > VIA_HIGH:
@@ -234,15 +234,15 @@ class Planner(Surfaces):
         points = [w.point(p) for p, _ in way]
         got["length"] = round(sum(flat(p, q) for p, q in zip(points, points[1:])), 2)
         got["way"] = [[round(q[0], 3), round(q[1], 3), round(q[2] + up, 3), how]
-                      for q, how in ((w.point(p), how) for p, how in self.places(way))]
+                      for q, how in ((w.point(p), how) for p, how in self.shortened(way))]
 
-    def plan(self, req, got, a):
-        """Search the current grid from A and store the route or the reason for failure in GOT.
+    def plan(self, req, got, unit_at):
+        """Search the current grid from UNIT_AT and store the route or the reason for failure in GOT.
         A partial route ends at the best place the search reaches. Places marked as blocked in REQ
         cost extra on this search and later searches over the same structure."""
         w = self.ways
-        start = w.place(a)
-        up = a[2] - w.height(start) if start else UNIT_UP
+        start = w.place(unit_at)
+        up = unit_at[2] - w.height(start) if start else UNIT_UP
         self.up = up = up if UNIT_LEAST <= up <= UNIT_MOST else UNIT_UP
         for b in req.get("blocked") or []:
             b = [b[0], b[1], b[2] - up + BLOCKED_FLOOR_OFFSET]

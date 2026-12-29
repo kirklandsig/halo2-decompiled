@@ -100,7 +100,7 @@ class Reading:
 
     def loaded(self, hand):
         """Return loaded rounds minus charge spent, or None for an empty hand or unreadable weapon.
-        For a charge weapon the value starts at zero and falls as the weapon fires."""
+        With no rounds loaded, the value is zero at full charge and falls as the battery drains."""
         slot = self.right if hand == "right" else self.left
         return round(self.rounds[slot][1] - self.rounds[slot][2], 3) if slot >= 0 and self.rounds[slot] else None
 
@@ -121,7 +121,9 @@ def roof(memory, address):
 
 def switched(memory, address):
     """Return the flags and current value of the switch's device group as raw bytes.
-    Return None if the object has no address, the group handle is missing or invalid, or the bytes cannot be read."""
+        Return None for no object address, a missing or 0xffffffff group handle, or a failed read of the state bytes.
+        The group table pointer must be readable.
+        The slot's salt is not checked. A reused slot can give another group's state."""
     group = memory.word(address + TURNS_GROUP) if address else None
     if group in (None, 0xffffffff):
         return None

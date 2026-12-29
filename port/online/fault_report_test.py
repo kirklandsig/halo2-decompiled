@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""port/online/fault_report_test.py: test the fault report that every whole-game
-test has (system_link_test_host.c) with a small program that faults
+"""port/online/fault_report_test.py: test the fault report that some whole-game
+tests use (system_link_test_host.c) with a small program that faults
 (fault_report_test.c).
 
 A fault on any thread must end the program with status 99, name the function it

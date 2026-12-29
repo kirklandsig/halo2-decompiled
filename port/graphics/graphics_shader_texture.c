@@ -553,7 +553,7 @@ static uint32_t port_shader_weigh_four(struct port_spirv *s, uint32_t texel[2][2
    and use the first word.
 
    Finally, use the border color wherever an axis falls outside the texture in border mode.
-   Cube coordinates stay on their face. Reads without a border need no inside tests
+   Cube coordinates stay on their face. Cube and quick reads need no inside tests
    and take zero for border. */
 static void port_shader_level_texels(struct port_fragment *f, DWORD stage, struct port_shader_read const *read,
 	int quick, struct port_shader_places const *places, uint32_t texel[2][2], uint32_t *block)
@@ -785,13 +785,13 @@ void port_shader_sample_lod(struct port_fragment *f, DWORD stage, int texture_ki
 	struct port_spirv *s = &f->s;
 	int c;
 	uint32_t zero = port_const_f(s, 0.0f), half = port_const_f(s, 0.5f);
-	/* with one level and the same filter either way the level of
-	   detail chooses nothing, so it is not worked out (what works it out is
-	   left with no reader, and the host device's compiler drops it) */
-	DWORD same = f->key->fixed[stage] & (PORT_FIXED_SET | PORT_FIXED_ONE_LEVEL);
+	/* When the key fixes one level and the same filter either way, the level of
+	   detail chooses nothing. Its calculation has no reader, so the host
+	   device's compiler can drop it. */
+	DWORD level_flags = f->key->fixed[stage] & (PORT_FIXED_SET | PORT_FIXED_ONE_LEVEL);
 	DWORD filters = f->key->fixed[stage] & (PORT_FIXED_MAG_LINEAR | PORT_FIXED_MIN_LINEAR);
-	uint32_t lod = same == (PORT_FIXED_SET | PORT_FIXED_ONE_LEVEL) &&
-		(!filters || filters == (PORT_FIXED_MAG_LINEAR | PORT_FIXED_MIN_LINEAR)) ? zero : f->lods[stage];
+	int const same_filter = !filters || filters == (PORT_FIXED_MAG_LINEAR | PORT_FIXED_MIN_LINEAR);
+	uint32_t lod = level_flags == (PORT_FIXED_SET | PORT_FIXED_ONE_LEVEL) && same_filter ? zero : f->lods[stage];
 	int fours = (f->key->fixed[stage] & PORT_FIXED_FOURS) != 0;
 	int layered = texture_kind != PORT_IMAGE_FLAT;
 	uint32_t image = port_unary(s, OP_IMAGE_OF, (fours ? f->four_image_types : f->image_types)[layered],
@@ -858,14 +858,17 @@ static void port_shader_plan_spread(struct port_fragment *f, DWORD stage, struct
 	DWORD most = PORT_FIXED_SPREAD_OF(f->key->fixed[stage]), k;
 	uint32_t const (*point)[4] = (uint32_t const (*)[4])f->point[stage];
 	uint32_t zero = port_const_f(s, 0.0f), one = port_const_f(s, 1.0f);
-	uint32_t n0 = port_shader_lod_number(f, stage, PORT_LOD_U_SCALE);
-	uint32_t n1 = port_shader_lod_number(f, stage, PORT_LOD_V_SCALE);
-	uint32_t ux = port_mul(s, point[1][0], n0), vx = port_mul(s, point[1][1], n1);
-	uint32_t uy = port_mul(s, point[2][0], n0), vy = port_mul(s, point[2][1], n1);
-	uint32_t a = port_add(s, port_mul(s, ux, ux), port_mul(s, vx, vx));
-	uint32_t b = port_add(s, port_mul(s, uy, uy), port_mul(s, vy, vy));
-	uint32_t across = port_relation(s, OP_FGREATER, a, b);
-	uint32_t rho = port_select(s, across, a, b), shorter = port_select(s, across, b, a), least, over = one;
+	uint32_t u_scale = port_shader_lod_number(f, stage, PORT_LOD_U_SCALE);
+	uint32_t v_scale = port_shader_lod_number(f, stage, PORT_LOD_V_SCALE);
+	uint32_t ux = port_mul(s, point[1][0], u_scale), vx = port_mul(s, point[1][1], v_scale);
+	uint32_t uy = port_mul(s, point[2][0], u_scale), vy = port_mul(s, point[2][1], v_scale);
+	uint32_t across_squared = port_add(s, port_mul(s, ux, ux), port_mul(s, vx, vx));
+	uint32_t down_squared = port_add(s, port_mul(s, uy, uy), port_mul(s, vy, vy));
+	uint32_t across = port_relation(s, OP_FGREATER, across_squared, down_squared);
+	/* rho is the squared length of the longer step in texels. */
+	uint32_t rho = port_select(s, across, across_squared, down_squared);
+	uint32_t shorter = port_select(s, across, down_squared, across_squared);
+	uint32_t least, over = one;
 	uint32_t several = port_relation(s, OP_FGREATER, rho, one);
 	int c;
 	spread->most = most;
@@ -986,7 +989,8 @@ void port_shader_sample_flat(struct port_fragment *f, DWORD stage, uint32_t u, u
    port_sample_shadow): at the first two coordinates over q (in texels for
    a linear map) through the stage's filters and address modes, as a flat
    texture of one level, each texel compared with the third coordinate
-   over q before the filter weighs them. The lighter way always weighs four comparisons. */
+   over q before the filter weighs them. When q is zero, all three coordinates
+   stay unchanged. The lighter way always weighs four comparisons. */
 void port_shader_sample_shadow(struct port_fragment *f, DWORD stage, uint32_t const coord[4], uint32_t over,
 	uint32_t out[4])
 {

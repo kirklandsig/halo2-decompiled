@@ -2,7 +2,7 @@
 
 Pytest supplies both images through solver_images. Unicorn runs the overlap
 and array code in each image. The test supplies the broad phase, filter,
-listener and allocator callbacks and compares their order and arguments.
+volume and allocator callbacks and compares their order and arguments.
 """
 import struct
 
@@ -27,7 +27,7 @@ def symbol(mapping, name):
 
 
 def initial(seed, overflow):
-    """Build the initial heap with listener kinds selected by seed.
+    """Build the initial heap with broad-phase types selected by seed.
 
     The world requests room for 16 pairs of eight bytes each. With overflow
     set, the allocator has no free stack space and must supply a separate block.
@@ -49,7 +49,7 @@ def initial(seed, overflow):
     put(MEMORY_TABLE + 16, '2I', ALLOCATE, RELEASE)
     put(MEMORY_TABLE + 36, '2I', OVERFLOW, FREE_OVERFLOW)
     # The volume's collidable starts at +12. Within each collidable the
-    # broad-phase handle starts at +16, its kind is at +24 and its listener at +32.
+    # broad-phase handle starts at +16, its kind is at +24 and its owner pointer is at +32.
     put(OBJECT + 12 + 24, 'I', 0)
     put(OBJECT + 12 + 32, 'I', OBJECT)
     for index, (other, listener) in enumerate(zip(OTHERS, LISTENERS)):

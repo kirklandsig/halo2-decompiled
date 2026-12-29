@@ -1,19 +1,18 @@
 """Read the game's scripts from a running program's memory.
 
-Start with read_scripts for the game clock and live script threads.
+Start with read_scripts for the game clock and script threads, including finished threads still in the pool.
 ScriptBodies.take records the requested script bodies as they change.
 Both readers use hs_expression to follow calls and their arguments."""
 
 import collections
 import re
 import struct
-import subprocess
 import zlib
 
 import source_tree
 
-from .common import ROOT, find_tool
-from .objects import NM_WRITABLE_DATA_TYPES
+from .common import ROOT
+from .objects import writable_data_symbols
 
 
 # the globals that hold the game's script runtime, and the offsets its headers give (hs_scheduler.h, data_array.h,
@@ -60,15 +59,11 @@ ScriptBody = collections.namedtuple("ScriptBody", "kind returns root nodes expre
 def script_globals(image):
     """Return {name: address} for SCRIPT_GLOBALS, or {} if any is missing.
     Include SCENARIO_GLOBAL when available."""
-    p = subprocess.run([find_tool("nm") or "nm", str(image)], capture_output=True, text=True, errors="replace")
     got = {}
-    for line in p.stdout.splitlines():
-        parts = line.split()
-        if len(parts) != 3 or parts[1] not in NM_WRITABLE_DATA_TYPES:
-            continue
-        m = re.match(r"^\??(g_\w+?)(?:$|@@|[^\w])", parts[2])
+    for name, address in writable_data_symbols(image):
+        m = re.match(r"^\??(g_\w+?)(?:$|@@|[^\w])", name)
         if m and (m.group(1) in SCRIPT_GLOBALS or m.group(1) == SCENARIO_GLOBAL):
-            got[m.group(1)] = int(parts[0], 16)
+            got[m.group(1)] = int(address, 16)
     return got if all(n in got for n in SCRIPT_GLOBALS) else {}
 
 
@@ -150,9 +145,10 @@ def read_scripts(read_mem, addrs):
     """Reads the game's clock and script threads using read_mem(address, size) and the global addresses in addrs.
     Returns (game time, thread rows). Game time can be available with no rows and is None if unreadable.
     Each row is a Thread. Its id holds the pool slot in the low 16 bits and the salt in the high 16 bits.
-    The salt changes when the pool reuses a slot, so the old and new threads have different IDs.
-    script holds the script index. sleep holds sleep_until, an absolute game tick, zero if the thread
-    can run now, or a negative state described by sleep_words.
+    The salt normally changes when the pool reuses a slot. IDs can repeat when the salt wraps or a new map starts.
+    script holds the script index, or -1 for global initialization and standalone expressions.
+    sleep holds sleep_until. A positive value is the game tick when the thread becomes due.
+    Zero means no delay. sleep_words describes the negative states.
     Frames run innermost first. Each is ('function', index, evaluator address), ('script', index) or ('value',).
     An innermost function frame also holds its expression as a fourth item."""
     u32, s32, evaluator = script_readers(read_mem, addrs)

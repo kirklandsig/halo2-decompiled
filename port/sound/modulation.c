@@ -3,8 +3,8 @@
    envelope raises the level at the start and lowers it during a release.
    In stream.c, sound_stream_mix calls sound_modulate to set the pitch,
    the corner and the level and find how many frames they cover. One mixer
-   block can take several such steps. For each step, play_step calls
-   sound_shape to apply the level and the envelope to the samples.
+   block can take several such steps. When a step produces samples,
+   play_step calls sound_shape to apply the level and the envelope to them.
    sound_stream_interval also calls sound_modulate when varying pitch
    affects the timing of a packet callback.
 

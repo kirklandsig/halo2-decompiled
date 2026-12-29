@@ -6,9 +6,9 @@ the disk log. watched_table uses changes that watch sees while the game runs.
 
 The port keeps each of the player's saves (a profile, a variant of a game) in
 a folder of its own on the saves' drive: a file with the save's name, which
-makes the folder a save, and the game's file, which ends in a signature over
-the rest. A save is whole when it has its name and its file's signature is
-right; the game does not take any other.
+makes the folder a save, and the game's file. This script checks for a
+signature at the end of the file over all preceding bytes. The game checks
+the signature after the expected data and ignores any bytes after it.
 
   saves.py judge FOLDER...       the saves in each folder (a script's kept
                                  saves, build/menus/saves/NAME)
@@ -26,11 +26,13 @@ right; the game does not take any other.
   saves.py many FROM TO COUNT    make COUNT numbered copies in TO of the first
                                  whole save in FROM
   saves.py harm FROM TO KIND     copy FROM to TO and damage the save in the
-                                 last folder by name (see HARMS)
+                                 last folder by name (see HARMS). The twin
+                                 operation makes an intact copy instead.
 
 It never prints a save's name. The same name always gets the same letter
-within a run. The judge command returns 1 if any save is incomplete or
-damaged. The steps and watch commands return 1 if stopping the game at
+within a run. The judge command returns 1 if any save folder lacks a name
+or has no signed file. A signed campaign file can mask a damaged or missing
+profile. The steps and watch commands return 1 if stopping the game at
 any observed step or state would lose a save.
 """
 
@@ -55,9 +57,9 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 LIBRARY = os.path.join(HERE, "disk_test_library.c")
 BUILT = os.path.join(ROOT, "build", "menus", "disk.so")
 NAME_FILE = "savename.port"
-# the runtime writes a save's file beside the old one (port/runtime/docs/saves.md,
-# "Saved games"): NAME.port-new-NUMBER is not the save yet, whatever it holds,
-# and NAME.port-whole is, before the file NAME itself
+# The runtime writes a save's file beside the old one (port/runtime/docs/saves.md,
+# "Saved games"). This script ignores NAME.port-new-NUMBER and takes NAME.port-whole
+# before NAME. The runtime can recover a signed numbered file and keep a newer signed NAME.
 COPIES = re.compile(r"\.new$|\.port-new(-[0-9a-f]+)?$", re.I)
 WHOLE = ".port-whole"
 # During a rename, savename.old-N holds the old name until the save in folder N is whole.
@@ -355,9 +357,10 @@ def many(source, target, count):
 
 
 def free_folder(drive):
-    """Return the name for one more save folder in DRIVE: the first free number after the highest one there, as the
-    runtime names a folder: 8 hex digits in capitals. After FFFFFFFF it goes on at 00000001. Names in small letters
-    count as taken, since Windows takes both for one."""
+    """Return the name for one more save folder in DRIVE: the first free number after the highest one there.
+    Use 8 hex digits in capitals, as the runtime does. The runtime starts its search at 00000001.
+    After FFFFFFFF this function goes on at 00000001. Names in small letters count as taken, since Windows
+    takes both for one."""
     taken = set(n.upper() for n in os.listdir(drive))
     number = max([int(n, 16) for n in taken if re.match(r"[0-9A-F]{8}$", n)] or [0])
     while True:

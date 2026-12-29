@@ -149,7 +149,8 @@ class Player(Games, Menus, Hands, Notes):
         yield from self.wait(4)
 
     def played(self, seconds=600):
-        """Skip scenes with A and wait for more than 40 ticks of play.
+        """Skip scenes with A and wait for the clock to advance more than 40 ticks with no scene at the last check.
+        The count can include ticks from a scene that ends between checks.
         A resumed scene can end before the next level loads. The clock stalls during that gap."""
         end, began = self.now + seconds, None
         while self.now < end and self.game.state == CAMPAIGN:

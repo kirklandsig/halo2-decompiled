@@ -11,7 +11,7 @@
 
 enum { HIT = 0, GLASS = 1, PIECES = k_structure_instance_limit,
 	PER_PIECE = s_breakable_surface_slot_tables::k_instance_breakable_surface_limit, UNBREAKABLE = 255,
-	SURFACES = UNBREAKABLE + 1, LAST_PART = k_breakable_structure_count - 1 };
+	LAST_ON_PIECE = PER_PIECE - 1, SURFACES = UNBREAKABLE + 1, LAST_PART = k_breakable_structure_count - 1 };
 
 s_structure_bsp_tag *g_loaded_level_section;
 s_tag_instance *g_tag_instances;
@@ -34,7 +34,7 @@ void __fastcall breakable_surface_mark_changed(long, long) {}
 /* The bits of all surfaces, and around them what else the game keeps. */
 static struct { byte before[64]; s_breakable_surface_state state; byte behind[64]; } memory;
 
-enum { NOTHING = -1, MULTIPLE_OR_OUTSIDE_ROW = -2 };
+enum { BITS_PER_BYTE = 8, NOTHING = -1, MULTIPLE_OR_OUTSIDE_ROW = -2 };
 
 /* Hit a surface of a piece, or of the level itself if piece is NONE, while structure number part is loaded.
    Return the index of the cleared bit in its row, the bits that this structure has for its pieces or for itself.
@@ -42,19 +42,19 @@ enum { NOTHING = -1, MULTIPLE_OR_OUTSIDE_ROW = -2 };
 static long broken_by(long part, long piece, long surface)
 {
 	byte const *row = piece == NONE ? memory.state.structure_bits[part] : memory.state.instance_bits[part];
-	long const first = (row - (byte const *)&memory) * 8;
-	long const count = (piece == NONE ? (long)sizeof(memory.state.structure_bits[0]) : PIECES) * 8;
+	long const first = (row - (byte const *)&memory) * BITS_PER_BYTE;
+	long const count = (piece == NONE ? (long)sizeof(memory.state.structure_bits[0]) : PIECES) * BITS_PER_BYTE;
 	long found = NOTHING;
 	static s_surface_shatter_event hit;
 
-	memset(&memory, 0xff, sizeof(memory));
+	memset(&memory, k_all_surfaces_intact, sizeof(memory));
 	g_scenario_loaded_structure = (short)part;
 	hit.definition_index = HIT;
 	hit.scale = 1.0f;
 	breakable_surface_try_shatter(piece, surface, (s_damage_event *)&hit, surface);
-	for (long i = 0; i < (long)sizeof(memory) * 8; i++)
+	for (long i = 0; i < (long)sizeof(memory) * BITS_PER_BYTE; i++)
 	{
-		if (!(((byte const *)&memory)[i / 8] >> i % 8 & 1))
+		if (!(((byte const *)&memory)[i / BITS_PER_BYTE] >> i % BITS_PER_BYTE & 1))
 			found = found == NOTHING && i >= first && i < first + count ? i - first : MULTIPLE_OR_OUTSIDE_ROW;
 	}
 	return found;
@@ -83,9 +83,12 @@ static void port_test(void)
 	g_random_seeds = &seeds;
 	g_breakable_surface_state = &memory.state;
 
-	limit_check(broken_by(0, 3, 0) == 3 * PER_PIECE && broken_by(0, 3, 7) == 3 * PER_PIECE + 7, "a surface of a piece breaks");
-	limit_check(broken_by(LAST_PART, PIECES - 1, 7) == PIECES * PER_PIECE - 1, "so does the last one of the last piece");
-	limit_check(broken_by(0, 3, UNBREAKABLE) == 3 * PER_PIECE + UNBREAKABLE && effects == 4,
+	limit_check(broken_by(0, 3, 0) == 3 * PER_PIECE && broken_by(0, 3, LAST_ON_PIECE) == 3 * PER_PIECE + LAST_ON_PIECE,
+		"a surface of a piece breaks");
+	limit_check(broken_by(LAST_PART, PIECES - 1, LAST_ON_PIECE) == PIECES * PER_PIECE - 1,
+		"so does the last one of the last piece");
+	enum { PREVIOUS_HITS = 2 + 1 };  /* Two hits on piece 3 and one on the last piece. */
+	limit_check(broken_by(0, 3, UNBREAKABLE) == 3 * PER_PIECE + UNBREAKABLE && effects == PREVIOUS_HITS + 1,
 		"a hit on one that cannot break goes on as it always did");
 	limit_check(broken_by(0, NONE, 0) == 0 && broken_by(LAST_PART, NONE, SURFACES - 1) == SURFACES - 1,
 		"a surface of the level itself breaks");

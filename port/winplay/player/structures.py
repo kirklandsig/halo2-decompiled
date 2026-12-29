@@ -1,4 +1,4 @@
-"""port/winplay/player/structures.py: find trigger volumes that change which part of a level is loaded.
+"""Find trigger volumes that change which part of a level is loaded and read game values for the player.
 
 Some scripts wait for a particular structure index. Each row of the scenario's table gives a trigger volume,
 the current structure and the structure the game loads when the player enters that volume.
@@ -13,8 +13,8 @@ from winplay.player.vitals import peace_mask_spec
 LEVEL_EQUAL = 13                                # the script function that compares two values for being the same
 STRUCTURE_NOW = "g_scenario_loaded_structure:u16"
 STRUCTURE_COUNT = "g_scenario->0x130:i32"       # the table's rows
-STRUCTURE_ROWS = "g_scenario->0x134->0x%x:u16"    # a field of a row
-STRUCTURE_ROW = 14                              # bytes a row
+STRUCTURE_FIELD_SPEC = "g_scenario->0x134->0x%x:u16"    # a field of a row
+STRUCTURE_ROW_SIZE = 14                         # bytes per row
 STRUCTURE_FIELDS = (("volume", 0), ("from", 2), ("to", 4))
 STRUCTURE_COUNT_MAX = 0x1000                    # reject the entire table above this count
 STRUCTURE_MOST = 64                             # rows read at most
@@ -77,7 +77,7 @@ class Structures:
         for k in range(min(count, STRUCTURE_MOST)):
             row = {"row": k}
             for name, at in STRUCTURE_FIELDS:
-                row[name] = self.watch_value(STRUCTURE_ROWS % (STRUCTURE_ROW * k + at))
+                row[name] = self.watch_value(STRUCTURE_FIELD_SPEC % (STRUCTURE_ROW_SIZE * k + at))
             if all(row[name] is not None for name, _ in STRUCTURE_FIELDS):
                 rows.append(row)
         return rows
@@ -103,8 +103,9 @@ class Structures:
 
     def structure_waits(self, threads, second):
         """Choose one waiting script and return its possible changes as [(script, volume, row, first)].
-        Prefer scripts whose stand ended for a structure change. FIRST gives their changes priority over ordinary
-        volume waits. List rows that bring the index closer to the requested value first."""
+        Prefer scripts whose stand ended for a structure change. FIRST gives their changes a better rank than ordinary
+        volume waits. Nearby ways and preceding volumes take priority over rank.
+        List rows that bring the index closer to the requested value first."""
         waiting = [(script not in self.go_on, script, structure_wanted(expr))
                    for _, script, _, expr, _, chain in threads
                    if is_structure_wait(chain, expr)]
@@ -143,7 +144,7 @@ class Structures:
         self.change = {"script": c.script, "row": row["row"], "volume": c.volume, "from": row["from"], "to": row["to"],
                        "wanted": row.get("wanted"), "run second": round(second, 1), "done at": None, "became": None,
                        "left": None}
-        self.hop["structure"] = [row["row"], row["from"], row["to"]]
+        self.trip["structure"] = [row["row"], row["from"], row["to"]]
         if len(self.changes) < CHANGES_KEPT:
             self.changes.append(self.change)
 

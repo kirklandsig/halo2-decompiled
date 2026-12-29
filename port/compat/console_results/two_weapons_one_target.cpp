@@ -1,7 +1,7 @@
 // Check the target sent when the player fires both weapons together.
 // With mouse aim, a tracking shot may keep its marker while the other
 // shot gets no aim assistance. With a gamepad, the aim strengths of both
-// hands travel. The messages below call an aim strength a score.
+// hands travel unless both round to zero. The messages below call an aim strength a score.
 
 #include "../../../src/network/simulation/simulation_control_packets.cpp"
 #include "../../../src/network/simulation/simulation_player_control_encoding.cpp"
@@ -49,8 +49,9 @@ static void port_test(void)
 	static s_weapon_definition definitions[k_unit_hand_count];
 	static s_weapon_trigger_definition trigger;
 	static s_weapon_barrel_definition barrels[k_unit_hand_count];
-	static long world[3]; /* The role follows two pointers. Its initial value of zero is _world_unused,
-	                         so the game looks up the entity the object owns, as it does for any nonclient role. */
+	/* The role follows two pointers. Only clients look up a received entity, so _world_unused
+	   makes simulation_aim_target_to_entity look up the entity the object owns. */
+	static long world[] = { 0, 0, _world_unused };
 	g_simulation_shared_game = (s_simulation_world *)world;
 	g_tag_instances = tags;
 	g_object_headers = &objects;

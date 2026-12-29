@@ -16,7 +16,7 @@ from .common import LEFT_OUT_FLAG, ROOT, delete, file_size, from_root, run, stem
 from .compiler_errors import first_error
 from .compiles import kept_or_built
 from .objects import STRONG_TYPES
-from .reuse import headers_state, made_of, reusable, reuse_record, tools_state, write_record
+from .reuse import headers_state, made_of, reusable, reuse_record, shown_path, tools_state, write_record
 
 
 # Look for C and C++ files one folder below port/. Both links exclude tests by name.
@@ -93,8 +93,7 @@ def scratch_sources(pairs, root=None, cwd=None):
         if port_file.rsplit(".", 1)[-1] != whole.rsplit(".", 1)[-1]:
             return None, "%s %s: %s is built by its ending (%s), which FILE's must be too" % (
                 SOURCE_FLAG, pair, port_file, "." + port_file.rsplit(".", 1)[-1])
-        inside = os.path.relpath(whole, root)
-        found[port_file] = whole if inside.startswith("..") else inside
+        found[port_file] = shown_path(whole, root)
     return found, None
 
 
@@ -209,7 +208,8 @@ def files_left_out_by_rule(used=(), root=None):
 
 def left_out_unbuilt(result, compiler):
     """Return the Linux report row for a failed compile.
-    The failure counts against the link unless GCC reports its first error under include/."""
+    The failure counts against the link unless the selected game compiler is GCC and the first error
+    with a location has a path that starts with include/."""
     where = result.get("where", "")
     theirs = compiler == "gcc" and where.startswith("include/")
     return LeftOut("linux", result["file"], LEFT_OUT_HEADER if theirs else LEFT_OUT_COMPILE, "no" if theirs else "yes", where,

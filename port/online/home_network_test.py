@@ -19,7 +19,8 @@ stays on this machine.
 Run this test alone, away from other tests that create or remove networks.
 The kernel uses one lock for all of them. Changes to several networks at
 once can stall programs that ask for their network cards for seconds.
-The game drops a session after two seconds of silence from its host.
+The game removes a session from the search list after two seconds
+without a reply from its host.
 
 Start at main. It builds the programs and runs this script again with
 --built in a private network for each attempt. In that run, play sets up
@@ -78,6 +79,10 @@ SAME = (None, VIRTUAL % 1, False)
 # On the VPN each PC has one address (/32) and a route to the other PC's.
 HOST_HOME, CLIENT_HOME = ("lan", LAN % 11, True), ("air", ANOTHER % 140, True)
 TUNNEL, TUNNEL_MTU = {"host": "198.51.100.211", "client": "198.51.100.212"}, 1280
+# Our Linux ifreq buffer for TUNSETIFF holds a 16-byte interface name, two bytes of flags and 22 unused bytes.
+IFREQ_FORMAT = "16sH22x"
+TUNSETIFF = 0x400454ca
+IFF_TUN, IFF_NO_PI = 0x0001, 0x1000  # IP packets without an extra packet information header
 # nft rules for one PC. NO_BROADCAST drops every broadcast that comes in, as if
 # a router kept it back. FIREWALL is the PC's own filter: it lets in only what
 # comes from the PC itself and the answers to what the PC sent.
@@ -96,9 +101,9 @@ class Layout:
         self.one_pc = client is None
         self.tunnel = tunnel
 
-    def wine_prefix(self, copy):
-        """Copies on one PC share the host's Wine prefix and its network."""
-        return "host" if self.one_pc else copy
+    def wine_prefix(self, copy, on_windows):
+        """Two Windows copies on one PC share the host's prefix. A lone Windows copy uses its own."""
+        return "host" if self.one_pc and "host" in on_windows else copy
 
 
 LAYOUTS = {
@@ -119,7 +124,7 @@ LAYOUTS = {
                         [("lan", ITS_OWN % (17, 5), False)], [("lan", ITS_OWN % (201, 77), False)]),
     "tunnel": Layout("two homes whose PCs a VPN joins one by one, with no broadcast and small datagrams; the client's setting names the host",
                      [HOST_HOME], [CLIENT_HOME], settings={"client": {"PORT_ONLINE_BROADCAST": TUNNEL["host"]}}, tunnel=True),
-    "tunnel-host": Layout("the same, and the host's setting names the client",
+    "tunnel-host": Layout("two homes joined by a VPN, where only the host names the client",
                           [HOST_HOME], [CLIENT_HOME], settings={"host": {"PORT_ONLINE_BROADCAST": TUNNEL["client"]}}, tunnel=True),
     "tunnel-unnamed": Layout("the same with no setting", [HOST_HOME], [CLIENT_HOME], meets=False, tunnel=True),
     "deaf-client": Layout("no broadcast reaches the client", [HOST_LAN], [CLIENT_LAN], rules={"client": NO_BROADCAST}),
@@ -182,8 +187,8 @@ def forward_packets(ends):
 def tunnel(holders):
     """Return the PID of a child that creates a VPN interface in each
     network and forwards packets between them until play() stops it. Both
-    interfaces run on return: a copy that gets one after its start begins
-    its network anew."""
+    interfaces run on return. A copy that gets one after startup can
+    restart its network if it has no registered session key."""
     there, made = os.pipe()
     pid = os.fork()
     if pid:
@@ -197,7 +202,7 @@ def tunnel(holders):
         with open("/proc/%d/ns/net" % holders[name].pid) as network:
             os.setns(network.fileno())
         end = os.open("/dev/net/tun", os.O_RDWR)
-        fcntl.ioctl(end, 0x400454ca, struct.pack("16sH22x", b"vpn0", 0x1001))      # TUNSETIFF: IFF_TUN and IFF_NO_PI
+        fcntl.ioctl(end, TUNSETIFF, struct.pack(IFREQ_FORMAT, b"vpn0", IFF_TUN | IFF_NO_PI))
         private_network.sh("ip addr add %s/32 dev vpn0; ip link set vpn0 mtu %d up; ip route add %s/32 dev vpn0" % (
             TUNNEL[name], TUNNEL_MTU, TUNNEL[other]))
         ends.append(end)
@@ -215,6 +220,7 @@ def play(args, programs, name, work):
     holders = make_network(layout)
     carrier = tunnel(holders) if layout.tunnel else None
     wine, no_randomisation = whole_game.wine_command()[:2] if args.on_windows else (None, None)
+    prefixes = {copy: layout.wine_prefix(copy, args.on_windows) for copy in args.on_windows}
     copies = []
     try:
         for copy in ("host", "client"):
@@ -227,7 +233,7 @@ def play(args, programs, name, work):
             if copy in args.on_windows:
                 command = [wine, programs["windows"], copy, whole_game.windows_path(exchange), "join"]
                 whole_game.settings_for_windows(env, SECONDS)
-                env["WINEPREFIX"] = os.path.join(args.wine_folder, layout.wine_prefix(copy))
+                env["WINEPREFIX"] = os.path.join(args.wine_folder, prefixes[copy])
             copies.append((copy, folder, whole_game.start_copy(
                 private_network.enter(holders[copy]) + command, folder, env, no_randomisation if copy in args.on_windows else None)))
         limit = time.monotonic() + SECONDS
@@ -247,7 +253,7 @@ def play(args, programs, name, work):
     finally:
         # Wine's server opens the sockets and can outlive the game. Wait for it
         # to exit so the next layout gets its own network.
-        for prefix in {layout.wine_prefix(copy) for copy in args.on_windows}:
+        for prefix in set(prefixes.values()):
             subprocess.run(["wineserver", "-w"],
                            env=dict(os.environ, WINEPREFIX=os.path.join(args.wine_folder, prefix)), timeout=60)
         if carrier:
@@ -346,16 +352,18 @@ def main():
         return 1
     failed = []
     for name in names:
+        layout = LAYOUTS[name]
         shutil.rmtree(os.path.join(work, name), ignore_errors=True)
-        print("%s: %s" % (name, LAYOUTS[name].about), flush=True)
-        for runs_left in reversed(range(RUNS if LAYOUTS[name].meets else 1)):
+        print("%s: %s" % (name, layout.about), flush=True)
+        for runs_left in reversed(range(RUNS if layout.meets else 1)):
             with test_witness.Witness(test_witness.network_cards) as witness:
                 good = private_network.start_again(__file__, ["--built", json.dumps([programs, name])], mounts=True) == 0
             if good or not runs_left or not witness.saw_a_hold_up(HELD_UP):
                 break
             shutil.rmtree(os.path.join(work, name), ignore_errors=True)
             print("  the PC held programs up for as long as %d ms: made again" % (witness.longest * 1000), flush=True)
-        print("%s: %s" % (name, ("they meet: pass" if LAYOUTS[name].meets else "they do not meet: pass") if good else "FAIL"), flush=True)
+        expected = "they meet: pass" if layout.meets else "they do not meet: pass"
+        print("%s: %s" % (name, expected if good else "FAIL"), flush=True)
         if not good:
             failed.append(name)
     print("home network test: %d of %d layouts pass%s" % (

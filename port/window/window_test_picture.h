@@ -10,8 +10,10 @@
    failures. mode_frame_file shows a frame from the graphics device.
    mode_identical prints picture checksums for comparing two builds. */
 
+#include <string.h>
+
 extern "C" {
-#include "window_backend.h" /* PORT_WINDOW_NEAREST, PORT_WINDOW_LINEAR and PORT_WINDOW_SHARP */
+#include "window_library.h" /* PORT_LIBRARY_INPUT_FOCUS and the filters in window_backend.h */
 }
 
 /* ---- the picture in a window of another size (docs/picture.md, "The
@@ -91,6 +93,27 @@ static drawing read_surface(unsigned int window_id)
 		(unsigned int)surface->height, (unsigned int)surface->pitch };
 }
 
+/* the window's surface against the frame, each frame pixel scale x scale;
+   the pixels that differ, or -1 when the surface cannot be read or is the wrong size */
+static long compare_window(unsigned int width, unsigned int height, unsigned int pitch, unsigned int scale)
+{
+	struct port_window_status status;
+	port_window_read_status(&status);
+	const drawing area = read_surface(status.window_id);
+	if (!area.pixels || area.width != width * scale || area.height != height * scale)
+		return -1;
+	long wrong = 0;
+	for (unsigned int y = 0; y < height * scale; y++)
+		for (unsigned int x = 0; x < width * scale; x++)
+		{
+			const unsigned char *s = area.pixels + y * area.pitch + x * 4;
+			const unsigned char *f = g_frame + (y / scale) * pitch + (x / scale) * 4;
+			if (s[0] != f[0] || s[1] != f[1] || s[2] != f[2])
+				wrong++;
+		}
+	return wrong;
+}
+
 /* Read the pixels of the renderer's last drawing. The window saves them
    only after port_window_library_keep_drawn(1). Rows have no padding. */
 static drawing read_renderer()
@@ -116,6 +139,12 @@ static bool reported_fit_matches(const drawing &area, const fit &f)
 		status.picture_y == f.y && status.picture_width == f.width && status.picture_height == f.height;
 }
 
+/* Return true if the window pixel lies outside the fitted picture. */
+static inline __attribute__((always_inline)) bool in_black_bar(const fit &f, unsigned int x, unsigned int y)
+{
+	return x < f.x || x >= f.x + f.width || y < f.y || y >= f.y + f.height;
+}
+
 /* Returns the number of pixels in area that differ from g_frame fitted by nearest neighbor with black bars.
    Rows in area start area.pitch bytes apart. A wrong reported size or position counts every pixel as wrong.
 
@@ -134,7 +163,7 @@ static long compare_fitted_area(const drawing &area, unsigned int width, unsigne
 		for (unsigned int x = 0; x < area.width; x++)
 		{
 			const unsigned char *s = area.pixels + y * area.pitch + x * 4;
-			if (x < f.x || x >= f.x + f.width || y < f.y || y >= f.y + f.height)
+			if (in_black_bar(f, x, y))
 			{
 				if (s[0] || s[1] || s[2])
 					wrong++;
@@ -187,8 +216,8 @@ static void mode_frames()
 {
 	struct port_window_status status;
 	TEST_CHECK("port_window_wanted", "HALO2_PORT_WINDOW=1 asks for a window", port_window_wanted() == 1);
-	/* the device's back buffer: 640 x 480, rows with room after them,
-	   format 0x12 */
+	/* the device's back buffer size and format, 640 x 480 and 0x12,
+	   with extra room after each row for the test */
 	unsigned int pitch = 640 * 4 + 64;
 	make_frame(640, 480, pitch, 0);
 	int shown = port_window_present(g_frame, 640, 480, pitch, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
@@ -277,11 +306,12 @@ static long compare_drawn(unsigned int width, unsigned int height, unsigned int 
 	return area.pixels ? compare_fitted_area(area, width, height, pitch, near) : -1;
 }
 
-/* Check the surface or the renderer's last drawing against g_frame.
-   Count the renderer's rounding differences in g_near. If whole is true,
-   require an exact match even from the renderer. */
 static long g_near;
-static bool shown_right(unsigned int width, unsigned int height, unsigned int pitch, bool whole)
+
+/* Check the surface or the renderer's last drawing against g_frame.
+   Count the renderer's rounding differences in g_near. If exact is true,
+   require an exact match even from the renderer. */
+static bool shown_right(unsigned int width, unsigned int height, unsigned int pitch, bool exact)
 {
 	if (!port_window_library_renderer())
 		return compare_fitted(width, height, pitch) == 0;
@@ -290,7 +320,7 @@ static bool shown_right(unsigned int width, unsigned int height, unsigned int pi
 	struct port_window_status status;
 	port_window_read_status(&status);
 	g_near += near;
-	if (wrong != 0 || (whole && near != 0))
+	if (wrong != 0 || (exact && near != 0))
 	{
 		printf("NOTE renderer: %ld pixels wrong, %ld ties the other way, in %u x %u (picture %u x %u at %u, %u)\n", wrong,
 			near, status.width, status.height, status.picture_width, status.picture_height, status.picture_x,
@@ -298,19 +328,6 @@ static bool shown_right(unsigned int width, unsigned int height, unsigned int pi
 		return false;
 	}
 	return true;
-}
-
-static bool text_has(const char *text, const char *part)
-{
-	for (; *text; text++)
-	{
-		unsigned int k = 0;
-		while (part[k] && text[k] == part[k])
-			k++;
-		if (!part[k])
-			return true;
-	}
-	return false;
 }
 
 /* Check that the setting and driver selected the expected renderer or surface. */
@@ -322,13 +339,6 @@ static void renderer_matches_setting(const char *group, const char *expect, cons
 	TEST_CHECK(group, "the way to draw is the one the setting and the driver give", as_expected);
 }
 
-/* Check that a renderer used for the first frame still draws the last one. */
-static void renderer_draws_to_the_end(const char *group, bool drew)
-{
-	TEST_CHECK(group, "the renderer, if any, drew to the end (no fall back to the surface on the way)",
-		(port_window_library_renderer() != 0) == drew);
-}
-
 /* Check that a renderer used for the first frame still draws the last one. The software renderer of a library
    made on version 3 gives way to the surface at the first change of the window's size. */
 static void renderer_at_the_end(const char *group, const char *name)
@@ -336,7 +346,8 @@ static void renderer_at_the_end(const char *group, const char *name)
 	if (name && test_same(name, "software") && library_is_layer_over_sdl3())
 		TEST_CHECK(group, "the software renderer gave way to the surface", port_window_library_renderer() == 0);
 	else
-		renderer_draws_to_the_end(group, name != 0);
+		TEST_CHECK(group, "the renderer, if any, drew to the end (no fall back to the surface on the way)",
+			(port_window_library_renderer() != 0) == (name != 0));
 }
 
 /* Check the first frames and changes of format and size. Return the
@@ -345,7 +356,7 @@ static const char *renderer_frames()
 {
 	struct port_window_status status;
 	const char *expect = host_getenv("WINDOW_TEST_RENDERER");
-	/* the device's form: rows with room after them, the fourth byte set */
+	/* the device's format with extra room after each row for the test, the fourth byte set */
 	unsigned int pitch = 320 * 4 + 64;
 	make_frame(320, 240, pitch, 5);
 	int shown = port_window_present(g_frame, 320, 240, pitch, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
@@ -356,8 +367,8 @@ static const char *renderer_frames()
 		status.state == PORT_WINDOW_OPEN && status.frames == 1);
 	renderer_matches_setting("renderer", expect, name);
 	TEST_CHECK("renderer", "the window's line names the renderer while one draws, and none while the surface does",
-		name ? text_has(status.backend, ", renderer ") && text_has(status.backend, name) :
-		!text_has(status.backend, "renderer"));
+		name ? strstr(status.backend, ", renderer ") && strstr(status.backend, name) :
+		!strstr(status.backend, "renderer"));
 	TEST_CHECK("renderer", "the frame at scale 4 (the rows' room and the fourth byte left out)",
 		window_is(1280, 960) && shown_right(320, 240, pitch, true));
 	if (name)
@@ -404,6 +415,15 @@ static void renderer_player_sizes()
 	TEST_CHECK("renderer", "an odd size (1001 x 777)", window_is(1001, 777) && shown_right(320, 240, 320 * 4, false));
 }
 
+/* Queue a reset of the renderer's device or drawing targets. */
+static void push_reset(unsigned int kind)
+{
+	library_event event;
+	test_fill(&event, 0, sizeof(event));
+	event.kind = kind;
+	push(&event);
+}
+
 /* Check that the window redraws the current frame immediately after a
    size change, a renderer device reset or a reset of its drawing targets. */
 static void renderer_drawn_again()
@@ -419,17 +439,12 @@ static void renderer_drawn_again()
 	/* the renderer's device lost (its event, as a graphics card's reset
 	   sends it): the frame's texture is made again and the frame shown
 	   again at once; the targets' event shows it again too */
-	library_event event;
-	test_fill(&event, 0, sizeof(event));
-	event.kind = LIBRARY_RENDER_DEVICE_RESET;
-	push(&event);
+	push_reset(LIBRARY_RENDER_DEVICE_RESET);
 	present(320, 240, 16);
 	port_window_read_status(&status);
 	TEST_CHECK("renderer", "the renderer's device lost: the frame shown again at once, right",
 		status.redraws == redraws + 2 && shown_right(320, 240, 320 * 4, false));
-	test_fill(&event, 0, sizeof(event));
-	event.kind = LIBRARY_RENDER_TARGETS_RESET;
-	push(&event);
+	push_reset(LIBRARY_RENDER_TARGETS_RESET);
 	present(320, 240, 17);
 	port_window_read_status(&status);
 	TEST_CHECK("renderer", "its drawing targets lost: the same", status.redraws == redraws + 3 &&
@@ -547,7 +562,7 @@ static long compare_filtered_area(const drawing &area, unsigned int width, unsig
 		for (unsigned int x = 0; x < area.width; x++)
 		{
 			const unsigned char *s = area.pixels + y * area.pitch + x * 4;
-			if (x < f.x || x >= f.x + f.width || y < f.y || y >= f.y + f.height)
+			if (in_black_bar(f, x, y))
 			{
 				if (s[0] || s[1] || s[2])
 					wrong++;
@@ -616,13 +631,14 @@ static void present_noise(unsigned int width, unsigned int height, unsigned int 
 
    The window gives the renderer up after three seconds of failures with the
    focus. Each frame counts for at most 0.1 seconds, so this takes at least
-   30 frames. The last check accepts 20 to 399. */
+   30 frames. At 50 ms between attempts expect about 60 frames. The
+   check allows 20 to 399 to catch an early fallback or a renderer that
+   never gives up without depending on exact scheduling. */
 static void mode_lost()
 {
 	struct port_window_status status;
 	int *lost, *failed;
 	unsigned int *without, *with;
-	const unsigned int focus = 0x200u;
 	port_window_library_keep_drawn(1);
 	start_input();
 	*(void **)&lost = host_dlsym(g_library, "window_test_lost_frames");
@@ -634,7 +650,7 @@ static void mode_lost()
 		port_window_library_renderer() != 0 && shown_right(320, 240, 320 * 4, false));
 	if (!lost || !failed || !without || !with)
 		return;
-	*with = focus;
+	*with = PORT_LIBRARY_INPUT_FOCUS;
 	*lost = 5;
 	int left_out = 0;
 	for (int i = 0; i < 5; i++)
@@ -647,7 +663,7 @@ static void mode_lost()
 		shown_right(320, 240, 320 * 4, false));
 	/* behind a locked screen: no focus, however long */
 	*with = 0;
-	*without = focus;
+	*without = PORT_LIBRARY_INPUT_FOCUS;
 	*lost = -1;
 	for (int i = 0; i < 80; i++)
 	{
@@ -660,7 +676,7 @@ static void mode_lost()
 	TEST_CHECK("lost", "and draws when the screen is back", shown == 1 && port_window_library_renderer() != 0 &&
 		shown_right(320, 240, 320 * 4, false));
 	*without = 0;
-	*with = focus;
+	*with = PORT_LIBRARY_INPUT_FOCUS;
 	*lost = -1;
 	int frames = 0;
 	for (shown = 0; !shown && frames < 400; frames++)
@@ -677,12 +693,11 @@ static void mode_lost()
 /* Return true if the picture matches the selected filter.
    Linear and sharp use the expected blend. For nearest, the surface must
    match exactly. A renderer may use the neighboring pixel if the center
-   lies less than 1/16 of a frame pixel from the edge, unless whole is true.
-   With whole true, the renderer must also match nearest exactly. */
-static bool matches_filter(int filter, unsigned int width, unsigned int height, unsigned int pitch, bool whole)
+   lies less than 1/16 of a frame pixel from the edge, unless exact is true. */
+static bool matches_filter(int filter, unsigned int width, unsigned int height, unsigned int pitch, bool exact)
 {
 	if (filter == PORT_WINDOW_NEAREST)
-		return shown_right(width, height, pitch, whole);
+		return shown_right(width, height, pitch, exact);
 	return filtered_right(width, height, pitch, filter);
 }
 
@@ -752,14 +767,11 @@ static void filter_fits_smaller_frame(int filter)
 /* Queue a renderer reset and present the next noise frame. */
 static void present_after_reset(unsigned int kind, unsigned int seed)
 {
-	library_event event;
-	test_fill(&event, 0, sizeof(event));
-	event.kind = kind;
-	push(&event);
+	push_reset(kind);
 	present_noise(320, 240, seed);
 }
 
-/* Check the immediate redraw after device loss, which recreates the sharp filter's texture. */
+/* Check the immediate redraw after device loss. A renderer that uses the sharp pass recreates its texture. */
 static void device_reset_redraws_filtered_frame(int filter, unsigned long redraws)
 {
 	struct port_window_status status;
@@ -875,7 +887,8 @@ static void mode_frame_file(const char *path)
 }
 
 /* Fill every input byte with repeatable noise, including each pixel's
-   fourth byte and any row padding. */
+   fourth byte and any row padding. Unlike make_noise_frame, hash the
+   byte offset across the row without a separate colour channel. */
 static void make_identical_frame(unsigned int height, unsigned int pitch, unsigned int seed)
 {
 	for (unsigned int y = 0; y < height; y++)
@@ -884,10 +897,7 @@ static void make_identical_frame(unsigned int height, unsigned int pitch, unsign
 		for (unsigned int x = 0; x < pitch; x++)
 		{
 			unsigned int h = (x * 73856093u) ^ (y * 19349663u) ^ (seed * 2654435761u);
-			h ^= h >> 13;
-			h *= 0x5bd1e995u;
-			h ^= h >> 15;
-			row[x] = (unsigned char)h; /* the rows' room as well: never shown */
+			row[x] = noise_byte(h);
 		}
 	}
 }
@@ -902,7 +912,7 @@ static unsigned long identical_checksum(const drawing &area)
 }
 
 static void identical_step(const char *what, unsigned int width, unsigned int height, unsigned int pitch,
-	unsigned int format, unsigned int seed, bool whole)
+	unsigned int format, unsigned int seed, bool exact)
 {
 	struct port_window_status status;
 	make_identical_frame(height, pitch, seed);
@@ -921,7 +931,7 @@ static void identical_step(const char *what, unsigned int width, unsigned int he
 	/* the check's text: the step, then what is checked of it */
 	printf("NOTE identical: %s: every %s\n", what, renderer ? "colour of the renderer's read-back as the rule gives it" :
 		"byte of the window's surface as the rule gives it (the fourth opaque)");
-	TEST_CHECK("identical", what, read && wrong == 0 && fourth == 0 && (!whole || near == 0));
+	TEST_CHECK("identical", what, read && wrong == 0 && fourth == 0 && (!exact || near == 0));
 	printf("NOTE identical: %s: %u x %u, rows %u bytes apart, format %s, in %u x %u, picture %u x %u at %u, %u, by %s: "
 		"checksum %08lx (%ld wrong, %ld fourth bytes not opaque, %ld ties the other way)\n", what, width, height, pitch,
 		format == PORT_WINDOW_FORMAT_LINEAR_ARGB8888 ? "A" : "B", status.width, status.height, status.picture_width,

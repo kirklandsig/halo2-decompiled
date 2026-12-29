@@ -95,8 +95,8 @@ static void port_vk_pixel_uniforms(struct port_pixel_state const *pixel, struct 
 	uniforms[4 * PORT_U_TESTS] = (float)pixel->alpha_reference;
 	uniforms[4 * PORT_U_TESTS + 1] = pixel->depth_near_test;
 	uniforms[4 * PORT_U_TESTS + 2] = pixel->depth_far;
-	/* the depth offset on w, which the shader adds to the pixel's w;
-	   on z it is in the triangle's plane already */
+	/* The exact shader adds the depth offset on w to the pixel's w.
+	   The lighter path adds it at the corners. On z it is in the triangle's plane already. */
 	uniforms[4 * PORT_U_TESTS + 3] = pixel->depth == D3DZB_USEW && pixel->depth_offset ? pixel->depth_offset_units : 0.0f;
 
 	for (k = 0; k < PORT_TEXTURE_STAGES; k++)
@@ -151,7 +151,7 @@ static int port_vk_nothing_ready(void)
 		port_vk_texture_destroy(&port_vk_nothing);
 		return 0;
 	}
-	/* (where memory was short, textures were let go for it, and that gives the
+	/* (where memory is short, freeing textures for it may give the
 	   commands recorded so far to the card) */
 	if (!port_vk_begin())
 		return 0;

@@ -13,13 +13,15 @@ from driver.geometry import axes_of, flat, level_box
 from driver.levels import level6, level7
 from driver.look import LET_GO
 from driver.objects import PLACE
+from driver.watches import VITALITY_OFFSET
 
 SCRIPT_NUMBER = 0xac        # signed short in the object record
-VITALITY_OFFSET = 0xe4
 DAMAGE_FLAGS, INVULNERABLE = 0x10a, 1 << 7
 
 CORE_LIFT_DEVICE, LIFT_UP = 372, 0.94   # device reading at which the unit can leave the lift
 TOP_MIN_HEIGHT, TOP_MAX_HEIGHT = 91.0, 95.0
+CREW_WAIT_TICKS, LANDING_FIRE_TICKS = 900, 600
+TIMER_RESET_TICKS = 3000    # after this long the same wait or fight can start again
 
 # The floor at that lift's top, 92.1 high in the middle and 93.65 on the ring round it, with three necks between the
 # two. The great machine over it hangs by three parts, script objects 378 to 380, which only a blade cuts, each at its
@@ -42,12 +44,13 @@ TOP_MIDDLE, TOP_SOUTH = (0.1, 0.5, 92.1), (0.0, -14.0, 93.65)
 # toward the middle and throws the unit straight away from there, and nothing slows it for a second: from inside the
 # ring it would slide over the middle and off the floor, but outward there is a wall behind the ring
 STANDS = {378: ((0.9, -15.4, 93.65), (-0.9, -15.4, 93.65)), 379: ((-13.8, 6.9, 93.65),), 380: ((13.8, 6.9, 93.65),)}
-WEB = [[TOP_MIDDLE] + [(side * x, y, z) for x, y, z in WEST_SIDE] + [TOP_SOUTH] for side in (1, -1)] + \
-       [[TOP_MIDDLE, (side * 1.3, -2.1, 92.1), (side * 3.9, -3.3, 92.1), (side * 5.7, -4.7, 92.1)]
-        for side in (1, -1)] + \
-       [[(side * 10.5, 5.3, 93.65), (side * 12.2, 6.1, 93.65), (side * 13.8, 6.9, 93.65)]
-        for side in (1, -1)] + [[(side * 1.5, -12.5, 93.65), (side * 0.9, -15.4, 93.65)]
-                                for side in (1, -1)] + [[(-1.3, 7.3, 92.1), (1.3, 7.3, 92.1)]]
+WEB = [[TOP_MIDDLE] + [(side * x, y, z) for x, y, z in WEST_SIDE] + [TOP_SOUTH] for side in (1, -1)]
+WEB += [[TOP_MIDDLE, (side * 1.3, -2.1, 92.1), (side * 3.9, -3.3, 92.1), (side * 5.7, -4.7, 92.1)]
+        for side in (1, -1)]
+WEB += [[(side * 10.5, 5.3, 93.65), (side * 12.2, 6.1, 93.65), STANDS[part][0]]
+        for side, part in ((1, 380), (-1, 379))]
+WEB += [[(1.5, -12.5, 93.65), STANDS[378][0]], [(-1.5, -12.5, 93.65), STANDS[378][1]],
+        [(-1.3, 7.3, 92.1), (1.3, 7.3, 92.1)]]
 # (where it has room for the unit: from y 11.1 south every 0.6, the stretches of x that have floor for 0.4 round
 # them, on both sides of x 0)
 TOP_FIRST_Y, TOP_ROW_SPACING = 11.1, 0.6
@@ -283,7 +286,7 @@ class Top:
     def part_to_cut(self, pos, left):
         """The number of the part to cut, of those in LEFT, which has each one's place. It is the part being cut, or once
         that is gone the one with the shortest way to it over the crossings (web). Of the places from which the new part can
-        be cut, the one nearest to the unit in a straight line is noted."""
+        be cut, the one nearest to the unit in horizontal distance is noted."""
         s = self.s
         if s.get("part7") not in left:
             ways = dict((n, self.web(self.swung(pos, True), self.swung(at, True))) for n, at in left.items())
@@ -307,17 +310,18 @@ class Top:
         for up to 900 ticks in all."""
         s = self.s
         where, since = s.get("crew7") or (None, tick)
-        if where != name or not 0 <= tick - since < 3000:
+        if where != name or not 0 <= tick - since < TIMER_RESET_TICKS:
             since = tick
         s["crew7"] = name, since
-        if tick - since >= 900 or not self.foes(pos, 30.0, 2.0):
+        if tick - since >= CREW_WAIT_TICKS or not self.foes(pos, 30.0, 2.0):
             return False
         if self.walk_web(name, self.swung(place), 1.0, seconds, tick, pos, fw):
             self.rest(fw, tick)
         return True
 
     def tell_parts(self, tick, pos, found):
-        """The parts and their marks, to the log when one moves or is harmed."""
+        """Log each part and mark on its first reading. Log it again when it moves more than 1.0
+        or its body changes by more than 0.001 since the last logged reading."""
         told = self.s.setdefault("parts7", {})
         for n in sorted(set(found) - set(TOP_FLOOR)):
             (was_at, was_body), now = told.get(n) or (None, None), found[n]
@@ -360,8 +364,9 @@ class Top:
         Any other text in what means a blow. The log tells what as it is. Press at most once every 30 ticks.
         For a blow the view may be less exact the nearer the enemy is. A pull for shots is a long one for a gun
         that fires on."""
-        s, body = self.s, math.degrees(math.atan2(0.35, flat(a.place, pos)))
-        most = 14.0 if what == "shots" else min(max(14.0, body), 40.0)
+        s = self.s
+        target_angle = math.degrees(math.atan2(0.35, flat(a.place, pos)))
+        most = 14.0 if what == "shots" else min(max(14.0, target_angle), 40.0)
         if self.look_to((a.place[0], a.place[1], a.place[2] + 0.45), pos, fw, tick, most) or \
                 0 <= tick - s.get("struck7", -1000) < 30:
             return
@@ -376,17 +381,17 @@ class Top:
         """Stop and shoot nearby enemies on the landing under the core before they push the unit off.
         Target only enemies at about the same height that can see the unit.
         Return True while holding position to fire, for up to 600 ticks.
-        Return False if the unit holds a blade or has no rounds in its current weapon."""
+        Return False if the unit holds a blade or the total rounds in both hands are zero or unread."""
         s = self.s
         there = [a for a in self.foes(pos, 4.0, 0.6) if self.sees(a)]
         rounds, _ = s.get("rounds") or (0, 0)
         if not there or self.blade_in_hand() or not rounds:
             return False
-        if not 0 <= tick - s.get("landing7", tick + 1) < 3000:
+        if not 0 <= tick - s.get("landing7", tick + 1) < TIMER_RESET_TICKS:
             s["landing7"] = tick
             self.reset_walk()
             self.send(LET_GO)
-        if tick - s["landing7"] >= 600:
+        if tick - s["landing7"] >= LANDING_FIRE_TICKS:
             return False
         self.pull_at(min(there, key=lambda a: math.dist(a.place, pos)), "shots", tick, pos, fw)
         return True

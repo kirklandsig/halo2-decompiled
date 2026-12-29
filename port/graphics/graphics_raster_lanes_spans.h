@@ -297,15 +297,15 @@ static __attribute__((noinline)) unsigned long PORT_W(still_run)(struct port_ras
 	PORT_TEST_STILL(&test_run_pixels, count * PORT_WIDE_LANES);
 	if (!blend)
 	{
-		wide_ivec word = { 0 };
-		for (c = 0; c < 4; c++)
-			word |= PORT_W(channel_bytes)(adds[c], c == 3 ? 24 : 16 - 8 * c);
+		wide_ivec word = PORT_W(pack_colour)(adds);
 		for (; at < end; at += PORT_WIDE_LANES)
 			port_w_store(at, word);
 		return count * PORT_WIDE_LANES;
 	}
 	for (; at < end; at += PORT_WIDE_LANES)
 	{
+		/* Blend and pack one channel at a time to reduce spills from
+		   vector registers on 32-bit hosts drawing eight pixels as two fours. */
 		wide_ivec words = port_w_load(at), word = { 0 };
 		word |= PORT_W(channel_bytes)(PORT_W(clamp)(adds[0] + PORT_W(byte)(port_w_down(words, 16) & 0xff) * keeps[0]), 16);
 		word |= PORT_W(channel_bytes)(PORT_W(clamp)(adds[1] + PORT_W(byte)(port_w_down(words, 8) & 0xff) * keeps[1]), 8);
@@ -409,8 +409,9 @@ PORT_W_INLINE wide_vec PORT_W(carry_value)(unsigned which, wide_vec const *in, w
 /* Add the triangle's remaining pixels in this band to the draw's waiting
    pixels. Return the number of pixels finished now. There are too few new
    pixels for a full span, so unused lanes take the first pixel's values.
-   If a level of detail is NaN or a stage uses an earlier stage's texel,
-   draw the new pixels in a span of their own. */
+   If a squared distance used to choose a level, a cube map direction or
+   its change is NaN, draw the new pixels in a span of their own. Do the
+   same if a stage uses an earlier stage's texel. */
 static __attribute__((noinline)) unsigned long PORT_W(rest)(struct port_raster_wide const *w, struct PORT_W(waiting) *p,
 	unsigned lanes)
 {
@@ -482,10 +483,10 @@ PORT_W_INLINE unsigned PORT_W(wait)(struct PORT_W(waiting) *p, unsigned pending,
 	wide_ivec depth, wide_vec const edge[3], int perspective)
 {
 	int i;
-	int __attribute__((aligned(16))) own[2][4];
+	int __attribute__((aligned(16))) columns[4], depths[4];
 	float __attribute__((aligned(16))) own_edge[3][4];
-	*(wide_ivec *)own[0] = column;
-	*(wide_ivec *)own[1] = depth;
+	*(wide_ivec *)columns = column;
+	*(wide_ivec *)depths = depth;
 	if (perspective)
 		for (i = 0; i < 3; i++)
 			*(wide_vec *)own_edge[i] = edge[i];
@@ -494,8 +495,8 @@ PORT_W_INLINE unsigned PORT_W(wait)(struct PORT_W(waiting) *p, unsigned pending,
 	{
 		int lane = __builtin_ctz((unsigned)bits);
 		bits &= bits - 1;
-		p->column[pending] = own[0][lane];
-		p->depth[pending] = own[1][lane];
+		p->column[pending] = columns[lane];
+		p->depth[pending] = depths[lane];
 		if (perspective)
 			for (i = 0; i < 3; i++)
 				p->edge[i][pending] = own_edge[i][lane];

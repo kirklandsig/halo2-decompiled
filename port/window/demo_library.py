@@ -126,7 +126,7 @@ def window_library(environment, cache=None, dirs=LIBRARY_DIRS):
 
 
 def opengl_note(environment, cache=None, dirs=LIBRARY_DIRS):
-    """what a player on a Wayland desktop is told who has no 32-bit OpenGL; None where there is nothing to tell"""
+    """Return a warning if the search finds no 32-bit x86 libEGL on a Wayland desktop. Otherwise return None."""
     if not environment.get("WAYLAND_DISPLAY") or find_32_bit(OPENGL_LIBRARY_NAME, environment, cache, dirs)[0]:
         return None
     return "OpenGL is not on this host in its 32-bit form (%s). The game opens an X server's window instead of a " \

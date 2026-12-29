@@ -39,7 +39,7 @@ struct stand_in
 	int recording;
 	long long start;                   /* by the streams' clock */
 	unsigned long samples;             /* of every channel, read or written so far */
-	unsigned long ahead;               /* of them the ones that a device would hold ahead */
+	unsigned long ahead;               /* how many samples per channel the device may hold ahead */
 	int waits;                         /* in keep_pace */
 	unsigned long rate, step;          /* samples a second, bytes of one sample of every channel */
 	unsigned long taken;               /* bytes written, for the log */
@@ -280,8 +280,8 @@ typedef void stream_told(void *stream, int good, void *data);
 void pa_operation_unref(void *question) { (void)question; }
 
 /* Answers the question which speakers the default device has. The stand-in
-   describes no device and ends the answer at once (last is 1), so the sound
-   output plays in stereo. */
+   describes no device and ends the answer at once (last is 1), so automatic
+   speaker detection selects stereo. */
 void *pa_context_get_sink_info_by_name(void *connection, const char *name, sink_told *told, void *data)
 {
 	(void)name;

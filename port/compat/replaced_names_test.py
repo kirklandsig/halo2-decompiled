@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check that the port's zlib_pack_buffer wins the Linux link even when
+"""Check that a stand-in for the port's zlib_pack_buffer wins the Linux link even when
 the game's object comes first.
 
 zlib_pack_buffer is called the writer here. The game's writer calls two
@@ -67,7 +67,7 @@ def main():
         print("%s: the game's block writer is a weak definition (nm says %s)" % ("ok" if weak else "FAIL", kinds))
         failed += not weak
         called = subprocess.run([image]).returncode == 0
-        print("%s: linked after the game's object, the library folder's writer is the one called" %
+        print("%s: linked after the game's object, the stand-in for the port's writer is the one called" %
               ("ok" if called else "FAIL"))
         failed += not called
     print("replaced names: %d of 2 checks pass" % (2 - failed))

@@ -77,7 +77,8 @@ static struct
 int held_back_count;
 static int status_asked;
 
-/* Send all queued submissions to the real driver in order. Return the last error, or 0. */
+/* Send all queued submissions in order. WATCH_NODRAW skips the real driver.
+   Return the last error, or 0. */
 VkResult submissions_let_go(void)
 {
 	int i, n = held_back_count;
@@ -211,7 +212,9 @@ static void submission_hold_back(VkQueue q, uint32_t n, VkSubmitInfo const *s, V
 	held_back[held_back_count++].fence = fence;
 }
 
-/* Checks a submission, notes it and gives it to the driver, unless the device is lost, hangs or keeps it back. */
+/* Checks a submission, records it and gives it to the driver.
+   A requested failure, a lost device or a refused submission stops the call before recording.
+   A hang or WATCH_NODRAW prevents delivery to the driver. WATCH_LAZY delays delivery. */
 EXPORT VkResult vkQueueSubmit(VkQueue q, uint32_t n, const VkSubmitInfo *s, VkFence fence)
 {
 	VkResult r = 0;
@@ -316,6 +319,14 @@ EXPORT VkResult vkResetFences(VkDevice d, uint32_t n, const VkFence *f)
 	return real_vkResetFences(d, n, f);
 }
 
+/* With watch_lock held, retire work through the submission covered by this fence, if pending. */
+static void retire_fence_submission(VkFence fence)
+{
+	struct object *o = object_find(FENCE, fence);
+	if (o && o->pending)
+		submissions_end(o->submission);
+}
+
 /* Wait for the fences and retire their submissions when the driver returns success.
    The watch then treats every listed fence as finished, even when the caller asks
    to wait for any one of them. After WATCH_HANG_MS expires, a simulated wait
@@ -354,12 +365,9 @@ EXPORT VkResult vkWaitForFences(VkDevice d, uint32_t n, const VkFence *f, VkBool
 		r = real_vkWaitForFences(d, n, f, all, t);
 	while (r == VK_TIMEOUT && getenv("WATCH_HANG"));
 	pthread_mutex_lock(&watch_lock);
-	for (i = 0; !r && i < n; i++)
-	{
-		struct object *o = object_find(FENCE, f[i]);
-		if (o && o->pending)
-			submissions_end(o->submission);
-	}
+	if (r == VK_SUCCESS)
+		for (i = 0; i < n; i++)
+			retire_fence_submission(f[i]);
 	pthread_mutex_unlock(&watch_lock);
 	return r;
 }
@@ -367,7 +375,6 @@ EXPORT VkResult vkWaitForFences(VkDevice d, uint32_t n, const VkFence *f, VkBool
 EXPORT VkResult vkGetFenceStatus(VkDevice d, VkFence f)
 {
 	VkResult r;
-	struct object *o;
 	FAIL_IF_ASKED(vkGetFenceStatus);
 	FAIL_IF_LOST();
 	if (device_hangs)
@@ -381,9 +388,8 @@ EXPORT VkResult vkGetFenceStatus(VkDevice d, VkFence f)
 	if (held_back_count && ++status_asked > ASKED_MOST)
 		submissions_let_go();
 	r = real_vkGetFenceStatus(d, f);
-	o = object_find(FENCE, f);
-	if (!r && o && o->pending)
-		submissions_end(o->submission);
+	if (r == VK_SUCCESS)
+		retire_fence_submission(f);
 	pthread_mutex_unlock(&watch_lock);
 	return r;
 }

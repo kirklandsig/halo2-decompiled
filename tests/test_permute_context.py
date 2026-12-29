@@ -21,6 +21,14 @@ def test_expr_type_reads_declarations():
         assert context.expr_type(expr, types, ctx) == t, expr
 
 
+def test_field_lookup_stops_at_four_bases_in_either_order():
+    text = 'struct A { long value; };\n' + '\n'.join(
+        f'struct {child} : {base} {{}};' for child, base in zip('BCDEF', 'ABCDE'))
+    for order in ('EF', 'FE'):
+        ctx = context.Context(text=text)
+        assert {name: ctx.field_type(name, 'value') for name in order} == {'E': 'long', 'F': None}
+
+
 def test_function_context_reads_the_signature(tmp_path):
     (tmp_path / 'include').mkdir()
     (tmp_path / 'include' / 'thing.h').write_text(HEADER)

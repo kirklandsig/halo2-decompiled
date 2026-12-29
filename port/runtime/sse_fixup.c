@@ -10,7 +10,7 @@
    sse_instructions.h     which instruction it is, and what it computes
    fault_stack_linux.h    a signal stack for each thread
    fault_report_linux.h   a crash and a stack overflow in words
-   program_end_linux.h    the program's own interrupt, and a limit for its end
+   program_end_linux.h    the program's own interrupt, and a limit for its end (arm_faults.c includes it too)
 
    Why. The console's compiler happens to put some of the game's stack
    buffers on a 16-byte boundary, and the game's code then reads the
@@ -43,8 +43,9 @@
      packed instruction read the memory: 32 times through a pointer or an
      index, all but one of them in the physics.
 
-   Any 32-bit memory operand goes (a base, an index with its scale, a
-   displacement). Except for the shuffles, a packed instruction is done by the
+   The handler accepts 32-bit addresses formed from any combination of
+   a base, a scaled index and a displacement. It rejects segment overrides.
+   Except for the shuffles, a packed instruction is done by the
    same instruction on two registers of the handler's own, with the thread's rounding and its rule for
    very small numbers; the marks it leaves (a result that was rounded, a
    division by zero) are added to the thread's. An error the thread asked to be
@@ -596,11 +597,8 @@ void port_player_crashed(void) __attribute__((weak));
 /* Hand a signal to the action that was there before the handler. */
 static void port_sse_pass_on(struct sigaction next, int signal_number, siginfo_t *information, void *context, int sent)
 {
-	if ((next.sa_flags & SA_SIGINFO) && next.sa_sigaction)
-		next.sa_sigaction(signal_number, information, context);
-	else if (!(next.sa_flags & SA_SIGINFO) && next.sa_handler != SIG_DFL && next.sa_handler != SIG_IGN)
-		next.sa_handler(signal_number);
-	else
+	/* Both forms of handler share the field that holds SIG_DFL or SIG_IGN. */
+	if (next.sa_handler == SIG_DFL || next.sa_handler == SIG_IGN)
 	{
 		/* the default: put back, so the instruction faults again and the
 		   process ends as it would have without the handler. A signal that was
@@ -612,6 +610,10 @@ static void port_sse_pass_on(struct sigaction next, int signal_number, siginfo_t
 		if (sent)
 			raise(signal_number);
 	}
+	else if (next.sa_flags & SA_SIGINFO)
+		next.sa_sigaction(signal_number, information, context);
+	else
+		next.sa_handler(signal_number);
 }
 
 static void port_sse_handler(int signal_number, siginfo_t *information, void *context)
@@ -682,8 +684,9 @@ int PORT_HOST_CALL port_sse_fixup_install(void)
 
 #endif
 
-/* in place when the program starts (see "Where it is put in place"), with
-   the main thread's alternate signal stack (fault_stack_linux.h) */
+/* Tries to install the fix-up when the program starts (see "Where it is put in place").
+   On Linux, the constructor also asks for the main thread's alternate
+   signal stack (fault_stack_linux.h). */
 __attribute__((constructor)) static void port_sse_fixup_start(void)
 {
 	port_host_fault_stack();

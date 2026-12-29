@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """port/menus/run.py: plays the menu paths of the native port and says of each whether it went as its script is written.
 
-Every gamepad script of port/menus/scripts is one path. It is played by port/play/run.py on the user's own copy of the
-game's data, while the runner reads the game's memory from outside: the screen on top, the row in focus, and when the
-game read each button. The path's table (build/menus/NAME.txt, .tsv and .json) then has every press with the screen and
-the row it came on beside those its line names, and the latest picture's numbers before the next press, never a picture.
+Every gamepad script of port/menus/scripts is one path. It is played by port/play/run.py on Linux or port/winplay/run.py
+with --windows, on the user's own copy of the game's data. The runner reads the game's memory from outside: the screen
+on top, the row in focus, and when the game read each button. The path's table (NAME.txt, .tsv and .json) goes in
+build/menus, or build/menus/windows with --windows. It has every press with the screen and the row it came on beside
+those its line names, and the latest picture's numbers before the next press, never a picture.
 
     python3 port/menus/run.py                        # every script, one after another
     python3 port/menus/run.py settings online        # some of them
@@ -139,7 +140,8 @@ class Pass:
                        self.say)
 
     def play_paths(self, scripts, names):
-        """Plays SCRIPTS one after another. One path's failure stops no other."""
+        """Plays SCRIPTS one after another. A failed table or a caught exception does not stop the next path.
+        With --ready, a copy that ends before its last step stops the other copies of its game."""
         for path, steps in scripts:
             if STOPPING.is_set():
                 self.say("menus/run.py: %s: not run (the runner was asked to stop)" % os.path.basename(path))

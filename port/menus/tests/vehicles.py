@@ -19,6 +19,7 @@ from measures.vehicles import (
 from measures.walking import Walker
 from runner.facts import TAGS
 from runner.screens import POOL_DATA
+from runner.session import PLAYER_SLOTS, SLOT_FLAGS, SLOT_SESSION_USER, SLOT_SIGNED_IN
 from runner.source_numbers import source_in_numbers
 from tests.common import check, place_read, read_source, replaced
 from tests.made_up import PlayedGame, advance_steps, walking_sticks
@@ -144,7 +145,7 @@ class MadeUpRoad:
         with replaced(Level=lambda probe: self, Vehicle=SeenVehicle, is_there=lambda level, index: index in self.objects,
                       sits_in=lambda level, unit: FIRST_VEHICLE if self.sits else -1,
                       seat_of=lambda level, unit: "driver" if self.sits else None, feet=walking_sticks,
-                      player_at=lambda probe, pad=None: 0, carries_something=lambda got, player: True,
+                      carries_something=lambda got, player: True,
                       offered=lambda probe, level: self.offer_seat(),
                       Walker=type("Walker", (Walker,), {"astray": lambda this: None})):
             # Give the step one extra tick per second to finish reporting after its time limit.
@@ -297,7 +298,10 @@ def the_seat_a_player_is_offered_is_read():
     It must return None for a different interaction or a missing vehicle.
     Check the interaction record, seat list and can_steer bit against the game's source."""
     game = PlayedGame(SLAYER, {})
-    game.names.update({CONTROL: 0x110, OBJECTS: 0x114, TAGS: 0x118})
+    game.names.update({CONTROL: 0x110, OBJECTS: 0x114, TAGS: 0x118, PLAYER_SLOTS: 0x200})
+    # The first controller uses session user 1. User 0 has a fixed offer for seat 0.
+    game.put(0x200 + SLOT_FLAGS, "<I", SLOT_SIGNED_IN)
+    game.put(0x200 + SLOT_SESSION_USER, "<i", 1)
     # Object 0x21 points to a vehicle with tag 5. Its two seats differ in the can_steer flag.
     for at, value in ((0x110, 0x6000), (0x114, 0x120), (0x120 + POOL_DATA, 0x7400),
                       (0x7400 + 0x21 * HEADER_SIZE + 8, 0x7a00), (0x7a00, 0xe0010005), (0x118, 0x7b00),
@@ -305,13 +309,18 @@ def the_seat_a_player_is_offered_is_read():
                       (0x7f00 - SEAT_SIZE, 0x8), (0x7f00, 0x804)):
         game.put(at, "<I", value)
     probe = Probe(None, game.names.get, lambda mem: None)
-    probe.mem, probe.pad = game, 1
+    probe.mem = game
     record, index = 0x6000 + CONTROL_FIRST + CONTROL_SIZE + OFFER, struct.unpack("<i", b"\x21\x00\x07\xe0")[0]
+    game.put(record - CONTROL_SIZE, "<hhi", 5, 0, index)
     for kind, seat, thing, want in ((5, 1, index, (index, True)), (5, 0, index, (index, False)),
                                     (6, 1, index, (index, True)), (8, 0, index, None), (0, 0, -1, None),
                                     (5, 1, -1, None)):
         game.put(record, "<hhi", kind, seat, thing)
         assert offered(probe, Level(probe)) == want, (kind, seat, thing, offered(probe, Level(probe)))
+
+    game.put(record, "<hhi", 5, 1, index)
+    game.put(0x200 + SLOT_FLAGS, "<I", 0)
+    assert offered(probe, Level(probe)) is None
 
     builder, interaction = "player_control_action_builder.cpp", "player_interaction.cpp"
     offer = re.search(r"player_find_interaction_target\(\w+, &?(\w+->\w+)\);", source_in_numbers(builder)).group(1)

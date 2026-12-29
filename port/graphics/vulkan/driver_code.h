@@ -10,8 +10,8 @@
    So a second start may wait less for the compiler.
 
    A separate thread reads and saves the cache because the driver may take a while
-   to return several megabytes. It normally waits a few seconds after a pipeline
-   is made. At device close it tries to save pending changes immediately unless
+   to return several megabytes. It normally waits 20 seconds after the first
+   unsaved pipeline. At device close it tries to save pending changes immediately unless
    the device is lost or hung.
    The backend checks for data beyond the cache header after each of the first
    PORT_VK_CODE_TRIES graphics pipelines it successfully creates with the cache,
@@ -158,8 +158,8 @@ static void port_vk_add_milliseconds(struct timespec *until, long milliseconds)
    on without it, and the app leaves its screen alone until it answers.
    port_vk_code_requested: a pause asks for a write that has not begun.
    port_vk_code_writing: the writer is writing.
-   port_vk_code_late: a pause went on without the writer, which has not
-   come back from the driver yet. */
+   port_vk_code_late: a pause goes on without the writer, which has not
+   yet signaled completion. */
 static int port_vk_code_requested, port_vk_code_writing, port_vk_code_late;
 
 void port_android_keep_programs(void)
@@ -257,8 +257,8 @@ static void *port_vk_code_main(void *unused)
 
 /* Counts a new pipeline and starts or wakes the cache writer as needed.
    Any thread can call this after it makes a pipeline with the cache.
-   For the first PORT_VK_CODE_TRIES pipelines, it checks an idle cache
-   for data beyond the header. It tries to start the writer only once. */
+   For the first PORT_VK_CODE_TRIES pipelines, it checks the cache for data
+   beyond the header until it finds some. It tries to start the writer only once. */
 static void port_vk_code_more(void)
 {
 	size_t size = 0;
@@ -285,9 +285,11 @@ static void port_vk_code_more(void)
 enum { PORT_VK_STOP_POLLS = 400 };
 static struct timespec const port_vk_stop_interval = { 0, 5000000 };
 
-/* Stops the pipeline cache writer and releases the cache when the device closes.
-   The writer tries to save pending changes unless the device was lost or hangs. A hung driver may hold the
-   thread, so after two seconds it is detached like the threads that make shapes (port_vk_shapes_stop). */
+/* Stops the pipeline cache writer when the device closes. It releases the cache unless the device is hung.
+   The writer tries to save pending changes unless the device is marked lost or hung.
+   If the device is already marked hung, the backend detaches a writer still running after
+   two seconds, like the threads that make shapes (port_vk_shapes_stop). Otherwise it waits
+   for the writer to exit. */
 static void port_vk_code_close(void)
 {
 	pthread_mutex_lock(&port_vk_code_lock);

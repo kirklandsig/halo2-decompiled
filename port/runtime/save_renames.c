@@ -103,35 +103,46 @@ static int port_remove_tree(const char *folder, const char *last)
 	return rmdir(folder) == 0;
 }
 
-/* Moves what the game does not know in the folder of a save to that of the save that takes its place, such as the player's
-   own copy of a campaign, or the form of it from another PC that a sync program put beside it. */
-static void port_save_unknown_files_move(const char *folder, const char *next)
+/* Move files the game does not know, such as the player's own copy of a campaign.
+   Return 0 if the folder could not be listed or a file still needs to move. */
+static int port_save_unknown_files_move(const char *folder, const char *next)
 {
 	char *const names = port_folder_names(folder);
 	const char *name;
-	int moved = 0;
-	for (name = names; names && *name; name = port_next_name(name))
+	int moved = 0, complete = 1;
+	if (!names)
+		return 0;
+	for (name = names; *name; name = port_next_name(name))
 	{
 		char from[PORT_PATH_SIZE + 256], to[PORT_PATH_SIZE + 320];
 		if (!port_save_file_is_unknown(name))
 			continue;
 		snprintf(from, sizeof(from), "%s/%s", folder, name);
 		snprintf(to, sizeof(to), "%s/%s", next, name);
-		moved |= rename(from, to) == 0;
+		if (rename(from, to) != 0)
+		{
+			complete = 0;
+			break;
+		}
+		moved = 1;
 	}
 	free(names);
 	if (moved)
 		port_save_folder_flush(next);
+	return complete;
 }
 
-/* Tries to remove the save's folder and contents, the file LAST at the end, then takes the save off the list of those that
-   the game has. NEXT: the folder of the save that takes its place, or NULL for a delete. */
-static void port_save_remove(const char *folder, const char *last, const char *next)
+/* Try to remove the save, LAST at the end, then forget it.
+   NEXT is the replacement save's folder, or NULL for a delete. For a rename,
+   keep the old folder and any marker and return 0 if a move must wait.
+   Files already moved stay in the replacement folder. */
+static int port_save_remove(const char *folder, const char *last, const char *next)
 {
-	if (next)
-		port_save_unknown_files_move(folder, next);
+	if (next && !port_save_unknown_files_move(folder, next))
+		return 0;
 	port_remove_tree(folder, last);
 	port_save_known_forget(strrchr(folder, '/') + 1);
+	return 1;
 }
 
 /* Marks a save for removal: renames its display name file to PORT_SAVE_OLD and NEXT_NAME, the folder of the save that takes
@@ -205,8 +216,8 @@ void port_save_pair_begin(const char *folder)
 }
 
 /* Looks for a replacement for the save being deleted and returns its pair or NULL.
-   The replacement must be unpaired, in the same root and have a zero-filled main file, or one that another program holds,
-   which may be such a file: the old save stays then until the new one is whole.
+   The replacement must be unpaired and in the same root. Its main file must be zero-filled, or the runtime must be
+   unable to check the folder or main file. The old save stays then until the new one is whole.
    If folder is itself a replacement, it cancels that pairing and tries to restore the old save's name. */
 static struct port_save_pair *port_save_pair_for(const char *folder)
 {
@@ -292,13 +303,12 @@ void port_save_file_done(const char *host_path)
 		/* Closing a campaign file alone does not complete a rename. */
 		if (!*pair->next || !port_save_is_in(host_path, pair->next) || port_save_state(pair->next) != PORT_SAVE_MAIN_SIGNED)
 			continue;
-		if (*pair->old && port_save_bring_campaign(pair->old, pair->next))
+		if (*pair->old)
 		{
 			snprintf(mark, sizeof(mark), "%s%s", PORT_SAVE_OLD, strrchr(pair->next, '/') + 1);
-			port_save_remove(pair->old, mark, pair->next);
+			if (!port_save_bring_campaign(pair->old, pair->next) || !port_save_remove(pair->old, mark, pair->next))
+				*port_save_all_right = 0; /* Scan again so a later save call can retry marked saves. */
 		}
-		else if (*pair->old)
-			*port_save_all_right = 0; /* The next save call scans again. It can retry this move if the old save has a marker. */
 		*pair->next = *pair->old = 0;
 	}
 	pthread_mutex_unlock(&port_save_lock);
@@ -334,7 +344,7 @@ static int port_save_find_mark(const char *folder, char mark[32])
 }
 
 /* Recover the delete or rename recorded in mark. Return 0 to retry if
-   the old name cannot be restored, the old campaign cannot be moved or the
+   the old name cannot be restored, a required move from the old save fails or the
    replacement may be complete but cannot be checked yet. Another program may
    hold it.
    Return 1 when this scan needs no retry, even if cleanup leaves files
@@ -359,10 +369,7 @@ static int port_save_recover_marker(const char *host_root, const char *folder, c
 	/* Remove only the old folder here. There is nothing to restore if
 	   it has no player data, even when the replacement is incomplete. */
 	if (deleted || state == PORT_SAVE_MAIN_SIGNED || !port_save_has_files(folder))
-	{
-		port_save_remove(folder, mark, state == PORT_SAVE_MAIN_SIGNED ? next : NULL);
-		return 1;
-	}
+		return port_save_remove(folder, mark, state == PORT_SAVE_MAIN_SIGNED ? next : NULL);
 	if (!port_save_restore_name(folder, next_name))
 		return 0;
 	port_save_delete(next);

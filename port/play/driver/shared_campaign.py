@@ -114,8 +114,9 @@ class SharedCampaign:
         return "on" if self.s.get("seat") else "over"
 
     def waits_in_shared_volume(self, seconds, tick, reads, pos):
-        """Return True while the leader waits in a shared trigger volume. Wait for all followers to stay
-        inside for BOTH_FOR ticks, or until BOTH_MOST ticks have elapsed. Record completed waits by goal."""
+        """Return True while the leader waits in a shared trigger volume. Skip the wait if any follower is seated.
+        Wait for all followers to stay inside for BOTH_FOR ticks, or until BOTH_MOST ticks have elapsed.
+        Leaving the volume does not reset the leader's timers. Record completed waits by goal."""
         s, others = self.s, self.followers
         s["both_now"] = None
         if not others or not self.o["menus"].startswith("shared") or any(other.sits is not None for other in others):

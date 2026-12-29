@@ -110,21 +110,21 @@ static bool member_begins_election(long *refusal)
 
 static void port_test(void)
 {
-	byte const other_member_number = OTHER_PLACE + 1;
-	byte const stranger = MEMBERS + 1;
+	byte const other_member_identity_byte = OTHER_PLACE + 1;
+	byte const stranger_identity_byte = MEMBERS + 1;
 	long refusal;
 
 	sender_known = true;
-	sender = machine_of(other_member_number);
-	limit_check(host_takes_request_for(other_member_number), "a machine's request for itself is taken");
+	sender = machine_of(other_member_identity_byte);
+	limit_check(host_takes_request_for(other_member_identity_byte), "a machine's request for itself is taken");
 	limit_check(member_begins_election(&refusal) && refusal == NONE, "a member's proposal begins an election");
-	sender = machine_of(stranger);
-	limit_check(host_takes_request_for(stranger), "a new machine's request for itself is taken");
-	limit_check(!host_takes_request_for(other_member_number),
+	sender = machine_of(stranger_identity_byte);
+	limit_check(host_takes_request_for(stranger_identity_byte), "a new machine's request for itself is taken");
+	limit_check(!host_takes_request_for(other_member_identity_byte),
 		"a request that does not come from the machine it names is refused");
 	limit_check(!member_begins_election(&refusal), "the proposal of a machine that is no member begins none");
 	limit_check(refusal == _election_refusal_unknown_sender, "and that machine is told that it is unknown");
 	sender_known = false;
-	limit_check(!host_takes_request_for(other_member_number),
+	limit_check(!host_takes_request_for(other_member_identity_byte),
 		"a request from an address that names no machine is refused");
 }

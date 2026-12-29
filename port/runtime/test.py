@@ -10,9 +10,11 @@ It also holds the runtime's names against the game: each exported game call's na
 its symbol the one a game object asks for. The output is in build/port/runtime/: objects, programs, logs and summary.txt.
 
 No test touches the player's own folders. Each starts with none of the port's settings but those it is given
-(test_tools.test_environment), refuses a root without this script's mark (test_root.h), and is started twice more to
-show that. And while the tests run, every setting that names a folder names a stand-in, which has to be as it was at the
-end (test_tools.StandIns).
+(test_tools.test_environment). Tests that call test_own_root() in test_root.h refuse a root without this script's mark.
+The runner starts them twice more to check that. The Windows control, startup and host layer message tests can run
+without a marked root.
+Tests can write in their own folders. The stand-ins for the player's folders must stay as they were
+(test_tools.StandIns).
 
 Start at main. It sends Windows tests to windows_tests.run_all and Linux tests to run_linux.
 On Linux, run_family builds and runs one family's test. A full Linux run also calls check_port to check the
@@ -106,6 +108,7 @@ WINDOWS_TEST_LIBRARIES = {
 ROOT, run, symbols, coff_symbols = tools.ROOT, tools.run, tools.symbols, tools.symbols
 nm_tool, load_probe, game_command = tools.nm_tool, tools.load_probe, tools.game_command
 no_randomisation, stack_limit = tools.no_randomisation, tools.stack_limit
+call_sizes = windows_tests.call_sizes
 import_library = windows_tests.import_library
 WINDOWS_START, WINDOWS_START_LIBRARY = windows_tests.WINDOWS_START, windows_tests.WINDOWS_START_LIBRARY
 WINDOWS_ENTRY, WINDOWS_SYSTEM = windows_tests.WINDOWS_ENTRY, windows_tests.WINDOWS_SYSTEM
@@ -343,12 +346,19 @@ def run_once(test, program, data, env, shows, extra, outcome, log):
         command = ["sh", "-c", 'exec "$0" 2> /dev/null'] + command   # nobody reads its lines
         if mode == "memory":
             data.chmod(0o555)
+    # Only the first Linux drive run needs a folder it may search but not list.
+    # Remove it while empty, since rmtree needs permission to list it.
+    unlisted = data / "unlisted" if test == "drives_test.cpp" and not mode else None
+    if unlisted:
+        unlisted.mkdir(mode=0o100)
     try:
         p = tools.run(command, log, env=dict(env, **output_checks.run_settings(extra, data, small)), timeout=600, preexec_fn=before)
         output, errors, code = p.stdout, p.stderr, p.returncode
     except subprocess.TimeoutExpired as late:
         output, errors, code = (late.stdout or b"").decode(errors="replace"), "", "timeout"
     finally:
+        if unlisted:
+            unlisted.rmdir()
         if small:
             shutil.rmtree(small)
     results = outcome.results

@@ -6,8 +6,8 @@ import math
 import struct
 
 from measures.game import (
-    CLOCK, GUEST, MODE_AT, PLAYER_DIED, PLAYER_LIVES, PLAYER_LOCAL, PLAYER_TEAM, PLAYER_WAIT, REQUESTED_ROUND_STATE,
-    ROUND_BEGAN, ROUND_NUMBER, ROUND_STATE, SCORES, SCORE_SIZE, SHARED, STATE_AT)
+    CLOCK, GUEST, MODE_AT, PLAYER_DIED, PLAYER_LIVES, PLAYER_LOCAL, PLAYER_PAD, PLAYER_TEAM, PLAYER_WAIT,
+    REQUESTED_ROUND_STATE, ROUND_BEGAN, ROUND_NUMBER, ROUND_STATE, SCORES, SCORE_SIZE, SHARED, STATE_AT)
 from measures.endings import judge_end
 from measures.gamepad import FIRE, RUMBLE_AT
 from measures.games_seen import GamesSeen
@@ -23,7 +23,7 @@ from measures.variant import FIELDS, VARIANT_AT, VARIANT_SIZE
 from runner.facts import FINISH_FLAG, GAME_OPTIONS, SESSION_VARIANT, TAGS, VARIANT_ENGINE
 from runner.gamepads import BUTTONS, INPUT, PADS
 from runner.screens import MANAGER, POOL_DATA
-from runner.session import PLAYER_SLOTS, SLOT_SIZE
+from runner.session import PLAYER_SLOTS, SLOT_FLAGS, SLOT_SESSION_USER, SLOT_SIGNED_IN, SLOT_SIZE
 
 
 def advance_steps(steps, wait):
@@ -61,7 +61,7 @@ class FakeMemory(MemoryBuffer):
         self.data[at:at + size] = (value & ((1 << (8 * size)) - 1)).to_bytes(size, "little")
 
     def put_film(self, at, started, loader_allows_skip, flags, movie):
-        """Write the film player record, with a null movie pointer when no film is playing."""
+        """Write the film player record with the supplied movie pointer and start flag."""
         struct.pack_into("<B2xB4xII", self.data, at, started, loader_allows_skip, flags, movie)
 
     def close(self):
@@ -94,9 +94,18 @@ class PlayedLevel(object):
         self.put(self.players + POOL_DATA, "<I", self.data)
         s = self.settings
         profile = self.names[PLAYER_SLOTS] + pad * SLOT_SIZE + PROFILE
+        # Sign in the pads in reverse order. Controls follow the user and preferences follow the pad.
+        for controller in range(PADS):
+            slot = self.names[PLAYER_SLOTS] + controller * SLOT_SIZE
+            self.put(slot + SLOT_FLAGS, "<I", SLOT_SIGNED_IN)
+            self.put(slot + SLOT_SESSION_USER, "<i", PADS - 1 - controller)
         # (the players' records come in another order than their gamepads)
-        for i in range(PLAYERS_MOST):
-            self.put(self.data + i * PLAYER_SIZE + PLAYER_UNIT, "<i", self.unit(PADS - 1 - i) if i < PADS else -1)
+        for i in range(PADS):
+            at = self.data + i * PLAYER_SIZE
+            self.put(at, "<hH", 0x71 + i, 0)
+            self.put(at + PLAYER_PAD, "<i", PADS - 1 - i)
+            self.put(at + PLAYER_LOCAL, "<h", i)
+            self.put(at + PLAYER_UNIT, "<i", self.unit(PADS - 1 - i))
         self.put(profile + FLAGS_AT, "<IBBB", s["inverted"] | s["vibration off"] << 1 | s["auto level"] << 3,
                  s["buttons"], s["sticks"], s["speed"])
         self.put(profile + OUTPUT_AT, "<i", s["voice output"])
@@ -150,7 +159,8 @@ class PlayedLevel(object):
     def show(self):
         for pad in range(PADS):
             mine = pad == self.pad
-            at = self.control + CONTROL_FIRST + pad * CONTROL_SIZE
+            user = PADS - 1 - pad
+            at = self.control + CONTROL_FIRST + user * CONTROL_SIZE
             self.put(at, "<i", self.unit(pad))
             self.put(at + CONTROL_ANGLES, "<ffff", self.yaw if mine or "others" in self.faults else 1.0,
                      self.pitch if mine else 0.0, *(
@@ -255,6 +265,7 @@ class PlayedGame(MemoryBuffer):
         self.lives, self.teams = {}, teams or list(range(players))
         for i in range(players):
             self.put(self.player(i), "<hH", 0x71 + i, 0)
+            self.put(self.player(i) + PLAYER_PAD, "<i", i)
             self.put(self.player(i) + PLAYER_LOCAL, "<h", i)
             self.put(self.player(i) + PLAYER_TEAM, "<b", self.teams[i])
         for i in range(7):      # (five of the map's seven places hold something; past them the table is zeros)
@@ -322,7 +333,8 @@ class PlayedGame(MemoryBuffer):
 
     def run(self, seconds):
         """Advance the game by SECONDS, one tick at a time.
-        Count down the waits of dead players, and give a unit to those whose wait is over if they have a life left.
+        Count down waits while a place is free. With hurries set, a blocked wait can fall to one tick.
+        Give a unit to those whose wait is over if they have a life left.
         GamesSeen looks at every third tick, which is ten times a second."""
         for _ in range(int(seconds * TICKS)):
             self.tick += 1

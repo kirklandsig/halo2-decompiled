@@ -19,14 +19,14 @@ from measures.game import (
 from measures.gamepad import RUMBLE_AT, VIEWS_LEAST, read_without_hands
 from measures.layout import (
     AXES, CONTROL_ANGLES, CONTROL_FIRST, CONTROL_SIZE, ENGINE, HEADER_SIZE, LANGUAGE, LOOKS_AT, LOOKS_SIZE, MAP_GLOBALS,
-    MAP_LANGUAGE, OBJECTS, PROFILE_SIZE, RULES_DATA, RULES_OBJECTS, RULES_TAG, SCENARIO, TICKS)
+    MAP_LANGUAGE, OBJECTS, PLAYER_SIZE, PLAYER_UNIT, PROFILE_SIZE, RULES_DATA, RULES_OBJECTS, RULES_TAG, SCENARIO, TICKS)
 from measures.places import (
     ANY, CHOICES, NOTHING, PLACES, PLACES_FILLED, PLACE_GROUP, PLACE_KIND, PLACE_SECONDS, PLACE_SIZE, RESPAWN_AT,
     RULES_OBJECT_COUNT, STATES_AT, STATE_SIZE, SavedPlace, named_things, respawn_seconds, wait_right, watch_map_places)
 from measures.probe import Probe, probe_name
 from measures.profile import (
     BUTTONS_AT, FLAGS_AT, KEPT_FILE, LAYOUTS, MASK_AT, OFFLINE_AT, OUTPUT_AT, SPEEDS_ACROSS, SPEEDS_UP, SPEED_AT,
-    STICKS_AT, SUBTITLES_AT, keep_profiles)
+    STICKS_AT, SUBTITLES_AT, judge_buttons, keep_profiles)
 from measures.variant import COMMON, FIELDS, NOT_OFFERED, OFFERED, SHARED, VARIANT_AT, VARIANT_SIZE, variant_values
 from measures.walking import walking_controls
 from measures.words import is_finished, measurement_faults, measurement_lines
@@ -91,8 +91,8 @@ def the_settings_readings_are_where_the_source_keeps_them():
 @check
 def a_level_shows_what_each_setting_does():
     """Check that the runner accepts a simulated level that follows the player's profile.
-    If a saved setting has no effect, the runner must report only that setting.
-    A wrong stick layout can also change the measured look speeds."""
+    If a saved setting has no effect, the runner must report only that setting unless it is the stick layout.
+    A wrong stick layout can also cause faults in look speed, look inversion and auto level."""
     asked = [{}, {"sticks": 1, "buttons": 2, "speed": 8, "inverted": True, "auto level": True, "vibration off": True},
              {"sticks": 2, "buttons": 1, "speed": 1}, {"sticks": 3, "buttons": 3, "speed": 10, "inverted": True}]
     for settings in asked:
@@ -112,7 +112,7 @@ def a_level_shows_what_each_setting_does():
             wrong = measurement_faults(PlayedLevel(**settings).measure(frames=frames))
             assert not wrong, (frames, settings, wrong)
     # (a machine that stalls for a while: with no least number of views, the sweep keeps the FEW that fell in it;
-    # with the runner's own VIEWS_LEAST it is made again until it has enough)
+    # with the runner's own VIEWS_LEAST it tries up to three sweeps and takes the median speeds if all fall short)
     for stalled, sweep, few in ((40, "turn", 5), (52, "look", 3)):
         for least, right in ((0, lambda views: views == few), (VIEWS_LEAST, lambda views: views >= VIEWS_LEAST)):
             with replaced(VIEWS_LEAST=least):
@@ -138,6 +138,16 @@ def a_level_shows_what_each_setting_does():
         assert any(w.startswith(says + ", ") for w in wrong), (fault, wrong)
         if fault != "sticks":       # (sticks that change places take the look's speeds with them)
             assert len(wrong) == 1, (fault, wrong)
+
+
+@check
+def a_button_reports_all_its_actions_in_order():
+    """A reversed pair of actions and a missing button both appear in the layout fault."""
+    got = PlayedLevel().measure()[0]
+    got["buttons"]["a-button"] = [14, 0]
+    del got["buttons"]["b-button"]
+    assert judge_buttons(got) == [
+        ("button layout", "0", "other actions: a-button [14, 0] for [0, 14], b-button None for [4, 15]", False)]
 
 
 @check
@@ -172,6 +182,23 @@ def each_gamepad_at_one_screen_is_measured_alone():
         keep_profiles(path, again, False)
         words = measurement_faults(again)
         assert len(words) == 1 and "speed 4, not 6" in words[0], words
+
+
+@check
+def a_players_appearance_follows_the_controller_between_lives():
+    level = PlayedLevel(pad=0)
+    probe = Probe(None, level.names.get, lambda mem: level.session)
+    probe.mem = level
+    # Pad zero owns the last player record. The first belongs to someone else.
+    player = level.data + (PADS - 1) * PLAYER_SIZE
+    level.put(player + PLAYER_UNIT, "<i", -1)
+    level.put(level.control + CONTROL_FIRST + (PADS - 1) * CONTROL_SIZE, "<i", -1)
+    got = {}
+    read_without_hands(probe, got, level.settings)
+    assert got["looks"] == list(range(1, LOOKS_SIZE + 1)), got["looks"]
+    level.put(player, "<h", 0)
+    read_without_hands(probe, got, level.settings)
+    assert got["looks"] is None
 
 
 @check
@@ -538,7 +565,7 @@ def a_wrong_vehicle_is_reported():
 
 
 def a_vehicle_in_an_empty_place_is_reported():
-    """Check that the second place is named when it holds a vehicle despite its setting."""
+    """Check that the fault names kind 2 when a place of that kind holds a vehicle despite its setting."""
     wrong = measure_places(EMPTY_PLACE_CHOICES, 2, ("there",)).faults
     assert len(wrong) == 1 and wrong[0].startswith("places 2, "), wrong
 

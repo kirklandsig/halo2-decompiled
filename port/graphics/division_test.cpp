@@ -12,7 +12,7 @@
    port_inverse in graphics_shader_spirv.c). */
 
 #include "test_scenes.h"
-#include "graphics_pixel.h"
+#include "graphics_shader_internal.h"   /* PORT_SHADER_COMPARE_NEVER */
 
 enum
 {
@@ -41,9 +41,10 @@ enum kind
 	REFLECTED,      /* a cube map where the eye's reflection points */
 	PUSHED,         /* a flat texture at a place moved by a texel of a target */
 	ONE_W,          /* a flat texture on a rectangle with one w, whose place comes from the change across a pixel */
-	/* of two million blended colors some lie within a step of the line between two bytes */
+	/* of several million blended colors some lie within a step of the line between two bytes */
 	BLENDED,
-	/* a change across a pixel whose level lies half-way between two: of a flat texture, one repeated thousands of times
+	/* a change across a pixel that aims for a level halfway between two: of a flat texture, one repeated thousands of
+	   times
 	   before the rectangle, a cube map, and a cube map by reflection */
 	LEVEL, FAR_LEVEL, CUBE_LEVEL, MIRROR_LEVEL,
 	/* combiner programs of any kind: whether a card, or its compiler, joined or turned round their sums and products */
@@ -135,14 +136,6 @@ static void draw_target(void)
 		}
 }
 
-/* Use point sampling and apply the same address mode to all three volume coordinates. */
-static inline __attribute__((always_inline)) void sampler_states(DWORD stage, DWORD mip, DWORD address)
-{
-	set_sampler_states(stage, D3DTEXF_POINT, 0, mip, address, address);
-	D3DDevice_SetTextureStageState(stage, D3DTSS_ADDRESSW, address);
-}
-
-
 /* Returns one random combiner input packed into a byte. The low four bits
    select zero, a constant, a vertex color, a texel or a temporary register.
    Bit 4 selects alpha. The upper three bits hold a mapping number from
@@ -152,8 +145,8 @@ static DWORD any_input(DWORD mappings)
 	enum { ZERO = 0 };
 	static DWORD const registers[] = { ZERO, C0, C1, V0, V1, T0, T1, R0, R1 };
 	DWORD const from = registers[next() % (sizeof(registers) / sizeof(registers[0]))];
-	DWORD const alpha = next() % 4 == 0;
-	return from | alpha << 4 | next() % mappings << 5;
+	DWORD const alpha = next() % 4 == 0 ? ALPHA_INPUT : 0;
+	return from | alpha | next() % mappings << MAPPING_SHIFT;
 }
 
 static DWORD four_inputs(DWORD mappings)
@@ -199,21 +192,28 @@ static void use_any_combiners(void)
 	D3DDevice_SetPixelShaderProgram(&program);
 }
 
+/* Set all three address modes alike. Only the first two stages of BLENDED and COMBINED
+   use linear filtering, and those stages read level zero. */
+static inline __attribute__((always_inline)) void set_draw_samplers(DWORD kind, bool tests_mip_level)
+{
+	bool const clamp_first = kind == PUSHED || kind == CUBE || kind == CUBE_LEVEL;
+	for (DWORD stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+	{
+		bool const linear = stage < 2 && (kind == BLENDED || kind == COMBINED);
+		DWORD const filter = linear ? D3DTEXF_LINEAR : D3DTEXF_POINT;
+		DWORD const mip = !linear && (tests_mip_level || kind == COMBINED) ? D3DTEXF_POINT : D3DTEXF_NONE;
+		DWORD const address = kind == SHADOW || (stage == 0 && clamp_first) ? D3DTADDRESS_CLAMP : D3DTADDRESS_WRAP;
+		set_sampler_states(stage, filter, 0, mip, address, address);
+		D3DDevice_SetTextureStageState(stage, D3DTSS_ADDRESSW, address);
+	}
+}
+
 /* Choose the program and textures for this kind of read. */
 static void use_kind(DWORD kind, DWORD mapping, bool tests_mip_level)
 {
 	static D3DPIXELSHADERDEF program;
-	D3DBaseTexture *read[4] = { NULL, NULL, NULL, NULL };
-	for (DWORD stage = 0; stage < 4; stage++)
-		sampler_states(stage, tests_mip_level || kind == COMBINED ? D3DTEXF_POINT : D3DTEXF_NONE,
-			kind == SHADOW || ((kind == PUSHED || kind == CUBE || kind == CUBE_LEVEL) && stage == 0) ? D3DTADDRESS_CLAMP :
-			D3DTADDRESS_WRAP);
-	for (DWORD stage = 0; stage < 2 && (kind == BLENDED || kind == COMBINED); stage++)
-	{
-		D3DDevice_SetTextureStageState(stage, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
-		D3DDevice_SetTextureStageState(stage, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
-		D3DDevice_SetTextureStageState(stage, D3DTSS_MIPFILTER, D3DTEXF_NONE);
-	}
+	D3DBaseTexture *read[PORT_TEXTURE_STAGES] = {};
+	set_draw_samplers(kind, tests_mip_level);
 	/* the texel added to the target's colour, or taken from it (0x800b), both whole */
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, kind == BLENDED);
 	D3DDevice_SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
@@ -268,10 +268,10 @@ static void use_kind(DWORD kind, DWORD mapping, bool tests_mip_level)
 		show_register(&program, pack_texture_modes(MODE_FLAT, MODE_BUMP), T1);
 	}
 	}
-	for (DWORD stage = 0; stage < 4; stage++)
+	for (DWORD stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 		D3DDevice_SetTexture(stage, read[stage]);
 	/* 0x200 means the shadow comparison never passes. */
-	D3DDevice_SetRenderState(D3DRS_SHADOWFUNC, kind == SHADOW ? D3DCMP_GREATER : 0x200);
+	D3DDevice_SetRenderState(D3DRS_SHADOWFUNC, kind == SHADOW ? D3DCMP_GREATER : PORT_SHADER_COMPARE_NEVER);
 }
 
 /* the logarithm to the base 2 of a number from 0.5 to 2 */
@@ -311,7 +311,9 @@ struct draw_numbers
 	                                        For FLAT it selects the coordinate held on a texel boundary.
 	                                        For FLAT, VOLUME and SHADOW, flip holds one more coordinate
 	                                        on a boundary. For CUBE, CUBE_LEVEL and MIRROR_LEVEL,
-	                                        turned selects z (0) or x (1) as the face axis.
+	                                        turned selects z (0) or x (1). Its magnitude is
+	                                        q at that corner for CUBE and 4 for the two mip tests.
+	                                        Only CUBE guarantees that it selects the face.
 	                                        flip negates that component. */
 	float wide, high, x0, y0;            /* rectangle size and top left */
 	float lines[3];                      /* texel boundaries as fractions of the side length */
@@ -574,7 +576,7 @@ int main()
 			random_draw(FLAT);           /* (what it is blended with) */
 		for (int i = 0; i < DRAWS; i++)
 			random_draw(kind);
-		for (DWORD stage = 0; stage < 4; stage++)
+		for (DWORD stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 			D3DDevice_SetTexture(stage, NULL);
 		sum = checksum(back, WIDTH, HEIGHT);
 		printf("division %s %08lx\n", kind_names[kind], (unsigned long)sum);
@@ -582,11 +584,11 @@ int main()
 		D3DResource_Release(back);
 	}
 	{
-		unsigned long counts[8], draws[10];
+		unsigned long counts[PORT_BACKEND_COUNTS], draws[10];
 		port_backend_counts(counts);
 		port_backend_draw_counts(draws);
-		printf("frames checked %lu, different %lu, draws on the backend %lu, not drawn %lu\n", counts[6], counts[7], draws[1],
-			draws[2]);
+		printf("frames checked %lu, different %lu, draws on the backend %lu, not drawn %lu\n",
+			counts[PORT_BACKEND_FRAMES_CHECKED], counts[PORT_BACKEND_FRAMES_DIFFERENT], draws[1], draws[2]);
 	}
 	D3DResource_Release(depth);
 	printf("done %d failures\n", test_failures);

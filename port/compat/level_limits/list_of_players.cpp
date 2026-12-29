@@ -1,4 +1,4 @@
-// Tests that a script gets a list of both players, or NONE when its variables hold all 48 lists.
+// Tests that a script gets a list with a count of two for two players, or NONE when its variables hold all 48 lists.
 // @with src/scripts/object_list_creation.cpp src/scripts/object_list_storage.cpp src/base/record_pool.cpp
 
 #include "../../../src/scripts/hs_game_evaluators.cpp"

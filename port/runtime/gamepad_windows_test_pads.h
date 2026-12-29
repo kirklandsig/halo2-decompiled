@@ -63,13 +63,13 @@ struct fake_report_pad
 	volatile long here;             /* 0: a read of it fails */
 	volatile long kept;             /* another program prevents opening the pad for reading */
 	volatile long silent;           /* it sends nothing */
-	volatile long shorter;          /* so many bytes of a report are not sent */
+	volatile long shorter;          /* bytes omitted from the 64-byte report unless own_form is set */
 	volatile unsigned char report[64];
 	volatile long opened, closed, reads;
 	volatile long wireless;         /* it has no cable: longer reports, a checksum in the motor reports */
 	volatile long own_form;         /* send long wireless reports after a wireless motor write completes immediately, even if the report is invalid */
 	volatile long sound_lookups;    /* stick, trigger or direction queries on sound-only reports */
-	volatile long sound_only;       /* mark PlayStation 4 reports as sound only */
+	volatile long sound_only;       /* mark long wireless PlayStation 4 reports as sound only */
 	volatile long refuses;          /* it takes no motor report */
 	volatile long out_kept;         /* another program lets nobody write to it */
 	volatile long out_opened, out_closed, writes, wrong;
@@ -117,7 +117,8 @@ struct fake_switch_pad
 	/* The library records these. The test can also start a pad in full mode. */
 	volatile long full;            /* send full reports continuously */
 	/* greeted, line and stays count the cable's greetings, speed changes and
-	   commands to stay. asked counts all orders but those for the lamps.
+	   commands to stay while the pad is not mute.
+	   asked counts all orders but those for the lamps.
 	   motors_on is 1 once the motors are enabled. shortened counts the
 	   accepted requests to return to short reports. */
 	volatile long greeted, line, stays, asked, motors_on, shortened;
@@ -128,7 +129,8 @@ struct fake_switch_pad
 	volatile long lamps, lamp_orders;    /* lit lamp bits (0 while blinking) and number of lamp orders */
 
 	/* The library keeps these. answer is 1 while the reply in answers waits
-	   to be read. turn is the next output sequence number. sent is the last
+	   to be read. The low four bits of turn give the next output
+	   sequence number. sent is the last
 	   short report, which the next one is compared with. */
 	volatile long answer;
 	volatile unsigned char answers[64];

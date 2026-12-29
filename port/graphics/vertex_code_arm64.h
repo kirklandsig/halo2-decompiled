@@ -6,8 +6,8 @@
    The code is straight-line code for one group of four vertices, run for each group of the block in turn. The
    program is first put into a list of values, each made once (a register's part is a name for a value, so moves,
    swizzles and repeated operands cost nothing, and a value nothing reads is not made). The host has 32 vector registers:
-   30 hold values, the one needed furthest ahead giving up its place first. Only the output parts a vertex's result
-   reads are written back to the rows.
+   30 hold values, the one needed furthest ahead giving up its place first. The code writes back the output parts
+   a vertex's result can read, including back colors even when two-sided lighting is off.
 
    The results match the loops bit for bit when no value is NaN. The code keeps the loops' order of
    single-precision operations. It can swap the operands of a product to multiply by one lane of a constant.
@@ -362,7 +362,7 @@ static void port_values_from_plan(struct port_state *s, int count)
 			negate_c = _mm_movemask_ps(step->sign[2]) != 0;
 		int constant[4], a[4], b[4], c[4], vector[4], scalar[4];
 		port_step_constant(s, step, constant);
-		/* every operand is read before any write (those not used are never made) */
+		/* every operand is read before any write (unused values generate no instructions) */
 		for (i = 0; i < 4; i++)
 		{
 			a[i] = port_step_part(s, step->a[i], negate_a, constant);

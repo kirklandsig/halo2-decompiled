@@ -230,8 +230,10 @@ void WINAPI port_D3DDevice_FlushVertexCache(void)
    on the caller's thread with the supplied context. In an app, port_app_callback can
    skip the call during shutdown or if it cannot allocate a callback stack.
 
-   exposure_update requests exposure_histogram_read_back when the graphics unit reaches
-   this point in the push buffer. This C callback reads back the histogram texture
+   In measurement modes, exposure_update requests exposure_histogram_read_back every eighth
+   frame starting at zero, when the graphics unit reaches this point in the push buffer.
+   The game's only caller passes reset mode, which skips the callback. This C callback reads the exposure sample
+   texture and builds the histogram
    with the floating-point state saved as in an interrupt's deferred call. */
 PORT_GFX_CALL(D3DDevice_InsertCallback);
 #ifdef PORT_APP
@@ -291,7 +293,8 @@ void WINAPI port_D3DDevice_InsertCallback(port_d3dcallbacktype type, D3DCALLBACK
      D3DDevice_SelectVertexShaderDirect: 16 entries of 16 bytes, the
      third word the format, vertex_element_get_device_type's codes: the type in the low
      four bits, 2 a float, 0 a colour word's bytes, 4 bytes in order, 1
-     and 5 shorts, 6 three packed parts; the count of parts above it).
+     and 5 shorts, 6 three packed parts; the count of parts above it,
+     with a packed vector counting as one).
      The public descriptions of the graphics unit give that order and
      those types; each register's values take a whole number of words.
    - 0x1a00 + register * 16 (four floats, effect_sprite_draw_quad's constant
@@ -377,6 +380,9 @@ static void port_inline_vertex(void)
 	port_push_end_vertex();
 }
 
+/* First method for each group of vertex registers. The stride is the size of one register's data. */
+enum { PORT_PUSH_VERTEX_4F = 0x1a00, PORT_PUSH_VERTEX_2F = 0x1880, PORT_PUSH_VERTEX_4UB = 0x1940 };
+
 static void port_push_method(DWORD method, DWORD value)
 {
 	float f;
@@ -405,16 +411,16 @@ static void port_push_method(DWORD method, DWORD value)
 			port_push_vertex_anew();
 		}
 	}
-	else if (method >= 0x1a00 && method < 0x1b00)
+	else if (method >= PORT_PUSH_VERTEX_4F && method < PORT_PUSH_VERTEX_4F + 16 * PORT_VERTEX_REGISTERS)
 	{
-		DWORD slot = (method - 0x1a00) / 16, part = ((method - 0x1a00) / 4) & 3;
+		DWORD slot = (method - PORT_PUSH_VERTEX_4F) / 16, part = ((method - PORT_PUSH_VERTEX_4F) / 4) & 3;
 		port_graphics.vertex_registers[slot][part] = f;
 		if (slot == 0 && part == 3)
 			port_push_end_vertex();
 	}
-	else if (method >= 0x1880 && method < 0x1900)
+	else if (method >= PORT_PUSH_VERTEX_2F && method < PORT_PUSH_VERTEX_2F + 8 * PORT_VERTEX_REGISTERS)
 	{
-		DWORD slot = (method - 0x1880) / 8, part = ((method - 0x1880) / 4) & 1;
+		DWORD slot = (method - PORT_PUSH_VERTEX_2F) / 8, part = ((method - PORT_PUSH_VERTEX_2F) / 4) & 1;
 		port_graphics.vertex_registers[slot][part] = f;
 		if (part == 1)
 		{
@@ -424,10 +430,10 @@ static void port_push_method(DWORD method, DWORD value)
 				port_push_end_vertex();
 		}
 	}
-	else if (method >= 0x1940 && method < 0x1980)
+	else if (method >= PORT_PUSH_VERTEX_4UB && method < PORT_PUSH_VERTEX_4UB + 4 * PORT_VERTEX_REGISTERS)
 	{
 		/* The sixteen consecutive words hold four bytes each, low byte first. */
-		DWORD slot = method / 4 & 15;
+		DWORD slot = (method - PORT_PUSH_VERTEX_4UB) / 4;
 		port_attribute_read(PORT_ATTRIBUTE_BYTES, 4, (BYTE const *)&value, port_graphics.vertex_registers[slot]);
 		if (slot == 0)
 			port_push_end_vertex();
@@ -444,6 +450,8 @@ static void port_push_method(DWORD method, DWORD value)
 		port_push_words_passed++;
 	}
 }
+
+enum { PORT_PUSH_METHOD_MASK = 0x1ffc };
 
 /* Reads and runs commands in order from a block of total words.
    If a command asks for more values than remain, it uses the remaining values.
@@ -463,14 +471,14 @@ void port_push_words(DWORD const *word, DWORD total)
 			continue;
 		/* a jump or a call, or another unsupported header (the low two bits,
 		   bit 29 or bit 31): the game writes none. The rest of the block is passed over */
-		if ((header & 3) || (header & 0xa0000000u))
+		if (header & PORT_PUSH_UNSUPPORTED)
 		{
 			port_graphics_note("graphics: a push word the device does not follow (a jump) ended a block: counted");
 			port_push_words_passed += (unsigned long)(end - word) + 1;
 			break;
 		}
-		method = header & 0x1ffcu;
-		count = (header >> 18) & 0x7ffu;
+		method = header & PORT_PUSH_METHOD_MASK;
+		count = port_push_word_count(header);
 		same = (header & D3DPUSH_NOINCREMENT_FLAG) != 0;
 		if (count > (DWORD)(end - word))
 			count = (DWORD)(end - word);

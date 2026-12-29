@@ -109,8 +109,8 @@ class LevelChanges:
 
     def begin_after_scene(self, seconds, tick, prev_tick, count, reads):
         """The third level's play, once its opening scene is over: the tick goes back then. Skipped in its first ticks,
-        the scene leaves a tick that has gone back by too little to tell; the play is on then once the A button was
-        pressed and no scene has played for SCENE_OVER seconds."""
+        the scene leaves a tick that has gone back by too little to tell. After the A button is pressed, play begins
+        once at least three samples show no scene and SCENE_OVER seconds pass without one."""
         s = self.s
         if prev_tick is not None and tick < prev_tick - RESET_DROP and (s.get("level_seen_tick") or 0) > 1000:
             # (the new level's volumes were read while the tick was still the level before's: this drop is

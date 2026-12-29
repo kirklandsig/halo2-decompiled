@@ -42,9 +42,11 @@ def playlist_name_lives(compiler, folder):
                                plain_floats=True)
     code = game_tests.run(command + ["-O2", "-S", "-emit-llvm", "-o", "-"]).stdout
     row = re.search(r"^define [^\n]*bind_item_row@c_playlist_saved_game_file_list.*?^}", code, re.M | re.S)
-    end = row.group().index("@llvm.lifetime.end.p0(i64 32,") if row else 0
-    return bool(row) and row.group().index("matchmaking_hopper_get_name") < \
-        row.group().rindex("call x86_thiscallcc void %") < end
+    if not row:
+        return False
+    body = row.group()
+    end = body.index("@llvm.lifetime.end.p0(i64 32,")
+    return body.index("matchmaking_hopper_get_name") < body.rindex("call x86_thiscallcc void %") < end
 
 
 def main():

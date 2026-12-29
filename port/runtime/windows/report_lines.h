@@ -61,7 +61,8 @@ static size_t find_words(const port_wide *line, size_t length, size_t at, const 
 
 /* Some log lines quote names with spaces or text from the game's files.
    ONLY selects lines by prefix. Replace the text between FROM and TO
-   with WORDS. NULL selects a numbered map or film label. */
+   with WORDS. NULL selects a map or film label. It has a number
+   if the name fits in the replacement table. */
 #define FILM_LINE "film: "
 #define FILM_END ".bik: "
 #define MAP_END ".map"
@@ -412,7 +413,7 @@ static void clean_line(struct wide_text *out, const port_wide *line, size_t leng
 
 static void clean(struct wide_text *out, port_wide *line, size_t length)
 {
-	/* Drop controls before looking for names: it can join two halves of one. */
+	/* Drop characters below space except tabs before looking for names. This can join two halves of a name. */
 	size_t i, kept = 0;
 	port_wide *shorter;
 	for (i = 0; i < length; i++)

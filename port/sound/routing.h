@@ -52,7 +52,7 @@ struct route_source {
     LPDIRECTSOUNDBUFFER output;     /* the buffer that a stream plays into */
     struct sound_split (*bands)[2]; /* the state of the filters for what is between SOURCE and the listener */
     struct sound_glide *glide;
-    int own_samples;                /* a buffer's own: its glides begin with its first level that is heard */
+    int own_samples;                /* a buffer's own: its glides begin with its first nonzero send */
 };
 
 /* What is lost on one way between a placed sound and the listener, or the

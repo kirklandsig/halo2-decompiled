@@ -26,8 +26,8 @@ static LPDIRECTSOUND device;
 /* Prints the span NAME and advances the test clock by COUNT frames.
    The frames wait for a call that mixes them. A pause mixes even a
    partial step. A volume change mixes the pending frames first if at least
-   sound_step_frames are due or a flush without a release is pending.
-   Otherwise the pending frames use the new volume. Setting the same volume mixes nothing. */
+   sound_step_frames are due or a flush with no release waits. Otherwise the pending frames
+   use the new volume. Setting the same volume mixes nothing. */
 static void advance(const char *name, unsigned count)
 {
     printf("SPAN %s %lu %u\n", name, frame, count);
@@ -43,30 +43,13 @@ static void render(const char *name, unsigned count)
     DirectSoundDoWork();
 }
 
-static WAVEFORMATEX pcm(unsigned bits, unsigned channels, DWORD rate)
-{
-    WORD align = bits / 8 * channels;
-    WAVEFORMATEX wave = {WAVE_FORMAT_PCM, (WORD)channels, rate, rate * align, align, (WORD)bits, 0};
-    return wave;
-}
-
-static LPDIRECTSOUNDBUFFER buffer(WAVEFORMATEX *wave, void *data, unsigned bytes, DWORD flags = 0)
-{
-    DSBUFFERDESC desc = buffer_desc(wave, 0);
-    desc.dwFlags = flags;
-    LPDIRECTSOUNDBUFFER b = NULL;
-    device->CreateSoundBuffer(&desc, &b, NULL);
-    IDirectSoundBuffer_SetBufferData(b, data, bytes);
-    return b;
-}
-
 /* Plays the SIZE bytes at DATA once from a buffer and once from a stream, COUNT
    frames each. Checks that both report the end: the buffer has stopped with its
    cursor at SIZE, and the packet has succeeded with SIZE bytes. */
 static void play_both(WAVEFORMATEX *wave, BYTE *data, DWORD size, unsigned count,
                       const char *buffer_name, const char *stream_name)
 {
-    LPDIRECTSOUNDBUFFER b = buffer(wave, data, size);
+    LPDIRECTSOUNDBUFFER b = open_buffer(device, wave, data, size);
     b->Play(0, 0, 0);
     render(buffer_name, count);
     CHECK(test.buffer_end, !buffer_status(b) && test_cursor(b) == size);
@@ -87,8 +70,8 @@ static void play_both(WAVEFORMATEX *wave, BYTE *data, DWORD size, unsigned count
 static void formats()
 {
     BYTE bytes[] = {0, 255, 128, 127, 1, 254, 11, 128, 255, 127, 0, 0};
-    WAVEFORMATEX mono8 = pcm(8, 1, 48000), stereo8 = pcm(8, 2, 48000);
-    WAVEFORMATEX mono16 = pcm(16, 1, 48000), stereo16 = pcm(16, 2, 48000);
+    WAVEFORMATEX mono8 = pcm_format(8, 1), stereo8 = pcm_format(8, 2);
+    WAVEFORMATEX mono16 = pcm_format(16, 1), stereo16 = pcm_format(16, 2);
     play_both(&mono8, bytes, 3, 3, "mono8_buffer", "mono8_stream");
     play_both(&stereo8, bytes, 6, 3, "stereo8_buffer", "stereo8_stream");
     play_both(&mono16, bytes, 6, 3, "mono16_buffer", "mono16_stream");
@@ -122,9 +105,9 @@ static void formats()
    output frames. */
 static void transport()
 {
-    WAVEFORMATEX wave = pcm(16, 1, 24000);
+    WAVEFORMATEX wave = pcm_format(16, 1, 24000);
     short points[] = {0, 1000, 3000};
-    LPDIRECTSOUNDBUFFER b = buffer(&wave, points, sizeof(points));
+    LPDIRECTSOUNDBUFFER b = open_buffer(device, &wave, points, sizeof(points));
     b->Play(0, 0, play_looping);
     advance("loop", 7);
     IDirectSoundBuffer_Pause(b, DSBPAUSE_PAUSE);
@@ -140,10 +123,10 @@ static void transport()
     CHECK(test.oneshot_cursor, !buffer_status(b) && test_cursor(b) == sizeof(points));
     IDirectSoundBuffer_Release(b);
 
-    wave = pcm(16, 1, 44100);
+    wave = pcm_format(16, 1, 44100);
     short ramp[147];
     for (unsigned i = 0; i < 147; ++i) ramp[i] = i * 128;
-    b = buffer(&wave, ramp, sizeof(ramp));
+    b = open_buffer(device, &wave, ramp, sizeof(ramp));
     b->Play(0, 0, 0);
     render("rate44100", 160);
     CHECK(test.rate_cursor, !buffer_status(b) && test_cursor(b) == sizeof(ramp));
@@ -155,9 +138,9 @@ static void transport()
    volume before a new one, and anything less with the new one. */
 static void levels()
 {
-    WAVEFORMATEX wave = pcm(16, 1, 48000);
+    WAVEFORMATEX wave = pcm_format(16, 1);
     short tone[] = {20000, -20000};
-    LPDIRECTSOUNDBUFFER b = buffer(&wave, tone, sizeof(tone));
+    LPDIRECTSOUNDBUFFER b = open_buffer(device, &wave, tone, sizeof(tone));
     b->Play(0, 0, play_looping);
     b->SetVolume(-600);
     IDirectSoundBuffer_SetHeadroom(b, 1);
@@ -182,9 +165,9 @@ static void levels()
    bins in turn. */
 static void folds()
 {
-    WAVEFORMATEX wave = pcm(16, 1, 48000);
+    WAVEFORMATEX wave = pcm_format(16, 1);
     short value = 10000;
-    LPDIRECTSOUNDBUFFER b = buffer(&wave, &value, sizeof(value));
+    LPDIRECTSOUNDBUFFER b = open_buffer(device, &wave, &value, sizeof(value));
     b->Play(0, 0, play_looping);
     DWORD indices[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, _mixbin_reverb, _mixbin_impulse, 27};
     const char *names[] = {"left", "right", "centre", "lfe", "rear_l", "rear_r", "alt_l", "alt_r",
@@ -229,9 +212,9 @@ static void folds()
     IDirectSoundBuffer_Release(bus);
     IDirectSoundBuffer_Release(b);
 
-    wave = pcm(16, 2, 48000);
+    wave = pcm_format(16, 2);
     short stereo[] = {4000, -1000};
-    b = buffer(&wave, stereo, sizeof(stereo));
+    b = open_buffer(device, &wave, stereo, sizeof(stereo));
     DSMIXBINVOLUMEPAIR sends[] = {{0, 0}, {0, 0}, {1, -2000}, {1, -6400}};
     bins = (DSMIXBINS){4, sends};
     b->SetMixBins(&bins);
@@ -262,7 +245,7 @@ static void WINAPI refill(void *context, void *token, DWORD result)
 
 static void packets()
 {
-    WAVEFORMATEX wave = pcm(16, 1, 24000);
+    WAVEFORMATEX wave = pcm_format(16, 1, 24000);
     refill_log log = {};
     log.stream = open_stream(device, &wave, 2, refill, &log);
     short a[] = {0, 2000}, b[] = {6000, 8000}, c[] = {-4000, -2000, 1000};
@@ -306,7 +289,7 @@ static void WINAPI refill_short(void *context, void *, DWORD result)
 
 static void short_packets()
 {
-    WAVEFORMATEX wave = pcm(16, 1, 72000);
+    WAVEFORMATEX wave = pcm_format(16, 1, 72000);
     short_queue queue = {};
     queue.stream = open_stream(device, &wave, 1, refill_short, &queue);
     short data[][2] = {{1000}, {2000, 6000}, {-500}, {-1500}, {12345}};
@@ -330,7 +313,7 @@ static void short_packets()
    next call. */
 static void timed_flush()
 {
-    WAVEFORMATEX wave = pcm(16, 1, 48000);
+    WAVEFORMATEX wave = pcm_format(16, 1);
     LPDIRECTSOUNDSTREAM s = open_stream(device, &wave, 1);
     enum { packet_samples = 600 };
     short data[packet_samples];
@@ -359,7 +342,7 @@ static void timed_flush()
    volume waits for (levels). */
 static void pause_at_once()
 {
-    WAVEFORMATEX wave = pcm(16, 1, 48000);
+    WAVEFORMATEX wave = pcm_format(16, 1);
     LPDIRECTSOUNDSTREAM s = open_stream(device, &wave, 1);
     short data[2 * sound_step_frames];
     for (unsigned i = 0; i < 2 * sound_step_frames; ++i) data[i] = 4000;
@@ -376,9 +359,9 @@ static void pause_at_once()
    for the commit, and a stream that plays into a placed voice. */
 static void positions()
 {
-    WAVEFORMATEX wave = pcm(16, 1, 48000);
+    WAVEFORMATEX wave = pcm_format(16, 1);
     short value = 10000;
-    LPDIRECTSOUNDBUFFER b = buffer(&wave, &value, sizeof(value), DSBCAPS_CTRL3D);
+    LPDIRECTSOUNDBUFFER b = open_buffer(device, &wave, &value, sizeof(value), DSBCAPS_CTRL3D);
     IDirectSound_SetPosition(device, 10, 2, 3, DS3D_IMMEDIATE);
     IDirectSound_SetOrientation(device, 0, 0, 2, 0, 3, 0, DS3D_IMMEDIATE);
     device->SetDistanceFactor(3.048f, DS3D_IMMEDIATE);
@@ -436,11 +419,11 @@ static void positions()
 /* Three sounds whose sum is more than 16 bits hold, and then just within. */
 static void sum_voices()
 {
-    WAVEFORMATEX wave = pcm(16, 1, 48000);
+    WAVEFORMATEX wave = pcm_format(16, 1);
     short a[] = {30000, -30000, 30000, -30000}, b[] = {30000, -30000, 30000, -30000};
     short c[] = {0, 0, -30000, 30000};
-    LPDIRECTSOUNDBUFFER first = buffer(&wave, a, sizeof(a));
-    LPDIRECTSOUNDBUFFER second = buffer(&wave, b, sizeof(b));
+    LPDIRECTSOUNDBUFFER first = open_buffer(device, &wave, a, sizeof(a));
+    LPDIRECTSOUNDBUFFER second = open_buffer(device, &wave, b, sizeof(b));
     LPDIRECTSOUNDSTREAM s = open_stream(device, &wave, 1);
     XMEDIAPACKET p = {c, sizeof(c), NULL, NULL, NULL, NULL};
     s->Process(&p, NULL);

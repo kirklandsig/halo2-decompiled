@@ -158,7 +158,7 @@ void aim_test_invert(long port, bool always, bool in_flight, bool flies)
    it waits for (input_lock_mask) */
 void aim_test_script(bool holds_view, unsigned long locks)
 {
-	g_test_control.look_restrictions = holds_view;
+	g_test_control.look_restrictions = holds_view ? k_restrict_look : 0;
 	g_test_control.input_lock_mask = locks;
 }
 

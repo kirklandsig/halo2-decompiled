@@ -229,7 +229,8 @@ static bool quiet_member_moved(void)
 	return read_now(victim.s, buffer, sizeof(buffer), &from) == 4;
 }
 
-/* Checks that the quiet member keeps its name for 12 seconds after its hello, and no longer. */
+/* Checks that the quiet member still keeps its name more than 2 seconds after its hello
+   and can change addresses after 12 seconds. */
 static void a_quiet_member_is_gone(void)
 {
 	const unsigned hello_counts = 12000;   /* milliseconds (port_association_hello) */
@@ -357,7 +358,7 @@ static void under_another_key(void)
 	read_out(victim.s);
 }
 
-/* made-up senders do not fill the peers' room */
+/* New peers still get in when made-up senders fill the peer table. */
 static void a_crowd(void)
 {
 	char buffer[64];
@@ -380,7 +381,8 @@ static void a_crowd(void)
 
 /* Checks that the per-frame read limit lets the game's receive loop
    finish even while datagrams keep arriving. network_link_receive
-   reads until the socket reports WSAEWOULDBLOCK. The next frame's
+   stops when a pass over all endpoints finds no nonempty datagram
+   with a sender address. The next frame's
    link poll lets the game read the waiting datagrams again. */
 static void a_flood(void)
 {

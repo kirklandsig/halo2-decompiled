@@ -213,7 +213,8 @@ static void test_joined_threads(void)
 		joined == 200 && running == 0);
 }
 
-/* Check port_host_read_at, with which the disc's image is read (port/runtime/disc_image.c). The file has "line one" first. */
+/* Check port_host_read_at, with which the disc's image is read (port/runtime/disc_image.c).
+   The file has "LINE one" first. */
 static void test_host_read_at(const char *path)
 {
 	int fd = open(path, O_RDONLY | O_CLOEXEC);

@@ -28,7 +28,7 @@ from pathlib import Path
 from build_test import (
     CARDS_TEST, CARDS_WRAPS, HERE, HOST_SOURCES, NATIVE_FLAG, NATIVE_GAME_SIDE, NATIVE_SOURCES,
     NATIVE_TEST_HOST, PORT_HOST_SOURCES, SERVER_SOURCE, TEST_CLOCK,
-    cards_runs, name_rule, without_settings)
+    cards_runs, name_rule, nm_lines, without_settings)
 
 # A separate test for Windows socket, network adapter and headset behaviour that Wine misses.
 WINDOWS_TEST_SOURCE = "online_windows_test.c"
@@ -143,8 +143,7 @@ class WindowsBuild:
 
     def names(self, obj, defined):
         """The names an object defines, or refers to."""
-        nm = subprocess.run([self.tools["nm"], obj], capture_output=True, text=True, env=self.build.env)
-        lines = [line.split() for line in nm.stdout.splitlines()]
+        lines = [line.split() for line in nm_lines(self.build, [self.tools["nm"], obj])]
         if defined:
             return [parts[2] for parts in lines if len(parts) == 3 and parts[1] in "TDBR"]
         return [parts[1] for parts in lines if len(parts) == 2 and parts[0] == "U"]
@@ -281,7 +280,8 @@ class WindowsBuild:
 
 def windows(build):
     """Builds the programs and, with --wine, runs them. The exit status: 0; 1 for
-    a failure, 2 when nothing can be built here, 3 when Wine is not ready."""
+    a failure, 2 when nothing can be built here, 3 when the build succeeds
+    but Wine is not ready."""
     this = WindowsBuild(build)
     why_not = this.missing()
     if why_not:

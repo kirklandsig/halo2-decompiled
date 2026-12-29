@@ -1,6 +1,7 @@
 // Tests how many matrices a piece of a model gets as it is drawn. A piece can have a list of the bones that move it, and the
-// model says for each piece how many matrices to keep room for. A list that is longer loses its end. A bone that was left
-// out of the model as the level loaded has no matrix, and the first bone stands for it.
+// model says for each piece how many matrices to keep room for. A list that is longer loses its end. The list can
+// name blends after the bones. The port can leave bones out when it loads a level. The first bone stands for
+// an index past both the bones and the blends, or for a missing bone in a blend.
 // @with src/rendering/render_model_matrices.cpp
 
 #include "../../../src/rendering/render_model_matrix_set.cpp"

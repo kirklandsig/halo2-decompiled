@@ -47,7 +47,7 @@ def disabled_lines(path):
                 word, rest = m.group(1), _expression(m.group(2))
                 if word in ('if', 'ifdef', 'ifndef'):
                     parent = any(stack)
-                    # GAME_BUILD is defined only by tools/game_build.py, so the checker sees 0
+                    # tools/game_build.py defines GAME_BUILD, but the checker sees 0
                     zero = word == 'if' and rest in ('0', 'GAME_BUILD')
                     stack.append(parent or zero)
                 elif word == 'elif':

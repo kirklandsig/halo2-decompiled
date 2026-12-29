@@ -19,7 +19,8 @@
 	}
 
 /* the memory the game is about to write, or reads.
-   D3DResource_IsBusy waits and returns FALSE. InsertCallback runs its callback now */
+   D3DResource_IsBusy waits and returns FALSE. InsertCallback runs its callback now.
+   An app can skip it during shutdown or if it cannot allocate a callback stack. */
 PORT_CALL_AFTER(void, D3DDevice_IsBusy, "_D3DDevice_IsBusy@0", (void), ())
 PORT_CALL_AFTER(void, D3DDevice_FlushVertexCache, "_D3DDevice_FlushVertexCache@0", (void), ())
 PORT_CALL_AFTER(void, D3DDevice_InsertCallback, "_D3DDevice_InsertCallback@12",

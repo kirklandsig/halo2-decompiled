@@ -457,9 +457,9 @@ EXPORT VkResult vkAllocateDescriptorSets(VkDevice d, const VkDescriptorSetAlloca
 	return r;
 }
 
-/* Check the image's use and layout. Return 0 if a required view or image is gone.
-   For sampler and combined image sampler descriptors, also return 0 if a nonzero
-   sampler handle names a missing sampler. Otherwise return 1.
+/* Check the image's use and layout. Return 0 if a required view or image is gone
+   or if a sampler or combined image sampler descriptor names a missing sampler
+   with a nonzero handle. Otherwise return 1.
    Usage and layout errors alone do not change the result. */
 static int check_image_descriptor(uint32_t type, VkDescriptorImageInfo const *info)
 {

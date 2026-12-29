@@ -45,7 +45,7 @@ PLACE_TOLERANCE = 0.5          # distance from the host's position for a station
 SANK = 2.0                     # what a crate that came before the one below it is off by, at most
 TURN_TOLERANCE = 0.05          # allowed difference as a fraction of a machine's full range of motion
 BENT = 0.2                     # of the rounds that were aimed beside so many may hit by their own spread
-CHARGES = 2.0                  # an overshield grows for so long on the host, which tells the others of it when it is full (0xd5de0)
+CHARGES = 2.0                  # extra seconds allowed for an overshield to grow on the host (0xd5de0)
 SHOWN = 0.75                   # of the rounds that went, the copies that only look on have to show so many between them
 
 # The object kinds in include/objects/object_kinds.h that full_house_test_world.h records.
@@ -144,8 +144,9 @@ def objective_notes(path):
 
 def wrong_for(host, client, end, late=LATE):
     """Return the total time the client disagrees with the host and a list of delays, both in seconds.
-    Allow CLOCK_SKEW_MS for an early client reading and LATE seconds for a late one.
-    Start counting disagreement LATE seconds after the first host reading.
+    Allow CLOCK_SKEW_MS for an early client reading and late seconds for a late one.
+    Start counting disagreement late seconds after the first host reading.
+    The late argument defaults to LATE.
     For each client change after its first reading, find the latest host change to the same value.
     It can be up to CLOCK_SKEW_MS after the client change or any time before it.
     Skip unmatched changes and count an early match as zero delay."""
@@ -428,8 +429,9 @@ class MachineWay:
     def off(self, look, turned):
         """Return the smallest difference between this reading and the leader's machine motion
         from 500 milliseconds before the reading through 100 milliseconds after it.
-        The copies can sample a frame or two apart. Append the difference at the reading's
-        own time to the list the caller passes as turned."""
+        The copies can sample a frame or two apart. When a machine starts or stops, also
+        allow any value between the two readings on the leader. Append the difference
+        at the reading's own time with this allowance to the list the caller passes as turned."""
         host, ways = self.host, []
         for before in range(-100, 501, 50):
             then = look[0] - before
@@ -517,7 +519,8 @@ class WorldComparison:
         return good
 
     def check_extra_objects(self):
-        """Return False if a client saw an object more than twice outside its lifetime on the leader."""
+        """Return False if a client sees an object more than twice outside its lifetime on the leader
+        after allowing LATE seconds at each end. Count only sightings from self.first through self.last."""
         good = True
         for name in self.clients:
             for number, its in sorted(self.lists[name].items()):
@@ -555,7 +558,9 @@ def same_world(exchange, names, later=""):
     """Return True if the copies agree on the map's objects and machine motion within the allowed limits.
     Compare vehicles, crates, weapons, grenades and scenery where they lie still on the leader.
     The game itself corrects a position that is more than 0.2 off (0xa9f70).
-    Compare each machine reading with the leader's motion from 500 milliseconds before the reading
+    For each machine reading on the leader in the comparison period, find the nearest client reading.
+    Count it as missing if none is within WORLD_SAMPLE_TOLERANCE_MS milliseconds.
+    Otherwise compare it with the leader's motion from 500 milliseconds before the client reading
     through 100 milliseconds after it.
 
     Two differences are the game's own, and are counted and not wrong. A thing
@@ -670,8 +675,8 @@ NAME, EMBLEM, WEAPON, SECOND_WEAPON, CAMOUFLAGE, OVERSHIELD = range(len(LOOKS))
 
 
 def looks_different(player, lists, leader, end):
-    """What of a player looked different on another copy than on the leader for
-    longer than a copy may be late: a line for each."""
+    """Report differences in a player's appearance after allowing for early and late readings.
+    Also report a player whose records are missing on one copy."""
     for name in (n for n in lists if n != leader):
         for kind, words in enumerate(LOOKS):
             key = player * len(LOOKS) + kind
@@ -687,7 +692,7 @@ def looks_different(player, lists, leader, end):
 
 
 def same_looks(exchange, names, later="", finds=False):
-    """Whether every player looks the same on all copies: its name, colours and
+    """Whether every player the host records looks the same on all copies: its name, colors and
     emblem, the weapon in each hand, camouflage and an overshield. FINDS: the
     host put players where second weapons lie, so somebody has to have had one."""
     lists = lists_of(exchange, names, "-looks" + later, objective_notes)
@@ -738,7 +743,8 @@ def messages_that_came(exchange, names):
     print("  and none about " + ", ".join(words for kind, words in enumerate(MESSAGES) if not came[kind]))
 
 
-WORD_LATE = 4.0                # an announcement may come so many seconds after the host sent it, when datagrams are lost
+# Allow time to send an announcement again if a datagram is lost.
+WORD_LATE = 4.0                # seconds allowed after the host first estimates the announcement's size
 
 
 def words_of(path):
@@ -787,8 +793,9 @@ MEETING_END_TOLERANCE_MS = 1000  # copies may disagree on events this close to t
 # runs: whether the victim runs. at: the clock when the first shot is due.
 # shot, hurt, dead: the clock when this copy first saw each, or 0.
 # rounds, hurts: how many rounds went, and how many times the victim was hurt.
+# For blows, grenade throws and sword attacks, the shooter's copy counts button presses as rounds.
 # apart: how far apart the two were as it began, or -1 if unknown. sees: whether nothing was between them.
-# mouse, scope: whether this copy's own player was the shooter and used the mouse, or the scope.
+# mouse, scope: whether this copy's own player was the shooter and used the mouse or requested zoom.
 MEETING = ("shooter", "victim", "runs", "at", "shot", "hurt", "dead", "rounds", "hurts", "apart", "sees", "mouse", "scope")
 
 
@@ -799,9 +806,9 @@ def meetings_of(path):
 
 
 def came_about(on_shooter, on_victim, on_leader, way):
-    """Whether a meeting counts: both copies heard of it in time, the player
-    attacked and used a scope exactly when asked for, and nobody had
-    pushed one of the two away or run between them."""
+    """Whether a meeting counts: both copies hear of it in time, the player
+    attacks and the zoom request matches the plan. At the last look before
+    firing is due, the leader must see the two close enough with a clear line of fire."""
     return on_shooter and on_victim and on_shooter["shot"] and on_leader["sees"] and 0 <= on_leader["apart"] < APART.get(way, 4) and \
         on_shooter["scope"] == (way == "scope")
 
@@ -870,7 +877,8 @@ class Fights:
 def shots_beside(kinds):
     """Return True if the leader records at most BENT damage events per round
     when mouse players aim beside the target. The test estimates hits by
-    counting each observation in which the victim loses shield or health or dies.
+    counting each observation in which the victim loses more than 0.015 of shield or health
+    since the last observation, dies, disappears or gets a different unit.
     The rifle's spread can cause a few hits. Aim assistance can make more than
     half the rounds hit, but mouse players get no assistance. If nobody tries
     this with a mouse, report that the run does not test it and return True."""

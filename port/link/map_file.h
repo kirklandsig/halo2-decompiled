@@ -25,8 +25,9 @@ enum
 extern const char port_map_game_build[];
 
 /* Tells what a map file is by its header of PORT_MAP_HEADER bytes.
-   PORT_MAP_LOADS: the header passes this build's checks. *length is the
+   PORT_MAP_LOADS: the header passes this function's checks. *length is the
    file size in bytes that the header gives. The file may still be short.
+   The loader also checks that the tag blocks fit in memory.
    PORT_MAP_OF_OTHER_BUILD: it is of another build of the game, whose name
    goes to build (PORT_MAP_BUILD bytes). *length is not set.
    PORT_MAP_DAMAGED: it has the marks of a header, but another field is wrong.
@@ -50,8 +51,10 @@ unsigned long port_map_word(const unsigned char *bytes);
 unsigned long port_map_checksum(unsigned long sum, const unsigned char *bytes, size_t size);
 
 /* Checks a map against the checksum in its header, as the game does after
-   copying a map: 1 for a match, 0 for a mismatch, 2 when it took longer than
-   the seconds it may (0: no limit). -1 on a failure: errno has a read
+   copying a map: 1 for a match, 0 for a mismatch. Before each contents block
+   it returns 2 if the clock's seconds field has advanced by more than the
+   limit since the check began (0: no limit).
+   The last read can run past the limit. -1 on a failure: errno has a read
    error's number, or 0 where the contents end early. */
 int port_map_file_agrees(const char *path, unsigned seconds);
 

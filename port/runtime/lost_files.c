@@ -15,7 +15,8 @@
    disk is there again, however long that takes, and opens the file anew. The
    player is told what the game waits for (drives.c). The player's own maps on
    d: and in a map pack are opened anew too, but not waited for by themselves:
-   the game reads them only to copy one, and plays on without. So is a map in
+   the game reads them to copy a map or check a cached map's header,
+   and plays on without. So is a map in
    the image of the player's disc, by the image's name. Where the disk of
    the copies is away with them, as when one stick holds everything, the game
    stands still in any case. Then their calls wait too: the game gives up a map
@@ -28,7 +29,7 @@
    looks (port_name_waits). It would find nothing there, and the game would
    show the player an empty list of profiles, or say that there is no room for
    a new one. A call for a save takes a while on a slow stick, so it is made
-   once more if the disk went in the middle of it (port_name_again).
+   up to twice more if the disk goes away during it (port_name_again).
 
    No frame is made during the wait, and the window takes its events with the
    frames. So the game's thread has the window answer meanwhile, wherever it
@@ -36,16 +37,19 @@
    window could not be closed.
 
    On some disks a write to a dead file seems to work, and only a flush of it
-   fails; then the next call opens the file anew.
+   fails. The next read or write that checks the file tries to reopen it.
+   An unbuffered write first reports any outstanding flush error and fails.
 
    A system can go on answering for the names of a disk that is gone, out of
    its memory: for a stick until it is unmounted, for a network folder ten
    seconds and more. So the folder alone does not tell whether the disk is
    there. After a call that failed a small file is written there and flushed
-   (port_disk_is_away). A disk that has names and refuses the file is waited
-   for too. A read of a map's copy waits until the disk takes the file. Any
-   other call gives up after a while (PORT_SILENT_MOST_MS), since the disk may
-   be there and fail, and the game goes on without that.
+   (port_disk_is_away). The game waits if the names remain but the trial
+   indicates a lost disk. A read of a map's copy waits until the disk answers.
+   A full disk or denied access counts as an answer. For other calls the
+   wait for a visible disk to answer ends after PORT_SILENT_MOST_MS,
+   since the disk may be there and fail. Attempts to reopen the file
+   can continue after that.
 
    What was written shortly before may have gone with the disk. A copy of a map
    is flushed before the game reads it (map_copies.c), so its reads go on. A
@@ -59,8 +63,8 @@
    the next checkpoint anew.
 
    A call can fail for other reasons on a disk that is there. A file that is no
-   map's copy, and whose disk was not seen to be away, is therefore opened anew
-   only when the new opening works where the old one does not. */
+   map's copy therefore keeps its old opening unless the new one works where
+   the old one does not, or any disk has come back since the file was opened. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -158,7 +162,8 @@ static void port_away_begins(void)
 	__atomic_add_fetch(&port_away_waits, 1, __ATOMIC_RELAXED);
 }
 
-/* Ends the wait. Counts the disk's return and has the player told of it, unless it still takes no file and is given up. */
+/* Ends the wait. Counts the disk's return unless it still takes no file and is given up.
+   Tells the player of the return if a loss or failure was reported for this drive group. */
 static void port_away_ends(char drive)
 {
 	__atomic_sub_fetch(&port_away_waits, 1, __ATOMIC_RELAXED);
@@ -402,7 +407,7 @@ int port_name_again(char drive, int error, int *tries)
    so other errors cause a pause and another try. */
 static int port_open_again(const struct port_file *file, enum port_drive_use use)
 {
-	/* the game does not ask whether a read of a map's copy went well, and crashes without what it was to read */
+	/* The game checks some reads, such as a map's header. During play it can crash if a read fails unchecked. */
 	const int needed = use == PORT_DRIVE_READ && file->copy_length;
 	int waited = 0, failures_in_a_row = 0, descriptor; /* failures with the disk there */
 	for (;;)

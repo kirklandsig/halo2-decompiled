@@ -12,6 +12,7 @@
 extern volatile int port_map_state __asm__("?g_main_map_state@@3JA");
 extern volatile uint32_t port_map_request __asm__("?g_loading_awaited_map_name@@3PBDB");
 
+enum { map_caches_active = 2 };
 enum picture_kind { LOADING, MENU, LEVEL };
 static enum picture_kind current_picture;
 static unsigned long first_eligible_frame; /* Earliest frame that can end the wait, or zero when idle. */
@@ -29,7 +30,7 @@ static int playing_film(void)
    The game's clock excludes pauses. */
 void port_android_begin_picture(void)
 {
-	enum picture_kind kind = port_map_state != 2 || port_map_request || playing_film() ? LOADING :
+	enum picture_kind kind = port_map_state != map_caches_active || port_map_request || playing_film() ? LOADING :
 		port_level_menus() ? MENU : LEVEL;
 	if (kind == current_picture)
 		return;
@@ -45,10 +46,11 @@ void port_android_begin_picture(void)
    Ignore alpha because a black frame during the fade can be opaque. */
 static int has_colour(const void *pixels, unsigned width, unsigned height, unsigned pitch)
 {
+	enum { BYTES_PER_PIXEL = 4 };
 	for (unsigned y = 0; y < height; y++)
 	{
 		const unsigned char *row = (const unsigned char *)pixels + y * pitch;
-		for (unsigned x = 0; x < width; x++, row += 4)
+		for (unsigned x = 0; x < width; x++, row += BYTES_PER_PIXEL)
 			if (row[0] | row[1] | row[2])
 				return 1;
 	}

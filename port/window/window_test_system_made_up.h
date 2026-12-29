@@ -2,8 +2,9 @@
    common, that of window_test_system.c and that of window_test_walk.c: the
    system's numbers, the message queue of the window's thread, and the calls
    whose answer is always the same. Each of the two has its own window, displays,
-   pointer and keyboard. A function my_... stands for a call of Windows. The
-   table in made_up_call, in each test, has the Windows name of each.
+   pointer and keyboard. A function my_... stands for a call of Windows or Wine.
+   The table in made_up_call, in each test, has the Windows names. Each test
+   looks up wine_get_version separately.
    A test includes this after the backend's own files. */
 
 /* ---- the system's numbers ---- */
@@ -47,7 +48,7 @@ struct sent
 	uint32_t message;
 	uintptr_t wparam;
 	intptr_t lparam, answer;
-	int done;
+	int done, abandoned;
 	struct sent *next;
 };
 
@@ -64,7 +65,56 @@ static struct
 	unsigned long owner, late, full;
 } queue = {.lock = PTHREAD_MUTEX_INITIALIZER, .told = PTHREAD_COND_INITIALIZER};
 
-/* Handle the messages whose senders are waiting for answers, in order.
+static struct sent *new_message(uint32_t message, uintptr_t wparam, intptr_t lparam)
+{
+	struct sent *one = calloc(1, sizeof(*one));
+	one->message = message;
+	one->wparam = wparam;
+	one->lparam = lparam;
+	return one;
+}
+
+/* Queue the message and wait for its answer. Enter with the queue locked.
+   On timeout, leave the message for the receiver to free if it finishes
+   handling it. Only a completed send has an answer to copy. */
+static int send_and_wait(struct sent *one, const struct timespec *until, uintptr_t *result)
+{
+	if (queue.sent)
+		*queue.sent_end = one;
+	else
+		queue.sent = one;
+	queue.sent_end = &one->next;
+	pthread_cond_broadcast(&queue.told);
+	while (!one->done)
+		if (pthread_cond_timedwait(&queue.told, &queue.lock, until) != 0)
+			break;
+	if (!one->done)
+	{
+		queue.late++;
+		one->abandoned = 1;
+		pthread_mutex_unlock(&queue.lock);
+		return 0;
+	}
+	*result = (uintptr_t)one->answer;
+	pthread_mutex_unlock(&queue.lock);
+	free(one);
+	return 1;
+}
+
+/* Publish the answer under the queue lock, unless the sender has left. */
+static void answer_sent(struct sent *one, intptr_t answer)
+{
+	if (one->abandoned)
+	{
+		free(one);
+		return;
+	}
+	one->answer = answer;
+	one->done = 1;
+	pthread_cond_broadcast(&queue.told);
+}
+
+/* Handle the sent messages in order, even if a sender has stopped waiting.
    Both my_wait and my_peek do this before looking for a posted message.
    Each test supplies its own run_sent. The caller holds the queue lock.
    run_sent releases it while handling each message and holds it again

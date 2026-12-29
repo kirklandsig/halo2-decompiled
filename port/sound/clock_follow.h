@@ -43,7 +43,8 @@ int sound_follow_change(struct clock_follow *f, unsigned queued);
 
 /* Records how many frames remain in the queue and the host after a write
    of FRAMES. At the end of a measurement window it updates the correction
-   for later writes. LEAD is how many frames the queue keeps ahead. */
+   for later writes. The first window sets the target instead. A suspected
+   jump in device delay skips the update. LEAD is how many frames the queue keeps ahead. */
 void sound_follow_look(struct clock_follow *f, unsigned lead, unsigned queued, unsigned held, unsigned frames);
 
 #endif

@@ -96,6 +96,7 @@ def judge_rounds(ended):
 def judge_ties(ended):
     """Check that a timed round tied for first place gives nobody a win and another round follows.
     This check applies to games that end when a side wins a set number of rounds.
+    The game also ends after round 32, even on a tie. This check assumes the game ends sooner.
     When first place is shared, game_engine_get_sole_leader names no winner, so
     game_engine_win_round counts no win."""
     rounds, teams, timed = ended.rounds, ended.teams, ended.ended_by("time")
@@ -154,8 +155,8 @@ def judge_map_between_rounds(ended):
     """Check whether objects at the same map locations survive between rounds.
     Compare each occupied location's object number at the end of one round
     with its number at the start of the next. With setting 0xb on,
-    game_engine_clear_map_for_round replaces every object. With it off,
-    every object stays."""
+    the check expects none of the old objects to remain. With it off,
+    the check expects all of them to remain. Normal respawns can still replace objects."""
     nothing, stood, stayed = (0, -1), 0, 0      # (past the map's places the table is zeros)
     for before, after in zip(ended.rounds, ended.rounds[1:]):
         for thing, now in zip(before.get("went", ()), after.get("came", ())):
@@ -190,7 +191,8 @@ def wins_of(entry, teams):
 
 
 def standings(table, settled):
-    """The places from scoreboard_get_player_rank for a game without teams that nobody left, from the players'
+    """The places from scoreboard_get_player_rank for a game without teams that nobody left and in which
+    nobody is out of lives, from the players'
     score TABLE: rounds won, total points plus the current round's points, and with setting 0xc (SETTLED) the lives
     taken, the fewer lives lost and the assists (game_engine_compare_player_criterion's criteria 4, 6, 7, 8 and 9).
     Players who are equal in all of them share a place."""
@@ -216,7 +218,8 @@ def judge_standings(game, shown):
 def team_score(way, scores):
     """Return the expected team score for game_engine_add_team_score.
     Setting 0x17 selects the sum (0), minimum (1) or maximum (2) of the
-    players' SCORES. Raise a negative minimum or maximum to zero."""
+    players' SCORES. Raise a negative minimum or maximum to zero.
+    This assumes the previous team score is zero. The game keeps a higher previous minimum or maximum."""
     return sum(scores) if way == 0 else max(0, min(scores) if way == 1 else max(scores))
 
 

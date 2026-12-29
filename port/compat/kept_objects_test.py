@@ -117,15 +117,15 @@ def check_what_is_not_kept(trial):
 
 def check_folders(trial):
     """Check that the compiler finds an object in the trial's cache and puts a new one in the first folder.
-    The variable second names the first folder in the search list.
+    The variable first_cache names the first folder in the search list.
     Check that it can also compile without a usable cache folder."""
-    second = trial.kept.with_name("a second")
-    both = "%s%s%s" % (second, os.pathsep, trial.kept)
+    first_cache = trial.kept.with_name("first cache")
+    both = "%s%s%s" % (first_cache, os.pathsep, trial.kept)
     trial.compile("-DNUMBERS=4")
     trial.check("two folders: found in the second",
-                trial.compile("-DNUMBERS=4", kept=both) is not None and not second.exists())
+                trial.compile("-DNUMBERS=4", kept=both) is not None and not first_cache.exists())
     trial.check("and a new one goes into the first",
-                trial.compile("-DNUMBERS=5", kept=both) is not None and len(list(second.rglob("*.o"))) == 1)
+                trial.compile("-DNUMBERS=5", kept=both) is not None and len(list(first_cache.rglob("*.o"))) == 1)
     no_folder = trial.kept.with_name("a file")
     no_folder.write_text("")
     trial.check("without a folder it can use it compiles all the same",

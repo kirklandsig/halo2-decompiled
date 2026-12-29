@@ -26,7 +26,7 @@ The script samples the game at intervals. Its time checks allow for ticks betwee
   checked. (As its opening scene ends, the game goes
   back to the save made at its first tick: that is told as SET BACK too.)
 
-DIED marks a change from a player unit to no unit in the campaign after tick 60.
+DIED marks a change from a player unit to no unit or no unit reading in the campaign after tick 60.
 It helps distinguish a return after a death from one the game script requests.
 
 --leave takes control from the level driver at the given second. Zero disables it.
@@ -63,7 +63,8 @@ NO_UNIT = (None, 0xffffffff, -1)            # the driver's watch of the first pl
 
 
 class Leave:
-    """Saves and leaves at second AT, then closes the game as the window's close does."""
+    """Takes over from second AT on. In the campaign it requests a save and exit.
+    Outside the campaign it starts a timer and sends SIGTERM after more than 15 seconds."""
 
     def __init__(self, at, send, note):
         self.at, self.send, self.note = at, send, note

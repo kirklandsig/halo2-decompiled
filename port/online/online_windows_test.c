@@ -185,7 +185,7 @@ static int __stdcall fake_send(test_socket s, const char *buffer, int length, in
 
 /* an adapter's flags */
 #define UP 0x3				/* up, with a broadcast address */
-#define UP_TUNNEL 0x11		/* up, with one far end and no broadcast address */
+#define UP_TUNNEL 0x11		/* up, with multicast and no broadcast address */
 #define LOOPBACK 0x4
 
 /* an entry of the library's list of adapters: the flags, then the adapter's own
@@ -776,7 +776,8 @@ static int holds_address(const unsigned char *address)
 }
 
 /* Returns true if the port gives the address the requested classification
-   within a minute. The port checks the adapters on its own thread. */
+   within a minute. The calling thread checks the adapters the first time.
+   A worker handles later checks if it starts. */
 static int place_becomes(const unsigned char *address, int place)
 {
 	unsigned int start = port_net_milliseconds();
@@ -1039,7 +1040,6 @@ static void test_headset(void)
 	check(playback_heard(took), "and the next one is heard");
 	if (device)
 		port_voice_device_close(device);
-	remove(SPOKEN);
 	remove(HEARD);
 }
 
@@ -1048,10 +1048,12 @@ static void test_headset(void)
    earpiece's blocks at [0] and the microphone's at [1]. blocks_failed is -1
    for a device that did not open. */
 static int ending, blocks_done[2], blocks_failed[2];
+static int microphone_starts;
 
 static void *headset_thread(void *argument)
 {
 	const int record = argument != NULL;
+	int speaking = 0;
 	struct port_voice_device *device = port_voice_device_open(record, "test");
 	short samples[BLOCK];
 	memset(samples, 1, sizeof(samples));
@@ -1060,7 +1062,16 @@ static void *headset_thread(void *argument)
 		if (record ? port_voice_device_read(device, samples, BLOCK) : port_voice_device_write(device, samples, BLOCK))
 			blocks_failed[record]++;
 		else
+		{
 			blocks_done[record]++;
+			if (record)
+			{
+				/* Only the stand-in microphone gives this sample. Quiet-room reads also succeed. */
+				int spoken = samples[0] == SPOKEN_SAMPLE;
+				microphone_starts += spoken && !speaking;
+				speaking = spoken;
+			}
+		}
 	}
 	if (device)
 		port_voice_device_close(device);
@@ -1086,12 +1097,14 @@ static void test_headset_threads(void)
 		snprintf(setting, sizeof(setting), "PORT_TEST_WAVE_GONE=%s", gone[i]);
 		_putenv(setting);
 	}
-	pause_ms(change_interval_ms);
+	/* Allow both devices a full two-second retry interval after the last loss. */
+	pause_ms(3 * change_interval_ms);
 	__atomic_store_n(&ending, 1, __ATOMIC_RELEASE);
 	for (i = 0; i < started; i++)
 		pthread_join(threads[i], NULL);
 	printf("note: %d blocks played, %d recorded; %d and %d failed\n", blocks_done[0], blocks_done[1], blocks_failed[0],
 		blocks_failed[1]);
+	check(microphone_starts >= 2, "the microphone gives its samples before and after a loss");
 	check(started == 2 && !blocks_failed[0] && !blocks_failed[1] &&
 		blocks_done[0] > thread_block_threshold && blocks_done[1] > thread_block_threshold,
 		"both on their own threads while the devices go, hang and come back: no block fails");
@@ -1111,6 +1124,8 @@ int main(void)
 	test_adapters();
 	test_headset();
 	test_headset_threads();
+	remove(SPOKEN);
+	remove(HEARD);
 	printf("on a real PC: %d checks passed, %d failed\n", passes, failures);
 	return failures != 0;
 }

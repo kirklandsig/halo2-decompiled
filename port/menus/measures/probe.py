@@ -15,6 +15,7 @@ from measures.variant_steps import variant_measurement
 from runner.facts import TAGS, TAG_DATA, TAG_SIZE
 from runner.gamepads import PADS
 from runner.memory import read_block, read_word
+from runner.session import PLAYER_SLOTS, SLOT_FLAGS, SLOT_SESSION_USER, SLOT_SIGNED_IN, SLOT_SIZE
 
 # the campaign's words: "opens" takes a number of levels and "plays" a difficulty, the others stand alone
 CAMPAIGN_NUMBERS = {"opens": r" \d+", "plays": " [0-3]"}
@@ -48,9 +49,10 @@ class Probe:
     once the measurement can go on. ticks, seconds, until and until_seconds make such waits.
 
     ADD adds one line to the end of the script the game follows, ADDRESS gives a global's place by its name, SESSION the
-    session's in the memory given, and PUT writes bytes at an address. PAGE gives the results' page on top, MEMBERS who
-    is in the session (runner.session.read_members), FRONT the screen on top and its row in focus, and CLOCK the level's
-    tick at the moment it is asked. SHARED is what the copies of one game tell each other."""
+    session's in the memory given, and PUT writes bytes at an address. PAGE gives the results' page on top. MEMBERS gives
+    the machine and player counts and whether this copy hosts and leads the session (runner.session.read_members).
+    FRONT gives the screen on top and its row in focus, and CLOCK the level's tick at the moment it is asked.
+    SHARED is what the copies of one game tell each other."""
 
     def __init__(self, add, address, session, pad=0, put=None, page=None, members=None, shared=None, front=None,
                  clock=None):
@@ -113,13 +115,26 @@ class Probe:
             self.addresses[name] = self.address(name)
         return self.addresses[name]
 
-    def control(self, pad=None):
-        """Return the local player's controls at the measured gamepad's slot or at slot PAD.
-        The result is (unit, yaw, pitch, forward movement, sideways movement, whether the view
-        can level itself). Yaw and pitch are in radians. Return None if the read fails."""
+    def control_record(self, pad=None):
+        """Read the control entry for the user signed in on PAD, or None if unavailable."""
+        pad = self.pad if pad is None else pad
+        slots = self.at(PLAYER_SLOTS)
+        if not slots or not 0 <= pad < PADS:
+            return None
+        slot = read_block(self.mem, slots + pad * SLOT_SIZE, SLOT_SESSION_USER + 4)
+        if not slot or not slot[SLOT_FLAGS] & SLOT_SIGNED_IN:
+            return None
+        user, = struct.unpack_from("<i", slot, SLOT_SESSION_USER)
+        if not 0 <= user < PADS:
+            return None
         base = read_word(self.mem, self.at(CONTROL))
-        slot = self.pad if pad is None else pad
-        raw = read_block(self.mem, base and base + CONTROL_FIRST + slot * CONTROL_SIZE, CONTROL_SIZE)
+        return read_block(self.mem, base and base + CONTROL_FIRST + user * CONTROL_SIZE, CONTROL_SIZE)
+
+    def control(self, pad=None):
+        """Return the controls of the user signed in on the measured gamepad or on PAD.
+        The result is (unit, yaw, pitch, forward movement, sideways movement, whether the view
+        can level itself). Yaw and pitch are in radians. Return None without a user or if the read fails."""
+        raw = self.control_record(pad)
         if raw is None:
             return None
         unit, = struct.unpack_from("<i", raw, CONTROL_UNIT)
@@ -155,7 +170,8 @@ class Probe:
             self.others[pad] = now
 
     def ticks(self, count, each=None):
-        """A wait of COUNT game ticks, over early if the tick goes backward. EACH runs at every look."""
+        """A wait of COUNT game ticks, over early if the tick falls below the starting tick.
+        EACH runs at every check of the wait."""
         start = self.tick
 
         def over():

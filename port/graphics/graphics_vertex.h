@@ -11,7 +11,7 @@
 struct port_vertex_out
 {
 	float x, y, z, w;            /* the position: x and y in the window, z in steps of the 24-bit depth word */
-	float color[4];              /* the two colours, each part kept within 0 to 1 */
+	float color[4];              /* the two colors, each part kept within 0 to 1 unless it is NaN */
 	float specular[4];
 	float texture[4][4];         /* the four texture coordinates */
 	float fog;                   /* the fog factor: 1 leaves the pixel as it is; 1 too where the program wrote none */
@@ -31,7 +31,8 @@ struct port_vertex_out
 
 /* Copies a program into program memory and selects it. address is the instruction slot it
    starts at. program holds D3DDevice_LoadVertexShaderProgram's words: a header word, then
-   four words per instruction. What does not fit in program memory is cut. */
+   four words per instruction. What does not fit in program memory is cut.
+   If address is outside program memory, the load leaves memory and the selection unchanged. */
 void port_program_load(DWORD const *program, DWORD address);
 /* Return the bytes to copy for a queued load, including the header and four words per instruction.
    Bits 16 through 23 give the full count. port_program_load clips it to the slots left at the destination. */

@@ -1,6 +1,6 @@
 /* port/graphics/host/vulkan_watch_half.c simulates a chip that rounds shader results to half precision.
    RelaxedPrecision allows this rounding. A PC driver can still calculate everything at full precision.
-   The watch inserts instructions that round results to the nearest value a 16-bit float can hold
+   The watch inserts instructions that round results to half precision
    before it sends the shader to the driver.
 
    WATCH_HALF=1 selects marked floating-point scalars and vectors, including loads from marked

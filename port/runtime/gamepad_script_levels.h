@@ -13,7 +13,8 @@
 
    The pointer has the game's Microsoft name for it and is defined here
    weakly, as null. In the game the game's own definition takes its place; a
-   program without the game, such as the runtime's tests, links with this one.
+   program without its own definition links with this one. The scripted
+   gamepad test supplies its own definition.
    It is no weak reference, since GNU ld takes the "@@" in the name for a
    symbol's version and stops at one that nobody defines. A game that GCC
    built has another name for the pointer, so there this one stays null. */
@@ -38,7 +39,9 @@ volatile port_game_address port_script_game_time __asm__("?g_game_time_globals@@
    - port_script_levels: the levels so far, with one that ran already at the
      first look;
    - port_script_ticks: the ticks since the first look, over all levels;
-   - port_script_level_base: what port_script_ticks was at the level's tick 0;
+   - port_script_level_base: the script's tick count at the first sight of
+     this level minus the level's own tick then. It can be negative if a
+     level already runs at the first look.
    - port_script_level_tick: the level's own tick when last seen. */
 static int port_script_has_looked, port_script_in_level, port_script_levels;
 static double port_script_ticks, port_script_level_base;

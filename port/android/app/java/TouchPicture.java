@@ -18,6 +18,14 @@ final class TouchPicture {
     private final Resources resources;
     private final String[][] labels;
 
+    // Hide the system bars in play and on the page that arranges the controls.
+    // A swipe shows the bars temporarily.
+    static void hideSystemBars(Window window) {
+        WindowInsetsController bars = window.getInsetsController();
+        bars.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        bars.hide(WindowInsets.Type.systemBars());
+    }
+
     TouchPicture(Resources resources) {
         this.resources = resources;
         String[] controls = resources.getStringArray(R.array.controls);
@@ -64,7 +72,8 @@ final class TouchPicture {
         float pictureWidth = view.getWidth() - camera.left - camera.right;
         float pictureHeight = view.getHeight() - camera.top - camera.bottom;
         float wantedUnit = TouchLayout.wantedUnit(pixelsPerMm, pictureHeight);
-        // Every control stays at least 3 layout units away from each edge, also where the screen has no round corners.
+        // The layout stays at least 3 layout units away from each edge, also where the screen has no round corners.
+        // The moving stick can reach into this margin.
         float margin = Math.max(corner, 3 * wantedUnit);
         // How far down the game's counters of grenades and ammunition reach: the usual layout begins below them.
         float countersBottom = camera.top + TouchLayout.countersEnd(pictureWidth, pictureHeight);

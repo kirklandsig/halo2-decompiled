@@ -51,8 +51,8 @@ static inline int64_t port_monotonic_ms(void)
 	return (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
 }
 
-/* Returns the microseconds since *BEFORE, but MOST at the most, and sets *BEFORE to now. A wait that adds these up does not
-   end early because the PC slept in the middle of it. */
+/* Returns the microseconds since *BEFORE, but MOST at the most, and sets *BEFORE to now.
+   If the PC sleeps between calls, at most MOST microseconds count toward the wait for that interval. */
 static inline uint64_t port_monotonic_spent_us(uint64_t *before, uint64_t most)
 {
 	const uint64_t now = port_monotonic_us(), spent = now - *before;

@@ -1,6 +1,7 @@
 /* Plays the game's films and copies their pictures to textures.
-   Start at bink_open_movie. For each picture the game calls bink_decode_current_frame,
-   bink_advance_movie_frame and bink_copy_decoded_frame, in that order.
+   Start at bink_open_movie. For each picture the game calls bink_decode_current_frame
+   and bink_advance_movie_frame, in that order. It then calls bink_copy_decoded_frame
+   if locking the texture gives it a pixel address.
    It polls bink_is_frame_pending before the next picture.
    film_file.h reads the film file and movie_decoder.h decodes its packets.
    A feeder thread queues sound. The game thread times the pictures by
@@ -99,7 +100,7 @@ struct film {
     struct film_picture picture; /* the last one decoded */
     uint8_t *picture_buffer, *sound_buffer;
     uint32_t decoded;            /* the pictures decoded so far */
-    uint32_t skipped;            /* pictures skipped by the last step */
+    uint32_t skipped;            /* pictures skipped by decoding, cleared on advance */
     int have_picture, copied, ended, wrapped;
     int luma[256], red[256], green_u[256], green_v[256], blue[256];
 
@@ -146,8 +147,8 @@ static film_allocate film_allocator;
 static film_release film_releaser;
 static void *film_sound_opener, *film_sound_device;
 
-/* Only dereference handles in this table. The game closes whatever is in its handle, even if the film
-   did not open. Closing a film removes its handle. */
+/* Only dereference handles in this table. The game asks to close any non-null handle it holds.
+   Closing a film removes its handle. */
 enum { film_handle_limit = 4 };
 static struct film *film_open[film_handle_limit];
 static pthread_mutex_t film_open_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -155,7 +156,7 @@ static pthread_mutex_t film_open_lock = PTHREAD_MUTEX_INITIALIZER;
 /* Puts film into the first slot of film_open whose handle equals before.
    Takes film_open_lock itself.
    Return 1 if a slot matches and 0 otherwise. NULL denotes a free slot.
-   Pass the same handle twice to test whether it is open. */
+   Pass the same non-null handle twice to test whether it is open. */
 static int film_replace_handle(struct film *before, struct film *film)
 {
     unsigned i;
@@ -229,7 +230,8 @@ static void film_retire_slots(struct film *film)
 }
 
 /* Asks the stream for its status and drops the answer.
-   The call also advances devices without a sound thread. */
+   The call also advances the mixer if a packet or flush may have ended.
+   This lets devices without a sound thread make progress. */
 static void film_poll_stream(struct film *film)
 {
     DWORD status;
@@ -1063,7 +1065,8 @@ void __stdcall bink_advance_movie_frame(void *movie)
    If decoding fails after an earlier copy, leaves the destination
    untouched. Otherwise fills the clipped area with black if there
    is no decoded picture.
-   Returns 1 for a decoded picture even if entirely clipped, 0 otherwise. */
+   Returns 1 for a decoded picture even if entirely clipped, 0 otherwise.
+   A null destination or a pixel format other than film_surface_32 returns 0. */
 int __stdcall bink_copy_decoded_frame(void *movie, void *destination, LONG pitch, LONG height,
                                         LONG x, LONG y, DWORD flags)
     __asm__("?bink_copy_decoded_frame@@Y" PORT_CC("G") "HPAX0JJJJK@Z");

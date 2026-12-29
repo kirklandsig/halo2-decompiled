@@ -18,7 +18,9 @@
      bus_filter MODE Q W0 W1      the same on the buffer a stream feeds
      both DELAY DELTA CUTOFF AMPLITUDE
                                   the oscillator that changes a stream's
-                                  filter cutoff and amplitude
+                                  filter cutoff and amplitude. This test
+                                  leaves the filter off, so only the
+                                  amplitude changes the sound.
      vibrato DELAY DELTA PITCH    the oscillator that changes its pitch
      envelope ATTACK RELEASE AT   the envelope, and the flush after AT ms,
                                   a multiple of 10
@@ -157,6 +159,7 @@ static void send_to_bin(LPDIRECTSOUNDSTREAM s, DWORD bin, long level)
 static int apply_voice_settings(const char *what, LPDIRECTSOUNDSTREAM s)
 {
     LPDIRECTSOUNDBUFFER b = NULL;
+    const int cutoff_and_amplitude = !strcmp(what, "both");
     if (!strcmp(what, "pitch")) {
         IDirectSoundStream_SetPitch(s, arguments[0]);
     } else if (!strcmp(what, "volume")) {
@@ -167,10 +170,10 @@ static int apply_voice_settings(const char *what, LPDIRECTSOUNDSTREAM s)
     } else if (!strcmp(what, "filter")) {
         DSFILTERDESC d = filter_of(arguments);
         IDirectSoundStream_SetFilter(s, &d);
-    } else if (!strcmp(what, "both") || !strcmp(what, "vibrato")) {
+    } else if (cutoff_and_amplitude || !strcmp(what, "vibrato")) {
         DSLFODESC d;
         memset(&d, 0, sizeof(d));
-        d.dwLFO = !strcmp(what, "vibrato");
+        d.dwLFO = !cutoff_and_amplitude;
         d.dwDelay = (DWORD)arguments[0];
         d.dwDelta = (DWORD)arguments[1];
         if (d.dwLFO) {
@@ -209,17 +212,20 @@ static int apply_voice_settings(const char *what, LPDIRECTSOUNDSTREAM s)
         d.Occlusion.lHFLevel = arguments[5];
         d.Occlusion.flLFRatio = (float)arguments[6] / 1000;
         IDirectSoundBuffer_SetI3DL2Source(b, &d, DS3D_IMMEDIATE);
-    } else if ((b = input(DSBCAPS_MIXIN, 0, bin_direct_front_left)) == NULL) {
-        return 0;
-    } else if (!strcmp(what, "bus")) {
-        IDirectSoundBuffer_SetVolume(b, arguments[0]);
-    } else if (!strcmp(what, "headroom")) {
-        IDirectSoundBuffer_SetHeadroom(b, (DWORD)arguments[0]);
-    } else if (!strcmp(what, "bus_filter")) {
-        DSFILTERDESC d = filter_of(arguments);
-        IDirectSoundBuffer_SetFilter(b, &d);
     } else {
-        return 0;
+        b = input(DSBCAPS_MIXIN, 0, bin_direct_front_left);
+        if (!b)
+            return 0;
+        if (!strcmp(what, "bus")) {
+            IDirectSoundBuffer_SetVolume(b, arguments[0]);
+        } else if (!strcmp(what, "headroom")) {
+            IDirectSoundBuffer_SetHeadroom(b, (DWORD)arguments[0]);
+        } else if (!strcmp(what, "bus_filter")) {
+            DSFILTERDESC d = filter_of(arguments);
+            IDirectSoundBuffer_SetFilter(b, &d);
+        } else {
+            return 0;
+        }
     }
     /* The input buffer already routes to the front left. A stream without
        a buffer needs that route itself unless it set an explicit send above. */

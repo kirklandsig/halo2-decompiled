@@ -86,7 +86,7 @@ static void put_picture(BYTE *rows)
 	}
 }
 
-/* the header of g_map, which the game would play on this disc */
+/* the header of g_map, which passes the pack search's checks for this disc */
 static void put_header()
 {
 	made_map made = usual_map();

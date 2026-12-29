@@ -23,7 +23,8 @@ from graphics_tools import (
 # Draw each of three scenes twice, with and without discarding triangles outside the draw's rectangle.
 # Then draw three scenes of meshes twice: each vertex gets its color together with its place, or only if a triangle
 # that is still to be drawn needs it. Each of the six scenes has two checks and presents two frames.
-# In vulkan-check mode the software path keeps every triangle for the frame comparison.
+# In vulkan-check mode both mesh draws use complete vertices. For draws Vulkan checks, the software
+# path keeps the triangles that the viewport test discards.
 OUTSIDE_TEST = "outside_test.cpp"
 OUTSIDE_CHECKS = 12
 OUTSIDE_FRAMES = 12
@@ -36,8 +37,9 @@ STIPPLE_CHECKS = 6
 STIPPLE_FRAMES = 60     # presented in the run with the check, at least
 
 # An equal-depth pass must cover every pixel of the first pass. Every run must match the headless
-# pixel counts and depth checksums. Test both Vulkan depth formats with ordinary division and
-# with reciprocal multiplication in all shaders or only those with an alpha test.
+# pixel counts and depth checksums. Test both Vulkan depth formats with the default rounding and
+# with a simulated rounding error in all exact fragment shaders or only those with an alpha test.
+# Both simulations enable correction of reciprocals and square roots.
 DEPTH_TEST = "depth_test.cpp"
 DEPTH_FLOAT = {"HALO2_PORT_VULKAN_DEPTH_FLOAT": "1"}
 DEPTH_MODES = (("headless", {}), ("vulkan", {}), ("vulkan-float", DEPTH_FLOAT),
@@ -46,8 +48,9 @@ DEPTH_MODES = (("headless", {}), ("vulkan", {}), ("vulkan-float", DEPTH_FLOAT),
                ("vulkan-some", {"HALO2_PORT_VULKAN_DIVISION": "reciprocal-some"}),
                ("vulkan-float-some", dict(DEPTH_FLOAT, HALO2_PORT_VULKAN_DIVISION="reciprocal-some")),
                ("vulkan-float-check", dict(DEPTH_FLOAT, HALO2_PORT_GRAPHICS_CHECK="1")))
-# The software path's loops: HALO2_PORT_PIXEL_WIDE has each band drawn a pixel at a time and eight (or four) side by side,
-# and compares the two. DEPTH_LOOPS holds two other settings at their default. The caller may ask for the check of either
+# The software path's loops: HALO2_PORT_PIXEL_WIDE draws each eligible band a pixel at a time and eight (or four)
+# side by side, and compares the two. DEPTH_LOOPS holds two other settings at their default.
+# The caller may ask for the check of either
 # (port/speed/test.py --graphics), and under that check a band is drawn a pixel at a time alone
 DEPTH_LOOPS = {"HALO2_PORT_PIXEL_PLAN": "1", "HALO2_PORT_RASTER_BAND": "1"}
 DEPTH_SOFT_MODES = (("headless-eight", dict(DEPTH_LOOPS, HALO2_PORT_PIXEL_WIDE="check")),
@@ -64,8 +67,9 @@ WATER_FRAMES = 18       # the rule's, six random ones, four comparing drawn and 
                         # four comparing pictures drawn and written a level at a time
 WATER_PICTURES = 10     # (each four have one picture, the three one sum and the shared memory's)
 # textures seen at a slant, read several times along it (spread_test.cpp): the software path, the same with one read,
-# the backend, and the backend with its check: as it is, with the levels' numbers settled in the shaders, with all of a
-# stage's numbers from the uniform buffer, and with the exact quotients a card gets
+# the backend, and the backend with its check: as it is, with some level settings fixed in the shaders, with a
+# stage's sampling settings except the spread from the uniform buffer, and with rounding correction forced
+# without a simulated error
 SPREAD_TEST = "spread_test.cpp"
 SPREAD_MODES = {"headless": {}, "one-read": {"HALO2_PORT_PIXEL_SPREAD": "0"}, "vulkan": {}, "vulkan-check": {},
                 "vulkan-check-settled": {"HALO2_PORT_VULKAN_OPEN_SHAPES": "0"},
@@ -87,9 +91,9 @@ COMBINE_FRAMES = 8
 
 # Pictures that a small error in a division of the pixel stage can change (division_test.cpp): places on the lines
 # between texels, levels half-way between two, a shadow at its own depth, blends and combiner programs. Each of the
-# DIVISION_KINDS is one frame. The backend runs as it is, with the exact quotients a card gets, and as a card that
-# multiplies by the reciprocal. That last way also runs with settled shapes (one pipeline for each state), with the
-# numbers from the uniform buffer, and with the check.
+# DIVISION_KINDS is one frame. The backend runs as it is and with rounding correction forced for reciprocals and
+# square roots, with and without a simulated rounding error. The run with the error also runs with settled shapes
+# (some level settings fixed in the shader), with the numbers from the uniform buffer, and with the check.
 DIVISION_TEST = "division_test.cpp"
 DIVISION_KINDS = 14
 DIVISION_MODES = {"headless": None, "vulkan": {}, "vulkan-card": {"HALO2_PORT_VULKAN_DIVISION": "card"},
@@ -131,7 +135,8 @@ def backend_name(lines):
 
 
 def frames_checked(lines, missing=2):
-    """Return the numbers of the "frames checked" line: frames compared, frames different and any draw counts.
+    """Return the numbers of the "frames checked" line: frames compared, frames with a color byte more than
+    one step apart and any draw counts.
     Return `missing` zeros if the program printed no such line."""
     for line in lines:
         if line.startswith("frames checked "):
@@ -200,7 +205,7 @@ def run_scene_test(objs, log, report, test, modes, expected, subject, summary):
 
 
 def outside_summary(lines, mode, good, failed):
-    """Sum the triangles and whole draws discarded across all scenes."""
+    """Sum the triangles and whole draws discarded in the three scenes before the mesh tests."""
     triangles = draws = 0
     for line in lines:
         match = re.match(r"outside \d: (\d+) triangles left out, (\d+) draws", line)
@@ -372,7 +377,8 @@ def run_spread_test(objs, log, report):
     """Run spread_test.cpp in each of SPREAD_MODES and SPREAD_MEAN. Return 0 if all runs pass, or 1.
     Vulkan modes are left out where there is no Vulkan. Each run must finish with all its frames, pass its own
     checks and make the headless run's pictures, or the one-read run's where it takes one read. A Vulkan run must
-    leave no draw to the software path. A run with the check must compare every frame and find no difference.
+    leave no draw to the software path. A run with the check must compare at least as many frames as it
+    draws random pictures and report zero different frames.
     The default and one-read runs must differ on every frame or on none."""
     status, pictures = 0, {}
     exe = build_test(SPREAD_TEST, objs, log)

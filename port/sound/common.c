@@ -29,7 +29,8 @@ void sound_lock_and_mix_if_step_due(void)
 
 /* The game's work call (DirectSoundDoWork). Mixes what is due and delivers the callbacks of completed
    packets, which the 1 asks for. sound_lock_and_mix passes 0 and leaves them waiting.
-   sound_waits_here notes that this thread makes the work call (waits.h). */
+   sound_waits_here records this thread as the game's thread unless the clock thread
+   makes the work call during a game wait (waits.h). */
 void sound_pump(void)
 {
     sound_waits_here();
@@ -78,8 +79,8 @@ static void update_route_gains(struct voice_settings *voice)
 
 /* Replaces the voice's routes and copies up to eight bin and volume
    pairs. A null list clears the routing flag. An empty list keeps
-   the flag set with no routes. The game compares the order and all
-   eight possible pairs. */
+   the flag set with no routes. The game compares the count and the
+   listed pairs in order. */
 void sound_set_bins(struct voice_settings *voice, const DSMIXBINS *bins)
 {
     sound_lock_and_mix_if_step_due();

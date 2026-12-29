@@ -48,7 +48,7 @@ public:
 	virtual long v0() { return 1; }
 	__forceinline port_test_view(long a) : port_test_library(a) {}
 };
-/* the same object as another file of the game sees it, with the slots the port fills */
+/* the same object as this file sees it through port_test_view3, with the slots the port fills */
 class port_test_view3
 {
 public:

@@ -19,6 +19,8 @@ START_UP = 76               # the number of the script that the level begins wit
 LOOK_UP, LOOK_DOWN, WALK_TEST, LIFT_WAIT = 61, 62, 69, 72     # scripts called by START_UP
 WAIT_FUNCTION = 21          # a call to this function means the script is waiting
 WAIT_LIMIT = 6000           # ticks before the driver gives the gamepad script back control
+FIRST_LOOK_TICKS, NEXT_LOOK_TICKS = 8, 12
+LOOK_RETRY_TICKS = 60       # delay before answering the same look test again
 STILL_DISTANCE = 0.05       # maximum horizontal movement between still samples
 STILL_HEIGHT_CHANGE = 0.02  # maximum vertical movement on the lift
 ABSOLUTE_TIME = re.compile(r"^\d+(\.\d+)?$")
@@ -190,12 +192,12 @@ class Level2:
                 seconds, tick, f"no walk test in {WAIT_LIMIT:,} ticks" if late else "the walk test waits", l2["looks"]))
             self.send(l2["rest_lines"])
         elif inner in (LOOK_UP, LOOK_DOWN) and waits and (
-                l2.get("look_in") != inner or tick >= l2.get("look_at", 0) + 60):
+                l2.get("look_in") != inner or tick >= l2.get("look_at", 0) + LOOK_RETRY_TICKS):
             l2.update(looks=l2["looks"] + 1, look_in=inner, look_at=tick)
             self.log("%.1f s t%d: look test in script %d: a full push %s" % (
                 seconds, tick, inner, "up" if inner == LOOK_UP else "down"))
-            self.send(["+0 stick right 0 %d" % (1 if inner == LOOK_UP else -1), "+%dt stick right 0 0" % (
-                8 if l2["looks"] == 1 else 12)])
+            ticks = FIRST_LOOK_TICKS if l2["looks"] == 1 else NEXT_LOOK_TICKS
+            self.send(["+0 stick right 0 %d" % (1 if inner == LOOK_UP else -1), "+%dt stick right 0 0" % ticks])
         return True
 
     def script_has_run(self, seconds, tick, pos, fw):
@@ -251,7 +253,8 @@ class Level2:
 
     def onto_lift(self, seconds, tick, volume, pos, fw):
         """Walk into volume 0, on the lift, once the lines given back are made. Go on to its middle: otherwise the lift's
-        top leaves the unit short of volume 3. Stand there for 30 ticks, then give the next held lines back."""
+        top leaves the unit short of volume 3. Try up to three pushes toward the middle. Give the next held lines
+        back once the push is over and 30 ticks have passed since entry or the start of the last such push."""
         s, l2, c = self.s, self.s["l2"], centre(volume)
         if l2["phase"] == "wait0":
             why = self.lines_are_made(tick, pos)
@@ -286,7 +289,7 @@ class Level2:
     def lines_are_made(self, tick, pos):
         """Return the reason the driver can leave the device test, or None to keep waiting.
         The unit must be still. The runtime's line count shows when the returned commands are complete.
-        Without that count, accept five still samples while the thread is in script 72.
+        Without that count, accept five consecutive still samples if the last reading puts the thread in script 72.
         After 20 ticks in script 72, drop any unfinished commands because the device test is over."""
         l2 = self.s["l2"]
         self.count_still_samples(pos)
@@ -311,14 +314,14 @@ class Level2:
         """Wait until the lift is up: the unit 3.5 or more above where it stood in volume 0, and still. Then walk back
         off its top into volume 3, stand there for 40 ticks and give the next held lines back.
         The stand can end sooner. The level counts the unit after a few ticks, and a car then carries it away. The sign
-        of that is a unit that was in the volume and is now 5.0 or more from its middle. The box's floor is where the
-        unit stands."""
+        of that is a unit that was in the volume and is now at least 5.0 horizontally from its middle and still
+        at least 3.5 above where it stood in volume 0. The box's floor is where the unit stands."""
         s, l2, away = self.s, self.s["l2"], flat(pos, centre(volume))
         up = pos[2] - l2.get("z0", pos[2])
         if l2["phase"] == "wait3":
             last = self.count_still_samples(pos)
             # On the lift the unit can stand still while the floor is moving.
-            if l2["still"] and not abs(pos[2] - last[2]) <= STILL_HEIGHT_CHANGE:
+            if l2["still"] and abs(pos[2] - last[2]) > STILL_HEIGHT_CHANGE:
                 l2["still"] = 0
             if up < 3.5 or l2["still"] < 2:
                 self.give_back_late("wait3_from", tick, pos, f"no lift {WAIT_LIMIT:,} ticks after volume 0")

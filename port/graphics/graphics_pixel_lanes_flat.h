@@ -330,6 +330,26 @@ PORT_W_INLINE int PORT_W(common_level)(struct port_sampler const *sampler, wide_
 	return 1;
 }
 
+/* Sample the common starting level and blend in its successor for lanes in WEIGHED.
+   Leave the channels scaled for averaging. Return 0 if either read fails. */
+PORT_W_INLINE int PORT_W(sample_flat_levels)(struct port_wide_read const *r, struct port_plan_level const *l,
+	wide_vec const place[2], struct PORT_W(level_filter) const *filter, int weighed, wide_vec out[4],
+	enum port_flat_read flat, int own)
+{
+	wide_vec next[4];
+	int part;
+	if (!PORT_W(flat_level)(r, l, place[0], place[1], filter->linear, filter->linear_bits, out, flat, own))
+		return 0;
+	if (!weighed)
+		return 1;
+	if (!PORT_W(flat_level)(r, l + 1, place[0], place[1], filter->linear, filter->linear_bits, next, flat, own))
+		return 0;
+	for (part = 0; part < 4; part++)
+		if ((own >> part) & 1)
+			out[part] = out[part] + (next[part] - out[part]) * filter->rest;
+	return 1;
+}
+
 /* Sample a flat texture at each lane's mip level and blend in the next
    level where needed. FLAT selects the reader. OWN marks the channels
    to compute before filling in copies and constant alpha.
@@ -341,24 +361,19 @@ static inline __attribute__((always_inline)) int PORT_W(flat_of)(struct port_wid
 	enum port_flat_read flat, int own)
 {
 	struct PORT_W(level_filter) filter;
-	wide_vec next[4];
-	int weighed, part;
+	wide_vec const place[2] = { u, v };
+	int weighed;
 	if (!PORT_W(common_level)(r->sampler, lod, &l, &filter, &weighed))
 		return PORT_W(flat_two)(r, l, u, v, &filter, weighed & live, out, flat);
-	if (!PORT_W(flat_level)(r, l, u, v, filter.linear, filter.linear_bits, out, flat, own))
+	if (!PORT_W(sample_flat_levels)(r, l, place, &filter, weighed, out, flat, own))
 		return 0;
 	if (weighed)
-	{
-		if (!PORT_W(flat_level)(r, l + 1, u, v, filter.linear, filter.linear_bits, next, flat, own))
-			return 0;
-		for (part = 0; part < 4; part++)
-			if ((own >> part) & 1)
-				out[part] = out[part] + (next[part] - out[part]) * filter.rest;
 		r->state->counts->mip_weighed += (unsigned long)__builtin_popcount((unsigned)(weighed & live));
-	}
 	PORT_W(flat_end)(r->texture, own, out);
 	return 1;
 }
+
+#define PORT_PARTS_RGBA 15
 
 /* One reader for each kind of texture: compressed blocks, a swizzled level's texels, rows, a swizzled level's pairs. Nearly
    every texture is of the first two. Their readers (SPECIALIZE) have the steps once more for a texture with all four
@@ -368,10 +383,10 @@ static inline __attribute__((always_inline)) int PORT_W(flat_of)(struct port_wid
 		wide_vec u, wide_vec v, wide_vec lod, int live, wide_vec out[4]) \
 	{ \
 		int const own = r->texture->own; \
-		if (specialize && own == 15) \
-			return PORT_W(flat_of)(r, l, u, v, lod, live, out, flat, 15); \
-		if (specialize && own == 7) \
-			return PORT_W(flat_of)(r, l, u, v, lod, live, out, flat, 7); \
+		if (specialize && own == PORT_PARTS_RGBA) \
+			return PORT_W(flat_of)(r, l, u, v, lod, live, out, flat, PORT_PARTS_RGBA); \
+		if (specialize && own == PORT_PARTS_RGB) \
+			return PORT_W(flat_of)(r, l, u, v, lod, live, out, flat, PORT_PARTS_RGB); \
 		return PORT_W(flat_of)(r, l, u, v, lod, live, out, flat, own); \
 	}
 PORT_WIDE_FLAT(PORT_W(flat_blocks), PORT_FLAT_BLOCKS, 1)
@@ -411,7 +426,7 @@ static inline __attribute__((always_inline)) int PORT_W(flat_spread_of)(struct p
 	int const own = t->own;
 	wide_vec const none = port_w_splat(0.0f);
 	struct PORT_W(level_filter) filter;
-	wide_vec read[4], next[4], first[4], sum[4], over;
+	wide_vec read[4], first[4], sum[4], over;
 	wide_ivec count = (wide_ivec)how[0], on = port_w_splati(-1);
 	int weighed, part, i;
 	unsigned long counted = 0;
@@ -419,23 +434,16 @@ static inline __attribute__((always_inline)) int PORT_W(flat_spread_of)(struct p
 		return 0;
 	for (i = 0; i < (int)t->most; i++)
 	{
-		wide_vec along, u, v;
+		wide_vec along, at[2];
 		if (i && !port_w_bits(on = count > port_w_splati(i)))
 			break;
 		along = PORT_W(spread_pick)(port_spread_at[i], count);
-		u = place[0] + how[1] * along;
-		v = place[1] + how[2] * along;
-		if (!PORT_W(flat_level)(r, l, u, v, filter.linear, filter.linear_bits, read, flat, own))
+		at[0] = place[0] + how[1] * along;
+		at[1] = place[1] + how[2] * along;
+		if (!PORT_W(sample_flat_levels)(r, l, at, &filter, weighed, read, flat, own))
 			return 0;
 		if (weighed)
-		{
-			if (!PORT_W(flat_level)(r, l + 1, u, v, filter.linear, filter.linear_bits, next, flat, own))
-				return 0;
-			for (part = 0; part < 4; part++)
-				if ((own >> part) & 1)
-					read[part] = read[part] + (next[part] - read[part]) * filter.rest;
 			counted += (unsigned long)__builtin_popcount((unsigned)(weighed & live & port_w_bits(on)));
-		}
 		for (part = 0; part < 4; part++)
 			if ((own >> part) & 1)
 			{

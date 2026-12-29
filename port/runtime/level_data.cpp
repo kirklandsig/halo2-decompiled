@@ -367,7 +367,7 @@ static void arms_fit(s_level_memory const *memory, s_tag_header_globals *globals
 		first_person_model_fit(memory, arms[i].model_index);
 }
 
-/* Fits the points on which a vehicle hovers and its wheels. */
+/* Fits the points on which a vehicle hovers and its wheels and other ground contacts. */
 static void vehicle_fit(s_level_memory const *memory, s_vehicle_physics_definition *physics)
 {
 	memory->list_fit(physics->hover_points, &physics->hover_point_count, k_vehicle_hover_point_capacity,
@@ -414,9 +414,9 @@ static void character_fit(s_level_memory const *memory, s_character_definition *
 }
 
 /* Fits the data of one tag. Groups that are not named here are not looked at. Returns false only for a vehicle that lies
-   outside the memory: the console reads every vehicle as a level starts (map_construct_physics_shapes). It reads the
-   others only where the level uses them. So an empty record takes the place of a model, a drawn model, an animation
-   graph or a beam that lies outside. What else lies outside stays as it is. */
+   outside the memory: the console reads every vehicle as a level starts (map_construct_physics_shapes).
+   An empty record takes the place of a model, a drawn model, an animation graph or a beam that lies outside.
+   What else lies outside stays as it is. */
 static bool level_tag_fit(s_level_memory const *memory, s_cache_tag_instance *tag)
 {
 	static s_model_tag_view no_model;
@@ -482,8 +482,8 @@ static bool level_beginning_is_there(s_level_memory const *memory, s_cache_tags_
 		memory->has(tags->instances[globals].address, 1, sizeof(s_tag_header_globals)));
 }
 
-/* Tells the player, in the log and in a message, why the game goes back to the menu. Always returns false, so that a check
-   can end with it. */
+/* Tells the player why the game goes back to the menu. Writes to standard error and shows a message when enabled.
+   Always returns false, so that a check can end with it. */
 bool __fastcall port_level_tell_why(char const *why)
 {
 	port_host_player_say("port runtime: the game goes back to the menu: ", why);

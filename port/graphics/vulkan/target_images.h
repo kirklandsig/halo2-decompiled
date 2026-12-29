@@ -11,16 +11,39 @@ static void port_vk_textures_forget(struct port_vulkan_image const *image);
 static void port_vk_stencils_forget(struct port_vulkan_image *depth);
 static int port_vk_stencils_join(struct port_vulkan_image *depth);
 
-/* the image goes with all that was made for it; what it holds is lost */
+/* A flush can fail before it waits, for example when ending a command buffer runs out
+   of memory. Wait directly on the fences of work already submitted. If the card cannot
+   confirm completion, forget its handles without freeing resources it may still use. */
+static void port_vk_wait_before_image_destroy(void)
+{
+	VkFence fences[PORT_VULKAN_SUBMITS + 1];
+	uint32_t count;
+	VkResult waited;
+	/* A previous wait may have failed with the flush's own fence still in use. */
+	if ((!port_vk_idle_out && port_vk_flush(PORT_DRAIN_IMAGE)) || port_vk_hung)
+		return;
+	count = port_vk_append_pending_fences(fences, 0);
+	if (port_vk_idle_out)
+		fences[count++] = port_vk_idle_fence;
+	if (!count)
+		return;
+	waited = port_vk_wait_fences(count, fences);
+	if (waited == VK_ERROR_DEVICE_LOST)
+		waited = vkDeviceWaitIdle(port_vk_device);   /* as in port_vk_release */
+	if (waited != VK_SUCCESS && waited != VK_ERROR_DEVICE_LOST)
+		port_vk_leave_hung();
+	else
+		port_vk_idle_out = 0;
+}
+
+/* Discards the image and frees its resources without copying its pixels back to memory. */
 static void port_vk_image_destroy(struct port_vulkan_image *image)
 {
 	int i;
 	if (!image->used)
 		return;
-	/* nothing recorded may still name it. (Whether the wait ended well is not asked: a card that is lost or short of
-	   memory works on nothing after it, and what a card that hangs still has is only forgotten: port_vk_leave_all) */
-	port_vk_flush(PORT_DRAIN_IMAGE);
-	/* nor a texture read from it (its views) */
+	port_vk_wait_before_image_destroy();
+	/* Release views held by textures before the image itself. */
 	port_vk_textures_forget(image);
 	port_vk_stencils_forget(image);
 	PORT_VK_DESTROY_AND_CLEAR(vkDestroyFramebuffer, image->framebuffer);
@@ -180,7 +203,7 @@ static int port_vk_image_create(struct port_vulkan_image *image, struct port_tar
 	return !port_vulkan_check || image->shadow;
 }
 
-/* a copy of the whole color image from or to a buffer with rows of pitch bytes */
+/* a copy of the whole color image from or to a buffer with rows of pitch / 4 texels */
 static void port_vk_copy_region(struct port_vulkan_image const *image, VkBufferImageCopy *region)
 {
 	memset(region, 0, sizeof(*region));
@@ -191,6 +214,12 @@ static void port_vk_copy_region(struct port_vulkan_image const *image, VkBufferI
 	region->imageExtent.width = image->width;
 	region->imageExtent.height = image->height;
 	region->imageExtent.depth = 1;
+}
+
+/* The stencil bytes start after the tightly packed depth words, regardless of the target's pitch. */
+PORT_VK_INLINE VkDeviceSize port_vk_stencil_offset(struct port_vulkan_image const *image)
+{
+	return (VkDeviceSize)image->width * image->height * sizeof(uint32_t);
 }
 
 /* the regions of a whole copy, and how many: one for a colour image; two for
@@ -204,7 +233,7 @@ static uint32_t port_vk_copy_regions(struct port_vulkan_image const *image, VkBu
 	region[0].bufferRowLength = image->width;
 	region[0].imageSubresource.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
 	region[1] = region[0];
-	region[1].bufferOffset = (VkDeviceSize)image->width * image->height * 4;
+	region[1].bufferOffset = port_vk_stencil_offset(image);
 	region[1].imageSubresource.aspectMask = VK_IMAGE_ASPECT_STENCIL_BIT;
 	return 2;
 }
@@ -273,7 +302,7 @@ static void port_vk_depth_kind(struct port_vulkan_image *image, int over_w)
 static void port_vk_depth_to_staging(struct port_vulkan_image *image, unsigned char const *rows, size_t line_stride)
 {
 	uint32_t *depths = (uint32_t *)image->staging_bytes;
-	unsigned char *stencils = image->staging_bytes + (size_t)image->width * image->height * 4;
+	unsigned char *stencils = image->staging_bytes + (size_t)port_vk_stencil_offset(image);
 	DWORD row, column;
 	for (row = 0; row < image->height; row++)
 	{
@@ -296,7 +325,7 @@ static void port_vk_depth_to_staging(struct port_vulkan_image *image, unsigned c
 static void port_vk_depth_from_staging(struct port_vulkan_image const *image, unsigned char *rows, size_t line_stride)
 {
 	uint32_t const *depths = (uint32_t const *)image->staging_bytes;
-	unsigned char const *stencils = image->staging_bytes + (size_t)image->width * image->height * 4;
+	unsigned char const *stencils = image->staging_bytes + (size_t)port_vk_stencil_offset(image);
 	DWORD row, column;
 	for (row = 0; row < image->height; row++)
 	{
@@ -360,6 +389,7 @@ static void port_vk_rows_to_memory(struct port_vulkan_image const *image, unsign
 	port_memory_changes();
 }
 
+PORT_VK_INLINE DWORD port_vk_image_end(struct port_vulkan_image const *image);
 static int port_vk_carriable(struct port_vulkan_image const *image);
 static int port_vk_upload_carried(struct port_vulkan_image *image);
 static int port_vk_swizzled_carriable(struct port_vulkan_image const *image);
@@ -390,14 +420,13 @@ static int port_vk_upload(struct port_vulkan_image *image)
 	unsigned char const *memory;
 	port_raster_wait(PORT_STEP_BACKEND);
 
-	if (port_vk_carried.count &&
-		port_vk_ranges_overlap(&port_vk_carried, image->physical, image->physical + image->pitch * image->height))
+	if (port_vk_carried.count && port_vk_ranges_overlap(&port_vk_carried, image->physical, port_vk_image_end(image)))
 	{
 		if (port_vk_carriable(image) && port_vk_carry_state > 0)
 			return port_vk_upload_carried(image);
 		if (port_vk_swizzled_carriable(image) && port_vk_carry_state > 0 && port_vk_order_ready(image))
 			return port_vk_swizzled_fill(image);
-		if (!port_vk_carry_settle(image->physical, image->physical + image->pitch * image->height, 0))
+		if (!port_vk_carry_settle(image->physical, port_vk_image_end(image), 0))
 			return 0;
 	}
 	memory = port_vk_memory_rows(image);
@@ -642,7 +671,7 @@ static void port_vk_back_kind_add(struct port_vk_back_kind *added)
 	port_vk_back_kinds_other++;
 }
 
-/* Start a copy report with the reason and the target whose pixels went back to memory. */
+/* Start a copy report with the reason and the target whose pixels need to go back to memory. */
 PORT_VK_INLINE void port_vk_back_kind_init(struct port_vk_back_kind *kind,
 	struct port_vulkan_image const *image, int what)
 {
@@ -670,7 +699,7 @@ static void port_vk_back_kind_count(int what, struct port_vulkan_image const *he
 		kind.width = s->width;
 		kind.height = s->height;
 		kind.pitch = s->pitch;
-		kind.levels = s->mip_reads ? (s->mip_levels ? s->mip_levels : 1) : 1;
+		kind.levels = s->mip_reads && s->mip_levels ? s->mip_levels : 1;
 		kind.linear = s->linear;
 		kind.swizzled = s->swizzled;
 		kind.cube = s->cube;

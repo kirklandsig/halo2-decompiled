@@ -121,8 +121,11 @@ def mut_inline_helper(body, rng, context=None):
     if not helpers:
         return None
     volatile = _volatile_names(body, context)
+    literals = _literal_spans(body)
     cands = []
     for m in re.finditer(r'(?<![\w.])(?<!->)(?P<name>' + '|'.join(map(re.escape, helpers)) + r')\s*\(', body):
+        if _in_literal(literals, m.start()):
+            continue
         ret, params, expr = helpers[m.group('name')]
         got = _call_args(body, m.end() - 1)
         if got is None:
@@ -205,7 +208,8 @@ def _arith_type(expr, types, context):
 
     Comparisons and logical operators give bool. For arithmetic, double
     takes precedence over real, then dword over long. Narrow integers
-    promote to long. For shifts, use the left operand's type.
+    promote to long. If a top-level operator is a shift, use only the
+    first operand's type after checking all operand types.
     Return None when the type cannot be inferred.
     """
     e = expr.strip()
@@ -331,7 +335,8 @@ def _template(part, helper, defined):
     """Build regexes that match one expression or store from helper in the caller.
 
     Return (pattern, captured names) pairs. Each pattern allows different
-    spacing and a choice of parentheses around parameters. Pass the captured
+    spacing. For a parenthesized parameter that is not followed by '->',
+    try separate patterns with and without the parentheses. Pass the captured
     names from earlier stores as defined so repeated uses match the same text.
 
     A parameter p normally uses capture group h_p. For p->field, capture
@@ -393,7 +398,7 @@ def _pure(text):
     """Check for apparent calls, assignments, increments and decrements.
     Ignore parenthesized text that looks like a type cast."""
     return CALLEE.search(re.sub(r'\(\s*[A-Za-z_][\w \t]*\**\s*\)', ' ', text)) is None \
-        and not re.search(r'(?:\+\+|--|(?<![=!<>])=(?!=))', text)
+        and not re.search(r'(?:\+\+|--|<<=|>>=|(?<![=!<>])=(?!=))', text)
 
 
 def _postfix(text):
@@ -558,8 +563,10 @@ def _expand_macro(h, args, volatile, context):
         arg = raw[match[1] or match[2]]
         before, after = match.string[:match.start()], match.string[match.end():]
         if match[1]:
-            call_or_cast = re.search(r'[\w\])]\s*$', before) or re.match(r'\s*[\w(]', after)
-            if not _plain_arg(arg, volatile, context) or call_or_cast:
+            call = re.search(r'[\w\])]\s*$', before)
+            # A cast operand can start with *p or &x. In (index) & 0xffff the & is binary.
+            cast = re.match(r"""\s*(?:[\w(*!~+'"-]|&\s*[A-Za-z_(*])""", after)
+            if not _plain_arg(arg, volatile, context) or call or cast:
                 return f'({arg})'
         return _separate_operators(arg, before, after)
 

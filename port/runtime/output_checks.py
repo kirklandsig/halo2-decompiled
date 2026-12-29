@@ -46,8 +46,8 @@ STACK_OVERFLOW_LAST_LINE = 'port runtime: the game has ended at a fault. The lin
 
 
 def stack_overflow_checks(output, errors):
-    """On Linux: the runtime's report of each stack overflow the test's
-    children made (its NOTE line counts them), one whole line each, the
+    """On Linux: the runtime's report of each stack overflow the test
+    expects to be reported (its NOTE line counts them), one whole line each, the
     address within 64 KB below the thread's kept stack, on the main thread
     and on the others as many times as counted."""
     counted = re.search(r"^NOTE stack overflow reports: (\d+) \(main thread (\d+), others (\d+)\)$", output, re.M)
@@ -245,8 +245,9 @@ DRIVES_STATUS = {"second": 2, "second-saves": 2, "second-maps": 2}
 
 def make_drives_folders(root, stem):
     """the folders drives_test.cpp reads: files on a full device, a folder
-    nobody may write in, a file nobody may open, a folder and a file that
-    cannot be read, and saved games"""
+    nobody may write in, a file nobody may open, a file that cannot be
+    read, and saved games. test.py adds the Linux-only folder that cannot
+    be listed for the duration of the run."""
     if stem != "drives_test":
         return
     for name in ("full", "forbidden", "held", "shut", "failing"):
@@ -259,8 +260,6 @@ def make_drives_folders(root, stem):
     (root / "failing" / "a.map").symlink_to("/proc/self/mem")
     (root / "forbidden").chmod(0o555)
     (root / "away").symlink_to("not-there")
-    # (another user's; a folder of the test's own with no right to read it could not be cleared away after the run)
-    (root / "unlisted").symlink_to("/proc/1/fd")
     # Make the saves that port_saves_start in save_folders.c finds at startup.
     # The last two digits of each folder name identify the case.
     # 01 and 02 are interrupted saves. 03 is complete. Another program may
@@ -384,7 +383,7 @@ def lost_disk_message(line):
 def lost_disk_line_checks(output, errors, mode):
     """The lines for the player that lost_files_test.cpp leads to, all of them and in their order: two for each wait of
     the game's that is not "without a word", as the disk goes and as it is back, and one for a disk that fails, until the
-    next return. A disk that was away and back before the game asked for anything counts as such a return too."""
+    next return. A disk that goes away and comes back before the game waits does not count as such a return."""
     output, errors = output.replace("\r", ""), errors.replace("\r", "")
     said = [lost_disk_message(line) for line in errors.splitlines()
             if line.startswith(DRIVES_PREFIX) and " free, and the game may take " not in line]
@@ -616,8 +615,9 @@ def playstation_checks(errors, mode):
 def gamepad_line_checks(output, errors, mode):
     """Check the Windows gamepad test's messages for the selected mode.
     The controller tests count reports about connections, button mappings and motors.
-    Each model the gamepad library does not recognize gets one warning unless another
-    gamepad is playing. The stack overflow tests check the crash report."""
+    The two unknown models in the test each get one warning unless another gamepad
+    is playing. The two PlayStation pads held by another program get a message each
+    in either case. The stack overflow tests check the crash report."""
     if mode == "joypads-sticks":
         return guessed_order_checks(errors)
     for family, checks in (("switch", switch_checks), ("halves", halves_checks), ("playstation", playstation_checks)):
@@ -701,6 +701,9 @@ PLACES_RUNS_LINUX = [
     ("the program's own status", {"HALO2_PORT_TEST_MODE": "status", "PORT_TEST_SITS": "f3800000 1", "PORT_TEST_AGAIN": "1"}),
     ("taken in every start", {"HALO2_PORT_TEST_MODE": "lacking", "PORT_TEST_SITS": "f3800000 1000", "PORT_TEST_AGAIN": "20"}),
     ("no leave to start again", {"HALO2_PORT_TEST_MODE": "no-start", "PORT_TEST_AGAIN": "0", "PORT_TEST_NO_START": "1"}),
+    # The large stack puts a library in the second view. Occupy the first as well.
+    ("both views taken and no leave to start again", {"HALO2_PORT_TEST_MODE": "no-start", "PORT_TEST_AGAIN": "0",
+                                                     "PORT_TEST_NO_START": "1", "PORT_TEST_SITS": "83800000 1"}),
     ("the first view's place taken in every start", {
         "HALO2_PORT_TEST_MODE": "lacking-first", "PORT_TEST_SITS": "83800000 1000", "PORT_TEST_AGAIN": "20",
         "PORT_TEST_FIXED_LAYOUT": "1"}),
@@ -766,6 +769,9 @@ def places_line_checks(output, errors, mode):
     errors = errors.replace("\r", "")
     said = [line for line in errors.splitlines() if line.startswith("port runtime: ")]
     host = re.search(r"^on (Linux|Windows), (\d+) more starts$", output, re.M)
+    # With both views occupied, memory.c reports the second one.
+    if mode == "lacking-first" and "both graphics views are taken" in output:
+        mode = "lacking"
     lacking = PLACES_LACKING_RE.get(mode)
     told = {name: len(line.findall(errors)) for name, line in PLACES_LACKING_RE.items()}
     new = 1 if host and host.group(1) == "Windows" and host.group(2) != "0" and not lacking else 0
@@ -804,8 +810,8 @@ FIRST_RUNS = [(shows, {"HALO2_PORT_TEST_MODE": mode}) for shows, mode in (
 # ---------------------------------------------------------------------------
 # finish_test.cpp
 
-# finish_test.cpp's runs, on both hosts: the program ended in the middle of
-# a save, by what (HALO2_PORT_TEST_MODE)
+# finish_test.cpp's runs on both hosts: what the program writes and how
+# it ends (HALO2_PORT_TEST_MODE)
 FINISH_RUNS = [
     ("the window closed in the middle of a save", {"HALO2_PORT_TEST_MODE": "window"}),
     ("the program ended in the middle of a save", {"HALO2_PORT_TEST_MODE": "exit"}),
@@ -946,7 +952,7 @@ def log_file_checks(root, output, mode):
                        "a setting that is no number is said" if mode == "wrong" else "nothing is said of the setting"))
         checks += [(not cuts and last["a"] == 20000 and numbers[0][0] == ("a", 1), "the whole log is there")]
         return [("PASS" if good else "FAIL", "port_log_watch", what) for good, what in checks]
-    # the number of the last line that each thread of log_test.cpp writes, by mode (20000 in the modes above)
+    # the number of the last line that each thread of log_test.cpp writes, by mode (20000 in whole and wrong)
     want = {"long": 60010, "memory": 60010, "crash": 60000, "two": 30000}[mode]
     bytes_per_line = 101 if b"\r\n" in whole else 100
     written = bytes_per_line * (last["a"] + last["b"])

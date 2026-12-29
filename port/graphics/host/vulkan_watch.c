@@ -211,6 +211,7 @@ long device_submits;
 
 /* Returns the submission number that WATCH_LOST or WATCH_HANG selects for the open device.
    The setting lists one number per device in opening order, separated by commas.
+   Only devices for which the backend calls vkGetDeviceQueue count.
    Returns zero if the setting gives no number for this device. */
 long submission_asked(char const *setting)
 {
@@ -272,6 +273,9 @@ static void driver_ask_less(void)
 	OWN(vkBindBufferMemory, driver_not_asked);
 	OWN(vkGetImageMemoryRequirements, own_image_size);
 	OWN(vkMapMemory, own_bytes);
+	/* check_ranges still tracks visibility when there is no driver call. */
+	real_vkFlushMappedMemoryRanges = NULL;
+	real_vkInvalidateMappedMemoryRanges = NULL;
 	OWN(vkGetQueryPoolResults, own_counts);
 #undef OWN
 }

@@ -189,7 +189,7 @@ struct join_view
 {
 	long state;		/* an e_network_session_state */
 	long connected_after;	/* milliseconds from the join's begin to the channel to the host, or 0 */
-	long requests;		/* the join requests sent */
+	long requests;		/* attempts to queue a join request */
 	long members;
 	long membership;	/* 1: the host's list of the members and its settings have come.
 				   network_session_update_joining (0x617c0) requires both before
@@ -230,7 +230,7 @@ static void join(long index, const s_session_description *hosted, const char *di
 	check(joining->has_target_parameters, "the join starts (session_search_menu_join 0x199c47, network_session_manager_join_description)");
 	unsigned int start = port_link_test_milliseconds();
 	/* Allow ten seconds or 30 frame intervals, whichever is longer.
-	   Stop as soon as the join has a result. */
+	   Check for a result after each frame's sleep. */
 	unsigned int limit = JOIN_WAIT_FRAMES * (unsigned)period;
 	if (limit < MIN_JOIN_WAIT_MS)
 		limit = MIN_JOIN_WAIT_MS;

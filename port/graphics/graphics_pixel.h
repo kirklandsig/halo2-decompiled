@@ -143,8 +143,11 @@ struct port_pixel_state
 	   (PSInputTexture) */
 	DWORD dot_mappings[PORT_TEXTURE_STAGES];
 	DWORD input_textures[PORT_TEXTURE_STAGES];
-	/* a bit for each stage with its alpha kill on (D3DTSS_ALPHAKILL 4): a
-	   pixel whose texel there has an alpha of 0 is left out */
+	/* a bit for each active stage that reads a texel with alpha kill on
+	   (D3DTSS_ALPHAKILL 4). A pixel whose texel there has an alpha of 0
+	   is left out. With one such stage, no alpha test and color writes
+	   off, port_pixel_begin replaces the kill with an alpha test and
+	   clears this mask. */
 	unsigned kill;
 	struct port_sampler samplers[PORT_TEXTURE_STAGES];
 	/* port_pixel_triangle sets each stage's level of detail for the triangle.
@@ -475,7 +478,9 @@ int port_pixel_finish(struct port_pixel_state const *state, float color[4], DWOR
    PORT_RASTER_BANDS (graphics_stages.h). Call port_pixel_plan_end
    after the draw to release the plan.
    The plan runs the same steps as port_pixel_shade, port_pixel_lods_at
-   and port_pixel_finish. HALO2_PORT_PIXEL_PLAN selects the mode.
+   and port_pixel_finish. Only wide spans handle alpha kill in a plan.
+   When state->kill is nonzero, use port_pixel_shade for individual pixels.
+   HALO2_PORT_PIXEL_PLAN selects the mode.
    port_pixel_plan_mode returns 0 for no plans, 1 for plans and 2 for plans
    checked against the ordinary path. port_pixel_plan_checking returns 1 for
    a plan that is checked. port_pixel_plan_bytes counts one checked pixel's
@@ -491,7 +496,7 @@ struct port_pixel_plan *port_pixel_plan_begin_at(struct port_pixel_state const *
 void port_pixel_plan_band(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state);
 void port_pixel_plan_end(struct port_pixel_plan *plan);
 int port_pixel_plan_checking(struct port_pixel_plan const *plan);
-int port_pixel_plan_shade(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state,
+void port_pixel_plan_shade(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state,
 	float const diffuse[4], float const specular[4], float const texture[4][4], float fog, float out[4]);
 void port_pixel_plan_lods_at(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state *state,
 	struct port_lod_planes const *planes, float column, float row, float lods[PORT_TEXTURE_STAGES]);
@@ -516,7 +521,9 @@ void port_pixel_plan_span_pixel(struct port_pixel_plan *plan, unsigned band, uns
 	float fog);
 void port_pixel_plan_span_shade(struct port_pixel_plan *plan, unsigned band, unsigned lanes,
 	struct port_pixel_state const *state, float out[][4]);
-/* the triangle's planes set out once a triangle for port_pixel_plan_lods_at */
+/* Set out the triangle's planes for port_pixel_plan_lods_at.
+   The plain rasterizer does this once per triangle in each band.
+   port_wide_alone does it for each group of pixels with planes. */
 void port_pixel_plan_lods_triangle(struct port_pixel_plan *plan, unsigned band, struct port_lod_planes const *planes);
 /* with the alpha test on, how close the colour's alpha, as the byte the
    test compares, is to its reference: PORT_CLOSE_ALPHA within one step,
@@ -554,9 +561,11 @@ struct port_pixel_counts
 	unsigned long dot_lookups;          /* attempted dot-product texture lookups, even with the sampler off */
 	unsigned long fog_reads;            /* draws with fog on whose pixel program reads the fog register */
 	unsigned long fog_unwritten;        /* vertices whose program wrote no fog output (the factor read as 1) */
-	/* (these two are found by work of their own that no pixel needs: the
-	   software path counts them with a frame file unless HALO2_PORT_RASTER_COUNTS=0,
-	   with HALO2_PORT_RASTER_COUNTS=1 or with HALO2_PORT_PIXEL_WIDE=check) */
+	/* The plain rasterizer counts these two for the triangles it processes.
+	   With counts off, band setup can skip triangles that cover no pixels.
+	   The wide rasterizer does extra work to count them with a frame file
+	   unless HALO2_PORT_RASTER_COUNTS=0, with HALO2_PORT_RASTER_COUNTS=1
+	   or with HALO2_PORT_PIXEL_WIDE=check. */
 	unsigned long past_level0;          /* triangles with a stage's triangle level of detail above 0.25 */
 	unsigned long lod_per_pixel;        /* triangles whose level of detail is worked out at each pixel (in memory) */
 	unsigned long lod_biases_unknown;   /* stages with a level bias that is no number within 16 levels (read as 0) */
@@ -565,9 +574,10 @@ struct port_pixel_counts
 	                                       they are. While it counts past_level0 it looks for no such stretch, except
 	                                       with HALO2_PORT_PIXEL_WIDE=check */
 	/* cube map and dot-product reads under the minifying filter (in
-	   memory), and those of them past level 0. A read whose level cannot
-	   matter (no level but the first read, one filter near and far) is in
-	   neither, on any path */
+	   memory), and those with a level of detail above 0.25. Linear mip
+	   filtering can also read level 1 at smaller positive values and at
+	   0.25. A read whose level cannot matter (no level but the first read,
+	   one filter near and far) is in neither, on any path */
 	unsigned long lookups_minified, lookups_past_level0;
 	unsigned long cube_faces_flat;      /* stages reading a cube map as flat or as a volume (its first face) */
 	/* stages with a flat texture where a cube map is read (as

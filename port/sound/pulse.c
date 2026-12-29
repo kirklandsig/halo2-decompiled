@@ -36,7 +36,7 @@ static struct {
     void (*operation_unref)(struct pa_operation *);
 } pulse_output;
 
-static const struct pulse_call calls[] = {
+static const struct sound_library_call calls[] = {
     {&pulse_output.describe_sink, "pa_context_get_sink_info_by_name"},
     {&pulse_output.ask_timing, "pa_stream_update_timing_info"},
     {&pulse_output.latency, "pa_stream_get_latency"},
@@ -58,7 +58,7 @@ static uint64_t asked_at;
 static int load(void)
 {
     library = sound_load_library("HALO2_PORT_SOUND_PULSE_LIBRARY", PULSE_LIBRARY, library, &kept);
-    return library && pulse_look_up_common(library) && pulse_look_up(library, calls, sizeof(calls) / sizeof(calls[0]));
+    return library && pulse_look_up_common(library) && sound_load_calls(library, calls, sizeof(calls) / sizeof(calls[0]));
 }
 
 static void unload(void)
@@ -83,7 +83,8 @@ static int turn_until(uint64_t end_ms)
 
 /* ---- The question to the server: which speakers has its default device, its
    "sink"? The question starts no server, and gives up after a second:
-   sound_host_silent, where the server said nothing in that time. */
+   sound_host_silent if the connection or the speaker query is still
+   incomplete when the time runs out. */
 enum { pulse_patience_ms = 1000 };
 struct sink_answer { int done; unsigned speakers; };
 
@@ -141,7 +142,8 @@ unsigned sound_pulse_speakers(void)
 /* Takes the server's answer to ask_timing. If the query succeeded, sets
    PLAYED_AT, the time at which the last frame will have been played.
    Clears ASKED_AT either way, so the next query can go out.
-   PLAYED_AT is the time of the request plus the reported delay. The delay
+   PLAYED_AT is the time of the request plus the reported delay.
+   A negative delay counts as zero. The delay
    applies then or shortly afterward, but the answer may wait until a write
    or the final drain runs the loop. The library's estimate between answers
    can drift by tens of milliseconds when the server takes large groups
@@ -149,10 +151,10 @@ unsigned sound_pulse_speakers(void)
 static void timing_told(struct pa_stream *playing, int good, void *unused)
 {
     uint64_t us;
-    int early;
+    int negative_latency;
     (void)unused;
-    if (good && pulse_output.latency(playing, &us, &early) >= 0)
-        played_at = asked_at + (early ? 0 : us);
+    if (good && pulse_output.latency(playing, &us, &negative_latency) >= 0)
+        played_at = asked_at + (negative_latency ? 0 : us);
     asked_at = 0;
 }
 
@@ -177,8 +179,9 @@ static int pulse_play(const int16_t *samples, unsigned frames)
     return pulse_send(&server);
 }
 
-/* The frames written and not played yet (the queue follows the device's
-   clock with it). */
+/* Returns the estimated playback delay in frames (the queue follows
+   the device's clock with it). Until the first usable timing
+   answer it returns sound_host_unknown. */
 static unsigned pulse_holding(void)
 {
     uint64_t now = port_monotonic_us();
@@ -195,7 +198,9 @@ static void all_played(struct pa_stream *playing, int good, void *done)
 
 static void pulse_finish(int played)
 {
-    if (server.stream && played) {
+    if (!server.stream)
+        return; /* A waiting queue still needs the library saved by the speaker query. */
+    if (played) {
         int done = 0;
         struct pa_operation *waiting = pulse_output.drain(server.stream, all_played, &done);
         while (waiting && !done && pulse_turn(&server, 1) >= 0)

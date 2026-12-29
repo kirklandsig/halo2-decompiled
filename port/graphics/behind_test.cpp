@@ -32,14 +32,17 @@ enum
 	WIDTH = 640, HEIGHT = 480,
 	SCENES = 4,    /* of pass 1, each told apart from the others */
 	QUADS = 40,    /* over the whole window, in each scene */
-	MOST = 24      /* frames of pass 2 */
+	MOST = 24,     /* frames of pass 2 */
+	BETWEEN_FRAMES_US = 20000
 };
 
 static double const MIN_WAIT_MS = 10.0;
 
+/* Send the built-in program a color and a position at a pixel center.
+   set_colored_window_vertex uses the test program's pixel edges instead. */
 static void vertex(float x, float y, DWORD color)
 {
-	D3DDevice_SetVertexDataColor(9, color);
+	D3DDevice_SetVertexDataColor(TEST_COLOR_INPUT, color);
 	send_position(D3DVSDE_VERTEX, x, y);
 }
 
@@ -153,7 +156,7 @@ static void present_pass(DWORD const sums[SCENES])
 	{
 		double began;
 		if (drawn)
-			usleep(20000);
+			usleep(BETWEEN_FRAMES_US);
 		scene(drawn % SCENES);
 		began = now_ms();
 		D3DDevice_Swap(0);

@@ -26,8 +26,8 @@ enum
 	PORT_STEP_CLEAR,        /* a software clear the queue did not take */
 	PORT_STEP_SWIZZLED,     /* a swizzled target's copies the queue did not take */
 	PORT_STEP_VISIBILITY,   /* a visibility test's draw drawn at once */
-	PORT_STEP_FRAME,        /* the frame file's and the window's frames the queue did not take */
-	PORT_STEP_CHECK,        /* the checks, and the tests' own reads */
+	PORT_STEP_FRAME,        /* frame file and window copies the queue does not take, and the app's pause */
+	PORT_STEP_CHECK,        /* checks and buffer reads for tests, frame captures and the window */
 	PORT_STEP_BACKEND,      /* the drawing backend, before it reads or writes the memory */
 	PORT_STEPS
 };
@@ -53,9 +53,10 @@ void port_target_window_answer(void);
    carried bytes brought to the memory).
 
    Between two of these a busy test can mark individual textures for comparison again (port_memory_changes_of).
-   Otherwise the Vulkan backend compares a texture's bytes with its kept copy once an epoch, not at every draw. A present does
-   not move the epoch: each write of the game's own into a texture follows a lock in the same function, and memory that
-   gets a new texture was tested for busy when the old one went */
+   Otherwise the Vulkan backend compares a texture's bytes with its kept copy once an epoch, not at every draw.
+   Presenting a frame does not by itself move the epoch. A successful call to port_vk_download does.
+   The game locks textures for direct pixel updates. The texture cache loads new levels into reserved
+   memory and checks whether old textures are busy before reusing their memory. */
 extern unsigned long port_memory_epoch;
 void port_memory_changes(void);
 /* the same for some memory alone, by a busy test of the resource it belongs to (graphics_resources.c's
@@ -67,8 +68,8 @@ unsigned port_memory_changes_of(void const *bits, size_t bytes);
 /* ---- targets ---- */
 
 /* whether the draw (clear 0) or the clear (1) the game asks for now is passed over, as the frame is left out
-   (graphics_target.c). It is asked in a drawn frame too while port_frames_fewer is set: the answer is 0, and the target
-   is noted as one that a drawn frame drew into */
+   (graphics_target.c). It is asked in a drawn frame too while port_frames_fewer is set. The answer is 0.
+   It records requests for supported color targets except the linear front and back buffers. */
 int port_target_passed(int clear);
 /* a target the device can work on: a colour target with 32 bits a pixel, or the depth and stencil buffer */
 struct port_target
@@ -80,9 +81,9 @@ struct port_target
 	DWORD format;      /* The format used for drawing. Swizzled colors use their linear format.
                            Shadow maps use PORT_DEPTH_FORMAT. */
 	int depth;         /* 1 for the depth and stencil buffer */
-	/* a swizzled colour target: the memory holds its pixels in bitmap_get_swizzled_offsets's order, and everything
-	   else (the drawing backend's image, its buffer and its kept copy, the software path's copy) in rows of pitch
-	   (width * 4) */
+	/* A swizzled color target holds its pixels in bitmap_get_swizzled_offsets's order in game memory and
+	   the backend's carry buffer. The backend's image, staging buffer and kept copy and the software path's
+	   copy use rows of pitch (width * 4). */
 	int swizzled;
 };
 /* the depth and stencil format the device works on, which render_device_create_basic asks for, and
@@ -108,9 +109,10 @@ void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out *vertic
 	unsigned const *order, unsigned count);
 /* whether a draw's triangles may be made from its different vertices (HALO2_PORT_PLACES) */
 int port_target_places_on(void);
-/* Returns 1 if port_target_draw first tries to make the triangles of a draw of COUNT corners from its different vertices.
-   The vertices may then come with x, y, z and w alone (port_vertices_unfinished): port_target_draw itself
-   works out the other results of those that it needs */
+/* Returns 1 if port_target_draw accepts unfinished vertices for a draw of COUNT corners.
+   The places check requires complete vertices even though it first assembles triangles by vertex index.
+   The vertices may otherwise come with x, y, z and w alone when this returns 1 (port_vertices_unfinished).
+   port_target_draw itself works out the other results of those that it needs. */
 int port_target_takes_unfinished(D3DPRIMITIVETYPE primitive, unsigned count);
 /* D3DDevice_Clear on the render target and the depth target, within the viewport: the colour part (flags 0xf0, or some
    of its bits), the depth (flag 1) and the stencil (flag 2) */
@@ -173,7 +175,8 @@ struct port_target_counts
 	unsigned long backend_draws;           /* drawn by the drawing backend on its image */
 	unsigned long undrawn;                 /* no program, no memory, no target the device works on, or a kind not drawn */
 	unsigned long triangles;               /* triangles after culling, before the guard and viewport cuts */
-	unsigned long pixels;                  /* pixels the software rasterizer wrote, without those port_raster_queued_pixels still gives */
+	unsigned long pixels;                  /* pixels that pass the software rasterizer's tests, excluding those
+	                                          still counted by port_raster_queued_pixels */
 	unsigned long line_draws, point_draws; /* draws of lines and of points (each line or point two triangles) */
 	/* memory the game hands on (port_vulkan_handed_on) */
 	unsigned long memory_handed_on;        /* its page-protection calls that the backend heard */

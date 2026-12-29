@@ -6,7 +6,7 @@
 #include "../../../src/network/simulation/simulation_update_encoding.cpp"
 #include "limits.h"
 
-enum { PLACES = 2048, TEST_IDENTIFIER = 0x1234 };
+enum { OBJECT_SLOTS = 2048, TEST_IDENTIFIER = 0x1234 };
 s_record_pool *g_object_headers, *g_player_records;
 void player_action_initialize(s_player_action *action)
 {
@@ -45,18 +45,21 @@ static void port_test(void)
 	static s_record_pool objects, players;
 	static s_player_datum player_places[k_variant_player_limit];
 	long const identifier_bits = TEST_IDENTIFIER << k_record_pool_salt_shift;
-	long const last = identifier_bits | (PLACES - 1), behind = identifier_bits | PLACES;
+	long const last_object = identifier_bits | (OBJECT_SLOTS - 1);
+	long const first_invalid_object = identifier_bits | OBJECT_SLOTS;
 	long const last_player = identifier_bits | (k_variant_player_limit - 1);
 
-	objects.maximum_count = PLACES;
+	objects.maximum_count = OBJECT_SLOTS;
 	g_object_headers = &objects;
 	limit_check(takes(NONE, NONE, NONE), "an action without an object is taken");
-	limit_check(takes(last, last, last), "one with objects that have a place is taken");
-	limit_check(!takes(behind, NONE, NONE), "one that uses an object behind the last place is refused");
-	limit_check(!takes(NONE, behind, NONE), "one that strikes such an object is refused");
-	limit_check(!takes(NONE, NONE, behind) && !takes(NONE, NONE, 0x7fffffff), "one that aims at such an object is refused");
+	limit_check(takes(last_object, last_object, last_object), "one with objects that have a place is taken");
+	limit_check(!takes(first_invalid_object, NONE, NONE), "one that uses an object behind the last place is refused");
+	limit_check(!takes(NONE, first_invalid_object, NONE), "one that strikes such an object is refused");
+	limit_check(!takes(NONE, NONE, first_invalid_object) && !takes(NONE, NONE, 0x7fffffff),
+		"one that aims at such an object is refused");
 	g_object_headers = NULL;
-	limit_check(takes(NONE, NONE, NONE) && !takes(last, NONE, NONE), "before there is a table, one that names an object is refused");
+	limit_check(takes(NONE, NONE, NONE) && !takes(last_object, NONE, NONE),
+		"before there is a table, one that names an object is refused");
 	limit_check(!takes(NONE, NONE, NONE, last_player), "before there is a table of players, one that aims at a player is refused");
 	players.size = sizeof(s_player_datum);
 	players.data = (byte *)player_places;

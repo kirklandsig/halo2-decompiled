@@ -4,13 +4,15 @@
 
    The work on a group is written once, in graphics_raster_lanes.h and
    graphics_pixel_lanes.h. graphics_raster.c includes the first of them once
-   for each form, and graphics_wide.c the second. Both headers begin by
-   including this file, which therefore has no guard. graphics_plan_levels.c
-   includes it too, for the four-lane form alone. These settings choose the
-   form:
+   for each form, and graphics_wide.c the second. Both headers include
+   this file, which therefore has no guard. graphics_plan_levels.c
+   includes it too, for the four-lane form alone. If that file comes
+   first in the same translation unit, graphics_pixel_lanes.h skips
+   the four-lane include. These settings choose the form:
 
      PORT_WIDE_LANES 4                       four pixels, any processor
-     PORT_WIDE_LANES 8                       eight, a processor with AVX2
+     PORT_WIDE_LANES 8                       eight, AVX2, FMA and POPCNT with
+                                             system support for AVX registers
      PORT_WIDE_LANES 8 and PORT_WIDE_HALVES  eight in two registers of four
                                              (graphics_halves.h)
 

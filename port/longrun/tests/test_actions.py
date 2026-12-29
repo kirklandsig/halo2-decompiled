@@ -76,6 +76,20 @@ class Actions(unittest.TestCase):
                 self.assertEqual(list(player.go_to((distance, 0, 0), until=lambda: offered)), [1])
             player.say.assert_called_once_with("+0 mouse 0 0", "+0 up w")
 
+    def test_steady_offer(self):
+        """Count from the first good reading after a failure. Only the start must precede the deadline."""
+        player = KeyCases.__new__(KeyCases)
+        player.now, player.game = 0, SimpleNamespace(tick=90)
+        with patch("person.keyboard.Reading", side_effect=[True, False, True, True, True]):
+            wait = player.steadily(bool, within=1)
+            for tick in (90, 100, 115, 129):
+                player.game.tick = tick
+                next(wait)
+            player.game.tick = 130
+            with self.assertRaises(StopIteration) as done:
+                next(wait)
+            self.assertTrue(done.exception.value)
+
     def test_weapon_search(self):
         """A failed walk counts as a try. Each new search skips it and takes the nearest remaining weapon."""
         player = Things()
@@ -152,7 +166,7 @@ class Actions(unittest.TestCase):
             self.assertTrue(offered())
 
     def test_vehicle_route(self):
-        """Only a failed walk with no offer calls for a route over the floors."""
+        """Only a failed walk with no offer to flip a vehicle calls for a route over the floors."""
         player = Vehicles()
         player.game = SimpleNamespace(memory=Mock())
         player.game.memory.bytes.return_value = struct.pack("<3f", 1, 2, 3)
@@ -429,7 +443,7 @@ class Readings(unittest.TestCase):
         self.assertEqual(player.note.call_args_list, [call(line) for line in player.run.told])
 
     def test_mapping_priority(self):
-        """A library in shared memory counts as a library. A named executable mapping counts as a file."""
+        """A library in shared memory counts as a library. Execute permission does not override the name's classification."""
         mappings = [(0, 4, "r-xp", "/dev/shm/code.so"), (4, 8, "r-xp", "/data"), (8, 12, "r-xp", "[stack]")]
         kinds = ("libraries and programs", "other files", "the stack and the system's own")
         self.assertEqual(addresses.kinds(mappings), {(kind, "to 64 KB"): (1, 4) for kind in kinds})

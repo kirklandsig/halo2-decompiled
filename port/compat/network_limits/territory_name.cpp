@@ -19,13 +19,13 @@ void __fastcall localized_text_copy(long, long, word *buffer)
 	buffer[1] = 0;
 }
 
-/* The number of letters that the name of a territory has. */
-static long letters_of(short territory)
+/* Returns the number of letters supplied for the territory token.
+   An event with territory NONE returns zero and leaves the destination untouched. */
+static long letters_of(short territory, word *text)
 {
 	static const wchar_t token[] = L"#territory_name";
 	static c_territories_game_engine engine;
 	static s_event event;
-	static word text[ROOM];
 
 	event.territory_index = territory;
 	return engine.c_territories_game_engine::get_event_token_text(
@@ -35,17 +35,21 @@ static long letters_of(short territory)
 static void port_test(void)
 {
 	static s_loaded_scenario scenario;
+	word text[ROOM] = {}, before[ROOM];
 	bool all_named = true;
 
 	g_scenario = &scenario;
 	scenario.territory_string_list_index = TERRITORY_STRING_LIST_INDEX;
 	for (short i = 0; i < k_maximum_territories; i++)
-		all_named = all_named && letters_of(i) == 1;
+		all_named = all_named && letters_of(i, text) == 1;
 	limit_check(all_named && looked_up == k_maximum_territories, "each of the eight territories has a name");
-	limit_check(letters_of(NONE) == 0, "no territory has none");
+	memset(text, 'x', sizeof(text));
+	memcpy(before, text, sizeof(text));
+	limit_check(letters_of(NONE, text) == 0 && !memcmp(text, before, sizeof(text)),
+		"an event with no territory supplies zero letters and leaves the name buffer untouched");
 	looked_up = 0;
 	/* The message stores the index plus one in four bits, so the last possible index is 14. */
 	for (short i = k_maximum_territories; i < 15; i++)
-		letters_of(i);
+		letters_of(i, text);
 	limit_check(looked_up == 0, "nobody looks for the name of a ninth one");
 }

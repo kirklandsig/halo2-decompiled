@@ -31,6 +31,7 @@ static void port_test(void)
 {
 	long const port_requested_bytes = 64 * 1024;
 	double const retry_tolerance_seconds = 0.001;
+	double const counter_sample_seconds = 0.05;
 	double const counter_tolerance_seconds = 1.0e-6;
 	/* After this many cache updates, retries check the time elapsed since the first request. */
 	static struct { long updates_before_time_check; real seconds; } const waits[] = {
@@ -59,7 +60,7 @@ static void port_test(void)
 	double const start = port_seconds();
 	timing_counter_start(&counter);
 	double const inside = port_seconds();
-	while (port_seconds() < inside + 0.05)
+	while (port_seconds() < inside + counter_sample_seconds)
 		;
 	double const least = port_seconds() - inside, counted = timing_ticks_to_seconds(timing_counter_stop(&counter));
 	double const most = port_seconds() - start;

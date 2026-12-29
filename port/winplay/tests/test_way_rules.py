@@ -37,7 +37,7 @@ def level_way_first():
     w, a = level_world_run(200.0, boxes=boxes, waits=(12,), also=(42, 9), ways=ways)
     lv = a.level
     hops = [h["index"] for h in lv.hops]
-    assert hops[:1] == [12] and [p[0] for p in w.passed] == [12], (hops, w.passed)
+    assert hops[:1] == [12] and w.passed_waits() == [12], (hops, w.passed)
     summary = lv.summary()
     assert summary["way first"] == [[40, 12]], summary["way first"]
     assert sum(1 for r in lv.rows if "goes first: the way file has a way to it near the unit" in r["what"]) == 1
@@ -57,7 +57,7 @@ def level_way_first():
     assert level.LevelAnswer.linked_way(9, led)[1] == [9, 12]
     w4, a4 = level_world_run(200.0, boxes=boxes, waits=(12,), also=(42, 9), ways=led)
     hops = [h["index"] for h in a4.level.hops]
-    assert hops[:2] == [12, 9] and [p[0] for p in w4.passed][:1] == [12], (hops, w4.passed)
+    assert hops[:2] == [12, 9] and w4.passed_waits()[:1] == [12], (hops, w4.passed)
 
     # The wait with a way near shows only once the other is gone for: that one is dropped
     class SlowScripts(LevelWorld):
@@ -102,13 +102,13 @@ def level_reread():
             return level_world_run(limit=300.0, boxes=boxes, waits=(9, 12), kind=NewsWorld, ways=way_files.read_ways(path))
         w, a = run_with(first + second)
         s = a.level.summary()["way file"]
-        assert [p[0] for p in w.passed] == [9, 12] and [n["volume"] for n in s["walked"]] == [9, 12] and \
+        assert w.passed_waits() == [9, 12] and [n["volume"] for n in s["walked"]] == [9, 12] and \
             len(s["read again"]) == 1 and s["read again"][0][1] == [12], (w.passed, s)
         text = level_report_text(a.level.summary(), a.level.rows)
         assert "read again at" in text and "(ways new or changed: 12)" in text, text
         w2, a2 = run_with("no way file\n")
         s2 = a2.level.summary()["way file"]
-        assert [p[0] for p in w2.passed] == [9, 12] and not s2["read again"] and list(s2["ways"]) == ["9"] and \
+        assert w2.passed_waits() == [9, 12] and not s2["read again"] and list(s2["ways"]) == ["9"] and \
             any("changed and is not used" in r["what"] for r in a2.level.rows), (w2.passed, s2)
     return "read again at %.0f s, the way to volume 12 walked from %.0f s; a spoilt file not used" % (
         s["read again"][0][0], s["walked"][1]["run second"])
@@ -157,11 +157,11 @@ def level_onward():
     w, lv, ways = onward_run({9: (25, 40.0)}, limit=260.0)
     s = lv.summary()
     begun = way_start_times(s, 25)
-    assert [p[0] for p in w.passed] == [9, "machine", 15] and len(begun) == 1 and begun[0] >= w.passed[0][1] + 38.0 and \
+    assert w.passed_waits() == [9, "machine", 15] and len(begun) == 1 and begun[0] >= w.passed[0][1] + 38.0 and \
         s["stands"][0].get("onward") == 25, (w.passed, ways, s["stands"], last_rows(lv))
     assert any("the way file's way to volume 25 is walked meanwhile" in r["what"] for r in lv.rows)
     w2, _, ways2 = onward_run({}, limit=260.0)
-    assert [p[0] for p in w2.passed] == [9] and not ways2, (w2.passed, ways2)
+    assert w2.passed_waits() == [9] and not ways2, (w2.passed, ways2)
     return "volume 9 at %.0f s, the way to 25 walked from %.0f s, volume 15 at %.0f s; without the line: stood" % (
         w.passed[0][1], begun[0], w.passed[2][1])
 
@@ -173,7 +173,7 @@ def level_onward_at_once():
     w, lv, _ = onward_run(AT_ONCE, limit=260.0)
     s = lv.summary()
     begun = way_start_times(s, 25)
-    assert [p[0] for p in w.passed] == [9, "machine", 15] and len(begun) == 1 and \
+    assert w.passed_waits() == [9, "machine", 15] and len(begun) == 1 and \
         begun[0] <= w.passed[0][1] + 3.0 < s["hops"][0]["passed at"] and s["hops"][0]["through"] == 25, (
             w.passed, begun, s["hops"][:2], last_rows(lv))
     w2, lv2, ways2 = onward_run(AT_ONCE, waits=(9,), also=None)
@@ -204,7 +204,7 @@ def level_onward_gone_back():
             DoorWorld.read(self)
     w, lv, _ = onward_run(AT_ONCE, limit=400.0, kind=SlowWorld)
     gone = [r["run second"] for r in lv.rows if "way on to volume 25 is walked at once" in r["what"]]
-    assert [p[0] for p in w.passed][:1] == [9] and len(gone) == 1 and w.passed[0][1] > gone[0] + 10.0, (
+    assert w.passed_waits()[:1] == [9] and len(gone) == 1 and w.passed[0][1] > gone[0] + 10.0, (
         w.passed, gone, last_rows(lv))
     return "volume 9 at %.0f s" % w.passed[0][1]
 
@@ -216,14 +216,15 @@ def level_onward_from_save():
     The player can also start at the first point of the preceding way when the way to 25 is
     too low to count as nearby. Without goals, the player stays put."""
     from_save = dict(limit=60.0, waits=(), also=None, start=(1.0, 0.0, 1.6))
+    # With no start line, the way's last point (5, 0) is relative to the saved position (1, 0).
+    way_end = (6.0, 0.0)
     w, lv, ways = onward_run(AT_ONCE, goals=[[9], [25]], **from_save)
-    assert ways == [(25, "walked to its end")] and geometry.flat(w.unit(), (5.0, 0.0)) <= 0.8, (ways, w.unit(), last_rows(lv))
+    assert ways == [(25, "walked to its end")] and geometry.flat(w.unit(), way_end) <= 0.8, (ways, w.unit(), last_rows(lv))
     w2, lv2, ways2 = onward_run(AT_ONCE, goals=[], **from_save)
-    assert not ways2 and geometry.flat(w2.unit(), (5.0, 0.0)) > 0.8, (ways2, w2.unit(), last_rows(lv2))
+    assert not ways2 and geometry.flat(w2.unit(), from_save["start"]) == 0.0, (ways2, w2.unit(), last_rows(lv2))
     low = {9: [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]], 25: [[1.2, 0.0, -0.7]] + [[x, y, -0.7] for x, y, _ in ONWARD_WAY[1:]]}
     w3, lv3, ways3 = onward_run(AT_ONCE, goals=[[9], [25]], ways=low, **from_save)
-    assert geometry.flat(w3.unit(), (6.0, 0.0)) <= 0.8, (       # (the frame begins at the unit's start, 1 along x)
-        ways3, w3.unit(), last_rows(lv3))
+    assert geometry.flat(w3.unit(), way_end) <= 0.8, (ways3, w3.unit(), last_rows(lv3))
 
 
 @check
@@ -276,7 +277,7 @@ def level_onward_moving_floor():
                 self.eye[0] = min(x, 4.3)
     high = {**ONWARD_BOXES, 9: ((1.0, 0.0, -0.4), 0.0, (1.0, 1.0, 5.0), VOLUME_NONE)}
     w, lv, _ = onward_run(AT_ONCE, limit=200.0, boxes=high, kind=ArmWorld)
-    assert [p[0] for p in w.passed] == [9, "machine", 15] and \
+    assert w.passed_waits() == [9, "machine", 15] and \
         any("a floor that moves, joined by its flat distance" in r["what"] for r in lv.rows), (
             w.passed, w.unit(), last_rows(lv, 16))
 
@@ -290,7 +291,7 @@ def level_onward_in_a_fight():
               [-6.0, 6.0, 0.0]]
     ways = stand_in_ways({12: places}, onwards={9: (12, 0.0)}, runs={12})
     w, lv = fire_world_run(watcher=FightWatcher, kind=FightWorld, foe_until=1e9, fight=True, foe=(3.0, 5.2, 1.0), ways=ways)
-    assert [p[0] for p in w.passed] == [9, 12] and [h["index"] for h in lv.hops] == [9, 12] and \
+    assert w.passed_waits() == [9, 12] and [h["index"] for h in lv.hops] == [9, 12] and \
         lv.hops[0]["passed at"] <= w.passed[0][1] + 12.0 and w.deaths == 0, (w.passed, lv.hops)
 
 
@@ -314,7 +315,7 @@ def level_run():
     w, lv = go({12})
     s = lv.summary()
     n = first_walk_in(s)
-    assert [p[0] for p in w.passed] == [9, 12] and n.get("chained", 0) >= 3 and n.get("run from") and \
+    assert w.passed_waits() == [9, 12] and n.get("chained", 0) >= 3 and n.get("run from") and \
         n["reached"] >= n["places"] - 1, (w.passed, n)
     while_run = [f for f in s["vitality"]["fights"] if n["run from"][0] <= f["run second"] <= (n["to"] or 1e9)]
     assert not while_run and not s["vitality"]["retreats"] and w.lowest > 0.0 and w.deaths == 0, (while_run, w.lowest)
@@ -324,14 +325,15 @@ def level_run():
     n2 = first_walk_in(lv2.summary())
     assert not n2.get("chained") and (not w2.passed[1:] or w.passed[1][1] < w2.passed[1][1] - 5.0), (
         w.passed, w2.passed)
-    # a place out of sight beside it: gone to with the shield low, the enemy near fought from there, and the way run on once the shield is whole
+    # a place marked as cover beside it: gone to with the shield low, the enemy near fought from there, and the way
+    # run on once the shield is whole
     cover = stand_in_ways({12: run_places()}, runs={12}, covers=[
         {"volume": 12, "box": [-1.5, 1.4, 3.0, 6.0], "places": [[0.6, 3.6, 0.0], [1.4, 2.8, 0.0]]}])
     w3, lv3 = fire_world_run(watcher=FightWatcher, kind=FightWorld, foe_until=1e9, fight=True, shield=0.2, body=0.002,
                              foe_shield=0.0, ways=cover, walk=0.15)
     s3 = lv3.summary()["vitality"]
     r3 = [x for x in s3["retreats"] if x.get("cover") == 12]
-    assert r3 and [p[0] for p in w3.passed] == [9, 12] and w3.deaths == 0 and any(
+    assert r3 and w3.passed_waits() == [9, 12] and w3.deaths == 0 and any(
         r3[0]["run second"] <= f["run second"] <= (r3[0]["to"] or 1e9) for f in s3["fights"]), (
         s3["retreats"], s3["fights"], w3.passed, w3.deaths)
     return "volume 12 at %.0f s in %d pushes (%d places taken in the same push as the one before), walked: %s in %d; a place " \
@@ -358,7 +360,7 @@ def level_dash():
     (w, lv), (w2, lv2) = go({12}), go(set())
     s = lv.summary()
     dash, run_only = first_walk_in(s), first_walk_in(lv2.summary())
-    assert [p[0] for p in w.passed] == [9, 12] == [p[0] for p in w2.passed], (w.passed, w2.passed, dash, run_only)
+    assert w.passed_waits() == [9, 12] == w2.passed_waits(), (w.passed, w2.passed, dash, run_only)
     spent = lambda q: q["to"] - q["run from"][0]
     rest_seconds = lambda q: q["rested"][0][1] - q["rested"][0][0]
     assert dash.get("dashed", 0) >= 3 and not run_only.get("dashed") and dash["reached"] >= dash["places"] - 1 and \
@@ -378,14 +380,14 @@ def level_dash():
     w3, lv3 = dash_with_rest(fight=True, reach=6.4, shield=0.4)
     s3 = lv3.summary()
     rested = first_walk_in(s3)
-    assert [p[0] for p in w3.passed] == [9, 12] and w3.deaths == 0 and len(rested.get("rested") or []) == 1 and \
+    assert w3.passed_waits() == [9, 12] and w3.deaths == 0 and len(rested.get("rested") or []) == 1 and \
         rest_seconds(rested) > 1.0 and rested["rested"][0][2] == 12 and rested["dashed"] >= 3, (w3.passed, rested)
     text = level_report_text(s3, lv3.rows)
     assert "a rest at place 12 of the way" in text and "rests on the way to 12" in text, text
     # struck where it rests, it goes on at once, not after RUN_REST seconds of it
     w4, lv4 = dash_with_rest(fight=False, retreat=False, reach=8.2, shield=0.09)
     struck_at_rest = first_walk_in(lv4.summary())
-    assert [p[0] for p in w4.passed] == [9, 12] and struck_at_rest.get("struck at rest") == 1 and \
+    assert w4.passed_waits() == [9, 12] and struck_at_rest.get("struck at rest") == 1 and \
         len(struck_at_rest["rested"]) == 1 and rest_seconds(struck_at_rest) < 4.0, (w4.passed, struck_at_rest)
     return "%d places in %.1f s with the stick kept over (%d pushes), %.1f s only run (%d pushes); a rest of %.1f s, one of %.1f s " \
         "where the unit was struck" % (dash["places"], spent(dash), dash["pushes"], spent(run_only), run_only["pushes"],
@@ -402,7 +404,7 @@ class LateWorld(LevelWorld):
     def read(self):
         LevelWorld.read(self)
         if self.turned is not None and self.t >= self.turned:
-            self.turned, self.yaw = None, geometry.off(0.0, self.yaw + 90.0)
+            self.turned, self.yaw = None, geometry.angle_change(0.0, self.yaw + 90.0)
         if self.picture is None or self.t - self.picture[0] >= self.late - 1e-6:
             self.picture = (self.t, LevelWorld.values(self)[:2])
 
@@ -436,8 +438,8 @@ def level_look_walk():
         with put_back(DeviceWorld):
             DeviceWorld.FRAME = 0.1
             w, a = level_world_run(kind=world, boxes=boxes, limit=400.0, walk=0.2)
-        assert [p[0] for p in w.passed] == [9, 12] and a.level.by_look == record, (w.passed, record)
-        return w.passed[1][1] - 20.0
+        assert w.passed_waits() == [9, 12] and a.level.by_look == record, (w.passed, record)
+        return w.passed[1][1] - w.scene_end
     by_look, by_camera = go(), go(record=False)
     assert by_look < 0.85 * by_camera, (by_look, by_camera)
     turned = geometry.turned_to([0.6, 0.0, 0.8], 90.0)
@@ -457,13 +459,13 @@ def level_look_far():
         places = [[3.0 - k, 2.0 + 0.5 * k, 0.0] for k in range(1, 9)]
         w, lv = fire_world_run(watcher=with_look_record(UnitWatcher), kind=world, foe_until=0.0, walk=0.2,
                                ways=stand_in_ways({12: places}, start=(0.0, 0.0, 1.0, 0.0)))
-        assert [p[0] for p in w.passed] == [9, 12], w.passed
+        assert w.passed_waits() == [9, 12], w.passed
         return w.passed[1][1], sum(1 for r in lv.rows if "in one push" in r["what"])
 
     def planned(self, *args, **kw):
         begin(self, *args, **kw)
-        if self.kept is not None:
-            self.kept["planned"] = True
+        if self.current_way is not None:
+            self.current_way["planned"] = True
     (at, chained), (without, none) = go(True), go(False)
     assert chained and not none and at < without, (at, chained, without, none)
     with put_back():
@@ -478,56 +480,50 @@ def level_other_way():
     Without the line the unit does not get there."""
     boxes = {9: ((7.0, 0.0, 0.8), 0.0, (0.8, 1.0, 1.0), VOLUME_NONE)}
     places = [[1.0, 0.0, 0.0], [2.2, 0.0, 0.0], [3.5, 0.0, 0.0], [5.2, 0.0, 0.0], [7.0, 0.0, 0.0]]
-    worlds, flags = [], {}
+    flags = {}
     other = [[2.2, 0.0, 0.0], [2.4, -3.0, 0.0], [5.5, -3.0, 0.0], [6.0, -1.0, 0.0], [7.0, 0.0, 0.0]]
 
     def read_doors(self, second):
-        u = worlds[-1].unit()
+        u = self.watcher.world.unit()
         self.doors_near = {5: {"index": 5, "second": second, "centre": [4.0, 0.0, u[2] + 0.3], "away": geometry.flat(u, (4.0, 0.0)),
                                "radius": 1.5, "open": 0.0, "state": "shut", "flags": 0, "front": True, "others": 0}}
         self.door_states = {5: "shut"}
         if flags:
             self.door_states[6] = "shut"
             self.door_places = {5: [4.0, 0.0, u[2] + 0.3], 6: [4.0, -3.0, u[2] + 0.3]}
-            self.door_held = {idx: bool(f & doors.DOOR_NOT_ITSELF) for idx, f in flags.items()}
+            self.script_only = {idx: bool(f & doors.DOOR_NOT_ITSELF) for idx, f in flags.items()}
         return self.doors_near
-
-    class World(WallWorld):
-        def __init__(self, *args, **kw):
-            worlds.append(self)
-            WallWorld.__init__(self, *args, **kw)
 
     def run_with_doors(**more):
         """Try the route past the shut door with the supplied way file rules."""
         ways = stand_in_ways({9: list(places)}, file="a way", **more)
-        return level_world_run(limit=240.0, boxes=boxes, waits=(9,), kind=World, cell=0, fine=0,
-                               walls=(((4.0, -1.5), (4.0, 30.0)),), ways=ways)
+        with put_back():
+            level.LevelAnswer.read_doors = read_doors
+            return level_world_run(limit=240.0, boxes=boxes, waits=(9,), kind=WallWorld, cell=0, fine=0,
+                                   walls=(((4.0, -1.5), (4.0, 30.0)),), ways=ways)
 
-    with put_back():
-        level.LevelAnswer.read_doors = read_doors
-        w, a = run_with_doors(ors={9: [list(other)]})
-        x, _ = run_with_doors()
-    s = a.level.summary()
-    assert [q[0] for q in w.passed] == [9] and s["other ways"] == {"9": 1}, (
-        w.passed, s["other ways"], last_rows(a.level))
-    text = level_report_text(s, a.level.rows)
+    with_alternate, alternate_answer = run_with_doors(ors={9: [list(other)]})
+    without_line, _ = run_with_doors()
+    summary = alternate_answer.level.summary()
+    assert with_alternate.passed_waits() == [9] and summary["other ways"] == {"9": 1}, (
+        with_alternate.passed, summary["other ways"], last_rows(alternate_answer.level))
+    text = level_report_text(summary, alternate_answer.level.rows)
     assert "The way to volume 9 was changed for another of the file's at a shut door, 1 time" in text, text
-    assert not x.passed, x.passed
+    assert not without_line.passed, without_line.passed
     # a door that opens for nobody who comes near: the other way from the start, with no stand at it
     flags.update({5: doors.DOOR_NOT_ITSELF, 6: 0})
-    with put_back():
-        level.LevelAnswer.read_doors = read_doors
-        # The alternate route begins beyond the first door for a player turning back there.
-        alternate = [[5.2, 0.0, 0.0], [3.5, 0.0, 0.0]] + other
-        y, c = run_with_doors(ors={9: [list(alternate)]})
-        flags[6] = doors.DOOR_NOT_ITSELF
-        _, d = run_with_doors(ors={9: [list(alternate)]})
-    assert [q[0] for q in y.passed] == [9] and y.passed[0][1] < w.passed[0][1] - 20.0 and not c.level.other_ways and any(
-        "does not open by itself: another of the file's ways" in q["what"] for q in c.level.rows), (
-            y.passed, w.passed, last_rows(c.level))
-    assert not any("does not open by itself" in q["what"] for q in d.level.rows)
+    # The alternate route begins beyond the first door for a player turning back there.
+    alternate = [[5.2, 0.0, 0.0], [3.5, 0.0, 0.0]] + other
+    first_held, held_answer = run_with_doors(ors={9: [list(alternate)]})
+    flags[6] = doors.DOOR_NOT_ITSELF
+    _, both_held_answer = run_with_doors(ors={9: [list(alternate)]})
+    details = (first_held.passed, with_alternate.passed, last_rows(held_answer.level))
+    assert first_held.passed_waits() == [9] and first_held.passed[0][1] < with_alternate.passed[0][1] - 20.0, details
+    assert not held_answer.level.other_ways and any(
+        "does not open by itself: another of the file's ways" in q["what"] for q in held_answer.level.rows), details
+    assert not any("does not open by itself" in q["what"] for q in both_held_answer.level.rows)
     return "passed at %.0f s by the other way, at %.0f s where the first way's door opens for nobody; without the line not in " \
-        "240 s" % (w.passed[0][1], y.passed[0][1])
+        "240 s" % (with_alternate.passed[0][1], first_held.passed[0][1])
 
 
 class CarrierWatcher(LevelWatcher):
@@ -541,8 +537,12 @@ class CarrierWatcher(LevelWatcher):
     # Keep the simulated layout independent of the reader in carriers.py.
     VOLUME_TABLE, VOLUME_SIZE, VOLUME_NODE_NAME = 0x10c, 0x44, 8
     NAME_SIZE, TAG_SIZE, TAG_DEFINITION = 4, 16, 8
-    MODEL_HANDLE, NODE_COUNT, NODE_TABLE, NODE_SIZE = 0x38, 0x78, 0x7c, 0x5c
+    MODEL_HANDLE_FIELD, NODE_COUNT, NODE_TABLE, NODE_SIZE = 0x38, 0x78, 0x7c, 0x5c
     MATRIX_OFFSET_FIELD, MATRIX_OFFSET, MATRIX_SIZE = 0x116, 0x200, 0x34
+
+    NODE_0_NAME, NODE_1_NAME = 0x99, 0x1234
+    # The low 16 bits select object 7, its definition at tag 5 and its model at tag 6.
+    CARRIER_HANDLE, OBJECT_TAG_HANDLE, MODEL_TAG_HANDLE = 0x120007, 0xe1230005, 0x770006
 
     def __init__(self, world):
         LevelWatcher.__init__(self, world)
@@ -556,16 +556,16 @@ class CarrierWatcher(LevelWatcher):
         volume = self.VOLUMES + self.VOLUME_SIZE * 9
         known = {0x1000: ("<I", self.NAMES), 0x1004: ("<I", self.TAGS), 0x1008: ("<I", self.SCENARIO),
                  self.SCENARIO + self.VOLUME_TABLE: ("<I", self.VOLUMES),
-                 volume + self.VOLUME_NODE_NAME: ("<i", 0x1234),
-                 self.NAMES + self.NAME_SIZE * 102: ("<i", 0x120007),
+                 volume + self.VOLUME_NODE_NAME: ("<i", self.NODE_1_NAME),
+                 self.NAMES + self.NAME_SIZE * 102: ("<i", self.CARRIER_HANDLE),
                  self.NAMES + self.NAME_SIZE * 103: ("<i", -1),
-                 self.THING: ("<I", 0xe1230005),
+                 self.THING: ("<I", self.OBJECT_TAG_HANDLE),
                  self.THING + self.MATRIX_OFFSET_FIELD: ("<h", self.MATRIX_OFFSET),
                  self.TAGS + self.TAG_SIZE * 5 + self.TAG_DEFINITION: ("<I", self.DEFINITION),
-                 self.DEFINITION + self.MODEL_HANDLE: ("<i", 0x770006),
+                 self.DEFINITION + self.MODEL_HANDLE_FIELD: ("<i", self.MODEL_TAG_HANDLE),
                  self.TAGS + self.TAG_SIZE * 6 + self.TAG_DEFINITION: ("<I", self.MODEL),
                  self.MODEL + self.NODE_COUNT: ("<i", 2), self.MODEL + self.NODE_TABLE: ("<I", self.NODES),
-                 self.NODES: ("<i", 0x99), self.NODES + self.NODE_SIZE: ("<i", 0x1234)}
+                 self.NODES: ("<i", self.NODE_0_NAME), self.NODES + self.NODE_SIZE: ("<i", self.NODE_1_NAME)}
         if address in known:
             raw = struct.pack(*known[address])
             return raw if len(raw) == size else None
@@ -593,9 +593,10 @@ class CarrierWorld(LevelWorld):
 
 @check
 def level_carried():
-    """A box placed on an object is where the object's node has it now, as the game works it out. The walk to it begins
+    """A box placed on an object follows the object's node. The walk to it begins
     when it stands and ends when it moves far enough off. One whose object is not in the level is left alone."""
-    # its middle 0.25 to each side of the node (the game scales the box's place, not its extents)
+    # Its middle is 0.25 to each side of the node. The harness scales only the box's position.
+    # The game also scales its dimensions in world space.
     carried = {9: ((0.0, 0.0, 0.5), 0.0, (1.0, 1.0, 2.0), 102), 12: DEFAULT_BOXES[12]}
     w, a = level_world_run(kind=CarrierWorld, boxes=carried, waits=(9, 12), limit=260.0)
     gone, b = level_world_run(kind=CarrierWorld, boxes={9: carried[9][:3] + (103,), 12: carried[12]}, waits=(9, 12),
@@ -604,7 +605,7 @@ def level_carried():
     first = [r for r in a.level.rows if "is carried by object 7" in r["what"]]
     assert [r["what"].endswith("it stands") for r in first][:4] == [False, True, False, True], [r["what"] for r in first]
     assert [t for t in told if "moved off with object 7: the walk to it ends" in t], told[:60]
-    assert [k for k, _ in w.passed] == [9, 12] and w.passed[0][1] > 70.0, w.passed
+    assert w.passed_waits() == [9, 12] and w.passed[0][1] > 70.0, w.passed
     alone = [r["what"] for r in b.level.rows if "placed on an object (its object name 103): left alone" in r["what"]]
     assert alone and not gone.passed, (alone, gone.passed)
     box = carriers.carried_box(CarrierWatcher(w), 9, {"volume object": 102, "volume position": [1.0, 0.0, 0.0],
@@ -674,9 +675,9 @@ def level_go_back():
     assert held.passed[-1][0] == 12 and len(late) == 1 and "did not get on" in late[0]["back"], (held.passed, late)
     again, _, times, _ = pit_run(falls=99, limit=700.0)
     assert len(times) == progress.STUCK_BACKS and again.fell >= progress.STUCK_BACKS and \
-        [p[0] for p in again.passed] == [9], (times, again.fell, again.passed)
+        again.passed_waits() == [9], (times, again.fell, again.passed)
     off, lv, _, _ = pit_run(on=False)
-    assert not lv.summary()["saves"] and [p[0] for p in off.passed] == [9], off.passed
+    assert not lv.summary()["saves"] and off.passed_waits() == [9], off.passed
     return "fell at %.0f s, on again at %.0f s, 12 passed at %.0f s; a hole found by the clock at %.0f s; %d times at most" % (
         back[0]["run second"], back[0]["went on at"], w.passed[-1][1], late[0]["run second"], progress.STUCK_BACKS)
 
@@ -685,15 +686,16 @@ def level_go_back():
 def level_fall_forgotten():
     """Check that the player forgets a fall if another wait passes after it.
     Such a drop leads onward on the third level's last way. While the player stands after a wait passes,
-    a new fall can still send the player back to the checkpoint. Time alone cannot."""
+    a new fall can still send the player back to the checkpoint. With no trip record, the usual
+    timeout for lack of progress does not apply."""
     _, lv, _, _ = pit_run()
     fell, below, above = {"second": 0.0, "height": 9.0, "volume": 12}, [0.0, 0.0, 0.0], [0.0, 0.0, 9.0]
-    lv.stuck_on, lv.saving, lv.stuck_tries, lv.kept, lv.planned, lv.gain_at = True, None, 0, None, None, 100.0
-    lv.hop, lv.dropped = lv.hop or {}, dict(fell, passed=len(lv.passed))
+    lv.stuck_on, lv.saving, lv.stuck_tries, lv.current_way, lv.planned, lv.gain_at = True, None, 0, None, None, 100.0
+    lv.trip, lv.dropped = lv.trip or {}, dict(fell, passed=len(lv.passed))
     assert "dropped 9.0" in lv.stuck({"unit centre": below}, 100.0)
     lv.dropped = dict(fell, passed=len(lv.passed) - 1)
     assert lv.stuck({"unit centre": below}, 100.0) is None and lv.dropped is None, lv.dropped
-    lv.hop, lv.stand_for, lv.dropped = None, [40, 90.0], dict(fell, passed=len(lv.passed))
+    lv.trip, lv.stand_for, lv.dropped = None, [40, 90.0], dict(fell, passed=len(lv.passed))
     assert "dropped 9.0" in lv.stuck({"unit centre": below}, 100.0)
     lv.dropped = None
     assert lv.stuck({"unit centre": above}, 1000.0) is None

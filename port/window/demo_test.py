@@ -237,7 +237,7 @@ def demo_options(log, dry, env, lines):
 
 
 def demo_in_tree(log, env, data, lines, fake):
-    """Check that demo.py builds in the source tree and refuses to run unless the graphics device calls the window.
+    """Check that demo.py reports an in-tree build and refuses to run unless the graphics device calls the window.
     Replace the test tree at FAKE and leave it in place for the following checks."""
     checks = []
 
@@ -358,7 +358,7 @@ def demo_card_list(here):
 
 
 def demo_card_choice():
-    """the device a run takes, by the graphics device's own rule"""
+    """the first device a run tries, by the graphics device's own rule"""
     checks = []
     own, package, virtual, soft = MADE_UP_CARDS
     twin = (2, "Made-up Graphics")
@@ -764,7 +764,7 @@ def sound_test_tree(name, host_output):
 
 
 def run_sound_check(log, tree, sound, env, *, name="", extra=None):
-    """Run the sound dry run in the test tree and log its options and output."""
+    """Run the sound dry run in the test tree and log its extra options and output."""
     options = ""
     if extra is not None:
         sound = sound + extra
@@ -927,7 +927,7 @@ def check_queue_dry_runs(log, sound, quiet):
 
 def demo_sound_own_queue(log, sound, quiet):
     """Check that demo.py leaves the queue unset when the host output supplies a default
-    measured for the whole game. This also applies to the Windows program because the
-    measured default keeps the sound from running out under Wine.
+    measured for the whole game. This also applies to the Windows program.
+    An explicit queue or one from the environment overrides the default.
     Check the whole_game_queue_ms name in host_output.c, the queue choices and the dry runs."""
     return check_queue_source() + check_queue_choices() + check_queue_dry_runs(log, sound, quiet)

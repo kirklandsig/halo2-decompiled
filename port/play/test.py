@@ -6,13 +6,15 @@
 
 First it clears the caller's settings for the port, its folders and the gamepads, and sets HALO2_PORT_ROOT to the
 tests' own folder, build/play/test-root (test_settings.own). Each check has a process of its own, and some of them run side by
-side. Python 3, standard library only; a check's scratch files go to a folder of its own under build/play, which is
+side. The Python code uses only the standard library. The runtime reader check also uses clang, nm and a
+32-bit Linux build environment. A check's scratch files go to a folder of its own under build/play, which is
 deleted at its end."""
 import argparse
 import multiprocessing
 import os
 import shutil
 import sys
+from collections import deque
 from multiprocessing import connection
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -35,11 +37,11 @@ from tests import driver_walk, driver_weapons  # noqa: E402, F401
 OUTCOMES = ("pass", "FAIL", "skip")         # what a check's process answers with, by its exit code
 
 
-def one_check(name):
-    """Run one named check, remove its scratch folders and print the result. Exit with the result's index in OUTCOMES."""
+def one_check(check):
+    """Run one check, remove its scratch folders and print the result. Exit with the result's index in OUTCOMES."""
     how, why = "pass", ""
     try:
-        next(fn for fn in common.CHECKS if fn.__name__ == name)()
+        check()
     except common.Skip as e:
         how, why = "skip", ": %s" % e
     except (Exception, SystemExit) as e:    # (every check is reported)
@@ -47,26 +49,32 @@ def one_check(name):
     finally:
         for folder in common.SCRATCH:
             shutil.rmtree(folder, ignore_errors=True)
-    print("%s  %s%s" % (how, name, why), flush=True)
+    print("%s  %s%s" % (how, check.__name__, why), flush=True)
     sys.exit(OUTCOMES.index(how))
 
 
-def side_by_side(names, max_jobs):
+def side_by_side(checks, max_jobs):
     """Run up to max_jobs checks at once and return their outcomes.
     Fork here because a Pool can fork from a thread while another thread holds a lock the child needs."""
-    fork, waiting, going, outcomes = multiprocessing.get_context("fork"), list(names), [], []
-    while waiting or going:
-        while waiting and len(going) < max_jobs:
-            name = waiting.pop(0)
-            going.append(fork.Process(target=one_check, args=(name,), name=name))
-            going[-1].start()
-        connection.wait([p.sentinel for p in going])
-        for p in [p for p in going if p.exitcode is not None]:
-            going.remove(p)
-            how = OUTCOMES[p.exitcode] if p.exitcode in range(len(OUTCOMES)) else None
-            if how is None:
-                print("FAIL  %s: its process ended with %d" % (p.name, p.exitcode), flush=True)
-            outcomes.append(how or "FAIL")
+    fork = multiprocessing.get_context("fork")
+    waiting, running, outcomes = deque(checks), [], []
+    while waiting or running:
+        while waiting and len(running) < max_jobs:
+            check = waiting.popleft()
+            process = fork.Process(target=one_check, args=(check,), name=check.__name__)
+            process.start()
+            running.append(process)
+        connection.wait([process.sentinel for process in running])
+        for process in running.copy():
+            status = process.exitcode
+            if status is None:
+                continue
+            running.remove(process)
+            if status in range(len(OUTCOMES)):
+                outcomes.append(OUTCOMES[status])
+            else:
+                print("FAIL  %s: its process ended with %d" % (process.name, status), flush=True)
+                outcomes.append("FAIL")
     return outcomes
 
 
@@ -76,7 +84,8 @@ def main():
     ap.add_argument("-j", type=int, default=4, help="how many checks run side by side (4)")
     args = ap.parse_args()
     test_settings.own(os.path.join(common.ROOT, "build", "play", "test-root"))
-    outcomes = side_by_side([fn.__name__ for fn in common.CHECKS if args.k in fn.__name__], max(1, args.j))
+    checks = (fn for fn in common.CHECKS if args.k in fn.__name__)
+    outcomes = side_by_side(checks, max(1, args.j))
     print("port/play test: %d passed, %d failed, %d skipped" % tuple(map(outcomes.count, OUTCOMES)))
     return 1 if "FAIL" in outcomes or not outcomes else 0
 

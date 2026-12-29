@@ -45,13 +45,12 @@ extern "C" long long __cdecl lseek64(int file, long long offset, int origin);
 extern "C" int __cdecl read(int file, void *bytes, unsigned int size);
 #define HOST_READ read
 enum { HOST_MAKE = 0x40, HOST_WRITE_ACCESS = 2, HOST_SIGKILL = 9 };
-extern "C" int *__cdecl __errno_location(void);
 extern "C" int __cdecl kill(int process, int signal);
 extern "C" int __cdecl getpid(void);
 extern "C" int __cdecl chmod(const char *path, unsigned int mode);
 extern "C" int __cdecl symlink(const char *aim, const char *path);
 extern "C" int __cdecl readlink(const char *path, char *aim, unsigned int size);
-static void host_error(int e) { *__errno_location() = e; }
+static void host_error(int e) { host_errno() = e; }
 static void host_end() { kill(getpid(), HOST_SIGKILL); }
 static bool host_there(const char *path) { return access(path, 0) == 0; }
 #else
@@ -77,7 +76,6 @@ extern "C" int __cdecl _read(int file, void *bytes, unsigned int size);
 #define HOST_READ _read
 enum { HOST_MAKE = 0x100, HOST_SHARE_WRITE = 2, HOST_FORCED_EXIT = 77 };
 #define HOST_CURRENT_PROCESS ((void *)-1)
-extern "C" int *__cdecl _errno(void);
 extern "C" unsigned long *__cdecl __doserrno(void);
 extern "C" __declspec(dllimport) int __stdcall TerminateProcess(void *process, unsigned int status);
 extern "C" __declspec(dllimport) void *__stdcall CreateFileW(const unsigned short *path, unsigned long access,
@@ -88,7 +86,7 @@ extern "C" int __cdecl port_host_chmod(const char *path, unsigned int mode);
 #define chmod port_host_chmod
 static void host_error(int e)
 {
-	*_errno() = e;
+	host_errno() = e;
 	*__doserrno() = 0;
 }
 static void host_end() { TerminateProcess(HOST_CURRENT_PROCESS, HOST_FORCED_EXIT); }

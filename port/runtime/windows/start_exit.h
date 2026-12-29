@@ -30,8 +30,8 @@ static volatile unsigned long port_exit_thread;
 
 /* How long exit may take before port_exit_limit ends the process. The
    graphics backend and the exit-time functions stop the graphics and sound
-   threads, and any of those may wait for ever. The window is closed by then,
-   so the player sees nothing, but the program, left running, keeps its
+   threads, and any of those may wait for ever. If the window is already
+   closed, the player sees nothing, but the program, left running, keeps its
    folders: the next start would say that another copy of the game runs.
    When a timed run reaches its limit, port_time_fallback (start_watch.h)
    allows exit less time and ends the process first. */
@@ -175,8 +175,9 @@ void __cdecl port_host_interrupt(void)
 }
 
 /* Starts the program's shutdown in response to a console event.
-   Returns 1 when another thread takes over shutdown. Returns 0 on a
-   second event so the system's handler can end the process at once.
+   Returns 1 when it starts another thread to call exit. Returns 0 if an
+   earlier event or program interrupt has begun shutdown, so the system's
+   handler can end the process at once.
    Otherwise this thread calls exit.
    The system creates a thread for each event and locks the list of
    handlers until this function returns. The next event's thread waits.

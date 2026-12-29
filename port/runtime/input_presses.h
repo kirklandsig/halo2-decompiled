@@ -16,7 +16,7 @@ struct port_input_button
 	BYTE down; /* as the last look had it */
 	BYTE given; /* as the game's last read had it */
 	BYTE waiting; /* presses the game has not had yet, two at most */
-	BYTE highest; /* an analog button's highest value in those presses */
+	BYTE highest; /* highest down pressure since port_input_taken last left no presses waiting, including that sample */
 	BYTE threshold; /* an analog button is down above this */
 	BYTE held_over; /* down since the player was away: up for the game until it is let go */
 };
@@ -135,8 +135,8 @@ static void port_input_release_button(struct port_input_gamepad *pad, int index)
 }
 
 /* Returns the source's state for this read, including queued presses.
-   Each queued press gives the game one read with the button down. If the last read was down,
-   the game gets a read up first so it can tell the presses apart. A queued press of a released
+   Each queued press gives this source one read with the button down. If its last read was down,
+   this source reports up first so the game can tell the presses apart. A queued press of a released
    analog button uses the highest pressure recorded for that button.
 
    After more than a second without a read, the function drops queued presses from real gamepads.

@@ -346,8 +346,9 @@ ssize_t port_host_write(int handle, const void *data, size_t size)
 	return from >= 0 && to > from ? (ssize_t)(to - from) : -1;
 }
 
-/* the writes and reads at an offset, one at a time (each moves the
-   file's position and puts it back) */
+/* port_host_pwrite and port_host_pread run one at a time. Each moves the
+   file's position and tries to put it back. port_host_read_at uses neither
+   this lock nor the saved position. */
 static pthread_mutex_t port_offset_calls = PTHREAD_MUTEX_INITIALIZER;
 
 /* Seek under the lock and return the old position, or release the lock and return -1 on failure. */
@@ -564,8 +565,9 @@ struct port_new_name
    the call tries to put the old file back. If the second move succeeds,
    the call tries to delete the old file and ignores any error from that
    delete.
-   The exclusive names lock keeps this layer's opens and status checks
-   out during the moves. Another program can see the gap.
+   The exclusive names lock keeps port_host_open, port_host_fopen,
+   port_host_stat and port_host_lstat out during the moves. Other calls
+   that bypass the lock and other programs can see the gap.
    If the program stops between moves, or restoration or deletion fails,
    the old file can remain under its other name ("port~", 8 hex digits,
    ".old"). The digits hold the low 24 bits of the thread's ID and a

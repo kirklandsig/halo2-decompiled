@@ -90,7 +90,7 @@ def finding_the_game():
 
 
 def observation_row(**values):
-    """Write one observation in the column order of a live run."""
+    """Return one observation as text in the column order of a live run."""
     return "\t".join("%g" % values[name] for name in small_pc.Watch.COLUMNS)
 
 

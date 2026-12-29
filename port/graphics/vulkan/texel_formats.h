@@ -12,8 +12,8 @@
    ../docs/vulkan.md, "The texels of an image", has which format becomes what, and why each driver has its own default */
 static unsigned char port_vk_bytes_refused[256];     /* formats whose byte encoding failed */
 /* the counts (port_vulkan_texture_byte_counts): images made of bytes, of
-   four floats (not a render target's own), fillings of bytes, failed
-   attempts to stage texels as bytes */
+   four floats (not a render target's own), fillings of bytes, retries
+   with four floats after byte encoding fails */
 enum { PORT_VK_BYTES_MADE, PORT_VK_FLOATS_MADE, PORT_VK_BYTES_FILLED, PORT_VK_BYTES_FAILED, PORT_VK_BYTE_COUNTS };
 static unsigned long long port_vk_byte_counts[PORT_VK_BYTE_COUNTS];
 static float *port_vk_decoded;                       /* a level's decoded texels, before their bytes */
@@ -31,8 +31,9 @@ static int port_vk_texture_bytes_on(void)
 
 /* Textures as images of fours. Each texel holds the bytes of the four texels that a
    filtered read there weighs: its own, the one after it, the one below and the one below and
-   after, so such a read is one fetch in the place of four (../docs/vulkan.md, "The texels of
-   an image"). The shaders must know of it, so it goes with the constants in the shader's key
+   after. One fetch takes the place of four when port_shader_quick_address handles both axes.
+   Otherwise the shader still makes four fetches (../docs/vulkan.md, "The texels of an image").
+   The shaders must know of it, so it goes with the constants in the shader's key
    (HALO2_PORT_VULKAN_FIXED_STATE). HALO2_PORT_VULKAN_TEXTURE_FOURS: 0 turns fours off, unset or 1
    allows them. HALO2_PORT_VULKAN_TEXTURE_BYTES=1 comes before it */
 enum { PORT_VK_FOURS_MADE, PORT_VK_FOURS_FILLED, PORT_VK_FOUR_COUNTS };
@@ -54,7 +55,7 @@ PORT_VK_INLINE int port_vk_lacks_exact_bytes(struct port_sampler const *s, unsig
 	return s->volume || signs || s->format >= sizeof(port_vk_bytes_refused) || port_vk_bytes_refused[s->format];
 }
 
-/* Returns 1 if this texture gets no exact bytes, so that the lighter path rounds its texels to bytes.
+/* Returns 1 if the lighter path should consider rounding this texture's texels to bytes.
    That is a volume, a signed channel marked in s->signs, a format outside the byte format table or a
    format that failed exact byte encoding.
    A pair (PORT_TEXEL_PAIR, two bytes a texel) stores its signs in s->kind, so they do not count here.
@@ -186,22 +187,36 @@ static int port_vk_texels_to_bytes(struct port_sampler const *s, DWORD level, DW
 	return 1;
 }
 
+/* Return the size of one face or slice. Level zero uses the sampler's own dimensions. */
+PORT_VK_INLINE VkExtent2D port_vk_level_extent(struct port_sampler const *s, DWORD level)
+{
+	if (!level)
+		return (VkExtent2D){ s->width, s->height };
+	return (VkExtent2D){ s->mips[level].width, s->mips[level].height };
+}
+
+/* Map an RGBA channel index to its sign bit. The sampler stores the bits in ARGB order, alpha lowest. */
+PORT_VK_INLINE unsigned port_vk_channel_sign_bit(unsigned channel)
+{
+	return channel == 3 ? 1u : 2u << channel;
+}
+
 /* Writes one face of a mip level or one volume slice as rounded bytes for the lighter path.
    Returns 1 on success and 0 if the decode buffer cannot grow.
    Each unsigned channel gets the nearest byte k whose value is k divided by 255.
    A signed channel represents twice a signed byte divided by 255. Adding 128 to that byte
    keeps the card's filter from crossing a jump from 127 to -128. vulkan/light_reads.h
-   removes the offset. The low four bits of s->signs mark alpha, red, green and blue,
-   starting with alpha in the lowest bit. */
+   removes the offset. */
 static int port_vk_texels_rounded(struct port_sampler const *s, DWORD level, DWORD face, unsigned char *out)
 {
-	size_t const values = 4 * (size_t)(level ? s->mips[level].width : s->width) * (level ? s->mips[level].height : s->height);
+	VkExtent2D const extent = port_vk_level_extent(s, level);
+	size_t const values = 4 * (size_t)extent.width * extent.height;
 	size_t i;
 	if (!port_vk_decode_face(s, level, face, values))
 		return 0;
 	for (i = 0; i < values; i++)
 	{
-		int const biased = s->signs & ((i & 3) == 3 ? 1u : 2u << (i & 3));
+		int const biased = s->signs & port_vk_channel_sign_bit(i & 3);
 		float const k = biased ? port_vk_decoded[i] * 127.5f + 128.0f : port_vk_decoded[i] * 255.0f;
 		out[i] = (unsigned char)(k > 0.0f ? k < 255.0f ? k + 0.5f : 255.0f : 0.0f);
 	}
@@ -218,8 +233,8 @@ int port_vulkan_texture_level(struct port_sampler const *s, DWORD level, DWORD f
 {
 	static uint32_t *bytes;
 	static size_t room;
-	DWORD width = level ? s->mips[level].width : s->width, height = level ? s->mips[level].height : s->height;
-	size_t texels = (size_t)width * height;
+	VkExtent2D const extent = port_vk_level_extent(s, level);
+	size_t const texels = (size_t)extent.width * extent.height;
 	BYTE *to = out;
 	if (fours)
 	{
@@ -237,6 +252,6 @@ int port_vulkan_texture_level(struct port_sampler const *s, DWORD level, DWORD f
 		!port_vk_texels_to_bytes(s, level, face, texels, divisors, to))
 		return 0;
 	if (fours)
-		port_texels_fours(bytes, width, height, out);
+		port_texels_fours(bytes, extent.width, extent.height, out);
 	return 1;
 }

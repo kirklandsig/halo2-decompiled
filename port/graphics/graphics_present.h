@@ -6,12 +6,16 @@
 
 #include "graphics_target.h"
 
+/* Grow a frame buffer if needed. Return 0 on failure and leave the buffer and capacity intact. */
+int port_grow_pixels(unsigned char **pixels, size_t *room, size_t bytes);
+
 /* ---- the gamma ramp (graphics_present.c) ---- */
 
 /* Return the frame's saved ramp, or NULL if the game sets no ramp or
    the ramp leaves every channel value unchanged.
-   Each frame's ramp is kept in one of 64 slots, chosen by its number. The
-   pointer stays valid until the present of frame + 64 reuses the slot.
+   Each drawn frame's ramp is kept in one of 64 slots, chosen by its number.
+   The pointer stays valid until another drawn frame reuses the slot.
+   Skipped frames save no ramp. Do not look up their numbers.
    Pass 0 for pixels already corrected. */
 D3DGAMMARAMP const *port_gamma_of(unsigned long frame);
 /* Copy a row of 32-bit pixels, blue first, through the gamma ramp.

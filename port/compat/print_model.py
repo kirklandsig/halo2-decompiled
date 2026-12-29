@@ -34,7 +34,7 @@ def first_digits(bits):
         return "1#QNAN" if mantissa & QUIET else "1#SNAN", 1
     if not exponent and not mantissa:
         return "0", 1
-    magnitude = abs(decimal.Decimal(struct.unpack("<d", struct.pack("<Q", bits))[0]))
+    magnitude = decimal.Decimal(struct.unpack("<d", struct.pack("<Q", bits))[0]).copy_abs()
     digits, point = "".join(map(str, magnitude.as_tuple().digits)).lstrip("0"), magnitude.adjusted() + 1
     if len(digits) > 17:
         digits, point = rounded(digits, point, 17)
@@ -68,9 +68,7 @@ def fixed(digits, point, decimals, alternate):
 
 
 def scientific(digits, exponent, decimals, alternate, letter):
-    return digit_at(digits, 0) + ("." if decimals > 0 or alternate else "") + \
-        "".join(digit_at(digits, 1 + i) for i in range(decimals)) + \
-        letter + ("-" if exponent < 0 else "+") + "%03d" % abs(exponent)
+    return fixed(digits, 1, decimals, alternate) + letter + "%+04d" % exponent
 
 
 def general(digits, point, precision, alternate, letter):
@@ -130,18 +128,18 @@ def random_doubles(count, seed=254):
     )
     cases = []
     for _ in range(count):
-        kind = rng.random()
-        if kind < 0.25:
+        value_draw = rng.random()
+        if value_draw < 0.25:
             bits = rng.getrandbits(64)
             if (bits >> 52) & 0x7ff == 0x7ff and bits & MANTISSA:
                 bits |= QUIET
-        elif kind < 0.5:
+        elif value_draw < 0.5:
             bits = bits_of(rng.randint(-10 ** 6, 10 ** 6) / rng.choice((1, 2, 4, 8, 16, 10, 100, 1000, 1024)))
-        elif kind < 0.7:
+        elif value_draw < 0.7:
             bits = bits_of(rng.uniform(-1, 1) * 10 ** rng.randint(-30, 30))
-        elif kind < 0.8:
+        elif value_draw < 0.8:
             bits = bits_of(float(rng.randint(0, 2 ** 63)))
-        elif kind < 0.9:
+        elif value_draw < 0.9:
             bits = rng.choice(special)
         else:
             bits = bits_of(round(rng.uniform(0, 100), rng.randint(0, 4)) + rng.choice((0, 0.5, 0.05, 0.005, 0.0005)))
@@ -160,16 +158,16 @@ def random_integers(count, seed=258):
     for _ in range(count):
         flags = "".join(rng.sample("-+ #0", rng.randint(0, 3)))
         width = "" if rng.random() < 0.4 else str(rng.randint(0, 30))
-        kind = rng.random()
-        precision = "" if kind < 0.4 else "." if kind < 0.5 else "." + str(rng.randint(0, 30))
+        precision_draw = rng.random()
+        precision = "" if precision_draw < 0.4 else "." if precision_draw < 0.5 else "." + str(rng.randint(0, 30))
         conversion = rng.choice("diouxXdxp")
         size = "" if conversion == "p" else rng.choice(("", "", "h", "l", "I", "I32", "I64", "ll"))
-        kind = rng.random()
-        if kind < 0.3:
+        value_draw = rng.random()
+        if value_draw < 0.3:
             value = rng.choice(edges)
-        elif kind < 0.5:
+        elif value_draw < 0.5:
             value = rng.randint(-1000, 1000) & 0xffffffffffffffff
-        elif kind < 0.75:
+        elif value_draw < 0.75:
             value = rng.getrandbits(32)
         else:
             value = rng.getrandbits(64)

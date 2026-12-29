@@ -20,7 +20,8 @@ def on_way(way, route_goal=9, **more):
     """Return a driver targeting volume 9, its commands and its log. Store the route under route_goal."""
     d, sent, log = fighter([], face=-1)
     d.ways = {route_goal: way}
-    d.s.update(dict({"goal": level3.GOALS.index(9), "moved_once": True, "known_fails": 0}, **more))
+    d.s.update(goal=level3.GOALS.index(9), moved_once=True, known_fails=0)
+    d.s.update(more)
     return d, sent, log
 
 
@@ -63,6 +64,8 @@ def pushes_of_a_run():
         d, _, _ = on_way(way, level=7)
         d.s["goal"] = d.goals.index(goal)
         assert d.push_lasts({"n": 20, "why": "hint"}) == 20 + wait, goal
+        for flag in ("careful", "aim"):
+            assert d.push_lasts({"n": 20, "why": "hint", flag: True}) == 30, (goal, flag)
     for runs in (True, False):
         d, sent, _ = on_way(way, known_point=1, level=4, **({"rush": 1000} if runs else {}))
         d.approach(9, FAR_BOX, ORIGIN, (0.0, 1.0, 0.0), 1000, 1.0)
@@ -248,10 +251,8 @@ def way_taken_again():
     for after, again, taken in ((((0.0, 1.0, 0.0), (0.0, 2.5, 0.0), (0.0, 9.0, 0.0)), 0, 2),
                                    (((0.0, 1.0, 0.0), (0.0, 6.5, 0.0)), 0, None),
                                    (((0.0, 1.0, 0.0), (0.0, 2.5, 0.0)), 2, None)):
-        d, sent, logs = fighter([], face=-1)
-        d.ways = {9: ((0.0, 0.0, 0.0),) + after}
-        d.s.update({"goal": level3.GOALS.index(9), "moved_once": True, "known_point": 1, "known_fails": 3, "detours": 2,
-                     "straight_fail": 2, "known_again": {9: again}})
+        d, _, logs = on_way((ORIGIN,) + after, known_point=1, known_fails=3, detours=2, straight_fail=2,
+                            known_again={9: again})
         for k in range(3):
             d.approach(9, FAR_BOX, (0.0, 0.3, 0.0), AHEAD, 1000 + 100 * k, 1.0 + k)
             if d.s["known_again"][9] > again:
@@ -355,7 +356,7 @@ def walk_push_durations():
         assert d.round_block(9, way, [way], ORIGIN, AHEAD, 200, False)
         assert d.s["pending"]["n"] == ticks and d.s["pending"]["why"] == "detour"
     assert not d.round_block(9, way, [way], ORIGIN, AHEAD, 300, False)
-    # Over the shaft, leave a tenth of a unit of floor beyond the end of the step.
+    # Over the shaft, check for floor a tenth of a unit beyond the target of the step.
     d.s["detours"] = 0
     d.in_shaft = lambda pos: True
     d.footing = lambda pos, side, reach: reach == 0.9
@@ -400,7 +401,8 @@ def search_jumps_when_blocked():
 @check
 def way_jumps_when_blocked():
     """Check that the driver retries a failed push on a known route with a jump.
-    It skips the jump if the unit is at an edge or the goal is in NO_HOP. This test varies the goal."""
+    It skips the jump if brink identifies a dangerous area on level seven or the goal is in NO_HOP.
+    This test varies the goal."""
     for goal, hops in ((9, True), (levels.NO_HOP[0], False)):
         d, sent, _ = on_way([(9.0, 0.0, 0.0), (12.0, 0.0, 0.0)], route_goal=goal)
         for k, x in enumerate((0.0, 1.0, 1.0)):
@@ -410,7 +412,8 @@ def way_jumps_when_blocked():
 
 @check
 def search_keeps_out_of_volumes_that_kill():
-    """Check that the search avoids active kill volumes on the unit's floor.
+    """Check that the search marks active kill volumes on the unit's floor for avoidance.
+    The planner can still enter a goal cell in one of those volumes.
     A volume's kill number selects a bit. A clear bit means the volume is active.
     The search ignores inactive volumes and volumes without a kill number."""
     drive = load_drive()

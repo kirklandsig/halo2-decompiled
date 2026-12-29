@@ -23,7 +23,7 @@
 
    picture_tests.py compares the colour counts and depth checksums with
    the software run. It tests both Vulkan depth formats and simulates
-   division by reciprocal in all shaders or only those with an alpha test.
+   a rounding error in all exact fragment shaders or only those with an alpha test.
    It also checks the software loops four and eight pixels at a time. */
 
 #include "test_scenes.h"
@@ -46,8 +46,7 @@ enum { ON_Z = 1, ON_W = D3DZB_USEW };
    division by w. ON_W uses w itself. */
 static void vertex(float x, float y, float z, float w, DWORD color)
 {
-	D3DDevice_SetVertexDataColor(9, color);
-	set_window_vertex(x, y, z * w, w);
+	set_colored_window_vertex(x, y, z * w, w, color);
 }
 
 struct corner
@@ -163,6 +162,7 @@ struct moves
 	unsigned long moved, still, other;
 };
 
+enum { DECAL_OFFSET = -200 };
 static DWORD plain[HEIGHT][WIDTH];
 
 /* Compares the depth words drawn without the offset (plain) and with it (words)
@@ -331,13 +331,13 @@ static void moved_by_the_offset(bool with_program)
 	end_frame(back);
 	back = begin_frame(g_depth);
 	white_pass(ON_W);
-	offset_on(-200.0f);
+	offset_on(DECAL_OFFSET);
 	slanted(ON_W, WHITE);
 	offset_on(0.0f);
 	keep(g_depth, words[0], WIDTH, HEIGHT);
 	sum = checksum(g_depth, WIDTH, HEIGHT);
 	drawn = end_frame(back).white;
-	m = count_moves(-200);
+	m = count_moves(DECAL_OFFSET);
 	printf("depth offset -200 on w%s: %lu pixels, %lu words moved by it, %lu left as they were, %lu anything else; words %08lx\n",
 		with_program ? ", with a pixel program" : "", drawn, m.moved, m.still, m.other, (unsigned long)sum);
 	TEST_CHECK("depth", with_program ? "the offset on w, with a pixel program: every word 200 of its own steps lower" :
@@ -349,7 +349,7 @@ int main()
 {
 	D3DPRESENT_PARAMETERS parameters = present_parameters(WIDTH, HEIGHT);
 	void *device = NULL;
-	unsigned long counted[8];
+	unsigned long counted[PORT_BACKEND_COUNTS];
 	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters,
 		(D3DDevice **)&device);
 	if (!device)
@@ -370,7 +370,8 @@ int main()
 	moved_by_the_offset(false);
 	moved_by_the_offset(true);
 	port_backend_counts(counted);
-	printf("frames checked %lu, different %lu\n", counted[6], counted[7]);
+	printf("frames checked %lu, different %lu\n",
+		counted[PORT_BACKEND_FRAMES_CHECKED], counted[PORT_BACKEND_FRAMES_DIFFERENT]);
 	D3DResource_Release(g_depth);
 	printf("done %d failures\n", test_failures);
 	return test_end();

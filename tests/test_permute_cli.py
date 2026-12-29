@@ -37,7 +37,7 @@ def run_main(monkeypatch, tmp_path, best, *flags, callees='matched'):
     """Run the CLI with flags and return the resulting text of f.cpp.
 
     The original scores 2. The variant's full-build score is best, with 0
-    indicating an exact match. Function 0x1234 calls decompiled function
+    indicating a match before the final address checks. Function 0x1234 calls decompiled function
     0x2000, whose status is callees, and library function 0x3000.
     """
     result = search.Result(2, best, 'variant', 'original', 5, 1.0, fast_baseline=2, fast_best=best)

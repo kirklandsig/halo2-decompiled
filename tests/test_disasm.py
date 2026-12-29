@@ -37,28 +37,35 @@ def test_bound_check_keeps_a_following_label_out_of_the_table():
     assert not any('adc' in line or 'push es' in line for line in lines)
 
 
+def _label_decoded_as_code(lines):
+    return any(line.split(maxsplit=1)[1] in ('adc ah, dl', 'push es') for line in lines)
+
+
 def test_two_level_switch_prints_both_tables_as_data():
     code = bytes.fromhex(
-        '8b442404'                 # 1000 mov eax, [esp + 4]
-        '0fb6882a100000'           # 1004 movzx ecx, byte ptr [eax + 0x102a]
-        'ff248d20100000'           # 100b jmp [ecx*4 + 0x1020]
-        'b801000000c3'             # 1012 label 0
-        '33c0c3'                   # 1018 label 1
-        '8bff8d4900'               # 101b alignment
-        '12100000' '18100000' '00000000'  # 1020 label table, label 2 null
-        '000101000201'             # 102c index table
+        '8b442404'                 # 6e200 mov eax, [esp + 4]
+        '0fb6882ae20600'           # 6e204 movzx ecx, byte ptr [eax + 0x6e22a]
+        'ff248d20e20600'           # 6e20b jmp [ecx*4 + 0x6e220]
+        'b801000000c3'             # 6e212 label 0
+        '33c0c3'                   # 6e218 label 1
+        '8bff8d4900'               # 6e21b alignment
+        '12e20600' '18e20600' '00000000'  # 6e220 label table, label 2 null
+        '000101000201'             # 6e22c index table
         + 'cc' * 14 +
         'c3')
-    lines = listing(code, 0x1000, {})
+    # Decode just the first instruction to make sure the check sees "adc ah, dl" on its own.
+    assert _label_decoded_as_code(listing(code[0x20:0x22], 0x6e220, {}))
+    lines = listing(code, 0x6e200, {})
+    assert not _label_decoded_as_code(lines)
     text = '\n'.join(lines)
-    assert '  00001020  dd 0x1012   ; jump table' in text
-    assert '  00001024  dd 0x1018' in text
-    assert '  00001028  dd 0x0' in text
-    assert '  0000102c  db 0x00   ; jump table' in text
-    assert '  0000102d  db 0x01' in text
-    assert '  00001031  db 0x01' in text
+    assert '  0006e220  dd 0x6e212   ; jump table' in text
+    assert '  0006e224  dd 0x6e218' in text
+    assert '  0006e228  dd 0x0' in text
+    assert '  0006e22c  db 0x00   ; jump table' in text
+    assert '  0006e22d  db 0x01' in text
+    assert '  0006e231  db 0x01' in text
     # the index bytes are not decoded as adds
-    assert not any(line.split()[1] == 'add' for line in lines if '  0000102' in line)
+    assert not any(line.split()[1] == 'add' for line in lines if '  0006e22' in line)
 
 
 def test_direct_call_is_named_from_the_inventory():
@@ -111,5 +118,4 @@ def test_retail_switch_at_0x6e1e0_prints_its_tables(retail_xbe):
     assert '  0006e2fc  db 0x00   ; jump table' in text
     assert '  0006e30e  db 0x05' in text
     # the label table used to disassemble as "adc ah, dl" / "push es"
-    assert not any(line.split()[1:3] == ['adc', 'ah'] for line in lines)
-    assert not any(line.split()[1:3] == ['push', 'es'] for line in lines)
+    assert not _label_decoded_as_code(lines)

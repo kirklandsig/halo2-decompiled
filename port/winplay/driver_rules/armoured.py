@@ -43,8 +43,8 @@ ENEMY_BESIDE = 2.5              # unless an enemy is as near as this
 
 # the run past one
 RUN_NEAR = 6.0                  # the unit runs when one is so near
-RUN_TICKS = 500                 # ticks one run lasts at most
-RUN_PAUSE = 300                 # ticks from the end of one run to the next
+RUN_TICKS = 500                 # time limit in ticks passed to the driver for a run
+RUN_PAUSE = 300                 # add this to RUN_TICKS for the minimum time between starts
 
 
 def held_up(s, handle, far, tick):
@@ -146,7 +146,7 @@ class Armoured(Rule):
         # With nothing to fire, the armored enemies are left out of the actors.
         # With something to fire and an armored enemy nearest, the unit steps back from farther off and strikes no blows.
         # Temporarily remove all squads the rule considers armored from the table for this goal.
-        # The driver otherwise fires at members of those squads only at arm's length.
+        # The driver otherwise considers members of those squads only within step_away.
         # Afterwards put the options, the actors and the table back, and count a blow that was struck.
         s, around = self.s, self.s.get("actors")
         if not s.get("later"):
@@ -165,7 +165,7 @@ class Armoured(Rule):
         table = known.get(goal, ())
         near = min((a for a in around or () if self.enemy(a.team)), key=lambda a: math.dist(a.place, pos), default=None)
         if near and near.squad in hard and not self.dry():
-            # (from farther off, and fired at, which the driver's own table would have it do only at arm's length)
+            # (step back from farther off and allow shots beyond step_away)
             s["at_armour"], self.o = True, dict(usual, step_away=KEEP_APART, melee=0.0, charge=0, dry=0)
             known[goal] = tuple(q for q in table if q not in hard)
         try:

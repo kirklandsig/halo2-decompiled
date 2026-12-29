@@ -6,8 +6,9 @@
    system_link_test.cpp starts to look at the streams marked m_active once the
    network's memory is set up, system_link_game_test_run.h once the main menu
    is loaded. Both look before each frame's network update.
-   The join test checks the totals at the end.
-   The game test checks the running totals after the timed frames in in_the_map. */
+   The join test checks the totals at the end on the host. The client
+   checks them only if it starts the join.
+   The game test checks the running totals after the timed frames in each map. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_TEST_STREAMS_H
 #define PORT_ONLINE_SYSTEM_LINK_TEST_STREAMS_H
 

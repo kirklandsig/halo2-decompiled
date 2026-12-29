@@ -20,7 +20,9 @@ import pytest
 @pytest.fixture(autouse=True)
 def link_path(monkeypatch):
     """Make the link tools importable as they are when run from port/link."""
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "port" / "link"))
+    port = Path(__file__).resolve().parents[1] / "port"
+    monkeypatch.syspath_prepend(str(port))
+    monkeypatch.syspath_prepend(str(port / "link"))
 
 
 def test_section_stride_in_player_folder():
@@ -356,6 +358,47 @@ def test_version_padding_between_children():
     assert struct.unpack_from("<H", parent)[0] == len(parent)
 
 
+@pytest.mark.parametrize("program, expected", [("zenity", ("zenity",)), ("kdialog", ("kdialog", "zenity"))])
+def test_desktop_programs(monkeypatch, tmp_path, program, expected):
+    """Each desktop needs its own dialogs and zenity for progress, each installed just once per start."""
+    from types import SimpleNamespace
+    from first_start_tests import asking, common
+
+    installs = []
+
+    def desktop(place, answers, *programs):
+        installs.append(programs)
+        return {}
+
+    monkeypatch.setattr(common, "OUT", tmp_path)
+    monkeypatch.setattr(common.Place, "desktop", desktop)
+    monkeypatch.setattr(common.Place, "start", lambda place, **settings: (common.NO_COPY, "", ""))
+    have = SimpleNamespace(notes="notes", iso="disc.iso", files={})
+    asking.check_desktop(lambda *args: None, None, have, program, {})
+    assert installs and all(programs == expected for programs in installs)
+
+
+def test_start_from_complete_copy(tmp_path, monkeypatch):
+    """Require a successful start from the copy, with all game files and no unfinished file."""
+    from first_start_tests import common, images
+
+    monkeypatch.setattr(common, "OUT", tmp_path)
+    files = {"maps/a.map": b"a", "extra": b"skip"}
+    place, iso, before = images.make_image_case("copy", None, files, 0, 0)
+    assert iso == place.base / "my disc (1).iso" and before == iso.stat().st_mtime_ns
+    folder = place.root / "d"
+    output = "main ran [%s]\n" % folder
+    got = (0, output, "")
+    assert not images.ran_with_copy(got, place, files)
+    (folder / "maps").mkdir(parents=True)
+    (folder / "maps/a.map").write_bytes(b"a")
+    assert images.ran_with_copy(got, place, files)
+    assert not images.ran_with_copy((1, output, ""), place, files)
+    assert not images.ran_with_copy((0, "main ran [%s]\n" % iso, ""), place, files)
+    (folder / "a.part").touch()
+    assert not images.ran_with_copy(got, place, files)
+
+
 def test_wrong_image_bytes(tmp_path):
     """Overwrite several files by their literal names, including underscores that could be mistaken for punctuation."""
     from first_start_tests import images
@@ -479,6 +522,14 @@ def test_padded_members_and_storage():
     assert reach.stack_bytes(("void", ("byval 5", "i32 inreg", "i64"))) == (16, ["i32 inreg"])
 
 
+def test_inreg_attribute():
+    """A type named %inreg still occupies a stack slot. Only the attribute marks a register."""
+    import reach
+
+    functions, _ = reach.shared_names("%inreg = type { i32 }\ndeclare void @f(%inreg, i32 inreg, ptr inreg %name)")
+    assert reach.stack_bytes(functions["f"][1]) == (4, ["i32 inreg", "ptr inreg"])
+
+
 def test_first_farthest_access():
     """Keep the first site on equal distances, both within a pass and across passes."""
     import reach
@@ -513,11 +564,13 @@ def test_object_report(capsys):
     import same_objects_test as same
 
     assert same.report_build(same.GAME, same.Found([], [], {}, {}), True)
-    assert capsys.readouterr().out == "ok   game build: 0 files read a changed text; every object is the same\n"
+    assert capsys.readouterr().out == "ok   game build: 0 files recompiled, every object is the same\n"
+    incomplete = same.Found(["a"], ["b"], {}, {"a": "no longer compiles"})
+    assert same.build_report_lines(same.GAME, incomplete)[0] == "game build: 1 file recompiled, 2 files could not be compared"
     found = same.Found(["a"], [], {"a": [("new", "f"), ("gone", "g")]}, {})
     assert not same.report_build(same.MATCHING, found, False)
     assert capsys.readouterr().out == (
-        "FAIL matching build: 1 files read a changed text; 1 objects are not the same\n"
+        "FAIL matching build: 1 file recompiled, 1 object differs\n"
         "  a: f is new\n"
         "  a: g is gone\n"
         "  a change that only writes the code another way may match all the same: tools/check.py on these files says\n"
@@ -533,7 +586,7 @@ def test_order_of_object_differences():
     changes = same.differences(before, after)
     assert changes == [("new", "g"), ("another", ".table.f"), ("another", "f"), ("gone", "lost")]
     found = same.Found(["a"], [], {"a": changes}, {})
-    assert same.told(same.GAME, found)[1:] == ["  a: g is new", "  a: f is another one", "  a: lost is gone"]
+    assert same.build_report_lines(same.GAME, found)[1:] == ["  a: g is new", "  a: f is another one", "  a: lost is gone"]
     assert same.differences([], []) == []
     assert same.differences(before, before[1:] + before[:1]) == [("order", "")]
 
@@ -599,6 +652,22 @@ def test_report_paragraphs():
         assert "Your name, your folders and network addresses are left out" in help_text
         assert "Read it before you send it." in help_text
         assert "the words of two games are kept." in help_text
+
+
+def test_player_save_folders():
+    """Both pages explain the same folders before giving the removal steps for that system."""
+    import player_folder as maker
+    import player_page
+
+    windows = player_page.WINDOWS_PAGE
+    for words in (dict(windows, MUSIC=windows["MUSIC"].replace("@FILMS@", player_page.FILMS[False])),
+                  player_page.LINUX_PAGE):
+        page = " ".join(player_page.page(words, maker.SOURCE, maker.demo_module()).split())
+        places = page.split("Where things are", 1)[1].split("A newer version", 1)[0]
+        folders, removal = places.split("To remove everything, delete that folder and this one")
+        assert "u has the profiles and saved games" in folders and "d has the files copied" in folders
+        assert "cache000 to cache005 in z and n" in folders
+        assert ("halo2-port.desktop" in removal) == (words["SYSTEM"] == "Linux")
 
 
 def test_coff_editor_name_limits():

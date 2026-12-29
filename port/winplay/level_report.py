@@ -14,7 +14,7 @@ from winplay.player.volume import VOLUME_ROW_KEYS
 from winplay.player.way_files import way_name
 from winplay.report_words import ROWS_SHOWN, listed, place, plural, shown, table
 
-WALK_HEADS = ("Run second", "What", "Turned", "Moved", "To the way point", "To the centre", "Way point", "Inside")
+WALK_HEADS = tuple(key.capitalize() for key in VOLUME_ROW_KEYS)
 # These limits apply only to the text report. The run keeps its full summary in report.json.
 NEAREST_UNITS_SHOWN, DEATHS_SHOWN, HITS_SHOWN = 3, 12, 8
 DODGES_SHOWN, HUNTS_SHOWN, FIGHTS_SHOWN, RETREATS_SHOWN = 16, 20, 30, 10
@@ -118,7 +118,9 @@ def vitality_text(vt):
 
 def death_line(d):
     """Format one death and the readings that explain it.
-    player/vitals.py selects the latest reading within 0.01 of the lowest body vitality before the level resets."""
+    player/vitals.py considers the last six vitality readings. If a previous poll found fresh script data,
+    it excludes readings whose rounded times are more than 0.05 seconds past that poll.
+    Among the remaining readings, it selects the latest within 0.01 of the lowest body vitality."""
     near_lowest, way = d["read near the lowest body"], d.get("way place")
     return "    death at %.1f s (game time %s to %s, %s%s): the last reading near the lowest body vitality at %.1f s, " \
         "body %.2f, shield %.2f at %s; %d hits in the 30 s before; enemies within %s: %s; nearest: %s%s" % (

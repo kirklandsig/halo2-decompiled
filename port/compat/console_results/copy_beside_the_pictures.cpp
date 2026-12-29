@@ -25,7 +25,7 @@ enum
 s_cache_copy_globals g_cache_copy_globals;
 s_main_globals main_globals;
 long g_main_map_state = _main_map_caches_active;
-bool g_main_loop_suspended = true; /* the frame ends once the copy had its turn */
+bool g_main_loop_suspended = true; /* the frame ends after the copy step and the check for another map request */
 static s_loaded_scenario port_scenario;
 s_loaded_scenario *g_scenario = &port_scenario;
 s_async_globals async_globals;

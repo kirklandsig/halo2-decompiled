@@ -18,6 +18,11 @@
 
 enum { HEARD = 5, FIRST_STATUS = 7, SECOND_STATUS = 9, STILL_THERE = 4 };
 
+/* The parent times the 15-second limit from before fork until wait returns.
+   Allow a tenth of a second early and less than 30 seconds of scheduling delay. */
+static const double earliest_end_seconds = 14.9;
+static const double latest_end_seconds = 45;
+
 static double seconds(void)
 {
 	struct timespec now;
@@ -131,7 +136,7 @@ int main(void)
 			break;
 		const int right = cases[i].status ? WIFEXITED(status) && WEXITSTATUS(status) == cases[i].status :
 			WIFSIGNALED(status) && WTERMSIG(status) == SIGINT;
-		const int good = right && (!cases[i].limited || (after >= 14.9 && after < 45));
+		const int good = right && (!cases[i].limited || (after >= earliest_end_seconds && after < latest_end_seconds));
 		printf("%s %s %s\n", good ? "PASS" : "FAIL", cases[i].call, cases[i].words);
 		if (!good)
 			printf("NOTE that child's status: 0x%x after %.1f s\n", (unsigned)status, after);

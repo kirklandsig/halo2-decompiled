@@ -42,8 +42,9 @@ static const char port_window_default_map[] =
 /* ---- the names ---- */
 
 /* The names of what a map drives, one row for each number from PORT_WINDOW_A on, in
-   the order of that enum (window_parts.h). name is the one in a gamepad's line. plain
-   is in plain words where the first says little: the console's pad has a black and a
+   the order of that enum (window_parts.h). name is the one in a gamepad's line,
+   except for walk, which belongs to the window alone. plain is in plain words
+   where the first says little: the console's pad has a black and a
    white button, and in such a line up is minus */
 static const struct
 {
@@ -69,7 +70,7 @@ static const struct
 } port_window_inputs[] = {
 	{"mouseleft", PORT_WINDOW_BUTTON, 1}, {"mousemiddle", PORT_WINDOW_BUTTON, 2}, {"mouseright", PORT_WINDOW_BUTTON, 3},
 	{"mouse4", PORT_WINDOW_BUTTON, 4}, {"mouse5", PORT_WINDOW_BUTTON, 5},
-	{"wheelup", PORT_WINDOW_WHEEL, 1}, {"wheeldown", PORT_WINDOW_WHEEL, 2},
+	{"wheelup", PORT_WINDOW_WHEEL, PORT_WINDOW_WHEEL_UP}, {"wheeldown", PORT_WINDOW_WHEEL, PORT_WINDOW_WHEEL_DOWN},
 	{"mousex", PORT_WINDOW_MOTION, 0}, {"mousey", PORT_WINDOW_MOTION, 1},
 	{"space", PORT_WINDOW_KEY, 44}, {"enter", PORT_WINDOW_KEY, 40}, {"return", PORT_WINDOW_KEY, 40},
 	{"escape", PORT_WINDOW_KEY, 41}, {"backspace", PORT_WINDOW_KEY, 42}, {"tab", PORT_WINDOW_KEY, 43},
@@ -425,9 +426,9 @@ static int port_window_map_has_input(const struct port_window_map *map, const st
    as well: there are eight sides, two to an axis */
 static int port_window_is_bare(const struct port_window_map *map, int element)
 {
-	const int side = element - PORT_WINDOW_HALVES;
+	const int side = element - PORT_WINDOW_STICK_SIDES;
 	return !port_window_map_has_element(map, element) &&
-		!(element >= PORT_WINDOW_HALVES && element < PORT_WINDOW_AXES &&
+		!(element >= PORT_WINDOW_STICK_SIDES && element < PORT_WINDOW_AXES &&
 			port_window_map_has_element(map, PORT_WINDOW_AXES + side / 2));
 }
 

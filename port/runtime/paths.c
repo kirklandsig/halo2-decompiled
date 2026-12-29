@@ -13,7 +13,8 @@
      is in for a user with no home at all. On Windows
      %HALO2_PORT_ROOT%, else %LOCALAPPDATA%\halo2-port, with the folder
      Windows itself names where the variable is missing, and the one the
-     program is in where Windows names none;
+     program is in where Windows names none. On either system, if the
+     program's folder cannot be found, the current folder takes its place;
    - drive X: is <root>/x (the letter in lower case), or the folder
      $HALO2_PORT_DRIVE_X names (upper-case letter), so the game's disc
      (d:) can stay where it is. d: can also be the image of the disc: then
@@ -89,8 +90,9 @@ int port_host_program_folder(char *folder, size_t size)
 
 /* the player's home: $HOME, else what the system's list of users says (a
    program started by the system itself has no HOME), else the folder the
-   program is in, which stays the same wherever it is started from. Asked
-   for once. (linux/play.sh has the same rule) */
+   program is in (linux/play.sh has the same rule). This keeps the saves
+   in the same place regardless of where the program starts. If that folder
+   cannot be found, use the current folder. Ask for the fallback once. */
 static char port_home[512];
 static pthread_once_t port_home_once = PTHREAD_ONCE_INIT;
 
@@ -126,8 +128,9 @@ int port_home_path(char *folder, size_t size)
 #else
 /* the folder for the user's own files of a program, where the environment
    does not name it (a service, a task, a start with an environment of its
-   own): Windows's own answer, else the folder the program is in, which stays
-   the same wherever it is started from. Asked for once */
+   own): Windows's own answer, else the folder the program is in. This keeps
+   the saves in the same place regardless of where the program starts.
+   If that folder cannot be found, use the current folder. Ask for the fallback once */
 static char port_local[1024];
 static pthread_once_t port_local_once = PTHREAD_ONCE_INIT;
 
@@ -397,9 +400,10 @@ static size_t port_length_above(const char *host_path, size_t length, size_t dri
 	return length > drive_length ? length - 1 : length;
 }
 
-/* puts COMPONENT behind the LENGTH letters of a host path: as the folder there
-   spells it, or as the game does where there is no such name yet. 0, or -1
-   with both errors set */
+/* puts COMPONENT behind the LENGTH letters of a host path. On Linux, if the
+   exact name is missing, use the spelling of a matching name in the folder
+   listing. The list can also hold names from earlier unsuccessful lookups.
+   With no match, keep the game's spelling. 0, or -1 with both errors set */
 static int port_add_component(char *host_path, size_t length, size_t size, const char *component)
 {
 	if (length + 1 + strlen(component) + 1 > size)
@@ -436,7 +440,8 @@ int PORT_HOST_CALL port_host_path(const char *console_path, char *host_path, siz
 			rest += 2;
 		if (port_drive_folder(letter, host_path, size) != 0)
 			return port_path_fails(ERROR_INVALID_NAME, ENAMETOOLONG);
-		port_drive_make(letter, host_path); /* a folder once found is not made again (drives.c); without one the path is mapped all the same */
+		port_drive_make(letter, host_path); /* Skip creation for the last folder found on this drive (drives.c).
+		                                      Map the path even if creation fails. */
 	}
 	drive_length = length = strlen(host_path);
 	while ((n = port_next_component(&rest, component, sizeof(component))) != 0)

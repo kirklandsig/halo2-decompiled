@@ -10,7 +10,7 @@
 #define PORT_SCRIPT_PORT 0          /* the first pad's port */
 #define PORT_SCRIPT_PADS 4          /* the game's four ports */
 #define PORT_SCRIPT_LINE 512        /* skip lines with more than 510 bytes before the newline */
-#define PORT_SCRIPT_ROWS 0x2000     /* the most rows a list can have */
+#define PORT_SCRIPT_ROWS 0x2000     /* the largest row number the script accepts */
 #define PORT_SCRIPT_DEFAULT_HOLD 0.5
 
 enum port_script_action
@@ -92,7 +92,7 @@ struct port_script_time
 	enum port_script_wait wait;
 	unsigned wanted; /* the screen's number, or how many players */
 	int wait_row;    /* required focus row, from 1, or 0 for any */
-	int maybe;       /* passed over when the next screen comes instead */
+	int maybe;       /* skipped if this wait is unmet and the next required screen is ready */
 };
 
 struct port_script_step
@@ -116,8 +116,9 @@ struct port_script_step
 	                    same clock or its completion time on another.
 	                    A screen or player wait can start once it finishes. */
 	double offset;
-	/* a step that waits for a screen or for players: its time is the
-	   game's read that finds them, known only then */
+	/* A step that waits for a screen or for players takes its time from
+	   the game's read that finds them. A skipped maybe step takes its
+	   time from the read that skips it. */
 	enum port_script_wait wait;
 	unsigned wanted;
 	int wait_row, maybe;
@@ -126,8 +127,8 @@ struct port_script_step
 	int waited;      /* it was due before a tap was over (port_script_step_waits) */
 	int made;
 	int dropped;     /* made by a drop, or passed over: nothing done */
-	/* when it was made, on each clock (a level step's ticks: its level's
-	   tick 0) */
+	/* when it was made, on each clock (a level step that runs records
+	   its level's tick 0, but a canceled one records the current tick) */
 	double made_at[PORT_SCRIPT_CLOCKS];
 };
 

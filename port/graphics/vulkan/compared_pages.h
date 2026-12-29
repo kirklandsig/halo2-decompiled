@@ -57,7 +57,7 @@ static void port_vk_pages_compared(void const *low, size_t bytes)
 
 /* Returns 1 if a busy test can skip the texture search when no page in the
    requested video memory range is marked. This is the default.
-   HALO2_PORT_BUSY_PAGES=0 makes every busy test search the textures. */
+   HALO2_PORT_BUSY_PAGES=0 disables this shortcut for busy tests of known memory ranges. */
 static int port_vk_busy_pages_wanted(void)
 {
 	static int on = -1;

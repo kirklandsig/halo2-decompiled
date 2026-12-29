@@ -1,5 +1,6 @@
 """The folders and the archives: what is in them and what must not be, two builds with the same bytes, what the command
-refuses, the libraries that the Linux program needs, and the build's name and settings in the start files. Start at check_folders."""
+refuses, the libraries that the Linux program needs, the build's name in the start files and the settings in play.sh
+and the Windows program. Start at check_folders."""
 
 import io
 import json
@@ -194,6 +195,7 @@ def check_command(check):
 
     for case, code, name, status, words in (
             ("clean", b"code", "clean", 0, "is ready"), ("the home folder", str(Path.home()).encode() + b"/x.c", "home", 1, "halo2-port has the home folder in it"),
+            ("folder named like the program", b"/%s/test/file" % b"home", maker.LINUX_PROGRAM, 1, "halo2-port has a user's folder in it"),
             ("the user's name", b"\0" + Path.home().name.encode("utf-16-le") + b"\0\0", "user", 1, "halo2-port has the home folder's name in it"),
             ("a folder called after the user", b"code", "for " + Path.home().name, 1, "has the home folder's name in it")):
         (built / "image-run.elf").write_bytes(linux_program(code=code))
@@ -262,7 +264,7 @@ def check_needs(check):
 
 
 def check_starts(check):
-    """the start files as the folders have them"""
+    """Check the start files without the extra defaults that the Linux folder adds."""
     windows, linux = maker.windows_start(), maker.linux_start({})
     gone_to, there = marks(windows)
     check("play.cmd: plain letters, and every mark is gone to", windows.isascii() and gone_to == there, gone_to ^ there)

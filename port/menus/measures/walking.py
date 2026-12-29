@@ -36,12 +36,12 @@ def walking_controls(probe, pad=None):
 
 
 def random_turn(chance):
-    """Draw a signed turn in degrees and its side, used to avoid a drop straight ahead."""
+    """Draw a signed turn in degrees and its side for a detour or a stalled walk."""
     side = chance.choice((-1, 1))
     return side * chance.uniform(40, 140), side
 
 
-LEAP = 40            # ticks from a tap of the jump button until the player surely stands again
+LEAP = 40            # ticks to skip ground samples after a tap of the jump button
 
 
 def apart(a, b):
@@ -52,7 +52,8 @@ def apart(a, b):
 class Ground:
     """A shared map of the ground the run's players have walked and the routes they have found or inferred.
     PLACES stores a position in each cell of width CELL. WAYS links cells a player may be able to walk between.
-    A steep drop gives a one-way link. self.last has each walker's last noted position, self.leapt who is in the air."""
+    A steep drop gives a one-way link. self.last has each walker's last noted position.
+    self.leapt tracks walkers whose latest sample was skipped after a jump command."""
 
     CELL, MIN_SAMPLE_DISTANCE, MAX_LINK_DISTANCE = 0.8, 0.4, 1.6
     GOAL_DISTANCE, MAX_REMAINING_FRACTION = 2.0, 0.6
@@ -75,8 +76,8 @@ class Ground:
 
     def turned_round(self, home, there, reach=30.0):
         """Guess the ways at the base THERE by turning the known ones at the base HOME by half a circle, as the bases of
-        most maps are. Only cells within REACH of HOME are taken. A stretch that is not there is given up as a closed
-        one is (Walker.via)."""
+        most maps are. Copy links whose starting cells are within REACH of HOME horizontally, including links
+        that end beyond REACH. A stretch that is not there is given up as a closed one is (Walker.via)."""
         def over_there(cell):
             place = self.places[cell]
             return self.cell((home[0] + there[0] - place[0], home[1] + there[1] - place[1],
@@ -88,7 +89,7 @@ class Ground:
 
     def note(self, who, place, leaps=False):
         """Record WHO's position and link it to the previous one if close enough.
-        Skip airborne samples (LEAPS) and allow a longer link from takeoff to landing."""
+        Skip samples marked by LEAPS and allow a longer link across the skipped samples."""
         if leaps:
             self.leapt.add(who)
             return
@@ -170,8 +171,9 @@ class Walker:
     """Brings one gamepad's player to a place: straight on, and where that does not bring it nearer for two seconds,
     some steps another way first; or over ground that is known (via).
 
-    Progress: best is the smallest distance to the aim and since the tick it last shrank or was reset. was is the
-    position at the last step, here the last position and aim, stood the (tick, position) it has stayed at since.
+    Progress: best is the distance used to judge progress and since the tick it was recorded or reset.
+    Both update when the distance drops by more than 0.5 units or the player is within NEAR.
+    was is the position at the last step, here the last position and aim, stood the (tick, position) it has stayed at since.
     A detour: turned is its angle off the straight way in degrees, 0 for none, and until the tick it ends. heading is its
     fixed heading in radians. With round it keeps the angle to the straight way instead, for a goal closer than 10 units.
     strays counts the detours since the player last came 3 units nearer to the goal than nearest_yet.

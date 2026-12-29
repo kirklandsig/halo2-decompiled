@@ -93,11 +93,11 @@ static void port_test(void)
 	aim.target_marker_index = NONE;
 	aim.primary_aim_strength = 1.0f;
 
-	enum { mouse_aim, gamepad_assisted, gamepad_tracking_only, mode_count };
+	enum { mouse_aim, gamepad_assisted, remote_mouse_aim, mode_count };
 	for (int mode = 0; mode < mode_count; ++mode)
 	{
 		mouse = mode == mouse_aim;
-		aim.aim_flags_low = mode == gamepad_tracking_only ? k_aim_tracking_only : 0;
+		aim.aim_flags_low = mode == remote_mouse_aim ? k_aim_tracking_only : 0;
 		player.last_shot_target_index = NONE;
 		player.last_shot_target_time = 0;
 		point3f origin = {};

@@ -16,35 +16,39 @@
      (PORT_W(even_give)).
    - A pass that moves a picture's place by a texel of another (modes 17 and 9)
      reads its other pictures by rows (PORT_W(even_moved)).
-   - A stage whose texture is one colour is a number (port_plan_alike_of).
+   - On the plain wide path, a stage with a swizzled or compressed texture
+     can be a constant if all its levels are cached and have the same color
+     throughout (port_plan_alike_of).
    - A coordinate past 2^23 texels is read with the others of its span, not by
      itself (port_wide8_flat_level).
 
    Random draws of two kinds, each made twice on the same memory: first the way
    that takes four pixels at most, whose reads are each pixel's own, then the
-   way the settings ask for. A pass is a rectangle on whole pixels; each of its
-   one to four stages reads a texture (32-bit texels in rows, or in the
+   way the settings ask for. A pass is a rectangle on whole pixels. It starts
+   with one to four stages that each read a texture (32-bit texels in rows, or in the
    swizzled order; greys; compressed blocks; some of one colour, some of one
    colour but for a texel or for a level) at a place a texel a pixel or another
    power of two further, begun anywhere on a grid of 1/256 or off it, or any
    other step. The other kind is a few triangles weighed through 1/w or not,
    whose coordinates may lie millions of texels away or be NaN; some reach a
    few columns into the picture from far outside. One draw
-   in four has a depth test, over a buffer that hides blocks of it, and may
-   write the depth. Half of the new passes other than glow have a moved read: random mappings,
+   in four has a depth test, over a buffer that can hide blocks of it, and may
+   write the depth. Half of the new passes other than glow have a moved read.
+   Stage 1 takes a dot product alone. Stage 2 reads a texture even if the pass
+   starts with fewer than three stages. These passes use random mappings,
    coordinates that are the same all over or change along the pass, and now and
    then one that is NaN, so its groups go the longer way. Now and then a
    texture's bytes change between two draws, with the wait the device makes;
    and now and then the draw before is made again over new bytes, as the game
-   makes its glow in every frame, or over the same ones a little to the side.
+   makes its glow when enabled, or over the same ones a little to the side.
    Both ways must give each pixel the same color and depth words.
 
    Prints "row_reads: <draws> draws, <passes> passes read by rows, <scaled> of
    them larger or smaller, <given> of them off the grid, <moved> with a moved
    read, <alike> with a stage of one colour, <far> with places past 2^23,
    <pixels> pixels written, <wrong> wrong". The off-grid count includes
-   all passes that use the longer way to find texture coordinates, including
-   passes whose step is not a power of two. The far count includes draws
+   passes read by rows that use the longer way to find texture coordinates,
+   including passes whose step is not a power of two. The far count includes draws
    with a NaN or infinite coordinate from test_go_far. The pixel count
    includes only pixels whose final color differs from the starting color.
 
@@ -59,7 +63,7 @@
 static BYTE __attribute__((aligned(64))) test_bytes[TEST_TEXTURES][TEST_ROOM];
 static struct port_sampler test_textures[TEST_TEXTURES];
 static int test_glow;  /* the draw to make is like the game's glow: a low pass (4 to 15 rows high), a quarter of a texel a pixel, from 32-bit rows */
-static int test_far;   /* a corner's coordinate past 2^23 texels or not finite */
+static int test_far;   /* test_go_far sets a corner's coordinate past 2^23 texels or to a nonfinite value */
 static int test_moved; /* stage 2's place comes from a texel of stage 0's */
 
 /* a texture's bytes: 0 random, 1 a repeated pattern, 2 the same but for a byte, 3 but for the last level */
@@ -221,8 +225,8 @@ static void test_random_stage(struct test_pass *pass, unsigned stage)
 }
 
 /* moves a triangle so that it reaches a few columns into the picture's left side from far outside. The part of its box
-   inside the picture is narrow, though its edges' numbers are too large for 32 bits (PORT_W(near) in
-   graphics_raster_lanes.h) */
+   inside the picture is narrow, though PORT_W(near) in graphics_raster_lanes.h cannot guarantee that
+   its edge values fit in 32 bits. */
 static void test_reach_in(struct port_triangle *t)
 {
 	float const row = TEST_HEIGHT * test_part();

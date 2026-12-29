@@ -143,8 +143,9 @@ static void port_evdev_note_match(struct port_evdev_pad *copy, struct port_evdev
 		"in port %d now\n", copy->who.id.vendor, copy->who.id.product, pad->who.id.vendor, pad->who.id.product, port + 1);
 }
 
-/* Count the virtual pad's press at WHEN and return true if this real pad
-   shared it. Use the first matching timestamp in the history. */
+/* Return true if this real pad shared the virtual pad's press at WHEN.
+   Count the match only if the virtual pad has a port.
+   Use the first matching timestamp in the history. */
 static int port_evdev_try_match(struct port_evdev_pad *copy, struct port_evdev_pad *pad, uint64_t when)
 {
 	int i;
@@ -168,8 +169,9 @@ static int port_evdev_try_match(struct port_evdev_pad *copy, struct port_evdev_p
    A half that waits for its other one goes no further, unless this press has
    just joined the two. A real pad's press is noted and compared with the
    presses of programs' pads that still wait. A button on a program's pad is
-   compared with the last presses of the real pads. If none matches, it waits
-   for port_evdev_settle. */
+   compared with the last presses of the real pads unless the pad is already
+   known to be separate. Each virtual pad keeps its first unmatched press
+   for port_evdev_settle until a match or settlement clears it. */
 void port_evdev_look(struct port_evdev_pad *pad)
 {
 	unsigned short buttons;
@@ -184,7 +186,7 @@ void port_evdev_look(struct port_evdev_pad *pad)
 		return;
 	if (pad->apart)
 	{
-		/* no port was free when it was found to be no copy */
+		/* A pad known to be separate tries again if it still has no port. */
 		if (pad->port < 0 && (fresh & PORT_EVDEV_BUTTONS))
 			port_evdev_play(pad);
 		return;

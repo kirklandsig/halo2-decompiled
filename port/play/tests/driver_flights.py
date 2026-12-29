@@ -38,8 +38,8 @@ class Flyer:
         return facing(self.yaw, self.pitch)
 
     def take(self, due, words, tick, air):
-        """Carry out one line of the script on this player's gamepad. A line that is due later is ignored, unless it lets
-        the move stick go: then until keeps its tick."""
+        """Carry out one line of the script on this player's gamepad. A line that is due later is ignored unless it
+        releases the move stick after a delay in ticks. Then until keeps the release tick."""
         if due != "+0":
             if due.endswith("t") and words == ["stick", "left", "0", "0"]:
                 self.until = tick + int(due[1:-1])          # (a push's own end)
@@ -178,7 +178,7 @@ class Air:
 
     def fly(self):
         """Run the flight and return this simulation. With two players, keep sampling after landing to
-        catch either player boarding again."""
+        catch the second player boarding again."""
         over = 0
         for self.tick in range(104, 12000, 4):
             if self.thrown is not None and self.tick >= self.thrown and self.one.vehicle is not None:
@@ -196,8 +196,8 @@ class Air:
 
 def flown_well(w):
     """Check the first player's route, wait and landing in w, an Air whose flight is over.
-    The player stays close to the route and less than 60 units from its end during the wait.
-    The player gets out once, close to the ground at the landing."""
+    The player stays close to the route before arrival, stays within 60 units of its end during the wait
+    and gets out once, close to the ground at the landing."""
     assert w.off < 8.0 and len(w.held) > 200 and all(math.dist(p, LINE[-1]) < 60.0 for p in w.held), w.off
     assert len(w.one.landed) == 1, w.one.landed
     x, y, z = w.one.landed[0]
@@ -220,17 +220,18 @@ def flight_requires_driver_seat():
 
 @check
 def flight_reverses_when_stalled():
-    """Reverse after 60 slow ticks with the stick forward. Resume forward motion 45 ticks later."""
+    """Reverse after 60 slow ticks. Even if stuck in reverse, allow another 60 forward ticks before reversing again."""
     d, sent, _ = a_driver()
     d.s["view"] = (0.0, 0.0)
     d.steer_view = lambda *args: []
     flight = dict(slow=0, back=-1, said=100, line=LINE, i=1)
     for tick, ticks, moved, starts, stick in ((159, 59, 0.0, False, "1.00"), (160, 1, 0.0, True, "-1.00"),
-                                             (204, 44, 1.0, False, "-1.00"), (205, 1, 0.02, False, "1.00")):
+                                             (204, 44, 0.0, False, "-1.00"), (205, 1, 0.0, False, "1.00"),
+                                             (264, 59, 0.0, False, "1.00"), (265, 1, 0.0, True, "-1.00")):
         sent.clear()
-        assert d.steer(tick, LINE[0], flight, LINE[-1], 1.0, ticks, moved) == starts
+        assert d.steer(tick, LINE[0], flight, LINE[-1], 1.0, ticks, moved) == starts, (tick, flight)
         assert "+0 stick left 0 " + stick in sent
-    assert flight["slow"] == 0 and flight["back"] == 205
+    assert flight["slow"] == 0 and flight["back"] == 310
 
 
 @check

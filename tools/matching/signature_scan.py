@@ -156,8 +156,9 @@ def scan(md, marked, rows, report, image, linkmap, retail, standin_calls, wanted
 
 def main():
     ap = argparse.ArgumentParser(description=DESCRIPTION)
-    ap.add_argument('addresses', nargs='*', help='retail addresses to scan (default: every unmatched game and physics library function)')
-    ap.add_argument('--all', action='store_true', help='print signatures that differ only in how arguments split between registers and the stack')
+    ap.add_argument('addresses', nargs='*', help='retail addresses to scan (default: all unmatched marked functions with linked symbols, '
+                         'excluding stubs)')
+    ap.add_argument('--all', action='store_true', help='also print signature differences with the same estimated argument count')
     args = ap.parse_args()
     retail_path = check.verified_retail_path()
     md = Cs(CS_ARCH_X86, CS_MODE_32)

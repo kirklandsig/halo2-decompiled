@@ -11,24 +11,6 @@
 
 #include "pixel_test.h"
 
-/* The entries of port_vulkan_carry_counts, in vulkan/carried_ranges.h order. They track pixels
-   kept on the card as targets take turns using the same memory. An image is parked when another target takes over its
-   memory. Its pixels are carried when they wait in a buffer on the card instead of going back to memory. */
-enum
-{
-	CARRY_PARKED,       /* images parked with their pixels carried */
-	CARRY_FILLED,       /* images filled from carried bytes */
-	CARRY_TO_MEMORY,    /* times carried bytes came to memory */
-	CARRY_REUSED,       /* parked images taken up again */
-	CARRY_FULL_CLEARS,  /* targets not filled because their first use cleared all of them */
-	CARRY_SELF_COPIES,  /* copies for draws that read their own target */
-	CARRY_TURNS,        /* submissions without a wait when part of the command ring fills */
-	CARRY_COUNTS
-};
-
-/* port_backend_counts writes all eight entries even when a test reads only COPIES_BACK. */
-enum { BACKEND_COUNTS = 8 };
-
 /* Restore the back buffer, its depth buffer and the full viewport without changing the color mask. */
 static inline __attribute__((always_inline)) void restore_back_buffer(void)
 {
@@ -107,6 +89,22 @@ static void test_target_read_as_texture(void)
 			after[PORT_VKP_TARGET_READS] == 0));
 }
 
+struct target_transfers
+{
+	unsigned long copies_back, carry[CARRY_COUNTS];
+};
+
+/* Read the copies back to memory and the transfers between target images at the same point in the test. */
+static target_transfers read_target_transfers(void)
+{
+	unsigned long targets[PORT_BACKEND_COUNTS];
+	target_transfers counts;
+	port_backend_counts(targets);
+	counts.copies_back = targets[COPIES_BACK];
+	port_vulkan_carry_counts(counts.carry);
+	return counts;
+}
+
 /* A render target read as a texture by a draw into that same target, as the title menus read the back buffer while they
    draw on it, in every frame. A 64 x 32 target gets two clears, and then a quad over its right half that reads its left
    half: both halves must hold the two clears. For the read the backend copies the target's image on the host device;
@@ -115,13 +113,9 @@ static void test_target_read_into_itself(void)
 {
 	D3DTexture *texture = D3DDevice_CreateTexture2(64, 32, 1, 1, 0, LINEAR_ARGB, D3DRTYPE_TEXTURE);
 	D3DSurface *level = texture ? D3DTexture_GetSurfaceLevel2(texture, 0) : NULL;
-	unsigned long carry_before[CARRY_COUNTS], carry_after[CARRY_COUNTS];
-	unsigned long targets_before[BACKEND_COUNTS], targets_after[BACKEND_COUNTS];
+	target_transfers const before = read_target_transfers();
+	target_transfers after = before;
 	bool read = false;
-	port_vulkan_carry_counts(carry_before);
-	port_backend_counts(targets_before);
-	memcpy(carry_after, carry_before, sizeof(carry_after));
-	memcpy(targets_after, targets_before, sizeof(targets_after));
 	if (level)
 	{
 		paint_texture_target(level);
@@ -129,8 +123,7 @@ static void test_target_read_into_itself(void)
 		prepare_target_read();
 		D3DDevice_SetTexture(0, (D3DBaseTexture *)texture);
 		glyph(32, 0, 32, 32, 0, 0, 0xffffffff);
-		port_vulkan_carry_counts(carry_after);
-		port_backend_counts(targets_after);
+		after = read_target_transfers();
 		D3DDevice_SetRenderTarget(g_back, g_depth);
 		clear(0xff000000);
 		read = draw_cleared_target(32);
@@ -143,12 +136,12 @@ static void test_target_read_into_itself(void)
 		"holds what its left half held, read from a copy of the target's image made on the host device, with no "
 		"image copied to the memory for it" : "a render target read as a texture by a draw into that same target: "
 		"its right half holds what its left half held",
-		read && (g_drawing ? carry_after[CARRY_SELF_COPIES] == carry_before[CARRY_SELF_COPIES] + 1 &&
-			(g_checking || targets_after[COPIES_BACK] == targets_before[COPIES_BACK]) :
-			carry_after[CARRY_SELF_COPIES] == carry_before[CARRY_SELF_COPIES]));
+		read && (g_drawing ? after.carry[CARRY_SELF_COPIES] == before.carry[CARRY_SELF_COPIES] + 1 &&
+			(g_checking || after.copies_back == before.copies_back) :
+			after.carry[CARRY_SELF_COPIES] == before.carry[CARRY_SELF_COPIES]));
 	printf("note a target read by a draw into it: copies made on the host device %lu, images copied to the memory "
-		"%lu\n", carry_after[CARRY_SELF_COPIES] - carry_before[CARRY_SELF_COPIES],
-		targets_after[COPIES_BACK] - targets_before[COPIES_BACK]);
+		"%lu\n", after.carry[CARRY_SELF_COPIES] - before.carry[CARRY_SELF_COPIES],
+		after.copies_back - before.copies_back);
 }
 
 /* Clear the whole depth target, then change both depth and stencil inside a smaller rectangle. */
@@ -176,6 +169,14 @@ static inline __attribute__((always_inline)) void record_depth_mismatch(depth_wo
 	errors->wrong++;
 }
 
+/* Clear the selected back buffer and set up one texel per pixel. Disable alpha testing so we can check every texel. */
+static void clear_for_unblended_texture_draws(void)
+{
+	clear(0xff000000);
+	prepare_target_read();
+	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+}
+
 /* The depth buffer's memory read as a colour texture, as the title menus read it once a frame. Each texel is then the
    depth buffer's word: the stencil in the blue, the 24 bits of depth in the green, the red and the alpha.
 
@@ -189,7 +190,7 @@ static void test_depth_buffer_read_as_colours(void)
 	static D3DTexture words;
 	D3DLOCKED_RECT locked;
 	unsigned long made_before[DEPTH_COLOUR_COUNTS], made_after[DEPTH_COLOUR_COUNTS];
-	unsigned long targets_before[BACKEND_COUNTS], targets_after[BACKEND_COUNTS];
+	unsigned long targets_before[PORT_BACKEND_COUNTS], targets_after[PORT_BACKEND_COUNTS];
 	depth_word_errors errors = {};
 	memset(&words, 0, sizeof(words));
 	words.Common = TEXTURE_ONE_REFERENCE;
@@ -200,9 +201,7 @@ static void test_depth_buffer_read_as_colours(void)
 	port_backend_counts(targets_before);
 	D3DDevice_SetRenderTarget(g_back, g_depth);
 	clear_depth_rectangles(g_width, g_height);
-	clear(0xff000000);
-	prepare_target_read();
-	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+	clear_for_unblended_texture_draws();
 	D3DDevice_SetTexture(0, (D3DBaseTexture *)&words);
 	glyph(200, 100, 64, 32, 0, 0, 0xffffffff);
 	D3DDevice_SetTexture(0, NULL);
@@ -341,7 +340,7 @@ static void test_colour_target_over_depth_target(void)
 	static depth_strip_targets targets;
 	static DWORD depth_words[64 * 32];
 	unsigned long carried_before = port_vulkan_depth_carried(), carried_after = carried_before;
-	unsigned long targets_before[BACKEND_COUNTS], targets_drawn[BACKEND_COUNTS];
+	unsigned long targets_before[PORT_BACKEND_COUNTS], targets_drawn[PORT_BACKEND_COUNTS];
 	bool words = memory != NULL;
 	depth_word_errors errors = { 0, 0, 0 };
 	make_depth_strip_targets(&targets, memory);
@@ -373,14 +372,11 @@ static void test_colour_target_over_depth_target(void)
 		(unsigned long)errors.first_got, (unsigned long)errors.first_wanted);
 }
 
-/* Set up the back buffer to show one texel per pixel without blending.
-   The tests that write a texture between draws compare every texel, so disable the alpha test too. */
+/* Select the back buffer before clearing it for the texture writes between draws. */
 static void prepare_unblended_texture_draws(void)
 {
 	D3DDevice_SetRenderTarget(g_back, g_depth);
-	clear(0xff000000);
-	prepare_target_read();
-	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+	clear_for_unblended_texture_draws();
 }
 
 /* The entries of port_vulkan_texture_compare_counts. */
@@ -543,7 +539,7 @@ static void read_busy_texture_counts(busy_texture_counts *counts)
 }
 
 /* Checks that a busy test marks only the tested texture's memory, while a test of a type 0 header marks all memory.
-   Once the test returns false, the game may reuse the memory, as it does in texture_cache_entry_busy.
+   Once the test returns false, the game may reuse the memory. texture_cache_entry_busy reports that it is free.
    The next draw must read the changed bytes.
 
    The test draws two 64 x 32 textures, A and B, three times at one texel per pixel. It first draws both as filled.
@@ -569,7 +565,7 @@ static void test_busy_test_marks_its_own_memory(void)
 		rewrite_busy_rows(locked_a, 0, 0xff20a0c0u);
 		draw_busy_textures(a, b, 200);
 
-		/* A type 0 header with one reference starts on the second of A's two pages. */
+		/* A type 0 header with one reference points to the second of A's two pages. */
 		{
 			D3DResource words;
 			words.Common = 1;
@@ -817,8 +813,8 @@ static void average_neighbors(D3DTexture *from, D3DSurface *to)
 	D3DDevice_Begin(D3DPT_QUADLIST);
 	for (int i = 0; i < 4; i++)
 	{
-		D3DDevice_SetVertexData4f(8, xs[i], ys[i], 0.0f, 1.0f);
-		D3DDevice_SetVertexData4f(10, xs[i] + 1.0f, ys[i], 0.0f, 1.0f);
+		D3DDevice_SetVertexData4f(textures_program[0].from, xs[i], ys[i], 0.0f, 1.0f);
+		D3DDevice_SetVertexData4f(textures_program[1].from, xs[i] + 1.0f, ys[i], 0.0f, 1.0f);
 		corner(xs[i], ys[i], 1000.0f, 0xffffffff);
 	}
 	D3DDevice_End();
@@ -889,7 +885,7 @@ static void draw_swizzled_target(float x0)
 	D3DDevice_Begin(D3DPT_QUADLIST);
 	for (int i = 0; i < 4; i++)
 	{
-		D3DDevice_SetVertexData4f(8, us[i], vs[i], 0.0f, 1.0f);
+		D3DDevice_SetVertexData4f(textures_program[0].from, us[i], vs[i], 0.0f, 1.0f);
 		corner(xs[i], ys[i], 1000.0f, 0xffffffff);
 	}
 	D3DDevice_End();
@@ -905,7 +901,7 @@ enum
 /* The draw and clear counts cover both reads. The copy and texture counts cover only the first read. */
 struct swizzled_read_counts
 {
-	unsigned long kinds[SWIZZLED_COUNTS], targets[BACKEND_COUNTS], pixels[PORT_VULKAN_PIXEL_COUNTS];
+	unsigned long kinds[SWIZZLED_COUNTS], targets[PORT_BACKEND_COUNTS], pixels[PORT_VULKAN_PIXEL_COUNTS];
 };
 
 /* Clears the level and draws a wide band, a tall band to expose transposed coordinates and a fan with alpha 0x80. */
@@ -1043,7 +1039,9 @@ static void test_backend_reads_swizzled_image_without_copying_back(D3DSurface *r
 }
 
 /* Checks a swizzled target read as a texture before and after the game writes through a lock.
-   The game uses textures from small_render_targets_create this way. The backend keeps the image in rows and
+   The game draws into textures from small_render_targets_create and reads them as textures.
+   It writes through a lock to a separate swizzled texture in exposure_curve_build.
+   The backend keeps the image in rows and
    writes it to memory in swizzled order when the game or the software path reads it there. The next draw must
    pick up what the game wrote. */
 static void test_swizzled_target_read(void)
@@ -1129,22 +1127,6 @@ static bool block_holds_words(D3DTexture *block)
 	return wrong == 0;
 }
 
-struct target_transfers
-{
-	unsigned long copies_back, carry[CARRY_COUNTS];
-};
-
-/* Read the copies back to memory and the transfers between target images at the same point in the test. */
-static target_transfers read_target_transfers(void)
-{
-	unsigned long targets[BACKEND_COUNTS];
-	target_transfers counts;
-	port_backend_counts(targets);
-	counts.copies_back = targets[COPIES_BACK];
-	port_vulkan_carry_counts(counts.carry);
-	return counts;
-}
-
 /* Check the transfers before and after locking the shared memory. */
 static void check_shared_target_transfers(bool have_block, target_transfers const &before,
 	target_transfers const &drawn, target_transfers const &after)
@@ -1177,8 +1159,8 @@ static void check_shared_target_transfers(bool have_block, target_transfers cons
 }
 
 /* Two targets of different shapes over one block of memory, as in the second level's frames, where
-   render_target_create_temporary lays targets over memory that the texture cache lends: one of 160 x 120 and one of 128
-   x 128, from the same address.
+   render_targets_initialize lays a 160 x 120 target and a 128 x 128 target over the same memory.
+   Both start at the beginning of the permanent shadow map.
 
    The first is cleared and gets a quad. The second gets a quad with no clear, so its other pixels are the first one's
    words, 128 to a row. The first gets another quad over what the second left. At the end the memory must hold every

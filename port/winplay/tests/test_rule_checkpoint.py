@@ -21,7 +21,8 @@ DANGER_ALWAYS, DANGER_SEEN_RECENTLY, DANGER_VISIBLE = 4.0, 12.0, 15.0
 
 class Corridor:
     """What the rule finds of the driver, in a small world: a corridor along x with a corner at 0, so that who stands past 0 is
-    seen from (9, 0). The game asks for a checkpoint and waits up to 240 ticks to make it, by its own rule for enemies."""
+    seen from (9, 0). The game asks for a checkpoint and checks for enemies every 12 ticks. It gives up if it cannot
+    make the checkpoint on the first check at or after 240 ticks."""
 
     def __init__(self, x=1.0, foe=(9.0, 0.0, 0.0)):
         self.at, self.x, self.foe = [], x, foe
@@ -146,8 +147,8 @@ def driven_checkpoint_added():
 @check
 def driven_checkpoint_not():
     """The unit does not stop on a ship, in a seat, with a low shield, on a level without the later rules, soon after a
-    checkpoint, a stop or a retreat, nor in a lift as long as that carries it; and it does not turn its back on an enemy at
-    arm's length, but uses the time that is left once that one is beaten."""
+    checkpoint or a failed stop, during a retreat, or in a lift as long as that carries it. It does not turn its back on
+    an enemy at arm's length, but uses the time that is left once that one is beaten."""
     for state in ({"goal": 1, "later_step": {"there": (1, 0)}}, {"seat": {"seat": 0}}, {"vitality": Vitality(30.0, 70.0, 1.0, 0.2)},
                   {"later": None}, {"checkpoint": 950}, {"gave_up_at": 900}, {"retreat": 990}):
         unit = WithRule()

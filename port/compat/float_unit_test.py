@@ -27,6 +27,7 @@ running the checks."""
 
 import argparse
 import concurrent.futures
+import contextlib
 import os
 import re
 import subprocess
@@ -356,9 +357,12 @@ def results(folder, form):
 
 def on_arm(folder):
     """Return [(the kind of ARM, 0 with SSE and 1 without, {pattern: checksum})], made and run side by side."""
-    jobs = [(kind, which) for kind in ("arm", "arm64-32") for which in (0, 1)]
-    with concurrent.futures.ThreadPoolExecutor(len(jobs)) as pool:
-        return [(*job, got) for job, got in zip(jobs, pool.map(lambda job: results_on_arm(folder, job[0], not job[1]), jobs))]
+    jobs = [(kind, sse) for kind in ("arm", "arm64-32") for sse in (True, False)]
+    # float_unit.game_file looks for src/ under the working directory shared by all four builds.
+    # Each source's @flags line tells the build whether the console uses SSE for that file.
+    with contextlib.chdir(folder), concurrent.futures.ThreadPoolExecutor(len(jobs)) as pool:
+        runs = [(kind, sse, pool.submit(results_on_arm, folder, kind, sse)) for kind, sse in jobs]
+        return [(kind, 0 if sse else 1, run.result()) for kind, sse, run in runs]
 
 
 def results_on_arm(folder, kind, sse):
@@ -367,10 +371,9 @@ def results_on_arm(folder, kind, sse):
     answers = game_tests.load("same_answers", HERE / "not_x86/same_answers.py")
     probe = game_tests.load("port_probe", HERE / "../probe.py")
     _, flags, link, start = answers.KINDS[kind]
-    # (a file in a folder src counts as one of the game's, and its line of flags says whether the console used SSE)
-    folder = folder / ("%s-%d" % (kind, sse))
-    source = folder / "src" / "patterns.cpp"
-    source.parent.mkdir(parents=True)
+    folder = folder / "src" / ("%s-%d" % (kind, sse))
+    folder.mkdir(parents=True)
+    source = folder / "patterns.cpp"
     source.write_text("// @flags /O2%s\n#include \"%s\"\n" % (" /arch:SSE" * sse, HERE / "float_unit_test.cpp"))
     objects, made = source.with_suffix(".o"), folder / "run"
     command = [argument for argument in probe.command(probe.settings(target=kind, cc="cdecl", as_written=True), str(source),

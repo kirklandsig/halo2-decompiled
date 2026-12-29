@@ -46,18 +46,20 @@ unsigned int PORT_NET_CALL cn_processor_microseconds(void)
 	return clock_microseconds(CLOCK_PROCESS_CPUTIME_ID);
 }
 
-/* how long this thread has been ready to run so far while a busy PC had no processor for it */
-unsigned int PORT_NET_CALL cn_kept_waiting_microseconds(void)
+/* Only drown sets the clock, on the receiving thread. Each part runs
+   in its own process. Zero leaves the host clock in use. */
+static __thread unsigned int read_clock;
+
+void PORT_NET_CALL cn_set_read_clock(unsigned int milliseconds)
 {
-	unsigned long long ran = 0, waited = 0;
-	FILE *times = fopen("/proc/thread-self/schedstat", "r");
-	if (times)
-	{
-		if (fscanf(times, "%llu %llu", &ran, &waited) != 2)
-			waited = 0;
-		fclose(times);
-	}
-	return (unsigned int)(waited / 1000);
+	read_clock = milliseconds;
+}
+
+unsigned int PORT_NET_CALL __real_port_net_milliseconds(void);
+
+unsigned int PORT_NET_CALL __wrap_port_net_milliseconds(void)
+{
+	return read_clock ? read_clock : __real_port_net_milliseconds();
 }
 
 void PORT_NET_CALL cn_flush(void) { fflush(NULL); }

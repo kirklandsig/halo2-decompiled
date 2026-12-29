@@ -4,7 +4,9 @@ run goes (--pad follow).
 With FOLLOW_SETTING the reader checks the file several times a second and resumes at the end of the last complete line.
 An action gives one step, a press two. A "+" time on the first action in a new batch counts from when the reader reads
 the batch. On later actions it counts from the previous action. The harness writes nothing into the running process.
-Every step goes through the game's own gamepad code. The rounds of a second script
+The runtime sends pad input through the game's own gamepad code. A drop sends no input. It cancels pending
+steps from earlier lines for that pad and stops its focus command. It keeps the release of a press already made.
+The rounds of a second script
 (--then) are added one at a time, each after the previous round's last action line is noted, and the answers' steps as
 they choose them."""
 
@@ -13,14 +15,13 @@ import os
 import re
 import time
 
-from winplay.pad_notes import PAD_STEP_RE
+from winplay.pad_notes import PAD_LINE_PATTERN, PAD_STEP_RE
 from winplay.pad_scripts import line_words, round_lines
 from winplay.paths import ROOT
 
 FOLLOW_SETTING = "HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW"
 SCRIPT_SOURCE = os.path.join(ROOT, "port", "runtime", "gamepad_script.c")
-PAD_HEAD_RE = re.compile(r"^port runtime: gamepad script: (.*): (\d+) lines?, (\d+) steps?; a gamepad in the "
-                         r"first port(.*)$")
+PAD_HEAD_RE = re.compile(PAD_LINE_PATTERN + r"(.*): (\d+) lines?, (\d+) steps?; a gamepad in the first port(?P<details>.*)$")
 FOLLOWED_TEXT = "; the file is followed"
 
 
@@ -56,7 +57,7 @@ class FollowPad:
         self.seen = 0               # the run's lines looked at
         self.began, self.found_at = None, None  # when the runtime said it reads the copy: time.time(), and a run second
         self.followed = None        # whether it said that it follows it
-        self.added, self.actions_added, self.by_others = 0, 0, 0  # lines we add, actions among them and others' lines
+        self.added, self.actions_added = 0, 0  # lines we add and how many of them are actions
         self.rounds, self.later_line = 0, None  # the rounds added; the copy's line at which the second one begins
         self.notes_seen, self.made_lines = 0, {}  # the notes with a line number; a line: (when its newest note was seen, how many)
         # the step whose note lets the next round go, and whether it is a button's coming up
@@ -82,7 +83,7 @@ class FollowPad:
             m = PAD_HEAD_RE.match(text)
             if m:
                 self.began, self.found_at = when, run_second - (now - when)
-                self.followed = FOLLOWED_TEXT in m.group(4)
+                self.followed = FOLLOWED_TEXT in m.group("details")
                 if not self.followed:
                     self.problem = "the runtime reads the copy but does not say it follows it: no line added is read"
                 break
@@ -92,14 +93,15 @@ class FollowPad:
 
     def append(self, lines):
         """LINES added to the copy in one write; the first one's number. Lines that somebody else has added meanwhile are
-        counted too, and an unfinished one gets its end of line. A push is judged by the note of its own line."""
+        counted too, and an unfinished one gets its end of line. The player counts notes on the push's last line.
+        A press needs two. If too few arrive, the player treats the push as over once more than PUSH_LOST
+        seconds have passed since it began."""
         with open(self.path, "rb+") as f:
             if f.seek(0, os.SEEK_END) != self.length:
                 f.seek(self.length)
                 more = f.read()
                 whole = not more or more.endswith(b"\n")
-                others = more.count(b"\n") + (not whole)
-                self.count, self.by_others = self.count + others, self.by_others + others
+                self.count += more.count(b"\n") + (not whole)
                 if not whole:
                     f.write(b"\n")
             first = self.count + 1
@@ -117,7 +119,7 @@ class FollowPad:
         Use the supplied time or "+0". The runtime starts timing the batch when it reads it."""
         lines = []
         for _, action, words, note, *given in steps:
-            when, = given or ("+0",)
+            when, = given or (None,)
             lines.append("%s %s%s%s" % (when or "+0", action, "".join(" " + w for w in words), "  # " + note if note else ""))
         if not lines:
             return []
@@ -126,18 +128,23 @@ class FollowPad:
         return list(range(first, first + len(lines)))
 
     def add_round(self, shift):
-        """Append the next round of the second script starting at script second SHIFT.
+        """Append the next round of the second script. Add SHIFT to absolute times given in seconds.
+        A leading relative time counts from when the runtime reads the batch.
         Wait for the runtime's note for the last action line before adding another round.
-        If that action is a press, wait for its release."""
+        If "press" follows the time directly, wait for its release. With an explicit pad number,
+        the first note on that line suffices."""
         self.rounds, self.shift = self.rounds + 1, shift
         lines = round_lines(self.then_raws, shift, self.rounds, self.then["rounds"])
         first = self.append(lines)
         if self.rounds == 2:
             self.later_line = first
-        actions = [(first + k, words[1:2] == ["press"])
-                   for k, (words, _) in enumerate(map(line_words, lines)) if words]
-        self.actions_added += len(actions)
-        self.wait = actions[-1] if actions else (first, False)
+        self.wait = (first, False)
+        for k, (words, _) in enumerate(map(line_words, lines)):
+            if not words:
+                continue
+            action = words[3] if words[1] == "pad" else words[1]
+            self.actions_added += 1
+            self.wait = (first + k, action == "press")
 
     def poll(self, now):
         """The runtime's new notes read; and the next round added once the step waited for is made."""
@@ -150,11 +157,12 @@ class FollowPad:
             if not m:
                 continue
             self.notes_seen += 1
-            line = int(m.group(2))
+            second, number, action = m.groups()
+            line = int(number)
             self.made_lines[line] = made_again(self.made_lines.get(line), when)
             waited, by_release = self.wait or (None, None)
-            if line == waited and (not by_release or re.search(r" up( |$)", m.group(3))):
-                done = float(m.group(1))        # (the script second it was made at)
+            if line == waited and (not by_release or re.search(r" up( |$)", action)):
+                done = float(second)        # (the script second it was made at)
         if not self.then or self.rounds >= self.then["rounds"] or \
                 self.limit is not None and self.second(now) > self.limit:
             return
@@ -165,9 +173,6 @@ class FollowPad:
             self.add_round(done + max(0.0, at - self.first_end))    # (as far after the first script's end as was planned)
         elif done is not None:
             self.add_round(self.shift + self.then["length"])
-
-    def close(self):
-        pass
 
     def where(self):
         """What the report says of the pad."""

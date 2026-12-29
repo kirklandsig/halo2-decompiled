@@ -4,7 +4,7 @@ import time
 
 from measures.carrying import taken_by_team
 from measures.game import (
-    ARMED, ASSAULT, CTF, FLAG_AWAY, NEUTRAL, ODDBALL, player_at, read_game, settings_of, slot_state)
+    ARMED, ASSAULT, CTF, FLAG_AWAY, NEUTRAL, ODDBALL, read_game_and_player, settings_of, slot_state)
 from measures.layout import TICKS
 from runner.memory import read_block
 
@@ -39,7 +39,7 @@ def marker_due(engine, value, side, state, carrier, own):
     if engine == ODDBALL:
         return value == BALL_ALWAYS and carrier != own or value == BALL_UNCARRIED and carrier is None
     if carrier == own:
-        return False                # (the carrier's own marker shows it then)
+        return False                # (a teammate's marker can show the carried item instead)
     if side == NEUTRAL:
         if carrier is None:
             return value != MARK_NEVER
@@ -87,14 +87,15 @@ def stacks(probe):
 
 
 def drawn_for(raw, at, code):
-    """Return the local player number for the marker at offset AT in RAW, or None.
-    Find a return address inside DRAWS_FOR, which starts at CODE. The next word is its player argument."""
+    """Estimate the local user index for the marker at offset AT in RAW, or return None.
+    Treat the first word from CODE through CODE + DRAWS_MOST - 1 as a return address in DRAWS_FOR.
+    Take the next word as the user argument."""
     words = struct.unpack_from("<%dI" % ((len(raw) - at) // 4), raw, at)
-    return next((player for back, player in zip(words, words[1:]) if code <= back < code + DRAWS_MOST), None)
+    return next((user for back, user in zip(words, words[1:]) if code <= back < code + DRAWS_MOST), None)
 
 
-def find_records(probe, records, seconds):
-    """Scan the game's stacks for markers drawn for the probe's player for up to SECONDS of real time.
+def find_records(probe, user, records, seconds):
+    """Scan the game's stacks for markers drawn for local USER for up to SECONDS of real time.
     Each entry in RECORDS pairs a prefix pattern with an exact byte string that follows it.
     None in the prefix matches any byte. Return ({record index: address of the exact byte string},
     scan count). Markers exist briefly, and local players reuse the same stack space.
@@ -108,7 +109,7 @@ def find_records(probe, records, seconds):
                 at = raw.find(record)
                 before = raw[max(0, at - len(first)):max(0, at)]
                 if (len(before) == len(first) and all(want in (None, byte) for want, byte in zip(first, before))
-                        and drawn_for(raw, at, probe.at(DRAWS_FOR)) == probe.pad):
+                        and drawn_for(raw, at, probe.at(DRAWS_FOR)) == user):
                     found[n] = top - STACK_READ + at
                     probe.kept["marked in"] = [top]
     return found, count
@@ -121,14 +122,14 @@ def watch_markers(probe, seconds):
     Each object must keep the same side and expected visibility throughout the readings.
     A visible marker must appear in more than one sample. A missing marker counts as evidence
     only once this run has found the drawing thread."""
-    me = player_at(probe)
     seen, looks, reads, asks, start, late = {}, 0, 0, {}, probe.tick, probe.now + LOOKS_WAIT
     while probe.tick < start + seconds * TICKS or looks < seconds * LOOKS_LEAST and probe.now < late:
-        got = read_game(probe.mem, probe.at)
-        if not got or me not in got["players"]:
+        got, me = read_game_and_player(probe)
+        if me is None:
             break
         values, engine = settings_of(got)
-        own, things = got["players"][me]["team"], []
+        player = got["players"][me]
+        own, things = player["team"], []
         for thing, side, who in got["objectives"]:
             carrier = got["players"][who]["team"] if who in got["players"] else None
             due = marker_due(engine, values[MARKS[engine]], side,
@@ -138,9 +139,8 @@ def watch_markers(probe, seconds):
         # Match s_hud_marker through its position. None skips an unknown byte or a coordinate byte.
         # The packed suffix holds base height, maximum lift, screen height offset and object index.
         first = [1, 0, None, None, 1, 0, 0, 0] + [None] * 12
-        found, count = (find_records(
-            probe, [(first, struct.pack("<3fi", MARK_HEIGHT[engine], 0.1, 0.0, thing)) for thing in things], 0.25)
-                        if things else ({}, 0))
+        records = [(first, struct.pack("<3fi", MARK_HEIGHT[engine], 0.1, 0.0, thing)) for thing in things]
+        found, count = find_records(probe, player["local"], records, 0.25) if records else ({}, 0)
         for n in found:
             seen[things[n]] = seen.get(things[n], 0) + 1
         looks, reads = looks + 1, reads + count

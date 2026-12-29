@@ -231,15 +231,22 @@ static uint32_t kind_of(uint32_t allowed, VkFlags with, VkFlags without)
 	return (uint32_t)kind;
 }
 
-static VkDeviceMemory memory_of(VkDeviceSize size, uint32_t kind)
+/* Request one allocation and return the result of vkAllocateMemory, including a refusal. */
+static VkResult try_allocate_memory(VkDeviceSize size, uint32_t kind, VkDeviceMemory *memory)
 {
 	VkMemoryAllocateInfo info;
-	VkDeviceMemory memory = 0;
 	memset(&info, 0, sizeof(info));
 	info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
 	info.allocationSize = size;
 	info.memoryTypeIndex = kind;
-	if (vkAllocateMemory(device, &info, NULL, &memory) != VK_SUCCESS)
+	return vkAllocateMemory(device, &info, NULL, memory);
+}
+
+/* Allocate memory for a case that cannot proceed without it. */
+static VkDeviceMemory memory_of(VkDeviceSize size, uint32_t kind)
+{
+	VkDeviceMemory memory = 0;
+	if (try_allocate_memory(size, kind, &memory) != VK_SUCCESS)
 		stop("no memory");
 	return memory;
 }
@@ -258,8 +265,8 @@ static VkBuffer buffer_of(VkDeviceSize size, VkFlags uses)
 }
 
 /* Creates a buffer and binds it to memory of its own. For a copy destination it prefers cached memory
-   that meets the other requirements. The stand-in reports an uncached copy destination when its memory
-   is mapped and cached, coherent memory visible to the host is available. */
+   that meets the other requirements. With simulated memory types, the stand-in reports an uncached copy
+   destination when its memory is mapped and cached, coherent memory visible to the host is available. */
 static VkBuffer whole_buffer(VkFlags uses, VkFlags with, VkFlags without, VkDeviceMemory *memory)
 {
 	VkBuffer const buffer = buffer_of(BYTES, uses);
@@ -396,6 +403,13 @@ static void layout_out(VkImage image, VkFlags parts, uint32_t from)
 		STAGE_TRANSFER, ACCESS_TRANSFER_READ, 1);
 }
 
+/* Record the first layout change of a colour image for reads by the fragment shader. */
+static void layout_for_shader_read(VkImage image)
+{
+	layout_parts(image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+		STAGE_TOP, 0, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT, 1);
+}
+
 /* the whole of an image's first level, the parts asked for, from the start of a buffer */
 static void region_of(VkBufferImageCopy *region, VkFlags parts)
 {
@@ -412,6 +426,13 @@ static void copy_in(VkBuffer buffer, VkImage image, VkFlags parts, uint32_t layo
 	VkBufferImageCopy region;
 	region_of(&region, parts);
 	vkCmdCopyBufferToImage(commands, buffer, image, layout, 1, &region);
+}
+
+/* Record the initial layout change and the copy into a new colour image in the current command buffer. */
+static void record_image_upload(VkBuffer buffer, VkImage image)
+{
+	layout_first(image, VK_IMAGE_ASPECT_COLOR_BIT);
+	copy_in(buffer, image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 }
 
 static void copy_out(VkImage image, VkBuffer buffer)
@@ -537,8 +558,8 @@ static VkShaderModule module_of(uint32_t across, uint32_t down, int wide, int st
 	return module;
 }
 
-/* a sampler. SLANT asks for anisotropy up to 2, which is a feature */
-static VkSampler sampler_of(int slant)
+/* Create a sampler, optionally enabling anisotropy up to 2 for textures viewed at a slant. */
+static VkSampler sampler_of(int anisotropy)
 {
 	VkSamplerCreateInfo info;
 	VkSampler sampler = 0;
@@ -546,7 +567,7 @@ static VkSampler sampler_of(int slant)
 	info.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
 	info.addressModeU = info.addressModeV = info.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
 	info.maxAnisotropy = 1.0f;
-	if (slant)
+	if (anisotropy)
 	{
 		info.anisotropyEnable = 1;
 		info.maxAnisotropy = 2.0f;
@@ -681,7 +702,7 @@ static VkDescriptorPool make_descriptor_pool(uint32_t type, uint32_t sets_most, 
 	return sets;
 }
 
-/* Request one set and return the driver's result, including a refusal when the pool is full. */
+/* Request one set and return the result of vkAllocateDescriptorSets. The stand-in refuses a full pool. */
 static VkResult allocate_one_set(VkDescriptorPool sets, VkDescriptorSetLayout layout, VkDescriptorSet *set)
 {
 	VkDescriptorSetAllocateInfo info;
@@ -735,21 +756,15 @@ static void ahead_of_frame(VkBuffer buffer, VkImage image, int frame_first, int 
 	VkSubmitInfo info;
 	begin();
 	if (frame_first)
-	{
-		layout_first(image, VK_IMAGE_ASPECT_COLOR_BIT);
-		copy_in(buffer, image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-	}
+		record_image_upload(buffer, image);
 	commands = ahead;
 	begin();
-	if (frame_first)
-		layout_out(image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-	else
+	if (!frame_first)
 	{
-		layout_first(image, VK_IMAGE_ASPECT_COLOR_BIT);
-		copy_in(buffer, image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+		record_image_upload(buffer, image);
 		commands = frame;
-		layout_out(image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 	}
+	layout_out(image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 	commands = frame;
 	if (vkEndCommandBuffer(frame) != VK_SUCCESS || vkEndCommandBuffer(ahead) != VK_SUCCESS)
 		stop("the commands were not ended");
@@ -838,8 +853,7 @@ static struct copy_resources make_copy_resources(uint32_t format, VkFlags requir
 static void record_copy_in(struct copy_resources const *copy)
 {
 	begin();
-	layout_first(copy->image, VK_IMAGE_ASPECT_COLOR_BIT);
-	copy_in(copy->source, copy->image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+	record_image_upload(copy->source, copy->image);
 }
 
 /* Copy the image to the destination buffer and wait for completion. Noncoherent memory still needs invalidation. */
@@ -938,8 +952,7 @@ static void rule_no_memory(int variant)
 	buffer = buffer_of(BYTES, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
 	image = whole_image(VK_FORMAT_R8G8B8A8_UNORM, USE_INTO, &image_memory);
 	begin();
-	layout_first(image, VK_IMAGE_ASPECT_COLOR_BIT);
-	copy_in(buffer, image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+	record_image_upload(buffer, image);
 }
 
 /* Describe a 2D colour view of the image's only level and layer. */
@@ -1195,12 +1208,12 @@ static void rule_layout_not_made_for(int variant)
 	VkImage image = 0;
 	image = whole_image(VK_FORMAT_R8G8B8A8_UNORM, USE_INTO, &image_memory);
 	begin();
-	layout_parts(image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-		STAGE_TOP, 0, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT, 1);
+	layout_for_shader_read(image);
 }
 
 /* Asks for a new image that starts in the layout for copies into it.
-   The stand-in accepts only UNDEFINED and PREINITIALIZED as a new image's layout. */
+   The stand-in reports any initial layout other than UNDEFINED or PREINITIALIZED.
+   It still passes the request to the driver. */
 static void rule_layout_of_its_own(int variant)
 {
 	VkImage image = 0;
@@ -1222,8 +1235,7 @@ static void rule_copy_wrong_layout(int variant)
 	buffer = whole_buffer(VK_BUFFER_USAGE_TRANSFER_SRC_BIT, SEEN | COHERENT, 0, &source_memory);
 	image = whole_image(VK_FORMAT_R8G8B8A8_UNORM, USE_INTO | USE_SAMPLED, &image_memory);
 	begin();
-	layout_parts(image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-		STAGE_TOP, 0, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT, 1);
+	layout_for_shader_read(image);
 	copy_in(buffer, image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 }
 
@@ -1305,7 +1317,7 @@ static void rule_format_use(int variant)
 
 /* ---- features and counts ---- */
 
-static void rule_slant(int variant)
+static void rule_sampler_anisotropy(int variant)
 {
 	sampler_of(1);
 }
@@ -1404,8 +1416,8 @@ static void rule_corners(int variant)
 	printf("result %d\n", (int)vkCreateGraphicsPipelines(device, 0, 1, &info, NULL, &pipeline));
 }
 
-/* memory that is not coherent, flushed for 100 bytes, where a card may ask for a multiple of 256; TO_END: flushed to
-   its end, and mapped for 100 bytes alone */
+/* memory that is not coherent, flushed for 100 bytes, where a card may ask for a multiple of 256.
+   TO_END maps only 100 bytes and requests a flush to the end of that mapping. */
 static void rule_stale_askew(int to_end)
 {
 	VkDeviceMemory memory = 0;
@@ -1731,23 +1743,18 @@ static void rule_room_after_hang(int variant)
 {
 	static VkSampler samplers[3000];
 	uint32_t const count = sizeof(samplers) / sizeof(samplers[0]);
-	VkMemoryAllocateInfo info;
-	VkDeviceMemory memory = 0;
+	VkDeviceSize const bytes = 768 << 10;
+	uint32_t const kind = kind_of(~0u, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | SEEN, 0);
+	VkDeviceMemory memory = memory_of(bytes, kind);
 	VkResult result;
 	uint32_t i;
-	memset(&info, 0, sizeof(info));
-	info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-	info.allocationSize = 768 << 10;
-	info.memoryTypeIndex = kind_of(~0u, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | SEEN, 0);
-	if (vkAllocateMemory(device, &info, NULL, &memory) != VK_SUCCESS)
-		stop("no memory");
 	for (i = 0; i < count; i++)
 		samplers[i] = sampler_of(0);
 	/* (WATCH_HANG=1: the first submission) */
 	begin();
 	end_and_submit();
 	open_device();
-	result = vkAllocateMemory(device, &info, NULL, &memory);
+	result = try_allocate_memory(bytes, kind, &memory);
 	printf("result %d\n", (int)result);
 	for (i = 0; i < count; i++)
 		samplers[i] = sampler_of(0);
@@ -1875,7 +1882,7 @@ static struct
 	{ "buffer_copy_below", rule_buffer_copy_below, 0, GIVEN_BACK },
 	{ "format_missing", rule_format_missing, 0, GIVEN_BACK },
 	{ "format_use", rule_format_use, 0, GIVEN_BACK },
-	{ "slant", rule_slant, 0, GIVEN_BACK },
+	{ "slant", rule_sampler_anisotropy, 0, GIVEN_BACK },
 	{ "samplers", rule_samplers, 0, GIVEN_BACK },
 	{ "exact_count", rule_query, 0, GIVEN_BACK },
 	{ "query_past", rule_query, 1, GIVEN_BACK },

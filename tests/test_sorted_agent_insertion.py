@@ -39,7 +39,7 @@ def initial(seed, overlap):
     put(MERGER+4,'I',WORLD)
     put(MERGER+0x50,'I',seed%3)
     count=seed%8
-    # The merger holds the dispatcher, cursor, end and output pointers.
+    # The merger holds the collision input, cursor, end and output pointers.
     # Each record is 16 bytes. Its keys begin 16 bytes into the collidables.
     put(MERGER+0x7c,'4I',DISPATCH,OLD,OLD+count*16,OLD if overlap else OUTPUT)
     put(PAIR,'2I',A+16,B+16)
@@ -78,7 +78,8 @@ def initial(seed, overlap):
     put(WORLD+0x250,'I',FILTER)
     put(DISPATCH,'I',TABLES)
     put(NEXT_DISPATCH,'I',NEXT_TABLES)
-    # The table reserves 12 rows of eight factory pointers at offset 12.
+    # The table reserves eight rows of eight factory pointers at offset 12.
+    # The test also fills the next 32 shape type masks with factory pointers.
     # The 32 by 32 array of shape-pair handlers follows at 0x18c.
     for i in range(96):
         creator=CREATORS+i*16
@@ -153,7 +154,7 @@ class Run:
             assert this==CREATORS+((self.seed%12)*8+self.seed//12%8)*16
             assert self.words(sp+4,3)==(A,B,DISPATCH)
             self.events.append(('create',this,A,B,DISPATCH))
-            # Insertion reads the dispatcher and its tables after create returns.
+            # Insertion saves the collision input and its dispatcher after create returns.
             if self.mutate:
                 self.put(MERGER+0x7c,'I',NEXT_DISPATCH)
                 self.saved_dispatch=NEXT_DISPATCH

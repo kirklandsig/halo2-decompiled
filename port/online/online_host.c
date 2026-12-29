@@ -87,10 +87,10 @@ void PORT_NET_CALL port_net_set_last(int reason, int detail)
 	port_net_host_set_last(reason, detail);
 }
 
-/* A port that could not be bound (online_host.h). The game tries again about
-   once a second for as long as it runs, so what was said is kept, and is said
-   again only when it is something else: another set of ports, or another
-   reason. One try can be refused two ports of a set, which is one thing. */
+/* A port that could not be bound (online_host.h). The game retries its ports
+   about once a second. The probes retry their port when they next need it.
+   While the refusal lasts, it is reported again only for another set of ports
+   or another reason. One try can be refused two ports of a set, which is one thing. */
 static unsigned long port_net_bind_report_count;
 static struct
 {
@@ -178,6 +178,8 @@ int PORT_NET_CALL port_net_receive_frame(int s, struct port_net_frame *frame, vo
 int PORT_NET_CALL port_net_wait(int count, const int *sockets, const unsigned char *wanted,
 	unsigned char *ready, int milliseconds)
 {
+	if (!count && milliseconds < 0)
+		return port_net_fail(PORT_NET_ERROR_OTHER);
 	return port_net_lag_on() ? port_net_lag_wait(count, sockets, wanted, ready, milliseconds) :
 		port_net_host_wait(count, sockets, wanted, ready, milliseconds);
 }
@@ -543,16 +545,19 @@ void port_net_know_settings(void)
    - With a session key registered, keep the address while the list has
      at least one card. If the list is empty or the host cannot supply it,
      wait PORT_NET_ADDRESS_WAIT_KEPT seconds before giving it up.
-   - Without a session key, give up the address if a better one appears
-     or if other machines need to learn of a new address. If no card holds
+   - Without a session key, give up the address if another one ranks first
+     or if other machines need to learn of a new address. The first card
+     in the list wins a tie. If no card holds
      the current address, wait PORT_NET_ADDRESS_WAIT seconds before giving
      it up.
    Both waits start at the first check that detects the loss. The game
    can go many seconds without checking while it loads a map.
-   An address that is given up leaves the port without one. So the game sees
-   the link go down, and stops its transport and starts it again: only then does
-   it ask for its own address (transport_title_address_update 0x7a9b0). Its stop
-   has the port look at once (XNetCleanup). Until port_net_link has told the
+   An address that is given up leaves the port without one. The game sees
+   the link go down and restarts its transport. It asks for its own address
+   again because shutdown clears the cached result, as does a transport
+   reset (transport_title_address_update 0x7a9b0).
+   XNetCleanup makes the port look again at the next settings read,
+   without waiting for the next card check. Until port_net_link has told the
    game that the link is down, no new address is taken here: any call may give
    the old one up, and after a late answer of the system the next list can be
    there before the game's next poll. */

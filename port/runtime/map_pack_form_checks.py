@@ -22,7 +22,8 @@ FORMS = {"front": (REPORTED_ENTRY, 16), "end": (REPORTED_ENTRY, 12), "behind": (
          "game": (RECORD, 12), "none": (0, None)}
 NUMBER_BEHIND_PATH = 256
 FROM_NAME, WORDS = RECORD - 0x114, 0xc6c - 0x114    # so many bytes of a record stand from the map's name on, and up to its picture
-# this pack's entries have the words of the maps' own files; in all others the first letter of the name is another
+# In the default run this pack's entries have the words of the maps' own files. In all other packs with entries
+# the first letter of the name is different.
 SAME_WORDS = "c behind the header"
 FACTS = " Its file has 192640 bytes, version 8, this game's build, goes with the shared files here."
 OWN = " What it says of itself makes the record of map %d."

@@ -1,4 +1,5 @@
 """Build and run small Linux tests of game functions with the game's compiler flags.
+Prepare linker commands for Windows tests of the compiler runtime.
 
 A test can include a game source file or link it separately. The linker tolerates
 unresolved references in code the test never reaches. Stubs handle missing console library calls.
@@ -42,6 +43,28 @@ class Compiler:
         The caller supplies the optimisation level and output options."""
         return [c for c in self.probe.command(self.probe.settings(**settings), source, Path(folder))
                 if c != "-fsyntax-only"]
+
+
+class BuildError(Exception):
+    """A step of a test build failed."""
+
+
+class WindowsLink:
+    """Prepare the startup objects and imports once for a set of small Windows programs."""
+
+    def __init__(self, probe, tools, dlls, folder, run):
+        start, bad = probe.windows_start_objects(folder, run)
+        if not start:
+            raise BuildError("%s does not compile" % bad)
+        imports = probe.windows_import_libraries(tools, dlls, folder, run)
+        system = probe.windows_decorated_libraries(tools, dlls, folder, run, start.values())[0]
+        self.linker = [tools["lld"], *probe.WINDOWS_LINK_FLAGS, "/ENTRY:" + probe.WINDOWS_ENTRY]
+        self.libraries = {name: [start["start"], start[name], imports[name][0], *system]
+                          for name in probe.WINDOWS_C_LIBRARIES if name in imports}
+
+    def command(self, library, program, objects):
+        """The caller supplies the test objects, including the runtime if the test needs it."""
+        return [*self.linker, "/OUT:%s" % program, *objects, *self.libraries[library]]
 
 
 def run(command, text=True):
@@ -117,7 +140,7 @@ def words_of(source, mark):
 
 
 def directive_words(source, mark):
-    """Split all occurrences of a directive into words in source order."""
+    """Split all occurrences of a directive at the head of the test into words in source order."""
     return [word for line in words_of(source, mark) for word in line.split()]
 
 

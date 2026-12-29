@@ -2,7 +2,8 @@
    IN selects the generated .call file on every processor or the .inc file on 32-bit x86.
    CALLED selects the wrapper for product. Local names must match BLOCKS in x86_in_c_test.py.
    A wrapper with a result type and no return statement gets its answer from the included text.
-   The assembly leaves it in eax, and the replacement has a return statement of its own. */
+   The assembly leaves it in eax, and the replacement has a return statement of its own.
+   The points block leaves eax unset when count is zero or negative. */
 
 #include "../../include/base/math/estimate_instructions.h"  /* names in the blocks: the plain instructions here */
 

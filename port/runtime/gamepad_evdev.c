@@ -110,7 +110,7 @@ void port_evdev_remember(int port, const struct port_evdev_identity *who)
 /* Claims a port for the gamepad and returns its number, or -1 if none
    is available. The caller holds port_evdev_lock.
 
-   Try the pad's previous port first. Match the full identity, including
+   Try remembered ports in increasing order. Match the full identity, including
    the socket. If the pad has an identifier of its own (who->number), try
    again without the socket so a pad can move. The bus, vendor, product,
    version and identifier must still match.
@@ -136,8 +136,9 @@ int port_evdev_claim(const struct port_evdev_identity *who)
 	return claimed;
 }
 
-/* Prefer a physical device over an unused virtual one. A virtual device
-   found second waits until its events distinguish it from a copy. */
+/* Prefer a physical device over an unused virtual one. If a physical
+   device already has a port, a new virtual device waits until its
+   events distinguish it from a copy. */
 int port_evdev_choose_port(int is_virtual, const struct port_evdev_identity *who)
 {
 	int i;
@@ -323,9 +324,9 @@ static int port_evdev_read(struct port_evdev_pad *pad)
 }
 
 /* Just before the game reads a port: takes what the pad's stream has now, or
-   those of its two halves. When the backend's thread has the lock it is at the
-   same work, or sends the motors their speeds, which may take a while: the
-   game does not wait */
+   those of its two halves. The game does not wait if the lock is busy.
+   The backend's thread also takes it to check and add devices, identify
+   copies and send the motors their speeds. Sending the speeds can take a while. */
 static void PORT_HOST_CALL port_evdev_before_read(int port)
 {
 	int i;
@@ -450,7 +451,7 @@ static void *port_evdev_thread(void *unused)
 	long long searched = 0;
 	const int watch = port_evdev_watch();
 	(void)unused;
-	port_host_fault_stack(); /* a stack overflow here is reported too */
+	port_host_fault_stack(); /* try to make stack overflows here reportable too */
 	for (;;)
 	{
 		const long long now = port_monotonic_ms();

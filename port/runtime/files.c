@@ -109,8 +109,8 @@ void port_writing_begin(int save)
 	port_writing_registered = 1;
 	pthread_mutex_unlock(&port_writing_lock);
 	/* at the first write, so that it comes before the exit-time functions
-	   registered as the program began (the sound's end and the like), which
-	   may take long. Not under the lock: Windows's C library lets nobody
+	   already registered, which may take long. Sound shutdown can register
+	   later and run first. Not under the lock: Windows's C library lets nobody
 	   register one while it runs them, and one of them may write too */
 	if (first)
 		atexit(port_files_finish);
@@ -199,9 +199,9 @@ static int port_descriptor_close(struct port_file *file)
 }
 
 /* Finishes an open file and frees it, as the close routine of its handle (port_handle_new). It writes out what is still
-   in memory and puts a save's side file in its place. If the disk of a save was away, it writes the save again from the
-   bytes kept of it. A failure is told to the player (port_drive_fault) and not to the game: CloseHandle returns TRUE all
-   the same. */
+   in memory and puts a save's side file in its place. If close fails after the disk goes away and no earlier write
+   failed, it tries to write the save again from any bytes it still keeps. It passes any remaining error to
+   port_drive_fault for possible reporting to the player. CloseHandle still returns TRUE. */
 void port_file_close(void *object)
 {
 	struct port_file *file = (struct port_file *)object;
@@ -503,8 +503,8 @@ static void port_pack_record_begin(struct port_file *file, const char *path)
 	file->made = port_map_pack_made ? port_map_pack_made(path, &file->made_size) : NULL;
 }
 
-/* Tells the player why a call on an open file, or the opening of it, failed with errno's number E. The game only reads on
-   t:, where the map packs are. */
+/* Reports drive faults to the player when a call on an open file, or the opening of it, fails with errno's number E.
+   The game only reads on t:, where the map packs are. */
 static void port_file_fault(const struct port_file *file, int e, enum port_drive_use use)
 {
 	if (file->drive == 't' && use == PORT_DRIVE_READ && file->lasting_path)
@@ -657,7 +657,7 @@ BOOL WINAPI port_ReadFile(HANDLE handle, void *buffer, DWORD size, DWORD *bytes_
 		{
 			if (file->promised)
 				total += port_promised_read(file, (char *)buffer + total, size - total);
-			break; /* the end of the host's file: success, possibly a short count */
+			break; /* end of the host file, disc file or map record. Success, possibly a short count. */
 		}
 		total += (DWORD)n;
 	}
@@ -679,7 +679,7 @@ static BOOL port_write_fails(struct port_file *file)
 	return FALSE;
 }
 
-/* Returns TRUE if no flush has failed since the file's last write.
+/* Returns TRUE if no flush error is waiting for this write.
    Otherwise reports the failure as this write's error, clears it from
    map_copies.c and returns FALSE. */
 static BOOL port_write_owes_nothing(struct port_file *file)
@@ -813,14 +813,19 @@ DWORD WINAPI port_SetFilePointer(HANDLE handle, LONG distance, LONG *distance_hi
 
    Map copies are 80 MB or more each. They take space as the game writes
    them because a level needs only part of a copy. At startup drives.c
-   reports how much space the copies may still need. */
+   reports how much space the copies may still need if it finds too little
+   free space. */
 #define PORT_FILE_ROOM_AT_ONCE 0x800000
 static int port_file_reserve(struct port_file *file, off_t length)
 {
 #ifndef _WIN32
 	while (length > 0 && fallocate(file->descriptor, 0, 0, length) != 0)
-		if (errno != EINTR && (errno != ENOSPC || !port_save_release_room(file)))
-			return errno == ENOSPC || errno == EDQUOT || errno == EIO ? -1 : 0; /* ignore other errors */
+	{
+		const int e = errno;
+		if (e == EINTR || (e == ENOSPC && port_save_release_room(file)))
+			continue;
+		return e == ENOSPC || e == EDQUOT || e == EIO ? -1 : 0;
+	}
 #else
 	(void)file;
 	(void)length;
@@ -898,7 +903,7 @@ DWORD WINAPI port_GetFileSize(HANDLE handle, DWORD *size_high)
 
 /* Flushes the host file and waits for any background flush of it.
    A file whose bytes are gathered in memory has nothing to flush before
-   its close. The game calls this after writing a saved file
+   its close. The game calls this after writing its preferences
    (async_file_tasks.cpp). */
 PORT_EXPORT(FlushFileBuffers, "_FlushFileBuffers@4");
 void WINAPI port_FlushFileBuffers(HANDLE handle)
@@ -1119,8 +1124,9 @@ void WINAPI port_XMountSecondaryUtilityDrive(void)
 {
 	struct port_game_waits unused;
 	/* The first such call marks this thread as the game's and begins to count its waits. The totals are not used here. From
-	   now on the file thread stops waiting for a flush when the game's thread has to wait (port_flusher_wait in
-	   map_copies.c). The log of slow frames asks for these waits too, but it may be off. */
+	   now on the file thread can stop waiting for a background flush during a write once the game's thread
+	   polls at least twice and waits at least 2 ms (port_flusher_wait in map_copies.c). An explicit flush still
+	   waits for the background flush to finish. The log of slow frames asks for these waits too, but it may be off. */
 	port_host_game_waits(&unused);
 	port_drives_start();
 }

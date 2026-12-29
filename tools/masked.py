@@ -3,7 +3,7 @@
 Run python tools/masked.py [VA ...] to compare source with the retail XBE
 without building. Hex function addresses limit the constant and string
 checks. The script check covers all definitions it can locate.
-Exit with 1 if the audit lists anything, otherwise 0.
+Exit with 1 if the audit lists anything or finds no source files, otherwise 0.
 """
 import argparse
 import os
@@ -18,10 +18,10 @@ from global_names import global_address, read_globals
 from inventory import read_rows
 from xbe import FUNCTIONS_CSV, ROOT, load, retail_xbe_path
 
-DESCRIPTION = """Lists what tools/check.py cannot see: values behind the address fields it"""
+DESCRIPTION = """Compare source constants, strings and script definitions with retail without building."""
 
 _MARKER = re.compile(r'//\s*@retail\s+0x([0-9a-fA-F]+)')
-_DEFINE = re.compile(r'^\s*#define\s+(\w+)(?:\([^)]*\))?\s+(.+?)\s*$', re.M)
+_DEFINE = re.compile(r'^[ \t]*#define[ \t]+(\w+)(?:\([^\n)]*\))?[ \t]+(\S.*?)[ \t]*\r?$', re.M)
 _FLOAT = re.compile(r'(?<![\w.])((?:\d+\.\d*|\.\d+)(?:[eE][-+]?\d+)?|\d+[eE][-+]?\d+)[fF]?(?![\w.])')
 _INT = re.compile(r'(?<![\w.])(\d+)(?![\w.xX])')
 _IDENT = re.compile(r'\b([A-Za-z_]\w*)\b')
@@ -117,8 +117,8 @@ def bodies(path, text):
 
 
 def float_loads(image, va, size, lo, hi):
-    """(instruction va, constant va, value) for each float that the code at va
-    loads from [lo, hi) by its absolute address."""
+    """(instruction va, constant va, value) for each four-byte memory operand
+    that an instruction in _FLOAT_OPS addresses directly in [lo, hi)."""
     md = Cs(CS_ARCH_X86, CS_MODE_32)
     md.detail = True
     md.skipdata = True  # jump tables inside a function
@@ -180,8 +180,8 @@ def cstring(image, va, limit=256):
 
 
 def string_refs(image, va, size, lo, hi):
-    """(instruction va, string va, text) for each C string in [lo, hi) that the
-    code at va refers to by an immediate."""
+    """(instruction va, string va, text) for each string that cstring accepts
+    at an address in [lo, hi) that the code at va refers to by an immediate."""
     md = Cs(CS_ARCH_X86, CS_MODE_32)
     md.detail = True
     md.skipdata = True  # jump tables inside a function
@@ -235,8 +235,9 @@ def hs_types(header):
 def marked_functions(texts):
     """Estimate function addresses from @retail and @stub markers.
 
-    Look for a name on the first nonblank, non-comment line among the
-    next four lines. Keep the first address found for each unqualified name.
+    Look for a name on the first nonblank line that does not start with //
+    among the next four lines. The scan skips any markers in those four lines.
+    Keep the first address found for each unqualified name.
     """
     found = {}
     for text in texts:
@@ -350,6 +351,9 @@ def main(argv=None):
     rows = read_rows(FUNCTIONS_CSV)
     paths, headers = ([os.path.join(ROOT, path) for path in found]
                       for found in (source_tree.sources(), source_tree.headers()))
+    if not paths:
+        print('no source files found under src/', file=sys.stderr)
+        return 1
     texts = {p: open(p, encoding='utf-8', errors='replace').read() for p in paths + headers}
     macros = defines(texts.values())
     found = {}

@@ -267,16 +267,13 @@ class SourceIndex:
                         val = MATCHING_BUILD_ONLY
                     elif rest == "0":
                         val = NEVER_BUILT
-                stack.append([val, no])
-            elif what in ("else", "elif") and stack:
-                val, start = stack[-1]
-                if val is not None:
-                    ranges.append((start, no, val))
-                stack[-1] = [ELSE_BRANCH.get(val) if what == "else" else None, no]
-            elif what == "endif" and stack:
+                stack.append((val, no))
+            elif stack:
                 val, start = stack.pop()
                 if val is not None:
                     ranges.append((start, no, val))
+                if what != "endif":
+                    stack.append((ELSE_BRANCH.get(val) if what == "else" else None, no))
         if ranges:
             self.cond_ranges[rel] = ranges
 
@@ -474,8 +471,9 @@ class SourceIndex:
                 DECLARATOR_NAME_RE.search(s)
             if m:
                 self.note_decl(rel, line, m.group(1), "typedef")
-            for t in re.findall(r"^typedef (?:struct|class|union|enum) (\w+)", s):
-                self.note_decl(rel, line, t, "type")
+            tag = re.match(r"typedef (?:struct|class|union|enum) (\w+)", s)
+            if tag:
+                self.note_decl(rel, line, tag.group(1), "type")
             return
         tm = TYPE_HEAD_RE.match(s)
         if tm:

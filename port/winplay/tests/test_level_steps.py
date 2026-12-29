@@ -13,6 +13,7 @@ from winplay.player import common, deck, device, riding, scripts_read, volume, w
 from winplay.tests.fight_worlds import (
     LOOSE_WEAPON_FLAGS, LOOSE_WEAPON_INDEX, ArmsWatcher, ArmsWorld, FightWorld, at_east, quiet_answer)
 from winplay.tests.support import check
+from winplay.tests.worlds import VOLUME_ROLES
 
 
 @check
@@ -26,12 +27,12 @@ def search_stair_progress():
     for route, expected in (([here, next_place], "1 cells to go, 1 floor up"),
                             ([here, next_place, (0, 2, 2)], "2 cells to go, 2 floors up")):
         grid.plan = lambda start: route
-        lv.onward = (grid, (1, 0))
+        lv.climb_step = (grid, (1, 0))
         lv.search_step(None, None, 0.0, 10.0, at_east(0))
         args, options = lv.walk_to.call_args
-        assert options["step"] == (here, (1, 0)) and expected in args[-1] and lv.onward is None, lv.walk_to.call_args
+        assert options["step"] == (here, (1, 0)) and expected in args[-1] and lv.climb_step is None, lv.walk_to.call_args
     grid.shut.add((here, (1, 0)))
-    lv.onward = (grid, (1, 0))
+    lv.climb_step = (grid, (1, 0))
     lv.search_step(None, None, 0.0, 10.0, at_east(0))
     assert lv.walk_to.call_args.kwargs["step"] == (here, (0, 1)) and grid.steps == 3, lv.walk_to.call_args
 
@@ -79,6 +80,24 @@ def level_count_read():
 
 
 @check
+def volume_watch_roles():
+    """Read the box fields in order, including the object for other volumes and the count for script waits."""
+    specs = volume.volume_specs(1)
+    other = volume.volume_specs_all(2)[1]
+    roles = VOLUME_ROLES[:VOLUME_ROLES.index("unit centre")]
+    assert tuple(other) == roles[1:]
+    assert other == {role: specs[role] for role in other}
+    answer = volume.VolumeAnswer({})
+    answer.newest_read = Mock()
+    answer.read([], after=1)
+    answer.newest_read.assert_called_once_with([], 1, (*roles[2:], "unit centre"))
+    lv = quiet_answer()
+    lv.watch_value = Mock(return_value=None)
+    assert lv.read_box(1) == dict.fromkeys(roles)
+    assert [call.args[0] for call in lv.watch_value.call_args_list] == [specs[role] for role in roles]
+
+
+@check
 def volume_path_start():
     """Each gap resets the start time to the first point of the new path."""
     answer = volume.VolumeAnswer({"point": 0, "direction": 1})
@@ -90,33 +109,36 @@ def volume_path_start():
 @check
 def way_stops_at_join():
     """way_stops() gives the rests and the switches of a way by the index of their place on it.
-    It keeps a rest that is still ahead, and a switch until it is used, even if the unit has passed it.
+    It keeps a rest that is still ahead. It keeps an unused switch even after the unit passes it
+    only on the destination's own way.
     A kind with no places left has no key."""
     lv = quiet_answer()
-    lv.frame, lv.kept = ([0, 0, 0], 0), {"runs": [True, True]}
+    lv.frame, runs = ([0, 0, 0], 0), [True, True]
     places = [(1, 0, 0), (2, 0, 0)]
     ways = {"rests": {9: places}, "presses": {9: [places[0]]}}
-    assert lv.way_stops(ways, [9], places, 1) == {"rests": {1}, "presses": {0: places[0]}}
+    assert lv.way_stops(ways, [9], places, 1, runs) == {"rests": {1}, "presses": {0: places[0]}}
     lv.pressed.add(places[0])
-    assert lv.way_stops(ways, [9], places, 1) == {"rests": {1}}
-    assert lv.way_stops(ways, [9], places, 2) == {}
+    assert lv.way_stops(ways, [9], places, 1, runs) == {"rests": {1}}
+    assert lv.way_stops(ways, [9], places, 2, runs) == {}
 
 
 @check
 def way_rejoin_limits():
     """After a shove, the unit rejoins the way at a place within WAY_JOIN (4.0, flat) and WAY_HIGH (0.6, in height).
-    A place exactly at both limits counts. With no such place the way ends and its rest is kept."""
+    A place exactly at both limits counts. Without one the unit saves the remaining way for a detour."""
     lv = quiet_answer()
     lv.planner = object()
-    places = [(10, 0, 0), (11, 0, 0), (0, 0, 0.61), (4, 0, 0.6), (4.01, 0, 0)]
+    assert (common.WAY_JOIN, common.WAY_HIGH) == (4.0, 0.6)
+    places = [(10, 0, 0), (11, 0, 0), (0, 0, common.WAY_HIGH + 0.01),
+              (common.WAY_JOIN, 0, common.WAY_HIGH), (common.WAY_JOIN + 0.01, 0, 0)]
     way = {"places": places, "at": 1, "note": {}}
     assert not lv.pushed_off(way, (0, 0, 0), 10.0, {})
     assert way["at"] == 3 and way["note"]["rejoined"] == 1, way
     way["at"] = 1
     places.pop(3)
-    lv.keep_rest, lv.end_way = Mock(), Mock()
+    lv.keep_remainder, lv.end_way = Mock(), Mock()
     assert lv.pushed_off(way, (0, 0, 0), 10.0, {})
-    lv.keep_rest.assert_called_once_with(way)
+    lv.keep_remainder.assert_called_once_with(way)
 
 
 @check
@@ -125,12 +147,12 @@ def switch_unknown_distance():
     lv = quiet_answer()
     lv.frame, lv.index = ([0, 0, 0], 0), 9
     switch = (1, 0, 0)
-    lv.ways, lv.hop = {"uses": {9: [switch]}}, {}
-    lv.kept = {"presses": {0: switch}, "at": 1, "volume": 9}
+    lv.ways, lv.trip = {"uses": {9: [switch]}}, {}
+    lv.current_way = {"presses": {0: switch}, "at": 1, "volume": 9}
     lv.work_switch = Mock(return_value=True)
     push = (None, None, 0.0, 10.0, at_east(math.nan))
     assert not lv.use_step(*push)
-    assert lv.press_step(*push) and "press back" not in lv.kept
+    assert lv.press_step(*push) and "press back" not in lv.current_way
     lv.work_switch.assert_called_once()
 
 
@@ -139,11 +161,24 @@ def level_hit_record():
     """Keep the action, losses and time of a hit alongside the selected fields of the reading."""
     lv = quiet_answer()
     lv.state, lv.target = "walk", (40, 9)
-    lv.kept = {"volume": 9, "at": 2, "note": {"aim": "door"}}
+    lv.current_way = {"volume": 9, "at": 2, "note": {"aim": "door"}}
     fields = {"game time": 300, "body": 0.75, "shield": 0.125, "place": [1, 2, 3], "others within": [1], "nearest": []}
     lv.note_read(dict(fields, body=1.0, shield=0.5), dict(fields, second=10.0, team=1), 10.02)
     assert lv.hits == [{**fields, "answering": [40, 9], "state": "walk", "way place": [9, 3], "way aim": "door",
                         "fell": [0.25, 0.375], "run second": 10.0}], lv.hits
+
+
+@check
+def level_strike_limits():
+    """Skip an absent unit and discard zero, excessive and unreadable damage before dating the latest strike."""
+    lv, watcher = quiet_answer(), Mock()
+    lv.read_strikes(watcher, None, 1, True)
+    watcher.read_at.assert_not_called()
+    damage = (999999, 1000000, math.nan, 0)
+    records = b"".join(struct.pack("<ifii", tick, amount, -1, -1) for tick, amount in enumerate(damage, 1))
+    watcher.read_at.side_effect = [records, struct.pack("<4f", 1, 1, 1, 0)]
+    lv.read_strikes(watcher, 1, 2, False)
+    assert [(a["amount"], a["ago"]) for a in lv.strike["by"]] == [(999999, 0)]
 
 
 @check
@@ -199,9 +234,9 @@ def switch_travel_limits():
         struct.pack_into("<f", raw, common.MACHINE_AT["open"], value)
         return raw
 
-    objects = [(i, common.OBJECT_MACHINE, i) for i in range(len(readings))]
-    lv.program = lambda: SimpleNamespace(objects=lambda kinds: objects, read_at=read)
-    assert lv.moved_by([0, 0, 0]) == {5: -0.25, 6: 0.0}
+    objects = [(i, common.OBJECT_MACHINE, i) for i in range(len(readings) - 1)] + [(6, common.DEVICE_TYPE, 6)]
+    lv.program = lambda: SimpleNamespace(objects=lambda kinds: [o for o in objects if o[1] in kinds], read_at=read)
+    assert lv.travel_near([0, 0, 0]) == {5: -0.25, 6: 0.0}
 
 
 @check
@@ -213,25 +248,70 @@ def way_planned_and_file_legs():
     places = [(0, 0, 1), (5, 0, 1), (10, 0, 1)]
     way = {"places": places, "at": 0, "runs": [False] * 3, "planned": True, "volume": 9}
     lv.planner = object()
-    lv.keep_rest(way)
+    lv.keep_remainder(way)
     assert lv.detour is None
     way["file from"] = 1
-    lv.keep_rest(way)
+    lv.keep_remainder(way)
     assert lv.detour["places"] == places[1:]
-    assert lv.legs_on(way, at_east(0), 1, 4, None) == []
+    assert lv.legs_on(way, at_east(0), 1, reads=4, most=None) == []
     way["at"] = 1
-    assert lv.legs_on(way, at_east(0), 1, 4, None) == [(0.0, 5)]
-    assert lv.legs_on(way, at_east(0), 1, 4, 6) == []
-    assert lv.legs_on(way, at_east(0), 1, 4, 7) == [(0.0, 3)]
+    assert lv.legs_on(way, at_east(0), 1, reads=4, most=None) == [(0.0, 5)]
+    assert lv.legs_on(way, at_east(0), 1, reads=4, most=6) == []
+    assert lv.legs_on(way, at_east(0), 1, reads=4, most=7) == [(0.0, 3)]
 
 
 @check
 def way_ride_read_spacing():
-    """Ignore reads less than half a second apart, even if the skipped height reverses the motion."""
+    """Ignore reads less than half a second apart. Both intervals must show motion in the same direction."""
     lv = quiet_answer()
     for second, height in ((0, 0), (0.49, -1), (0.5, 1), (1, 2)):
         lv.note_ride([0, 0, height], second)
     assert lv.ride == (1, [0, 0, 2])
+    for heights, moving in (((0, 1, 0), False), ((0, 1, 1), False), ((0, 1, 2), True), ((2, 1, 0), True)):
+        lv = quiet_answer()
+        for second, z in enumerate(heights):
+            lv.note_ride([0, 0, z], second)
+        assert (lv.ride is not None) == moving, heights
+
+
+@check
+def way_height_limits():
+    """A unit can stand one unit above a waypoint, but can only rejoin within 0.6 in either direction."""
+    lv = quiet_answer()
+    way = {"at": 0, "places": [(0, 0, 0)]}
+    for height, reached in ((-0.61, False), (-0.6, True), (1, True), (1.01, False), (math.nan, False)):
+        assert lv.reached(way, (0, 0, height), 0, False) == reached, height
+    lv.stuck_on = True
+    for place, under in (((6, 0, 0.6), 0), ((6, 0, -0.6), 0), ((6.01, 0, 0), 2), ((0, 0, -0.61), 2)):
+        way = {"at": 0, "places": [(0, 0, 3), place], "under": 1}
+        assert not lv.dropped_off(way, (0, 0, 0), False, 1, {})
+        assert way["under"] == under, place
+    for heights in ((2, 4), (4, 2)):
+        way = {"at": 1, "places": [(0, 0, z) for z in heights], "under": 1}
+        assert not lv.dropped_off(way, (0, 0, 0), False, 1, {})
+        assert way["under"] == 0, heights
+
+
+@check
+def way_jump_retries():
+    """Planned jumps use odd tries. A blocked walk retries with a jump every other time if the edge permits."""
+    lv = quiet_answer()
+    lv.blind_jump = Mock(return_value=True)
+    way = {"at": 0, "places": [(1, 0, 0)], "hows": ["jump"]}
+    for attempt in range(1, 5):
+        way["tries"] = attempt
+        assert lv.stride(way, (0, 0, 0), 1).jump == (attempt % 2 == 1)
+    way["stuck"] = common.WAY_STUCK
+    assert not lv.stride(way, (0, 0, 0), common.WAY_FAR).jump
+    way["hows"] = ["crouched"]
+    assert lv.stride(way, (0, 0, 0), 1).jump
+    lv.blind_jump.assert_not_called()
+    way["hows"] = ["walk"]
+    for blocked, jump in enumerate((False, False, True, False, True)):
+        way["stuck"] = blocked
+        assert lv.stride(way, (0, 0, 0), 1).jump == jump, blocked
+    lv.blind_jump.return_value = False
+    assert not lv.stride(way, (0, 0, 0), 1).jump
 
 
 @check
@@ -294,7 +374,8 @@ def device_axis_feedback():
 
 @check
 def level_missing_unit_fields():
-    """Skip missing vitality and dead units. Keep unknown teams friendly even without an alliance table.
+    """Skip units with missing vitality. Skip units with no body left unless they are marked for finishing off.
+    Keep unknown teams friendly even without an alliance table.
     The unit of team 4 has no vitality to read. The unit of team 5 is dead."""
     lv = quiet_answer()
     records, objects = {}, []

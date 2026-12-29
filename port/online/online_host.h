@@ -3,7 +3,8 @@
    answers the calls that the game makes of its console. The host's side
    carries them out: the settings in online_host.c, the sockets in
    online_host_posix.c or online_host_windows.c, the headset in
-   voice_headset.c. Every call here means the same on every host. Without
+   voice_headset.c. On the Mac, port/macos/host/voice_off.c supplies the
+   voice calls with no headset or voice playback. Without
    PORT_ONLINE_NATIVE the port stays offline and online_offline.cpp answers
    every call.
 
@@ -262,8 +263,8 @@ void PORT_NET_CALL port_net_reload(void);
    are made when the port takes its address.
    - name, PORT_NET_NAME bytes: what the game tells machines apart by, so
      no two copies that meet may have the same. It is made from the
-     hardware addresses of the PC's cards and the base, and so is the same
-     in the next run: host addresses are not enough, since every PC with
+     hardware addresses of the PC's cards and the base. It stays the same
+     across runs when these inputs stay the same. Host addresses are not enough, since every PC with
      the same virtual machine program has the same address on that
      program's own network. With PORT_ONLINE_ADDRESS it is that address and
      the base. If the host supplies no hardware addresses or their hashes
@@ -271,8 +272,8 @@ void PORT_NET_CALL port_net_reload(void);
      that fails, it uses the process ID and the millisecond clock.
    - others, PORT_NET_OTHERS addresses of 4 bytes: this machine's on its
      other cards, first those that can broadcast; zeros for none or with PORT_ONLINE_ADDRESS. When a
-     card with another address comes and port_net_keep is off, the address is
-     given up, as for a better one, and the new one is among them after it.
+     new address enters this list and port_net_keep is off, the port gives
+     up its address as it does for a better one.
    0, or -1 (and zeros) without an address. */
 #define PORT_NET_NAME 6
 #define PORT_NET_OTHERS 4
@@ -339,9 +340,10 @@ int PORT_NET_CALL port_online_account(int index, char *name);
    At each address a broadcast is for this copy's own base, since a console
    hears its own broadcasts, and, from a base the port chose, for the default
    one. If PORT_ONLINE_BROADCAST supplies at least one valid address,
-   the broadcast goes only to the valid addresses in the list. This PC
-   then hears its own broadcast only when one of them is its own.
+   port_net_broadcast uses only the valid addresses in the list.
    With no valid address the usual broadcast rules apply.
+   In either case port_everybody also lists recently heard copies,
+   using their source addresses and the port bases they advertise.
    port_net_broadcast gives each address (4 bytes, network order) with
    each base, this copy's own first, at most room of them; it returns how
    many it gave, or -1 when there is no host address (the link is down). */
@@ -456,11 +458,11 @@ void PORT_NET_CALL port_net_trace_packet(int event, int s, const struct port_net
    changed or out of order. The sound headset (voice_sound.c) has a
    microphone and an earpiece, each the host's own sound or a sound
    file, and packs the sound with the port's own speech codec
-   (voice_codec.c). It sends frames only while somebody speaks. Every copy
+   (voice_codec.c). It sends speech with a little sound before and after it. Every copy
    in a game needs the same kind. Settings, read with the network's:
    - PORT_ONLINE_HEADSET: the controller ports with a headset, a list of
      numbers 0 to 3 separated by commas. Without it and the next two no port
-     has one, and the game stays as silent as it is offline.
+     has one. The speakers can still play other players' voices.
    - PORT_ONLINE_HEADSET_MICROPHONE and PORT_ONLINE_HEADSET_EARPIECE:
      either one makes the headset the sound one. "host" is the host's
      own sound, its default microphone or output: the sound server on a
@@ -551,11 +553,12 @@ void PORT_NET_CALL port_voice_heard_anew(unsigned int talker);
    port_voice_headset_anew turns the talker on again on every headset, which is
    how a newly registered talker begins.
    The game turns a talker on with playback priority 0 and off with -1
-   (voice_talker_set_headset_listeners 0x583c0), before every frame it hands
-   over. In a map a talker near by is for the speakers and off the headset, and
-   so is one that is heard by another player of this PC alone, or that the
-   headset's player has muted. The earpiece plays nothing of a talker that is
-   off its port. */
+   (voice_talker_set_headset_listeners 0x583c0). It updates routes in the
+   lobby and before it hands over each incoming frame in a map. Nearby speech
+   normally goes to the speakers. The player's output setting can change that.
+   The headset stays off for a talker that only another local player hears
+   or that the headset's player has muted. The earpiece queues no new frames
+   from a talker that is off its port. Frames already queued can still play. */
 void PORT_NET_CALL port_voice_headset_enable(unsigned int talker, int port, int on);
 int PORT_NET_CALL port_voice_headset_on(unsigned int talker, int port);
 void PORT_NET_CALL port_voice_headset_anew(unsigned int talker);

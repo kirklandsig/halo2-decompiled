@@ -64,14 +64,26 @@ PROCESSOR_SECONDS = 900
 STILL_SECONDS = 120
 MIN_PROGRESS_SECONDS = 0.5  # Reset the inactivity timer after more than this much CPU time.
 
+DIAGNOSTIC_CHARS = 3000
+
 COMPAT = "port/compat"    # the compiler layer's folder (test.py's --compat)
 _GAME_CXX = []            # the command for a game object, once it was asked for (game_cxx), by one thread at a time
 _GAME_CXX_LOCK = threading.Lock()
 
 
+def log_command(log, command, stdout, stderr):
+    """Keep the command and both output streams together in one log entry."""
+    log.append("$ " + " ".join(map(str, command)) + "\n" + stdout + stderr)
+
+
+def print_diagnostic(stderr):
+    """Print the end of the build diagnostic, where the final error usually appears."""
+    print(stderr.strip()[-DIAGNOSTIC_CHARS:])
+
+
 def run(cmd, log, **kw):
     p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, errors="replace", **kw)
-    log.append("$ " + " ".join(str(c) for c in cmd) + "\n" + p.stdout + p.stderr)
+    log_command(log, cmd, p.stdout, p.stderr)
     return p
 
 
@@ -88,8 +100,9 @@ def processor_seconds(pid):
 
 def no_card_limit(env):
     """The environment without the backend's limit on a wait for the card (HALO2_PORT_VULKAN_WAIT), where a test does not make
-    a card hang or name a limit itself. The processor draws in these tests, and a busy PC can take longer than the limit over
-    one frame: the backend then gives the card up, and a test that reads the frame gets the picture before it."""
+    a card hang or name a limit itself. The processor draws by default. On a busy PC a single wait for the card
+    can reach the limit. The backend then gives the card up. A test that reads the frame gets the pixels in memory,
+    which can be out of date."""
     return env if "WATCH_HANG" in env else dict({"HALO2_PORT_VULKAN_WAIT": "0"}, **env)
 
 
@@ -185,7 +198,7 @@ def build_device(log):
         p = run(RUNTIME_CC + ["-c", str(src.relative_to(ROOT)), "-o", str(obj)], log)
         if p.returncode != 0 or p.stderr.strip():
             print("device: %s: %s" % (src.name, "failed" if p.returncode else "warnings"))
-            print(p.stderr.strip()[-3000:])
+            print_diagnostic(p.stderr)
             ok = False
         objs.append(str(obj))
     return ok, objs
@@ -224,7 +237,7 @@ def compile_objects(jobs, objdir, label, log):
         p = run(cc + ["-c", name, "-o", str(obj)], log)
         if p.returncode != 0:
             print("%s: %s failed" % (label, name))
-            print(p.stderr.strip()[-3000:])
+            print_diagnostic(p.stderr)
             return None
         objects.append(str(obj))
     return objects
@@ -267,7 +280,7 @@ def build_window_archive(log):
     p = run([archiver, "rcs", str(archive)] + objs, log)
     if p.returncode != 0:
         print("window: the archive was not made")
-        print(p.stderr.strip()[-3000:])
+        print_diagnostic(p.stderr)
         return None
     return str(archive)
 
@@ -305,12 +318,12 @@ def compile_and_link_test(test, objs, log, compiler, tag="", *, require_clean=Fa
     p = run(compiler + ["-c", str(src.relative_to(ROOT)), "-o", str(obj)], log)
     if p.returncode != 0 or (require_clean and p.stderr.strip()):
         print("%s: the test did not compile%s" % (test, " cleanly" if require_clean else ""))
-        print(p.stderr.strip()[-3000:])
+        print_diagnostic(p.stderr)
         return None
     p = run(LINK + [str(obj)] + objs + LINK_LIBS + ["-o", str(exe)], log)
     if p.returncode != 0:
         print("%s: the test did not link" % test)
-        print(p.stderr.strip()[-3000:])
+        print_diagnostic(p.stderr)
         return None
     return exe
 
@@ -354,8 +367,9 @@ def run_built(exe, log, env=None, tag=None, shapes="0", words=()):
         env["WATCH_LOG"] = str(kept)
         env["LD_LIBRARY_PATH"] = str(WATCHED["folder"]) + (
             ":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
-    output, errors, status = run_test_program([exe, *words], env)
-    log.append("$ " + " ".join(str(word) for word in [exe, *words]) + "\n" + output + errors)
+    command = [exe, *words]
+    output, errors, status = run_test_program(command, env)
+    log_command(log, command, output, errors)
     if errors.strip():
         output += "".join("stderr: " + line + "\n" for line in errors.splitlines())
     if kept is not None:
@@ -378,8 +392,9 @@ def run_host_test(test, objs, log, tag=""):
     env["HALO2_PORT_SHAPES"] = "0"
     env["SHAPES_TEST_FILE"] = str(OUT / ("shapes-host%s.bin" % tag))
     env["CODE_TEST_FOLDER"] = str(OUT / ("code-host%s" % tag))
-    output, errors, status = run_test_program([exe], env)
-    log.append("$ %s\n%s%s" % (exe, output, errors))
+    command = [exe]
+    output, errors, status = run_test_program(command, env)
+    log_command(log, command, output, errors)
     exe.with_name(exe.name + ".out").write_text(output)
     return test_result(output, status)
 

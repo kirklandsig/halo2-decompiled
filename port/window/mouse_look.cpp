@@ -2,7 +2,8 @@
    itself (HALO2_PORT_WINDOW_MOUSE_AIM=1; docs/mouse_aim.md) or by tilting a phone
    (HALO2_PORT_TILT_AIM; port/android/host/tilt.c), the half that knows the game.
    window_player.c adds up the mouse's motion between two of the game's reads, and
-   tilt.c the phone's. Here that becomes a part of the turn of the picture that
+   port/compat/not_x86/app.c adds up the phone's. tilt.c reads and scales the phone's turn.
+   Here that becomes a part of the turn of the picture that
    the read was for, under the game's own rules for when a player may turn.
 
    The game's source calls the two functions at the end (include/players/mouse_aim.h).
@@ -30,8 +31,10 @@ struct s_mouse_look_player_rules
 };
 
 /* A picture's input, as player_control_read_gamepad fills it. The turn is in
-   radians, left and up positive. uninverted_pitch is the turn up or down before
-   the player's inversion of it, so a script learns which way the hand went.
+   radians, left and up positive. uninverted_pitch holds the vertical stick input
+   before inversion. For the mouse it holds the vertical turn before the game's
+   look inversion. For the phone it holds the turn after the phone's own
+   inversion setting takes effect. The sign sets the up or down flag that scripts read.
 
    This record and s_player_menu_buttons are the types that
    player_control_update_action_flags takes. Only the fields used here have

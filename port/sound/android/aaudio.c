@@ -7,10 +7,11 @@
 
 static AAudioStream *stream;
 static unsigned device_channels;
+enum { ns_per_us = 1000, us_per_second = 1000000, ns_per_second = ns_per_us * us_per_second };
 /* A write that finds no room for so long has lost its device. A wireless
    headset can take some hundreds of milliseconds until it plays. */
-static const int64_t patience_ns = 2000000000;
-static const int64_t max_timestamp_age_ns = 1000000000;
+static const int64_t patience_ns = 2 * ns_per_second;
+static const int64_t max_timestamp_age_ns = ns_per_second;
 static const int64_t max_delay_frames = 2 * sound_output_rate;
 
 /* Stops and closes the stream, if there is one. PLAYED asks an output to let
@@ -61,8 +62,8 @@ static int open_stream(unsigned channels)
 	return 1;
 }
 
-/* Opens and starts an AAudio stream for the mixer's channel count.
-   Returns 1 if a stream starts and 0 otherwise. If six channels fail,
+/* Opens an AAudio stream for the mixer's channel count and requests playback.
+   Returns 1 if AAudio accepts the start request and 0 otherwise. If six channels fail,
    tries stereo and mixes down in play(). The mixer keeps all six channels. */
 int sound_aaudio_open(void)
 {
@@ -110,8 +111,10 @@ static unsigned holding(void)
 	if (AAudioStream_getTimestamp(stream, CLOCK_BOOTTIME, &place, &at_ns) != AAUDIO_OK ||
 		clock_gettime(CLOCK_BOOTTIME, &now))
 		return sound_host_unknown;
-	int64_t since_ns = (int64_t)now.tv_sec * 1000000000 + now.tv_nsec - at_ns;
-	int64_t left = AAudioStream_getFramesWritten(stream) - place - since_ns / 1000 * sound_output_rate / 1000000;
+	int64_t since_ns = (int64_t)now.tv_sec * ns_per_second + now.tv_nsec - at_ns;
+	int64_t written = AAudioStream_getFramesWritten(stream);
+	int64_t since_us = since_ns / ns_per_us;
+	int64_t left = written - place - since_us * sound_output_rate / us_per_second;
 	int valid_estimate = since_ns >= 0 && since_ns < max_timestamp_age_ns && left < max_delay_frames;
 	return !valid_estimate ? sound_host_unknown : left > 0 ? (unsigned)left : 0;
 }

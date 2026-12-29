@@ -187,8 +187,8 @@ static void *work_then_wait(void *argument)
 	return NULL;
 }
 
-/* sleeps 0.4 s, then waits (asleep) until its clock has been read: a
-   thread that has ended has no clock to read, and on a loaded machine the
+/* sleeps 0.4 s, then waits (asleep) until its clock has been read.
+   A detached thread loses its clock when it ends. On a loaded machine the
    busy thread's 0.2 s of work can take longer than the sleep */
 static void *sleep_a_while(void *argument)
 {

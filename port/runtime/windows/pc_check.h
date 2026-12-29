@@ -80,7 +80,7 @@ int __cdecl _futime64(int file, struct port_file_times *times);
    what */
 #define AGAIN 'A'
 /* words with the names of the player's folders in them: at the end of the
-   window, and never in the text file */
+   window unless --report is used, and never in the text file */
 #define ALOUD 'W'
 
 /* a result's line starts with this, so a library that prints does not make
@@ -129,8 +129,10 @@ int on_the_net(unsigned long marks);
 /* saves_folder writes the path for saves, settings and map copies.
    It follows the launcher's rule and then the runtime's (port/runtime/paths.c).
    It returns SAVES_NAMED for HALO2_PORT_ROOT, SAVES_BESIDE for the drives
-   folder beside the program or SAVES_USERS for the user's application data
-   folder, in that order of preference. It returns -1 if it cannot get the
+   folder beside the program or SAVES_USERS for the runtime's default folder,
+   in that order of preference. The default is halo2-port under the user's local
+   application data folder or, if that is unavailable, under the program folder
+   or the current folder. It returns -1 if it cannot get the
    path, fit it in the buffer or represent its characters. */
 enum { SAVES_NAMED, SAVES_BESIDE, SAVES_USERS };
 int saves_folder(char *folder, size_t size);
@@ -138,8 +140,9 @@ const char *saves_words(int kind);
 /* the copy of the game's files written down beside the saves: 1, or 0 when there is none */
 int remembered_copy(char *folder, size_t size);
 
-/* The player's settings file (port/runtime/settings.c): its name, "" with
-   none; how much of it could not be used, lines or the whole file; and
+/* The player's settings file (port/runtime/settings.c): its selected path,
+   even if the file does not exist, or "" if no path is selected;
+   the number of complaints about individual lines or the whole file; and
    whether a settings.txt that the game does not read lies beside the program. */
 const char *__cdecl port_settings_file(void);
 unsigned __cdecl port_settings_unusable(void);
@@ -148,10 +151,12 @@ int __cdecl port_settings_beside(void);
 /* ---- Windows's settings (pc_check_base.c) ---- */
 
 #define SETTING_ROOM 2048
-/* Reads a value of the registry as text. Returns 1, or 0 when it cannot be
-   read. OF_PC chooses the PC's keys, 0 the user's. If NAME is NULL, it reads
-   the value at INDEX. The key stays open between calls and is known by the
-   pointer KEY: use a separate string for each key and never change it. */
+/* Reads a value of the registry as text. Returns 1 on success or 0 on failure.
+   OF_PC chooses the PC's keys, 0 the user's. If NAME is NULL, it reads
+   the value at INDEX. An indexed value too large for the registry buffer
+   returns 1 with empty text so the caller can continue to the next value.
+   The key stays open between calls and is known by the pointer KEY and OF_PC.
+   Use a separate string for each key and never change it. */
 int setting_at(int of_pc, const char *key, const char *name, unsigned long index, char *text, size_t size);
 
 /* ---- the parts of check-pc.exe ---- */

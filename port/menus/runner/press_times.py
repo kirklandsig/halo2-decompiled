@@ -29,10 +29,10 @@ ANIMATION, ANIMATION_LENGTH = 0x34, 0x34 + 0x20
 SCREEN_BYTES = SCREEN_ID + 4
 # the kinds: a screen opens (0 a new one, 1 one gone back to), goes (2 back, 3 for a new one), or plays its idle animation (4)
 OPENS, GOES = (0, 1), (2, 3)
-# s_async_globals::tasks_added counts new jobs from the last count of pending tasks. Finished jobs stay in it
-# until the next count.
+# s_async_globals::tasks_added counts the tasks pending at the last count plus new jobs since then.
+# A finished job stays in the count until a recount after the worker unlinks it.
 JOBS = 0x259c
-# how often the program is read, in seconds: a frame of the menus takes 17 ms at the least
+# how often the program is read, in seconds. At 60 Hz a frame normally takes about 17 ms.
 SAMPLE_EVERY = 0.004
 # A sample's fields: the run second, the frames presented, the menus' clock in ms, the processor seconds of all threads
 # (cpu), the game thread's processor seconds (run) and its seconds waiting for a processor (queue), the bytes read so
@@ -203,8 +203,8 @@ def read_parts(path):
 # the device's parts that are not its own work: the time in the game's code (its waits for a file too), and the wait for
 # the console's next picture
 GAME, PACE = "game", "pace"
-# Exclude the whole frame's duration (us) and the event counts when summing individual parts.
-NON_PART_COLUMNS = ("us", "waits", "draws", "triangles", "passes", "switches", "barriers", "copies")
+# The frame duration and the presenting thread's CPU time overlap the parts. The other columns count events.
+NON_PART_COLUMNS = ("us", "cpu", "waits", "draws", "triangles", "passes", "switches", "barriers", "copies")
 
 
 def frame_rows(samples, first, last, parts):

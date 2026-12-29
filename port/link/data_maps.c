@@ -27,7 +27,7 @@ enum
 	TIME_BYTES = 8
 };
 
-/* the files the menus and every level take, and the reason said for each, in
+/* the files that other maps can require, and the reason said for each, in
    the order of a header's bytes for them (cache_file_slot_from_type,
    src/maps/cache_file_slots.cpp) */
 const struct port_data_needed_map port_data_needed[PORT_DATA_NEEDED] = {
@@ -111,6 +111,15 @@ enum port_data_map port_data_look_at_map(const char *folder, const char *name, c
 	return state;
 }
 
+/* Read the map's header and return 1 only if all its bytes were read. */
+static int read_map_header(const char *folder, const char *name, unsigned char *header)
+{
+	char *path = port_data_joined(folder, name);
+	long got = path ? port_data_read(path, 0, header, PORT_MAP_HEADER) : -1;
+	free(path);
+	return got == PORT_MAP_HEADER;
+}
+
 /* Checks whether a whole map requires different shared files from those
    in the maps folder. Returns 1 on the first mismatch and puts the shared
    file's name in *other_name. The caller reports the mismatch.
@@ -123,16 +132,14 @@ int port_data_shared_map_mismatch(const char *folder, const char *name, const ch
 {
 	unsigned char header[PORT_MAP_HEADER], other[PORT_MAP_HEADER];
 	unsigned i;
-	for (i = 0; i <= PORT_DATA_NEEDED; i++)
+	if (!read_map_header(folder, name, header))
+		return 0;
+	for (i = 0; i < PORT_DATA_NEEDED; i++)
 	{
-		unsigned char *bytes = i ? other : header;
-		const char *file = i ? port_data_needed[i - 1].name : name;
-		char *path = !i || header[NEEDS_PLACE + i - 1] ? port_data_joined(i ? maps : folder, file) : NULL;
-		long got = path ? port_data_read(path, 0, bytes, PORT_MAP_HEADER) : -1;
-		free(path);
-		if (got != PORT_MAP_HEADER && !i)
-			return 0;
-		if (got == PORT_MAP_HEADER && i && memcmp(header + NEEDED_PLACE + (i - 1) * TIME_BYTES, other + MADE_PLACE, TIME_BYTES) != 0)
+		const char *file = port_data_needed[i].name;
+		if (!header[NEEDS_PLACE + i] || !read_map_header(maps, file, other))
+			continue;
+		if (memcmp(header + NEEDED_PLACE + i * TIME_BYTES, other + MADE_PLACE, TIME_BYTES) != 0)
 		{
 			*other_name = file;
 			return 1;

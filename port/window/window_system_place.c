@@ -8,8 +8,8 @@
    Full screen removes the frame and covers the current display without
    changing its mode. On leaving full screen, restore the window's frame,
    size and position on an available display. Under Wine that waits for the
-   Linux desktop at each step, and a window of one pixel, the focus keeper,
-   has the keyboard's focus while the frame is put on.
+   Linux desktop at each step. If the game has keyboard focus before the change,
+   a window of one pixel, the focus keeper, holds it while the frame is put on.
 
    After the messages, port_system_place_turn retries a size request or
    fits the full-screen window to a change in its display. */
@@ -67,7 +67,7 @@ static struct
 	int waiting, changed;
 	uint32_t waiting_since;
 	struct port_system_rect waiting_for;
-	/* the window before it: its outside, its inside, its placement and whether it was
+	/* the window before it: its outside, its inside size when restored, its placement and whether it was
 	   maximized, the display it was on (zero bounds if none was named) and the density there */
 	struct port_system_rect outside;
 	unsigned inside[2];
@@ -237,8 +237,9 @@ static void port_system_keeper_sign(uint32_t goes_in)
 	port_system_keeper.since = port_system_now();
 }
 
-/* Lets the keeper go when its time has come. Until then the game's window is in front for Wine, which is enough for the
-   keys to reach it: Wine gives them to that one, whichever of the program's windows has the desktop's focus. */
+/* Lets the keeper go when its time has come. If the game's window is minimized, it waits until the window returns.
+   If the keeper comes to the front, ask Wine to bring the game's window back
+   to the front so it receives the keys even while the keeper has the desktop's focus. */
 static void port_system_keep_focus(void)
 {
 	if (!port_system_keeper.at_work || port_system.iconic(port_system_window))
@@ -298,7 +299,7 @@ static void port_system_keep_maximised(void)
 /* Remember a change in the window's inside size as the player's choice
    when we can measure the main display. Otherwise keep the previous size
    and check for a retry. Ignore changes while minimized or in full screen.
-   The caller checks our own size requests after placing the window. */
+   The functions that place the window check their own size requests afterward. */
 void port_system_size_came(uintptr_t kind)
 {
 	struct port_system_rect inside, display;

@@ -213,7 +213,8 @@ static struct
    shadow map's raw depths as floats where format is PORT_SHADOW_FORMAT. NULL when it cannot be done here
    (the caller then takes the way through the memory).
    A color texel is the depth buffer's word there (PORT_DEPTH_WORD): the stencil is its blue, the depth's
-   three bytes are its green, red and alpha. A draw of the menus reads such a texture once a frame. The card
+   three bytes are its green, red and alpha. XRGB8888 reads alpha as 1 instead.
+   A draw of the menus reads such a texture once a frame. The card
    makes the words or depths itself (card_words.h) and copies them into an image kept for each depth buffer
    and format, which serves again until the depth image changes */
 static struct port_vulkan_texture *port_vk_depth_colour(struct port_sampler const *s,
@@ -236,8 +237,8 @@ static struct port_vulkan_texture *port_vk_depth_colour(struct port_sampler cons
 	   image first */
 	if (!texture || !port_vk_bring_memory(held) || !port_vk_begin())
 		return NULL;
-	/* the copy of an earlier draw, and the image has not changed since (every
-	   draw of a light pass reads the one shadow map) */
+	/* the copy of an earlier draw, and the image has not changed since (many
+	   draws of a light pass can read the same shadow map) */
 	if (texture->snapshot_of == held && texture->snapshot_changes == held->changes)
 	{
 		port_vk_copy_read(texture, draw);
@@ -276,7 +277,7 @@ static int port_vk_depth_carry(struct port_vulkan_image *image)
 	if (!image->depth || image->swizzled || !port_vk_carry_fits(image))
 		return 0;
 	if (!port_vk_carry_ready() || !port_vk_depth_words_ready(image) || !port_vk_begin() ||
-		!port_vk_ranges_add(&port_vk_carried, image->physical, image->physical + image->pitch * image->height))
+		!port_vk_ranges_add(&port_vk_carried, image->physical, port_vk_image_end(image)))
 		return 0;
 	port_vk_words_carry(image, port_vk_depth_words(image, 0));
 	port_vk_depth_carried++;

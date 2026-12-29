@@ -8,7 +8,7 @@ Unless the line specifies another frame, X Y Z are relative to the start frame, 
 
   level N                       the level it is for, by its count of trigger volumes
   start X Y Z DEGREES           world origin and heading of the start frame. Defaults to the first settled player view
-                                and unit centre.
+                                and unit center. With --saves-from, the first way file must have a start line.
 
   goals V V/W sN sN/V ..        pursue these goals in order. V/W accepts either volume. sN means reach structure N.
                                 sN/V requires the change to N through volume V.
@@ -20,8 +20,12 @@ Unless the line specifies another frame, X Y Z are relative to the start frame, 
                                 stand until the tests succeed or the time limit expires
   after V  global G is|not N ..  [most SECONDS]
                                 defer V until the tests succeed or time runs out. Pursue other eligible waits meanwhile.
+                                Ignore this rule for a recorded pass of V. Before the first pass after loading a save,
+                                also ignore it if a linked onward way is within WAY_JOIN and closer than V's own way.
   onward V W [SECONDS]          start toward W this many seconds into the stand after V. The default is 40 seconds.
-                                Zero starts the way inside V, before the script need confirm the wait has passed.
+                                Zero starts the way inside V or when the wait passes if entry goes unseen.
+                                With goals, after six seconds without a target the player can also try a nearby
+                                onward way whose delay is zero.
 
   way V  X Y Z  X Y Z ..        the places to walk through to volume V
   or V N  X Y Z ..              its Nth other way, taken when a door on the way before it stays shut
@@ -74,8 +78,9 @@ def complete(ways):
     return got
 
 
-def volume(word):
-    """The number in WORD. A colon may follow it: "way 7: 1 2 3" is the same as "way 7 1 2 3"."""
+def whole_number(word):
+    """Read an integer with an optional trailing colon, as in "way 7: 1 2 3".
+    On "or" and "onward" lines only the second number accepts a colon. The first uses int() directly."""
     return int(word.rstrip(":"))
 
 
@@ -130,48 +135,49 @@ def volumes_line(name):
     def line(got, words):
         if not words:
             raise ValueError
-        got[name].update(volume(w) for w in words)
+        got[name].update(whole_number(w) for w in words)
     return line
 
 
 def run_line(got, words):
     vol, = words
-    got["runs"].add(volume(vol))
+    got["runs"].add(whole_number(vol))
 
 
 def dash_line(got, words):
     run_line(got, words)
-    got["dashes"].add(volume(words[0]))
+    got["dashes"].add(whole_number(words[0]))
 
 
 def many_line(name):
     """A line with one place or more for a volume, and there may be several such lines."""
     def line(got, words):
-        got[name].setdefault(volume(words[0]), []).extend(places(words[1:]))
+        got[name].setdefault(whole_number(words[0]), []).extend(places(words[1:]))
     return line
 
 
 def one_line(name):
     """A line with one place for a volume. Several such lines for a volume add up."""
     def line(got, words):
-        got[name].setdefault(volume(words[0]), []).append(place(words[1:]))
+        got[name].setdefault(whole_number(words[0]), []).append(place(words[1:]))
     return line
 
 
 def only_line(name):
     """A line with the only place of its kind for a volume. A later line for that volume replaces it."""
     def line(got, words):
-        got[name][volume(words[0])] = place(words[1:])
+        got[name][whole_number(words[0])] = place(words[1:])
     return line
 
 
 def leap_line(got, words):
     run, = [float(w) for w in words[4:]] or [WAY_LEAP_RUN]
-    got["leaps"].setdefault(volume(words[0]), []).append((place(words[1:4]), run))
+    got["leaps"].setdefault(whole_number(words[0]), []).append((place(words[1:4]), run))
 
 
 def or_line(got, words):
-    ways, number = got["ors"].setdefault(int(words[0]), []), volume(words[1])
+    ways = got["ors"].setdefault(int(words[0]), [])
+    number = whole_number(words[1])
     if not 1 <= number <= len(ways) + 1:
         raise ValueError
     if number > len(ways):
@@ -181,7 +187,7 @@ def or_line(got, words):
 
 def avoid_line(got, words):
     vol, x, y, radius = words
-    got["avoid"].setdefault(volume(vol), []).append((float(x), float(y), float(radius)))
+    got["avoid"].setdefault(whole_number(vol), []).append((float(x), float(y), float(radius)))
 
 
 def hole_line(got, words):
@@ -190,7 +196,7 @@ def hole_line(got, words):
 
 
 def cover_line(got, words):
-    vol, words = volume(words[0]), words[1:]
+    vol, words = whole_number(words[0]), words[1:]
     # Each following place takes three words. Four bounds leave a remainder of one, six leave none.
     size = 4 if len(words) % 3 == 1 else 6
     if len(words) < size + 3:
@@ -201,13 +207,13 @@ def cover_line(got, words):
 def onward_line(got, words):
     if len(words) not in (2, 3):
         raise ValueError
-    got["onwards"][int(words[0])] = (volume(words[1]), float(words[2]) if len(words) == 3 else WAY_ONWARD)
+    got["onwards"][int(words[0])] = (whole_number(words[1]), float(words[2]) if len(words) == 3 else WAY_ONWARD)
 
 
 def rule_line(name):
-    """A line with tests of script globals, and the most seconds they are waited for."""
+    """A line with tests of script globals and a time limit. Only hold and after use the time limit."""
     def line(got, words):
-        rule = got[name].setdefault(volume(words[0]), {"tests": [], "most": HOLD_MOST})
+        rule = got[name].setdefault(whole_number(words[0]), {"tests": [], "most": HOLD_MOST})
         words = words[1:]
         while words:
             if words[0] == "most":
@@ -224,7 +230,7 @@ def rule_line(name):
 
 
 def cut_line(got, words):
-    cut = got["cuts"].setdefault(volume(words[0]), {"tests": [], "things": []})
+    cut = got["cuts"].setdefault(whole_number(words[0]), {"tests": [], "things": []})
     asked, words = tests(words[1:])
     cut["tests"] += asked
     cut["things"] += [(int(a), int(b)) for a, b in (w.split("/") for w in words)]
@@ -233,7 +239,7 @@ def cut_line(got, words):
 
 
 def deck_line(got, words):
-    deck, words = got["decks"].setdefault(volume(words[0]), {}), words[1:]
+    deck, words = got["decks"].setdefault(whole_number(words[0]), {}), words[1:]
     if words[0] in DECK_LINES:
         deck.setdefault(words[0], []).extend(places(words[1:]))
     elif len(words) == 6:

@@ -21,7 +21,7 @@ class Bridge {
 
 public class TiltTest {
     private static final long MS = 1000000;
-    private static int rotation = Surface.ROTATION_90;
+    private static int rotation;
     private static long now = 5000 * MS;
 
     // Turns the phone for some milliseconds, at degrees a second around its own axes, with an event every step.
@@ -57,33 +57,34 @@ public class TiltTest {
         System.out.println("PASS no sensor is looked for while the setting is off, and it rests outside a level");
     }
 
-    // Check which way the view turns in each display orientation. Turning the phone like a wheel leaves the view still.
-    // The first event after a start or after a turn of the picture only sets the time, so the phone is at rest for it.
-    private static void axes(SensorManager phone) {
+    // The first event after a start or a change of display rotation only sets the time.
+    private static void startAtRest(SensorManager phone, int displayRotation) {
+        rotation = displayRotation;
         turn(phone, 10, 10, 0, 0, 0);
+    }
+
+    // Check which way the view turns in each display orientation. Turning the phone like a wheel leaves the view still.
+    private static void axes(SensorManager phone) {
+        startAtRest(phone, Surface.ROTATION_90);
         // Turned a quarter to the left, the phone's top points left and its right edge up.
         turn(phone, 500, 10, -60, 0, 0);
         assert turned(30, 0);
         turn(phone, 500, 10, 0, 20, 0);
         assert turned(0, 10);
         // Turned a quarter to the right, both point the other way.
-        rotation = Surface.ROTATION_270;
-        turn(phone, 10, 10, 0, 0, 0);
+        startAtRest(phone, Surface.ROTATION_270);
         turn(phone, 500, 10, 60, 0, 0);
         assert turned(30, 0);
         turn(phone, 500, 10, 0, -20, 0);
         assert turned(0, 10);
         // A tablet's picture can stand the way its axes do, or upside down.
-        rotation = Surface.ROTATION_0;
-        turn(phone, 10, 10, 0, 0, 0);
+        startAtRest(phone, Surface.ROTATION_0);
         turn(phone, 500, 10, -20, -60, 0);
         assert turned(30, 10);
-        rotation = Surface.ROTATION_180;
-        turn(phone, 10, 10, 0, 0, 0);
+        startAtRest(phone, Surface.ROTATION_180);
         turn(phone, 500, 10, 20, 60, 0);
         assert turned(30, 10);
-        rotation = Surface.ROTATION_90;
-        turn(phone, 10, 10, 0, 0, 0);
+        startAtRest(phone, Surface.ROTATION_90);
         turn(phone, 500, 10, 0, 0, 90);
         assert turned(0, 0);
         System.out.println("PASS right and down for each way the phone is held, and none for turning it like a wheel");
@@ -116,8 +117,7 @@ public class TiltTest {
         rotation = Surface.ROTATION_270;
         turn(phone, 10, 10, -40, 0, 0);
         assert turned(0, 0);
-        rotation = Surface.ROTATION_90;
-        turn(phone, 10, 10, 0, 0, 0);
+        startAtRest(phone, Surface.ROTATION_90);
 
         SensorEventListener before = phone.listener;
         tilt.pause();

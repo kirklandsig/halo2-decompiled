@@ -219,7 +219,8 @@ static size_t identifier_length(const port_wide *line, size_t length, size_t at,
 }
 
 /* a row of single bytes that begins at AT: six or more with a space between
-   them, or four with 0x; its length, or 0 */
+   them, or four or more with 0x and an optional comma before each space;
+   its length, or 0 */
 static size_t byte_row(const port_wide *line, size_t length, size_t at)
 {
 	const size_t sign = at + 1 < length && line[at] == '0' && (line[at + 1] == 'x' || line[at + 1] == 'X') ? 2 : 0;
@@ -382,7 +383,8 @@ static size_t ipv4_length(const port_wide *line, size_t length, size_t at)
 }
 
 /* Match in report order. Byte dumps are omitted, while addresses get
-   a stable number so the same address can be recognized across lines. */
+   a stable number so the same address can be recognized across lines.
+   Addresses that do not fit in the table get a label without a number. */
 static size_t address_length(const port_wide *line, size_t length, size_t at, int *bytes)
 {
 	size_t found;

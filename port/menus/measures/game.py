@@ -6,12 +6,13 @@ import struct
 from collections import namedtuple
 
 from measures.layout import (
-    ENGINE, OBJECTS, PLAYERS, PLAYERS_MOST, PLAYER_SIZE, PLAYER_UNIT, UNIT_GRENADES, UNIT_LIFE,
-    UNIT_WEAPONS)
+    ENGINE, LOOKS_SIZE, OBJECTS, PLAYERS, PLAYERS_MOST, PLAYER_LOOKS, PLAYER_SIZE, PLAYER_UNIT,
+    UNIT_GRENADES, UNIT_LIFE, UNIT_WEAPONS)
 from measures.level_things import WEAPON_SLOTS, object_address, weapon_indices
 from measures.places import PLACES_MOST, STATES_AT, STATE_SIZE, read_places, read_tag_numbers, rules_address
 from measures.variant import VARIANT_AT, VARIANT_SIZE, engine_of, variant_values
 from runner.facts import FINISH_FLAG, GAME_OPTIONS, VARIANT_ENGINE
+from runner.gamepads import PADS
 from runner.memory import read_block, read_word
 from runner.screens import POOL_DATA
 from runner.source_numbers import source_in_numbers
@@ -28,7 +29,8 @@ SCORES, SCORE_SIZE, TEAM_SCORES, TEAM_SCORE_SIZE, WINS, TEAMS_MOST = 0x308, 0x1c
 # In a player's record (s_player_datum). LEFT_FLAG marks a player who has left. PLAYER_WAIT has the ticks until the next
 # life, PLAYER_OWES the penalty in ticks for the next wait, and PLAYER_DIED the tick of the last death, counted from the
 # beginning of the round.
-LEFT_FLAG, PLAYER_LOCAL, PLAYER_TEAM, PLAYER_HANDICAP = 2, 0x28, 0xc0, 0xc1
+LEFT_FLAG, PLAYER_PAD, PLAYER_LOCAL = 2, 0x24, 0x28
+PLAYER_TEAM, PLAYER_HANDICAP = 0xc0, 0xc1
 PLAYER_WAIT, PLAYER_OWES, PLAYER_LIVES, PLAYER_DIED = 0x164, 0x168, 0x1ac, 0x1b4
 UNIT_PLACE, UNIT_CAMOUFLAGE = 0x30, 0x2b0
 # in the rules: how near a player keeps a vehicle from being replaced
@@ -54,7 +56,8 @@ CARRIERS = {CTF: CarrierSettings(0x37, 0x6b, 0x38, 0x6a),
 # Juggernaut uses one bit per player. Territories stores neutralization and capture times in ticks,
 # followed by the territory count (setting 0x4a).
 OWN_AT, HILL_AT, TERRITORIES_AT = 0xfc, 0x1a0, 0x110
-# the hill that is on (s_hill_polygon): its middle and how far it reaches; and a player's ticks inside it (0: outside)
+# the active hill's middle and reach (s_hill_polygon), and a player's ticks inside it
+# Each player update clears the timer on guests, outside the hill or during the finish countdown.
 HILL_MIDDLE, PLAYER_INSIDE = 0x164, 0x1b8
 # In s_ctf_assault_state, FLAG_SECONDS counts down to the return of a dropped flag or bomb or to a planted bomb's
 # detonation (-1 for an idle timer).
@@ -88,15 +91,50 @@ def read_flag_state(raw, table, side):
     return state, seconds
 
 
+def read_players(mem, address):
+    """Read the active player records, keyed by player number, or None on a failed read.
+    "pad" is the controller and "local" the user on this copy. Both are -1 for a remote player.
+    Controllers can sign in out of order. Each keeps its player even between lives, when "unit" is -1."""
+    pool = read_word(mem, address(PLAYERS))
+    data = read_word(mem, pool and pool + POOL_DATA)
+    players = read_block(mem, data, PLAYERS_MOST * PLAYER_SIZE)
+    if players is None:
+        return None
+    out = {}
+    for i in range(PLAYERS_MOST):
+        at = i * PLAYER_SIZE
+        salt, flags = struct.unpack_from("<hH", players, at)
+        if not salt or flags & LEFT_FLAG:
+            continue
+        out[i] = {
+            "pad": read_field(players, "<i", at + PLAYER_PAD), "local": read_field(players, "<h", at + PLAYER_LOCAL),
+            "unit": read_field(players, "<i", at + PLAYER_UNIT),
+            "team": read_field(players, "<b", at + PLAYER_TEAM), "handicap": players[at + PLAYER_HANDICAP],
+            "wait": read_field(players, "<i", at + PLAYER_WAIT),
+            "owes": read_field(players, "<i", at + PLAYER_OWES),
+            "lives": read_field(players, "<h", at + PLAYER_LIVES),
+            "died": read_field(players, "<i", at + PLAYER_DIED),
+            "inside": read_field(players, "<h", at + PLAYER_INSIDE),
+            "looks": players[at + PLAYER_LOOKS:at + PLAYER_LOOKS + LOOKS_SIZE]}
+    return out
+
+
+def player_for_pad(players, pad):
+    """Find the local player assigned to controller PAD in one reading, or None."""
+    if not players or not 0 <= pad < PADS:
+        return None
+    return next((i for i, p in players.items() if p["pad"] == pad and 0 <= p["local"] < PADS), None)
+
+
 def read_game(mem, address):
     """Read a lobby's game once. Return None without a lobby game or if the engine, players or variant cannot be read.
     In the returned dictionary, "guest" and "finish" default to False if their individual reads fail.
     "variant" has the variant's bytes. "guest" is true on a copy that is not the host. "finish" is the finish flag.
     "state" is the round's state, and "going" the state to go by: 1 while the round is played. "round" is its number
     from 0, "began" its first tick, "clock" its clock in seconds.
-    "players" maps a player's number to its fields. "local" is its gamepad on this copy, "unit" is -1 without a life,
-    "wait", "owes" and "died" are PLAYER_WAIT, PLAYER_OWES and PLAYER_DIED, "inside" is its ticks in the hill, and
-    "table" its row of scores.
+    "players" adds each player's score, wins and row of scores ("table") to the fields from read_players.
+    "wait", "owes" and "died" are PLAYER_WAIT, PLAYER_OWES and PLAYER_DIED.
+    In King of the Hill, "inside" is the player's timer in ticks.
     "teams" maps a team to [score, rounds won]. "flags" has (whether it is away from home, seconds) for each side.
     "hill" is (the hill that is on, the ticks until it moves), and "middle" (x, y, z, how far it reaches).
     "juggernauts" has a bit for each player. "territories" has the two times in ticks and the count.
@@ -105,37 +143,23 @@ def read_game(mem, address):
     options = read_word(mem, address(GAME_OPTIONS))
     if not options or read_word(mem, options + STATE_AT) != SHARED:
         return None
-    engine, pool = read_word(mem, address(ENGINE)), read_word(mem, address(PLAYERS))
-    raw, data = read_block(mem, engine, GLOBALS_READ_SIZE), read_word(mem, pool and pool + POOL_DATA)
-    players = read_block(mem, data, PLAYERS_MOST * PLAYER_SIZE)
+    raw = read_block(mem, read_word(mem, address(ENGINE)), GLOBALS_READ_SIZE)
+    players = read_players(mem, address)
     variant = read_block(mem, options + VARIANT_AT, VARIANT_SIZE)
     if raw is None or players is None or variant is None:
         return None
-    # (only the host keeps REQUESTED_ROUND_STATE and the tick of a death: a guest goes by the round's state,
-    # game_engine_update_round_clock)
+    # Only the host keeps the tick of a death. A guest goes by the round's state and ignores REQUESTED_ROUND_STATE
+    # when checking for active play (game_engine_update_round_clock).
     guest = (read_block(mem, options + MODE_AT, 1) or b"\0")[0] == GUEST
     state = read_field(raw, "<h", ROUND_STATE)
     out = {"variant": variant, "state": state, "guest": guest, "round": read_field(raw, "<H", ROUND_NUMBER),
            "began": read_field(raw, "<i", ROUND_BEGAN), "clock": read_field(raw, "<h", CLOCK),
            "going": state if guest else read_field(raw, "<i", REQUESTED_ROUND_STATE),
-           "finish": bool((read_block(mem, options + FINISH_FLAG, 1) or b"\0")[0]), "players": {}, "teams": {}}
-    for i in range(PLAYERS_MOST):
-        at = i * PLAYER_SIZE
-        salt, flags = struct.unpack_from("<hH", players, at)
-        if not salt or flags & LEFT_FLAG:
-            continue
-        out["players"][i] = {
-            "local": read_field(players, "<h", at + PLAYER_LOCAL),
-            "unit": read_field(players, "<i", at + PLAYER_UNIT),
-            "team": read_field(players, "<b", at + PLAYER_TEAM), "handicap": players[at + PLAYER_HANDICAP],
-            "wait": read_field(players, "<i", at + PLAYER_WAIT),
-            "owes": read_field(players, "<i", at + PLAYER_OWES),
-            "lives": read_field(players, "<h", at + PLAYER_LIVES),
-            "died": read_field(players, "<i", at + PLAYER_DIED),
-            "inside": read_field(players, "<h", at + PLAYER_INSIDE),
-            "score": read_field(raw, "<h", SCORES + i * SCORE_SIZE),
-            "wins": read_field(raw, "<h", SCORES + i * SCORE_SIZE + WINS),
-            "table": struct.unpack_from("<%dh" % SCORE_WORDS, raw, SCORE_TABLE + i * SCORE_SIZE)}
+           "finish": bool((read_block(mem, options + FINISH_FLAG, 1) or b"\0")[0]), "players": players, "teams": {}}
+    for i, player in players.items():
+        player["score"] = read_field(raw, "<h", SCORES + i * SCORE_SIZE)
+        player["wins"] = read_field(raw, "<h", SCORES + i * SCORE_SIZE + WINS)
+        player["table"] = struct.unpack_from("<%dh" % SCORE_WORDS, raw, SCORE_TABLE + i * SCORE_SIZE)
     out["hill"] = struct.unpack_from("<2i", raw, OWN_AT + HILL_AT)
     out["middle"] = struct.unpack_from("<4f", raw, OWN_AT + HILL_MIDDLE)
     out["flags"] = []
@@ -267,11 +291,15 @@ def check_camouflage(body, hides):
     return "%.2f" % amount, amount > 0.5 if hides else amount < 0.05
 
 
-def player_at(probe, pad=None):
-    """The player number for local user PAD on this screen, or None."""
+def read_game_and_player(probe, pad=None):
+    """Read the game and find the player on the given controller in that same reading."""
     got = read_game(probe.mem, probe.at)
-    pad = probe.pad if pad is None else pad
-    return next((i for i, p in (got or {"players": {}})["players"].items() if p["local"] == pad), None)
+    return got, player_for_pad(got and got["players"], probe.pad if pad is None else pad)
+
+
+def player_at(probe, pad=None):
+    """Return the player number for this step's controller or PAD, or None."""
+    return read_game_and_player(probe, pad)[1]
 
 
 def carries_something(got, player):
@@ -280,7 +308,8 @@ def carries_something(got, player):
 
 
 def in_hill(got, player):
-    """Whether a player of the game GOT stands in its hill (the type counts its ticks there)."""
+    """Whether a player of the game GOT has a positive hill timer.
+    The game clears the timer on each player update on guests and during the finish countdown."""
     engine = engine_of(got["variant"])
     return engine == KING and got["players"][player]["inside"] > 0
 

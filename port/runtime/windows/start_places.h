@@ -9,8 +9,8 @@
 
 /* ---- the callers on a stack ---- */
 
-/* the callers a report names at most (port/link/name_report.py shows
-   up to twelve) */
+/* the possible return addresses the stack scan reports at most
+   (port/link/name_report.py shows up to twelve callers) */
 #define PORT_REPORT_CALLERS 12
 
 /* The bounds of the stack whose frames are followed. port_thread_callers (start_crash.h) sets them
@@ -19,7 +19,8 @@ static uint32_t port_walked_low, port_walked_high;
 
 static int port_program_read(uint32_t address, void *bytes, size_t length);
 
-/* Byte offsets in the Windows executable (PE) header and each section record. */
+/* Byte offsets from the image base, the PE header and each section record,
+   the size of a section record and the flag for executable sections. */
 enum
 {
 	port_pe_offset = 0x3c,
@@ -164,8 +165,8 @@ static unsigned long port_place_words = PORT_PLACE_WORDS;
 
 /* The ID of the thread that ends a timed run when it takes too long
    (port_time_fallback in start_watch.h), and whether the threads' places
-   are done, which that thread waits for. The list leaves that thread out,
-   as it does the time limit's own. */
+   are done, which that thread waits for. The time limit's list leaves
+   out its own thread and the fallback thread if its ID is known. */
 static volatile unsigned long port_fallback_thread_id;
 static volatile int port_places_done;
 
@@ -282,6 +283,7 @@ static void port_thread_go_on(void *thread)
 	NtClose(thread);
 }
 
+/* Appends the instruction pointer, stack pointer, stack top and any words copied. */
 static char *port_format_thread_place(char *at, const struct port_thread_context *place,
 	const unsigned long *words, unsigned long got)
 {
@@ -298,7 +300,7 @@ static char *port_format_thread_place(char *at, const struct port_thread_context
 	{
 		at = port_text(at, "; stack words:");
 		if (!got)
-			at = port_text(at, " none (the stack pointer is outside the thread's stack)");
+			at = port_text(at, " none (no complete aligned word within the known stack bounds)");
 		for (i = 0; i < got; i++)
 		{
 			*at++ = ' ';
@@ -393,6 +395,7 @@ static void port_threads_places(const struct port_thread_context *crashed, unsig
 	long i;
 	if (count < 0)
 		return;
+	const unsigned long total = (unsigned long)count + (crashed ? 1 : 0);
 	if (request)
 	{
 		at = port_text(at, "port windows: the threads at request ");
@@ -402,7 +405,7 @@ static void port_threads_places(const struct port_thread_context *crashed, unsig
 	else
 		at = port_text(at, crashed ? "port windows: the threads at the crash: " :
 			"port windows: the threads at the time limit: ");
-	at = port_decimal(at, (unsigned long)count + (crashed ? 1 : 0));
+	at = port_decimal(at, total);
 	at = port_text(at, crashed ? " (the thread that crashed first, as the exception left it; the report's own thread "
 		"left out), each other held still in turn; up to " : request ? " (the requests' own thread left out), each "
 		"held still in turn; up to " : " (the time limit's own two left out), each held still in turn; up to ");
@@ -416,7 +419,7 @@ static void port_threads_places(const struct port_thread_context *crashed, unsig
 		port_thread_place(port_place_ids[i], 0);
 	at = text;
 	at = port_text(at, "port windows: the threads' places end (lines written: ");
-	at = port_decimal(at, (unsigned long)count + (crashed ? 1 : 0));
+	at = port_decimal(at, total);
 	at = port_text(at, ")\n");
 	*at = 0;
 	port_say(text);

@@ -277,8 +277,8 @@ static unsigned port_clip_depth_bound(struct port_triangle const *triangles, uns
 /* Cuts the triangles to the depth range from 0 to LARGEST, writes what is left
    to out and returns how many that is.
    Clip to the eye plane before the two depth bounds. They meet at w = 0.
-   Without the eye cut the two cuts can leave a corner there, where projection
-   would divide by zero and discard the whole piece.
+   The eye cut removes the parts at or behind the eye. Each depth cut also
+   keeps a new corner's w at least PORT_EYE_NEAR before projection.
    Each cut can double the triangle count, so out needs room for eight triangles
    per input triangle and between needs four. */
 unsigned port_clip_depth_range(struct port_triangle const *triangles, unsigned count, struct port_triangle *out,
@@ -295,8 +295,8 @@ unsigned port_clip_depth_range(struct port_triangle const *triangles, unsigned c
    at the near plane, has corners thousands of pixels out) is cut at four lines,
    PORT_GUARD pixels either side of the window's first pixel in x and in y. The
    drawing backend's viewport reaches a pixel further (graphics_vulkan.c), so its
-   host device is never given a triangle it would cut itself, with corners of its
-   own making; both paths draw the pieces made here, from the same corners. The
+   host device need not clip the pieces made here at the viewport edges.
+   Both paths draw these pieces from the same corners. The
    headless device draws them too: the picture does not depend on which path
    draws, and a corner too far out for the rasteriser's steps (port_snap_with)
    does not drop its triangle.
@@ -417,10 +417,11 @@ unsigned port_guard_count(struct port_triangle const *triangles, unsigned count,
    of other corners makes at most five triangles. */
 static unsigned port_guard_pieces(struct port_triangle const *triangle, struct port_triangle *out, float guard)
 {
-	struct port_guard_corner a[8], b[8], *in = a, *other = b, *swap;
+	enum { TRIANGLE_CORNERS = 3, GUARD_LINES = 4, CORNER_CAPACITY = TRIANGLE_CORNERS + GUARD_LINES + 1 };
+	struct port_guard_corner a[CORNER_CAPACITY], b[CORNER_CAPACITY], *in = a, *other = b, *swap;
 	unsigned made = 0;
-	int n = 3, i, line;
-	for (i = 0; i < 3; i++)
+	int n = TRIANGLE_CORNERS, i, line;
+	for (i = 0; i < TRIANGLE_CORNERS; i++)
 	{
 		a[i].part[0] = triangle->x[i] * triangle->w[i];
 		a[i].part[1] = triangle->y[i] * triangle->w[i];
@@ -429,7 +430,7 @@ static unsigned port_guard_pieces(struct port_triangle const *triangle, struct p
 		port_pack_corner_attributes(triangle, i, a[i].part);
 		a[i].source = i;
 	}
-	for (line = 0; line < 4; line++)
+	for (line = 0; line < GUARD_LINES; line++)
 	{
 		int const axis = line >> 1;
 		float const sign = (line & 1) ? -1.0f : 1.0f;

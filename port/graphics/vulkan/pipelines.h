@@ -21,7 +21,7 @@
    its own. One the card may still be drawing with stays until its submission is finished. What is
    given back is made again if a draw comes for it.
 
-   The room (HALO2_PORT_VULKAN_PIPELINES; 0: all are kept) is 2,048 on a card: a level's list, the
+   The room (HALO2_PORT_VULKAN_PIPELINES, 0 disables periodic eviction) is 2,048 on a card: a level's list, the
    game's own passes and what the draws of a long game settle have to be there together, or what the
    level has not drawn yet goes after twenty seconds and is made at its first draw in the middle of a
    fight. It is 240 where the processor draws, with 120 the usual limit for a level's list. */
@@ -31,10 +31,8 @@
 #define PORT_VK_PIPELINES_OLD 600
 #define PORT_VK_PIPELINES_SHOWN 30
 static unsigned port_vk_pipeline_seconds = PORT_VK_PIPELINES_SECONDS;
-static uint64_t port_vk_shown;           /* presents so far */
-static uint64_t port_vk_second;          /* the last present's second */
-/* pipelines given back after a draw, given back undrawn (made ahead), and
-   shapes made again after they went */
+/* drawing table entries removed, pipelines given back undrawn (made ahead), and
+   requests to save a shape whose hash was already recorded this run */
 static unsigned long port_vk_given_back[3];
 
 static uint64_t port_vk_nanoseconds(void)
@@ -241,8 +239,8 @@ static int port_vk_pipelines_held(void)
 		/* One that a draw asked for is as old as its pipeline, not as the
 		   asking. On a busy computer the thread may come to it more than
 		   PORT_VK_PIPELINES_SHOWN presents later. By the asking it would be
-		   given back before the draw's next frame could take it. (Not a
-		   level's own: those go by their turn) */
+		   given back before the draw's next frame could take it. This also
+		   applies to a level's own shapes when a draw requests them. */
 		if (port_vk_shapes[i].asked)
 		{
 			port_vk_shapes[i].asked = 0;
@@ -517,7 +515,7 @@ static int port_vk_pipeline_open(struct port_vk_shape_record const *record)
 	port_vk_pipeline_table[i].made = port_vk_shapes_take(&open, &port_vk_pipeline_table[i].pipeline);
 	if (!port_vk_pipeline_table[i].made)
 	{
-		/* (the host device refused it: the entry stays and says so) */
+		/* The worker failed to make the pipeline. The entry stays and records the failure. */
 		return -1;
 	}
 	port_vk_shaders[key.shader].pipelines++;
@@ -611,7 +609,7 @@ static void port_vk_why_compiled(struct port_vk_shape_record const *record, int 
 			"the level's" : "not the level's", port_vk_shapes[listed].turn);
 		return;
 	}
-	/* the nearest on the list: the fewest words that differ (the records are the drawing thread's alone) */
+	/* the nearest on the list: the fewest words that differ (only the drawing thread changes the records) */
 	for (i = 0; i < port_vk_shapes_count; i++)
 	{
 		int differ = 0;

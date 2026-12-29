@@ -31,7 +31,7 @@ FIELDS_KEPT_FILE = "places.json"             # in inside_fields' folder: its ans
 def inside_fields(files, compile_cmd, outdir, jobs, reuse=False):
     """Infer a record's console address from its fields. For example, if g_48574c names a field of
     g_frame_storage, subtract the field's offset from 0x48574c to find the record's base.
-    Return (base addresses by record symbol, conflicting address reports, files examined, unread files).
+    Return (base addresses by record symbol, conflicting address reports, files with field names, unread files).
     Clear outdir before compiling small units to find the offsets. Retry a header through the first .cpp file that includes it.
     With reuse, keep previous results while the inputs match. New results are saved in FIELDS_KEPT_FILE.
     reuse.WRITTEN notes the files they come from, so that changed_meanwhile deletes them if one changes during the link."""
@@ -218,7 +218,7 @@ def inside_join(rows, keys, paths, outdir, spell, load=None):
 
 def list_past(link):
     """Report references outside variables in past.tsv and remove any previous report.
-    Skip the check when the game is compiled with optimization. The compiler can use
+    Skip the check when --game-opt is set. The compiler can use
     addresses outside a variable to control a loop."""
     path = link.out / "past.tsv"
     if link.args.game_opt:

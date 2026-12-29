@@ -21,7 +21,7 @@ struct port_program_code
 };
 
 #define PORT_FRAME_SPAN 0x100000u /* how far above a frame the next one may lie, and how much of a stack is searched */
-#define PORT_FRAMES_PASSED 16     /* the frames of libraries passed over to the next caller, at most */
+#define PORT_FRAMES_PASSED 16     /* the most frames examined for one caller, including the frame with its return address */
 #define PORT_FRAMES_ENOUGH 4      /* so many frames that follow one another are no accident */
 #define PORT_STACK_WORDS 128      /* how many of a stack's words are read at once */
 
@@ -111,8 +111,8 @@ static inline int port_linked_frames(const struct port_program_code *program, ui
 }
 
 /* Read the stack from AT on into WORDS, and return how many of its words are there: PORT_STACK_WORDS at most, fewer in
-   front of memory that cannot be read. A read asks the system. One for each word of a long stack would hold the thread
-   for seconds, for minutes where another program watches its calls (strace), and the game with it. */
+   front of memory that cannot be read. On Linux a read asks the system. One for each word of a long stack would
+   hold the thread for seconds, for minutes where another program watches its calls (strace), and the game with it. */
 static inline unsigned int port_stack_words(const struct port_program_code *program, uint32_t at, uint32_t *words)
 {
 	unsigned int count = PORT_STACK_WORDS;
@@ -146,8 +146,8 @@ static inline uint32_t port_search_frame(const struct port_program_code *program
 	return found;
 }
 
-/* the frame at which the callers of a crash begin: the frame pointer's, FRAME, where it leads to one, or the first found
-   above the stack pointer, STACK */
+/* the frame at which the callers of a crash begin: the frame pointer's, FRAME, where it leads to one, or the start
+   of the chain that port_search_frame chooses at or above the stack pointer, STACK */
 static inline uint32_t port_crash_frame(const struct port_program_code *program, uint32_t stack, uint32_t frame)
 {
 	uint32_t along = frame;

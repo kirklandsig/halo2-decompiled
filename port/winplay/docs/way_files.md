@@ -41,7 +41,7 @@ file, it logs why and keeps the old rules.
 | `board V  x y z ...`, `fly V  x y z ...` | `board` gives the places to look for a vehicle and `fly` the points to fly through. Each `fly V` needs a `board V` |
 | `cut V [global G is/not N ...] A/B ...`, `blade V  x y z ...` | before walking on to V, cut down script object A with a blade from the position of script object B. Each `cut V` needs a `blade V` giving the places to look for blades. If it gives several places, a weapon of the same kind must lie at two of them |
 | `deck V X0 Y0 Z0 X1 Y1 Z1` | the lower and upper corners of the box that counts as on board, in the moving object's own coordinates |
-| `deck V WORD x y z ...` | in those same coordinates give `post` for the fighting position and `down` for the route to V. Both are required along with the box. Other words are `call`, `roof`, `off`, `hide`, `face` and `foot`. See [a complete example](../ways/level-way-3.txt) |
+| `deck V WORD x y z ...` | in those same coordinates give `post` for the fighting position and `down` for the route to V. Both are required along with the box. Other words are `call`, `roof`, `off`, `hide`, `face` and `foot`. See [a complete example](../ways/level-05.txt) |
 | `cover V X0 X1 Y0 Y1 [Z0 Z1]  x y z ...` | from inside this box a retreat goes by these places, out of the enemies' sight |
 | `avoid V X Y R` | the search keeps out of this circle, and the planner goes round it where it can |
 | `hole X Y Z R` | a hole within R of a place on a floor of height Z: a push whose first step would lead over it, in a retreat or a fetch too, is turned to pass by its rim |

@@ -469,8 +469,8 @@ static void port_script_say_waits(struct port_script_step *step, const struct po
 		wanted, text);
 }
 
-/* whether the screen in front is already the one the script waits for after the
-   maybe at AT: then the maybe's own did not come */
+/* whether the screen in front is ready and has the ID of the next required
+   screen after the maybe at AT. This check ignores the focused row. */
 static int port_script_next_is_there(const struct port_script *script, int at, const struct port_script_front *front)
 {
 	int i;
@@ -482,13 +482,14 @@ static int port_script_next_is_there(const struct port_script *script, int at, c
 
 /* Check screen and player waits just before the game reads the first pad.
    A wait can start once the first step of the preceding script line
-   is complete, if there is one. A press on that line can still be down.
+   in the same batch is complete, if there is one. A press on that line
+   can still be down.
    When the condition holds, use this read as the step's time.
    The caller holds the script lock. */
 static void port_script_look_waiting(struct port_script *script)
 {
 	struct port_script_front front;
-	int i, looked = 0, players = 0;
+	int i, looked = 0, players = 0, resolved = 0;
 	const double now = port_script_now();
 	for (i = port_script_first; i < script->count; i++)
 	{
@@ -506,7 +507,7 @@ static void port_script_look_waiting(struct port_script *script)
 		if (port_script_wait_satisfied(step, &front, players))
 		{
 			step->at = (double)port_script_reads;
-			step->resolved = 1;
+			resolved = step->resolved = 1;
 		}
 		else if (step->maybe && port_script_next_is_there(script, i, &front))
 		{
@@ -516,6 +517,9 @@ static void port_script_look_waiting(struct port_script *script)
 		else
 			port_script_say_waits(step, &front, players, now);
 	}
+	/* A +0r after a wait belongs to the same read, even in a chain. */
+	if (resolved)
+		port_script_resolve(script);
 }
 
 /* whether a pad's last tap waits for a read of the game's: of its press, or of
@@ -544,19 +548,23 @@ static inline int port_script_due_at(const struct port_script_step *step, int cl
 	return !step->made && step->resolved && step->clock == clock && step->at == at;
 }
 
-/* whether one of the steps due at time AT on CLOCK has to wait for a tap.
-   Marks each such step as waited, so that port_script_make gives a press its
-   whole hold */
+/* If any step waits for a tap, the whole group waits. Mark every member
+   so port_script_make counts each press's hold from its actual start. */
 static int port_script_taps_wait(struct port_script *script, int clock, double at)
 {
-	int i, waits = 0;
+	int i;
 	for (i = port_script_first; i < script->count; i++)
 	{
-		struct port_script_step *step = &script->steps[i];
+		const struct port_script_step *step = &script->steps[i];
 		if (port_script_due_at(step, clock, at) && port_script_step_waits(step))
-			waits = step->waited = 1;
+			break;
 	}
-	return waits;
+	if (i == script->count)
+		return 0;
+	for (i = port_script_first; i < script->count; i++)
+		if (port_script_due_at(&script->steps[i], clock, at))
+			script->steps[i].waited = 1;
+	return 1;
 }
 
 /* the log's line for a step just made: when, by the clock or the wait it was
@@ -749,8 +757,9 @@ static int port_script_any_tap_down(void)
 /* Carries out a focus step's order just before a read of the first pad: taps
    the direction pad once towards the row, when the pad's last tap is over and
    the screen takes buttons. A row that is not there yet is waited for. The
-   order stays after the row is reached and ends when another screen is in
-   front. The lock is held. */
+   order stays after the row is reached. It ends when another screen is
+   ready in front, the pad takes a step other than mark, or any pad gives
+   a new focus order. The lock is held. */
 static void port_script_move_focus(void)
 {
 	struct port_script_front front;
@@ -855,7 +864,7 @@ static void *port_script_thread(void *unused)
 	struct port_script *script = &port_script_running;
 	double next_follow = 0;
 	(void)unused;
-	port_host_fault_stack(); /* a stack overflow here is reported too */
+	port_host_fault_stack(); /* request stack space for fault reports where supported */
 	for (;;)
 	{
 		const int follow_now = port_script_follow && port_script_now() >= next_follow;

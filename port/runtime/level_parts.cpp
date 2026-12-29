@@ -50,7 +50,7 @@ static void cluster_fit(s_level_memory const *memory, s_structure_bsp_tag const 
 }
 
 /* The portals that a door opens and closes, a run of s_machine_portal_references::portal_indices. It is a view of
-   s_object_mapping_entry in src/objects/machine_portals.cpp. */
+   s_machine_portal_range in src/objects/machine_portals.cpp. */
 struct s_door_portals
 {
 	byte door[8];
@@ -59,7 +59,8 @@ struct s_door_portals
 };
 CHECK_SIZE(s_door_portals, 0xc);
 
-/* Takes the portals from each door that names one which the level's part does not have. What is behind it stays in view. */
+/* Takes the portals from each door that names one which the level's part does not have.
+   The door no longer controls them. Portals marked to start closed still start closed. */
 static void doors_fit(s_level_memory const *memory, s_structure_bsp_tag *structure)
 {
 	static s_machine_portal_references no_doors;
@@ -129,7 +130,8 @@ bool __fastcall port_level_part_fits(s_structure_bsp_reference const *part)
 
 /* Returns true if the game can play the part of the level that was read. Fits its data to the game's tables. The part needs
    its list of clusters, about a room each, and at most 512 of them. With more the console writes past its marks for the
-   clusters in every tick (game_clusters_update) and mixes up its lists of the objects in them. No cluster can be left out,
+   clusters in every running tick (game_clusters_update) and mixes up its lists of the objects in them.
+   No cluster can be left out,
    because the tables of what is seen and heard from where have a row for each. */
 bool __fastcall port_level_part_data_fits(s_structure_bsp_reference *part)
 {

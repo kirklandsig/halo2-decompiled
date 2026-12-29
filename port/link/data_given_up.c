@@ -6,7 +6,7 @@
    the time to read the file whole, since only its contents can say that it is
    damaged.
 
-   The game never tries such a map again before its next start. On the console
+   The game stops trying the map while its failure record stays at the limit. On the console
    that is right: a disc that cannot be read stays so. On a PC the copy's drive
    may have been unplugged for a moment. Once it is back the game is told to try
    again. */
@@ -53,8 +53,9 @@ void port_drive_back(char drive);
 #define DISC_WORDS "The game's own words for it are a dirty or damaged disc. "
 
 /* The map of a map pack (port/runtime/map_packs.c) goes by these words in every
-   line, and no file is named: a report for a helper leaves out the names of
-   files, and the Android app's lets lines through that begin so (Report.java). */
+   line, and no file is named. A report for a helper leaves out the names of
+   files. The Android app's report accepts lines that begin with these words
+   (Report.java). The slow-read line begins with other words. */
 #define PACK_PLACE "t:\\content\\"
 #define PACK_MAP "the map of a map pack"
 
@@ -199,12 +200,14 @@ static int look_at_given_up(const char *path)
 
    path is the name that the file has on the game's drive. start.cpp calls this
    when it finds the map given up, and as the program ends (ends: 1). Each file is
-   looked at once. There is no line for a map nothing is wrong with: then its copy
-   could not be written, and the runtime has said so (port/runtime/drives.c).
+   checked once while its record is kept. New files go unchecked while all eight
+   records are in use. If the check finds no fault, it prints no line. The runtime
+   reports drive problems separately (port/runtime/drives.c).
 
    The game itself names no file. It plays a map from a copy that it makes on its
    own drive and holds the copy to the checksum in the map's header. After three
-   tries that failed it says something of the disc and goes back to its menu. */
+   failed copies it stops retrying. If a map load fails because of this, the game
+   reports a disc problem and tries to open the menu. */
 int port_link_map_given_up(const char *path, int ends);
 int port_link_map_given_up(const char *path, int ends)
 {
@@ -216,7 +219,8 @@ int port_link_map_given_up(const char *path, int ends)
 	} known[GIVEN_UP];
 	static int count;
 	int i, again = 0;
-	if (((path[0] | 0x20) != 'd' || path[1] != ':') && !is_of_pack(path))
+	const int on_drive_d = (path[0] == 'd' || path[0] == 'D') && path[1] == ':';
+	if (!on_drive_d && !is_of_pack(path))
 		return 0;
 	/* (the program's end waits here for a look that goes on) */
 	pthread_mutex_lock(&one_at_a_time);

@@ -4,7 +4,8 @@
 
 def same_samples_part(bench, check):
     """Compare the loops for both sides at once with plain ones, and three recordings of one play with each other:
-    one with no calls between the game's frames, one with calls that change nothing, one mixed at each millisecond."""
+    one with no calls between the game's frames, one with calls that change nothing plus status checks and mixing
+    every seven milliseconds, one mixed at each millisecond."""
     bench.program("same_samples_test")
     recordings = {mode: bench.record("same_samples_test", ["play", mode]) for mode in ("quiet", "asked", "mixed")}
     sums = bench.start("same_samples_test", ["sums"]).finish()

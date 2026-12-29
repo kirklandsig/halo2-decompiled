@@ -167,7 +167,8 @@ def mut_inline_temp(body, rng):
             continue
         if re.search(r'\b%s\b\s*(?:[-+*&|^]?=[^=]|\+\+|--)' % name, lines[j]):
             continue
-        # Inlining delays evaluation. Reject intervening calls or mentions of names in the initializer.
+        # Inlining delays evaluation. Reject calls or mentions of names in the initializer
+        # on lines between the declaration and the use.
         deps = _names(expr)
         if any(deps & _names(l) for l in lines[i + 1:j]) or any(_has_call(l) for l in lines[i + 1:j]):
             continue
@@ -184,23 +185,27 @@ def mut_inline_temp(body, rng):
 
 
 def _split_top(text, start):
-    """Index after the ')' matching the '(' at start, or None.
-    Counts parentheses even in comments and quoted text."""
-    depth = 0
-    for i in range(start, len(text)):
+    """Index after the matching ')', ignoring comments and quoted text, or None if unclosed."""
+    depth, i = 0, start
+    while i < len(text):
+        j = _skip_literal(text, i)
+        if j != i:
+            i = j
+            continue
         if text[i] == '(':
             depth += 1
         elif text[i] == ')':
             depth -= 1
             if depth == 0:
                 return i + 1
+        i += 1
     return None
 
 
 def _negate(cond):
     cond = cond.strip()
     m = re.fullmatch(r'(?P<a>[^<>=!&|()]+?)\s*(?P<op>==|!=|<=|>=|<|>)\s*(?P<b>[^<>=!&|()]+)', cond)
-    if m:
+    if m and '->' not in cond:
         inverse = {'==': '!=', '!=': '==', '<': '>=', '>': '<=', '<=': '>', '>=': '<'}[m.group('op')]
         return f"{m.group('a')} {inverse} {m.group('b')}"
     m = re.fullmatch(r'!\s*(\w+)', cond)
@@ -494,7 +499,7 @@ def mut_chain_assign(body, rng):
 
 
 def _if_head(line):
-    """(indent, condition, rest of the line) of a line that starts with 'if (', else None."""
+    """(indent, condition, rest of the line) if the line starts with a complete 'if (...)', else None."""
     m = re.match(r'^([ \t]*)if\s*\(', line)
     end = _split_top(line, m.end() - 1) if m else None
     return (m.group(1), line[m.end():end - 1], line[end:]) if end else None
@@ -657,7 +662,8 @@ def _arm(body, pos):
 
 
 def _if_else_stores(body):
-    """(start, end, place, condition, a, b) of each 'if (c) x = A; else x = B;' (braces optional)."""
+    """(start, end, place, condition, a, b) of each 'if (c) x = A; else x = B;' (braces optional).
+    Both values must match ARM and pass _arms_ok as a pair."""
     found = []
     for m in re.finditer(r'\bif\s*\(', body):
         end = _split_top(body, m.end() - 1)
@@ -960,7 +966,7 @@ def mut_shared_constant(body, rng):
     depth = code[:first_line_start].count('{') - code[:first_line_start].count('}')
 
     def stays_in_scope(start):
-        """Does the block containing the first use stay open up to the use at start?"""
+        """Does the block open at the start of the first use's line stay open up to the use at start?"""
         d = depth
         for ch in code[first_line_start:start]:
             if ch == '{':

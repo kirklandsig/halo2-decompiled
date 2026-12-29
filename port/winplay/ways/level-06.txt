@@ -1,18 +1,15 @@
-# A kept way for run.py --level-way: the campaign's sixth level (the one with
-# 123 trigger volumes), given beside the files of the levels before it.
+# Route for run.py --level-way through the sixth campaign level (123 trigger volumes).
+# See ../docs/way_files.md for the instructions.
 
 level 123
 
-# the places below are the world's own coordinates (a frame at its origin),
-# each a unit's centre
+# Walking points give the centre of the player's character (the unit) in world coordinates.
 start 0 0 0 0
 
-# the first wait is for volume 16, whose box is right under the roof the unit
-# is set down on, 10 lower, in a car that hangs there. The way leads off the roof by its
-# south ramp and round through the building to the west of it, up to the
-# building's east door, which opens by itself some 10 s after the unit has come before it;
-# the level's scripts change to the other
-# structure then, and the rest of the way is on that one
+# The first wait is for volume 16, a box in a car hanging 10 units below the roof where the player starts.
+# Take the south ramp off the roof and go through the building to the west. Its east door opens
+# about 10 s after the unit reaches it. The scripts then load the next part of the level (a structure)
+# for the rest of the way to 16.
 way 16  120.3 3.1 75.3  118.9 4.5 75.3  117.5 5.9 75.3  116.1 7.3 75.3
 way 16  114.3 7.5 75.3  112.5 8.1 75.1  110.5 8.1 74.5  108.5 8.1 73.8
 way 16  106.5 8.1 73.1  104.5 8.1 72.5  102.5 8.1 71.8  100.5 8.1 71.1
@@ -49,7 +46,7 @@ avoid 64  150.7 -7.9 1.0
 avoid 66  138.4 -16.9 1.2
 hole 150.6 -7.8 26.5 1.0
 hole 138.7 -17.0 26.5 1.0
-# (and a run from a save made after them has not seen them pass: global 23 tells that they have)
+# On resuming a save, global 23 tells the player whether it has already passed 69 and 71.
 over 69  global 23 is 1
 over 71  global 23 is 1
 
@@ -101,7 +98,7 @@ way 71  127.1 -0.1 26.5
 
 # up on the last room's gallery are two doors, on its north side and on its south, and the level opens one of them, by
 # chance: up to the north one first; one that stays shut sends the unit to the other, by the stairs' foot
-# (the choice is made some 20 s after 71, script global 23 tells it, and the gallery is in fire: not up there before it)
+# The gallery is under fire. Wait for global 23 to signal the choice about 20 s after 71, up to 120 s.
 after 74  global 23 is 1 most 120
 way 74  122.6 -8.5 28.0  122.5 -6.4 28.0  120.7 -4.8 27.95  120.5 -2.7 26.85
 way 74  123.1 0.1 26.5  120.5 2.7 26.85  120.7 4.8 27.95  122.5 6.4 28.0
@@ -124,7 +121,9 @@ fly 80  100.0 0.0 28.0  80.0 20.0 36.0  55.0 60.0 48.0  40.0 95.0 58.0
 fly 80  26.0 125.0 60.0  40.0 95.0 58.0  55.0 60.0 48.0  80.0 20.0 36.0
 fly 80  100.0 0.0 28.0  114.6 0.0 27.4
 
-# script global 27 tells that the landing's waits are over: to it, out of the vehicle, and on foot to its door
+# Once global 27 signals the end of the landing's waits or 600 s have passed, fly back and go on foot to the door.
+# Look first where flight 80 ended, then at the two original boarding spots. Both flights share the
+# first five points. At the fifth, flight 80 turns back and flight 121 continues to the landing.
 after 121 global 27 not 0 most 600
 board 121  114.6 0.0 26.5  116.8 3.0 26.5  116.8 -3.0 26.5
 fly 121  100.0 0.0 28.0  80.0 20.0 36.0  55.0 60.0 48.0  40.0 95.0 58.0

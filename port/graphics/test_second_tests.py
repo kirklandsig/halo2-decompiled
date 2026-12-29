@@ -1,4 +1,4 @@
-"""Check the device choice shared by the drawing thread and race tests."""
+"""Check the graphics device choice and the order of the drawing thread test results."""
 
 import os
 from pathlib import Path
@@ -11,6 +11,34 @@ import second_tests
 
 
 class SecondTests(unittest.TestCase):
+    @patch.dict(os.environ, HALO2_PORT_ROOT="build/port/graphics/root")
+    def test_mode_results_stay_in_order_after_a_failed_check(self):
+        def run(exe, log, env, tag, words):
+            thread = env.get("HALO2_PORT_SECOND_THREAD")
+            if words:
+                self.assertEqual((thread, tag, words), ("check", "broken", ("broken",)))
+                return {"output": "kept 1 changed 1\na vertex buffer"}
+            queued = int(bool(thread and env.get("HALO2_PORT_GRAPHICS")))
+            kept = int(thread == "check")
+            checks = [("PASS", "row")] * second_tests.SECOND_CHECKS
+            if tag == "late":
+                checks[0] = ("FAIL", "late row")
+            output = f"backend vulkan\nqueued {queued} waits 0\nkept {kept} changed 0\n"
+            output += "picture a\n" * second_tests.SECOND_PICTURES
+            return dict(output=output, checks={"second": checks}, status=0, done=True)
+
+        report = []
+        with patch.object(second_tests, "build_test", return_value="second_test"), patch.object(second_tests, "run_built", run):
+            self.assertEqual(second_tests.run_second_test([], [], report), 1)
+        errors = [line for line in report if line.startswith("  ")]
+        self.assertEqual(errors, ["  FAIL second: late row"])
+        self.assertIn(", late):", report[report.index(errors[0]) - 1])
+        lines = [line for line in report if "checks pass" in line]
+        self.assertEqual(len(lines), len(second_tests.SECOND_MODES))
+        for mode, line in zip(second_tests.SECOND_MODES, lines):
+            self.assertIn(f", {mode}):", line)
+        self.assertTrue(report[-1].endswith("found by the check"))
+
     @patch.dict(os.environ, clear=True)
     def test_device_default_and_overrides(self):
         self.assertEqual(second_tests.vulkan_device(), second_tests.SOFTWARE_VULKAN_DEVICE)

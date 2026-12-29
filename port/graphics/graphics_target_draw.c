@@ -17,6 +17,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "graphics_settings.h"
 #include "graphics_target_internal.h"
 #include "graphics_triangles_internal.h"
 #include "graphics_vulkan.h"
@@ -30,13 +31,13 @@
    for all four, and 0x10101 for the colours without the alpha, which is the top byte) */
 static DWORD port_write_mask(void)
 {
-	return (D3D__RenderState[D3DRS_COLORWRITEENABLE] & 0x01010101u) * 0xffu;
+	return (D3D__RenderState[D3DRS_COLORWRITEENABLE] & PORT_WRITE_RGBA) * 0xffu;
 }
 
 /* Counts the pixels that pass the software draw's tests and reports them to the visibility test
    (graphics_visibility.c). Set answer to 1 when software supplies the test result.
-   Set it to 0 for a check against the backend's count. This includes a draw that the backend
-   skips because every triangle lies outside the rectangle. */
+   Set it to 0 for a check against the backend's count. While a visibility test counts,
+   a draw keeps its triangles if all of them lie outside the rectangle. */
 static void port_target_drawn(unsigned long pixels, int answer)
 {
 	if (answer)
@@ -45,8 +46,8 @@ static void port_target_drawn(unsigned long pixels, int answer)
 	port_visibility_software(pixels, answer);
 }
 
-/* the host has no memory for a draw, which is then not made: a line in the log, as the player sees that something is
-   missing */
+/* Logs a memory allocation failure for a draw. If only the places check runs out of memory,
+   the draw can still proceed. */
 static void port_target_no_memory(void)
 {
 	port_graphics_note("graphics: no memory for a draw: what it draws is missing from the picture");
@@ -173,7 +174,8 @@ static int port_near_cut_needed(struct port_triangle const *triangles, unsigned 
    - PORT_DEPTH_WINDOW_Z (1), the test on z: at the depth's range, 0 to the largest, unless D3DRS_DEPTHCLIPCONTROL
      holds depths at its ends
      (port_depth_culled). The game's light passes ask for the cut as they draw the casters into the shadow map
-     (shadow_map_states_begin). It takes away what lies at or behind the eye too;
+     (shadow_map_states_begin), except that object shadows use clamping. The cut takes away what lies at or
+     behind the eye too;
    - PORT_DEPTH_DISABLED (0), no test: at the eye's plane (w at PORT_EYE_NEAR), and a triangle with a corner of no
      finite place is left out.
      The game gives many with a corner at or behind the eye, which would be drawn through infinity. */
@@ -215,8 +217,9 @@ static unsigned port_target_cut(struct port_target_list *triangles, unsigned mad
 	return made;
 }
 
-/* the triangles with a corner far outside the window cut at the guard lines
-   (graphics_triangles_cut.c), for both paths alike */
+/* Cuts triangles with a corner far outside the window at the guard lines
+   (graphics_triangles_cut.c), for both paths alike. The cut requires finite coordinates
+   and positive w at every corner. */
 static unsigned port_target_cut_guard(struct port_target_list *triangles, unsigned made)
 {
 	static struct port_target_list guarded;
@@ -246,8 +249,8 @@ static unsigned port_target_cut_guard(struct port_target_list *triangles, unsign
    The list is packed only where about one in eight or more go, since the kept triangles after the first one left
    out are moved. A draw that a visibility test counts keeps its list where all would go, so that the test has its answer.
 
-   With the backend's check on, the same draw is made in the memory with the whole list (port_outside_whole): a pixel
-   lost here would show there.
+   With the backend's check on, software draws the whole list (port_outside_whole) when the backend takes the
+   draw or all triangles are removed. If the backend declines the draw, software draws the shortened list.
 
    HALO2_PORT_OUTSIDE: unset or 1, so; 0, every triangle drawn. -1: not read yet */
 static int port_outside_mode = -1;
@@ -407,7 +410,7 @@ static void port_target_bias(struct port_triangle *triangles, unsigned count, st
    The port's choice, for both paths (docs/picture_rules.md): that part of the coordinate lies, at all three corners, far
    before the texture's first texel, and each address mode answers as for any place out there. (The border mode gives the
    border's color, which for the shadow is the white that darkens nothing.) The fourth part, which divides the others,
-   becomes 1. Only the stages the draw reads are looked at */
+   becomes 1. Only stages with an enabled sampler are checked. */
 #define PORT_TARGET_NOWHERE -1073741824.0f
 
 static __attribute__((noinline)) void port_fix_stage_coordinates(struct port_triangle *t, unsigned stage)
@@ -526,20 +529,13 @@ static struct port_vertex_out const *port_target_corners(struct port_target_vert
 
    Every triangle of a draw is written out here where that call gives the draw back, where the draw has a
    depth bias (a triangle's own slope) or colors for the back (a vertex has two colors there), and with
-   the backend's check on, which draws all of them in the memory as well.
+   the backend's check on. The check draws the whole list in memory unless the backend declines the draw.
 
    HALO2_PORT_PLACES: unset or 1, so; 0, every draw's triangles written out; check, both: the triangles
    written out are drawn, and each is compared with its places' one, byte for byte, and so are the counts
    of what was cut and culled on the way to them. -1: not read yet */
 #define PORT_PLACES_CHECK 2
 static int port_places_mode = -1;
-/* draws made from places, their triangles, and how many of those draws the backend did not take when on; with the
-   check, draws compared and how many of them differed */
-enum
-{
-	PORT_PLACES_DRAWS, PORT_PLACES_TRIANGLES, PORT_PLACES_SOFTWARE, PORT_PLACES_COMPARED, PORT_PLACES_DIFFERENT,
-	PORT_PLACES_COUNTS
-};
 static unsigned long port_places_counts[PORT_PLACES_COUNTS];
 
 static void port_places_report(void)
@@ -552,8 +548,7 @@ int port_target_places_on(void)
 {
 	if (port_places_mode < 0)
 	{
-		char const *v = getenv("HALO2_PORT_PLACES");
-		port_places_mode = v && !strcmp(v, "0") ? 0 : v && !strcmp(v, "check") ? PORT_PLACES_CHECK : 1;
+		port_places_mode = port_graphics_check_mode(getenv("HALO2_PORT_PLACES"));
 		if (port_places_mode == PORT_PLACES_CHECK)
 			atexit(port_places_report);
 	}
@@ -574,7 +569,7 @@ int port_target_takes_unfinished(D3DPRIMITIVETYPE primitive, unsigned count)
 	return port_places_fit(primitive, count) && port_places_mode != PORT_PLACES_CHECK;
 }
 
-void port_target_places_counts(unsigned long counts[5])
+void port_target_places_counts(unsigned long counts[PORT_PLACES_COUNTS])
 {
 	int i;
 	for (i = 0; i < PORT_PLACES_COUNTS; i++)

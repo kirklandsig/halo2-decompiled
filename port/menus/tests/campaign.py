@@ -28,6 +28,15 @@ from tests.made_up import PlayedGame, walking_sticks
 CHECKPOINT_TEST_TIMEOUT = 400.0  # seconds of simulated time
 
 
+def make_campaign_probe(game, tick, pad_line=None):
+    """Attach a probe to the simulated game at tick and optionally collect its gamepad commands."""
+    probe = Probe(None, game.names.get, lambda mem: None)
+    probe.mem, probe.tick = game, tick
+    if pad_line is not None:
+        probe.pad_line = pad_line
+    return probe
+
+
 def make_game_with_profiles():
     """Return a game with room for a profile in every player slot."""
     game = PlayedGame(SLAYER, {})
@@ -57,7 +66,8 @@ def read_subtitle_colour(drawing):
 
 @check
 def a_scenes_lines_are_held_to_the_profiles():
-    """Check that {campaign subtitles} accepts lines drawn as the profiles ask and reports any other drawing.
+    """Check that {campaign subtitles} accepts drawing every spoken line when wanted and none when unwanted.
+    Check that it reports the opposite drawing in each case.
     One signed in player who wants them is enough. The automatic choice goes by the languages.
     The subtitle's color is read from the game's source, and the offsets of the scene's fields are held to it."""
     drawing, controls = "cutscene_draw.cpp", "player_control_gamepad_input.cpp"
@@ -91,9 +101,8 @@ def a_scenes_lines_are_held_to_the_profiles():
             if choice is not SIGNED_OUT:
                 game.put(slots + pad * SLOT_SIZE + SLOT_FLAGS, "<I", SLOT_SIGNED_IN)
             game.put(slots + pad * SLOT_SIZE + PROFILE + SUBTITLES_AT, "<B", choice or DEFAULT)
-        probe = Probe(None, game.names.get, lambda mem: None)
-        probe.mem, probe.tick, probe.now = game, 0, 0.0
-        # Sample ten times a second. Each line gets 30 samples, starting with six silent ones.
+        probe = make_campaign_probe(game, 0)
+        # Sample ten times a second. Each line gets up to 30 samples, starting with six silent ones.
         for look, _ in enumerate(spoken_lines(probe, "")):
             probe.now = look / 10.0
             line_number, sample = divmod(look, 30)
@@ -117,7 +126,7 @@ def make_campaign_level():
     """Return a game on campaign map A and the address of its empty save area."""
     game = PlayedGame(SLAYER, {})
     game.names[STORE] = game.SIZE
-    game.raw += bytes(0x3000)
+    game.raw += bytes(STORE_TIME + 4)  # The last field campaign_state reads is the four-byte save tick.
     game.put(game.OPTIONS + STATE_AT, "<I", CAMPAIGN)
     game.put(game.OPTIONS + MAP_NAME, "<4s", b"a")
     return game, game.names[STORE]
@@ -134,8 +143,7 @@ def a_campaigns_steps_are_held_to_its_saves():
         Each step gives the request, current tick, save tick or None, and level name."""
         game, store = make_campaign_level()
         game.put(game.OPTIONS + DIFFICULTY, "<h", 2)
-        probe = Probe(None, game.names.get, lambda mem: None)
-        probe.mem, probe.now = game, 0.0
+        probe = make_campaign_probe(game, None)
         for what, tick, save, level in steps:
             game.put(game.OPTIONS + MAP_NAME, "<4s", level.encode())
             game.put(store + STORE_SAVED, "<B", save is not None)
@@ -193,7 +201,7 @@ def advance_campaign_clock(probe):
 
 @check
 def a_scene_is_skipped_when_the_clock_goes_back_or_the_level_changes():
-    """Check that {campaign skips} accepts a clock reset or level change after A.
+    """Check that {campaign skips} accepts a level change or a scene that ends with a clock reset after A.
     A scene that ignores every tap, a scene that ends by itself and a missing scene must all fail."""
     first_tick_after_skip = 2
 
@@ -207,8 +215,7 @@ def a_scene_is_skipped_when_the_clock_goes_back_or_the_level_changes():
         game.put(store + STORE_SAVED, "<B", 1)
         pressed = []
         skipped = False
-        probe = Probe(None, game.names.get, lambda mem: None)
-        probe.mem, probe.now, probe.tick, probe.pad_line = game, 0.0, 1100, pressed.append
+        probe = make_campaign_probe(game, 1100, pressed.append)
         probe.kept["map"] = campaign_state(game, game.names.get)[LEVEL_CRC]
         for wait in campaign_step(probe, "skips"):
             while not wait():
@@ -243,8 +250,7 @@ def a_checkpoint_is_the_levels_own_new_save():
         game.put(store + STORE_SAVED, "<B", before is not None)
         game.put(store + STORE_TIME, "<i", before or 0)
         lines = []
-        probe = Probe(None, game.names.get, lambda mem: None)
-        probe.mem, probe.now, probe.tick, probe.pad_line = game, 0.0, 1000, lines.append
+        probe = make_campaign_probe(game, 1000, lines.append)
         if scene is not None:
             probe.kept["scene"] = zlib.crc32(b"a"), scene
         for wait in campaign_step(probe, "checkpoint"):

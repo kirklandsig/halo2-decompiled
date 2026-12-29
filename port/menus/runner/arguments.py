@@ -73,7 +73,7 @@ def parser(summary):
 def parse(summary, argv):
     args = parser(summary).parse_args(argv)
     args.menus_out = args.menus_out or (os.path.join(MENUS_OUT, "windows") if args.windows else MENUS_OUT)
-    args.plays = not (args.dry_run or args.table_only)          # whether to play the paths (--check and --clean end before that)
+    args.plays = not (args.dry_run or args.table_only)          # --check, --clean and a Windows relink end early
     return args
 
 

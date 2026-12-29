@@ -6,7 +6,8 @@ Each volume wait is a (script, volume) pair. standing_boxes() checks which boxes
 and tracks a box that moves with an object.
 
 When a wait passes, the player gives that script time to continue.
-During this "stand", the script's next volume wait takes priority. stand_by() decides when the stand ends."""
+During this "stand", the script's next volume wait takes priority unless the way file's goals apply.
+stand_by() decides when the stand ends."""
 
 import math
 
@@ -16,10 +17,10 @@ from winplay.script_threads import script_expression
 from winplay.player.common import (
     LEVEL_SLEEP_UNTIL, VOLUME_COUNT_SPEC, VOLUME_NONE, VOLUME_PLAYER, WAY_ELSE)
 from winplay.player.scripts_read import condition_never_true, expr_calls, is_structure_wait, volume_tests, volumes_out
-from winplay.player.volume import volume_specs
+from winplay.player.volume import VOLUME_BOX_ROLES, volume_specs
 
 CARRIED_STILL, CARRIED_FOR = 1.0, 2.0   # maximum drift of the box centre and seconds required to count it as still
-CARRIED_OFF = 2.5                       # distance from its initial target position that ends the walk
+CARRIED_OFF = 2.5                       # distance from the first center read while following the box that ends the walk
 CARRIED_EVERY, CARRIED_ROWS = 0.2, 40   # seconds between samples and report row limit per box
 WAITS_KEPT, WAIT_TEXT = 60, 600         # the waits the report keeps, the letters of each one's expression
 LEVEL_STAND_MOST = 600.0                # seconds allowed for one script step
@@ -31,7 +32,7 @@ SLEEP_FINISHED = -1                     # a thread's sleep once it has run to it
 
 class Waits:
     """The waits as read, and the stand for the script whose wait passed last.
-    This is a part of LevelAnswer (level.py). Fields and methods not set here, such as self.target, self.kept and
+    This is a part of LevelAnswer (level.py). Fields and methods not set here, such as self.target, self.current_way and
     self.way_near(), come from that class and its other parts. THREADS are LevelThread tuples (script_threads.py)."""
 
     box = None                      # the box of the volume gone for
@@ -40,7 +41,7 @@ class Waits:
         self.waits, self.wait_keys = [], set()  # each distinct wait as first read, for the report
         self.endless = {}                       # each script's volumes for a condition that is always false
                                                 # a timeout can still end the wait
-        self.carried = {}                       # the boxes on an object: where each was read, and whether it stands
+        self.carried = {}                       # where each box on an object was read and whether it is still
         self.volume_scripts = {}                # a script: the game time it was first seen at a volume's wait
         self.volume_seen = {}                   # and last
         self.stands = []                        # each stand's note
@@ -57,16 +58,17 @@ class Waits:
 
     def read_box(self, index):
         """A volume's fields as they are now: {role: value}."""
-        roles = ("volume count", "volume object", "volume forward", "volume up", "volume position", "volume extents")
+        roles = ("volume count", "volume object", *VOLUME_BOX_ROLES)
         specs = volume_specs(index, VOLUME_PLAYER, -1)
-        got = dict((role, self.watch_value(specs[role])) for role in roles)
+        got = {role: self.watch_value(specs[role]) for role in roles}
         if got["volume object"] not in (None, VOLUME_NONE):
             got = carried_box(self.watcher, index, got) or got
         return got
 
     def standing_boxes(self, tests, second, r):
         """Return the waits in TESTS whose boxes are stationary or already being followed.
-        Update the current target as it moves. End the walk if its centre moves CARRIED_OFF from its initial position."""
+        Update the current target as it moves. End the walk if its center moves CARRIED_OFF from the first position
+        recorded while following it."""
         got = []
         for script, vol in tests:
             box = self.read_box(vol)
@@ -87,34 +89,34 @@ class Waits:
                 self.end_search("its box moved off", second)
                 self.drop_wait()
             note.pop("gone for", None)
-            if note["stands"]:
+            if note["still"]:
                 got.append((script, vol))
         return got
 
     def note_carried(self, vol, box, middle, second, r):
         """Record where the carried box of volume VOL is now and return the box's note.
-        Its "stands" tells whether the box has kept still for CARRIED_FOR seconds."""
-        note = self.carried.setdefault(vol, {"object": box["carried by"], "seen": [], "stands": None, "rows": 0})
+        Its "still" flag tells whether the box has kept still for CARRIED_FOR seconds."""
+        note = self.carried.setdefault(vol, {"seen": [], "still": None, "rows": 0})
         seen = note["seen"]
         if not seen or second - seen[-1][0] >= CARRIED_EVERY:
             seen.append((second, middle))
         while len(seen) > 2 and second - seen[1][0] >= CARRIED_FOR:
             seen.pop(0)
-        stands = second - seen[0][0] >= CARRIED_FOR and all(math.dist(middle, at) < CARRIED_STILL for _, at in seen)
-        if stands != note["stands"] and note["rows"] < CARRIED_ROWS:
+        still = second - seen[0][0] >= CARRIED_FOR and all(math.dist(middle, at) < CARRIED_STILL for _, at in seen)
+        if still != note["still"] and note["rows"] < CARRIED_ROWS:
             note["rows"] += 1
             u = r.get("unit centre") if r else None
             self._row(second, "volume %d's box (%s) is carried by object %d, its middle at %.1f %.1f %.1f%s: %s" % (
                 vol, " by ".join("%.1f" % e for e in box["volume extents"]), box["carried by"], middle[0], middle[1],
                 middle[2], "" if u is None else ", %.1f away and %+.1f in height" % (flat(u, middle), middle[2] - u[2]),
-                "it stands" if stands else "it moves, and is not gone for while it does"), None)
-        note["stands"] = stands
+                "it stands" if still else "it moves, and is not gone for while it does"), None)
+        note["still"] = still
         return note
 
     def note_waits(self, threads, second):
         """Return the latest volume waits in thread order. Record the first WAITS_KEPT distinct waits in the report.
-        Skip a condition that is always false. Also skip the same volume list for that script when a later
-        reading shows only an inner expression and hides the enclosing condition."""
+        Skip a volume wait whose condition is always false. Also skip later waits for that script
+        with the same stored volume list, even when the whole condition is visible."""
         got, self.waiting_now = [], {}
         for _, script, function, expr, sleep, chain in threads:
             waits = LEVEL_SLEEP_UNTIL in chain
@@ -127,10 +129,14 @@ class Waits:
             if not waits or script in self.endless and self.endless[script] == volumes:
                 continue            # An inner expression can hide the condition that is always false.
             out = set(volumes_out(expr, self.tests)) if volumes else ()
-            for v in volumes:
-                if (script, v) not in got:
-                    got.append((script, v))
-                (self.outs.add if v in out else self.outs.discard)((script, v))
+            for vol in volumes:
+                wait = (script, vol)
+                if wait not in got:
+                    got.append(wait)
+                if vol in out:
+                    self.outs.add(wait)
+                else:
+                    self.outs.discard(wait)
                 self.volume_seen[script] = self.scripts.game_time() or 0
                 self.volume_scripts.setdefault(script, self.volume_seen[script])
             if function is not None and sleep != SLEEP_FINISHED:
@@ -164,18 +170,30 @@ class Waits:
 
     # ---- the stand after a passed wait
 
+    def open_stand(self):
+        """Return the latest stand if it has no end time, otherwise None."""
+        return self.stands[-1] if self.stands and self.stands[-1]["to"] is None else None
+
     def stand_by(self, threads, tests, second, r):
         """Decides whether to keep standing for the current script or pursue another wait.
         Returns None while the stand continues. When it ends, returns the script's own waits if available,
         otherwise all current waits, which may be an empty list."""
         script, _ = self.stand_for
         mine = [t for t in threads if t.script == script]
-        self.note_step(mine, second)
+        # The latest open stand sets the timer window. Only its own script can close it here.
+        stand = self.open_stand()
+        self.note_step(mine, second, stand)
+        if stand is not None and stand["script"] != script:
+            stand = None
         own = [(number, vol) for number, vol in tests or [] if number == script and self.waiting((number, vol))]
-        why = "script %d waits for volume %s" % (script, ", ".join(str(v) for _, v in own)) if own else \
-            self.stand_over(script, mine, tests, second, r) or self.goal_calls(threads, tests, second, r)
-        stand = self.stands[-1] if self.stands and self.stands[-1]["to"] is None and \
-            self.stands[-1]["script"] == script else None
+        finished = False
+        if own:
+            why = "script %d waits for volume %s" % (script, ", ".join(str(v) for _, v in own))
+        elif mine and all(t.sleep == SLEEP_FINISHED for t in mine):
+            finished = True
+            why = "script %d's thread has finished" % script
+        else:
+            why = self.stand_over(script, mine, tests, second, r) or self.goal_calls(threads, tests, second, r)
         if why is None:
             self.note_stand(stand, script, mine, second, r)
             return None
@@ -184,16 +202,16 @@ class Waits:
         if stand is not None:
             stand["to"], stand["why"] = round(second, 1), why
             self._row(second, "the stand ends: %s" % why, r)
-        elif why.endswith("has finished"):
+        elif finished:
             self._row(second, "no stand: %s" % why, r)
         return own or tests or []
 
-    def note_step(self, mine, second):
+    def note_step(self, mine, second, stand):
         """Restart the step timer when the script changes function or expression, while resets are still allowed."""
         doing = [(t.function, repr(t.expression)) for t in mine]
         if doing == self.stand_doing:
             return
-        begun = self.stands[-1]["from"] if self.stands and self.stands[-1]["to"] is None else second
+        begun = stand["from"] if stand is not None else second
         if self.stand_doing is not None and second - begun < STAND_RESET_WINDOW:
             script, _ = self.stand_for
             self.stand_for = (script, second)
@@ -206,9 +224,7 @@ class Waits:
         stood = second - since
         if not mine:
             return "script %d's thread ended" % script
-        if all(t.sleep == SLEEP_FINISHED for t in mine):
-            return "script %d's thread has finished" % script
-        if any(is_structure_wait(chain, expr) for _, _, _, expr, _, chain in mine):
+        if any(is_structure_wait(t.functions, t.expression) for t in mine):
             self.go_on.add(script)
             return "script %d waits on the level's structure index: the player has to go on" % script
         if stood >= LEVEL_STAND_MOST:
@@ -217,7 +233,7 @@ class Waits:
                 t.function == LEVEL_SLEEP_UNTIL and not expr_calls(t.expression) - {LEVEL_SLEEP_UNTIL} for t in mine) and any(
                     other != script and self.waiting((other, vol)) for other, vol in tests or []):
             return "script %d waits for a script global only, and another script for a volume" % script
-        if self.kept is not None:
+        if self.current_way is not None:
             return None
         if self.chained is not None or self.living_first:
             nearby_waits = self.waits_by_way(tests, second, r)
@@ -232,7 +248,7 @@ class Waits:
         if not self.goals():
             return None
         if not self.passed:
-            nearby_waits = self.waits_by_way(tests, second, r) if self.kept is None else None
+            nearby_waits = self.waits_by_way(tests, second, r) if self.current_way is None else None
             return "script %d waits for volume %d, a goal whose way is near" % nearby_waits[0] if nearby_waits else None
         at = self.goals_stood_in(self.goal_rank(self.last_passed()), tests, r)
         asked = [w for w in self.goal_waits(tests) if self.waiting(w)]

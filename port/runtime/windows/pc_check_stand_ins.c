@@ -1,7 +1,7 @@
 /* port/runtime/windows/pc_check_stand_ins.c: what stands in the place of a PC's parts while pc_check_test.py runs
    check-pc.exe. One of these names, defined, says which the file is: PORT_PC_CHECK_GAME the game's program,
    PORT_PC_CHECK_PAD the gamepad library, PORT_PC_CHECK_SITS a part of the test's own check-pc.exe that maps a file into it
-   before its first instruction, PORT_PC_CHECK_STAND_IN the graphics loader and the films' decoder. */
+   before its entry point runs, PORT_PC_CHECK_STAND_IN the graphics loader and the films' decoder. */
 
 #include "../host_windows.h"
 #include "../host_settings.h"
@@ -93,8 +93,8 @@ int __cdecl main(int count, char **words)
 
 /* The test's gamepad library: one gamepad in the first place, and Windows's
    list of input devices. Words of PORT_PC_CHECK_PC change them: "pad-none"
-   (there is no gamepad), "pad-still" (its motors take no speed), "pad-low"
-   (its battery is low), and the words of listed_pads, each of which puts a pad
+   (XInput sees no gamepad), "pad-still" (its motors take no speed), "pad-low"
+   (its battery is empty), and the words of listed_pads, each of which puts a pad
    into the list that the library does not know.
    pc_check_test.py gives the functions Windows's names: stand_in_state is
    XInputGetState, stand_in_motors XInputSetState, stand_in_battery
@@ -213,9 +213,10 @@ unsigned long __stdcall stand_in_battery(unsigned long port, unsigned char kind,
 }
 
 #elif defined(PORT_PC_CHECK_SITS)
+#include "../runtime.h"
 
 /* This plays another program that puts something of its own into this one. It is
-   linked into the test's own check-pc.exe, and runs before the program's first instruction
+   linked into the test's own check-pc.exe, and runs before the program's entry point
    (a thread-local callback): it maps the file that PORT_PC_CHECK_SITS names into
    the graphics memory's second place. It is a file and no library, since Wine
    loads no library above 2 GB. A program that has started itself again is left
@@ -223,7 +224,6 @@ unsigned long __stdcall stand_in_battery(unsigned long port, unsigned char kind,
      *  no new start helps: the program is told that it has made them all
      +  nothing is mapped, and the program is told that a library of that name
         made it start again */
-#define PORT_AGAIN_MOST "20" /* retry limit in places_windows.c, as text for the environment */
 #define PROGRAM_STARTS 1             /* the callback's reason */
 #define PAGES_READ_ONLY 2
 #define VIEW_TO_READ 4
@@ -241,7 +241,7 @@ static void __stdcall stand_in_sits(void *image, unsigned long reason, void *unu
 	int file, suffix;
 	(void)image;
 	(void)unused;
-	if (reason != PROGRAM_STARTS || !length || length >= sizeof(path) || port_setting("HALO2_PORT_START_AGAIN"))
+	if (reason != PROGRAM_STARTS || !length || length >= sizeof(path) || port_setting(PORT_AGAIN_SETTING))
 		return;
 	suffix = set[length - 1];
 	snprintf(path, sizeof(path), "%.*s", (int)(length - (suffix == '*' || suffix == '+')), set);
@@ -249,7 +249,7 @@ static void __stdcall stand_in_sits(void *image, unsigned long reason, void *unu
 	name = name ? name + 1 : path;
 	if (suffix == '+')
 	{
-		snprintf(told, sizeof(told), "HALO2_PORT_START_AGAIN=1 the library %s sits there", name);
+		snprintf(told, sizeof(told), PORT_AGAIN_SETTING "=1 the library %s sits there", name);
 		_putenv(told);
 		return;
 	}
@@ -261,7 +261,10 @@ static void __stdcall stand_in_sits(void *image, unsigned long reason, void *unu
 	if (mapping)
 		view(mapping, VIEW_TO_READ, 0, 0, 0, (void *)GRAPHICS_SECOND_PLACE);
 	if (suffix == '*')
-		_putenv("HALO2_PORT_START_AGAIN=" PORT_AGAIN_MOST " other memory of the program sits there");
+	{
+		snprintf(told, sizeof(told), PORT_AGAIN_SETTING "=%d other memory of the program sits there", PORT_AGAIN_MOST);
+		_putenv(told);
+	}
 }
 #pragma section(".CRT$XLC", read)
 __declspec(allocate(".CRT$XLC")) __attribute__((used)) void (__stdcall *const stand_in_sits_first)(void *, unsigned long, void *) =

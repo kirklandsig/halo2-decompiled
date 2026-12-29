@@ -129,7 +129,8 @@ class GameData:
         return PointerResult('vtable', 'right')
 
     def pointer(self, target, expected):
-        """Place the linked address by name and offset, or compare the unnamed target's contents."""
+        """Place the linked address by name and offset, or compare a string literal or vtable by content.
+        Return an unverified result if neither check applies."""
         symbols = self.linkmap.symbols_at(target)
         candidates = set()
         for s in symbols:

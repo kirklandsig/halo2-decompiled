@@ -69,8 +69,8 @@ struct port_window_backend
 	   4,096 events per call so a flood of events cannot hold up a frame.
 	   A backend with its own event thread takes no events here. */
 	void (*pump)(void);
-	/* the mouse captured (hidden, held in the window, its motion relative) or let go; 1 when
-	   the backend did it */
+	/* Requests mouse capture (hidden, held in the window, its motion relative) or release.
+	   Returns 1 if the backend accepts the request. Windows can defer capture. */
 	int (*capture)(int on);
 	/* 1 when the window has the keyboard focus now (asked once, after the window opens) */
 	int (*query_focus)(void);
@@ -82,8 +82,9 @@ struct port_window_backend
 	void (*describe)(char *text, size_t room);
 	/* the library's number for the window (0 when it has none) */
 	unsigned (*window_id)(void);
-	/* Sets the window title to the given plain ASCII text. Returns 1 on success
-	   or 0 if the backend cannot set it and reports why in a note.
+	/* Sets the window title to the given plain ASCII text. Returns 1 if the backend
+	   accepts the request or 0 on failure. Windows can post the request to the
+	   window's thread. The library reports a missing title call in a note.
 	   Android owns the title and returns 1 without changing it. */
 	int (*title)(const char *text);
 	/* Hides the window immediately when port_window_end closes it. Returns 1 on
@@ -91,9 +92,9 @@ struct port_window_backend
 	   The program may keep running for a while. It draws no more frames,
 	   but a status request can still call window_id. */
 	int (*hide)(void);
-	/* 0 when the system's queue holds no message now, so that a pump would take nothing, and
-	   1 when it may hold one. Asked at a frame whose events the game's next read can take
-	   instead (docs/scripts_and_counts.md, "Where the events' time goes"). NULL when the
+	/* 0 when the queue appears empty or the window's own thread handles messages.
+	   1 when the caller should pump. Asked at a frame if a gamepad read checked events
+	   since the previous frame (docs/scripts_and_counts.md, "Where the events' time goes"). NULL when the
 	   backend cannot tell cheaply: its pump is always made */
 	int (*waiting)(void);
 	/* 1 while the window is full screen, whether this program made it so or the desktop, as far as the backend
@@ -191,7 +192,8 @@ const char *port_window_closing_words(void);
    (port/runtime/host_waits.h); in a program without the runtime window_room.c's own gives 0 */
 int PORT_WINDOW_CALL port_host_disk_away(void);
 /* Carries on a close that waits. With none, checks whether enough address space is left.
-   The presenting thread calls it once per presented frame, with no lock held. */
+   The presenting thread calls it once per frame with no lock held if the window
+   is still open after the frame's events. */
 void port_window_room_step(double now);
 /* 1 while the game's time runs, in a level or in the menus' own map, with its updates so far
    in *TICKS; 0 with no map, in a pause and without the game */
@@ -268,11 +270,13 @@ const char *port_window_filter_name(void);
 /* whether the setting asks for it. The window reads the setting before it calls the backend's
    open. A backend whose drawing has no such wait says so in a note */
 int port_window_refresh_wanted(void);
-/* told once the drawing is set up: it waits (1), at the display's rate in hertz (0: not
-   known); and again when it no longer does (0, as the renderer gave up) */
+/* Reports that the renderer accepts the wait (1), with the display's rate in hertz
+   (0 if unknown), or that the renderer stops drawing (0). Temporary changes to
+   the wait on Wayland do not change this report. */
 void port_window_on_refresh_wait(int waits, int hertz);
-/* the seconds a drawn frame's hand-over took while that wait was on: the wait, and any
-   drawing the renderer does at its hand-over (a part of the showing's time) */
+/* the seconds a drawn frame's hand-over takes while the renderer accepts the wait,
+   including any wait and drawing at hand-over (a part of the showing's time).
+   This includes hand-overs while the window temporarily turns off the wait on Wayland. */
 void port_window_on_waited(double seconds);
 
 /* Whether an input device came or went since the last look, and 1 at the first look. FOLDER is where Linux keeps them

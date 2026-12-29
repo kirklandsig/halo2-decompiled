@@ -6,28 +6,28 @@
    every band of every draw. Three fifths of it are the four stages' tables
    of 16 levels, of which a stage that is on reads its mip_levels first ones
    and a stage that is off none. So the cache lines that hold only levels
-   nobody reads are left out of both copies. The copy into the place goes
-   past the caches, as the triangles' does (graphics_queue_triangles.c): the
-   drawing threads read the place, and the lines were last in their caches.
+   nobody reads are left out of both copies. On x86 the partial copy into the place
+   uses streaming stores, as the triangles' does (graphics_queue_triangles.c).
+   The drawing threads read the place, and the lines were last in their caches.
 
-   HALO2_PORT_RASTER_KEEP: unset or 1, this; 0, the whole state both
-   times; check, this, with every line left out filled with 0xa5 bytes, so
-   a reader that did reach one would draw something else. */
+   Start at port_raster_state_keep. With HALO2_PORT_RASTER_KEEP unset or 1,
+   both copies omit unused lines. Set it to 0 to copy the whole state.
+   With check, both copies fill omitted lines with 0xa5 so stray reads
+   can show up in the picture. */
 
 #define _GNU_SOURCE
 
 #include <stddef.h>
-#include <stdlib.h>
 #include <string.h>
 
+#include "graphics_settings.h"
 #include "graphics_queue_internal.h"
 
 static int port_raster_keep_mode = -1;   /* -1 not read yet, 0 all, 1 the parts, 2 the check */
 
-static __attribute__((noinline)) int port_raster_keep_read(void)
+static __attribute__((noinline)) void port_raster_keep_read(void)
 {
-	port_raster_keep_mode = port_raster_check_mode("HALO2_PORT_RASTER_KEEP");
-	return port_raster_keep_mode;
+	port_raster_keep_mode = port_graphics_check_mode(getenv("HALO2_PORT_RASTER_KEEP"));
 }
 
 /* how many levels of its table a stage reads */
@@ -36,8 +36,8 @@ static inline DWORD port_raster_levels_read(struct port_sampler const *s)
 	return !s->on ? 0 : s->mip_levels < PORT_SAMPLER_LEVELS ? s->mip_levels : PORT_SAMPLER_LEVELS;
 }
 
-/* the state's bytes from FROM up to TO, whole cache lines of 64; STREAM:
-   past the caches (OUT is then at a line's start) */
+/* the state's bytes from FROM up to TO, whole cache lines of 64; STREAM
+   selects streaming stores on x86 (OUT is then at a line's start) */
 static inline __attribute__((always_inline)) void port_raster_state_lines(char *out, char const *in, size_t from,
 	size_t to, int stream)
 {
@@ -107,7 +107,9 @@ static inline __attribute__((always_inline)) void port_raster_state_parts(struct
 __attribute__((noinline)) void port_raster_state_keep(struct port_pixel_state *to,
 	struct port_pixel_state const *from)
 {
-	if (!(port_raster_keep_mode < 0 ? port_raster_keep_read() : port_raster_keep_mode))
+	if (port_raster_keep_mode < 0)
+		port_raster_keep_read();
+	if (port_raster_keep_mode == 0)
 	{
 		*to = *from;
 		return;

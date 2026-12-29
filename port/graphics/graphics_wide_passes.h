@@ -4,8 +4,10 @@
    share a list of texels. Otherwise each stage keeps two texture rows filtered along the row.
    Both forms of eight pixels in graphics_wide.c use these records, one vector or two halves. */
 
+#include "graphics_settings.h"
+
 #define PORT_EVEN_TEXELS 16      /* texels a pass's stages read at a pixel, four a stage */
-#define PORT_EVEN_FAR 4096.0f    /* how far out a place in texels may lie */
+#define PORT_EVEN_FAR 4096.0f    /* maximum scale and limit on positions for the grid test */
 #define PORT_EVEN_COLUMNS 640    /* the most columns, from a multiple of eight on, of a pass that goes by rows */
 static int port_pixel_even_value = -1;
 
@@ -68,7 +70,7 @@ struct port_even_rows
 		struct port_even_across
 		{
 			long from, to;                     /* the columns, FROM a multiple of eight */
-			float x, step;                     /* column 0's place in texels, and the step */
+			float x, step;                     /* without GIVEN: column 0's place and step in texels */
 			float corner, scale;               /* with GIVEN: the coordinate at screen column X (it changes by STEP a column), and the texels in a unit of it */
 			int last, wrap, linear, given;     /* the level's last column and wrap mask; whether it filters; whether PLACES gives the columns */
 		} across;
@@ -104,12 +106,7 @@ struct port_even_triangle
 /* whether passes over the screen take these short ways: yes, but for HALO2_PORT_PIXEL_EVEN=0 */
 static int port_even_on(void)
 {
-	if (port_pixel_even_value < 0)
-	{
-		char const *asked = getenv("HALO2_PORT_PIXEL_EVEN");
-		port_pixel_even_value = !(asked && strcmp(asked, "0") == 0);
-	}
-	return port_pixel_even_value;
+	return port_graphics_enabled(&port_pixel_even_value, "HALO2_PORT_PIXEL_EVEN");
 }
 
 /* the calling thread's rows, on a cache line, kept to its end; NULL without memory */

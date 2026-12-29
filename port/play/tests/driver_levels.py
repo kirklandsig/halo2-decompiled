@@ -76,8 +76,8 @@ def door_before_volume_21():
 
 @check
 def nearest_enemy_is_gone_to():
-    """In a wait the walk goes at the nearest enemy within reach, on the same floor before one above; at
-    another once it is gone."""
+    """In a wait the driver favors nearby enemies within reach, those on the same floor and those it has
+    tried less often. It chooses another once the target is gone."""
     d, sent, _ = fighter([])
     d.s.update({"team": 1, "actors": [Actor(4, 60, 3, (6.0, 0.0, 5.0), 1, 2.0), Actor(5, 61, 3, (9.0, 0.0, 0.0), 1, 2.0),
                                        Actor(6, 62, 1, (1.0, 0.0, 0.0), None, 2.0)], "moved_once": True})
@@ -116,8 +116,9 @@ def goals_told_by_scripts():
 
 @check
 def goals_passed_by_scripts():
-    """Wherever the unit is by then, volume 17 counts as passed once script 349 has cleared global 24, and volume 41
-    once that script stands at its wait for volume 40, not at the one for volume 41 itself."""
+    """Wherever the unit is, the driver can count these volumes as passed at least 30 ticks after the previous goal.
+    Volume 17 counts once script 349 has cleared global 24, and volume 41 once that script stands at its wait
+    for volume 40, not at the one for volume 41 itself."""
     for goal, before, read, after in ((17, 42, {"globals": {24: 1}}, 17), (17, 42, {"globals": {24: 0}}, 41),
                                       (17, 42, {"globals": {24: None}}, 17),
                                       (41, 17, {"threads": {349: "f33,f21,f0"}}, 41),
@@ -215,7 +216,8 @@ def rounds_for_the_last_lift():
 @check
 def third_level_route_joins():
     """Check that known ways of the third level share the same places where one runs along another.
-    The two climbs from the low floor join different stair steps. The moving arm has no fixed height."""
+    The two routes from the low floor join different points on the landing before the same stair.
+    The moving arm has no fixed height."""
     ways = level3.WAYS
     low, join = level3.LEADS[17][0]
     assert len(low) == 7 and low[-3:] == ways[42] and join == 1
@@ -225,6 +227,10 @@ def third_level_route_joins():
     assert ways[17][7:13] == ways[41][5:11]
     assert ways[41][14:19] == level3.LEADS[40][0][0]
     assert ways[39][-4:] == ways[18][:4]
+    assert level3.LEADS[18] == [(ways[39][:8], 0)]
+    for previous, goal in ((18, 24), (24, 19), (19, 20)):
+        approach, _ = level3.LEADS[previous][0]
+        assert level3.LEADS[goal] == [(approach + ways[previous], 0)], goal
     assert ways[35][-6:] == ways[4][2:8]
 
 
@@ -296,13 +302,35 @@ def driver_shut_in():
     place = at4(64.0, 170.0, -5.0)
     d.begin_level(1.0, 5000, place, 1050, "a check")
     reads = level_reads(place, level4.VOLUMES)
+    # The next sample would normally make the driver turn away from a slow view.
+    for sec in (36.0, 40.0, 44.0, 48.0):
+        d.pace(sec, 5100)
     d.s.update(level_seen_at=0.5, going_back=50.0)
     sent.clear()
     for sec in (51.0, 56.0, 64.0):
         d.sample(sec, 5100, reads)
-    assert not sent and d.s["going_back"] == 50.0, (sent, logs)
+    assert not sent and "pace_turned" not in d.s and d.s["going_back"] == 50.0, (sent, logs)
     d.sample(66.0, 5130, reads)
     assert "not set back in 15 s" in "\n".join(logs) and "going_back" not in d.s, logs
+
+
+@check
+def checkpoint_request_survives_a_passing_target():
+    """An enemy in view must not cause a shot on the move to drop the pending pause menu presses."""
+    d, sent, _ = a_driver()
+    d.begin_level(1.0, 1000, ORIGIN, 1050, "a check")
+    d.s.update(level_seen_at=0.5, checkpoint=900)
+    d.read_actors = lambda reads, sights: [Actor(4, 60, 3, (4.0, 0.0, 0.0), 1)]
+    reads = level_reads(ORIGIN, level4.VOLUMES)
+    reads[watches.TEAM] = 1
+    assert not d.shut_in(1.0, 1000, ORIGIN, 1050)
+    sent.clear()
+    for second, tick in ((151.0, 5500), (151.1, 5503), (151.2, 5506)):
+        d.sample(second, tick, reads)
+    assert sent == list(saves.LET_GO + saves.BACK_LINES), sent
+    assert not d.s["trigger"] and "moving_at" not in d.s
+    d.sample(160.0, 900, reads)
+    assert "going_back" not in d.s and d.s["restored"]["tick"] == 900
 
 
 @check

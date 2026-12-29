@@ -12,7 +12,7 @@ enum { wma_tag = 0x161, pcm_tag = 1, wave_header_bytes = 18 };
 enum { channels_at = 2, sample_rate_at = 4, bytes_per_second_at = 8, block_alignment_at = 12, extra_size_at = 16 };
 enum { block_whole = 1, more_output = 0x1000000 };
 
-/* The stand-in checks the first word of each identifier supplied by music_windows.c. */
+/* The stand-in checks the first 32 bits of the class and interface identifiers supplied by music_windows.c. */
 static const uint32_t decoder_interface_word = 0xd8ad0f58, decoder_class_word = 0x2eeb4adf;
 static const uint32_t factory_interface_word = 1;
 #define media_type_rejected ((long)0x80040205)

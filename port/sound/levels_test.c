@@ -62,8 +62,8 @@ static WAVEFORMATEX mono = {WAVE_FORMAT_PCM, 1, rate, 2 * rate, 2, 16, 0};
 /* "voice" and "stream": each work call's milliseconds on the test clock, and
    the move made before it (0 for none, else a row of the levels below). The
    first move comes 40 ms after the sound's start, the next ones 40, 20, 60,
-   5 and 5 ms apart, then three after 160, 80 and 600 ms at rest (the game's
-   pace, 20 ms), then three more 40, 40 and 20 ms apart. */
+   5 and 5 ms apart, then three after 160, 80 and 600 ms at rest (work calls
+   every 20 ms), then three more 40, 40 and 20 ms apart. */
 #define REST {20, 0}
 struct pace_step { unsigned short ms, move; };
 static const struct pace_step pace[] = {
@@ -108,7 +108,8 @@ static const DWORD voice_bins[4] = {
     bin_direct_front_left, bin_direct_front_right, bin_direct_rear_left, bin_direct_rear_right
 };
 /* "stream": a stream on bin 11, the input of a voice's submix, which plays on
-   bins 0 and 1 at full level as sound_driver_voice_new makes it. This is the
+   bins 0 and 1 at full level. sound_driver_voice_new uses all six direct
+   speaker bins. This is the
    stream's level to bin 11 (s_mixbin_settings::set_on_stream): to nothing and on
    its way back at once (moves 2 and 3, 5 and 6), and to nothing to stay (move 9;
    move 10 leaves it there) before it comes back. */
@@ -144,9 +145,10 @@ static int16_t sound[pace_ms * (rate / 1000) + after_ms * (rate / 1000)];
 
 /* "impulse": three starts of a curve (impulse_start) in the game's two impulse
    buffers. A sound effect can give the game a curve, which it plays as a sound,
-   over and over, in one of these buffers. The test makes them as the game's
-   start-up does (sound_driver_create_impulse_buffer): a looping buffer of its
-   own samples on bin 14, playing silence at no volume. Each start must sound at
+   over and over, in one of these buffers. As in sound_driver_create_impulse_buffer,
+   each buffer loops its own samples on bin 14, playing silence at no volume.
+   The test uses 16-bit samples at 48,000 Hz. The game uses 8-bit samples at
+   1,000 Hz. Each start must sound at
    its full level from the first frame after its volume is set:
    1. the first buffer, with no frame rendered between the calls;
    2. the second, with a millisecond between the seek and the volume, as the
@@ -158,15 +160,16 @@ static int16_t sound[pace_ms * (rate / 1000) + after_ms * (rate / 1000)];
 enum { impulse_frames = rate, impulse_starts = 3, impulse_work_ms = 60, impulse_rest_ms = 600 };
 static int16_t impulse_samples[2][impulse_frames];
 
-/* "restart": one stream on the front speakers' bins 0 and 1. Its level is
-   5 ms into a glide when, at the same frame of the device, another packet
-   follows:
+/* "restart": one stream on the front speakers' bins 0 and 1. Another packet
+   follows 5 ms after a level change, at the same device frame as the end
+   or flush of the previous packet. In light mode the level is still gliding.
+   In plain mode it changes at once. The next packet starts:
    1. after the flush that the game makes before a channel starts a sound
       (sound_driver_begin_frame, sound_driver_reset_channel);
    2. after a timed flush with no release;
    3. after a packet that ended there by itself.
    The first two start a sound, which has its own level from its first frame. In
-   the third the same sound goes on, and so does its glide.
+   the third the same sound goes on, and in light mode so does its glide.
    These are the levels (a first sound's, the ones it moves to when it is cut
    off, a next sound's), the time from a sound's first frame to the move and from
    the move to the next packet, and the frames of the packet that ends there. */

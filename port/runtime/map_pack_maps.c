@@ -1,6 +1,7 @@
 /* port/runtime/map_pack_maps.c: what the file of a map pack's map says of itself (port/docs/map_packs.md).
 
-   port_say_map tells from its header whether the game can play it on the player's own copy.
+   port_say_map checks the map's length and header against the game and the player's own copy.
+   A map that passes these checks can still fail to load.
 
    port_record_of_map makes the record that the game's menu wants, a whole patch.lvl, for a map whose pack has none that
    the game can read. A map's scenario has an entry with the map's number, its names and descriptions, its flags, its

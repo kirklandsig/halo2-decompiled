@@ -178,7 +178,7 @@ typedef enum port_d3dprimitivetype
 /* ---- resource headers ---- */
 
 /* a resource: the common word +0, the data address +4 (the game reads a
-   palette's +4 as its colours, lightmap_palette_select) and the lock word +8; a
+   palette's +4 as its colors, lightmap_palette_get_color) and the lock word +8; a
    palette is a bare resource, 0xc bytes (the palette array's stride) */
 #define PORT_D3DRESOURCE_WORDS DWORD Common; DWORD Data; DWORD Lock;
 struct D3DResource
@@ -279,7 +279,7 @@ typedef struct port_d3dpixelshaderdef
 	DWORD PSRGBInputs[8];             /* +0x88 */
 	DWORD PSCompareMode;              /* +0xa8 */
 	DWORD PSFinalCombinerConstant0;   /* +0xac, decal_layer_set_render_state */
-	DWORD PSFinalCombinerConstant1;   /* +0xb0, lens_flare_draw_glow */
+	DWORD PSFinalCombinerConstant1;   /* +0xb0, shader_state_build_combiners */
 	DWORD PSRGBOutputs[8];            /* +0xb4 */
 	DWORD PSCombinerCount;            /* +0xd4 */
 	DWORD PSTextureModes;             /* +0xd8 */
@@ -339,13 +339,13 @@ void WINAPI D3DDevice_SetRenderState_ZEnable(DWORD value);
 void WINAPI D3DResource_Release(struct D3DResource *resource);
 BOOL WINAPI D3DResource_IsBusy(struct D3DResource *resource);
 HRESULT WINAPI D3DDevice_EndVisibilityTest(DWORD index);
-HRESULT WINAPI D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels, ULONGLONG *timestamp);
+HRESULT WINAPI D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels, ULONGLONG *frame_number);
 
 /* The calls that are inline in the game's build, except for
    D3DDevice_SetRenderStateNotInline.
    - The two SetVertexShaderConstant calls copy count vectors of four floats
      to the constants from address on. Addresses run from -96 to 95.
-   - D3DDevice_IsBusy waits for the queued draws. It gives no answer.
+   - D3DDevice_IsBusy waits for queued software draws. It gives no answer.
    - The LockRect calls write a null pBits if the level is missing. */
 void WINAPI D3DDevice_SetRenderState(D3DRENDERSTATETYPE state, DWORD value);
 void WINAPI D3DDevice_SetRenderStateNotInline(D3DRENDERSTATETYPE state, DWORD value);

@@ -1,8 +1,10 @@
 /* port: writes the two traces for tests to the standard error.
    PORT_ONLINE_TRACE turns on the online service trace: the game's online
    service calls, each with the return addresses that led to it.
-   PORT_ONLINE_TRACE_PACKETS turns on the datagram trace: the datagrams the
-   port sends, reads or drops. online_host.h has the form of their lines.
+   PORT_ONLINE_TRACE_PACKETS turns on the datagram trace. It records sends
+   and reads through port_net_send_frame and port_net_receive_frame, plus
+   rejections in online_sockets.cpp. Drops in the simulated link do not
+   appear. online_host.h has the form of their lines.
    Host code, shared by every host (online_host.c). */
 
 #ifdef PORT_ONLINE_NATIVE

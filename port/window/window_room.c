@@ -11,7 +11,8 @@
    HALO2_PORT_WINDOW_ROOM=FITS[,HELD] sets the test and reserve sizes
    in MB (default 48,48). FITS=0 disables the address checks.
 
-   Quitting a solo campaign writes the last checkpoint to the profile.
+   On quitting a solo campaign, the game tries to restore the selected
+   checkpoint and then tries to save the resulting state to the profile.
    The window requests the same quit as the pause screen and waits for
    the save. Under address pressure a multiplayer or cooperative game
    can continue while a smaller block still fits. A player closing the
@@ -450,7 +451,8 @@ static int port_room_is_short(double now, int refused)
 	return 1;
 }
 
-/* Short of room in a solo campaign level: ask the game once to leave it, which saves the last checkpoint. */
+/* Short of room in a solo campaign level: ask the game once to leave it and save.
+   The game tries to restore the selected checkpoint before saving. */
 static void port_room_leave_campaign(double now)
 {
 	if (!port_room.campaign)
@@ -461,7 +463,7 @@ static void port_room_leave_campaign(double now)
 	}
 	else if (now - port_room.since > PORT_ROOM_LEAVE)
 	{
-		port_room.campaign = 0; /* it did not leave: nothing was saved */
+		port_room.campaign = 0; /* the level is still running. The save may have finished. */
 		port_room_end(now);
 	}
 }

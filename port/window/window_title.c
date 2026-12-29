@@ -22,7 +22,7 @@
 #define PORT_WINDOW_SLOW 10.0
 /* and no longer once a picture follows the frame before it within this time (seconds) */
 #define PORT_WINDOW_FLOWS 0.5
-/* a level this many updates old is played, and does not load */
+/* a running level this many updates old is played, and does not load */
 #define PORT_WINDOW_YOUNG 150
 
 /* what the title says beside the name */
@@ -36,8 +36,8 @@ static pthread_mutex_t port_window_title_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static struct
 {
-	int rate; /* the frame rate is asked for, and the title can be set */
-	/* where the next rate counts from: the last rate, the end of a load or the window's
+	int rate; /* the frame rate is asked for and no rate update has failed */
+	/* where the next rate counts from: the last rate, a change of waiting state or the window's
 	   opening. When that was, and the frames handed to the window by then */
 	double rate_at;
 	unsigned long handed_at;
@@ -177,6 +177,9 @@ static void port_window_title_give_rate(int source)
 	snprintf(text, sizeof(text), "%s, %.1f frames a second", PORT_WINDOW_TITLE,
 		(handed - port_window_title.handed_at) / since);
 	same = strcmp(text, port_window_title.text) == 0;
+	/* Call the backend outside the lock. Publish the text and its counts
+	   together so port_window_title_status cannot pair a new rate with
+	   the previous frame count. port_window_title_set publishes text alone. */
 	given = same || port_window_backend_used()->title(text);
 	pthread_mutex_lock(&port_window_title_lock);
 	if (given)
@@ -239,7 +242,7 @@ void port_window_title_status(struct port_window_status *status)
 	status->title_updates = port_window_title.updates;
 	status->title_same = port_window_title.same;
 	status->title_frames = port_window_title.frames;
-	status->title_microseconds = port_window_whole(port_window_title.seconds, 1e6);
+	status->title_microseconds = port_window_seconds_to_units(port_window_title.seconds, 1e6);
 	snprintf(status->title, sizeof(status->title), "%.*s", (int)sizeof(status->title) - 1, port_window_title.text);
 	pthread_mutex_unlock(&port_window_title_lock);
 }

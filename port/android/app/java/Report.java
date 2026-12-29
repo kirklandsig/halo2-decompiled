@@ -8,7 +8,8 @@ import java.util.regex.Pattern;
 
 final class Report {
     private static final String FIXED_PLACE = "port app: no room for fixed place ";
-    private static final String PACK_FAULT = "port runtime: map packs: fault: ";
+    private static final String PACK_START = "port runtime: map packs: ";
+    private static final String PACK_FAULT = PACK_START + "fault: ";
     private static final String FOLDER_SEPARATOR = " The folder: ";
     // The app's own lines on the memory below 4 GB (heap_loan.c, low_map.c), and the list from the game's library
     private static final String PLACE = "port app: fixed place 0x";
@@ -39,7 +40,8 @@ final class Report {
     static final int ADDRESS_IN_USE = 2;
 
     // Returns the lines of the log that may go into the report: only diagnostics from known subsystems, without paths.
-    // The lists of the memory below 4 GB are among them only if the game found no room. result is the game's result.
+    // The lists of memory below 4 GB go in only if the result or log suggests a shortage of room.
+    // result is the run's result.
     static String tail(String log, int result) {
         boolean placeTaken = result == ADDRESS_IN_USE;
         boolean noRoom = placeTaken || (result != 0 && (log.contains("no room for") || log.contains("no low address")));
@@ -73,7 +75,7 @@ final class Report {
             return range.matches("0x[0-9a-f]+\\+[0-9a-f]+") ? FIXED_PLACE + range : null;
         }
         // The name of the player's folder, if present, is at the end.
-        if (line.startsWith("port runtime: map packs: "))
+        if (line.startsWith(PACK_START))
             return line.split(FOLDER_SEPARATOR)[0];
         for (Pattern times : TIMES)
             if (times.matcher(line).matches())

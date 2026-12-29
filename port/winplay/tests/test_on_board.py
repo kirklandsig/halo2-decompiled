@@ -84,12 +84,31 @@ def carried_box_axes():
     assert geometry.turn([1, 0, 0], [-1, 0, 0]) == (0, -180)
     assert geometry.turn([-1, 1, 0], [-1, -1, 0]) == (0, 90)
 
+    # Move the image relative to its map, then lose access to one global at a time.
+    watcher = ScaledDeck(None)
+    shift = 0x10000
+    watcher.base += shift
+    watcher.addresses = {name: address - shift for name, address in watcher.addresses.items()}
+    assert carriers.carried_box(watcher, 9, box) == placed
+    for name, address in watcher.addresses.items():
+        watcher.addresses[name] = None
+        assert carriers.carried_box(watcher, 9, box) is None
+        watcher.addresses[name] = address
+    watcher.mem = None
+    assert carriers.carried_box(watcher, 9, box) is None
+
 
 class DeckWorld(FightWorld):
-    """FightWorld on board. The one of the crew stands on the lower floor beside the slope's foot; a trigger pulled near the slope's head
-    brings it up, 3 s later, to stand in the slope's head."""
+    """Simulate the crew member at the foot of the slope between decks.
+    Fire near the top and the crew member comes up to stand there three seconds later."""
     called, min_deck_x = None, 9.0
-    hurt, below = None, None
+
+    def __init__(self, *args, hurt=None, hurt_on_slope=False, **world):
+        super().__init__(*args, **world)
+        self.hurt = hurt
+        self.hurt_on_slope = hurt_on_slope
+        self.slope_hit_at = None
+        self.boxes[9] = ([-4.91, -1.74, 1.18], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [1.98, 3.41, 1.84], SHIP_NAME_INDEX)
 
     def frame(self, point=None):
         return geometry.to_node(MATRIX, point or self.unit())
@@ -105,15 +124,15 @@ class DeckWorld(FightWorld):
         FightWorld.read(self)
         x, y, _ = self.frame()
         if self.t > self.scene_end and -6.0 <= x <= 7.0:
-            floor = 3.31 if abs(y) > 0.7 or x > -0.6 else max(1.55, 3.31 - (-0.6 - x) * 0.52)
-            self.eye[2] = geometry.from_node(MATRIX, [x, y, floor])[2] + EYE_ABOVE_CENTRE
+            centre_height = 3.31 if abs(y) > 0.7 or x > -0.6 else max(1.55, 3.31 - (-0.6 - x) * 0.52)
+            self.eye[2] = geometry.from_node(MATRIX, [x, y, centre_height])[2] + EYE_ABOVE_CENTRE
             self.min_deck_x = min(self.min_deck_x, x)
         up = self.called is not None and self.t - self.called >= 3.0
         self.foe = geometry.from_node(MATRIX, [0.0, 0.0, 3.31] if up else [-5.2, 1.6, 1.55])
-        if self.hurt is not None and 3.6 <= self.frame()[0] <= 4.4 and self.t >= self.hurt:
+        if self.hurt is not None and 3.6 <= x <= 4.4 and self.t >= self.hurt:
             self.shield, self.hurt, self.quiet = 0.2, None, 0.0
-        if self.below == "slope" and self.t > self.scene_end and x <= -1.6:
-            self.shield, self.below, self.quiet = 0.2, self.t, 0.0
+        if self.hurt_on_slope and self.slope_hit_at is None and self.t > self.scene_end and x <= -1.6:
+            self.shield, self.slope_hit_at, self.quiet = 0.2, self.t, 0.0
 
     def inside_box(self, k):
         if k != 9:
@@ -160,19 +179,13 @@ def read_lines(text):
     return dict(way_text(text, "way.txt"), path=None)
 
 
-def go(ways, limit, hurt=None, below=None):
-    """A run on board: (the world, the level answer, the planner). HURT: when the unit is hurt at its post; BELOW: "slope" for
-    one that is hurt on the slope."""
+def run_on_board(ways, limit, hurt=None, hurt_on_slope=False):
+    """Run the ship encounter and return the world, level answer and planner.
+    HURT sets the earliest time for a hit at the post. HURT_ON_SLOPE gives one hit on the descent."""
     eyes = Eyes()
-
-    class World(DeckWorld):
-        def __init__(self, *a, **k):
-            DeckWorld.__init__(self, *a, **k)
-            self.hurt, self.below = hurt, below
-            self.boxes[9] = ([-4.91, -1.74, 1.18], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [1.98, 3.41, 1.84], SHIP_NAME_INDEX)
     w, lv = with_planner(eyes, lambda: fire_world_run(
-        watcher=DeckWatcher, kind=World, foe_until=1e9, fight=True, foe=(0.0, 3.0, 1.0),
-        boxes=BOXES, ways=ways, shield=0.02, foe_shield=0.2, limit=limit))
+        watcher=DeckWatcher, kind=DeckWorld, hurt=hurt, hurt_on_slope=hurt_on_slope,
+        foe_until=1e9, fight=True, foe=(0.0, 3.0, 1.0), boxes=BOXES, ways=ways, shield=0.02, foe_shield=0.2, limit=limit))
     return w, lv, eyes
 
 
@@ -196,9 +209,9 @@ def deck_fight():
     The player goes to the post first and holds fire while the crew member is out of sight below.
     A shot down the slope draws the crew member up into view. The player kills the crew member,
     goes down until the wait for the volume passes, then comes back up and continues the walk."""
-    w, lv, eyes = go(read_lines(LINES), 480.0)
+    w, lv, eyes = run_on_board(read_lines(LINES), 480.0)
     rows, d = [r["what"] for r in lv.rows], lv.summary()["on board"]
-    assert [p[0] for p in w.passed] == [9, 12] and w.foe_gone is not None and w.called is not None and eyes.named > 20, (
+    assert w.passed_waits() == [9, 12] and w.foe_gone is not None and w.called is not None and eyes.named > 20, (
         w.passed, w.foe_gone, w.called, d, rows[-25:])
     order = [next((k for k, q in enumerate(rows) if t in q), -1) for t in (
         "on board of object 7", "the call down the slope", "a fight begins", "down to volume 9", "the walk's turn")]
@@ -219,14 +232,14 @@ def deck_fight():
 @check
 def deck_no_lines():
     """Without the lines the unit goes straight down to the one below."""
-    w, lv, _ = go(dict(read_lines(LINES), decks={}), 120.0)
+    w, lv, _ = run_on_board(dict(read_lines(LINES), decks={}), 120.0)
     assert w.called is None and w.min_deck_x < -2.0 and not lv.summary()["on board"], (w.called, w.min_deck_x)
 
 
 @check
 def deck_hurt_above():
     """Hurt on the upper floor it goes to the roof until it is whole."""
-    w, lv, _ = go(read_lines(LINES + ROOF), 220.0, hurt=55.0)
+    w, lv, _ = run_on_board(read_lines(LINES + ROOF), 220.0, hurt=55.0)
     d = lv.summary()["on board"]
     assert w.hurt is None and d[0]["roofs"] == 1 and d[0]["posts"] >= 2 and w.deaths == 0, (w.hurt, d)
 
@@ -234,23 +247,24 @@ def deck_hurt_above():
 @check
 def deck_hurt_on_slope():
     """Hurt on the slope it goes up again to the post, and down once more when it is whole."""
-    w, lv, _ = go(read_lines(LINES), 480.0, below="slope")
+    w, lv, _ = run_on_board(read_lines(LINES), 480.0, hurt_on_slope=True)
     d = lv.summary()["on board"]
-    assert isinstance(w.below, float) and d[0]["ups"] == 1 and [q[0] for q in w.passed] == [9, 12] and w.deaths == 0, (
-        w.below, d, w.passed, last_rows(lv, 25))
+    assert isinstance(w.slope_hit_at, float) and d[0]["ups"] == 1 and w.passed_waits() == [9, 12] and w.deaths == 0, (
+        w.slope_hit_at, d, w.passed, last_rows(lv, 25))
 
 
 def level_on_board():
     """The level answer of a run that has come on board, for the rules one by one."""
-    _, lv, _ = go(read_lines(LINES), 60.0)
+    _, lv, _ = run_on_board(read_lines(LINES), 60.0)
     return lv
 
 
 @check
 def deck_sight_and_throws():
     """Check how fighting on board changes sight, weapon choice and grenade use.
-    The unit needs confirmation that it can see an enemy unless the enemy is within arm's reach.
-    It identifies weapons whose shots burst by how few rounds they hold.
+    With a working planner, the unit needs a recent sighting unless the enemy is within 1.5 horizontally
+    and 0.6 in height.
+    It treats a weapon as firing shots that burst if its largest observed load is 1 to 8, including charge.
     It avoids throwing a grenade at a nearby enemy."""
     lv = level_on_board()
     lv.deck, lv.sight, lv.last_second = {"released": False}, {}, 10.0
@@ -259,6 +273,7 @@ def deck_sight_and_throws():
     assert lv.in_sight({"index": 5, "distance": 3.0, "height": 0.0})
     # Check which weapons the player identifies as firing shots that burst.
     # On board the player switches away from such a weapon if the other has ammunition and its shots do not burst.
+    # It waits at least four seconds between switches.
     lv.with_rounds, lv.most_loaded = {1, 2}, {1: 8, 2: 36}
     assert lv.bursting({"index": 1}) and not lv.bursting({"index": 2}) and not lv.bursting({"index": 3})
     lv.grenades, lv.threw_at, foe = 2, None, {"index": 5, "distance": 3.5, "shield": 1.0, "at": [0.0, 0.0, 0.0]}
@@ -276,13 +291,22 @@ def deck_step_down():
     For a place on the unit's own floor the push is short, with a jump after three that gained nothing."""
     lv = level_on_board()
     pushed = []
-    lv._push = lambda *a, **k: pushed.append((len(a[6]), k["reads"]))
+
+    def record_push(*args, reads, **extra):
+        """Record the gamepad actions and how many reads the walk lasts."""
+        *_, steps, _note = args
+        pushed.append(([(action, words[0]) for action, words, *_ in steps], reads))
+
+    lv._push = record_push
     lv.carrier = {"matrix": UPRIGHT, "lines": {}}
     for low in (True, False):
         at = [2.8, 0.0, 5.24 if low else 3.31]
         lv.deck = {"walk": {"name": "post", "places": [[3.3, 0.0, 3.31]], "at": 0, "held": 4, "best": 0.5}, "note": {}}
         assert lv.deck_walk(None, None, 0.0, 10.0, {"unit centre": at, "direction": [1.0, 0.0, 0.0]}, "post", at)
-    assert pushed[0][0] == 2 and pushed[0][1] >= deck.DECK_DOWN > pushed[1][1] and pushed[1][0] == 3, pushed
+    (down, down_reads), (level_walk, level_reads) = pushed
+    move = ("stick", "left")
+    assert down == [move, move] and down_reads >= deck.DECK_DOWN > level_reads, pushed
+    assert level_walk == [move, ("press", "a-button"), move], pushed
 
 
 def stubbed():
@@ -352,7 +376,8 @@ def deck_hide():
 
 @check
 def deck_joined():
-    """A line is joined where the unit can come up to it: not at a place far over it, nor past one with a wall between."""
+    """Join a line near the unit, favoring points within climbing height. Consider all points if none qualify.
+    Advance to the next eligible point only when the unit is beside the leg and closer to its end than its length."""
     lv, _ = stubbed()
     aboard(lv, "watch")
     del lv.deck_walk                            # (the answer's own again)

@@ -5,7 +5,7 @@
 #include "../../../src/rendering/fog_ramp_blending.cpp"
 #include "../network_limits/limits.h"
 
-enum { PLACES = 40, ROOM = k_ramped_fog_entry_limit, FOGS = 5, LINKS = 200 };
+enum { PLACES = 40, ROOM = k_ramped_fog_entry_limit, FOGS = 5, LINKS = 200, LAYER_SPACING = 16 };
 
 s_loaded_scenario *g_scenario;
 s_structure_bsp_tag *g_loaded_level_section;
@@ -40,10 +40,10 @@ static long changes(long place_count, long link_count)
 static void port_test(void)
 {
 	/* Two half-strength links leave a quarter of the original fog. The rest is the average of fogs 1 and 2. */
-	real const two_link_start = 0.25f * 0.0f + 0.75f * (16.0f + 32.0f) / 2.0f;
+	real const two_link_start = 0.75f * (LAYER_SPACING + 2 * LAYER_SPACING) / 2.0f;
 
 	for (long i = 0; i < FOGS; i++)
-		fogs[i].first_layer_start = (real)(16 * i);
+		fogs[i].first_layer_start = (real)(LAYER_SPACING * i);
 	for (long i = 0; i < LINKS; i++)
 	{
 		links[i].fog_entry_index = (short)(1 + i % (FOGS - 1));
@@ -59,7 +59,7 @@ static void port_test(void)
 	g_loaded_level_section = &level;
 	changed = (s_fog_entry *)memory_before_a_wall(ROOM * sizeof(s_fog_entry));
 
-	limit_check(changes(1, 1) == 1 && changed[0].first_layer_start == 8.0f,
+	limit_check(changes(1, 1) == 1 && changed[0].first_layer_start == LAYER_SPACING / 2.0f,
 		"a fog half turned into one other lies between them");
 	limit_check(changes(1, 2) == 1 && changed[0].first_layer_start == two_link_start,
 		"with two others it lies between all three");

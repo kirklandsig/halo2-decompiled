@@ -38,7 +38,8 @@ static bool g_checking;               /* and each presented frame is compared wi
 /* what a card may lack, where the software path or the memory stands in: the exact count of a visibility test's
    pixels, and compute shaders */
 static bool g_counting, g_computing;
-/* the pixel program of the next draw, filled again for each as the game fills g_render_pixel_shader_definition */
+/* the pixel program the test prepares as the game fills g_render_pixel_shader_definition.
+   The device copies it when set. Several draws can use that copy. */
 static D3DPIXELSHADERDEF g_program;
 
 /* ---- the test's own copy ---- */

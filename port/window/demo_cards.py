@@ -1,8 +1,8 @@
-"""Find which graphics device draws the game and explain which drivers the player may need.
+"""Find which graphics device the game tries first and explain which drivers the player may need.
 Start with print_cards for --cards or graphics_said for the message before a run.
 
 The game needs a 32-bit Vulkan driver to use a graphics card. A 32-bit program
-(host/vulkan_devices.c) lists the devices the game can use. The installation
+(host/vulkan_devices.c) lists the devices the Vulkan loader reports. The installation
 advice also checks the host's cards and looks for drivers with only a 64-bit library.
 See docs/demo.md, "Which graphics card draws"."""
 
@@ -116,7 +116,7 @@ def graphics_devices(environment, seconds=CARD_SECONDS, loader=None):
 
 
 def device_taken(devices, wanted):
-    """Return the index of the device the game draws on, or None if there is none.
+    """Return the index of the first device the game tries, or None if there is none.
     With a name wanted that is the first device whose name contains it. Otherwise it is
     the kind highest in CARD_RANKS, and of two alike the first."""
     if wanted:

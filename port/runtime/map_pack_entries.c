@@ -65,7 +65,8 @@ static long port_path_begin(const struct port_pack_list *list, long at, long let
 	return start == at || bytes[at - 1] == '\\' ? start : -1;
 }
 
-/* finds the map's path in the list: the first with the map's number where a record has it, or else the first of all */
+/* Finds the map's path in the list. Prefers the first path where the nearest occurrence of the map's number
+   after the start of the path is where a record has it. Otherwise takes the first path. */
 static void port_entry_find(const struct port_pack_list *list, struct port_pack_map *map)
 {
 	const long letters = (long)strcspn(map->name, ".");

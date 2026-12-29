@@ -49,14 +49,11 @@ void PORT_HOST_CALL port_host_place_holder(const void *start, size_t length, cha
 		fclose(map);
 }
 
-/* One restart usually suffices. Linux counts restarts across execve calls.
-   The same limit in places_windows.c counts children the original process creates. */
-#define PORT_AGAIN_MOST 20
 #define PORT_PERSONALITY_QUERY 0xfffffffful
 /* The usual stack limit. Linux puts libraries below the space reserved
-   for the stack. A limit of about 200 MB puts them in the range for the
-   second mapping of graphics memory at every start. host_memory.h lists
-   the ranges. */
+   for the stack. With address randomization off, a limit of about 200 MB
+   puts them in the range for the second mapping of graphics memory at
+   every start. host_memory.h lists the ranges. */
 #define PORT_STACK_USUAL ((rlim_t)8 << 20)
 
 /* Restarts the program with the same arguments to move the libraries

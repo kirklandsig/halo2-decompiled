@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""port/runtime/linux/folder.py: puts the game for a Linux PC in a folder.
+USAGE = "    python3 port/runtime/linux/folder.py FOLDER PROGRAM"
+
+__doc__ = f"""port/runtime/linux/folder.py: puts the game for a Linux PC in a folder.
 
 This script packages an existing program for the tests in
 port/runtime/linux/test.py. It copies the scripts from this folder and
 puts the program's build name in play.sh if it has one.
 port/link/player_folder.py builds the program itself for distribution.
 
-    python3 port/runtime/linux/folder.py FOLDER PROGRAM
+{USAGE}
 
 PROGRAM is the game's program as port/link.py made it
 (build/port/TAG/image-run.elf). FOLDER gets it as halo2-port, with its start
@@ -134,7 +136,7 @@ def write_launcher(target, build):
 
 def main():
     if len(sys.argv) != 3 or sys.argv[1].startswith("-"):
-        print(__doc__.split("\n\n")[2], file=sys.stderr)
+        print(USAGE, file=sys.stderr)
         return 2
     folder, program = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
     try:

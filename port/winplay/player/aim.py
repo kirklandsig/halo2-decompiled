@@ -1,7 +1,8 @@
 """Aim at one enemy and control the trigger using the game's look stick rule (look.py).
 
 Start with Aim.track_step(). Each time the player reads the view, it replaces the pending
-commands. It turns both axes toward the enemy's predicted position at the end of the push.
+commands. It turns both axes toward the enemy's predicted position.
+The prediction stops at MAX_LEAD_SECONDS and covers less time at close range.
 It subtracts the turn still due from the previous push and holds or taps the trigger.
 
 Aim.still_turning() uses the timing of earlier commands to estimate the delay before a push
@@ -10,12 +11,12 @@ near the enemy. If the player cannot read the rule's settings, fight.py aims one
 
 import math
 
-from winplay.geometry import angles, bearing, distance, flat, off
+from winplay.geometry import angle_change, angles, bearing, distance, flat
 from winplay.player.common import (
-    LEVEL_FIGHT_SHIELD, LEVEL_PULL_EVERY, LEVEL_PULL_TICKS, LEVEL_THROW_FAR, LOOK_LEAST, LOOK_LEAST_FRAMES)
+    GAME_TICKS_PER_SECOND, LEVEL_FIGHT_SHIELD, LEVEL_PULL_EVERY, LEVEL_PULL_TICKS, LEVEL_THROW_FAR, LOOK_LEAST,
+    LOOK_LEAST_FRAMES)
 from winplay.player.look import LOOK_HELD, LOOK_VIEW, read_look
 from winplay.player.pushes import toward
-from winplay.player.saves import GAME_TICKS_PER_SECOND
 
 # Indices in the aim counts of the current fight and in tracks, those of all levels that this player plays.
 AIM_READS, AIM_ON_TARGET_READS, AIM_FIRING_READS = range(3)
@@ -24,6 +25,7 @@ MAX_HELD_SECONDS = 5.0
 LAG_SAMPLE_WEIGHT = 0.1
 SLOWDOWN_SAMPLE_WEIGHT = 0.15
 MAX_LAG_SECONDS = 0.5
+MIN_FRAME_SECONDS, MAX_FRAME_SECONDS = 1.0 / GAME_TICKS_PER_SECOND, 0.4  # bounds for predicting turns and target motion
 LOOK_LAG = 0.12                 # seconds from the aim's steps to the runtime's making of them, until that is learnt
 AIM_MIN_DISTANCE = 0.3          # minimum horizontal distance used to calculate pitch
 MAX_LEAD_SECONDS = 0.5          # how far ahead to predict the enemy's position
@@ -32,14 +34,15 @@ MIN_LEARN_TURN = 1.5            # minimum predicted turn in degrees for measurin
 MIN_TURN_FACTOR, MAX_TURN_FACTOR = 0.3, 1.1
 LOOK_HISTORY_SECONDS = 3.0      # ignore any turn still due from an older push
 LOOK_RULE_KEPT = 20.0           # seconds the settings read stand for
-LOOK_CONE = 8.0                 # degrees round the enemy in which the game's aim help slows the view
+LOOK_CONE = 8.0                 # degrees on each axis in which the harness assumes aim assistance slows the view
 LOOK_WIDE, LOOK_HIGH, LOOK_OVER = 0.25, 0.3, 1.5    # on the enemy: so far beside or above its middle, and degrees more
 LOOK_SOON = 0.3                 # a push that ends within this many seconds may start firing at its end
-LOOK_LET_GO = 1.5               # a held trigger is let go for one read after so long: a weapon that charges fires then
+LOOK_LET_GO = 1.5               # after this long, release a held trigger for one read if firing is due immediately
+                                # Releasing the trigger can fire a charged shot.
 LOOK_TOLD = 1.0                 # seconds between two rows of the report about it
 PULL_QUICK = 8                  # one pull in so many ticks for a weapon that fires at each
 PULLS_AHEAD = 3                 # the pulls written ahead
-ENEMY_FAST = 8.0                # an enemy's step at this speed or more is no walk: it is left out of the estimate
+ENEMY_FAST = 8.0                # omit a step if any velocity component reaches this magnitude
 # Throw a grenade at an enemy that has much of its shield, or another enemy within THROW_CROWD of it. It has to be at
 # least THROW_NEAR away, on board THROW_DECK, with no unit at peace within THROW_ALLY of it. Throw at most THROWS a
 # fight, THROW_EVERY seconds apart.
@@ -50,7 +53,7 @@ THROW_NEAR, THROW_DECK, THROW_CROWD, THROW_ALLY = 2.8, 4.5, 2.0, 3.0
 def aim_offsets(eye, target, yaw, pitch):
     """Return the degrees left and up from the view to the target, limiting pitch changes at close range."""
     away = max(flat(eye, target), AIM_MIN_DISTANCE)
-    return off(yaw, bearing(eye, target)), math.degrees(math.atan2(target[2] - eye[2], away)) - pitch
+    return angle_change(yaw, bearing(eye, target)), math.degrees(math.atan2(target[2] - eye[2], away)) - pitch
 
 
 class Aim:
@@ -98,7 +101,7 @@ class Aim:
         if not isinstance(v, (list, tuple)) or len(v) != 2 or not (
                 abs(v[0]) < MAX_YAW_RADIANS and abs(v[1]) < MAX_PITCH_RADIANS):
             return None
-        return math.degrees(v[1]), off(0.0, math.degrees(v[0]))
+        return math.degrees(v[1]), angle_change(0.0, math.degrees(v[0]))
 
     def look_held(self):
         """How long each axis has been held past its threshold."""
@@ -114,8 +117,8 @@ class Aim:
 
     def may_throw(self, o, foes, note, second, aimed):
         """Return True if the player may throw a grenade at enemy O among FOES.
-        AIMED rules out a grenade. It means the look rule is available and the player
-        has a weapon that may still have ammunition."""
+        AIMED rules out a grenade. It means the look rule is available, the player is
+        not known to be unarmed and the weapon in hand is not known to be empty."""
         return not aimed and (THROW_NEAR if self.deck is None else THROW_DECK) <= o["distance"] <= LEVEL_THROW_FAR and \
             note.get("throws", 0) < THROWS and self.grenades != 0 and \
             (self.threw_at is None or second - self.threw_at >= THROW_EVERY) and (
@@ -137,7 +140,8 @@ class Aim:
         if own is not None:                     # (the camera's way is as old as the last frame drawn)
             (pitch, yaw), seen = own, now
 
-        frame, held = min(0.4, max(view.frame_time, 1.0 / 30.0)), self.look_held()
+        frame = min(MAX_FRAME_SECONDS, max(view.frame_time, MIN_FRAME_SECONDS))
+        held = self.look_held()
         speed, slow = self.enemy_speed(enemy), fight.setdefault("slow", [rule.speed_at_target, rule.speed_at_target])
         last = fight.get("aim")
         if last is not None and (now - last["at"] > LOOK_HISTORY_SECONDS or not self.tracked):
@@ -150,7 +154,7 @@ class Aim:
             ahead = min(MAX_LEAD_SECONDS, self.look_lag + frame + push_seconds) * min(1.0, shot.away / FULL_LEAD_DISTANCE)
             target = [a + ahead * v for a, v in zip(enemy["at"], speed)]
             x, y = aim_offsets(eye, target, yaw, pitch)
-            requested_turn = off(0.0, x - remaining_turn[0]), y - remaining_turn[1]
+            requested_turn = angle_change(0.0, x - remaining_turn[0]), y - remaining_turn[1]
             # Compensate for aim assistance only inside the cone.
             adjusted = [math.copysign(max(0.0, abs(e) - LOOK_CONE) + min(abs(e), LOOK_CONE) / slow[k], e)
                         for k, e in enumerate(requested_turn)]
@@ -164,7 +168,7 @@ class Aim:
             begin = 0.0
         firing = shot.may_have_rounds and not (shot.unarmed or shot.reach) and begin is not None and not self.hot()
         if firing and fight["fired"] is None:
-            self.fires(shot, second, 0.0, sure=on)
+            self.note_burst(shot, second, 0.0, sure=on)
         lines = self.look_lines(view, shot, v, push_seconds) + self.trigger_lines(shot, now, begin if firing else None)
         steps, at = [("drop", [])], 0.0
         for when, _, action, words in sorted(lines, key=lambda q: q[:2]):
@@ -205,8 +209,8 @@ class Aim:
         near the enemy to estimate how much aim assistance slows each axis."""
         made, slow, remaining_turn = pad.made_lines, self.fight["slow"], [0.0, 0.0]
         begun, ended = (made.get(n) for n in last["lines"])
-        if begun is not None and not last.get("told"):
-            last["told"] = True
+        if begun is not None and not last.get("lag counted"):
+            last["lag counted"] = True
             lag = min(MAX_LAG_SECONDS, max(0.0, begun.at - last["at"]))
             self.look_lag = (1.0 - LAG_SAMPLE_WEIGHT) * self.look_lag + LAG_SAMPLE_WEIGHT * lag
         begins = (begun.at if begun is not None else last["at"] + self.look_lag) + frame
@@ -214,7 +218,7 @@ class Aim:
         left = min(ends, now + self.look_lag + frame) - max(begins, seen)
         ran = min(seen, ends) - begins
         (yaw_then, pitch_then), (yaw, pitch) = last["view"], view
-        for k, went in enumerate((off(yaw_then, yaw), pitch - pitch_then)):
+        for k, went in enumerate((angle_change(yaw_then, yaw), pitch - pitch_then)):
             v = last["v"][k]
             if not v:
                 continue
@@ -281,8 +285,8 @@ class Aim:
                 counts[AIM_ON_TARGET_READS] += 1
             if firing:
                 counts[AIM_FIRING_READS] += 1
-        if second - f.get("aim told", -1e9) >= LOOK_TOLD:
-            f["aim told"] = second
+        if second - f.get("aim logged", -1e9) >= LOOK_TOLD:
+            f["aim logged"] = second
             reads, on_it = fight_counts[AIM_READS], fight_counts[AIM_ON_TARGET_READS]
             self._row(second, "the fight, the view kept on an enemy %.2f away (body %.2f, shield %.2f; %.1f and %.1f degrees "
                               "off; on it at %d of %d reads)%s" % (

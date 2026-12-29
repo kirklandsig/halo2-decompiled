@@ -2,10 +2,12 @@
    missing and failing SDL 2 calls. It uses the simulated library and clock
    of window_test_library.c.
 
-   Start at every() to see how each call is tested with both ways of
-   drawing. every_run() checks one case. The part_ functions come first and cover
+   Start at test_every_call() for the loop over calls and ways of drawing.
+   check_one_case() runs in each child. The part_ functions come first and cover
    logging, long-running counters, drawing and loading failures.
    Start at threads() for calls from three threads at once. */
+
+#include <errno.h>
 
 /* Send more distinct notes than the window remembers (32 in window.c).
    A repeated note must still appear just once. */
@@ -177,13 +179,13 @@ static void part_system(void)
 		said("no window (HALO2_PORT_WINDOW_LIBRARY=system is for Windows alone)") == 1);
 }
 
-/* The case under test, which the child process inherits. every_call is an
-   index into calls[], and every_way is one of the four ways below.
-   every_surface is 1 to draw on the window's surface and 0 for the renderer. */
+/* The case under test, which the child process inherits. tested_call is an
+   index into calls[], and tested_way is one of the four ways below.
+   tested_surface is 1 to draw on the window's surface and 0 for the renderer. */
 
 enum { CALL_MISSING, FAIL_FROM_START, FAIL_AFTER_DELAY, FAIL_TEMPORARILY, FAILURE_MODES };
-static int every_call, every_way, every_surface;
-static const char *const every_ways[] = {
+static int tested_call, tested_way, tested_surface;
+static const char *const failure_names[] = {
 	[CALL_MISSING] = "missing",
 	[FAIL_FROM_START] = "failing from the start",
 	[FAIL_AFTER_DELAY] = "failing from its 13th use",
@@ -192,27 +194,27 @@ static const char *const every_ways[] = {
 enum
 {
 	EVERY_OPEN_CHECK_FAILED = 1, EVERY_SILENT = 2, EVERY_KEY = 4, EVERY_CLOSE = 8,
-	EVERY_PROCESS_FAILED = 128 /* the child could not start or did not exit normally */
+	EVERY_PROCESS_FAILED = 128 /* no usable exit status for the child */
 };
 
-/* Test one combination selected by every_call, every_way and every_surface.
+/* Test one combination selected by tested_call, tested_way and tested_surface.
    Return zero on success or a mask of EVERY_* failures for the child's
    exit status. The delayed failures start after 12 calls pass through. */
-static int every_run(void)
+static int check_one_case(void)
 {
-	const char *call_name = calls[every_call].name;
-	const int poll_fails = every_way != CALL_MISSING && strcmp(call_name, "SDL_PollEvent") == 0;
+	const char *call_name = calls[tested_call].name;
+	const int poll_fails = tested_way != CALL_MISSING && strcmp(call_name, "SDL_PollEvent") == 0;
 	struct port_window_status status;
 	int wrong = 0, late;
-	if (every_way == CALL_MISSING)
+	if (tested_way == CALL_MISSING)
 		library.lacks = call_name;
 	else
 	{
 		library.fails = call_name;
-		library.fails_after = every_way == FAIL_FROM_START ? 0 : 12;
-		library.fails_for = every_way == FAIL_TEMPORARILY ? 40 : -1;
+		library.fails_after = tested_way == FAIL_FROM_START ? 0 : 12;
+		library.fails_for = tested_way == FAIL_TEMPORARILY ? 40 : -1;
 	}
-	if (every_surface)
+	if (tested_surface)
 		setenv("HALO2_PORT_WINDOW_RENDERER", "surface", 1);
 	else
 		setenv("HALO2_PORT_WINDOW_FILTER", "sharp", 1);
@@ -225,11 +227,11 @@ static int every_run(void)
 	late = shown_of(30);
 	port_window_read_status(&status);
 	/* A missing required call must prevent opening and be named in the reason. */
-	if (every_way == CALL_MISSING && calls[every_call].required_to_open)
+	if (tested_way == CALL_MISSING && calls[tested_call].required_to_open)
 		return status.state != PORT_WINDOW_OPEN && said("no window (") == 1 && said(call_name) == 1 ? 0 :
 			EVERY_OPEN_CHECK_FAILED;
 	if (status.state != PORT_WINDOW_OPEN)
-		return every_way == FAIL_FROM_START && said("no window (") == 1 && said("no reason given") == 0 ?
+		return tested_way == FAIL_FROM_START && said("no window (") == 1 && said("no reason given") == 0 ?
 			0 : EVERY_OPEN_CHECK_FAILED;
 	/* If any of the last 30 frames fails to reach the display, expect a
 	   warning. SDL_RenderPresent returns no result to report a failure. */
@@ -250,39 +252,59 @@ static int every_run(void)
 	return wrong;
 }
 
+/* Return the child's failed checks, or EVERY_PROCESS_FAILED if we could
+   not get a normal exit status or the child set the high exit bit. */
+static int case_result(pid_t child)
+{
+	int status;
+	pid_t waited;
+	if (child <= 0)
+		return EVERY_PROCESS_FAILED;
+	do
+		waited = waitpid(child, &status, 0);
+	while (waited < 0 && errno == EINTR);
+	if (waited != child || !WIFEXITED(status) || WEXITSTATUS(status) >= EVERY_PROCESS_FAILED)
+		return EVERY_PROCESS_FAILED;
+	return WEXITSTATUS(status);
+}
+
+static int run_case_in_child(void)
+{
+	pid_t child = fork();
+	if (child == 0)
+	{
+		prepare_child();
+		_exit(check_one_case());
+	}
+	return case_result(child);
+}
+
 /* Try each library call in four ways, with both the renderer and the
    surface. Each combination runs in a fresh child process. One check
-   reports them all and lists the cases that went wrong. */
-static void every(void)
+   reports the number of failed cases and lists as many as fit. */
+static void test_every_call(void)
 {
 	char list[1200] = "";
 	int runs = 0, wrong_runs = 0;
-	for (every_surface = 0; every_surface < 2; every_surface++)
-		for (every_way = CALL_MISSING; every_way < FAILURE_MODES; every_way++)
-			for (every_call = 0; every_call < (int)CALLS; every_call++)
+	/* Our own process cannot be one of our children. */
+	check("every-call", "a failed wait cannot pass a case", case_result(getpid()) == EVERY_PROCESS_FAILED);
+	for (tested_surface = 0; tested_surface < 2; tested_surface++)
+		for (tested_way = CALL_MISSING; tested_way < FAILURE_MODES; tested_way++)
+			for (tested_call = 0; tested_call < (int)CALLS; tested_call++)
 			{
-				int status = 0;
-				pid_t child = fork();
-				if (child == 0)
-				{
-					prepare_child();
-					_exit(every_run());
-				}
+				int how = run_case_in_child();
 				runs++;
-				if (child > 0)
-					waitpid(child, &status, 0);
-				if (child < 0 || !WIFEXITED(status) || WEXITSTATUS(status))
+				if (how)
 				{
 					size_t at = strlen(list);
-					int how = child < 0 || !WIFEXITED(status) ? EVERY_PROCESS_FAILED : WEXITSTATUS(status);
 					wrong_runs++;
-					snprintf(list + at, sizeof(list) - at, "; %s %s (%s)%s%s%s%s%s", calls[every_call].name,
-						every_ways[every_way], every_surface ? "surface" : "renderer",
-						how & EVERY_PROCESS_FAILED ? ", died" : "",
-						how < EVERY_PROCESS_FAILED && how & EVERY_OPEN_CHECK_FAILED ? ", window or reason wrong" : "",
-						how < EVERY_PROCESS_FAILED && how & EVERY_SILENT ? ", no picture and nothing said" : "",
-						how < EVERY_PROCESS_FAILED && how & EVERY_KEY ? ", key lost" : "",
-						how < EVERY_PROCESS_FAILED && how & EVERY_CLOSE ? ", close lost" : "");
+					snprintf(list + at, sizeof(list) - at, "; %s %s (%s)%s%s%s%s%s", calls[tested_call].name,
+						failure_names[tested_way], tested_surface ? "surface" : "renderer",
+						how & EVERY_PROCESS_FAILED ? ", no usable exit status" : "",
+						how & EVERY_OPEN_CHECK_FAILED ? ", window or reason wrong" : "",
+						how & EVERY_SILENT ? ", no picture and nothing said" : "",
+						how & EVERY_KEY ? ", key lost" : "",
+						how & EVERY_CLOSE ? ", close lost" : "");
 				}
 			}
 	{

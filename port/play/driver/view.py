@@ -9,6 +9,8 @@ from driver.geometry import bearing, flat, half_turn
 EYE = 0.62                  # the eye's height over the unit's foot
 PITCH_WITHIN = 10.0         # degrees off the wanted pitch, level or DOWN, that count as there
 TILT_LIMIT = 5              # pushes toward the wanted pitch
+MIN_LOOK_TICKS = 4          # shortest push for turning or steering
+TURN_ROUNDING_TICKS = 0.05  # round down this close to a whole tick
 TURN_SETTLE_TICKS = 2       # wait after releasing the stick before measuring the turn
 DOWN = -60.0                # the pitch of a view on the floor, which is drawn in a fraction of the time
 QUIET = 9.0                 # with no enemy this near the walk is made with the view on the floor
@@ -36,12 +38,12 @@ class View:
         """Return ((stick x, stick y), whole ticks) for a turn of ex degrees sideways and ey degrees up.
         held gives the seconds each axis has already been held."""
         pace = self.ticks_a_second()
-        # Find the duration first, then recompute both deflections for a whole number of ticks.
-        _, seconds = self.look.push(ex, ey, 4.0 / pace, held)
-        ticks = max(1, int(math.ceil(seconds * pace - 0.05)))
-        v = [math.copysign(self.look.deflection(k, abs(e), ticks / pace, held[k]), e) if abs(e) > 0.05 else 0.0
-             for k, e in enumerate((ex, ey))]
-        return self.look.stick(-v[0], v[1]), ticks
+        ex, ey = (0.0 if math.isnan(angle) else angle for angle in (ex, ey))
+        seconds = self.look.push_seconds(ex, ey, MIN_LOOK_TICKS / pace, held)
+        ticks = max(1, math.ceil(seconds * pace - TURN_ROUNDING_TICKS))
+        # Solve for both axes only after rounding, which can shorten the turn.
+        side, up = self.look.deflections(ex, ey, ticks / pace, held)
+        return self.look.stick(-side, up), ticks
 
     def turn_by(self, ex, ey, tick, yaw, pitch):
         """Record the requested turn and return its stick command and duration in ticks without sending it."""
@@ -56,7 +58,7 @@ class View:
         if max(abs(ex), abs(ey)) < 1.5:
             return [(0, "stick right 0 0")]
         v, push_seconds = self.look.push(ex if abs(ex) >= 1.0 else 0.0, ey if abs(ey) >= least_up else 0.0,
-                                         max(4, ticks) / pace, self.look_held)
+                                         max(MIN_LOOK_TICKS, ticks) / pace, self.look_held)
         return look_lines(self.look.stick(-v[0], v[1]), push_seconds * pace)
 
     def turn_view(self, ex, ey, tick, yaw, pitch):
@@ -113,8 +115,11 @@ class View:
         return False
 
     def quiet(self, pos, fw, tick):
-        """The first goals' walk with the view on the floor while no enemy is within QUIET (a third more to go down),
-        level again otherwise. True while the view turns: the walk waits for it."""
+        """The first goals' walk with the view on the floor while no enemy is within QUIET and more than
+        CALM_FOR ticks have passed since the last hit. Level the view otherwise. To lower it again, require
+        a third more distance and more than 100 ticks since the last tick recorded in s["rose"].
+        Update that tick while leveling the view after a rest.
+        True while the view turns: the walk waits for it."""
         s = self.s
         if s.get("team") is None or self.past(self.o["face"]):
             return not self.risen(fw, tick)

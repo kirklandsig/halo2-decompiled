@@ -1,4 +1,4 @@
-"""PCs that each lack something: what check-pc.sh says there. Made with bubblewrap (bwrap)."""
+"""What check-pc.sh says on PCs with and without missing libraries. Made with bubblewrap (bwrap)."""
 
 import concurrent.futures
 import os
@@ -20,7 +20,7 @@ int main(int c, char **v) { pthread_t t; (void)v; pthread_create(&t, 0, thread, 
 
 
 def package_names(*, debian, fedora, arch, opensuse):
-    """Map each simulated system to the package named by its PC check."""
+    """Map each simulated system to the text to look for in its PC check's package advice."""
     return {"Debian": debian, "Ubuntu": debian, "Fedora": fedora, "Arch": arch, "openSUSE": opensuse}
 
 
@@ -33,7 +33,7 @@ VULKAN_PACKAGES = package_names(debian="libvulkan1:i386", fedora="vulkan-loader.
                                 arch="lib32-vulkan-icd-loader", opensuse="libvulkan1-32bit")
 DECODER_PACKAGES = package_names(debian="libavcodec6", fedora="libavcodec-free.i686",
                                  arch="lib32-ffmpeg", opensuse="libavcodec62-32bit")
-# Each case gives the files missing, the check's sentence and the packages it should suggest.
+# Each case gives the files to hide and any text to look for in the check's message and package advice.
 LACKING = {
     "nothing": ((), None, {}),
     "every 32-bit library": (("*",), "This system has no 32-bit programs' C library", C_PACKAGES),
@@ -134,9 +134,11 @@ def one_pc(what, system, folder):
         good = good and sentence in text and package in text and (not others or what in (
             "every 32-bit library", "the C library's mathematics", "the window library's own needs"))
     else:
-        expected = "no sentence"
+        expected = "no warnings except a possible missing graphics driver"
+        # Even with no libraries hidden, the host may lack a 32-bit graphics driver.
         good = good and set(others) <= {LACKING["every graphics driver"][1]}
-    name = "%s without %s: %s" % (system, what, expected)
+    case = "without " + what if sentence else "with no libraries hidden"
+    name = "%s %s: %s" % (system, case, expected)
     return name, good, p.returncode, p.stderr, p.stdout[-1200:]
 
 

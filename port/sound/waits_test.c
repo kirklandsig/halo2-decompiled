@@ -63,6 +63,22 @@ static void back(void)
     __atomic_store_n(&playing, 1, __ATOMIC_SEQ_CST);
 }
 
+#ifdef __linux__
+/* Change waits after the clock has counted 60 ms, just before it claims the wait.
+   Both parts of this test run on the game's thread so the order is exact. */
+static int change_wait;
+int __real_pthread_mutex_lock(pthread_mutex_t *lock);
+int __wrap_pthread_mutex_lock(pthread_mutex_t *lock)
+{
+    if (change_wait) {
+        change_wait = 0;
+        back();
+        wait_for_driver();
+    }
+    return __real_pthread_mutex_lock(lock);
+}
+#endif
+
 /* Advance the clock from its own thread. */
 static void *advance_clock(void *tick_count)
 {
@@ -104,6 +120,15 @@ int main(void)
     back();
     check("a long one is kept company from its 60th millisecond on", !early && then == 1 && after == 10);
     check("and no more once the game is back", ticks(20) == 0);
+#ifdef __linux__
+    wait_for_driver();
+    ticks(6);
+    change_wait = 1;
+    early = ticks(6); /* The change itself, then 50 ms in the new wait. */
+    then = ticks(1);
+    check("a wait that starts during the tick gets its own 60 ms", !change_wait && !early && then == 1);
+    back();
+#endif
     wait_for_driver();
     sound_game_waits();
     ticks(10);

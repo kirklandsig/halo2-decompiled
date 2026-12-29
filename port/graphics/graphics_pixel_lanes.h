@@ -54,16 +54,16 @@ PORT_W_INLINE wide_vec PORT_W(clamp)(wide_vec v)
 
 /* Divide each lane's number by 255 as in port_wide_part. An unsigned
    byte gives 0 to 255. A doubled signed byte gives -256 to 254.
-   With eight lanes the first product goes straight into the sum.
+   With AVX2 the first product goes straight into the sum.
    It needs no rounding because a float holds n * 257 exactly
    throughout both ranges. */
 PORT_W_INLINE wide_vec PORT_W(part)(wide_ivec bytes)
 {
 	wide_vec n = port_w_float(bytes);
 #if PORT_WIDE_LANES == 8
-	return (wide_vec)PORT_M(fmadd_ps)((__m256)n, PORT_M(set1_ps)(PORT_WIDE_MOST), (__m256)(n * port_w_splat(port_wide_rest)));
+	return (wide_vec)PORT_M(fmadd_ps)((__m256)n, PORT_M(set1_ps)(PORT_WIDE_MOST), (__m256)(n * port_w_splat(PORT_WIDE_REST)));
 #else
-	return n * port_w_splat(PORT_WIDE_MOST) + n * port_w_splat(port_wide_rest);
+	return n * port_w_splat(PORT_WIDE_MOST) + n * port_w_splat(PORT_WIDE_REST);
 #endif
 }
 
@@ -489,7 +489,7 @@ PORT_W_INLINE int PORT_W(still_dark)(struct port_pixel_plan const *plan, struct 
    pixel is sure to stay unchanged. Return the combined lane masks
    from PORT_W(texture) for the stages read.
    port_pixel_plan_dark identifies which parts of one texel, two
-   texels or a corner's color must be zero. Set *DARK to 1 if every
+   texels or an interpolated vertex color must be zero. Set *DARK to 1 if every
    live lane passes a zero test and the checks in PORT_W(numbers),
    otherwise 0. The number checks matter because zero times a NaN
    is still a NaN. */
@@ -830,7 +830,7 @@ PORT_W_INLINE int PORT_W(shade_of)(struct port_pixel_plan *plan, unsigned band, 
 /* Compute a span's colors from INPUTS, laid out as for port_wideN_span, and
    LEVELS, as port_wideN_levels gives them. Its pixels may be of several
    triangles. Killed pixels have PORT_PIXEL_LEFT_OUT for alpha.
-   Return 1 if every pixel keeps its color. COLOURS is then all 0.
+   Return 1 if the zero tests show that every pixel keeps its color. COLOURS is then all 0.
    Otherwise return 0. */
 int PORT_W(shade)(struct port_pixel_plan *plan, unsigned band, unsigned lanes, struct port_pixel_state *state,
 	void const *inputs, void const *levels, void *colours)
@@ -859,7 +859,7 @@ static __attribute__((noinline)) void PORT_W(span_dots)(struct port_pixel_plan *
    COLUMNS and ROWS: the pixels' places in the triangle begun
    (port_wide_triangle_begin). COLOURS: red, green, blue, alpha
    (PORT_PIXEL_LEFT_OUT for a killed pixel's alpha).
-   Return 1 if every pixel keeps its color. COLOURS is then all 0.
+   Return 1 if the zero tests show that every pixel keeps its color. COLOURS is then all 0.
    Otherwise return 0. */
 int PORT_W(span)(struct port_pixel_plan *plan, unsigned band, unsigned lanes, struct port_pixel_state *state,
 	int const *columns, int const *rows, void const *inputs, void *colours)

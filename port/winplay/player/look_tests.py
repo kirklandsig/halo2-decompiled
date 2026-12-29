@@ -10,12 +10,14 @@ and turns before trying again if the first attempt fails."""
 
 from winplay.geometry import angles, distance, turn
 from winplay.memory import short16
-from winplay.player.common import DEVICE_LOST
-from winplay.player.pushes import SETTLE, held, reads_for
+from winplay.player.common import PUSH_LOST
+from winplay.player.pushes import SETTLE, Pushes, held, reads_for
 from winplay.player.scripts_read import script_global_spec
 
-# The counts are signed shorts in script globals 17 (normal) and 18 (inverted).
-LOOK_COUNTS = (script_global_spec(17), script_global_spec(18))
+# The counts are signed shorts. The watches, pass records and reports use this order.
+NORMAL_GLOBAL, INVERTED_GLOBAL = 17, 18
+LOOK_COUNTS = (script_global_spec(NORMAL_GLOBAL), script_global_spec(INVERTED_GLOBAL))
+LOOK_COUNT_LABEL = f"globals {NORMAL_GLOBAL} and {INVERTED_GLOBAL}"
 LOOK_ORDER = (1, -1, 1, -1)     # the four tests' view directions: up, down, up, down
 LOOK_NORMAL_AT = 2              # global 17 at this or more after the four: the normal path (18 so: inverted)
 LOOK_DEFLECT = 0.75             # the look stick's deflection for a tap
@@ -30,13 +32,14 @@ TURN_READ_LIMIT = 12            # maximum reads for the turn between walk tries
 LOOK_APPROACH, LOOK_TAP_MOST = 8.0, 3   # a tap of more than one read only while the view is short of this the asked way
 LOOK_HOLD = 30.0                # the view this far the asked way: no tap, the count is waited for
 LOOK_TAP_GAP = 0.5              # seconds between a tap's judging and the next
-LOOK_STILL, LOOK_HELD = 0.6, 1.0    # the player's own view: its point moves less than this as it tilts (a scene's camera
-                                # flies), and it holds still when nothing turns it, within so many degrees
+LOOK_STILL = 0.6                # camera movement of this much or more during a tap suggests a scene
+LOOK_DRIFT_DEGREES = 1.0        # limit on either axis before a tap and on yaw during it
 LOOK_TAP_MOVED = 1.0            # degrees a tap must tilt the view to count as moving it
 # To learn whether the stick is inverted, require at least LOOK_WAY_MOVED degrees of tilt
-# after LOOK_TAP_QUIET seconds of quiet. A scene's camera can move too.
+# after at least two quiet camera readings. The window spans LOOK_TAP_QUIET seconds scaled by pace
+# or two frame times, whichever is longer. A scene's camera can move too.
 # Change the assumed direction after LOOK_WAY_TAPS qualifying taps in a row contradict it.
-# Once a test passes the normal way, keep that direction.
+# Once a tap is judged to have passed a test the normal way, keep that direction during the tests.
 LOOK_WAY_MOVED, LOOK_TAP_QUIET, LOOK_WAY_TAPS = 3.0, 1.0, 2
 WALKED = 0.5                    # the camera's point moved this far in a try: the player walks
 WALK_TRY_READS, WALK_TRY_TURN = 12, 90.0    # the reads of a try, and the degrees turned between two
@@ -48,8 +51,9 @@ def learn_turn_rate(previous, degrees, reads, maximum):
     return max(LEARN_RATE_MIN, min(maximum, rate))
 
 
-class LookTests:
-    """The taps, and what the counts and the camera say of each."""
+class LookTests(Pushes):
+    """The taps, and what the counts and the camera say of each.
+    ViewAnswer uses self.push for one action at a time. The spiral takes it over after the first successful walk."""
 
     def fresh(self):
         self.look_rate, self.turn_rate, self.turn_sign = LOOK_RATE, TURN_RATE, 1.0
@@ -61,7 +65,7 @@ class LookTests:
         Keeps the learned rates, turn direction and record of earlier attempts."""
         self.seen_counts = None     # globals 17 and 18 as last read
         self.branch = None          # after the four: "normal", "inverted" or "other"
-        self.tap = None             # the tap, turn or walk try that is out
+        self.push = None            # the tap, turn or walk try that is out
         self.need_turn = False      # a walk try moved nothing: a turn comes next
         self.holding = False        # whether the view is held for the count
         self.short_tap = False      # limit the next tap to one read and lengthen the pause
@@ -92,7 +96,7 @@ class LookTests:
         # (a count that is lower was set back and counted again)
         normal_added, inverted_added = (new - old if new >= old else max(new, 0)
                                         for new, old in zip(now, before))
-        told = {"run second": round(second, 1), "17": normal_count, "18": inverted_count}
+        told = {"run second": round(second, 1), str(NORMAL_GLOBAL): normal_count, str(INVERTED_GLOBAL): inverted_count}
         for way in ["normal"] * normal_added + ["inverted"] * inverted_added:
             self.passes.append(dict(told, way=way, asked="up" if self.asked_way() > 0 else "down"))
             self.answers += 1
@@ -109,7 +113,7 @@ class LookTests:
         """Advances the look tests and the walking attempts by one poll.
         Finish a pending push first. When the delay ends and a view is available,
         tap the look stick, try walking or turn after a failed walk."""
-        if self.tap is not None:
+        if self.push is not None:
             self.tap_over(pad, now, second, samples)
             return
         if second < self.next_at:
@@ -135,8 +139,8 @@ class LookTests:
     def give_tap(self, pad, now, second, r, kind, steps, reads, stick, note, **more):
         """One push, to be judged by tap_over()."""
         lines = self._step(pad, now, steps, note)
-        self.tap = dict({"kind": kind, "line": lines[-1] if lines else None, "began": second, "ended": None, "reads": reads,
-                         "before": r, "stick": stick}, **more)
+        self.push = {"kind": kind, "line": lines[-1] if lines else None, "notes": 1, "began": second, "ended": None,
+                     "reads": reads, "before": r, "stick": stick, **more}
 
     def take_branch(self, second):
         """The four tests are passed: take the normal, inverted or other branch by the counts."""
@@ -152,8 +156,8 @@ class LookTests:
         result = {"normal": "the normal path", "inverted": "the look set inverted",
                   "other": "neither at %d: the other branch (script 67)" % LOOK_NORMAL_AT}
         self.rows.append({"run second": round(second, 1), "phase": "look", "answered": self.branch != "other",
-                          "what": "the four look tests passed (globals 17 and 18 at %d and %d): %s" % (
-                              normal_count, inverted_count, result[self.branch])})
+                          "what": "the four look tests passed (%s at %d and %d): %s" % (
+                              LOOK_COUNT_LABEL, normal_count, inverted_count, result[self.branch])})
         self.phase = "try"
 
     def tap_look(self, pad, now, second, samples, r):
@@ -179,27 +183,23 @@ class LookTests:
     def camera_quiet(self, samples, second):
         """Whether the camera held still before SECOND, by two reads at least."""
         got = self.window(samples, second - max(LOOK_TAP_QUIET * self.pace, 2.0 * self.frame_time), second)
-        return len(got) >= 2 and all(distance(got[0].point, read.point) < LOOK_QUIET_DRIFT and
-                                     max(abs(a) for a in turn(got[0].direction, read.direction)) < LOOK_HELD for read in got)
+        return len(got) >= 2 and all(
+            distance(got[0].point, read.point) < LOOK_QUIET_DRIFT and
+            max(abs(a) for a in turn(got[0].direction, read.direction)) < LOOK_DRIFT_DEGREES for read in got)
 
     # ---- what a push did
 
     def tap_over(self, pad, now, second, samples):
         """Judge the push once its end can be seen, or without a fresh view after a timeout."""
-        t = self.tap
-        if t["ended"] is None:
-            made = pad.made_lines.get(t["line"])
-            if made and made.notes >= 1:
-                t["ended"] = second - max(0.0, now - made.at)
-            elif second - t["began"] > DEVICE_LOST:
-                t["ended"] = second
-            else:
-                return
-        settled = t["ended"] + max(SETTLE, 2.0 * self.frame_time)
-        after = self.newest(samples, settled) if second >= settled else None
-        if after is None and second < settled + DEVICE_LOST:
+        t = self.push
+        settle = max(SETTLE, 2.0 * self.frame_time)
+        if not self.push_ended(pad, now, second, settle):
             return
-        self.tap = None
+        settled = t["ended"] + settle
+        after = self.newest(samples, settled)
+        if after is None and second < settled + PUSH_LOST:
+            return
+        self.push = None
         row = {"run second": round(t["began"], 1), "phase": t["kind"], "stick": 1 if t["stick"] > 0 else -1, "answered": None}
         gap = {"look": self.judge_look, "turn": self.judge_turn, "try": self.judge_try}[t["kind"]](t, after, row)
         self.rows.append(row)
@@ -230,7 +230,7 @@ class LookTests:
             self.short_tap = True
             return
         self.short_tap = False
-        if abs(change) < LOOK_WAY_MOVED or turned >= LOOK_HELD or not t["quiet"]:
+        if abs(change) < LOOK_WAY_MOVED or turned >= LOOK_DRIFT_DEGREES or not t["quiet"]:
             return
         observed_inverted = (change > 0) != (t["stick"] > 0)
         if observed_inverted != self.inverted and not self.way_known:
@@ -267,5 +267,5 @@ class LookTests:
         if not walked:
             self.need_turn = True
             return LOOK_TAP_GAP
-        self.phase, self.walked_at, self.push = "walk", round(t["began"], 1), None
+        self.phase, self.walked_at = "walk", round(t["began"], 1)
         return 0.0

@@ -96,12 +96,13 @@ static void clear_whole_picture(void)
 	fill_masked_rectangle(g_expected, 0, 0, 640, 480, 0xffffffffu, 0);
 }
 
-/* render_target_clear's clear of the viewport, in the channels the device's flags name (0x10 red, 0x20 green,
-   0x40 blue, 0x80 alpha) */
+enum { CLEAR_RED = 0x10, CLEAR_GREEN = 0x20, CLEAR_BLUE = 0x40, CLEAR_ALPHA = 0x80 };
+
+/* Clear the viewport and apply the selected channels to the expected color buffer. */
 static void clear_viewport(DWORD x, DWORD y, DWORD width, DWORD height, DWORD flags, DWORD color)
 {
-	DWORD mask = ((flags & 0x10) ? 0x00ff0000u : 0) | ((flags & 0x20) ? 0x0000ff00u : 0) |
-		((flags & 0x40) ? 0x000000ffu : 0) | ((flags & 0x80) ? 0xff000000u : 0);
+	DWORD mask = ((flags & CLEAR_RED) ? 0x00ff0000u : 0) | ((flags & CLEAR_GREEN) ? 0x0000ff00u : 0) |
+		((flags & CLEAR_BLUE) ? 0x000000ffu : 0) | ((flags & CLEAR_ALPHA) ? 0xff000000u : 0);
 	set_viewport(x, y, width, height);
 	D3DDevice_Clear(0, NULL, flags, color, 1.0f, 0);
 	fill_masked_rectangle(g_expected, x, y, width, height, mask, color);
@@ -250,6 +251,16 @@ static counts read_counts(void)
 	return c;
 }
 
+/* Return true if each active path counted the expected clears. Checking Vulkan runs both paths. */
+template <typename Counts>
+static bool clear_counts_match(Counts const &before, Counts const &after, unsigned long clears)
+{
+	return after.backend_clears == before.backend_clears + (g_drawing ? clears : 0) &&
+		after.software_clears == before.software_clears + (!g_drawing || g_checking ? clears : 0);
+}
+
+enum { X87_53_BITS = 0x200, X87_64_BITS = 0x300, X87_PRECISION_MASK = 0x300 };
+
 /* Sets the x87 precision for color and depth clear tests.
    Use 0x200 for the game's 53 bits and 0x300 for the host's 64 bits.
    Does nothing on ARM, where there is no x87 unit and doubles already have 53 bits of precision. */
@@ -258,7 +269,7 @@ static void x87_precision(unsigned short bits)
 #if defined(__i386__) || defined(__x86_64__)
 	unsigned short word;
 	__asm__ __volatile__("fnstcw %0" : "=m"(word));
-	word = (unsigned short)((word & ~0x300) | bits);
+	word = (unsigned short)((word & ~X87_PRECISION_MASK) | bits);
 	__asm__ __volatile__("fldcw %0" : : "m"(word));
 #else
 	(void)bits;
@@ -292,8 +303,7 @@ static void first_frame(void)
 	clear_viewport(0, 60, 640, 360, CLEAR_COLOR, 0x80204060);
 	counts after = read_counts();
 	TEST_CHECK("frame", "the two clears were done where the backend keeps its pixels (both places with the check)",
-		after.backend_clears == before.backend_clears + (g_drawing ? 2 : 0) &&
-		after.software_clears == before.software_clears + (!g_drawing || g_checking ? 2 : 0));
+		clear_counts_match(before, after, 2));
 	TEST_CHECK("frame", "the clear fills the viewport with the colour word and the rest stays, byte for byte",
 		backend_holds_expected());
 	TEST_CHECK("frame", "render_target_clear_full_screen's clear leaves the caller's viewport", kept.Y == 60 && kept.Height == 360);
@@ -344,21 +354,18 @@ static void third_frame(void)
 	TEST_CHECK("frame", "depth and stencil alone (flags 3) leave the colour as it is",
 		backend_holds_expected() && after.uncleared == before.uncleared + 1);
 	TEST_CHECK("depth", "and clear the depth buffer's viewport to depth 1 and stencil 0, where the backend keeps it",
-		depth_holds_expected() &&
-		depth_after.backend_clears == depth_before.backend_clears + (g_drawing ? 1 : 0) &&
-		depth_after.software_clears == depth_before.software_clears + (!g_drawing || g_checking ? 1 : 0));
+		depth_holds_expected() && clear_counts_match(depth_before, depth_after, 1));
 	/* render_target_clear translates the game's alpha flag 0x10 to the device's 0x80.
 	   The three clears select alpha, then red, then green and blue, in device flags. */
-	clear_viewport(0, 60, 320, 180, 0x80, 0x00ffffff);
-	clear_viewport(320, 60, 320, 180, 0x10, 0x5a000000 | 0x00a50000);
-	clear_viewport(0, 240, 320, 180, 0x60, 0x00123456);
+	clear_viewport(0, 60, 320, 180, CLEAR_ALPHA, 0x00ffffff);
+	clear_viewport(320, 60, 320, 180, CLEAR_RED, 0x5a000000 | 0x00a50000);
+	clear_viewport(0, 240, 320, 180, CLEAR_GREEN | CLEAR_BLUE, 0x00123456);
 	counts masked = read_counts();
 	/* Vulkan draws into the selected channels without downloading the image.
 	   The software path clears memory, also when checking Vulkan. */
 	TEST_CHECK("frame", "a clear of some channels is drawn on the backend's image with no copy back (in memory too "
 		"with the check), and done in memory on the headless device",
-		masked.software_clears == after.software_clears + (!g_drawing || g_checking ? 3 : 0) &&
-		masked.backend_clears == after.backend_clears + (g_drawing ? 3 : 0) && masked.downloads == after.downloads);
+		clear_counts_match(after, masked, 3) && masked.downloads == after.downloads);
 	bool same = game_writes_rectangle(300, 200, 340, 260, 1, true);
 	TEST_CHECK("frame", "clears of one and two channels change those bytes of each pixel only", same);
 	present();
@@ -372,10 +379,10 @@ static void fourth_frame(void)
 	clear_every_level(16);
 	TEST_CHECK("frame", "256 clears: every byte value of every channel comes back as it went in",
 		backend_holds_expected());
-	x87_precision(0x200);
+	x87_precision(X87_53_BITS);
 	clear_every_level(40);
 	bool same = backend_holds_expected();
-	x87_precision(0x300);
+	x87_precision(X87_64_BITS);
 	TEST_CHECK("frame", "the same at the game's floating-point precision (53 bits)", same);
 	game_writes_rectangle(64, 100, 576, 400, 1, false);
 	present();
@@ -405,11 +412,11 @@ static void fifth_frame(void)
 		clear_depth(i * 2, 300, 2, 8, CLEAR_DEPTH | CLEAR_STENCIL, (float)i / 255.0f, i);
 	TEST_CHECK("depth", "256 clears: every stencil byte and 256 depths come back as the nearest 24-bit step",
 		depth_holds_expected());
-	x87_precision(0x200);
+	x87_precision(X87_53_BITS);
 	for (DWORD i = 0; i < 256; i++)
 		clear_depth(i * 2, 320, 2, 8, CLEAR_DEPTH | CLEAR_STENCIL, 1.0f - (float)i / 300.0f, 255 - i);
 	bool same = depth_holds_expected();
-	x87_precision(0x300);
+	x87_precision(X87_64_BITS);
 	TEST_CHECK("depth", "the same at the game's floating-point precision (53 bits)", same);
 	/* words the game would write into the depth buffer's memory itself
 	   (a lock, as back_buffer_swap reads it): kept, and a later clear
@@ -486,9 +493,7 @@ static void swizzled_level_as_target(void)
 	TEST_CHECK("frame", "a clear of a swizzled render texture's level (small_render_targets_create's) fills it in the swizzled "
 		"order, a viewport's rectangle the rectangle's own words, none of it counted as not cleared (by the "
 		"drawing backend on its image when it is on)",
-		level && in_order && after.uncleared == before.uncleared &&
-		after.backend_clears == before.backend_clears + (g_drawing ? 2 : 0) &&
-		after.software_clears == before.software_clears + (!g_drawing || g_checking ? 2 : 0));
+		level && in_order && after.uncleared == before.uncleared && clear_counts_match(before, after, 2));
 	/* small_render_targets_dispose releases a render texture's surface and the
 	   texture while the surface may still be the target: a clear
 	   after that must not read the surface that went */

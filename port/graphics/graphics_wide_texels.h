@@ -59,7 +59,7 @@ static inline __attribute__((always_inline)) uint32_t const *port_wide_save_bloc
 	unsigned place, BYTE const *block, int kind)
 {
 	uint32_t *bytes = p->bytes[place];
-	memcpy(bytes, block, kind == PORT_TEXEL_DXT1 ? 8 : 16);
+	memcpy(bytes, block, port_wide_block_bytes(kind));
 	if (kind == PORT_TEXEL_DXT1)
 		bytes[2] = bytes[3] = 0;
 	p->kinds[place] = (unsigned char)kind;
@@ -72,7 +72,7 @@ static __attribute__((noinline)) void port_wide_block_fill(struct port_wide_tile
 {
 	uint32_t __attribute__((aligned(16))) texels[16];
 	port_wide_save_block(p, place, block, kind);
-	port_wide_block_texels(texels, block, kind, 0);
+	port_wide_block_texels(texels, block, kind, PORT_BLUE_FIRST);
 	port_wide_tile_put(p, place, texels);
 }
 
@@ -167,8 +167,8 @@ struct __attribute__((aligned(32))) port_wide_places
 };
 
 /* Applies the texture address modes to the lanes marked in out_of.
-   These lanes have texels outside their levels. Lanes marked in odd
-   get zero coordinates because they are read separately later.
+   These include lanes with texels outside their levels and all lanes
+   marked in odd. The latter get zero coordinates because they are read separately later.
    Returns eight bits per lane, starting at bit 8 * lane. A set bit
    selects the border color for that texel. Within a lane, the low
    bit of the texel index selects x0 or x1, the next selects y0 or y1,
@@ -237,7 +237,7 @@ static inline __attribute__((always_inline)) __m128i port_wide_two_pairs(void co
 static inline __attribute__((always_inline)) void port_wide_fetch_blocks(struct port_plan_level const *const levels[],
 	struct port_wide_places const *at, int point, struct port_wide_tile *tiles, uint32_t t[][4], unsigned lanes, int kind)
 {
-	DWORD block_bytes = kind == PORT_TEXEL_DXT1 ? 8 : 16;
+	DWORD block_bytes = port_wide_block_bytes(kind);
 	unsigned lane;
 	for (lane = 0; lane < lanes; lane++)
 	{
@@ -326,6 +326,22 @@ static inline __attribute__((always_inline)) DWORD port_wide_swizzled_place(DWOR
 	return port_wide_spread[at & mask] << axis | (at & ~mask) << common;
 }
 
+struct port_wide_corner_bits
+{
+	DWORD x0, x1, y0, y1;
+};
+
+/* Read four corners in row order. The slice bits are zero for a flat texture. */
+static inline __attribute__((always_inline)) void port_wide_read_slice(struct port_sampler const *s, int kind,
+	struct port_wide_corner_bits xy, DWORD z, uint32_t out[4])
+{
+	DWORD const bytes = port_wide_bytes(kind);
+	port_wide_quad(out, port_wide_word(s, kind, s->bits + (xy.x0 | xy.y0 | z) * bytes),
+		port_wide_word(s, kind, s->bits + (xy.x1 | xy.y0 | z) * bytes),
+		port_wide_word(s, kind, s->bits + (xy.x0 | xy.y1 | z) * bytes),
+		port_wide_word(s, kind, s->bits + (xy.x1 | xy.y1 | z) * bytes));
+}
+
 static inline __attribute__((always_inline)) void port_wide_fetch_swizzled(
 	struct port_plan_level const *const levels[], struct port_wide_places const *at, int point,
 	uint32_t t[][4], unsigned lanes, int kind)
@@ -353,9 +369,7 @@ static inline __attribute__((always_inline)) void port_wide_fetch_swizzled(
 		}
 		x1 = port_wide_swizzled_place(at->x1[lane], mask, common, 0);
 		y1 = port_wide_swizzled_place(at->y1[lane], mask, common, 1);
-		port_wide_quad(t[lane], port_wide_word(s, kind, s->bits + (x0 | y0) * bytes),
-			port_wide_word(s, kind, s->bits + (x1 | y0) * bytes), port_wide_word(s, kind, s->bits + (x0 | y1) * bytes),
-			port_wide_word(s, kind, s->bits + (x1 | y1) * bytes));
+		port_wide_read_slice(s, kind, (struct port_wide_corner_bits){ x0, x1, y0, y1 }, 0, t[lane]);
 	}
 }
 
@@ -384,12 +398,9 @@ static inline __attribute__((always_inline)) void port_wide_fetch_slices(struct 
 		x1 = x[at->x1[lane]];
 		y1 = y[at->y1[lane]];
 		z1 = z[at->z1[lane]];
-		port_wide_quad(t[lane], port_wide_word(s, kind, s->bits + (x0 | y0 | z0) * bytes),
-			port_wide_word(s, kind, s->bits + (x1 | y0 | z0) * bytes), port_wide_word(s, kind, s->bits + (x0 | y1 | z0) * bytes),
-			port_wide_word(s, kind, s->bits + (x1 | y1 | z0) * bytes));
-		port_wide_quad(t[PORT_WIDE_MOST_LANES + lane], port_wide_word(s, kind, s->bits + (x0 | y0 | z1) * bytes),
-			port_wide_word(s, kind, s->bits + (x1 | y0 | z1) * bytes), port_wide_word(s, kind, s->bits + (x0 | y1 | z1) * bytes),
-			port_wide_word(s, kind, s->bits + (x1 | y1 | z1) * bytes));
+		struct port_wide_corner_bits const xy = { x0, x1, y0, y1 };
+		port_wide_read_slice(s, kind, xy, z0, t[lane]);
+		port_wide_read_slice(s, kind, xy, z1, t[PORT_WIDE_MOST_LANES + lane]);
 	}
 }
 
@@ -437,7 +448,7 @@ PORT_WIDE_BLOCKS(dxt1, PORT_TEXEL_DXT1)
 PORT_WIDE_BLOCKS(dxt3, PORT_TEXEL_DXT3)
 PORT_WIDE_BLOCKS(dxt5, PORT_TEXEL_DXT5)
 
-/* Each uncompressed format has readers for rows, swizzled textures and volume slices. */
+/* Each uncompressed format listed below has readers for rows, swizzled textures and volume slices. */
 #define PORT_WIDE_FORMATS(reader) \
 	reader(argb8888, PORT_TEXEL_ARGB8888) \
 	reader(xrgb8888, PORT_TEXEL_XRGB8888) \

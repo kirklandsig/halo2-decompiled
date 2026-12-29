@@ -2,7 +2,8 @@
    Nintendo's Joy-Con are. The kernel shows each half as a device of its own:
    the left one with a stick and the direction pad, the right one with a stick
    and the four buttons. The game needs both sticks, so the two play as one
-   gamepad in one port. A half alone waits, in no port.
+   gamepad in one port. A half alone waits, in no port, unless the player
+   supplies a mapping for it.
 
    New halves pair in the order of their entries. The backend remembers
    up to eight pairs, dropping the oldest when it needs room. It prefers
@@ -73,9 +74,9 @@ void port_evdev_add_half(const struct port_evdev_pad *half, unsigned short *butt
 
 /* ---- which two go together ---- */
 
-/* The remembered pairs, called couples here: the halves that played together
-   last, the newest last. A couple stays when its halves part. A half is in
-   one couple at most. */
+/* The remembered pairs, called couples here: the halves that paired last,
+   the newest last. A pair counts even if it gets no port. A couple stays
+   when its halves part. A half is in one couple at most. */
 #define PORT_EVDEV_COUPLES 8
 static struct port_evdev_couple
 {

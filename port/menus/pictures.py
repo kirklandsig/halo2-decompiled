@@ -26,8 +26,9 @@ even for low scores. A missing line should stand out in every pair for that
 screen. Blinking text, rotating pictures and randomly chosen player names
 can differ in just some pairs.
 
-Screen 0x0 is a level with no menu open. Everything in it moves, so such a
-pair is not compared: it is only on the sheets.
+Screen 0x0 means the runner finds no top screen. This usually happens in a
+level with no menu open, where everything moves. Such a pair appears only
+on the sheets and is not compared.
 
 The pictures show the player's own game. Keep them under build/ and delete
 them after inspection. Python 3, standard library only.

@@ -46,7 +46,7 @@ static void make_row(long count, long corners)
 	}
 }
 
-/* Breaks the first surface of such a row. */
+/* Runs the break effect code starting at the first surface of such a row. */
 static void break_row(long count, long corners)
 {
 	static s_surface_shatter_event hit;

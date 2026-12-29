@@ -312,8 +312,8 @@ def body_text(index, name, seconds, tick, kind, returns, root, *lines):
 
 
 def check_script_bodies(link, out):
-    """--script-body on a made-up memory, for every script and for some: a body is written when it is first read, when a constant of
-    it changes, and when another map comes with the same bodies. An index past the scenario's scripts is never read.
+    """--script-body on a made-up memory, for every script and for some: a body is written when it is first read,
+    when a constant in it changes and when the script block changes. An index past the scenario's scripts is never read.
     A change to the script block's bytes makes every requested body appear again, even if only a script name changes."""
     memory, folder, faults = MadeUpScripts(link), fresh(out / "bodies"), []
     early, every, some = link.ScriptBodies(None), link.ScriptBodies(None), link.ScriptBodies([1, 7])
@@ -798,7 +798,7 @@ def check_windows_watch_growth(link, out):
         listed.write_text("deep=port_test_pointer->8\ng_4e0999\nport_test_pointer->4+[deep&0x6]:2\n")
 
     process.sampled(sampler, add_watches)
-    sampler.take(lambda place, size: None, 99.0)             # a sample that comes as the program ends leaves no row
+    sampler.take(lambda place, size: None, 99.0)             # failed reads leave no row of watched values
     values = [v for _, v in sampler.watched]
     note, _ = link.write_samples(folder, sampler, lambda a: "0x%x" % a, lambda f: True)
     right = values and len(values[0]) == 1 and values[-1] == [3, 0xabcd, 0xabcd] and sampler.delta and \
@@ -1042,6 +1042,16 @@ def check_sample_frames(link, out):
     return verdict("sample frames", faults, "live expression, signed clock and caller addresses")
 
 
+def check_watch_numbers(link):
+    """An invalid offset rejects just that watch and tells the caller which number was wrong."""
+    watches = link.WatchList()
+    watches.start_watches(None, {"g": 16}, [])
+    rejected = watches.add_watches(["g+08", "g+0x8"])
+    if list(rejected) != ["g+08"] or "08" not in rejected["g+08"] or [w[0] for w in watches.watches] != ["g+0x8"]:
+        return failed("watch numbers: %s, %s" % (rejected, watches.watches))
+    return passed("watch numbers: bad offset refused, next watch accepted")
+
+
 def check_watch_updates(link, out):
     """Move nested indexes with the image and retry a rejected watch without repeating the log entry."""
     # Both steps read a word. Zero is a valid index but cannot be followed as a pointer.
@@ -1137,7 +1147,7 @@ def check_sample_reads(link):
 
 
 def check_module_words(link):
-    """Count sample calls separately from begin and end, including the singular form."""
+    """Count sample calls separately from begin, including the singular form."""
     sampler = bare_sampler(link, (None, "test.py", []), None)
     sampler.module_runs.append(("begin", 0, None, 0))
     for count, expected in enumerate(("0 times", "1 time", "2 times")):

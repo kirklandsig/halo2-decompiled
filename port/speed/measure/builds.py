@@ -20,8 +20,7 @@ QUIET_WINDOWS_CC = ["clang", "--target=i686-pc-windows-msvc", "-mrtd", "-ffreest
                     "-Wextra", "-c"]
 QUIET_WINDOWS_CALLS = {
     "kernel32": ["VirtualAlloc@16", "VirtualFree@12"],
-    "msvcrt": ["_snprintf", "calloc", "fclose", "fopen", "fprintf", "free", "getenv", "memcpy", "memset", "strcmp",
-               "strcpy", "strtoul"]}
+    "msvcrt": ["_snprintf", "calloc", "fclose", "fopen", "fprintf", "free", "getenv", "memcpy", "memset", "strtoul"]}
 LLVM_RELEASES = ("", "-18", "-19", "-20")       # Debian's names have the release behind them
 
 

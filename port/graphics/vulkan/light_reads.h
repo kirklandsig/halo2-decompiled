@@ -49,7 +49,7 @@ static uint32_t port_vk_border_colour(DWORD word)
    For stencil draws, read unbiased bytes by hand from a flat linear texture
    without mip reads. This keeps the fog edge where the software path draws it.
    If any channel is signed, read by hand only for unbiased bytes, as when
-   reading a target (graphics_shader_light.c explains why).
+   reading a target (port_vk_texels_rounded in texel_formats.h explains why).
    Otherwise, read a flat texture by hand if it uses a border other than
    transparent black, opaque black or white with any alpha. This last rule
    excludes shadow textures. */
@@ -93,8 +93,8 @@ static void port_vk_sampler_state_of(struct port_sampler const *s, DWORD mode, s
 }
 
 /* the stage's sampler, made the first time; the plain one where the table is full
-   or the driver makes none. The one the stage had last is looked at first, as most
-   draws have it again */
+   or the driver makes none. The last sampler the stage found in the table is
+   checked first. Creating a sampler does not update that choice. */
 static VkSampler port_vk_light_sampler(struct port_sampler const *s, DWORD stage, DWORD mode)
 {
 	static int last[PORT_TEXTURE_STAGES];
@@ -154,9 +154,8 @@ static void port_vk_light_numbers(struct port_pixel_state const *pixel, struct p
 		place[4] = s->linear ? 1.0f / (float)s->height : 1.0f;
 		for (c = 0; c < 4; c++)
 		{
-			/* port_vk_texels_rounded stores RGBA, but the sign bits run from alpha through RGB. */
-			int const biased = texture->biased & (c == 3 ? 1u : 2u << c);
-			float const divisor = texture->texel_bytes == 4 ? texture->divisors[c] : 255.0f;
+			int const biased = texture->biased & port_vk_channel_sign_bit(c);
+			float const divisor = texture->texel_bytes == PORT_VK_BYTE_TEXEL ? texture->divisors[c] : 255.0f;
 			scale[c] = biased ? 2.0f : 255.0f / divisor;
 			scale[4 + c] = biased ? -256.0f / 255.0f : 0.0f;
 		}

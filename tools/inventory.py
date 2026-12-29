@@ -79,7 +79,7 @@ KNOWN_STARTS = {
 # to decode gaps between functions, so exclude these addresses from both
 # the seeds and the resulting rows.
 DATA_RANGES = {
-    # WMADEC's tables, from after 0x392447 (ends `ret 0x14` at 0x39250c) to the end
+    # WMADEC's tables, from after 0x392447 (ends `ret 0x14` at 0x392509) to the end
     # of the section. The decoder's code reads them as data, never as code: for
     # example `mov edx, dword ptr [edi*4 + 0x392830]` at 0x38d2be, `mov esi,
     # 0x39259c` at 0x388da4 (one of a run of 16-byte strided table rows) and
@@ -234,7 +234,7 @@ PHYSLIB = 'third:physics_library'
 
 def in_scope_owner(owner):
     """Owners the decompilation covers: the game, the SDK libraries it was
-    linked with, and the physics library, which must act exactly as retail's. The
+    linked with, 'other:library', and the physics library, which must act exactly as retail's. The
     exception-handling stubs and the other third-party libraries (Bink, which
     a port replaces) are left out."""
     return owner != 'eh' and (not owner.startswith('third:') or owner == PHYSLIB)

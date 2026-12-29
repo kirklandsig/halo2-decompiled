@@ -8,8 +8,9 @@
 static int pulse_attempts;
 void *__real_dlopen(const char *name, int flags);
 
-/* Counts attempts to load PulseAudio's library. If SOUND_TEST_HIDE_PULSE
-   is set, those attempts return NULL. All other calls go to dlopen. */
+/* Counts attempts to load PulseAudio's library by the name "libpulse.so.0".
+   If SOUND_TEST_HIDE_PULSE is set, those attempts return NULL.
+   All other calls go to dlopen. */
 void *__wrap_dlopen(const char *name, int flags)
 {
     if (name && !strcmp(name, "libpulse.so.0")) {

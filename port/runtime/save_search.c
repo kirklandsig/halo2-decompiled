@@ -7,9 +7,10 @@
    New saves get the lowest free folder number (save_folders.c). A new save
    can therefore take a deleted save's place in the list.
 
-   Saves that are new to the game go through port_save_give: at the game's
-   start, and in each later search if the start could read the name of every
-   save. It leaves out an unfinished copy that has the name of another save.
+   Saves that are new to the game go through port_save_give at startup if
+   the runtime can lock and list the root. They go through it in each later
+   search if startup can also read the name of every save.
+   It leaves out an unfinished copy that has the name of another save.
    Then save_names.c tries to give each save a name of its own.
 
    Start with port_XFindFirstSaveGame for a search by the game, and with
@@ -170,8 +171,8 @@ static void port_save_leave_unfinished(struct port_save_search *search, const ch
 	}
 }
 
-/* Gives those of the saves found that are new to the game their names (save_names.c). The game has all that are left in the
-   list from then on. LATE: the game runs already. */
+/* Gives those of the saves found that are new to the game their names (save_names.c). The runtime remembers each save
+   left in the list if it can allocate space for it. LATE: the game runs already. */
 static void port_save_give(struct port_save_search *search, int all_read, int late, const char *host_root)
 {
 	size_t i;

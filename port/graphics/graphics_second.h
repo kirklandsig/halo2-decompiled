@@ -6,7 +6,8 @@
 
    The device belongs to one thread at a time. It is the game's thread's, as without this setting, until
    the first clear of a picture is done. From the next queued call on it is the second thread's: the game's
-   thread queues its calls and touches nothing of the device. A question that only the device can answer,
+   thread queues its calls. It still manages the push buffer and can read some completed visibility tests.
+   A question that only the device can answer,
    and the picture's end, wait until every queued call has run; then the device is the game's thread's
    again (port_calls_finish). */
 #ifndef PORT_GRAPHICS_SECOND_H

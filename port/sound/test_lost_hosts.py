@@ -11,7 +11,7 @@ import re
 
 from test_queue import HOST_WRITE_FRAMES, QUEUE_DEFAULT_MS, frame_steps
 from test_reference import PLUG_IN
-from test_runs import OUTPUT_RESERVE_US, hold_up_problems
+from test_runs import FRAMES_PER_MS, FRAMES_PER_SECOND, OUTPUT_RESERVE_US, hold_up_problems
 from test_speakers import SERVER_SILENT
 
 # Every call into a host's library is made on the outputs' own thread, and the game waits for it only so long:
@@ -25,10 +25,8 @@ HOST_LATE_MS = 3000
 DRAIN_ALLOWANCE_MS = 250
 HELD_WRITE_ALLOWANCE_MS = QUEUE_DEFAULT_MS + OUTPUT_RESERVE_US // 1000
 NAP_MS = 500
-FRAMES_PER_SECOND = 48000
-FRAMES_PER_MS = FRAMES_PER_SECOND // 1000
 BEFORE_SECOND_WRITE_FRAMES = FRAMES_PER_SECOND
-MIN_GAP_FRAMES = FRAMES_PER_SECOND
+MIN_STEP_FRAMES = FRAMES_PER_SECOND
 MIN_RECOVERED_FRAMES = FRAMES_PER_SECOND // 4
 WRITES_BEFORE_FAILURE = 100
 WRITES_BEFORE_HOLD, HOLD_MS = 20, 9000
@@ -62,7 +60,7 @@ class Steps:
         self.opens = [(line[2] == "1", int(line[3]), line[4]) for line in lines if line[0] == "OPEN"]   # (open, ms, channels)
         self.closes = [int(line[2]) for line in lines if line[0] == "CLOSE"]
         self.wrote = [(int(line[2]), int(line[3]), line[4] == "1") for line in lines if line[0] == "WROTE"]
-        self.slept = [line[2] for line in lines if line[0] == "SLEPT"]
+        self.channels_after_sleep = [line[2] for line in lines if line[0] == "SLEPT"]
         self.dropped = run.counts(kind)[1]
         self.said = [line for line in run.stderr
                      if not re.fullmatch(rf"sound: {kind} output: \d+ underruns, \d+ frames dropped", line)]
@@ -175,7 +173,7 @@ def question_unanswered(s):
     s.expect_opens(True)
     s.within("the open", s.opens[0][1], HOST_PATIENCE_MS, HOST_PATIENCE_MS)
     s.within("the close", s.closes[0], 0, 0)
-    s.expect("the channels at the open and once the answer (six) came", [s.opens[0][2], *s.slept], ["2", "2"])
+    s.expect("the channels at the open and once the answer (six) came", [s.opens[0][2], *s.channels_after_sleep], ["2", "2"])
     s.expect("frames taken", len(s.numbers), 0)
     return f"no answer to the question: silence after {s.opens[0][1]} ms, the late answer changes nothing"
 
@@ -183,7 +181,7 @@ def question_unanswered(s):
 def replaced_before_the_answer(s):
     s.expect("said", s.said, [UNANSWERED_YET])
     s.expect_opens(True, False)
-    s.expect("channels", [channels for _, _, channels in s.opens] + s.slept, ["2", "2", "2"])
+    s.expect("channels", [channels for _, _, channels in s.opens] + s.channels_after_sleep, ["2", "2", "2"])
     return "the first device's late answer leaves the next device in stereo"
 
 
@@ -209,18 +207,18 @@ def host_away(s):
     """What is played before and after is in order, and what was missed is counted, but for the failed write's own frames"""
     s.expect("said", s.said, [lost_line(s.kind), found_line(s.kind)])
     sent, tried = s.wrote[-1][1], s.run.calls.count("refused 0")
-    gap = max(s.steps, default=0)
-    after = len(s.steps) - s.steps.index(gap) if s.steps else 0
+    largest_step = max(s.steps, default=0)
+    after = len(s.steps) - s.steps.index(largest_step) if s.steps else 0
     missing = sent - len(s.numbers) - s.dropped
     s.plays_to(sent)
     s.expect("the first frame", s.numbers[:1], [0])
     if not 0 <= missing <= HOST_WRITE_FRAMES:
         s.problems.append(f"{len(s.numbers)} taken + {s.dropped} dropped of {sent}")
-    if not tried or after < MIN_RECOVERED_FRAMES or gap < MIN_GAP_FRAMES:
-        s.problems.append(f"{tried} opens refused, a gap of {gap} frames, {after} after it")
+    if not tried or after < MIN_RECOVERED_FRAMES or largest_step < MIN_STEP_FRAMES:
+        s.problems.append(f"{tried} opens refused, a step of {largest_step} frames, {after} after it")
     s.expect("active", [active for _, _, active in s.wrote], [True] * len(s.wrote))
-    return (f"a failed write, the host away for a while: opened again at try {tried + 1}, {after} frames played after a gap of "
-            f"{gap}")
+    return (f"a failed write, the host away for a while: opened again at try {tried + 1}, "
+            f"{after} frames played after a step of {largest_step}")
 
 
 def takes_no_write(s):
@@ -305,8 +303,10 @@ def late_card_run(settings):
 
 
 def silent_server_run():
-    """auto with a server that takes the connection and says nothing, and no card: it goes on asking until the server answers"""
-    return (["steps", "open", "write:2000", "set:SOUND_STAND_IN_SPEAKERS=", "write:4000", "close"],
+    """With no card, auto keeps asking the silent server. Hide the library after the first query
+    so the retry can succeed only with the handle that query saved."""
+    return (["steps", "open", "set:HALO2_PORT_SOUND_PULSE_LIBRARY=no_such_library", "write:2000",
+             "set:SOUND_STAND_IN_SPEAKERS=", "write:4000", "close"],
             {"SOUND_STAND_IN_APPEND": "1", "SOUND_STAND_IN_SPEAKERS": "never", "SOUND_STAND_IN_REFUSE": "alsa"},
             partial(judged, answers_at_last))
 
@@ -317,6 +317,7 @@ def silent_server_run():
 # that only stopped it also holds the output's patience of two seconds (STUCK_PATIENCE_MS). LOST_SLACK_MS is a busy
 # machine's.
 RUN_FRAMES = 7 * FRAMES_PER_SECOND
+LOST_DEVICE_ARGS = ("passes", RUN_FRAMES, "20")
 LOST_MS = 1500
 LOST_SLACK_MS = 1200
 STUCK_PATIENCE_MS = 2000
@@ -364,13 +365,13 @@ def lost_device_runs(kind):
     """Return the device loss and recovery cases for KIND.
     Each case gives the program arguments, settings and a judge that returns a label and a list of problems.
     """
-    runs = [(["passes", RUN_FRAMES, "20"], lost_settings(kind, how), partial(lost_device, how=how))
+    runs = [(LOST_DEVICE_ARGS, lost_settings(kind, how), partial(lost_device, how=how))
             for how in LOST_BY[kind]]
     if kind == "windows":
         def coarse(run, kind):
             label, problems = lost_device(run, kind, "stuck")
             return label + f", every sleep a whole tick of {int(COARSE_TICK_US) / 1000:.1f} ms", problems
-        runs.append((["passes", RUN_FRAMES, "20"], dict(lost_settings(kind, "stuck"), SOUND_TEST_TICK_US=COARSE_TICK_US),
+        runs.append((LOST_DEVICE_ARGS, dict(lost_settings(kind, "stuck"), SOUND_TEST_TICK_US=COARSE_TICK_US),
                      coarse))
     return runs
 
@@ -380,7 +381,7 @@ def lost_settings(kind, how):
     settings = {"SOUND_STAND_IN_LOSE": f"{writes}:{LOST_MS}:{how}",
                 "SOUND_STAND_IN_APPEND": "1"}
     # The Linux libraries are loaded again at each look, and keep the time here.
-    # lost_place in outputs_test_host.h accepts only a field exactly 20 characters long.
+    # saved_deadline_text in outputs_test_host.h accepts only a field exactly 20 characters long.
     if kind != "windows":
         settings["SOUND_STAND_IN_LOST"] = "0" * 20
     return settings
@@ -388,6 +389,6 @@ def lost_settings(kind, how):
 
 def auto_waits_runs():
     """auto with neither a server nor a card at the start: (arguments, settings, judge, the output that comes)"""
-    return [(["passes", RUN_FRAMES, "20"], dict(lost_settings(comes, "absent"), **extra),
+    return [(LOST_DEVICE_ARGS, dict(lost_settings(comes, "absent"), **extra),
              partial(lost_device, how="absent", auto="pulse"), comes)
             for comes, extra in (("pulse", {}), ("alsa", {"SOUND_STAND_IN_REFUSE": "pulse"}))]

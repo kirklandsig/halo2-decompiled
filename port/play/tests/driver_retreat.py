@@ -126,8 +126,8 @@ def in_play(d, passed, **more):
 
 @check
 def retreat_with_one_at_its_side():
-    """On a retreat the fight with an enemy at the unit's side begins within 1.5 and, once on, goes on until none is
-    within step_away, 2.2."""
+    """On a retreat the driver tries to fight an enemy within 1.5 if the unit has taken a hit in the last 100 ticks.
+    For a fight already under way it uses step_away, 2.2, with the same limit on the time since the hit."""
     for away, on, fights in ((1.4, False, True), (2.1, False, False), (2.1, True, True), (2.6, True, False)):
         d, log = low_on_shield(16, [Actor(0, 62, 3, (away, 0.0, 0.25), 1)], [], vitality=Vitality(1.0, 1.0, 1.0, 0.1))
         in_play(d, 46, retreat=900, hit_at=990, fight={"on": on, "since": 950, "bursts": 0, "pushes": 0, "blows": 0,
@@ -300,7 +300,8 @@ NEAR_ONE = [Actor(0, 60, 3, (4.2, 0.0, 0.0), 3)]
 
 @check
 def retreat_from_those_that_cannot_die():
-    """At a retreat's end still under fire from squads that cannot die: on after 60 ticks, with no retreat for 500."""
+    """At an UNDYING goal the unit can go on after 60 ticks at the end of a retreat, with no retreat for 500.
+    It must have taken a hit in the last 60 ticks, with no fight under way and no enemy within step_away."""
     for goal, hit, resumes_route in ((17, 1060, True), (17, 900, False), (40, 1060, False)):
         d, log = low_on_shield(goal, NEAR_ONE, [ORIGIN], vitality=Vitality(30.0, 70.0, 0.9, 0.0), retreat=950, hit_at=hit,
                                retreat_path=[])
@@ -389,8 +390,8 @@ def run_on_the_last_stretch():
 @check
 def run_that_rests():
     """On a run through the fifth level's yard with the shield low, the unit goes to the cover beside the way, waits there
-    for its shield, and comes out by the way it went in. The run's time stands still meanwhile. With more shield left, or
-    farther from the cover, it runs on."""
+    for its shield, and comes out by the way it went in. The run's timer resets throughout the retreat and counts
+    the walk out. With more shield left, or farther from the cover, it runs on."""
     near, far = at4(838.0, 780.0, -21.46), at4(851.0, 774.0, -21.7)
     for at, shield, rests in ((near, 0.4, True), (near, 0.5, False), (far, 0.1, False)):
         d, _, log = a_driver()

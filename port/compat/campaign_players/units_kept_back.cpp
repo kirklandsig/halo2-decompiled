@@ -7,17 +7,22 @@
 #include "player_interaction.h"
 #include "unit_object_type.h"
 
-/* Send the first player to flag 8 and deny the third player room to follow. */
-static void keep_third_player_at_flag()
+/* Check both directions of the link when the middle player starts without a unit. */
+static void check_starting_units()
 {
-	refused = 1 << 2;
-	script_places(0, 8);
+	campaign_begin(3, 1);
+	check(PLAYER(0)->unit_index == HANDLE(0) && units[0].controlling_player == HANDLE(0) &&
+		PLAYER(2)->unit_index == HANDLE(2) && units[2].controlling_player == HANDLE(2),
+		"the first and third players control their own units", setting, 3);
+	check(PLAYER(1)->unit_index == NONE && units[1].controlling_player == NONE &&
+		units[3].controlling_player == NONE && units[MACHINE].controlling_player == NONE,
+		"the second player starts without a unit and the spare units have no player", setting, 3);
 }
 
 static void each_gets_the_own_unit_back()
 {
 	campaign_begin(4);
-	keep_third_player_at_flag();
+	deny_third_player_room_to_follow();
 	check(PLAYER(2)->kept_unit_index == HANDLE(2) && players_state()->reserved_unit_index == NONE,
 		"only the player who could not move keeps the unit");
 	check(players_state()->is_respawn_pending && players_state()->bypass_respawn_checks &&
@@ -41,7 +46,7 @@ static void a_scene_holds_the_retry()
 {
 	campaign_begin(4);
 	airborne = 1 << 3;
-	keep_third_player_at_flag();
+	deny_third_player_room_to_follow();
 	refused = attempts = 0;
 	scene = true;
 	tick();
@@ -49,7 +54,7 @@ static void a_scene_holds_the_retry()
 	scene = false;
 	tick();
 	check(attempts == 1 && moved_to == 1 && !players_state()->is_respawn_pending && PLAYER(2)->unit_index == HANDLE(2),
-		"the countdown moves once beside the last grounded teammate");
+		"the kept unit moves beside the last grounded teammate on the first try");
 }
 
 /* Checks that a kept unit and what it carries still belong to the player. The structure is the loaded section
@@ -57,7 +62,7 @@ static void a_scene_holds_the_retry()
 static void a_change_of_structure_leaves_it()
 {
 	campaign_begin(4);
-	keep_third_player_at_flag();
+	deny_third_player_room_to_follow();
 	check(object_is_tied_to_player(HANDLE(0)), "a unit on the map is its player's");
 	check(object_is_tied_to_player(HANDLE(2)), "a unit kept back is its player's as well");
 	check(!object_is_tied_to_player(HANDLE(MACHINE)), "a machine is nobody's");
@@ -98,7 +103,7 @@ static void the_next_level_gets_what_it_carries()
 	s_player_loadout const on_the_map = *taken_along(2);
 	check(on_the_map.valid && on_the_map.grenades[0] == 1 && on_the_map.grenades[1] == 3,
 		"a player takes the grenades along");
-	keep_third_player_at_flag();
+	deny_third_player_room_to_follow();
 	check(!memcmp(&on_the_map, taken_along(2), sizeof(on_the_map)), "and does so where the unit is kept back");
 	falls(3);
 	check(!taken_along(3)->valid, "one who fell takes nothing along");
@@ -106,6 +111,7 @@ static void the_next_level_gets_what_it_carries()
 
 void campaign_test()
 {
+	check_starting_units();
 	each_gets_the_own_unit_back();
 	a_scene_holds_the_retry();
 	a_change_of_structure_leaves_it();

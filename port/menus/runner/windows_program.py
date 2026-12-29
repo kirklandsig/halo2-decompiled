@@ -12,7 +12,7 @@ import signal
 import sys
 import time
 
-from runner import PLAYERS_GAME, PORT_OUT, ROOT, WINPLAY_OUT, WINPLAY_RUN
+from runner import PLAYERS_GAME, PORT_OUT, ROOT, WINPLAY_OUT, WINPLAY_RUN, run_name
 from runner.press_times import windows_counter
 from runner.processes import descendants
 from winplay import image
@@ -28,7 +28,7 @@ WINDOWS_LIBRARY = "msvcrt"
 FILM_DECODER = ("avcodec-*.dll", "avutil-*.dll")
 # the start-up's line when the program is asked to end (port/runtime/docs/crashes.md)
 INTERRUPT_TEXT = "port windows: Ctrl+C; the program ends through exit"
-# how long the harness waits after the time limit before it steps in: the runner ends every run long before
+# how long the harness waits after the time limit before it steps in if the program still runs
 GRACE_SECONDS = 60
 # a look for the game's process reads every process's state: not each tick
 FIND_EVERY = 0.2
@@ -57,7 +57,8 @@ def build_windows_image(port_out=None, again=False):
 
 def lay_film_decoder(folder, port_out=None):
     """Copy the films' decoder from FOLDER to the program's own folder, where the program looks first (then in the Windows
-    system folder). Every link empties that folder, so this comes before each run. A file that is there already stays.
+    system folder). Each link removes the decoder files, so this runs once per pass before the scripts.
+    A file that is there already stays.
     Return None on success, or what is wrong with FOLDER, which must have one file for each pattern of FILM_DECODER."""
     beside = os.path.dirname(image.image_files(port_out or PORT_OUT, WINDOWS_TAG, WINDOWS_LIBRARY)[0])
     for pattern in FILM_DECODER:
@@ -79,7 +80,7 @@ def winplay_command(play, path, name, settings, env, cache=None, data=None, look
     pictures) and optional loopback port bases. ENV lists NAME=value settings.
     CACHE names the folder of a cache kept between runs. DATA is the folder with the player's maps folder. LOOK asks
     for a PNG copy of each kept picture. OUT and PORT_OUT replace the folders of the runs and of the builds."""
-    cmd = [sys.executable, harness, "--script", path, "--script-delay", "0", "--name", "menus-" + name,
+    cmd = [sys.executable, harness, "--script", path, "--script-delay", "0", "--name", run_name(name),
            "--tag", settings["tag"], "--library", WINDOWS_LIBRARY, "--seconds", "%g" % settings["seconds"],
            "--grace", "%d" % GRACE_SECONDS, "--every", str(settings["every"])]
     cmd += ["--link-arg=" + word for word in PLAYERS_GAME]
@@ -130,7 +131,7 @@ class WindowsProgram:
 
     def __init__(self, tag, name, out=None, port_out=None):
         self.image, self.map_file, _ = image.image_files(port_out or PORT_OUT, tag, WINDOWS_LIBRARY)
-        self.run_dir = os.path.join(out or WINPLAY_OUT, "menus-" + name)
+        self.run_dir = os.path.join(out or WINPLAY_OUT, run_name(name))
         self.frame_file = os.path.join(self.run_dir, "live", "frame.bmp")
         self.since = time.time()
         self.reader = self.watcher = self.rows = None
@@ -211,14 +212,21 @@ class WindowsProgram:
 
 def read_winplay_report(run_dir):
     """Return the Windows report in the form the menu tables expect from port/play.
-    Add run times to the runtime's timestamped lines and translate the reason the game stopped."""
+    Use a timed step to convert the runtime's timestamps to run seconds when possible.
+    Translate the reason the game stopped."""
     with open(os.path.join(run_dir, "report.json")) as f:
         report = json.load(f)
     summary = report.setdefault("summary", {})
-    for p in summary.get("gamepad") or []:
+    # Winplay estimates the clock offset locally for each numbered step. Use the closest one for a level notice.
+    pad = summary.get("gamepad") or []
+    times = [(p["script second"], p["run second"]) for p in pad
+             if p.get("script second") is not None and p.get("run second") is not None]
+    for p in pad:
         m = OWN_SECOND_RE.match(p.get("what", "")) if "line" not in p else None
-        if m:
-            p["what"] += " (at %s s of the run)" % m.group("own")
+        if m and times:
+            own = float(m.group("own"))
+            script, run = min(times, key=lambda pair: abs(pair[0] - own))
+            p["what"] += " (at %.3f s of the run)" % (own + (run - script))
     stop = summary.setdefault("stop", {})
     if was_said(run_dir, INTERRUPT_TEXT):
         stop["ended"] = {"kind": "interrupt"}

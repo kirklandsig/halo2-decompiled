@@ -214,7 +214,8 @@ int port_root_folder(char *folder, size_t size); /* port/runtime/paths.c */
 
 /* Writes the saves folder path and returns the source of that path.
    SAVES_NAMED means HALO2_PORT_ROOT, SAVES_BESIDE means drives beside the program
-   and SAVES_USERS means the user's application data folder.
+   and SAVES_USERS means the user's application data folder. If Windows cannot
+   supply it, the runtime falls back to the program's folder or the current folder.
    Returns -1 if the path cannot be obtained, is too long or contains a character
    the process cannot represent. */
 int saves_folder(char *folder, size_t size)

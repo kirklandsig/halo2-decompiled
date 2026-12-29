@@ -110,7 +110,7 @@ def test_joint_builders_against_retail(solver_images, va, name, precision):
             result_offset, result_count = 0x90, 7
         else:
             result_offset, result_count = 0x70, 5
-        # Each solver result holds two floats, impulse and internal.
+        # Each solver result holds two floats, impulse and error.
         for i in range(result_count * 2):
             put(data, JOINT + result_offset + 4 * i, 'f', rng.uniform(-1, 1))
         expected = execute(retail, va, data, [PAIR, OUTPUT], JOINT, precision=precision)

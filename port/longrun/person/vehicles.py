@@ -148,7 +148,7 @@ class Vehicles:
         return False
 
     def to_the_overturned(self, vehicle):
-        """Approach the overturned vehicle and wait for a steady offer to flip it.
+        """Approach the overturned vehicle and wait for a steady offer to flip a vehicle.
         Try up to three times. Read the vehicle's position again on each try because it may land on the player
         and kill them."""
         offers, offered = self.offer_checks(TURN_OVER)

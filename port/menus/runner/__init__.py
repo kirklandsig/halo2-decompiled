@@ -15,3 +15,8 @@ PLAYERS_GAME = ("--game-opt=2", "--no-loops")
 for folder in (os.path.join(ROOT, "port"), os.path.join(ROOT, "tools")):
     if folder not in sys.path:
         sys.path.append(folder)         # (for the packages of other folders, winplay and linker, and for source_tree)
+
+
+def run_name(name):
+    """The name of a menu path's run and its output folder in either harness."""
+    return "menus-" + name

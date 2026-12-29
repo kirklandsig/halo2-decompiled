@@ -19,8 +19,8 @@ result. So it finds the last digit of a float that the port rounds elsewhere tha
 
 The input is numbers, for the records that a function is given and for the game's variables that it uses. What a word has to
 be is learnt by trying: console_code/learn.h finds the pointers, counts and indices, truths.h the bytes that have to be 0 or
-1. The console's code shows in which registers a function takes its arguments (registers.py). Which argument is in which is
-tried too (ways.h).
+1. The console's code suggests which registers a function takes its arguments in (registers.py). Which argument is in which
+is tried too (ways.h). If no choice scores above zero, the test tries other registers.
 
 The port's functions are those of a linked game, optimized as the player's:
 
@@ -45,7 +45,8 @@ import same_code
 sys.path.insert(1, str(Path(__file__).resolve().parent / "console_code"))
 import console_program                                    # noqa: E402
 
-# A function whose results change less often than this while its inputs change is not compared: agreeing would say little.
+# If a function's results change fewer times than this during the trials, report leaves it out of the count and verdict.
+# Agreement says little when different inputs give nearly the same answer.
 MIN_OUTPUT_CHANGES = 20
 # A function needs this many instructions of float arithmetic of its own to be compared, unless --all or --show asks for it.
 MIN_FLOAT_OPERATIONS = 2
@@ -254,7 +255,7 @@ def known_differences():
 
 
 def report(chosen, found, args):
-    """Print the differences and a summary. With --list, report every function.
+    """Print the differences and a summary. With --list, report each distinct short name among the chosen functions.
     Return 1 if any unexpected difference appears or no functions are compared.
     Otherwise return 0."""
     compared, unexpected, left_out, reasons = 0, 0, collections.Counter(), known_differences()

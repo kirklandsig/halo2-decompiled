@@ -3,10 +3,12 @@
    host C test of port/speed/test.py's. It takes graphics_raster.c in whole, to
    turn the setting on and off.
 
-   Each random draw is made twice on the same memory, whose rows are alike two
-   by two: with the setting off, then on. The draws are a few triangles on a
-   target of 400 rows, the least the setting works on. They are queued: a group
-   with the setting off, then the same group with it on.
+   Each random draw runs on separate copies of the same initial memory, whose
+   rows are alike two by two. The setting is off first, then on. With "count",
+   draws with a pixel stage and a depth test run a third time with stippling.
+   The draws are a few triangles on a target of 400 rows, the least the
+   setting works on. The test draws a group with the setting off, then
+   the same group with it on. Draws can be queued after the first group.
 
    A fourth of the draws are lights: a texture, half of it black, added to the
    picture, so that many spans leave the colors as they were.
@@ -17,7 +19,7 @@
    With "columns" the same rule also applies to pairs of columns.
    Draws outside these modes must match the first draw everywhere.
 
-   Argument 1: how many draws. Behind it, one of
+   Argument 1: how many draws, rounded up to a multiple of 24. Behind it, one of
      whole    for a run whose other settings ask for a form of drawing that this
               one does not reach: every draw must be the first one's
      count    for a run without the queue, where each draw gives its count of

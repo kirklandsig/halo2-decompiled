@@ -24,6 +24,12 @@ enum { PORT_VK_WORDS_PUSH_COUNT = 3 };
 #define PORT_VK_WORDS_OF_PARTS (PORT_SHADER_WORDS_GROUP + PORT_SHADER_WORDS_GROUP / 4)
 #define PORT_VK_WORDS_OF_ALL (PORT_VK_WORDS_OF_PARTS + PORT_SHADER_WORDS_GROUP)
 
+/* Returns the buffer size in bytes for both the input and output of a depth conversion. */
+PORT_VK_INLINE VkDeviceSize port_vk_depth_buffer_bytes(uint32_t groups)
+{
+	return (VkDeviceSize)groups * PORT_VK_WORDS_OF_ALL * sizeof(uint32_t);
+}
+
 /* what the shaders share, and the depth buffer's own, made at the first use
    (state 0 not tried yet, 1 ready, -1 none: the way through the memory is kept) */
 static int port_vk_words_state;
@@ -271,7 +277,7 @@ static VkDeviceSize port_vk_depth_words(struct port_vulkan_image *held, int raw)
 	if (held->stencils_apart)
 		port_vk_words_of_stencils(held->stencils, regions[1].bufferOffset);
 	port_vk_words_run(port_vk_words_pipeline, numbers, groups);
-	return (VkDeviceSize)numbers[0] * 4;
+	return (VkDeviceSize)numbers[0] * sizeof(uint32_t);
 }
 
 /* whether the card can make a depth image's words: the shader, and the buffer's room.
@@ -280,5 +286,5 @@ static int port_vk_depth_words_ready(struct port_vulkan_image const *held)
 {
 	uint32_t const groups = PORT_VK_WORDS_GROUPS(held->width * held->height);
 	return groups <= PORT_VK_WORDS_GROUPS_MOST && port_vk_words_ready() &&
-		port_vk_words_room((VkDeviceSize)groups * PORT_VK_WORDS_OF_ALL * 4);
+		port_vk_words_room(port_vk_depth_buffer_bytes(groups));
 }

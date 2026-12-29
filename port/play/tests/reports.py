@@ -145,6 +145,9 @@ def held_frames_and_pace():
     """Count frames during each button hold or stick push and measure the frame gaps around it.
     Frames between two progress rows take the later row's time. Both ends of a hold need a matching control
     and a known run time."""
+    assert outcome.pressed("left stick -0.0 0") is None
+    _, released = outcome.pressed("left stick 0 1")
+    assert not released("left stick 1 0") and not released("left stick 0 -1") and released("left stick 0 -0.0")
     progress = [{"seconds": "%.2f" % t, "frames presented": str(n)} for t, n in (
         (0.0, 0), (98.0, 1), (100.5, 2), (101.5, 3), (103.5, 4), (104.5, 5), (106.0, 7), (108.0, 8),
         (110.0, 8), (112.0, 9))]
@@ -177,6 +180,10 @@ def held_frames_and_pace():
     settings = {"name": "x", "script": "s", "seconds": 1, "graphics": "vulkan", "port_opt": 3, "data": "",
                 "defines": [], "trace": False}
     assert "presses and the frames presented while each was held" in report.report_text(settings, summary, [])
+    one = outcome.held_frames(pad, progress[1:3])[0]
+    assert one["frames"] == 1 and one["median gap"] is None and one["longest gap"] is None, one
+    assert "1 frame; too few frames to measure the pace" in report.held_text([one])[1]
+    assert "0 frames; too few frames to measure the pace" in report.held_text(outcome.held_frames(pad, []))[1]
     for window, measured in ((5.0, held), (20.0, default)):
         assert outcome.held_frames(pad, [], around=window) == [
             dict(h, **{"frames": 0, "median gap": None, "longest gap": None, "shortest two": None}) for h in measured]
@@ -299,7 +306,8 @@ def map_letters_side_by_side():
 
 @check
 def readme_is_a_document():
-    """Check the length of the README and of its pages in docs/, their line widths, and that they name each file and script.
+    """Check the length and line widths of the README and its pages in docs/. Check that they name the Python
+    and text files outside scripts/, except __init__.py, and each script. A script's name may omit -slow.
     (tests/test_links.py looks for the headings that a script names.)
     Also check for numbered rounds and lanes and runs named by a single letter.
     The pages and the Python and text files use different patterns below.

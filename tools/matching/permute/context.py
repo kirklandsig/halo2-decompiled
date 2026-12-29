@@ -43,7 +43,7 @@ WIDTH_NAMES = {(1, 's'): 'char', (1, 'u'): 'byte', (2, 's'): 'short', (2, 'u'): 
                (4, 'u'): 'dword'}
 INT_NAMES = '|'.join(sorted(WIDTHS, key=len, reverse=True))
 INT_DECL = re.compile(r'^(?P<indent>[ \t]*)(?P<pre>(?:(?:const|volatile|static)\s+)*)(?P<type>' + INT_NAMES +
-                      r')(?P<rest>[ \t]+[A-Za-z_]\w*\s*[;=,].*)$')  # mut_retype_wide skips pointers and arrays
+                      r')(?P<rest>[ \t]+[A-Za-z_]\w*\s*[;=,].*)$')  # Skip a pointer or array as the first declarator.
 CAST = re.compile(r'(?<![\w)\]])\(\s*(?P<type>' + INT_NAMES + r')\s*(?P<ptr>\**)\s*\)')
 
 
@@ -88,7 +88,7 @@ class Context:
         each step, up to four levels from the initial lookup at depth zero."""
         if not struct:  # the expression's type is unknown, so there is no structure to look in
             return None
-        key = ('field', struct, field)
+        key = ('field', struct, field, depth)
         if key in self._cache:
             return self._cache[key]
         found = None
@@ -511,8 +511,8 @@ def _statement_line(line):
 def _effects(stmt):
     """Estimate a simple statement's effects for _reorderable. Return the
     names written, member or subscript targets written without whitespace,
-    names read and a flag for a possible call. Count increments, decrements
-    and possible address uses as writes."""
+    names read and a flag for a possible call. Count names next to ++ or --
+    and possible address uses of plain names as writes."""
     s = stmt.strip()
     writes, memory = set(), set()
     m = DECLARATION.match(stmt)
@@ -537,9 +537,9 @@ def _effects(stmt):
 
 def _reorderable(a, b):
     """Whether the two statements pass the checks for swapping them.
-    Reject two calls, conflicting reads and writes of names, and a store
-    whose target text occurs in the other statement. Different expressions
-    can still refer to the same memory."""
+    Reject two calls, conflicting reads and writes of names, and a recognized
+    member or subscript store whose target text occurs in the other statement.
+    Different expressions can still refer to the same memory."""
     wa, ma, ra, ca = _effects(a)
     wb, mb, rb, cb = _effects(b)
     if (ca and cb) or wa & (wb | rb) or wb & (wa | ra):

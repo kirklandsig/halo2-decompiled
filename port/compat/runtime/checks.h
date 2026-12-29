@@ -189,7 +189,9 @@ void __ubsan_handle_float_cast_overflow(struct port_cast_place *place, unsigned 
 	char message[500];
 	enum { signed_64_value_bits = 63, unsigned_32_info = 10 };
 	int width = 1 << (place->to->info >> 1), significand_shift;
-	unsigned int console = 0, here = 0x80000000u, mask = width < 32 ? (1u << width) - 1 : ~0u;
+	const unsigned int overflow_value = 0x80000000u;
+	const unsigned int mask = width < 32 ? (1u << width) - 1 : ~0u;
+	unsigned int x87_low_word = 0;
 	unsigned long long bits;
 	double number;
 	if (place->at.column == PORT_REPORT_DONE || width > 32)
@@ -212,14 +214,15 @@ void __ubsan_handle_float_cast_overflow(struct port_cast_place *place, unsigned 
 	if (significand_shift < signed_64_value_bits - PORT_DOUBLE_FRACTION_BITS) {
 		unsigned long long whole = (bits & PORT_DOUBLE_FRACTION_MASK) | PORT_DOUBLE_LEADING_BIT;
 		whole = significand_shift < 0 ? whole >> -significand_shift : whole << significand_shift;
-		console = (unsigned int)(bits >> 63 ? 0 - whole : whole);
+		x87_low_word = (unsigned int)(bits >> 63 ? 0 - whole : whole);
 	}
-	if (!((console ^ here) & mask) || __sync_lock_test_and_set(&place->at.column, PORT_REPORT_DONE) == PORT_REPORT_DONE)
+	if (!((x87_low_word ^ overflow_value) & mask) ||
+	    __sync_lock_test_and_set(&place->at.column, PORT_REPORT_DONE) == PORT_REPORT_DONE)
 		return;
 	__sync_fetch_and_add(&port_cast_count, 1);
 	port_place_text(message, "float to integer", place->at.file, place->at.line);
 	port_print(message + strlen(message), 200, " of %.9g to %d bits: 0x%x in the console's x87 code, 0x%x here\n",
-	           number, width, console & mask, here & mask);
+	           number, width, x87_low_word & mask, overflow_value & mask);
 	port_tell(message);
 }
 

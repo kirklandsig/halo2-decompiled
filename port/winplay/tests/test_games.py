@@ -1,6 +1,7 @@
-"""port/winplay/tests/test_games.py checks games.py, which plays games of two people on the Windows image.
+"""port/winplay/tests/test_games.py checks games.py for two players on a split screen or a host and guests
+over the network.
 The checks cover the taps that set the score to win and the time limit in the lobby, and the account of each game's end.
-LobbyLists is a made-up lobby. OtherPlanner and MenuRun stand in for port/online's planner and its menu_run.py."""
+LobbyLists is a made-up lobby. StandInPlanner and MenuRun stand in for port/online's planner and its menu_run.py."""
 
 import os
 import subprocess
@@ -10,7 +11,8 @@ from winplay.paths import load_script
 from winplay.tests.support import HERE, check
 
 
-def games_file():
+def load_games():
+    """Return a fresh copy of the games.py module for one check."""
     return load_script("winplay_games_test", os.path.join(HERE, "games.py"))
 
 
@@ -67,7 +69,7 @@ class LobbyLists:
             self.row = self.rows.index(self.setting) + 1
 
 
-class OtherPlanner:
+class StandInPlanner:
     """In the place of menu_planner.py's Planner: it notes its own steps and hands the taps to the made-up lobby."""
 
     def __init__(self, copy, plan):
@@ -90,7 +92,7 @@ class OtherPlanner:
 
 class MenuRun:
     """A stand-in for the menu planner and its settings."""
-    Planner, LOBBY_SCREEN, SETTLE, MOVE_WAIT = OtherPlanner, "lobby", 1.0, 2.0
+    Planner, LOBBY_SCREEN, SETTLE, MOVE_WAIT = StandInPlanner, "lobby", 1.0, 2.0
 
 
 def planner_for(games, lobby, plan):
@@ -114,7 +116,7 @@ def tap_through(planner, screens):
 def games_options():
     """games.py: the score to win and the time limit set through the lobby's lists, begun from a lobby shown alone or with
     another screen under it."""
-    g = games_file()
+    g = load_games()
     assert g.nearest([0, 1, 5, 25], 5) == 2 and g.nearest([0, 300, 480], 360) == 1
     assert g.nearest([0, 5], 0) == 0 and g.nearest([1, 5], 0) is None and g.nearest([0], 5) is None
     for wanted, screens, got in (((5, 0), ("lobby",), (5, 0)), ((0, 300), ("under", "lobby"), (0, 300)),
@@ -132,13 +134,14 @@ def games_options():
 @check
 def games_menu_focus():
     """Check that games.py reads the main menu's focus once, before the menu planner's own step moves it.
-    A profile that has been used opens the menu on the item it chose last. The step waits until the focus can be read."""
-    g = games_file()
+    The menu restores the last item chosen from global preferences. The step waits until the focus can be read."""
+    g = load_games()
     menu = LobbyLists(g)
     menu.main_menu = lambda copy: menu.item
     planner = planner_for(g, menu, [("menu", 2), ("next",)])
     planner.focus = 0
-    for menu.item, passes, focus in ((None, 0, 0), (2, 1, 2), (3, 2, 2)):
+    for item, passes, focus in ((None, 0, 0), (2, 1, 2), (3, 2, 2)):
+        menu.item = item
         planner.step(1.0, ("menu",), [])
         assert (len(planner.passed), planner.focus) == (passes, focus), "the main menu's focus is read once, and first"
     return "waited for until it can be read, then left alone"
@@ -147,7 +150,7 @@ def games_menu_focus():
 @check
 def games_lobby_stuck():
     """games.py: a lobby that takes no press ends the plan after a while."""
-    g = games_file()
+    g = load_games()
     stuck = LobbyLists(g)
     stuck.tap = lambda button: None
     planner = planner_for(g, stuck, [("options", 5, 0), ("next",)])
@@ -159,7 +162,7 @@ def games_lobby_stuck():
 @check
 def games_account():
     """games.py: the plans for each kind of end, and what it makes of a run."""
-    g = games_file()
+    g = load_games()
 
     class Menus:
         TO_MAIN_MENU, TO_SYSTEM_LINK = [("title",)], [("title",), ("link",)]

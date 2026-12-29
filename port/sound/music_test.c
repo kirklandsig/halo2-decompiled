@@ -11,13 +11,15 @@
    short output packet. It writes the decoded samples to OUT and
    reports bytes, calls and timings. It exits with 2 if it cannot start
    (arguments, files, memory, a thread or the decoder) and with 3 if a
-   decoding call fails.
+   decoding call fails or a sample converts incorrectly.
    The program is linked without output.c, so it has a sound_output_active
    of its own. MUSIC_TEST_NO_OUTPUT=1 simulates an inactive output.
+   MUSIC_TEST_NO_INPUT_MEMORY=1 simulates failure to allocate the input buffer.
    MUSIC_TEST_OTHER_THREAD=1 prepares the decoder on a separate thread. */
 #define _POSIX_C_SOURCE 200809L
 #include "music.h"
 #include "../runtime/host_faults.h"
+#include <math.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -67,14 +69,26 @@ static void *prepare(void *unused)
 
 int main(int argc, char **argv)
 {
+    if (argc < 4 || argv[3][0] < '0' || argv[3][0] > '9')
+        return 2;
+    char *end;
+    unsigned long request = strtoul(argv[3], &end, 10);
+    if (*end || !request || request > UINT32_MAX || request % 4)
+        return 2;
+
+    /* The stand-in supplies finite samples in range. Check silence for NaN and clipping at both ends here. */
+    if (sound_music_sample(NAN) != 0 || sound_music_sample(INFINITY) != 32767 ||
+        sound_music_sample(-INFINITY) != -32768)
+        return 3;
     struct file file = {NULL, 0};
-    FILE *in = argc > 3 ? fopen(argv[1], "rb") : NULL, *out = argc > 3 ? fopen(argv[2], "wb") : NULL;
+    FILE *in = fopen(argv[1], "rb"), *out = fopen(argv[2], "wb");
     if (!in || !out || fseek(in, argc > 4 ? (long)strtoul(argv[4], NULL, 10) : 0, SEEK_SET))
         return 2;
     enum { most = 4 << 20 };
-    file.data = malloc(most);
-    file.size = file.data ? (DWORD)fread(file.data, 1, most, in) : 0;
-    DWORD request = strtoul(argv[3], NULL, 10);
+    file.data = getenv("MUSIC_TEST_NO_INPUT_MEMORY") ? NULL : malloc(most);
+    if (!file.data)
+        return 2;
+    file.size = (DWORD)fread(file.data, 1, most, in);
     BYTE *buffer = malloc(request);
     if (!buffer)
         return 2;

@@ -94,6 +94,13 @@ static void written_and_read(void)
 	test_check("a new one takes the old one's place", port_code_write(&card, other, 900) && reads(&card, other, 900));
 }
 
+/* Write the damaged file and return true if the reader rejects it and removes it. */
+static int rejected_and_deleted(void const *bytes, long size)
+{
+	put(bytes, size);
+	return reads(&card, NULL, 0) && size_of(path) < 0;
+}
+
 /* a file with a byte changed, cut off or a byte too long: it gives nothing and is deleted */
 static void damaged_file(void)
 {
@@ -107,18 +114,13 @@ static void damaged_file(void)
 	{
 		memcpy(turned, kept, (size_t)whole);
 		turned[i] ^= (unsigned char)(1u << (i & 7));
-		put(turned, whole);
-		wrong += !reads(&card, NULL, 0) || size_of(path) >= 0;
+		wrong += !rejected_and_deleted(turned, whole);
 	}
 	test_check("with any one of its bytes turned it gives nothing and is gone", !wrong);
 	for (i = wrong = 0; i < whole; i++)
-	{
-		put(kept, i);
-		wrong += !reads(&card, NULL, 0) || size_of(path) >= 0;
-	}
+		wrong += !rejected_and_deleted(kept, i);
 	test_check("cut off at any length it gives nothing and is gone", !wrong);
-	put(kept, whole + 1);
-	test_check("nor does one with a byte too many", reads(&card, NULL, 0) && size_of(path) < 0);
+	test_check("nor does one with a byte too many", rejected_and_deleted(kept, whole + 1));
 }
 
 /* Check that changing any part of the card or driver identity invalidates the saved file. */

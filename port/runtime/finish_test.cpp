@@ -12,7 +12,7 @@
 
    - window: through the program's own interrupt, as the window's close;
    - exit: through exit;
-   - again: through exit, while the thread saves one file after another
+   - again: through exit, while the thread saves the same file repeatedly
      without end;
    - copy: through exit, while the thread repeatedly writes a file open
      for reading and writing, as the game's map copies are. Shutdown can
@@ -39,6 +39,8 @@ extern "C" void __cdecl exit(int status);
 /* the save: PIECES pieces of the save's number, then its mark; output_checks.py has
    the same numbers */
 enum { PIECES = 16, WORDS = 64, TEST_EXIT_STATUS = 38 };
+enum { INITIAL_WAIT_MS = 400, CLOCK_ALLOWANCE_MS = 10, MAX_REST_MS = 60000 };
+enum { MIN_REST_MS = INITIAL_WAIT_MS - CLOCK_ALLOWANCE_MS };
 static const char save_mark[] = "WHOLE SAVE";
 
 static volatile bool g_ready_to_end;
@@ -151,9 +153,9 @@ int main()
 	TEST_CHECK("CreateFileA", "the old save is there before the new one", save("u:\\profile", 1, 0));
 	/* Wait until the quiet time after this save is over (PORT_WRITING_QUIET_MS
 	   in files.c), so that the program's end does not wait because of it. */
-	Sleep(400);
-	TEST_CHECK("port_host_saves_rest", "the time since a save was done",
-		port_host_saves_rest() >= 390 && port_host_saves_rest() < 60000);
+	Sleep(INITIAL_WAIT_MS);
+	TEST_CHECK("port_host_saves_rest", "milliseconds since the profile file was closed",
+		port_host_saves_rest() >= MIN_REST_MS && port_host_saves_rest() < MAX_REST_MS);
 	g_ready_to_end = false;
 	TEST_CHECK("CreateThread", "a thread writes", CreateThread(NULL, 0, writer, NULL, 0, NULL) != NULL);
 	while (!g_ready_to_end)
@@ -161,7 +163,7 @@ int main()
 	if (mode_is("stuck"))
 		TEST_CHECK("port_host_saves_rest", "none while a save is being written", port_host_saves_rest() == 0);
 	if (mode_is("copy"))
-		TEST_CHECK("port_host_saves_rest", "a map's copy being written is no save", port_host_saves_rest() >= 390);
+		TEST_CHECK("port_host_saves_rest", "a map's copy being written is no save", port_host_saves_rest() >= MIN_REST_MS);
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	fflush(NULL);
 	g_end_begins = GetTickCount();

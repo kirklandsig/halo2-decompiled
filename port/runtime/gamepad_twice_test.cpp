@@ -15,7 +15,8 @@
 
    A second run ("taken", HALO2_PORT_TEST_MODE) has a program's pad beside the
    real one, which the program has closed to everybody else. test.py then looks
-   that the log does not ask the player to mend that. */
+   that the log does not ask the player to mend that. If /dev/mem is missing
+   or readable, the run skips the real pad and the log check. */
 
 #include "test.h"
 #include "test_root.h"
@@ -140,8 +141,8 @@ static void send(stand_in *pad, unsigned short type, unsigned short code, long v
 	write(pad->end, events, sizeof(events));
 }
 
-/* Collects insertions in g_in and removals in g_out for up to MOST
-   milliseconds. A mask has a bit for each port, the first port's the
+/* Collects insertions in g_in and removals in g_out. Each poll counts
+   as two milliseconds toward MOST. A mask has a bit for each port, the first port's the
    lowest. Returns true if both masks match WANT_IN and WANT_OUT
    exactly. Stops at the first match unless both wanted masks are zero.
    The caller can inspect both masks even when the result is false. */
@@ -160,13 +161,13 @@ static bool told(DWORD want_in, DWORD want_out, long most)
 	}
 	return g_in == want_in && g_out == want_out;
 }
-/* whether the game is told of nothing, until long after a press was read */
+/* whether the game is told of no insertions or removals in 75 polls */
 static bool nothing_told(void)
 {
 	return told(0, 0, 150);
 }
 
-/* whether the game reads A as down (or up) in a port, at most three seconds */
+/* whether the game reads A as down (or up) in a port in up to 1,500 tries */
 static bool a_in(int port, bool down)
 {
 	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, port, XDEVICE_NO_SLOT, NULL);
@@ -327,7 +328,7 @@ static void check_copy(stand_in *pad, stand_in *copy)
 {
 	const int port = plug(pad), waits = plug(copy);
 	TEST_CHECK(g_call, "a pad plays, and its copy has no port", port == 0 && waits == WAITS && told(1, 0, 3000));
-	long t = now() + 3000; /* (ahead, so that no pause of this test makes a press late) */
+	long t = now() + 3000; /* (three seconds ahead to allow for pauses in this test) */
 	for (int i = 0; i < 20; i++)
 		both(pad, copy, t + i * 200, 4 + i % 3);
 	TEST_CHECK(g_call, "twenty presses that both have bring no second player", a_in(0, false) && nothing_told());
@@ -388,7 +389,7 @@ static void matching_press(stand_in *pad, stand_in *copy, long start, int round,
    the copy's port so the player keeps playing there. */
 static void check_distances(stand_in *pad, stand_in *copy)
 {
-	const long t = now() + 3000; /* (ahead, so that no pause of this test makes a press late) */
+	const long t = now() + 3000; /* (three seconds ahead to allow for pauses in this test) */
 	/* Stay within the 150 ms matching window but vary the delay by
 	   more than the 40 ms spread allowed for a copy. */
 	enum { delay_range_ms = 140 };
@@ -485,9 +486,9 @@ static void check_kept_after_another(stand_in *in_port[4])
 
 /* Checks that the real pad takes its copy's port and the friend's pad
    keeps its own. The copy plays first. The friend's pad connects next,
-   then the real pad. The friend presses at the same time as the player
-   in rounds 9 to 13, counted from 0, since the backend decides at the
-   twelfth matching press in a row (PORT_EVDEV_COPY_SHARES). */
+   then the real pad. The friend's press comes 3 ms after the player's
+   in each round the test reaches from 9 to 13, counted from 0, since
+   the backend decides at the twelfth matching press in a row (PORT_EVDEV_COPY_SHARES). */
 static void check_friend(void)
 {
 	stand_in *asleep = make(0x045e, 0x0b20), *copy = make(0x28de, 0x11ff), *friends = make(0x045e, 0x0b13), *pad = make(0x045e, 0x0b20);
@@ -502,7 +503,7 @@ static void check_friend(void)
 	const DWORD copy_mask = g_in;
 	const int friend_port = plug(friends), real_port = plug(pad);
 	ready = ready && copy_mask && friend_port >= 0 && real_port >= 0 && told(1u << friend_port | 1u << real_port, 0, 3000);
-	const long t = now() + 3000; /* (ahead, so that no pause of this test makes a press late) */
+	const long t = now() + 3000; /* (three seconds ahead to allow for pauses in this test) */
 	DWORD in = 0, out = 0;
 	for (int i = 0; i < 200 && !(in && out); i++)
 	{

@@ -6,18 +6,24 @@ level_long_way for what pauses or resets it."""
 import types
 
 from winplay import geometry
+from winplay.script_threads import LevelThread
 from winplay.player import common, hunts, progress, structures
 from winplay.tests.support import change, check, put_back
 from winplay.tests.level_worlds import still_answer, waiting_thread, with_planner
 from winplay.tests.worlds import (
     CURRENT_STRUCTURE, PLAYER_UNITS, SHORT_INTEGER, VOLUME_HAS_ALL, last_rows, level_report_text, script_call,
     script_volume_test, stand_in_ways)
-from winplay.tests.fight_worlds import FightWatcher, FightWorld, SquadWorld, fight_answer, fire_world_run
+from winplay.tests.fight_worlds import FightWatcher, FightWorld, SquadWorld, enemy_to_east, fight_answer, fire_world_run
 
 
 # Constant types in a script expression (e_hs_type).
 HS_REAL, HS_AI = 6, 19
 VITALITY_035_BITS = 0x3eb33333  # 0.35 as a single-precision script constant
+
+
+def read_squad_threads(world):
+    """Give names to the fields of every squad thread, including the sleeping script's plain tuple."""
+    return [LevelThread(*thread) for thread in SquadWorld.threads(world)]
 
 
 def squad_run(kind=SquadWorld, foe=(3.0, 10.5, 1.0), limit=300.0, fight=True, **kw):
@@ -28,7 +34,7 @@ def squad_run(kind=SquadWorld, foe=(3.0, 10.5, 1.0), limit=300.0, fight=True, **
 
 @check
 def hunt_visible():
-    """A close visible enemy stops a hunt even if it was skipped earlier. A hidden one permits a plan."""
+    """A close visible enemy blocks a hunt step even if it was skipped earlier. A hidden one permits a plan."""
     lv = still_answer()
     lv.begin_hunt(0.0, [0, 0, 0])
     lv.vital, lv.fight_on = {}, True
@@ -47,7 +53,7 @@ def level_hunt():
     The player fights until the wait ends and then walks to the next volume.
     With fighting off, the player stands there until the run ends."""
     w, lv, hunted = squad_run()
-    assert w.foe_gone is not None and [p[0] for p in w.passed] == [9, 12] and w.deaths == 0, (
+    assert w.foe_gone is not None and w.passed_waits() == [9, 12] and w.deaths == 0, (
         w.foe_gone, w.passed, hunted, last_rows(lv))
     assert len(hunted) == 1 and hunted[0]["pushes"] >= 2 and hunted[0]["ended"] and \
         hunted[0]["run second"] >= w.passed[0][1] + common.LEVEL_HUNT_AFTER - 2.0, hunted
@@ -62,11 +68,11 @@ def level_hunt():
             at_most = 18
             condition = script_call(at_most, vitality, ("value", HS_REAL, VITALITY_035_BITS))
             wait = waiting_thread(0x00280000, 40, condition)
-            return [wait if t[2] == structures.LEVEL_EQUAL and t[1] == 40 else t for t in SquadWorld.threads(self)]
+            return [wait if t.function == structures.LEVEL_EQUAL and t.script == 40 else t for t in read_squad_threads(self)]
     w2, lv2, hunted2 = squad_run(StrengthWorld)
-    assert [p[0] for p in w2.passed] == [9, 12] and hunted2, (w2.passed, lv2.hops)
+    assert w2.passed_waits() == [9, 12] and hunted2, (w2.passed, lv2.hops)
     w3, _, hunted3 = squad_run(fight=False, limit=200.0)
-    assert [p[0] for p in w3.passed] == [9] and not hunted3, w3.passed
+    assert w3.passed_waits() == [9] and not hunted3, w3.passed
     return "volume 9's wait, then the squad's end at %.0f s after %d pushes to it from %.0f s on, volume 12 at %.0f s" % (
         w.foe_gone, hunted[0]["pushes"], hunted[0]["run second"], w.passed[1][1])
 
@@ -74,12 +80,12 @@ def level_hunt():
 @check
 def level_hunt_let_be():
     """Check that the player limits how far it goes from the waiting place to pursue an enemy.
-    It also gives up if each push moves it without closing the distance. It leaves that enemy alone
-    for longer each time it gives up."""
+    It also gives up if each push moves it without closing the distance. Each time it gives up,
+    it doubles the previous delay after the first, up to eight times HUNT_LET."""
     with put_back():
         change(LEVEL_HUNT_LEASH=5.0)        # (within the usual one the fight's whole range reaches it)
         w, _, hunted = squad_run(foe=(3.0, 16.5, 1.0), foe_shield=0.0, limit=200.0)
-    assert [p[0] for p in w.passed] == [9] and hunted and hunted[0]["let be"] >= 1 and \
+    assert w.passed_waits() == [9] and hunted and hunted[0]["let be"] >= 1 and \
         geometry.flat(w.unit(), (3.0, 2.0)) <= 5.0 + 1.5, (w.passed, hunted, w.unit())
 
     class AwayWorld(SquadWorld):
@@ -107,16 +113,16 @@ def level_hunt_first():
         index for good, the other (44) until none of the squad lives, then for volume 12."""
 
         def threads(self):
-            got = SquadWorld.threads(self)
-            other = [(0x002c0001, 44) + t[2:] for t in got if t[1] == 40]
+            got = read_squad_threads(self)
+            other = [t._replace(id=0x002c0001, script=44) for t in got if t.script == 40]
             if self.waits == [12] or not self.waits:
                 structure = script_call(CURRENT_STRUCTURE)
                 condition = script_call(structures.LEVEL_EQUAL, structure, ("value", SHORT_INTEGER, 0))
-                got = [t for t in got if t[1] != 40] + [waiting_thread(0x00280000, 40, condition)]
+                got = [t for t in got if t.script != 40] + [waiting_thread(0x00280000, 40, condition)]
             return got + other
     w, lv, hunted = squad_run(TwoWorld)
     stood = [t["script"] for t in lv.summary()["stands"]]
-    assert w.foe_gone is not None and [p[0] for p in w.passed] == [9, 12] and \
+    assert w.foe_gone is not None and w.passed_waits() == [9, 12] and \
         [h["ended"] is not None for h in hunted] == [True] and stood == [44] and any(
             "script 44, at volume 9's wait before, waits for a squad's end" in r["what"] for r in lv.rows), (
                 w.foe_gone, w.passed, stood, last_rows(lv))
@@ -134,7 +140,7 @@ def level_hunt_first():
             return SquadWorld.threads(self) + [far]
     w2, lv2, _ = squad_run(FarWorld, foe=(0.0, 8.5, 1.0), shield=0.1, limit=200.0)
     stood = [t["script"] for t in lv2.summary()["stands"]]
-    assert w2.foe_gone is not None and [p[0] for p in w2.passed] == [12] and stood[:1] == [40], (
+    assert w2.foe_gone is not None and w2.passed_waits() == [12] and stood[:1] == [40], (
         w2.foe_gone, w2.passed, stood, last_rows(lv2))
     return "the second script's squad gone at %.0f s; before a wait 60 away at %.0f s" % (w.foe_gone, w2.foe_gone)
 
@@ -144,14 +150,14 @@ class HuntPlanner:
     problem = None
 
     def __init__(self, short):
-        self.short, self.ways, self.answers = short, [], {}
+        self.short, self.requests, self.answers = short, [], {}
 
     def ask(self, request):
         if "eye" in request:
             return None                 # (it does not tell what can be seen)
         n, hunt = len(self.answers) + 1, "box" not in request
         if hunt:
-            self.ways.append(request)
+            self.requests.append(request)
         self.answers[n] = {"id": n, "whole": False, "length": 11.0, "left": self.short, "seconds": 0.1,
                            "way": [[-1.0, 1.0, 1.0, "walk"], [-3.0, 3.0, 1.0, "walk"], [-3.0, 9.0, 1.0, "walk"]]
                            if hunt else None, "why": None if hunt else "no way"}
@@ -181,7 +187,7 @@ BACK = "back to the stand place after volume 9"
 
 def early_run(short, limit, kind=EarlyWorld, **lines):
     """Run a level where no wait after volume 9's can be gone for, with an enemy about 26 from the start.
-    The planned way to the enemy ends SHORT of it, a distance. LINES adds entries to the way file.
+    The planner reports that the way ends SHORT units from the enemy. LINES adds entries to the way file.
     Return the world, the level answer, the planner and what the report's rows say."""
     planner = HuntPlanner(short)
     ways = stand_in_ways({}, start=(0.0, 0.0, 1.0, 0.0), goals=[[9], [12]],
@@ -190,7 +196,7 @@ def early_run(short, limit, kind=EarlyWorld, **lines):
     w, lv = with_planner(planner, lambda: fire_world_run(
         watcher=FightWatcher, kind=kind, foe_until=1e9, fight=True, foe=(-3.0, 26.0, 1.0),
         shield=0.0, limit=limit, ways=ways))
-    assert [p[0] for p in w.passed] == [9], w.passed
+    assert w.passed_waits() == [9], w.passed
     return w, lv, planner, [r["what"] for r in lv.rows]
 
 
@@ -198,17 +204,18 @@ def early_run(short, limit, kind=EarlyWorld, **lines):
 def level_early_hunt():
     """Check how the player hunts a distant enemy while its only remaining script wait is delayed.
     When direct pushes cannot reach the enemy, the player follows a planned route to its end, as it
-    does while waiting for a squad to die. It accepts a route that ends within PLAN_HUNT_SHORT of the
-    enemy and rejects one that falls farther short. After two unsuccessful routes, the player waits
+    does while waiting for a squad to die. It accepts a route if the planner reports at most PLAN_HUNT_SHORT
+    left to the enemy and rejects one with more left. After two unsuccessful routes, the player waits
     at least PLAN_HUNT_AGAIN seconds between requests for that enemy."""
     _, lv, planner, rows = early_run(3.0, 260.0)
-    assert planner.ways and planner.ways[0]["to"][:2] == [-3.0, 26.0] and planner.ways[0]["near"] and \
-        any(WALKED in q for q in rows), (planner.ways, rows[-8:])
+    assert planner.requests and planner.requests[0]["to"][:2] == [-3.0, 26.0] and planner.requests[0]["near"] and \
+        any(WALKED in q for q in rows), (planner.requests, rows[-8:])
     when = [q["run second"] for q in lv.plans if q["enemy"] is not None]
     assert common.PLAN_HUNTS < len(when) <= common.PLAN_HUNTS + 4 and all(
         b - a >= hunts.PLAN_HUNT_AGAIN for a, b in zip(when[1:], when[2:])), when
     _, _, planner, rows = early_run(17.0, 110.0)
-    assert planner.ways and not any(WALKED in q for q in rows) and any("no planned way to an enemy" in q for q in rows), rows[-8:]
+    assert planner.requests and not any(WALKED in q for q in rows) and \
+        any("no planned way to an enemy" in q for q in rows), rows[-8:]
     return "an enemy 26 away: a planned way of 3 places walked to its end, asked for at %s s" % ", ".join(
         "%.0f" % q for q in when)
 
@@ -217,7 +224,8 @@ def level_early_hunt():
 def level_early_stand():
     """Check when the unit goes back to its stand place after a wait, although an enemy is about.
     With an "edges" line in the way file for that volume it goes back and stays there. Without one it goes after the enemy.
-    With no other wait asked for at all it goes back too, unless an "onward" line has it walk on at once."""
+    With no other wait asked for at all it goes back too, unless the volume has an "onward" line.
+    That line prevents the return even when there is no route to walk."""
     stand = {"stands": {9: [4.5, 0.5, 0.0]}, "edges": {9}}
     for more, stays in ((stand, True), (dict(stand, edges=set()), False)):
         w, _, _, rows = early_run(3.0, 160.0, **more)
@@ -247,15 +255,10 @@ def standing_answer(**more):
     """A level answer that stands for script 40 at volume 9's passed wait, with these fields besides."""
     # Keep the real push method so an unexpected movement command fails the timer checks.
     lv = fight_answer()
-    lv.stand_for, lv.hop, lv.gain_at, lv.passed = [40, 0.0], {}, 0.0, [(40, 9)]
+    lv.stand_for, lv.trip, lv.gain_at, lv.passed = [40, 0.0], {}, 0.0, [(40, 9)]
     for name, value in more.items():
         setattr(lv, name, value)
     return lv
-
-
-def enemy_off(away):
-    return {"index": 6, "kind": 0, "peace": False, "body": 1.0, "distance": away, "height": 0.0, "at": [away, 0.0, 1.0],
-            "shield": 0.0}
 
 
 @check
@@ -265,7 +268,8 @@ def level_nobody():
     After STAND_NOBODY seconds it calls for a return to the level's checkpoint. The same STUCK_BACKS
     limit applies as when the player gets stuck.
     A fight, a hit or a route to an enemy restarts the timer. Other script waits have no such timer."""
-    lv, whys, first = standing_answer(others=[enemy_off(90.0)]), {}, None
+    lv = standing_answer(others=[enemy_to_east(90.0, shield=0.0, body=1.0)])
+    whys, first = {}, None
     lv.planner = types.SimpleNamespace(problem=None, ask=lambda request: 1)
     for t in range(0, 200, 5):
         lv.last_second = lv.gain_at = float(t)
@@ -285,7 +289,7 @@ def level_nobody():
             if t == 100:
                 lv.hit_at = 100.0 if case == "a hit" else None
                 lv.fight = {} if case == "a fight" else None
-                lv.others = [enemy_off(5.0)] if case == "near" else []
+                lv.others = [enemy_to_east(5.0, shield=0.0, body=1.0)] if case == "near" else []
             elif t == 105:
                 lv.fight, lv.others = None, []
             lv.target = (40, 12) if case == "a wait gone for" else None
@@ -296,9 +300,10 @@ def level_nobody():
 
 @check
 def level_kept_door():
-    """Check when a shut door on the way stops the clock that tells whether the unit is stuck.
-    The clock stands still while other units are at the door or a script waits for a squad to die, for DOOR_KEPT_MOST
-    seconds at most. It runs on at a door with nobody at it and no squad waited for."""
+    """Check when a shut door on the way resets the clock that tells whether the unit is stuck.
+    The clock resets if other units are at the door or a script waits for a squad to die.
+    The last sighting must be within DOOR_KEPT seconds and the first within DOOR_KEPT_MOST seconds.
+    The clock runs on at a door with nobody at it and no squad waited for."""
     for others, expr, before, still in ((2, PLAYERS_INSIDE, 0, True), (0, SQUAD_GONE, 0, True),
                                         (0, PLAYERS_INSIDE, 0, False), (2, PLAYERS_INSIDE, common.DOOR_KEPT_MOST, False)):
         lv = standing_answer(stand_for=None, target=(40, 9), box={},
@@ -315,10 +320,10 @@ def level_long_way():
     A detour replaces part of the long route and changes the waypoint numbers. Once the player stops making
     progress, it counts as stuck after STUCK_AFTER seconds."""
     lv, along, stuck = standing_answer(stand_for=None, target=(40, 9), box={}, stuck_on=True, saving=None, dropped=None,
-                                       hop={"volume": 9}), [[2.0 * k, 0.0, 0.0] for k in range(200)], []
+                                       trip={"volume": 9}), [[2.0 * k, 0.0, 0.0] for k in range(200)], []
     for t in range(0, 1600, 4):
         at = min(t // 4, 150)               # (the unit stands at the 151st place from 600 s on)
-        lv.kept = {"volume": 9, "places": along, "at": at} if t < 400 or t >= 480 else {
+        lv.current_way = {"volume": 9, "places": along, "at": at} if t < 400 or t >= 480 else {
             "volume": 9, "places": [[0.0, 9.0, 0.0]] * 3 + along[at:], "at": 3}
         here = {"unit centre": [2.0 * at, 0.0, 0.0]}
         lv.note_gain(here, float(t), waits_for(PLAYERS_INSIDE))

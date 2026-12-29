@@ -44,7 +44,7 @@ final class ArrangeView extends View {
     // Return the control that the keys change, by its number in Touch, or -1 before the first touch.
     int marked() { return marked; }
 
-    // Return for each button and the stick whether it lies over another one.
+    // Return for each button and the stick whether it overlaps another by more than one layout unit.
     boolean[] covered() {
         return area == null ? new boolean[MOVE + 1] : TouchLayout.covered(layout.spots(area), area);
     }
@@ -105,10 +105,10 @@ final class ArrangeView extends View {
                 || action == MotionEvent.ACTION_POINTER_UP && event.getPointerId(index) == finger;
         if (canceled && lifts) {
             putBack();
-        } else {
-            for (int i = 0; i < event.getPointerCount(); i++)
-                if (event.getPointerId(i) == finger)
-                    drag(event.getX(i), event.getY(i));
+        } else if (finger >= 0) {
+            int dragIndex = event.findPointerIndex(finger);
+            if (dragIndex >= 0)
+                drag(event.getX(dragIndex), event.getY(dragIndex));
         }
         if (lifts)
             letGo();
@@ -136,8 +136,8 @@ final class ArrangeView extends View {
         show();
     }
 
-    // Take the control along, and hide the keys meanwhile, so that it can go anywhere. A finger that only touches a control
-    // trembles a little, so the first layout unit does not count.
+    // Take the control along and hide the keys so it can move under them. The layout limits where it can go.
+    // A finger that only touches a control trembles a little. Dragging starts at one layout unit and uses the full movement.
     private void drag(float x, float y) {
         if (!dragging && Math.hypot(x - startX, y - startY) < area.unit)
             return;
@@ -165,7 +165,7 @@ final class ArrangeView extends View {
     }
 
     // Draw the picture's place between its black bars and the game's counters in it, then the controls. A ring in white is
-    // round the marked one, and one in red round each that lies over another.
+    // round the marked one, and one in red round each that overlaps another by more than one layout unit.
     protected void onDraw(Canvas canvas) {
         canvas.drawColor(BARS);
         if (area == null)

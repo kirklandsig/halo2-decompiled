@@ -150,6 +150,11 @@ def symbol_letter(bind, kind, section, letters):
     return letter.upper() if letter and bind == STB_GLOBAL else letter
 
 
+def source_by_object(results):
+    """Map each built object to the source file named in its build record."""
+    return {result["object"]: result["file"] for result in results}
+
+
 def read_symbols(obj):
     """Return (name, nm letter, size or None) for each symbol in an object.
     Treat COMDAT group signatures as weak because the linker keeps one copy of each group.
@@ -201,9 +206,19 @@ def nm_fields(result, maxsplit=-1):
         yield line.split(None, maxsplit)
 
 
-def nm_definitions(image, *options):
-    """Read the definitions in a linked image, with sizes when nm gets -S."""
-    return nm_fields(run([find_tool("nm") or "nm", *options, "--defined-only", str(image)]))
+def writable_data_symbols(image):
+    """Yield writable, non-weak data names and their hexadecimal addresses for the run and script counters."""
+    result = subprocess.run([find_tool("nm") or "nm", str(image)], capture_output=True, text=True, errors="replace")
+    for parts in nm_fields(result):
+        if len(parts) == 3 and parts[1] in NM_WRITABLE_DATA_TYPES:
+            yield parts[2], parts[0]
+
+
+def nm_definitions(image, *options, maxsplit=-1):
+    """Read the definitions in a linked image, with sizes when nm gets -S.
+    Pass maxsplit=2 to keep spaces in code names."""
+    result = run([find_tool("nm") or "nm", *options, "--defined-only", str(image)])
+    return nm_fields(result, maxsplit)
 
 
 def tool_symbols(obj):
@@ -383,10 +398,10 @@ def exec_ranges(image):
 def text_symbols(image):
     """Return (address, name) pairs for code symbols in address order.
     Restrict them to executable segments when the segment ranges are available."""
-    p = run(["nm", "-n", "--defined-only", str(image)])
+    definitions = nm_definitions(image, "-n", maxsplit=2)
     ranges = exec_ranges(image)
     out = []
-    for parts in nm_fields(p, maxsplit=2):
+    for parts in definitions:
         if len(parts) == 3 and parts[1] in NM_TEXT_TYPES:
             try:
                 a = int(parts[0], 16)
@@ -475,18 +490,19 @@ class Symbols:
         self.weak = collections.defaultdict(list)
         self.code = set()                               # defined strongly as code: a function
         self.asked_by = collections.defaultdict(set)    # name -> objects
-        self.asked_weakly = set()
+        asked_strongly = set()
         self.defined_in = collections.defaultdict(set)  # name -> objects with a strong or weak global definition
         for obj, symbols in tables.items():
             for name, kind, size in symbols:
                 if kind in UNDEF_TYPES:
                     name = (same or {}).get(name, name)
                     self.asked_by[name].add(obj)
-                    if kind != "U":
-                        self.asked_weakly.add(name)
+                    if kind == "U":
+                        asked_strongly.add(name)
                 elif kind in STRONG_TYPES or kind in WEAK_TYPES:
                     (self.strong if kind in STRONG_TYPES else self.weak)[name].append((obj, size))
                     self.defined_in[name].add(obj)
                     if kind == "T":
                         self.code.add(name)
+        self.asked_weakly = self.asked_by.keys() - asked_strongly
         self.undefined = sorted(name for name in self.asked_by if name not in self.defined_in)

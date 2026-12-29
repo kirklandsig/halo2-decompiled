@@ -50,6 +50,9 @@ final class TouchLayout {
 
     // The room that the usual layout needs, in layout units.
     private static final int WIDTH = 96, HEIGHT = 52;
+    // Area.width() and height() truncate to tenths. Rounding can put a dimension one tenth below its minimum.
+    private static final int DIMENSION_ALLOWANCE = 1;
+    private static final int OFFSET_X = 0, OFFSET_Y = 1, RADIUS = 2;
     // The usual layout, by the controls' numbers in Touch: the distance of each middle from the left and the upper edge,
     // and the radius, in layout units. A distance below zero is one from the right or the lower edge. The arrows and what is
     // above them hang from the top, since on a high screen the game's motion sensor is lower down.
@@ -90,8 +93,9 @@ final class TouchLayout {
     }
 
     // Return how far down the picture's counters reach, on a surface of this size, whichever picture the player chose.
-    // The game draws them in its two upper corners and ends them above the 80th of its 480 lines. A picture is
-    // as high as the surface, or the wide one lies in the middle of a surface that is narrower than 16:9.
+    // The game draws them in its two upper corners and ends them above the 80th of its 480 lines.
+    // An unstretched picture sits between bars above and below if the surface is narrower than its shape.
+    // The wide picture puts the counters lowest in that case.
     static float countersEnd(float width, float height) {
         float wide = Math.min(height, width * 9 / 16);
         return Math.max(height / 6, (height - wide) / 2 + wide / 6);
@@ -139,23 +143,31 @@ final class TouchLayout {
             Spot spot = spots[i];
             float[] usual = USUAL[i];
             float size = i < sizes.length ? sizes[i] / 100f : 1;
-            spot.unit = Math.max(area.unit * grown * size, Math.min(area.unit, LEAST_RADIUS * area.wantedUnit / usual[2]));
-            spot.radius = usual[2] * spot.unit;
+            float minimumUnit = Math.min(area.unit, LEAST_RADIUS * area.wantedUnit / usual[RADIUS]);
+            spot.unit = Math.max(area.unit * grown * size, minimumUnit);
+            spot.radius = usual[RADIUS] * spot.unit;
             if (moved(i)) {
                 float radius = spot.radius / area.unit * 10;
                 spot.x = from(area.left, area.right, shrunk(across[i], radius, madeWidth, area.width()) / 10 * area.unit);
                 spot.y = from(area.highest, area.bottom, shrunk(down[i], radius, madeHeight, area.height()) / 10 * area.unit);
                 keepInside(i, spot, area, area.highest);
             } else {
-                spot.x = from(area.left, area.right, usual[0] * unitAcross);
-                spot.y = from(area.top, area.bottom, usual[1] * unitDown);
+                spot.x = from(area.left, area.right, usual[OFFSET_X] * unitAcross);
+                spot.y = from(area.top, area.bottom, usual[OFFSET_Y] * unitDown);
                 keepInside(i, spot, area, area.top);
             }
         }
     }
 
     // Return whether the player has changed nothing.
-    boolean usual() { return text().isEmpty(); }
+    boolean usual() {
+        if (all != USUAL_SIZE)
+            return false;
+        for (int i = 0; i < sizes.length; i++)
+            if (sizes[i] != USUAL_SIZE || moved(i))
+                return false;
+        return true;
+    }
 
     private boolean moved(int control) { return control < across.length && across[control] != 0; }
 
@@ -204,7 +216,7 @@ final class TouchLayout {
             if (i != control && !moved(i))
                 continue;
             boolean rightHalf = spots[i].x > area.middle();
-            boolean hangs = USUAL[i][1] > 0;
+            boolean hangs = USUAL[i][OFFSET_Y] > 0;
             across[i] = Math.round((spots[i].x - (rightHalf ? area.right : area.left)) / area.unit * 10);
             down[i] = Math.round((spots[i].y - (hangs ? area.highest : area.bottom)) / area.unit * 10);
         }
@@ -223,7 +235,8 @@ final class TouchLayout {
             sizes[control] = before;
     }
 
-    // Make all controls larger by so many steps, or smaller if that is below zero, unless two would meet at an edge.
+    // Make all controls larger by so many steps, or smaller if that is below zero.
+    // Reject the change if a button that was clear of the others now fails the distance test.
     void resizeAll(int steps, Area area) {
         int before = all;
         Spot[] old = spots(area);
@@ -262,7 +275,7 @@ final class TouchLayout {
         return covered;
     }
 
-    // The layout as the app saves it, such as "ALL=110 SCREEN=1389,535 START=100,-45,60 FIRE=120". Empty for the usual one.
+    // The layout as the app saves it, such as "ALL=110 SCREEN=1389,535 START=100,-400,-300 FIRE=120". Empty for the usual one.
     // A control has its size in percent and, if the player has moved it, its place. SCREEN is the size of the area in which
     // controls were moved.
     String text() {
@@ -321,10 +334,11 @@ final class TouchLayout {
         return size >= smallest && size <= largest && size % SIZE_STEP == 0;
     }
 
-    // Return whether all sizes are among those that the player can choose, and all moved controls inside the area.
+    // Return whether all sizes are among those that the player can choose and all saved centers are in the area.
     private boolean valid() {
         boolean valid = isSize(all, SMALLEST_ALL, LARGEST_ALL) && (madeWidth == 0) == (madeHeight == 0)
-                && (madeWidth == 0 || madeWidth >= 10 * WIDTH - 1 && madeHeight >= 10 * HEIGHT - 1);
+                && (madeWidth == 0 || madeWidth >= 10 * WIDTH - DIMENSION_ALLOWANCE
+                        && madeHeight >= 10 * HEIGHT - DIMENSION_ALLOWANCE);
         for (int i = 0; i < sizes.length; i++)
             valid &= isSize(sizes[i], SMALLEST, LARGEST) && (across[i] == 0) == (down[i] == 0)
                     && Math.abs((long)across[i]) <= madeWidth && Math.abs((long)down[i]) <= madeHeight;

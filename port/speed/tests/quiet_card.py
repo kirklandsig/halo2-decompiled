@@ -111,9 +111,10 @@ def quiet_card():
 
 def quiet_card_windows():
     """The same card for the Windows program, made with LLVM's tools alone; nothing runs it here."""
-    tools = ("lld-link", "llvm-dlltool", "llvm-readobj")
-    if not have(*(builds.llvm_tool(name) for name in tools)):
-        print("speed test: no lld-link or llvm-dlltool here: the quiet card for Windows is not built")
+    tools = ("lld-link", "llvm-dlltool", "llvm-nm", "llvm-readobj")
+    missing = [name for name in tools if not have(builds.llvm_tool(name))]
+    if missing:
+        print("speed test: skipping the quiet card for Windows, missing %s" % ", ".join(missing))
         return
     folder = scratch("quiet-card-windows")
     try:

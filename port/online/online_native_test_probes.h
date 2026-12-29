@@ -148,8 +148,8 @@ static XNQOS *qos_data_only(void)
    While a sign-in task has status 1, online_logon_update_qos_probe
    0x2bb04e starts the probe through qos_service_lookup 0x7b5e0.
    The game counts it as done and takes no measurement from it.
-   online_logon_finish_qos_probe 0x2bb0e9 releases the result, so the
-   game does not start another probe on the next frame. */
+   online_logon_finish_qos_probe 0x2bb0e9 releases the result.
+   The completion flag tells the caller to finish handling sign-in. */
 static void qos_of_the_service(void)
 {
 	XNQOS *service = NULL, *service_again = NULL;
@@ -269,7 +269,7 @@ static void qos(void)
 	set_base(0);
 }
 
-/* another program has the probe port when a session begins to listen
+/* another socket in this process has the probe port when a session begins to listen
    (network_session_set_key 0x5fb00 does not read whether it could): the key
    is listened under all the same, and answered once the port is free */
 static void qos_port_taken(void)

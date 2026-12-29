@@ -8,8 +8,9 @@
    Its first steps are in g_script. Later tests add lines to the file.
 
    The test advances its own clock (test_clock.h) and reads the pad between
-   timed steps. The script's thread finishes the steps due before the test
-   reads. The test controls the read count by making each read itself.
+   timed steps. The script's thread and the test's thread run the due steps.
+   Only the test's thread runs steps timed in reads, just before it reads
+   the first pad. The test controls the read count by making each read itself.
    On Linux, HALO2_PORT_TEST_MODE set to "never" selects run_never, a
    separate run with a step that never comes. */
 
@@ -137,11 +138,17 @@ static void show_buttons(unsigned number, unsigned row)
 	}
 }
 
-/* a folder's path and a name (the root is far shorter than the buffers) */
-static void join(char *path, const char *folder, const char *name)
+/* As much room as test_root_marked has for the root and its marker. */
+typedef char script_path[1200];
+
+static bool join(script_path &path, const char *folder, const char *name)
 {
+	const unsigned long length = test_length(folder);
+	if (length >= sizeof(path) || test_length(name) >= sizeof(path) - length)
+		return false;
 	test_copy(path, folder);
-	test_copy(path + test_length(path), name);
+	test_copy(path + length, name);
+	return true;
 }
 
 /* Return true if the whole text was written in one call. */
@@ -309,16 +316,37 @@ static const char g_bad_script[] =
 	"players:2:1 mark\n";
 
 /* static: a frame past 4 KB would call _chkstk, which this test does not link */
-static char g_path[1024], g_bad_path[1024], g_missing[1024];
+static script_path g_path, g_bad_path, g_missing;
 static DWORD g_insertions, g_removals;
+
+static bool script_paths(const char *root)
+{
+	if (!join(g_path, root, "/script.txt") || !join(g_bad_path, root, "/bad_script.txt") ||
+		!join(g_missing, root, "/no_such_script.txt"))
+		return false;
+#ifndef __ELF__
+	/* test.h's setenv must also fit the setting name and '='. */
+	if (test_length(g_missing) + sizeof("HALO2_PORT_GAMEPAD_SCRIPT=") > 1200)
+		return false;
+#endif
+	return true;
+}
+
+static void test_script_paths()
+{
+	static char folder[1200];
+	test_fill(folder, 'a', sizeof(folder) - 1);
+	TEST_CHECK("port_gamepad_script_check", "a script path too long for its buffer is refused", !script_paths(folder));
+	folder[1100] = 0;
+	TEST_CHECK("port_gamepad_script_check", "a long root leaves room for all three script names",
+		script_paths(folder) && test_same(g_path + 1100, "/script.txt") && test_same(g_bad_path + 1100, "/bad_script.txt") &&
+		test_same(g_missing + 1100, "/no_such_script.txt"));
+}
 
 /* the scripts written, and read without running */
 static void test_reading()
 {
 	const char *root = getenv("HALO2_PORT_ROOT");
-	join(g_path, root ? root : ".", "/script.txt");
-	join(g_bad_path, root ? root : ".", "/bad_script.txt");
-	join(g_missing, root ? root : ".", "/no_such_script.txt");
 	bool written = write_file(g_path, g_script) && write_file(g_bad_path, g_bad_script);
 	TEST_CHECK("port_gamepad_script_check", "the test's scripts are written", written);
 
@@ -331,7 +359,7 @@ static void test_reading()
 		"row that is none, a focus on row 0 or on none, no players, and a word before the : that says nothing)",
 		port_gamepad_script_check(g_bad_path) == 19);
 	TEST_CHECK("port_gamepad_script_check", "a file that cannot be read gives -1", port_gamepad_script_check(g_missing) == -1);
-	TEST_CHECK("port_gamepad_script_check", "and so does a folder, which Linux opens like a file", port_gamepad_script_check(root ? root : ".") == -1);
+	TEST_CHECK("port_gamepad_script_check", "and so does a folder, which Linux opens like a file", port_gamepad_script_check(root) == -1);
 }
 
 /* the port the script will take, asked before it starts, as the window does (host_input.h). The answer is -1 when no
@@ -549,6 +577,17 @@ static void test_press_after_tap(HANDLE pad)
 	TEST_CHECK("XInputGetState", "a tap of A, and a press of Y one read later: A", analog_down(pad, A));
 	TEST_CHECK("XInputGetState", "and Y at the next read", analog_down(pad, Y));
 	TEST_CHECK("XInputGetState", "then up", nothing_down(pad));
+}
+
+/* The tap of B waits for A's release. The press of X due with B waits too. */
+static void test_delayed_group(HANDLE pad)
+{
+	append_and_wait("+0r tap a-button\n+1r tap b-button\n+0r press x-button 2r\n", 0.3);
+	TEST_CHECK("XInputGetState", "A alone, then its release", analog_down(pad, A) && nothing_down(pad));
+	TEST_CHECK("XInputGetState", "the delayed tap and press start together",
+		read_state(pad) && g_state.Gamepad.bAnalogButtons[B] == 255 && g_state.Gamepad.bAnalogButtons[X] == 255);
+	TEST_CHECK("XInputGetState", "X keeps its second read after B goes up", analog_down(pad, X));
+	TEST_CHECK("XInputGetState", "then X goes up", nothing_down(pad));
 }
 
 /* Checks that a script's gamepad plays on while another program is in front of the game's window. The window then says that
@@ -802,6 +841,12 @@ static void test_screens(HANDLE pad)
 	*(unsigned *)(g_windows + WINDOW_FRONT + PORT_GAME_WINDOW_NEXT) = 0;
 	TEST_CHECK("XInputGetState", "with nothing in front of it: A", analog_down(pad, A));
 	TEST_CHECK("XInputGetState", "then up", nothing_down(pad));
+	append_and_wait("screen:6 tap a-button\n+0r tap b-button\n", 0.3);
+	const DWORD before = g_state.port_change_count;
+	TEST_CHECK("XInputGetState", "a screen tap and a tap at +0r arrive in one state",
+		read_state(pad) && g_state.port_change_count == before + 1 &&
+		g_state.Gamepad.bAnalogButtons[A] == 255 && g_state.Gamepad.bAnalogButtons[B] == 255);
+	TEST_CHECK("XInputGetState", "both up at the next read and neither tapped again", nothing_down(pad) && nothing_down(pad));
 }
 
 /* a screen with buttons and no list: a button's row is its place among them */
@@ -842,7 +887,6 @@ extern "C" long __cdecl clock(void);
 static int run_never()
 {
 	XDEVICE_PREALLOC_TYPE device_types[] = { { XDEVICE_TYPE_GAMEPAD, 4 } };
-	join(g_path, getenv("HALO2_PORT_ROOT"), "/script.txt");
 	write_file(g_path, "0 mark\n+inf mark\n");
 	setenv("HALO2_PORT_GAMEPAD_SCRIPT", g_path, 1);
 	XInitDevices(1, device_types);
@@ -870,6 +914,7 @@ static __declspec(noinline) void run_parts()
 	test_times_in_reads(pad);
 	test_followed_file(pad);
 	test_press_after_tap(pad);
+	test_delayed_group(pad);
 	test_other_program_in_front(pad);
 	test_second_pad(pad);
 	test_tap_unplugged(pad);
@@ -890,6 +935,13 @@ static __declspec(noinline) void run_parts()
 int main()
 {
 	test_own_root();
+	test_script_paths();
+	if (!script_paths(getenv("HALO2_PORT_ROOT")))
+	{
+		TEST_CHECK("port_gamepad_script_check", "the script paths fit under HALO2_PORT_ROOT", false);
+		printf("done with failures\n");
+		return 1;
+	}
 #ifdef __ELF__
 	const char *mode = getenv("HALO2_PORT_TEST_MODE");
 	if (mode && test_same(mode, "never"))

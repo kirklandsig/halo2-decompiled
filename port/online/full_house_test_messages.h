@@ -11,13 +11,15 @@
    hands on.
 
    DIR/NAME-messages has a line for each kind: its number, how often this copy
-   wrote one for another machine, and how often one that came was carried out, in
+   wrote one for another machine, and how often it called apply for one that came, in
    all games of the run. The script tells which kinds no copy had from another: the
    run did not test them.
 
    One kind is what the announcer says and what the screen writes: who killed whom,
-   a flag taken, a new leader (s_event, game_engine_events.h). The host sends each
-   to all, and every copy finds the words for its own players in it. DIR/NAME-words
+   a flag taken, a new leader (s_event, game_engine_events.h). The host queues each
+   for clients with an established view and an event channel. A client must confirm
+   every player the message names before it expires to receive it. Every copy finds
+   the words for its own players in it. DIR/NAME-words
    has a line for each in this play: the clock that all copies share, and the nine
    numbers of the record (the last is the territory, which goes over the network in
    that kind of game alone). The last line has the clocks when the copy began to look
@@ -61,9 +63,9 @@ static void word_note(const s_event *event, const void *data, long started)
 	word_count++;
 }
 
-/* Records each queued announcement once on the host. The game estimates the
-   size of the same message for each client, and again until all have it, and
-   each estimate calls this.
+/* Records an announcement once on the host when the game first estimates its size.
+   Each estimate for an eligible client calls this. The game can estimate the
+   same message again or let it expire.
    The data address and start time together identify the message. */
 static void note_queued_announcement(const s_replication_event_node *message)
 {

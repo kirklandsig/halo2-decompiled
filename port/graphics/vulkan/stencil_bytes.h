@@ -3,7 +3,7 @@
    While something see-through is in view, such as a camouflaged figure, the game saves how much its
    drifting fog covers each pixel (fog_sheets_depth_begin, and the transparent objects' own fog). It has no
    target to spare, so it draws into the depth buffer as a color target and writes blue alone: the stencil
-   byte. The same depth buffer does those draws' depth test, and a card cannot use one image as both.
+   byte. When a draw tests depth, it uses that same depth buffer. A card cannot use one image as both.
 
    So a depth buffer's image can have another beside it, with a byte for each pixel. The stencils move
    there for such a draw (port_vk_stencils_part) and stay until something needs them in their own place: a
@@ -101,8 +101,8 @@ static int port_vk_stencils_move(struct port_vulkan_image *depth, int apart)
 	/* (The copies need no compute shader, so the first call's result does not matter. The room is as much of the
 	   buffer as the conversion of this image takes, so that it grows once) */
 	port_vk_words_ready();
-	if (!port_vk_words_room((VkDeviceSize)PORT_VK_WORDS_GROUPS(depth->width * depth->height) * PORT_VK_WORDS_OF_ALL * 4) ||
-		!port_vk_begin())
+	uint32_t const groups = PORT_VK_WORDS_GROUPS(depth->width * depth->height);
+	if (!port_vk_words_room(port_vk_depth_buffer_bytes(groups)) || !port_vk_begin())
 		return 0;
 	port_vk_copy_regions(depth, regions);
 	port_vk_copy_region(depth->stencils, &own);

@@ -86,7 +86,8 @@ print("started with status %d, %s" % (started, "it did not end" if game() else "
 
 
 def other_system(desktop):
-    """[the folders of a flatpak platform, its 32-bit part and that one's drivers], or None"""
+    """[the folders of a Flatpak platform, a 32-bit runtime and that runtime's drivers], or None.
+    The platform and the 32-bit runtime may come from different releases."""
     for base in FLATPAK:
         for platform in sorted(base.glob(PLATFORMS[desktop] + "/x86_64/*/active/files")):
             for part in sorted(base.glob("org.freedesktop.Platform.Compat.i386/x86_64/*/active/files"), reverse=True):
@@ -138,6 +139,11 @@ class OtherPC(PC):
         return file.read_text(errors="replace") if file.exists() else ""
 
 
+def menu_start_succeeded(pc, click):
+    """Check that the launcher returned zero, the game is no longer running and the stand-in logged one file request."""
+    return "status 0, it ended" in click.stdout and pc.text("asked").count("--file-selection") == 1
+
+
 def check_other_one(check, desktop, folder, copy):
     said = "another system, %s: " % desktop
     pc = OtherPC(desktop, desktop, folder, copy)
@@ -158,8 +164,8 @@ def check_other_one(check, desktop, folder, copy):
     # (stand_in_game.c takes the saves' folder from HALO2_PORT_ROOT and does not look for one under HOME)
     p = pc.click(20, HALO2_PORT_ROOT=pc.OWN + "/saves")
     data = pc.text("saves/data-folder.txt")
-    check(said + "a click on it: the copy is asked for, the game starts", "status 0, it ended" in p.stdout and
-          pc.text("said.txt") == "main ran [%s]\n" % pc.COPY and data == pc.COPY + "\n" and pc.text("asked").count("--file-selection") == 1,
+    check(said + "a click on it: the copy is asked for, the game starts", menu_start_succeeded(pc, p) and
+          pc.text("said.txt") == "main ran [%s]\n" % pc.COPY and data == pc.COPY + "\n",
           p, pc.text("said.txt"), pc.text("asked"))
     (pc.base / "own" / "asked").unlink(missing_ok=True)
     p = pc.click(20, HALO2_PORT_ROOT=pc.OWN + "/saves")

@@ -6,7 +6,7 @@
    play PAUSES (Linux and Windows) simulates slow game frames on the real
    clock. Give four to 32 comma-separated pauses in milliseconds.
    LIVE reports a host output. MOVED counts pauses during which the device
-   renders on its own. CALLBACKS gives the completion counts before and
+   renders on its own. CALLBACKS gives the counts of callbacks delivered before and
    after the third work call following a pause, then the packet order.
    WORK_US is the longest work call after any pause. CPU_US and WALL_US give process CPU
    time and elapsed time. Linux also reports the clock thread's CPU time
@@ -23,7 +23,7 @@
    10 s, nonzero frames in those 10 s and consecutive silent frames at
    the end. A fading echo can get stuck at a subnormal value and stay
    expensive to mix indefinitely. */
-#include "checks.h"
+#include "stereo_buffer_test.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -35,7 +35,6 @@
 ENTRY(DirectSoundCreate, 12);
 ENTRY(DirectSoundDoWork, 0);
 ENTRY(IDirectSound_CreateSoundStream, 16);
-ENTRY(IDirectSoundBuffer_SetBufferData, 12);
 ENTRY(IDirectSoundBuffer_Play, 16);
 ENTRY(IDirectSoundBuffer_GetStatus, 8);
 ENTRY(IDirectSoundBuffer_Release, 4);
@@ -114,18 +113,6 @@ static void print_clock_thread(void)
     printf("CLOCK_THREAD none\n");
 }
 
-static WAVEFORMATEX stereo = {WAVE_FORMAT_PCM, 2, rate, 4 * rate, 4, 16, 0};
-
-static LPDIRECTSOUNDBUFFER buffer(int16_t *samples, unsigned frames)
-{
-    DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), 0, 0, &stereo, NULL, 0};
-    LPDIRECTSOUNDBUFFER b = NULL;
-    DirectSoundCreateBuffer(&desc, &b);
-    if (b)
-        IDirectSoundBuffer_SetBufferData(b, samples, frames * 4);
-    return b;
-}
-
 /* A 2 s buffer, a stream of four half-second packets and a 1 s buffer. */
 struct sounds {
     LPDIRECTSOUND device;
@@ -135,16 +122,23 @@ struct sounds {
 };
 static DWORD done_bytes[packets], status[packets];
 
+/* Fill the two stereo buffers used by both play and jump. */
+static void fill_buffers(void)
+{
+    test_fill_pairs(first_sound, first_frames, first_left, first_right);
+    test_fill_pairs(last_sound, last_frames, last_left, last_right);
+}
+
+/* Set up both buffers and the stream for play. Return NULL on success or the reason for failure. */
 static const char *make_sounds(struct sounds *s)
 {
-    DSSTREAMDESC desc = {0, packets, &stereo, completed, NULL, 0};
-    test_fill_pairs(first_sound, first_frames, first_left, first_right);
+    DSSTREAMDESC desc = {0, packets, &test_stereo, completed, NULL, 0};
+    fill_buffers();
     test_fill_pairs(stream_sound, packets * packet_frames, stream_left, stream_right);
-    test_fill_pairs(last_sound, last_frames, last_left, last_right);
     if (DirectSoundCreate(NULL, &s->device, NULL) != S_OK || !s->device)
         return "no device";
-    s->first = buffer(first_sound, first_frames);
-    s->last = buffer(last_sound, last_frames);
+    s->first = test_stereo_buffer(first_sound, first_frames);
+    s->last = test_stereo_buffer(last_sound, last_frames);
     if (!s->first || !s->last ||
         IDirectSound_CreateSoundStream(s->device, &desc, &s->stream, NULL) != S_OK || !s->stream)
         return "no buffers or stream";
@@ -276,11 +270,10 @@ static int jump(void)
         printf("FAIL no device\n");
         return 1;
     }
-    test_fill_pairs(first_sound, first_frames, first_left, first_right);
-    test_fill_pairs(last_sound, last_frames, last_left, last_right);
+    fill_buffers();
     LPDIRECTSOUNDBUFFER b[voices];
     for (unsigned i = 0; i < voices; ++i) {
-        b[i] = i ? buffer(last_sound, last_frames) : buffer(first_sound, first_frames);
+        b[i] = i ? test_stereo_buffer(last_sound, last_frames) : test_stereo_buffer(first_sound, first_frames);
         if (!b[i])
             return 1;
         IDirectSoundBuffer_Play(b[i], 0, 0, i ? play_looping : 0);

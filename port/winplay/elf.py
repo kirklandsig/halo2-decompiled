@@ -31,11 +31,11 @@ class ElfFile:
         self.f = f
         head = f.read(ELF64.header_bytes)
         if len(head) < ELF32.header_bytes or not head.startswith(ELF_MAGIC) or head[EI_DATA] != ELFDATA2LSB:
-            raise ValueError("no such file")
+            raise ValueError("not a little-endian ELF file")
         self.wide = head[EI_CLASS] == ELFCLASS64
         self.layout = ELF64 if self.wide else ELF32
         self.kind, self.machine = struct.unpack_from("<HH", head, E_TYPE)
-        self.word, self.step = ("<Q", 8) if self.wide else ("<I", 4)
+        self.word, self.word_bytes = ("<Q", 8) if self.wide else ("<I", 4)
         self.parts_at, self.sections_at = struct.unpack_from(
             "<QQ" if self.wide else "<II", head, self.layout.table_positions)
         self.part_size, self.part_count, self.section_size, self.section_count = struct.unpack_from(

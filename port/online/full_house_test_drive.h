@@ -26,6 +26,7 @@
 enum
 {
 	DRIVE_START_TICK = 5 * TICKS_A_SECOND,	/* wait five seconds of game time before placing drivers */
+	DRIVE_TARGET_CHOICES = 3,	/* choose among the nearest distinct target distances */
 	/* milliseconds */
 	DRIVE_FIRE_CYCLE_MS = 3000,
 	DRIVE_FIRING_MS = 2200,
@@ -34,7 +35,7 @@ enum
 	DRIVE_PUTS = 700,	/* the host puts somebody beside a vehicle so often, */
 	DRIVE_AGAIN = 9000,	/* the same player so long after the last time, */
 	DRIVE_SAME = 6000,	/* and one beside the same vehicle */
-	DRIVE_ASKS = 4500,	/* who was put there holds X for so long at most */
+	DRIVE_ASKS = 4500,	/* who was put there tries X for so long at most */
 	DRIVE_HEADS = 7000,	/* a driver picks a target again after so long */
 	DRIVE_STUCK = 1500,	/* it stood for so long: it backs off, */
 	DRIVE_BACKS = 1200,	/* for so long */
@@ -57,7 +58,7 @@ struct s_drive_local
 	unsigned int backing_since;	/* start of reverse, or 0 when driving forward */
 	unsigned int exit_since;	/* start of the wait to get out, or 0 */
 };
-static s_drive_local drive_local[4];
+static s_drive_local drive_local[k_local_player_limit];
 static long drive_frames;		/* frames of a player here with a wheel in its hands */
 static long drive_fires;		/* driving frames in which either barrel is in the firing state */
 static long drive_flights;		/* and in which it was one that does tricks */
@@ -80,15 +81,14 @@ static long drive_target(long player, const real *at, real minimum_distance, lon
 {
 	long mine = NONE, best = NONE;
 	player_unit(player, &mine);
+	real least = minimum_distance;
 	for (; skip >= 0; skip--)
 	{
-		real least = best == NONE ? minimum_distance : 0.0f, there[3];
-		if (best != NONE && player_unit_position(best, there))
-			least = separation(at, there);
 		long next = NONE;
 		real nearest = 1000000.0f;
 		for (long i = 0; i < PLAYERS; i++)
 		{
+			real there[3];
 			long parent = NONE;
 			if (i == player || player_unit(i, &parent) == NONE || (parent != NONE && parent == mine) || !voice_player_is_alive(i) ||
 				voice_players_on_same_side(i, player) || !player_unit_position(i, there))
@@ -103,6 +103,7 @@ static long drive_target(long player, const real *at, real minimum_distance, lon
 		if (next == NONE)
 			break;
 		best = next;
+		least = nearest;
 	}
 	return best;
 }
@@ -131,8 +132,7 @@ static void drive_steers(long local, long vehicle, const real *at, unsigned int 
 		rider.target_since = 0;
 	pad->analog[PAD_FIRE] = aims && now % DRIVE_FIRE_CYCLE_MS < DRIVE_FIRING_MS ? 255 : 0;
 	/* it backs off for a while when it stands against something */
-	real along[2];
-	if (board_speed(vehicle, along) > DRIVE_MOVING_SPEED)
+	if (board_speed(vehicle) > DRIVE_MOVING_SPEED)
 		rider.stuck_since = now;
 	if (now - rider.stuck_since >= DRIVE_STUCK && !rider.backing_since)
 		rider.backing_since = marked(now);
@@ -147,9 +147,10 @@ static void drive_steers(long local, long vehicle, const real *at, unsigned int 
 	drive_flights += flies;
 	if (flies && now % DRIVE_TRICK_CYCLE_MS < DRIVE_TRICK_MS)
 	{
+		bool loop = now / DRIVE_TRICK_CYCLE_MS % 2 != 0;
 		pad->analog[PAD_JUMP] = 255;
-		pad->left_y = now / DRIVE_TRICK_CYCLE_MS % 2 ? -32767 : 0;
-		pad->left_x = now / DRIVE_TRICK_CYCLE_MS % 2 ? 0 : 32767;
+		pad->left_y = loop ? -32767 : 0;
+		pad->left_x = loop ? 0 : 32767;
 	}
 }
 
@@ -168,7 +169,7 @@ static void drive_rides(long local, long player, long vehicle, const real *at, u
 	if (!rider.target_since || now - rider.target_since >= DRIVE_HEADS)
 	{
 		rider.target_since = marked(now);
-		rider.target = drive_target(player, at, DRIVE_FAR, (now / 1000 + local) % 3);
+		rider.target = drive_target(player, at, DRIVE_FAR, (now / 1000 + local) % DRIVE_TARGET_CHOICES);
 	}
 	if (!vehicle_is_overturned(vehicle) && wheel)
 	{
@@ -266,11 +267,10 @@ static void drive_host_frame(void)
 			long vehicle = vehicles[(turn + k) % count];
 			if (drive_flies(vehicle) != (k < count))
 				continue;
-			real along[2];
 			long slot = drive_vehicle_slot(vehicle, filled, filled_at);
 			const byte *object = object_data(vehicle);
 			if (!board_vehicle_is_free(vehicle, object) || (filled[slot] == vehicle && now - filled_at[slot] < DRIVE_SAME) ||
-				board_speed(vehicle, along) > DRIVE_MAX_ENTRY_SPEED || !board_puts(player, vehicle, board_seat_of(object, true)))
+				board_speed(vehicle) > DRIVE_MAX_ENTRY_SPEED || !board_puts(player, vehicle, board_seat_of(object, true)))
 				continue;
 			filled[slot] = vehicle;
 			filled_at[slot] = now;

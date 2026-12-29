@@ -1,13 +1,33 @@
 """Check the app's compiler targets and library layout without an Android SDK."""
 
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from unittest.mock import Mock, patch
 from xml.etree import ElementTree
+from zipfile import ZipFile
 
 import build_app
 import link
+
+
+def check_build_inputs(folder):
+    """Reject a stale library before preparing the output, even when scratch space is inside the tree."""
+    out = folder / "out"
+    command = [sys.executable, "-B", build_app.__file__, out, "--sdk", folder, "--jdk", folder,
+               "--library", folder / "libgame.so"]
+    header = "port/compat/msvc.h"
+    build_app.made_of.write(folder, {header: "old"})
+    stale = subprocess.run(command, capture_output=True, text=True)
+    assert stale.returncode == 1 and "changed since then: " + header in stale.stderr
+    assert not out.exists()
+
+    # A current library still cannot be packaged inside the repository.
+    build_app.made_of.write(folder, {header: build_app.made_of.checksum((build_app.ROOT / header).read_bytes())})
+    current = subprocess.run(command, capture_output=True, text=True)
+    assert current.returncode == 2 and "outside the repository" in current.stderr
+    assert not out.exists()
 
 
 def check_targets(folder):
@@ -22,6 +42,21 @@ def check_targets(folder):
     build_app.compile_java(run, tools, folder)
     command = run.call_args.args
     assert command[command.index("--min-api") + 1] == minimum
+
+
+def check_package(folder):
+    """Check library names and order in the APK, even with a custom game library name."""
+    base = folder / "base.apk"
+    game, bridge = folder / "custom.so", folder / "libbridge.so"
+    decoder = [folder / "libavutil.so", folder / "libavcodec.so", folder / "film-decoder.txt"]
+    for file in [folder / "classes.dex", game, bridge, *decoder]:
+        file.write_bytes(file.name.encode())
+    build_app.add_code(base, folder, game, bridge, decoder)
+    with ZipFile(base) as package:
+        assert package.namelist() == [
+            "classes.dex", "lib/arm64-v8a/libgame.so", "lib/arm64-v8a/libbridge.so",
+            "lib/arm64-v8a/libavutil.so", "lib/arm64-v8a/libavcodec.so", "assets/film-decoder.txt"]
+        assert package.read("lib/arm64-v8a/libgame.so") == b"custom.so"
 
 
 def check_segments():
@@ -52,5 +87,7 @@ def check_segments():
 if __name__ == "__main__":
     (build_app.ROOT / "build").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=build_app.ROOT / "build") as temp:
+        check_build_inputs(Path(temp))
         check_targets(Path(temp))
+        check_package(Path(temp))
     check_segments()

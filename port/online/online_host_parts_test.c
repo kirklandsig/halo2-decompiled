@@ -6,7 +6,7 @@
    build_test.py --native runs this test. To run it alone on Linux, build from the root with
    clang -std=c99 -DPORT_ONLINE_NATIVE -ffunction-sections -Wl,--gc-sections -Wl,--wrap=socket -pthread \
        port/online/online_host_parts_test.c port/online/online_host.c port/online/online_host_posix.c \
-       port/online/online_host_trace.c -o build/online_host_parts_test
+       port/online/online_host_trace.c port/online/online_host_lag.c -o build/online_host_parts_test
    The linker drops the unused host calls and their runtime dependencies. */
 #include "online_native_test_host.c"
 #include "online_host_system.h"
@@ -73,6 +73,18 @@ int main(void)
 	assert(!port_test_udp_free(65536) && attempts == 0);
 	assert(!port_test_udp_free(65535) && attempts == 1);
 	check_wait_limit();
+	/* A regression here would wait forever. */
+	alarm(5);
+	for (int lag = 1; lag >= 0; lag--)
+	{
+		setenv("PORT_ONLINE_LAG", lag ? "1" : "0", 1);
+		port_net_lag_read_settings();
+		assert(port_net_lag_on() == lag);
+		assert(port_net_wait(0, NULL, NULL, NULL, 0) == 0);
+		assert(port_net_wait(0, NULL, NULL, NULL, -1) == -1);
+		assert(port_net_last_reason() == PORT_NET_ERROR_OTHER);
+	}
+	alarm(0);
 	setenv("PORT_ONLINE_TRACE_PACKETS", "1", 1);
 	check_prefix(NULL, 1, "[]");
 	check_prefix(bytes, -1, "[]");

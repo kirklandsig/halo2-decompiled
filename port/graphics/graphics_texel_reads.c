@@ -98,7 +98,7 @@ static inline __attribute__((always_inline)) unsigned port_texel_u32(BYTE const 
 /* Locate a 4 by 4 block of compressed texels. DXT3 and DXT5 put eight bytes of alpha before the colours. */
 static inline __attribute__((always_inline)) BYTE const *port_dxt_block(struct port_sampler const *s, DWORD bx, DWORD by)
 {
-	DWORD const bytes = s->kind == PORT_TEXEL_DXT1 ? 8 : 16;
+	DWORD const bytes = port_wide_block_bytes(s->kind);
 	return s->bits + by * s->pitch + bx * bytes;
 }
 
@@ -349,14 +349,8 @@ void port_texel(struct port_sampler const *s, DWORD x, DWORD y,
 		port_block_texel(s, x, y, out);
 	else
 	{
-		DWORD offset;
-		if (!s->swizzled)
-			offset = y * s->pitch + x * s->bytes;
-		else if (s->depth > 1)
-			/* A volume read as a flat texture uses its first slice in volume order. */
-			offset = port_swizzle3(x, y, 0, s->width, s->height, s->depth) * s->bytes;
-		else
-			offset = port_swizzle(x, y, s->width, s->height) * s->bytes;
+		DWORD const offset = s->swizzled ? port_swizzled_texel_offset(s, x, y) * s->bytes :
+			y * s->pitch + x * s->bytes;
 		port_texel_bytes(s, s->bits + offset, out);
 	}
 	if (s->signs)
@@ -393,6 +387,15 @@ static inline __attribute__((always_inline)) void port_texel_at(struct port_samp
 	port_texel(s, x, y, out);
 }
 
+/* Blend four texels across each row and then down between rows, one vector for all four channels. */
+static inline __attribute__((always_inline)) port_vec port_filter_four(float const t00[4], float const t10[4],
+	float const t01[4], float const t11[4], float across, float down)
+{
+	port_vec const top = port_vload(t00) + (port_vload(t10) - port_vload(t00)) * port_vsplat(across);
+	port_vec const bottom = port_vload(t01) + (port_vload(t11) - port_vload(t01)) * port_vsplat(across);
+	return top + (bottom - top) * port_vsplat(down);
+}
+
 /* the texture at a coordinate in texels (u, v): the nearest texel (point)
    or the four around it weighed (linear), texel centres at the half */
 void port_sample(struct port_sampler const *s, float u, float v, int linear, float out[4])
@@ -408,16 +411,12 @@ void port_sample(struct port_sampler const *s, float u, float v, int linear, flo
 		float a = fu - iu, b = fv - iv;
 		float t00[4], t10[4], t01[4], t11[4];
 		long i = port_texel_whole(iu), j = port_texel_whole(iv);
-		port_vec top, bottom, weighed;
+		port_vec weighed;
 		port_texel_at(s, i, j, t00);
 		port_texel_at(s, i + 1, j, t10);
 		port_texel_at(s, i, j + 1, t01);
 		port_texel_at(s, i + 1, j + 1, t11);
-		/* the four parts at once: top = t00 + (t10 - t00) * a, bottom the same
-		   below, then top + (bottom - top) * b */
-		top = port_vload(t00) + (port_vload(t10) - port_vload(t00)) * port_vsplat(a);
-		bottom = port_vload(t01) + (port_vload(t11) - port_vload(t01)) * port_vsplat(a);
-		weighed = top + (bottom - top) * port_vsplat(b);
+		weighed = port_filter_four(t00, t10, t01, t11, a, b);
 		memcpy(out, &weighed, sizeof(weighed));
 	}
 }
@@ -450,9 +449,9 @@ void port_sample3(struct port_sampler const *s, float u, float v, float w, int l
 		float fu = u - 0.5f, fv = v - 0.5f, fw = w - 0.5f;
 		float iu = port_floorf(fu), iv = port_floorf(fv), iw = port_floorf(fw);
 		float a = fu - iu, b = fv - iv, d = fw - iw;
-		float slices[2][4];
+		port_vec slices[2], weighed;
 		long i = port_texel_whole(iu), j = port_texel_whole(iv), k = port_texel_whole(iw);
-		int c, n;
+		int n;
 		for (n = 0; n < 2; n++)
 		{
 			float t00[4], t10[4], t01[4], t11[4];
@@ -460,15 +459,10 @@ void port_sample3(struct port_sampler const *s, float u, float v, float w, int l
 			port_texel3_at(s, i + 1, j, k + n, t10);
 			port_texel3_at(s, i, j + 1, k + n, t01);
 			port_texel3_at(s, i + 1, j + 1, k + n, t11);
-			for (c = 0; c < 4; c++)
-			{
-				float top = t00[c] + (t10[c] - t00[c]) * a;
-				float bottom = t01[c] + (t11[c] - t01[c]) * a;
-				slices[n][c] = top + (bottom - top) * b;
-			}
+			slices[n] = port_filter_four(t00, t10, t01, t11, a, b);
 		}
-		for (c = 0; c < 4; c++)
-			out[c] = slices[0][c] + (slices[1][c] - slices[0][c]) * d;
+		weighed = slices[0] + (slices[1] - slices[0]) * port_vsplat(d);
+		memcpy(out, &weighed, sizeof(weighed));
 	}
 }
 
@@ -597,6 +591,26 @@ static inline __attribute__((always_inline)) void port_blend_mips(struct port_pi
 	state->counts->mip_weighed++;
 }
 
+/* Read the selected level of a flat texture or cube face. Only linear layouts already use texel units.
+   A flat texture at level zero needs no copy of the sampler. */
+static inline __attribute__((always_inline)) void port_sample_face(struct port_sampler const *s, size_t face_offset,
+	DWORD first, float u, float v, int weigh_four, float out[4])
+{
+	struct port_sampler level;
+	struct port_sampler const *from = s;
+	if (first || s->cube)
+	{
+		port_sampler_face_level(s, first, face_offset, &level);
+		from = &level;
+	}
+	if (!s->linear)
+	{
+		u *= (float)from->width;
+		v *= (float)from->height;
+	}
+	port_sample(from, u, v, weigh_four, out);
+}
+
 /* Reads a texture at u, v through a level of detail: a flat texture, or one
    face of a cube map. u and v are in texels for a linear texture (s->linear)
    and in fractions of the size otherwise. The linear filter is another
@@ -610,43 +624,26 @@ static inline __attribute__((always_inline)) void port_blend_mips(struct port_pi
 void port_sample_lod(struct port_pixel_state const *state, struct port_sampler const *s, size_t face_offset,
 	float u, float v, float lod, float out[4])
 {
-	struct port_sampler level;
-	struct port_sampler const *from = s;
+	DWORD first;
+	float part;
+	int weigh_four;
+	/* Magnification (also for NaN) never needs a second level. */
 	if (!(lod > 0.0f))
 	{
-		if (s->cube)
-		{
-			port_sampler_face_level(s, 0, face_offset, &level);
-			from = &level;
-		}
-		if (!s->linear)
-		{
-			u *= (float)s->width;
-			v *= (float)s->height;
-		}
-		port_sample(from, u, v, s->mag_filter == D3DTEXF_LINEAR, out);
+		port_sample_face(s, face_offset, 0, u, v, s->mag_filter == D3DTEXF_LINEAR, out);
 		return;
 	}
+	weigh_four = s->min_filter == D3DTEXF_LINEAR;
+	first = port_first_mip(s, lod, &part);
+	port_sample_face(s, face_offset, first, u, v, weigh_four, out);
+	if (part > 0.0f)
 	{
-		int weigh_four = s->min_filter == D3DTEXF_LINEAR;
-		float part;
-		DWORD const first = port_first_mip(s, lod, &part);
-		if (first || s->cube)
-		{
-			port_sampler_face_level(s, first, face_offset, &level);
-			from = &level;
-		}
-		if (s->linear)
-			port_sample(from, u, v, weigh_four, out);
-		else
-			port_sample(from, u * (float)from->width, v * (float)from->height, weigh_four, out);
-		if (part > 0.0f)
-		{
-			float next[4];
-			port_sampler_face_level(s, first + 1, face_offset, &level);
-			port_sample(&level, u * (float)level.width, v * (float)level.height, weigh_four, next);
-			port_blend_mips(state, out, next, part);
-		}
+		/* A second level always takes fractional coordinates. Linear layouts have one level. */
+		struct port_sampler level;
+		float next[4];
+		port_sampler_face_level(s, first + 1, face_offset, &level);
+		port_sample(&level, u * (float)level.width, v * (float)level.height, weigh_four, next);
+		port_blend_mips(state, out, next, part);
 	}
 }
 
@@ -655,7 +652,8 @@ void port_sample_lod(struct port_pixel_state const *state, struct port_sampler c
    shadow map is (its render target entry 9, PORT_SHADOW_FORMAT). The read
    goes through the stage's filter and address modes, and each texel is
    compared with the third coordinate over q (port_shadow_test), which a copy
-   of the sampler carries (one level). The game reads its maps so under
+   of the sampler carries (one level). When q is zero, all three
+   coordinates stay unchanged. The game reads its maps so under
    texture mode 2 (its light passes' programs, PSTextureModes 0x22); mode 1
    reads them the same */
 void port_sample_shadow(struct port_pixel_state const *state, struct port_sampler const *s,

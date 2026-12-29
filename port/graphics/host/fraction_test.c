@@ -78,7 +78,7 @@ static uint32_t word_of_bits(uint32_t bits)
 	uint32_t const significand = (bits & 0x7fffffu) | 0x800000u;
 	uint32_t const shift_count = 126 - exponent;
 	uint32_t const depth = shift_count <= 24 ? (significand + ((1u << shift_count) >> 1)) >> shift_count : 0;
-	if (bits == 0 || bits > 0x7f800000u)
+	if (bits > 0x7f800000u)
 		return 0;
 	return exponent >= 127 ? PORT_DEPTH_MAX : depth;
 }
@@ -152,8 +152,9 @@ static inline float root(float x, float near)
    of floats, including values between depth steps, negatives and NaN. */
 static void other_floats(void)
 {
-	/* A quiet NaN, the smallest negative subnormal in magnitude and -1. */
-	static uint32_t const extra[] = { 0x7fc00000u, 0x80000001u, 0xbf800000u };
+	/* Both zeros, the smallest subnormals, -1, both infinities and a NaN of each sign. */
+	static uint32_t const extra[] = { 0, 0x80000000u, 1, 0x80000001u, 0xbf800000u,
+		0x7f800000u, 0xff800000u, 0x7fc00000u, 0xffc00000u };
 	unsigned long tried = 0, wrong = 0;
 	uint32_t bits;
 	unsigned i;
@@ -181,7 +182,7 @@ static void inverses(void)
 	{
 		float const b = float_of(0x3f800000u | part), q = 1.0f / b;
 		/* First quotients from three steps below the true one to four above it. The last case, 5, is
-		   port_card_inverse's: one step up where the divisor's low bit is set. */
+		   port_card_inverse's simulated error: one step up where the divisor's low bit is set. */
 		for (k = -3; k <= 5; k++)
 		{
 			float const first = float_of(bits_of(q) + (k == 5 ? part & 1 : (uint32_t)k)), made = inverse(b, first);

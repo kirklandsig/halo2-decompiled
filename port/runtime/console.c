@@ -10,7 +10,7 @@
      requests to start another program or open the dashboard.
    - port_XLoadSection handles requests for loadable sections.
    - port_XSaveFloatingPointStateForDpc saves the floating-point state
-     that the game restores after a callback.
+     that the callback restores before it returns.
 
    Saved games are in save_folders.c, their signatures in save_signatures.c
    and map packs in map_packs.c.
@@ -157,7 +157,7 @@ long PORT_HOST_CALL port_campaign_players(void)
 	return players == 3 || players == 4 ? (long)players : 2;
 }
 
-/* whether every window of a split screen has one player's detail
+/* whether every window of a split screen has one player's material detail
    (include/rendering/split_screen_detail.h). Two of the game's files ask, each once */
 long PORT_HOST_CALL port_split_screen_full_detail(void)
 {
@@ -276,9 +276,10 @@ static void port_dashboard_say(const LD_LAUNCH_DASHBOARD *dashboard)
    this as a normal exit on the host.
 
    The log says so, with the page and the first words of the launch data (zeros
-   after a demo or downloader launch). So a run's log tells this end from others,
-   and why the game asked for it: a "no" to the legal text or changed settings
-   (disc_error_overlay.cpp), too little room for saves, the network problems
+   after a demo or downloader launch). So a run's log tells this end from others.
+   The main menu request looks the same after a "no" to the legal text
+   (main_menu.cpp) and a button press on the disc error screen (disc_error_overlay.cpp).
+   Other pages indicate trouble saving or too little room for saves, the network problems
    dialog's troubleshooter or the online menu (dialog_callbacks.cpp), or the new
    account sign up (online_account_picker.cpp). */
 PORT_EXPORT(XLaunchNewImage, "_XLaunchNewImage@8");

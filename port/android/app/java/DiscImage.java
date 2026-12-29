@@ -78,12 +78,15 @@ final class DiscImage implements GameFiles.Tree, Closeable {
             String path = file.getKey();
             if (!path.startsWith(folder))
                 continue;
-            String name = path.substring(folder.length());
-            int slash = name.indexOf('/');
-            if (slash < 0)
+            int slash = path.indexOf('/', folder.length());
+            if (slash < 0) {
+                String name = path.substring(folder.length());
                 entries.add(new GameFiles.Entry(name, path, false, file.getValue().bytes, file.getValue().start));
-            else if (folders.add(name.substring(0, slash)))
-                entries.add(new GameFiles.Entry(name.substring(0, slash), folder + name.substring(0, slash + 1), true, 0, 0));
+            } else {
+                String child = path.substring(folder.length(), slash);
+                if (folders.add(child))
+                    entries.add(new GameFiles.Entry(child, path.substring(0, slash + 1), true, 0, 0));
+            }
         }
         return entries;
     }

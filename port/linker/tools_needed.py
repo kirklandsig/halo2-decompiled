@@ -68,7 +68,8 @@ def add_linux_tools(tools, args, game):
 
 def add_list_tools(tools, args, game):
     """What the lists of the game's code are read with."""
-    loops = bool(getattr(args, "loops", False) or getattr(args, "game_opt", None))
+    optimised = bool(getattr(args, "game_opt", None))
+    loops = getattr(args, "loops", False) or (optimised and not getattr(args, "no_loops", False))
     tools.add("objdump", "reads the objects' loops (--loops, --game-opt)" if loops else
               "names the instruction a run stopped at", needed=loops)
     if getattr(args, "reach", False):
@@ -127,6 +128,11 @@ def tool_report(args, probe):
             package = TOOL_PACKAGES.get(name)
             missing.append("  %s: %s%s" % (name, what, "; on Debian and Ubuntu the package %s" % package
                                            if package else ""))
+    compiler = any(name == "g++" and path for name, path, _, _ in rows)
+    if getattr(args, "no_host_link", False) or not compiler:
+        reason = "--no-host-link" if compiler else "g++ is missing"
+        lines.append("  %-*s  not checked (%s)" % (width, "32-bit libraries", reason))
+        return lines, missing
     files = host_link_files(args)
     lines.append("  %-*s  %s" % (width, "32-bit libraries", "MISSING: g++ -m32 does not find " + ", ".join(files)
                                  if files else "found: " + ", ".join(HOST_LINK_FILES)))
@@ -141,7 +147,7 @@ def link_options_text(args):
     text = "--compiler %s" % args.compiler
     if args.compiler == "clang":
         text += " --target %s" % args.target
-    for flag in ("windows", "loops", "reach", "trace_files"):
+    for flag in ("windows", "loops", "no_loops", "no_host_link", "reach", "trace_files"):
         if getattr(args, flag, False):
             text += " --" + flag.replace("_", "-")
     if getattr(args, "game_opt", None):

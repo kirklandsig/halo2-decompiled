@@ -92,8 +92,8 @@ static void port_render_state_set(DWORD state, DWORD value)
 
 /* D3DDevice_SetRenderState(state, value): 15 game files; render_device_initialize
    sets the start-up states (z enable 2, z write 1, z function 0x203, ...),
-   and the game reads some back through D3DDevice_GetRenderState and the
-   table itself. Stored in the table. */
+   and the game reads some back through D3DDevice_GetRenderState.
+   Stored in the table. */
 PORT_GFX_CALL(D3DDevice_SetRenderState);
 void WINAPI port_D3DDevice_SetRenderState(D3DRENDERSTATETYPE state, DWORD value)
 {
@@ -186,7 +186,8 @@ void WINAPI port_D3DDevice_SetPixelShader(DWORD handle)
    and other callers supply a 0xf0-byte definition. They often use the stack
    or reuse g_render_pixel_shader_definition for the next draw. The copy
    keeps later changes from affecting earlier draws.
-   graphics_pixel_colour.c runs the program for each pixel. */
+   In software, graphics_pixel_colour.c interprets the combiners for each pixel
+   or the rasterizer uses a plan built once per draw. Vulkan generates a fragment shader. */
 PORT_GFX_CALL(D3DDevice_SetPixelShaderProgram);
 void WINAPI port_D3DDevice_SetPixelShaderProgram(D3DPIXELSHADERDEF const *program)
 {
@@ -308,7 +309,7 @@ void WINAPI port_D3DDevice_SetScissors(DWORD count, BOOL exclusive, void const *
 }
 
 /* D3DDevice_SetDepthClipPlanes(near, far, flags): three game files pass
-   g_render_near_depth and g_render_far_depth (scaled for the first person view) with the
+   g_render_near_depth and g_render_far_depth (only the near depth is scaled for the first person view) with the
    vertex program flag. Stored where the game's build stores them, at the
    device's +0x1c10 and +0x1c14 with the flag ORed into +0x1c18
    (depth_range_apply_parameters's inline form), once the words written before are read. */

@@ -94,21 +94,21 @@ static void port_shader_dot_vector(struct port_spirv *s, uint32_t const texel[4]
    negated (5), signed (6) and signed negated (7). */
 static uint32_t port_shader_map_input(struct port_spirv *s, uint32_t value, unsigned mapping)
 {
-	uint32_t c;
-	switch (mapping & 7)
+	uint32_t clamped;
+	mapping &= 7;
+	if (mapping == 6)
+		return value;
+	if (mapping == 7)
+		return port_negate(s, value);
+	clamped = port_clamp_between(s, value, 0.0f, 1.0f);
+	switch (mapping)
 	{
-	case 0: return port_clamp_between(s, value, 0.0f, 1.0f);
-	case 1: return port_sub(s, port_const_f(s, 1.0f), port_clamp_between(s, value, 0.0f, 1.0f));
-	case 2: return port_sub(s, port_mul(s, port_const_f(s, 2.0f), port_clamp_between(s, value, 0.0f, 1.0f)),
-		port_const_f(s, 1.0f));
-	case 3: return port_add(s, port_mul(s, port_const_f(s, -2.0f), port_clamp_between(s, value, 0.0f, 1.0f)),
-		port_const_f(s, 1.0f));
-	case 4: return port_sub(s, port_clamp_between(s, value, 0.0f, 1.0f), port_const_f(s, 0.5f));
-	case 5:
-		c = port_clamp_between(s, value, 0.0f, 1.0f);
-		return port_add(s, port_negate(s, c), port_const_f(s, 0.5f));
-	case 6: return value;
-	default: return port_negate(s, value);
+	case 1: return port_sub(s, port_const_f(s, 1.0f), clamped);
+	case 2: return port_sub(s, port_mul(s, port_const_f(s, 2.0f), clamped), port_const_f(s, 1.0f));
+	case 3: return port_add(s, port_mul(s, port_const_f(s, -2.0f), clamped), port_const_f(s, 1.0f));
+	case 4: return port_sub(s, clamped, port_const_f(s, 0.5f));
+	case 5: return port_add(s, port_negate(s, clamped), port_const_f(s, 0.5f));
+	default: return clamped;
 	}
 }
 
@@ -131,7 +131,7 @@ static uint32_t port_shader_scale_output(struct port_spirv *s, uint32_t value, u
    The software path uses port_vinput and port_alpha_input in graphics_pixel_colour.c. */
 static void port_shader_combiner_input(struct port_fragment *f, unsigned byte, int alpha_portion, uint32_t out[3])
 {
-	unsigned reg = byte & 15, use_alpha = (byte >> 4) & 1, mapping = (byte >> 5) & 7;
+	unsigned reg = byte & 15, use_alpha = (byte >> 4) & 1, mapping = byte >> 5;
 	int i;
 	if (alpha_portion)
 	{
@@ -173,7 +173,7 @@ static void port_shader_combiner_half(struct port_fragment *f, uint32_t next[16]
 {
 	struct port_spirv *s = &f->s;
 	int n = alpha_portion ? 1 : 3, i;
-	uint32_t a[3], b[3], c[3], d[3], ab[3], cd[3], sum[3], choose = 0;
+	uint32_t a[3], b[3], c[3], d[3], ab[3], cd[3], choose = 0;
 	struct port_plan_outputs const dest = port_plan_outputs_of(outputs);
 	unsigned mapping = (outputs >> 15) & 7;
 	int ab_dot = !alpha_portion && (outputs & 0x2000), cd_dot = !alpha_portion && (outputs & 0x1000);
@@ -200,30 +200,20 @@ static void port_shader_combiner_half(struct port_fragment *f, uint32_t next[16]
 	}
 	for (i = 0; i < n; i++)
 	{
-		sum[i] = mux ? port_select(s, choose, cd[i], ab[i]) : port_add(s, ab[i], cd[i]);
+		int const component = alpha_portion ? 3 : i;
+		uint32_t sum = mux ? port_select(s, choose, cd[i], ab[i]) : port_add(s, ab[i], cd[i]);
 		ab[i] = port_shader_scale_output(s, ab[i], mapping);
 		cd[i] = port_shader_scale_output(s, cd[i], mapping);
-		sum[i] = port_shader_scale_output(s, sum[i], mapping);
+		sum = port_shader_scale_output(s, sum, mapping);
+		if (dest.ab)
+			next[dest.ab][component] = ab[i];
+		if (dest.cd)
+			next[dest.cd][component] = cd[i];
+		if (dest.sum)
+			next[dest.sum][component] = sum;
 	}
 	if (alpha_portion)
-	{
-		if (dest.ab)
-			next[dest.ab][3] = ab[0];
-		if (dest.cd)
-			next[dest.cd][3] = cd[0];
-		if (dest.sum)
-			next[dest.sum][3] = sum[0];
 		return;
-	}
-	for (i = 0; i < 3; i++)
-	{
-		if (dest.ab)
-			next[dest.ab][i] = ab[i];
-		if (dest.cd)
-			next[dest.cd][i] = cd[i];
-		if (dest.sum)
-			next[dest.sum][i] = sum[i];
-	}
 	if ((outputs & PORT_AB_BLUE_TO_ALPHA) && dest.ab)
 		next[dest.ab][3] = ab[2];
 	if ((outputs & PORT_CD_BLUE_TO_ALPHA) && dest.cd)
@@ -300,7 +290,8 @@ static void port_fragment_dot_stage(struct port_fragment *f, DWORD stage, int re
 	struct port_shader_key const *key = f->key;
 	struct port_spirv *s = &f->s;
 	uint32_t const zero = port_const_f(s, 0.0f);
-	uint32_t *t = f->regs[PORT_REG_T0 + stage], normal[3];
+	uint32_t *t = f->regs[PORT_REG_T0 + stage], normal[3], reflection[3];
+	uint32_t const *direction;
 	DWORD const mode = key->modes[stage];
 	int c;
 	port_shader_dot_vector(s, f->regs[PORT_REG_T0 + key->input_textures[stage]], key->dot_mappings[stage], vectors[stage]);
@@ -319,12 +310,11 @@ static void port_fragment_dot_stage(struct port_fragment *f, DWORD stage, int re
 	{
 		port_shader_dot_vector(s, f->regs[PORT_REG_T0 + key->input_textures[3]], key->dot_mappings[3], vectors[3]);
 		normal[2] = port_shader_dot3(s, f->loaded[5], vectors[3]);
-		f->lods[stage] = port_shader_lookup_lod(f, stage, mode, (uint32_t const (*)[3])vectors);
-		port_shader_sample_cube(f, stage, normal, t);
+		direction = normal;
 	}
 	else
 	{
-		uint32_t eye[3], reflection[3], length_squared, along;
+		uint32_t eye[3], length_squared, along;
 		normal[2] = dots[3];
 		eye[0] = f->loaded[3][3];
 		eye[1] = f->loaded[4][3];
@@ -335,9 +325,10 @@ static void port_fragment_dot_stage(struct port_fragment *f, DWORD stage, int re
 			port_mul(s, port_mul(s, port_const_f(s, 2.0f), along), port_inverse(s, length_squared)), zero);
 		for (c = 0; c < 3; c++)
 			reflection[c] = port_sub(s, port_mul(s, normal[c], along), eye[c]);
-		f->lods[stage] = port_shader_lookup_lod(f, stage, mode, (uint32_t const (*)[3])vectors);
-		port_shader_sample_cube(f, stage, reflection, t);
+		direction = reflection;
 	}
+	f->lods[stage] = port_shader_lookup_lod(f, stage, mode, (uint32_t const (*)[3])vectors);
+	port_shader_sample_cube(f, stage, direction, t);
 }
 
 /* Write the read of a volume at the stage's first three coordinates times OVER, which port_fragment_over_q makes: one over q,
@@ -401,13 +392,15 @@ static void port_fragment_stage(struct port_fragment *f, DWORD stage, uint32_t d
 			uint32_t const *pair = f->regs[PORT_REG_T0 + key->input_textures[stage]];
 			uint32_t place[2];
 			for (c = 0; c < 2; c++)
-				place[c] = port_add(s, port_mul(s, coord[c], over), port_add(s,
+			{
+				uint32_t const base = port_mul(s, coord[c], over);
+				place[c] = port_add(s, base, port_add(s,
 					port_mul(s, port_uniform(f, PORT_U_PUSH + (int)stage, c), pair[2]),
 					port_mul(s, port_uniform(f, PORT_U_PUSH + (int)stage, 2 + c), pair[1])));
-			/* (its level is that of the place before the push, as the
-			   triangle's planes have it for the exact way) */
-			for (c = 0; c < 2 && key->light; c++)
-				f->level_place[c] = port_mul(s, coord[c], over);
+				/* Choose the level before displacement, as the exact shader's planes do. */
+				if (key->light)
+					f->level_place[c] = base;
+			}
 			port_shader_sample_flat(f, stage, place[0], place[1], t);
 			f->level_place[0] = f->level_place[1] = 0;
 		}
@@ -553,7 +546,7 @@ void port_fragment_alpha_test(struct port_fragment *f, uint32_t alpha)
 /* a blend factor's part c, from the source colour, the destination's and
    the blend colour */
 static uint32_t port_shader_blend_factor(struct port_spirv *s, DWORD factor, uint32_t const source[4],
-	uint32_t const d[4], uint32_t const k[4], int c)
+	uint32_t const destination[4], uint32_t const blend_color[4], int c)
 {
 	uint32_t one = port_const_f(s, 1.0f), rest;
 	switch (factor)
@@ -564,19 +557,19 @@ static uint32_t port_shader_blend_factor(struct port_spirv *s, DWORD factor, uin
 	case PORT_BLEND_INV_SRC_COLOR: return port_sub(s, one, source[c]);
 	case D3DBLEND_SRCALPHA: return source[3];
 	case D3DBLEND_INVSRCALPHA: return port_sub(s, one, source[3]);
-	case PORT_BLEND_DEST_ALPHA: return d[3];
-	case PORT_BLEND_INV_DEST_ALPHA: return port_sub(s, one, d[3]);
-	case PORT_BLEND_DEST_COLOR: return d[c];
-	case PORT_BLEND_INV_DEST_COLOR: return port_sub(s, one, d[c]);
+	case PORT_BLEND_DEST_ALPHA: return destination[3];
+	case PORT_BLEND_INV_DEST_ALPHA: return port_sub(s, one, destination[3]);
+	case PORT_BLEND_DEST_COLOR: return destination[c];
+	case PORT_BLEND_INV_DEST_COLOR: return port_sub(s, one, destination[c]);
 	case PORT_BLEND_SRC_ALPHA_SAT:
 		if (c == 3)
 			return one;
-		rest = port_sub(s, one, d[3]);
+		rest = port_sub(s, one, destination[3]);
 		return port_select(s, port_relation(s, OP_FLESS, source[3], rest), source[3], rest);
-	case D3DBLEND_CONSTANTCOLOR: return k[c];
-	case PORT_BLEND_INV_CONSTANT_COLOR: return port_sub(s, one, k[c]);
-	case D3DBLEND_CONSTANTALPHA: return k[3];
-	case D3DBLEND_INVCONSTANTALPHA: return port_sub(s, one, k[3]);
+	case D3DBLEND_CONSTANTCOLOR: return blend_color[c];
+	case PORT_BLEND_INV_CONSTANT_COLOR: return port_sub(s, one, blend_color[c]);
+	case D3DBLEND_CONSTANTALPHA: return blend_color[3];
+	case D3DBLEND_INVCONSTANTALPHA: return port_sub(s, one, blend_color[3]);
 	default: return one;
 	}
 }
@@ -590,26 +583,30 @@ void port_shader_blend(struct port_fragment *f, uint32_t out[4])
 	struct port_spirv *s = &f->s;
 	struct port_shader_key const *key = f->key;
 	uint32_t pixel = port_shader_attachment_pixel(f, f->target);
-	uint32_t source[4], d[4], k[4];
+	uint32_t source[4], destination[4], blend_color[4];
 	int c;
 	for (c = 0; c < 4; c++)
 	{
 		uint32_t byte = port_glsl1(s, GLSL_FLOOR,
 			port_add(s, port_mul(s, port_extract(s, pixel, key->stencils ? 0 : c), port_const_f(s, 255.0f)),
 				port_const_f(s, 0.5f)));
-		d[c] = port_over_constant(s, byte, PORT_OVER_255);
-		k[c] = port_uniform(f, PORT_U_BLEND, c);
+		destination[c] = port_over_constant(s, byte, PORT_OVER_255);
+		blend_color[c] = port_uniform(f, PORT_U_BLEND, c);
 		source[c] = out[c];
 	}
 	for (c = 0; c < 4; c++)
 	{
-		uint32_t sf = port_shader_blend_factor(s, key->blend_source, source, d, k, c);
-		uint32_t df = port_shader_blend_factor(s, key->blend_destination, source, d, k, c);
-		uint32_t a = port_mul(s, source[c], sf), b = port_mul(s, d[c], df), v;
+		uint32_t sf = port_shader_blend_factor(s, key->blend_source, source, destination, blend_color, c);
+		uint32_t df = port_shader_blend_factor(s, key->blend_destination, source, destination, blend_color, c);
+		uint32_t a = port_mul(s, source[c], sf), b = port_mul(s, destination[c], df), v;
 		switch (key->blend_operation)
 		{
-		case PORT_BLEND_OP_MIN: v = port_select(s, port_relation(s, OP_FLESS, source[c], d[c]), source[c], d[c]); break;
-		case PORT_BLEND_OP_MAX: v = port_select(s, port_relation(s, OP_FGREATER, source[c], d[c]), source[c], d[c]); break;
+		case PORT_BLEND_OP_MIN:
+			v = port_select(s, port_relation(s, OP_FLESS, source[c], destination[c]), source[c], destination[c]);
+			break;
+		case PORT_BLEND_OP_MAX:
+			v = port_select(s, port_relation(s, OP_FGREATER, source[c], destination[c]), source[c], destination[c]);
+			break;
 		case PORT_BLEND_OP_SUBTRACT: v = port_sub(s, a, b); break;
 		case PORT_BLEND_OP_REVERSE_SUBTRACT: v = port_sub(s, b, a); break;
 		default: v = port_add(s, a, b); break;

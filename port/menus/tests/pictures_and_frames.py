@@ -152,14 +152,14 @@ def the_frames_of_a_press_are_counted_to_its_finished_screen():
     still, new, between = (0x6, 0, 0), (0x13, 0, 0), (0xb6, 0, 0)
     opening = [(0x13, 320, 250)] * 4 + [(0x13, 320, 0)] * 2
     samples = made_up_frames([still] * 10 + opening + [new] * 10)
-    parts = dict((n, {"us": 0.05, "game": 0.004, "wait": 0.04, "vertex": 0.001, "pace": 0.005, "draws": 9.0})
+    parts = dict((n, {"us": 0.05, "game": 0.004, "wait": 0.04, "vertex": 0.001, "pace": 0.005, "draws": 9, "cpu": 0.01})
                  for n in range(101, 130))
-    # pressed in frame 107, read in frame 109, moving from 110 to 115: finished with frame 117
+    # Pressed in frame 108, read in frame 110, moving from 111 to 116. Frame 117 finishes the measurement.
     got = press_frames(samples, parts, 0.36, 0.46, 0.51, 0x13, 1.2)
     assert (got["frames"], got["to read"], got["moves"], got["opens"], got["goes"]) == (10, 2, 6, 320, 250), got
     assert abs(got["seconds"] - 0.49) < 0.001 and abs(got["cpu"] - 2.0) < 0.001 and abs(got["run"] - 0.1) < 0.001, got
     drawing = got["drawing"]
-    assert abs(drawing["wait"] - 0.4) < 0.001 and "draws" not in drawing and "us" not in drawing, got
+    assert drawing == {"wait": 0.4, "vertex": 0.01}, got
     assert abs(got["game"] - 0.04) < 0.001 and abs(got["pace"] - 0.05) < 0.001 and got["bytes"] == 40960, got
     # the focus moves on a screen that stays: the runner's own look says when
     got = press_frames(made_up_frames([still] * 20), {}, 0.36, 0.41, 0.41, 0x6, 0.9)
@@ -293,7 +293,7 @@ class MemoryInMotion(FakeMemory):
         self.show(0)
 
     def show(self, frame):
-        """Puts FRAME and its screen, 0x6 and then 0x13, where the window manager has them."""
+        """Set the frame counter and point the window manager to screen 0x6 for frame 0 or 0x13 for frame 1."""
         self.put(self.FRAMES, frame)
         self.put(self.MANAGER + WINDOWS[0][1], self.SCREENS[frame])
         self.put(self.SCREENS[frame] + SCREEN_ID, (0x6, 0x13)[frame])

@@ -1,7 +1,7 @@
 /* port: Test who hears a muted talker when several players share a PC
    in a full house. Start at house_muting_in_the_lobby in the full house
-   test (PORT_TEST_MUTE 1 with PORT_TEST_VOICE 1). Only full_house_test.cpp
-   includes this file.
+   test (PORT_TEST_MUTE 1 with PORT_TEST_VOICE 1). full_house_plans_test.cpp
+   checks which copy expects silence in each part.
 
    The first player of each PC has the headset; its guests hear the others on
    the speakers, which everybody at that PC hears. The game's rule
@@ -24,7 +24,10 @@
 
 enum
 {
-	HOUSE_MUTE_PARTS = 3,
+	PLAYER_MUTES,
+	GUEST_MUTES,
+	NOBODY_MUTES,
+	HOUSE_MUTE_PARTS,
 	HOUSE_MUTE_TIMEOUT_MS = 15000
 };
 static bool house_mutes;	/* PORT_TEST_MUTE */
@@ -51,12 +54,11 @@ static bool mute_speakers_play(long talker)
 	return plays;
 }
 
-/* on the first client: the mute of a part, by its player in part 0, by its
-   guest in part 1, by nobody in part 2 */
+/* Set the first client's mute lists for its player (controller 0) and guest (controller 1). */
 static void house_mute(long part, long host_player)
 {
-	for (long controller = 0; controller < 2; controller++)
-		set_mute_list(part == controller ? host_player : NONE, controller);
+	set_mute_list(part == PLAYER_MUTES ? host_player : NONE, 0);
+	set_mute_list(part == GUEST_MUTES ? host_player : NONE, 1);
 	frame();
 	mute_list_done(0);
 	mute_list_done(1);
@@ -111,14 +113,15 @@ static void house_mute_talk(unsigned int from, s_house_mute_part *seen)
    When the headset should play the talker, the frames played plus the
    loss allowance must exceed 90 percent of the expected frames.
    When the speakers should play the talker, the talker must be on in
-   more than 90 percent of the speaker checks. An output that should
-   be silent must never play the talker. */
+   more than 90 percent of the speaker checks. A headset that should
+   be silent must play no frames. Speakers that should be silent must
+   have the talker off at every speaker check. */
 static bool house_mute_is_right(long part, const char *words, long talker, const s_house_mute_part *seen)
 {
 	const unsigned int most = MUTE_TALK / PORT_VOICE_FRAME_MILLISECONDS;
 	const port_voice_heard *then = &seen->mark[talker];
 	bool headset = mute_headset_plays(talker), speakers = mute_speakers_play(talker);
-	const port_voice_heard now = house_heard_now(talker);
+	const port_voice_heard now = voice_heard_now(talker);
 	unsigned int came = now.frames - then->frames, played = came - (now.off[0] - then->off[0]);
 	bool good = (headset ? (played + house_loss_allowance) * 10 > most * 9 : played == 0) &&
 		(speakers ? seen->loud[talker] * 10 > seen->looks * 9 : seen->loud[talker] == 0);
@@ -126,6 +129,13 @@ static bool house_mute_is_right(long part, const char *words, long talker, const
 		"looks (%s)%s\n", who, part, words, talker, came, most, played, headset ? "is to" : "is not to", seen->loud[talker], seen->looks,
 		speakers ? "are to" : "are not to", good ? "" : " - NOT as it should be");
 	return good;
+}
+
+/* The player's mute affects both PCs. The guest has no headset, so the
+   guest's mute silences a talker only on the first client's speakers. */
+static bool house_expects_silence(long part, bool muter)
+{
+	return part == PLAYER_MUTES || (muter && part == GUEST_MUTES);
 }
 
 /* the three parts in the lobby */
@@ -167,12 +177,11 @@ static void house_muting_in_the_lobby(const char *directory, bool hosting)
 			silent += !mute_headset_plays(talker) || !mute_speakers_play(talker);
 		}
 		check(others == house_talker_count - 1 && right == others, "mute: with guests, the headset and the speakers play each talker by the game's rule");
-		/* a guest has no headset to talk with, so its mute takes nobody's voice from the host */
 		if (muter || hosting)
-			check((silent > 0) == (part < (muter ? 2 : 1)), "mute: and somebody is silent here while one of the two is muted, and nobody after it");
+			check((silent > 0) == house_expects_silence(part, muter), "mute: and somebody is silent here while one of the two is muted, and nobody after it");
 	}
 	if (muter)
-		house_mute(0, host_player);
+		house_mute(PLAYER_MUTES, host_player);
 	frames(MUTE_SETTLE, NULL);
 }
 

@@ -24,13 +24,20 @@ enum
 	FRAMES = 6,
 	MEAN_FRAMES = 2,           /* the frames after the word "mean" */
 	DRAWS = 60,                /* in a frame */
-	MAX_READS = 4,             /* the reads a pixel gets at most */
 	SIDE = 128, LEVELS = 8     /* the textures: 128 x 128 texels down to one */
 };
 
 /* set_sampler_states uses this for both D3DTSS_MINFILTER and D3DTSS_MAGFILTER.
    D3DTSS_MAXANISOTROPY limits the number of reads along the slant. */
 enum { ANISOTROPIC_FILTER = 3 };
+
+/* Each anisotropic choice adds one read to the limit, starting at one.
+   Point and linear filters ignore the random limit. */
+enum
+{
+	POINT_CHOICE, LINEAR_CHOICE, FIRST_ANISOTROPIC,
+	FILTER_CHOICES = FIRST_ANISOTROPIC + PORT_SPREAD_READS
+};
 
 /* Selects a pixel program that reads 2D textures and multiplies the RGB values of stages `one` and `two`.
    When the stages match it uses `one` alone. Alpha always comes from `one`. */
@@ -46,16 +53,16 @@ static void use_pixel_program(DWORD one, DWORD two)
 	D3DDevice_SetPixelShaderProgram(&program);
 }
 
-static D3DTexture *colors[4];      /* one for each stage */
+static D3DTexture *colors[PORT_TEXTURE_STAGES];      /* one for each stage */
 
 /* Creates the textures and fills every texel with a random color. The last texture has only the base level. */
 static void fill_textures(void)
 {
 	D3DLOCKED_RECT locked;
 	seed = 0x2545f491u;
-	for (int stage = 0; stage < 4; stage++)
+	for (int stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 	{
-		int const levels = stage == 3 ? 1 : LEVELS;
+		int const levels = stage == PORT_TEXTURE_STAGES - 1 ? 1 : LEVELS;
 		D3DTexture *t = colors[stage] = D3DDevice_CreateTexture2(SIDE, SIDE, 1, levels, 0, D3DFMT_A8R8G8B8,
 			D3DRTYPE_TEXTURE);
 		for (int level = 0; level < levels; level++)
@@ -73,7 +80,7 @@ static void fill_textures(void)
 /* a rectangle with its corners moved a little, one stage's texture or the product of two on it */
 static void random_draw(void)
 {
-	DWORD const one = next() % 4, two = next() % 2 ? one : next() % 4;
+	DWORD const one = next() % PORT_TEXTURE_STAGES, two = next() % 2 ? one : next() % PORT_TEXTURE_STAGES;
 	bool const same_depth = next() % 3 == 0;
 	texture_test_corner corners[4];
 	float const x0 = between(0.0f, 520.0f), y0 = between(0.0f, 400.0f), x1 = x0 + between(30.0f, 260.0f),
@@ -81,12 +88,15 @@ static void random_draw(void)
 	float const w = between(100.0f, 2000.0f);
 	/* the stages: the nearest texel, four weighed, or one to four reads at most; any level filter and address
 	   modes; at times a level bias */
-	for (DWORD stage = 0; stage < 4; stage++)
+	for (DWORD stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 	{
-		DWORD const kind = next() % 6;
+		DWORD const filter_choice = next() % FILTER_CHOICES;
+		DWORD const filter = filter_choice == POINT_CHOICE ? D3DTEXF_POINT :
+			filter_choice == LINEAR_CHOICE ? D3DTEXF_LINEAR : ANISOTROPIC_FILTER;
 		D3DDevice_SetTexture(stage, stage == one || stage == two ? colors[stage] : NULL);
-		set_sampler_states(stage, kind == 0 ? D3DTEXF_POINT : kind == 1 ? D3DTEXF_LINEAR : ANISOTROPIC_FILTER,
-			kind < 2 ? next() % 5 : kind - 1, next() % 3, 1 + next() % 4, 1 + next() % 4);
+		set_sampler_states(stage, filter,
+			filter_choice < FIRST_ANISOTROPIC ? next() % (PORT_SPREAD_READS + 1) : filter_choice - FIRST_ANISOTROPIC + 1,
+			next() % 3, 1 + next() % 4, 1 + next() % 4);
 		if (next() % 4 == 0)
 		{
 			float const bias = between(-1.0f, 1.0f);
@@ -103,7 +113,7 @@ static void random_draw(void)
 		c.w = same_depth ? w : i < 2 ? w * between(3.0f, 5.0f) : w * between(0.9f, 1.1f);
 	}
 	/* each stage's texture squeezed across and down, half of them turned too */
-	for (int set = 0; set < 4; set++)
+	for (int set = 0; set < PORT_TEXTURE_STAGES; set++)
 	{
 		float const across = between(0.2f, 6.0f), down = between(0.2f, 6.0f);
 		float const turned = next() % 2 ? between(-3.0f, 3.0f) : 0.0f;
@@ -122,11 +132,12 @@ static void random_draw(void)
 /* t alone, on stage 0 */
 static void set_only_texture(D3DTexture *t)
 {
-	for (int stage = 0; stage < 4; stage++)
+	for (int stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 		D3DDevice_SetTexture(stage, stage ? NULL : t);
 }
 
-/* Draw a rectangle with all four stages reading from (0, top) to (right, bottom). */
+/* Draw a rectangle with texture coordinates from (0, top) to (right, bottom) for all four stages.
+   Only stage 0 reads a texture. */
 static inline __attribute__((always_inline)) void draw_sample_rectangle(float x, float y, float width, float height,
 	float right, float top, float bottom)
 {
@@ -138,7 +149,7 @@ static inline __attribute__((always_inline)) void draw_sample_rectangle(float x,
 		c.x = far_x ? x + width : x;
 		c.y = i < 2 ? y : y + height;
 		c.w = 1000.0f;
-		for (int set = 0; set < 4; set++)
+		for (int set = 0; set < PORT_TEXTURE_STAGES; set++)
 		{
 			c.sets[set][0] = far_x ? right : 0.0f;
 			c.sets[set][1] = i < 2 ? top : bottom;
@@ -158,7 +169,7 @@ static bool strip_is_mean_of_reads(D3DSurface *back, int times, int *worst)
 	D3DTexture *t = D3DDevice_CreateTexture2(STRIP_WIDTH, STRIP_HEIGHT, 1, 1, 0, LINEAR_ARGB, D3DRTYPE_TEXTURE);
 	D3DLOCKED_RECT locked;
 	unsigned char greys[STRIP_WIDTH];
-	int const count = times < MAX_READS ? times : MAX_READS;
+	int const count = times < PORT_SPREAD_READS ? times : PORT_SPREAD_READS;
 	float const step = (float)times - 0.25f;           /* texels from one pixel to the next */
 	*worst = 0;
 	seed = 0x1234567u + times;
@@ -171,11 +182,15 @@ static bool strip_is_mean_of_reads(D3DSurface *back, int times, int *worst)
 	}
 	D3DTexture_UnlockRect(t, 0);
 	set_only_texture(t);
-	set_sampler_states(0, ANISOTROPIC_FILTER, MAX_READS, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP);
+	set_sampler_states(0, ANISOTROPIC_FILTER, PORT_SPREAD_READS, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP);
 	use_pixel_program(0, 0);
 	/* a texel to a pixel down, `step` across: this format's coordinates are
 	   counted in texels */
 	draw_sample_rectangle(LEFT, TOP, ACROSS, DOWN, ACROSS * step, 4, DOWN + 4);
+	/* Every pixel uses the same offsets from its center, in units of one pixel step. */
+	double read_offsets[PORT_SPREAD_READS];
+	for (int i = 1; i <= count; i++)
+		read_offsets[i - 1] = (double)i / (count + 1) - 0.5;
 	D3DSurface_LockRect(back, &locked, NULL, 0);
 	for (int y = 0; y < DOWN; y++)
 		for (int x = 0; x < ACROSS; x++)
@@ -183,9 +198,9 @@ static bool strip_is_mean_of_reads(D3DSurface *back, int times, int *worst)
 			/* the reads' places, in texels, each weighed from the two columns it lies between */
 			double const middle = (x + 0.5) * step;
 			double sum = 0.0;
-			for (int i = 1; i <= count; i++)
+			for (int i = 0; i < count; i++)
 			{
-				double at = middle + step * (count > 1 ? (double)i / (count + 1) - 0.5 : 0.0) - 0.5;
+				double const at = middle + step * read_offsets[i] - 0.5;
 				int low = at < 0.0 ? 0 : (int)at;
 				double part = at < 0.0 ? 0.0 : at - low;
 				int high = low < STRIP_WIDTH - 1 ? low + 1 : STRIP_WIDTH - 1;
@@ -217,12 +232,10 @@ static int read_level_grey(D3DSurface *back)
 		D3DTexture_UnlockRect(t, level);
 	}
 	set_only_texture(t);
-	set_sampler_states(0, ANISOTROPIC_FILTER, MAX_READS, D3DTEXF_LINEAR, D3DTADDRESS_WRAP, D3DTADDRESS_WRAP);
+	set_sampler_states(0, ANISOTROPIC_FILTER, PORT_SPREAD_READS, D3DTEXF_LINEAR, D3DTADDRESS_WRAP, D3DTADDRESS_WRAP);
 	use_pixel_program(0, 0);
 	draw_sample_rectangle(200, 200, 64, 64, 64.0f * 12.0f / SIDE, 0, 64.0f / SIDE);
-	D3DSurface_LockRect(back, &locked, NULL, 0);
-	int const grey = ((unsigned char const *)locked.pBits)[230 * locked.Pitch + 4 * 230];
-	D3DSurface_UnlockRect(back);
+	int const grey = surface_word_at(back, 230, 230) & 0xff;
 	D3DDevice_SetTexture(0, NULL);
 	D3DResource_Release(t);
 	return grey;
@@ -244,25 +257,11 @@ static void mean_of_reads(D3DSurface *back)
 		"the slant asks for, four at most, laid evenly along the pixel's step", right);
 	/* Four reads cover twelve texels. At three texels per read the mip level
 	   is log2(3), between levels 1 and 2, so the expected grey is about 51. */
+	static_assert(PORT_SPREAD_READS == 4, "The expected mip level assumes four reads across twelve texels");
 	grey = read_level_grey(back);
 	printf("note twelve times shorter one way: a grey of %d, 32 a level\n", grey);
 	TEST_CHECK("spread", "the level the reads come from is that of the part each stands for",
 		grey > 49 && grey < 53);
-}
-
-/* Prints how many frames the check compared and which path drew, for frames_checked in picture_tests.py. */
-static void print_counts(void)
-{
-	enum { FRAMES_CHECKED = 6, FRAMES_DIFFERENT = 7 };   /* port_backend_counts in graphics_test_calls.h */
-	unsigned long counts[8], drawn[PORT_VULKAN_PIXEL_COUNTS];
-	port_backend_counts(counts);
-	port_vulkan_pixel_counts(drawn);
-	unsigned long const shader = drawn[PORT_VKP_SHADER], texture = drawn[PORT_VKP_TEXTURE];
-	unsigned long const depth = drawn[PORT_VKP_DEPTH], other = drawn[PORT_VKP_OTHER];
-	printf("frames checked %lu, different %lu, draws on the backend %lu, left to the software path %lu "
-		"(%lu %lu %lu %lu)\n",
-		counts[FRAMES_CHECKED], counts[FRAMES_DIFFERENT], drawn[PORT_VKP_DRAWN],
-		shader + texture + depth + other, shader, texture, depth, other);
 }
 
 /* Runs the random draws and prints a checksum for each frame.
@@ -292,7 +291,7 @@ int main(int argc, char **argv)
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
-	load_own_program(textures_program, 4);
+	load_own_program(textures_program, PORT_TEXTURE_STAGES);
 	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
 	D3DDevice_SetRenderTarget(back, depth);
@@ -315,7 +314,7 @@ int main(int argc, char **argv)
 		D3DDevice_Swap(0);
 		D3DResource_Release(back);
 	}
-	print_counts();
+	print_draw_counts();
 	D3DResource_Release(depth);
 	printf("done %d failures\n", test_failures);
 	return test_end();

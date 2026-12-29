@@ -26,7 +26,8 @@ class Goals:
         self.look_round(seconds, tick, reads, scripts, pos)
         self.on_moving_ground(seconds, tick, reads, pos)
         self.kills(tick, reads)
-        self.pace(seconds, tick, pos, fw)
+        if "going_back" not in s:
+            self.pace(seconds, tick, pos, fw)
         self.read_view(seconds, reads)
         if self.look is None:
             return                          # (without its rule the view cannot be turned)
@@ -44,6 +45,8 @@ class Goals:
             self.count_goal(seconds, tick, reads, pos, goal, volume)
             return
         self.act(seconds, tick, reads, pos, fw, goal, volume)
+        if "going_back" in s:
+            return
         self.stand_up(tick)
         # (last, whatever took the sample: this short press of the action button would end a long one at a control)
         self.load_in_a_lull(tick, reads, pos)
@@ -80,8 +83,8 @@ class Goals:
 
     def has_frame(self, seconds, tick, pos, fw):
         """Whether the start's frame is taken, in which the third level's places are written (s["origin"],
-        s["start_facing"]): the unit's place 1.5 s into the play, and its facing, which settles some ticks later; nothing
-        turns the view until then."""
+        s["start_facing"]). At the opening, take the unit's place 1.5 s into play and check its facing at tick 15
+        or later. When play resumes from a save, the frame already comes from two volumes."""
         s = self.s
         if "origin" not in s:
             if seconds < s["play"] + 1.5:
@@ -119,7 +122,7 @@ class Goals:
         Hold back commands because the pause screen would take the button presses.
         If the restore has not happened after MENU_UP seconds, clear the request and resume play."""
         s = self.s
-        if not s.get("going_back"):
+        if "going_back" not in s:
             return False
         if seconds - s["going_back"] < MENU_UP:
             return True
@@ -129,7 +132,7 @@ class Goals:
 
     def only_counts(self, seconds, tick, pos):
         """Whether the followed script's own steps for the third level still run or ended less than RUN_ON ticks
-        ago. The driver only counts the goals they pass until then."""
+        ago. Until then the driver counts the goals they pass and skips act. It can still turn away from a slow view."""
         s = self.s
         passive = s.get("fixed") is not None and tick + s.get("lost", 0) < s["fixed"] + RUN_ON
         if passive != s.get("was_passive"):
@@ -152,15 +155,16 @@ class Goals:
                 or (s.get("ride") or s.get("seat")) and self.ride(seconds, tick, reads, pos))
 
     def in_a_jump(self, tick):
-        """A jump that has begun is allowed to end: a fight or a retreat would drop the steps still to come, the crouch
-        in the air among them."""
+        """Allow a pending push marked "up" or "jump" to end. A fight or a retreat would drop the steps still to come,
+        the crouch in the air among them."""
         jump = self.s.get("pending") or {}
         return (jump.get("up") or jump.get("jump")) and \
                 jump["t0"] <= tick < jump["t0"] + max(jump["n"] + 5, 50 if jump.get("up") else 0)
 
     def in_danger(self, seconds, tick, pos, fw, goal, volume):
         """Decide whether danger interrupts the walk to the goal. Return True if another action takes
-        this sample. A run suppresses fighting and retreat but lets the caller continue toward the goal."""
+        this sample. A run suppresses fighting and the usual shield check. It can still take the unit to nearby
+        cover and back before the walk to the goal continues."""
         s, foes = self.s, self.foes()
         hit = tick - s.get("hit_at", -10000) <= 100
         runs = self.rush(seconds, tick, pos, goal, volume) or self.refuge(seconds, tick, pos) or self.lure(tick, pos)
@@ -319,9 +323,9 @@ class Goals:
         return tick
 
     def passed_by_script(self, seconds, tick, pos, goal):
-        """Mark the goal passed and return True if its script or global shows the wait is over.
+        """Mark the goal passed and return True if a script, global or device shows the wait is over.
         The unit may have been driven out of the volume before the walk counted it.
-        Return False if neither reading establishes that the wait is over."""
+        Return False if none of these readings establishes that the wait is over."""
         last = self.passed_at()
         since = None if last is None else tick - last
         why = self.script_is_past(goal, since)

@@ -114,6 +114,7 @@ def width(kind):
 
 def width_differences(old, new):
     """Compare the original function type with the type used to call it.
+    Ignore the result if the caller expects void.
     Return descriptions of width differences, an empty list for a match,
     or None if the parameter counts differ."""
     if len(old[1]) != len(new[1]):

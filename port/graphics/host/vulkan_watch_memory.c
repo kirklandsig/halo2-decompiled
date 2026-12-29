@@ -1,8 +1,8 @@
 /* port/graphics/host/vulkan_watch_memory.c tracks images, their views, buffers and the memory they occupy
    for the Vulkan watch. It checks their uses and the ranges the processor maps, flushes or invalidates.
    Start at object_place to see how the watch checks and records both image and buffer bindings.
-   vkAllocateMemory applies the simulated memory limits. check_ranges tracks which writes the
-   processor and the card can see. */
+   vkAllocateMemory applies the simulated memory limits. check_ranges records flushes and
+   invalidations for each allocation. */
 
 #include "vulkan_watch.h"
 
@@ -25,7 +25,8 @@ EXPORT VkResult vkCreateImage(VkDevice d, const VkImageCreateInfo *i, const void
 {
 	VkResult r;
 	struct object *o;
-	uint32_t side = i->extent.width > i->extent.height ? i->extent.width : i->extent.height, chain = 1;
+	uint32_t const side = i->extent.width > i->extent.height ? i->extent.width : i->extent.height;
+	uint32_t longest, chain = 1;
 	FAIL_IF_ASKED(vkCreateImage);
 	if ((option_least || card_played) && (side > own_limits.maxImageDimension2D ||
 		i->arrayLayers > own_limits.maxImageArrayLayers || i->samples != VK_SAMPLE_COUNT_1_BIT))
@@ -61,13 +62,15 @@ EXPORT VkResult vkCreateImage(VkDevice d, const VkImageCreateInfo *i, const void
 	o->format = i->format;
 	o->width = i->extent.width;
 	o->height = i->extent.height;
+	o->slices = i->extent.depth;
 	o->levels = i->mipLevels;
 	o->layers = i->arrayLayers;
 	o->usage = i->usage;
 	o->flags = i->flags;
 	o->linear = i->tiling == TILING_LINEAR;
 	o->depth = i->format == VK_FORMAT_D24_UNORM_S8_UINT || i->format == VK_FORMAT_D32_SFLOAT_S8_UINT;
-	while (side >> chain)
+	/* The slice count halves at each mip level until it reaches one. Array layers stay the same. */
+	for (longest = side > o->slices ? side : o->slices; longest > 1; longest >>= 1)
 		chain++;
 	if (i->mipLevels > chain)
 		report("an image of more levels than its size has");
@@ -405,7 +408,8 @@ static int has_cached_coherent_host_memory(void)
 
 /* Check the allocation and the requested range. Record the mapping and where it ends.
    WATCH_HOLLOW can give the caller an allocation with no usable addresses when a memory
-   limit is exceeded. Mapping such an allocation succeeds with all address bits set. */
+   limit is exceeded. If the allocation passes the mapping checks, the watch returns success
+   with all address bits set. */
 EXPORT VkResult vkMapMemory(VkDevice d, VkDeviceMemory m, VkDeviceSize at, VkDeviceSize n, VkFlags f, void **p)
 {
 	struct object *o;
@@ -517,9 +521,13 @@ void own_image_size(VkDevice d, VkImage i, VkMemoryRequirements *m)
 	struct object *o;
 	pthread_mutex_lock(&watch_lock);
 	o = object_find(IMAGE, i);
-	m->alignment = 256;
-	m->size = o ? ((VkDeviceSize)o->width * o->height * o->layers * 16 * (o->levels > 1 ? 2 : 1) +
-		255) & ~(VkDeviceSize)255 : 256;
+	m->size = m->alignment = 256;
+	if (o)
+	{
+		VkDeviceSize const texels = (VkDeviceSize)o->width * o->height * o->slices * o->layers;
+		VkDeviceSize const bytes = texels * 16 * (o->levels > 1 ? 2 : 1);
+		m->size = (bytes + m->alignment - 1) & ~(m->alignment - 1);
+	}
 	pthread_mutex_unlock(&watch_lock);
 }
 

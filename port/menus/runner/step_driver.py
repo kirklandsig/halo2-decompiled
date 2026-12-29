@@ -8,7 +8,8 @@ from runner.screens import GAMES_LIST, MAIN_MENU, POSTGAME_RESULTS, SESSION_LOBB
 
 # A press waits until its screen is on top for READY_SCREEN seconds and its row in focus for READY_ROW seconds.
 # The runner must also see the tick count change READY_OPEN times since that screen came and READY_TURNS times since the
-# last step: a dialog takes no press while it opens. Where nothing ticks, READY_BLIND seconds stand for that.
+# last step: a dialog takes no press while it opens. Until the first tick reading, skip the tick checks.
+# After that, READY_BLIND seconds suffice even if too few tick changes have come.
 # On the campaign's pause screen (its id is CAMPAIGN_PAUSE), which stops the ticks, READY_PAUSED seconds do.
 READY_SCREEN, READY_ROW = 0.7, 0.15
 READY_END_SCREEN = READY_END / 4    # minimum seconds on the expected final screen
@@ -16,7 +17,7 @@ READY_OPEN, READY_TURNS = 20, 10
 READY_BLIND, READY_PAUSED, CAMPAIGN_PAUSE = 30.0, 3.0, 0x12
 # The first step in a level waits for so many of its frames, since its first pictures are black, and for so many seconds
 # after them, or after the newest picture stopped being black (a player who changed teams comes back over a black one):
-# the harness keeps a picture every 3 s, and the path is judged by those.
+# the harness keeps a picture every 3 s by default, and the path is judged by those.
 READY_FRAMES, READY_SHOWN = 60, 5.0
 READY_LEVEL = 300.0                 # the longest wait for a level mark, in seconds
 # A start in the game names no screen to wait for. The level mark holds a first game's; in a second one the game's own
@@ -43,9 +44,10 @@ class StepDriver:
     """Run one copy's steps from ready_steps at their TIMES on the group's shared CLOCK.
     Each call to poll checks the game once and runs at most one script step. ADD appends a line to the script
     the game follows. That script starts with LINES lines. The driver maps each new line to its original script
-    line, or to None for a tap the driver adds on its own.
+    line, or to None for a tap the driver adds on its own or a command a measurement adds.
 
     MOST is how long a press waits for its screen and row before the driver sends it without them.
+    A step that names a probe gets WALK_MOST extra seconds unless it is a level mark.
     ENDS is the final screen that path_faults checks. With KEPT, the run uses an earlier run's preferences.
     The main menu may then open on a different row from the one the script expects."""
 

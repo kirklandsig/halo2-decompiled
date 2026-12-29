@@ -8,8 +8,7 @@
 static void one_kept_back_and_one_fallen()
 {
 	campaign_begin(4);
-	refused = 1 << 2;
-	script_places(0, 8);
+	deny_third_player_room_to_follow();
 	refused = 0;
 	falls(3);
 }
@@ -23,21 +22,22 @@ static void the_fallen_wait_for_their_own_countdown()
 	enemy_near = true;
 	tick();
 	check(players_without_unit() == 1 << 3 && !spawn_tried,
-		"the one kept back returns at once, the fallen one does not");
+		"the kept unit returns at once while the fallen player waits to respawn");
 	wait_seconds(10);
-	check(!spawn_tried, "nor later, with an enemy near");
+	check(!spawn_tried, "no respawn attempt while an enemy stays near");
 	enemy_near = false;
 	tick();
-	check(spawn_tried == 1 << 3, "and returns when the enemy is gone");
+	check(spawn_tried == 1 << 3, "the fallen player tries to respawn as soon as the enemy leaves");
 
 	one_kept_back_and_one_fallen();
 	wait_seconds(2);
-	check(!spawn_tried, "with no enemy near the fallen one waits the usual seconds");
+	check(!spawn_tried, "even with no enemy near, two seconds is too soon to try");
 	wait_seconds(2);
-	check(spawn_tried == 1 << 3, "and then returns");
+	check(spawn_tried == 1 << 3, "the fallen player has tried to respawn by four seconds");
 }
 
-/* While the game reverts to a checkpoint, a kept unit can return but a fallen player cannot respawn. */
+/* While the game reverts to a checkpoint, a kept unit can return but a fallen player cannot respawn.
+   The test sets the revert flag itself. */
 static void the_fallen_stay_dead_on_legendary()
 {
 	one_kept_back_and_one_fallen();
@@ -45,7 +45,7 @@ static void the_fallen_stay_dead_on_legendary()
 	g_current_game->is_reverting = true;
 	wait_seconds(5);
 	check(players_without_unit() == 1 << 3 && !spawn_tried && somebody_has_fallen(),
-		"on legendary a retry brings no fallen player back, and the game goes back to its checkpoint");
+		"during a checkpoint revert on Legendary, the kept unit returns and the fallen player makes no respawn attempt");
 }
 
 /* With only two players, a forced retry still lets a fallen player try to respawn immediately. */
@@ -56,7 +56,7 @@ static void two_player_retry_skips_the_countdown()
 	players_state()->is_respawn_pending = true;
 	players_state()->bypass_respawn_checks = true;
 	tick();
-	check(spawn_tried == 1 << 1, "a retry for two players is the original's", 4, 2);
+	check(spawn_tried == 1 << 1, "a forced retry lets the second player try to respawn on the next tick", 4, 2);
 }
 
 void campaign_test()

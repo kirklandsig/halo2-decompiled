@@ -170,10 +170,10 @@ static void *wave_thread(void *argument)
 }
 
 /* Opens a stand-in device and starts its thread. Returns 0 with the device in *out.
-   A null output or format pointer, a nondefault device, or a format that
-   fails the initial 16-bit PCM checks returns WAVE_REFUSED.
+   Invalid arguments or inconsistent sample formats return WAVE_REFUSED before the device check.
    A nonempty PORT_TEST_WAVE_GONE then causes WAVE_NO_DEVICE.
-   The rate and channel checks come next. These and other failures return WAVE_REFUSED.
+   The sample rate and channel count are checked afterward.
+   Other failures return WAVE_REFUSED.
    It takes only the default device and plain 16-bit samples: the headset's form from
    and to the headset's files, other accepted forms played to the sound output's.
    The recording clock starts here; waveInStart does nothing. */

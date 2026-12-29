@@ -21,8 +21,8 @@ UP = (4057, 4065, 4064, 4063, 4068, 4067, 4076, 4077, 4073, 4074, 4075, 4091, 40
 # A corridor with two walls across it, each open at one end; a room (volume 14) whose waves come until thirty have been
 # there or 8,000 ticks are over, while its far door 370 is shut; a shaft with a lift, 385, that goes down in steps once
 # the unit has been on it; round by the west side to a hall 24 long; the core, up its ramps to its own lift,
-# and what hangs at that one's top; down again and under the core to the landing; the flight to the building the sixth
-# level ends in, and up through that
+# and what hangs at that one's top; down again and under the core to the landing; the flight back to the building the
+# unit flies from in the sixth level, and up through that
 GOALS = (4013, 4014, "hall7", 4016, "mouth7", "lift7", 4018, 4019, 4020, 4021, "yard7", 4022, "door7",
          4024, 4026, 4029, 4030, 4031, 4032, "core7", 4035, "ride7", "cut7", "down7", "core8", 4049,
          "fall7", 4050, 4051, 4053, "scene7", "fly7", "land7", *UP, "boss7", "end7")
@@ -187,7 +187,8 @@ ARMS_UNDER = {"hall7": 60, 4016: 60, 4018: 60, 4019: 60, 4020: 60, "yard7": 8, 4
 # goals whose way leads to weapons: a unit with nothing left to fire goes on past everybody but one beside it, and to a
 # weapon under fire too
 RUN_DRY = ("lift7", 4018, 4019, 4020, "yard7", 4022, "boss7")
-# Goals gone to past the enemies (see the third level's DASH). A height of -99.0 means that no enemy is fought.
+# Goals gone to past the enemies (see the third level's DASH). A height of -99.0 rules out ordinary fights.
+# The unit can still stop to shoot enemies on the landing under the core.
 # Up the core's ramps those that fly over them are out of
 # reach; from there to the core's lift, down the shaft and round under the core a fight's step goes off the floor, and
 # the level waits for none of them; up through the last building more come the longer a fight lasts, but at the foot of
@@ -201,7 +202,8 @@ HURRY = (4035,) + UP
 NO_PASSING_SHOTS = ("ride7", "cut7", "down7", 4050, 4051)
 NEAR = {"boss7": 8.0}
 HIGH = {"boss7": 5.0}
-# goals whose script waits for these squads alone: nobody else is fought while one of theirs is there
+# goals whose script waits for these squads alone: ordinary fights and hunts pick only their members while any are there
+# Shots in passing can target other enemies.
 ONLY = {"boss7": (135,)}
 # goals at which a long fight in a small place does not mean that the unit is shut in
 NO_PEN = (4035, 4018)
@@ -309,7 +311,7 @@ class Level7:
         """Hold the unit at the end of the passage to fight enemies on the lift before boarding.
         The lift starts once the unit steps onto it.
         Move on after 240 ticks near the passage mouth without a nearby enemy, or after more than
-        3600 ticks since the previous goal. Also move on if the unit is already past the mouth
+        3600 ticks since the previous goal. Also move on if the unit is already below y 86
         or below height 51."""
         s, here = self.s, self.frame(pos)
         if self.foes(pos, 13.0, 3.0) or flat(pos, LIFT_MOUTH) > 1.2 or not 0 <= tick - s.get("mouth7", tick + 1):
@@ -483,8 +485,8 @@ class Level7:
         return True
 
     def in_last_room(self, seconds, tick, pos, fw):
-        """The last fight, and its scenes once nobody has been near for 300 ticks. The level's end is seen by the next
-        one's volumes (drive.py)."""
+        """Handle the last fight. Try to skip the scenes after 300 ticks without this check finding an enemy
+        within 40 units. The level's end is seen by the next one's volumes (drive.py)."""
         s = self.s
         if self.foes(pos, 40.0) or not 0 <= tick - s.get("boss7", tick + 1):
             s["boss7"] = tick

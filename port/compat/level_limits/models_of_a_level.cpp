@@ -1,6 +1,7 @@
 // Tests that a level is played whatever its models are like. The game has room for 255 bones and 16 parts in one, and it
 // walks the bones from the first over the links in the level's data. What it has no room for is left out as the level is
-// loaded, and links that lead nowhere or back are cut. The console plays such a level too if it never uses the model.
+// loaded. The game fixes invalid links and cycles in the drawn model and its animations. In the object's own model,
+// it only removes invalid parent indices. The console plays such a level too if it never uses the model.
 
 #include "../../../src/maps/map_tags_and_load_progress.cpp"
 #include "made_level.h"

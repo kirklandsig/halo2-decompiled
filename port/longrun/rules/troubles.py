@@ -39,8 +39,9 @@ def judge_close(place, seconds, status, lines, usual=-signal.SIGINT):
 
 
 def judge_sign_out(seconds, status, lines, usual, killed):
-    """Check how the program ended when the user signed out of Windows. USUAL is its status when it ends by itself, KILLED the
-    one it gets when Windows has had its answer, or no answer for five seconds, and ends what is left of it."""
+    """Check how the program ended when the user signed out of Windows. USUAL is its status when it ends by itself.
+    KILLED is the status when the stand-in ends what is left of it. It asks the program's windows whether
+    the session may end, then enumerates them again to announce the end. It waits up to five seconds per answer."""
     faults = []
     if status is None:
         faults.append("the program did not end")

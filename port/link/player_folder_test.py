@@ -14,8 +14,9 @@ Only game needs a program built by port/link.py and the player's own files. No t
 Commands that run different parts can run at the same time.
 
 folders  Check the files, dates, permissions, line endings, licence and commit in the folders and archives.
-         Two builds must give identical bytes. Check that the command refuses invalid programs and reports
-         names and paths from the build machine. Try each name in the test files in UTF-8 and UTF-16LE.
+         Two builds must give identical bytes. Check that linux_files and stamped refuse invalid programs.
+         Check that the command reports names and paths from the build machine. Try each name in the test
+         files in UTF-8 and UTF-16LE.
          Check Linux library requirements and package advice on Debian, Ubuntu, Fedora and Arch.
          Check the build name and settings in the start files and Windows program.
 linux    Start play.sh with simulated desktop dialogs and in a terminal. Try disc images, folders, remembered
@@ -33,8 +34,8 @@ other    Run check-pc.sh and launch the menu entry made by play.sh on the instal
          platforms with their 32-bit libraries. GNOME uses gio and KDE uses its own menu entry parser.
 game     Run FILE from a read-only folder with the libraries listed in LACKING missing in turn. Also try
          the desktop menu entries on the available Flatpak platforms. Check the message against LACKS
-         and, outside Flatpak, the exit status or continued play. Check for crashes. Each run takes about a minute.
-         Use --only to select cases.
+         and, outside Flatpak, the exit status or continued play. Check for crashes. A game that keeps playing
+         gets 45 seconds by default. Use --seconds to change that and --only to select cases.
 """
 import argparse
 import importlib

@@ -373,8 +373,8 @@ void WINAPI IDirectSoundStream_Pause(LPDIRECTSOUNDSTREAM s, DWORD pause)
     pthread_mutex_unlock(&device.lock);
 }
 
-/* Adds a line to device.levels: what was set, how many sound frames had played by then, and each output with its level.
-   report_results prints the lines. */
+/* Adds a line to device.levels: what was set, how many sound frames were in packets played to completion,
+   and each output with its level. report_results prints the lines. */
 static void note_levels(const char *what, const DSMIXBINS *bins)
 {
     size_t used;
@@ -713,7 +713,8 @@ static int play(void)
 }
 
 /* Reads the film's path and the options. Returns 0, or 2 for a missing path or an unknown option.
-   Playing: skip=N closes the film once N pictures are shown, and close=S once S seconds have passed.
+   Playing: skip=N closes the film after N pictures are shown, and close=S after S seconds.
+   Both checks come after the wait for the next picture.
    loop=1 plays the film again without closing it the first time it reaches the end.
    repeat=N opens and plays the film N times. Later opens do not restore loop=1.
    pass=MS sleeps that long before each later picture, less than 1000. clock=host uses the host's clock and threads.
@@ -726,7 +727,7 @@ static int play(void)
    Memory: memory=1 gives the player the made-up game memory, and refuse=N then refuses the allocation number N.
    Surface: pitch= is the bytes from one row to the next, rows= the count of rows, x= and y= the picture's place.
    Output: samples=1 prints each picture's checksum and pixels. quiet=1 prints no line for a picture.
-   played=FILE keeps the sound that the device played. */
+   played=FILE keeps the sound from packets the device plays to completion. */
 static int parse_options(int argc, char **argv)
 {
     int i;
@@ -774,7 +775,7 @@ static int parse_options(int argc, char **argv)
             /* behind=100:20:300 changes the delay from 100 to 300 ms after picture 20 */
             sscanf(v + 1, "%u:%u:%u", &device.behind, &options.delay_change_at, &options.new_delay_ms);
             device.behind *= frames_per_ms;
-        } else if (!strncmp(a, "asleep=", 7)) /* asleep=20:600000 advances the clock ten minutes after picture 20 */
+        } else if (!strncmp(a, "asleep=", 7)) /* asleep=20:600000 advances the test clock ten minutes after picture 20 */
             sscanf(v + 1, "%u:%u", &options.asleep_at, &options.asleep_ms);
         else if (!strncmp(a, "away=", 5)) /* away=20:30 takes the disk away after picture 20 for 30 looks */
             disk.goes = sscanf(v + 1, "%d:%u", &disk.after, &disk.looks) == 2;

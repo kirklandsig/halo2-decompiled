@@ -52,9 +52,11 @@ void PORT_HOST_CALL port_gamepad_set_state(int port, unsigned short buttons, con
    still awaits a read, otherwise 0. The script and the window use this
    to decide when to release a tap or key.
    The runtime can keep two presses of a button between reads. The game
-   sees down, up, down on successive reads. Real gamepads follow the
-   sampling rule in port_gamepad_device. Only the latest stick positions
-   are kept. */
+   sees down, up, down on successive reads. After more than a second
+   without a read, the runtime drops queued presses from real gamepads
+   and keeps at most one per button from other sources. Real gamepads
+   follow the sampling rule in port_gamepad_device. Only the latest
+   stick positions are kept. */
 int PORT_HOST_CALL port_gamepad_state_read(int port);
 /* Tell the runtime when a film starts (1) or ends (0).
    Starting a film clears pending presses on all ports. During a film,
@@ -72,8 +74,9 @@ int PORT_HOST_CALL port_gamepad_state_read(int port);
    this count, as port/window/window_player.c does. */
 void PORT_HOST_CALL port_gamepad_film(int shown);
 unsigned PORT_HOST_CALL port_gamepad_forgotten(void);
-/* Lists the buttons the game sees as held and returns their count, even
-   if the list does not fit in the SIZE bytes of text. An entry looks like
+/* Lists buttons with nonzero readings and returns their count, even
+   if the list does not fit in the SIZE bytes of text. The game may
+   treat an analog button on the list as up because of its threshold. An entry looks like
    "gamepad 1: a (255)". The keyboard and mouse appear as the gamepad
    of their port. Digital buttons use the last read. For each of the eight
    analog buttons, the larger value from the last two reads counts, since
@@ -193,9 +196,12 @@ int PORT_HOST_CALL port_evdev_attach(int fd);
 /* The Windows backend (gamepad_windows.c; built only for Windows). It
    starts with the game's XInitDevices, loads the system's gamepad library
    at run time (HALO2_PORT_GAMEPAD_LIBRARY names another one with
-   XInputGetState and optionally XInputSetState; HALO2_PORT_GAMEPADS=0 turns the backend off), plugs each
-   gamepad the library reports into a free port, polls it every 8 ms
-   and sends the motor speeds the game asks for. PlayStation pads, the
+   XInputGetState and optionally XInputSetState; HALO2_PORT_GAMEPADS=0 turns the backend off) and looks for a free
+   port for each gamepad the library reports. It polls pads that have
+   a port or wait for one every 8 ms. With XInputSetState it sends
+   the requested motor speeds to pads in ports. A new gamepad that
+   may duplicate a mapped gamepad waits for a button press of its own
+   or for the last mapped gamepad to leave. PlayStation pads, the
    Switch Pro Controller and the Joy-Con, which the library does not report,
    are read by their own reports (gamepad_reports.c) unless the player's
    settings give them a map. Mapped pads use the system's joystick calls

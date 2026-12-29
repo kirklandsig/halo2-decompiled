@@ -8,9 +8,10 @@ from winplay.tests.arms_worlds import HERE, SWARM, Actor, Field, Fight
 
 @check
 def armoured_grenades():
-    """A grenade goes at an armoured enemy in range when the unit has one to throw, and not beside a friend. With such a one
-    about and hardly a grenade left, the nearest that lies there is gone to before the fight; the unit takes it up as it
-    walks over it, and it is not gone to again at once."""
+    """A grenade goes at an armored enemy in range when the unit has one ready and no friend is beside the enemy.
+    The unit waits THROW_EVERY ticks between throws. With such an enemy about and hardly a grenade left, it treats
+    the nearest eligible loose equipment as a grenade. It goes for it before fighting if it is within GRENADE_FIRST
+    and no enemy is within ENEMY_BESIDE. It walks over it to try to pick it up and does not go to it again at once."""
     field, foe = Field(), Actor(5, 62, 3, (4.0, 0.0, 0.0), 3, 0.8)
     d = field.unit(armoured={62}, grenades=(0, 2), actors=[foe])
     thrown = [d.throw({}, tick, HERE, 4.0, foe) for tick in (100, 110, 100 + armoured.THROW_EVERY)]

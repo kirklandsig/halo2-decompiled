@@ -18,7 +18,7 @@ DRAWING_FILES = ["graphics_%s.c" % name for name in (
     "combiners", "combiners_eight", "kept", "texels")]
 # and the one of the device's other files that it takes a hash from
 SHARED_FILES = ["graphics_files.c"]
-# what three of those files take in: the steps for several pixels at once, the wide file's texels and passes, and the
+# what six of those files take in: the steps for several pixels at once, the wide file's texels and passes, and the
 # ways a color program for eight is written and kept
 DRAWING_LANES = ["graphics_%s.h" % name for name in (
     "raster_lanes", "raster_lanes_finish", "raster_lanes_spans", "pixel_lanes", "pixel_lanes_reads", "pixel_lanes_flat",
@@ -53,8 +53,10 @@ ARM = Host("arm", ["clang", "--target=aarch64-linux-gnu", "-O2", "-fsigned-char"
 CHOSEN = [PC]                   # the host the tests are for
 
 # the drawing's settings by the words the checks use (port/docs/settings.md has each setting). Columns are pixels of a
-# row worked out at once. "by halves": eight of them as two groups of four. "one": a pixel at a time. "each band both
-# ways": the drawing makes each band a pixel at a time and then several at once, and compares the two. "no level kept":
+# row worked out at once. "by halves": eight as two groups of four if supported, otherwise four.
+# "one": walk one column at a time. The plain walk can still shade four pixels together.
+# "each band both ways": draw each eligible band with the plain walk and then the wide walk, and compare the two.
+# It skips the comparison if it cannot save the rows. "no level kept":
 # texture levels are not kept unpacked.
 FORMS = {
     "as set": {},
@@ -154,7 +156,8 @@ def compared_wrong(run):
     That is its last line that tells of a difference, or "no band was compared" for a form that draws each band both
     ways. The test's own last line does not count these."""
     compared = [line for line in run.text.splitlines() if re.match(r"graphics: .* \d+ different\b", line)]
-    differ = [line for line in compared if not re.search(r" 0 different\b", line)]
+    # A pixel plan reports differences before packing and again for the packed bytes.
+    differ = [line for line in compared if re.search(r" [1-9]\d* different\b", line)]
     if not differ and "each band both ways" in run.form and not any("bands drawn both ways" in line for line in compared):
         return "no band was compared"
     return "".join(differ[-1:])

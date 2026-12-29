@@ -8,8 +8,8 @@ from measures.carrying import (
     WALK_CLEAR, goals, let_fall, nearest_goal, reach_of, set_out, step_aside, way_home)
 from measures.flags import GOAL_NEAR
 from measures.game import (
-    ARMED, FLAG_AWAY, PLANTED, Level, carries_something, held_by, player_at,
-    read_game, settings_of, slot_state)
+    ARMED, FLAG_AWAY, PLANTED, Level, carries_something, held_by, read_game, read_game_and_player,
+    settings_of, slot_state)
 from measures.layout import TICKS, WALK_MOST
 from measures.walking import Walker
 
@@ -33,25 +33,33 @@ def arm_bomb(probe, asked, ends):
     "gone off" waits for the bomb to arm, plants it and waits for the blast. Check that
     the planter gains ASKED points.
     Both planting tests check the arming time in seconds against setting 0x3f."""
-    got, walker, began = read_game(probe.mem, probe.at), Walker(probe, probe.pad), probe.tick
-    me, values = player_at(probe), settings_of(got)[0]
+    got, me = read_game_and_player(probe)
+    goal = "its carrier comes to the other side's goal"
+    if me is None:
+        probe.said([("the bomb", goal, "no game" if got is None else "no player", False)])
+        return
     thing, side = held_by(got, me)
+    if thing == -1:
+        probe.said([("the bomb", goal, "no bomb", False)])
+        return
+    walker, began = Walker(probe, probe.pad), probe.tick
     points = got["players"][me]["score"]
-    first, charge, near, height = NOTHING_READ_YET
-    if thing != -1:
-        most = asked * TICKS if ends == "falls" else math.inf
-        first, charge, near, height = yield from charge_bomb(probe, walker, me, side, most)
-    charged = first is not None
-    if charged:
+    most = asked * TICKS if ends == "falls" else math.inf
+    first, charge, near, height = yield from charge_bomb(probe, walker, me, side, most)
+    if first is not None:
         approach = "after %.0f s" % ((probe.tick - began) / TICKS)
-    elif thing == -1:
-        approach = "no bomb"
+    elif math.isinf(near[0]):
+        approach = "no distance recorded"
     else:
         approach = "%.1f from it at the nearest, %s it; at the end %s it" % (near[0], *map(above_or_below, (near[1], height)))
-    out = [("the bomb", "its carrier comes to the other side's goal", approach, charged)]
-    if charged and ends == "falls":
+    out = [("the bomb", goal, approach, first is not None)]
+    if first is None:
+        probe.said(out)
+        return
+    if ends == "falls":
         out += yield from drop_charged_bomb(probe, walker, me, thing, side, charge)
-    elif charged:
+    else:
+        values, _ = settings_of(got)
         read, planted = yield from plant_bomb(probe, walker, me, side, first, values[0x3f])
         out += read
         if ends == "planted":
@@ -71,15 +79,17 @@ def charge_bomb(probe, walker, me, side, most):
     """Guide the carrier of SIDE's bomb to the opposing goal.
     Stop where the bomb charges and the carrier is close enough to plant it.
     Wait until the bomb arms, is planted or reaches MOST ticks of charge.
-    The initial game read must succeed. Stop early if time runs out, a later game poll fails,
-    play ends or the player drops the objective.
+    Stop early if the game cannot be read, the carrier disappears, time runs out, play ends or the carrier drops the bomb.
     Return the estimated start tick, the last recorded charge in ticks, the pair (closest distance,
     height above the goal at that distance) and the last recorded height above the goal.
     The charge starts at -1 and the height at zero. The last poll may update neither value.
     The start tick is None without a charge. When the charge falls, estimate the start
     again by subtracting the remaining charge from the current tick."""
-    level, late, aside = Level(probe), probe.now + WALK_MOST - AFTER_APPROACH, {}
     got = read_game(probe.mem, probe.at)
+    if got is None or me not in got["players"]:
+        walker.stop()
+        return NOTHING_READ_YET
+    level, late, aside = Level(probe), probe.now + WALK_MOST - AFTER_APPROACH, {}
     team = got["players"][me]["team"]
     first, charge, near, height = NOTHING_READ_YET
     yield from set_out(probe, me, goals(probe, got, team, False))
@@ -87,7 +97,8 @@ def charge_bomb(probe, walker, me, side, most):
         got = read_game(probe.mem, probe.at)
         state, _, charge_ticks = slot_state(probe, side)
         # (once it is armed the next tick plants it, if the player stands near enough: both may lie between two looks)
-        if state & (ARMED | PLANTED) or not got or got["finish"] or not carries_something(got, me):
+        if (state & (ARMED | PLANTED) or not got or got["finish"] or me not in got["players"]
+                or not carries_something(got, me)):
             break
         grows = charge_ticks > charge
         # (When the charge began: one tick back for each tick of charge. Out of reach the bomb loses three ticks of
@@ -125,8 +136,10 @@ def drop_charged_bomb(probe, walker, me, thing, side, charge):
     charge stays or goes as setting 0x61 says, the seconds until it goes home, and whether the player gets away.
     CHARGE is what the bomb had before the drop, in ticks."""
     got = read_game(probe.mem, probe.at)
-    values, engine = settings_of(got) if got else ({}, None)
-    home = goals(probe, got, got["players"][me]["team"], True) if got else []
+    if not got or me not in got["players"]:
+        return [("the bomb", "it falls", "no game" if not got else "no player", False)]
+    values, engine = settings_of(got)
+    home = goals(probe, got, got["players"][me]["team"], True)
     reach = reach_of(probe)
     fell, lay, off = yield from let_fall(probe, walker, me, thing, side, reach + WALK_CLEAR,
                                          back=home[0][0] if home else None)
@@ -158,6 +171,8 @@ def plant_bomb(probe, walker, me, side, first, asks):
             break
         if state & PLANTED:
             planted = probe.tick, left
+            break
+        if me not in got["players"]:
             break
         player = got["players"][me]
         mine = level.carried(player["unit"]) if player["unit"] != -1 else None

@@ -8,7 +8,7 @@ import re
 import test_discs
 import ways
 from planner.floors import Frame
-from tests.common import check, dist3, scratch
+from tests.common import check, scratch
 from tests.worlds import MadeUpMap
 
 
@@ -43,7 +43,7 @@ def ways_over_made_up_map():
     code, text = run_ways(folder, "--machines", "0", "--", "0.5,-1.5,0", "11.5,0,1")
     assert code == 0 and "the machines' 1 kept" in text, text
     way = [tuple(float(x) for x in q.split(",")) for q in re.findall(r"\(([^()]*)\)", text.split(": ")[-1])]
-    assert dist3(way[0], (0.5, -1.5, 0.0)) < 0.3 and dist3(way[-1], (11.5, 0.0, 1.0)) < 0.3, way
+    assert math.dist(way[0], (0.5, -1.5, 0.0)) < 0.3 and math.dist(way[-1], (11.5, 0.0, 1.0)) < 0.3, way
     # The wall ends at y = 1. Interpolate the route's height at x = 6, where the arm is 0.5 high.
     assert max(q[1] for q in way if q[0] < 4.0) > 1.0, way
     over = [a[2] + (6.0 - a[0]) / (b[0] - a[0]) * (b[2] - a[2]) for a, b in zip(way, way[1:]) if a[0] <= 6.0 < b[0]]

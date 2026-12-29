@@ -127,7 +127,8 @@ enum { NORMAL = 0x80, OFFLINE = 0x1000, RECALL_ON_OPEN = 0x40000, RECALL_ON_DATA
 /* Run the tests above, then test how note_again and tell_part read the lines of a part.
    The letter behind "pc-check:" is the kind of result (pc_check.h): P passed, F failed, N to know,
    S not checked, B an item this PC does not need, A a start that found a place taken, W words for the
-   window alone. An unknown letter counts as to know. An empty message counts only with W.
+   window alone. An unknown letter counts as to know. In tell_part an empty message counts only with W.
+   In note_again an A followed by a space counts as a start even if the message is empty.
    The line in partial has no newline: its start counts, but the name may be cut short and is not kept.
    Return 0, or the line of the first check that fails. */
 int main(void)

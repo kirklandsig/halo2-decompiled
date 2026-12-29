@@ -72,7 +72,7 @@ def test_plain_name_of_a_this_adjustor_thunk_is_its_members_with_the_offset():
 
 
 def test_plain_name_of_a_vcall_thunk_is_its_vtable_offset():
-    # VC7.1 names the thunk by the offset alone: a digit d is d + 1, else hex digits A-P ended by '@'
+    # plain_name keeps only the vtable offset. A digit d is d + 1, else hex digits A-P ended by '@'.
     assert plain_name('??_9@$BFM@AE') == "`vcall'{0x5c}"
     assert plain_name('??_9@$B7AE') == "`vcall'{0x8}"
     assert plain_name('??_9@$BCI@AE') == "`vcall'{0x28}"

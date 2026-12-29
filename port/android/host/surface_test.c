@@ -174,7 +174,7 @@ static int compare(const unsigned char *actual, const unsigned char *reference, 
 	for (unsigned y = 0; y < p->area_height; y++)
 		for (unsigned x = 0; x < p->area_width; x++)
 		{
-			unsigned i = 4 * (y * p->area_width + x);
+			unsigned i = FRAME_PIXEL_BYTES * (y * p->area_width + x);
 			assert(actual[i + 3] == 255);
 			int bar = x < p->x || x >= p->x + p->width || y < p->y || y >= p->y + p->height;
 			for (unsigned c = 0; c < 3; c++)
@@ -193,8 +193,10 @@ static void picture(unsigned width, unsigned height, int filter)
 {
 	unsigned surface_width = view.extent.width, surface_height = view.extent.height;
 	/* Pad each source row so a copy that ignores pitch changes the picture. */
-	unsigned pitch = 4 * width + 7;
-	unsigned char *pixels = malloc(pitch * height), *reference = malloc(4 * surface_width * surface_height);
+	unsigned pitch = FRAME_PIXEL_BYTES * width + 7;
+	unsigned surface_pitch = FRAME_PIXEL_BYTES * surface_width;
+	unsigned surface_bytes = surface_pitch * surface_height;
+	unsigned char *pixels = malloc(pitch * height), *reference = malloc(surface_bytes);
 	assert(pixels && reference);
 	uint32_t seed = 1234567 + filter;
 	for (unsigned i = 0; i < pitch * height; i++)
@@ -204,7 +206,7 @@ static void picture(unsigned width, unsigned height, int filter)
 	}
 
 	VkBufferCreateInfo buffer = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-		.size = 4 * surface_width * surface_height, .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT};
+		.size = surface_bytes, .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT};
 	VkMemoryRequirements need;
 	VkDeviceMemory memory;
 	assert(!vkCreateBuffer(view.device, &buffer, NULL, &readback));
@@ -223,7 +225,7 @@ static void picture(unsigned width, unsigned height, int filter)
 
 	port_window_fit(width, height, surface_width, surface_height, &expected);
 	assert(!memcmp(&p, &expected, sizeof(p)));
-	port_window_draw(reference, 4 * surface_width, pixels, width, height, pitch, &expected);
+	port_window_draw(reference, surface_pitch, pixels, width, height, pitch, &expected);
 
 	void *mapped;
 	assert(!vkMapMemory(view.device, memory, 0, VK_WHOLE_SIZE, 0, &mapped));
@@ -241,7 +243,7 @@ static void picture(unsigned width, unsigned height, int filter)
 	free(pixels);
 }
 
-enum { small_width = 5, small_height = 3, small_pitch = 4 * small_width };
+enum { small_width = 5, small_height = 3, small_pitch = FRAME_PIXEL_BYTES * small_width };
 
 /* Present the small test frame and return whether the window accepted it. */
 static int show_small_frame(const unsigned char *pixels, struct port_window_picture *picture)
@@ -251,6 +253,7 @@ static int show_small_frame(const unsigned char *pixels, struct port_window_pict
 
 static void check(int window_width, int window_height, unsigned width, unsigned height)
 {
+	enum { hints_after_open = 1, hints_after_reopen = hints_after_open + 1 };
 	ANativeWindow window = {window_width, window_height, 0, 0};
 	unsigned char small[small_pitch * small_height] = {0};
 	struct port_window_picture p;
@@ -259,6 +262,7 @@ static void check(int window_width, int window_height, unsigned width, unsigned 
 	acquire_error = VK_TIMEOUT;
 	assert(!show_small_frame(small, &p));
 	acquire_error = VK_SUCCESS;
+	assert(window.hints == hints_after_open);
 	assert(view.extent.width == (unsigned)window_width && view.extent.height == (unsigned)window_height);
 	for (int filter = PORT_WINDOW_NEAREST; filter <= PORT_WINDOW_SHARP; filter++)
 		picture(width, height, filter);
@@ -280,7 +284,7 @@ static void check(int window_width, int window_height, unsigned width, unsigned 
 	assert(view.device && window.refs == 1);
 	keeps_frames = 0;
 	assert(!show_small_frame(small, &p));
-	assert(!view.device && !window.refs && window.hints == 2);
+	assert(!view.device && !window.refs && window.hints == hints_after_reopen);
 }
 
 /* The player's two choices for the picture: how much the game shows, and whether it keeps its shape on the screen. */
@@ -331,9 +335,9 @@ int main(void)
 	preferred = VK_FORMAT_B8G8R8A8_UNORM;
 	ANativeWindow gone = {-1, 72};
 	port_window(&gone);
-	unsigned char pixels[4] = {0};
+	unsigned char pixels[FRAME_PIXEL_BYTES] = {0};
 	struct port_window_picture place;
-	assert(!port_window_library_backend.show(pixels, 1, 1, 4, &place));
+	assert(!port_window_library_backend.show(pixels, 1, 1, sizeof(pixels), &place));
 	assert(!view.device && gone.refs == 1);
 	port_window(NULL);
 	puts("PASS negative window width during detach");

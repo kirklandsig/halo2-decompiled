@@ -34,7 +34,7 @@ def scripts_read():
 def scripts_start_with_the_presses_to_the_main_menu():
     """Each script opens with the presses of one of port/play's scripts to the main menu: campaign-timed.txt's, or
     campaign-slow.txt's for a busy machine, the same buttons at the same times, except that the first may come later: a
-    first press before the title screen is up is lost (it comes at 6 to 12 s), and it must leave a screen change's 25 s
+    first press before the title screen is up is lost, and it must leave a screen change's 25 s
     before the second. A script with saved profiles (--saves) has the first two only: a saved
     profile needs no name; one with a damaged save (--saves-harm) only the first. One that starts on kept saves
     without preferences (--preferences reset) finds the list on its first entry, a new profile, so a move down comes
@@ -176,9 +176,24 @@ def scripts_tap_the_dpad():
     """Every d-pad move is a tap (down for exactly one of the game's reads, so one move at any frame rate): no script
     holds a d-pad button (press or down). Taps count seconds from the script's start or, after the level mark, from the
     level's start. The next press comes at least 4 s after a tap except for A after a move. Before the mark a tap of A
-    comes only right after a d-pad tap, under 4 s after it. The runtime makes it once the move's release has been read,
-    two reads after the move (join-guest.txt, on a list whose entries come and go)."""
-    for path in scripts():
+    comes only right after a d-pad tap, under 4 s after it. The runtime waits for the scheduled time and for the game
+    to read the move's release. The game reads A at least two reads after the move
+    (join-guest.txt, on a list whose entries come and go)."""
+    check_taps(scripts())
+    # a tap needs one button that the game names
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        p = written(os.path.join(d, "taps.txt"),
+                    "# taps\n60 press start-button 8 # title [0x9]: start\n90 tap dpad-up # main menu [0x6]: up\n"
+                    "+5 tap dpad-up # main menu [0x6]: up\n100r tap dpad-up # main menu [0x6]: up\n"
+                    "120 tap # main menu [0x6]: up\n130 tap dpad-sideways # main menu [0x6]: up\n")
+        steps, problems = read_steps(PLAY, p)
+        assert [s["line"] for s in steps] == [2, 3, 4, 5], steps
+        assert steps[1]["action"] == "tap" and steps[1]["time"] == 90.0 and steps[1]["words"] == ["dpad-up"], steps
+        assert [line for line, _ in problems] == [6, 7], problems
+
+
+def check_taps(paths):
+    for path in paths:
         steps = steps_of(path)
         for s in steps:
             if s["action"] in ("press", "down") and s["words"][0].startswith("dpad-"):
@@ -191,13 +206,13 @@ def scripts_tap_the_dpad():
               for s in presses(steps)]
         assert all(s["time"] is not None for s in ps), "%s: a press with no time" % os.path.basename(path)
         assert any(s["action"] == "tap" for s in ps), "%s has no tap" % os.path.basename(path)
-        for i, (a, b) in enumerate(zip(ps, ps[1:])):
+        for i, (a, b) in enumerate(zip(ps, ps[1:] + [None])):
             if a["action"] != "tap":
                 continue
             if a["line"] in offsets:
                 # in the game every press is a tap (one read: one press at any frame rate), 4 s apart but for an A right
                 # after a move
-                if b["words"][0] == "a-button" and a["words"][0].startswith("dpad-"):
+                if b is None or b["words"][0] == "a-button" and a["words"][0].startswith("dpad-"):
                     continue
                 assert b["time"] - a["time"] >= 4, "%s line %d" % (os.path.basename(path), b["line"])
                 continue
@@ -209,18 +224,23 @@ def scripts_tap_the_dpad():
             else:
                 assert a["words"][0].startswith("dpad-"), "%s line %d taps %s" % (
                     os.path.basename(path), a["line"], a["words"][0])
-            if not (b["action"] == "tap" and b["words"][0] == "a-button"):
+            if b is not None and not (b["action"] == "tap" and b["words"][0] == "a-button"):
                 assert b["time"] - a["time"] >= 4, "%s line %d" % (os.path.basename(path), b["line"])
-    # a tap needs one button that the game names
+
+
+@check
+def a_final_menu_tap_of_a_needs_a_recent_move():
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
-        p = written(os.path.join(d, "taps.txt"),
-                    "# taps\n60 press start-button 8 # title [0x9]: start\n90 tap dpad-up # main menu [0x6]: up\n"
-                    "+5 tap dpad-up # main menu [0x6]: up\n100r tap dpad-up # main menu [0x6]: up\n"
-                    "120 tap # main menu [0x6]: up\n130 tap dpad-sideways # main menu [0x6]: up\n")
-        steps, problems = read_steps(PLAY, p)
-        assert [s["line"] for s in steps] == [2, 3, 4, 5], steps
-        assert steps[1]["action"] == "tap" and steps[1]["time"] == 90.0 and steps[1]["words"] == ["dpad-up"], steps
-        assert [line for line, _ in problems] == [6, 7], problems
+        path = os.path.join(d, "last.txt")
+        for delay in (3, 4):
+            written(path, "60 tap dpad-up # main menu [0x6]: up\n"
+                    "+%d tap a-button # main menu [0x6]: choose\n" % delay)
+            try:
+                check_taps([path])
+            except AssertionError as error:
+                assert delay == 4 and "line 2 taps A on its own" in str(error), error
+            else:
+                assert delay == 3, "accepted a final tap of A four seconds after the move"
 
 
 @check
@@ -272,6 +292,16 @@ def a_held_dpad_press_is_refused():
             out = run_py("--dry-run", script)
             assert out.returncode == (0 if right else 1), (press, out.stdout + out.stderr)
             assert right or "held.txt: line 3: a d-pad button held down" in out.stdout, (press, out.stdout)
+
+
+@check
+def an_analog_down_keeps_its_pressure_and_pad():
+    steps = [{"line": 1, "what": "left-trigger down 0.50", "pad": 2},
+             {"line": 2, "what": "pad 3: a-button down 0.25"},
+             {"line": 3, "what": "pad 3: a-button up"}]
+    got = pad_presses({"summary": {"gamepad": steps}}, {"1": 7})
+    assert [(p["line"], p["pad"], p["button"], p["what"]) for p in got] == [
+        (7, 1, "left-trigger", "pad 2: left-trigger down 0.50"), (2, 2, "a-button", "pad 3: a-button down 0.25")], got
 
 
 @check
@@ -348,7 +378,8 @@ def pad_steps_for_a_second_player():
 
 @check
 def a_step_names_its_row():
-    """Check the row number and row count in a step's note against the last reading before the game reads the press.
+    """Check the row number and row count in a step's note against the last focus reading at or before the button
+    poll that precedes detection of the press.
     A '?' skips the check for that number. If the reading belongs to another screen, the runner reports no row.
     """
     for note, want in (("a [0x6 4/5]: b", [4, 5]), ("a [0x6 ?/5]", [None, 5]), ("a [0x6 2/?]", [2, None]),

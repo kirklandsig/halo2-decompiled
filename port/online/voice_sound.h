@@ -29,7 +29,8 @@ void port_voice_sound_play(unsigned int ear, const unsigned char *frame);
 
 /* Returns the milliseconds of sound left in a talker's queue during playback.
    After the queue runs dry in a word, returns 0 until the talker plays again
-   or half a second has passed. Otherwise returns -1 while idle, including
+   or the mixer processes 25 more blocks (half a second of sound).
+   Otherwise returns -1 while idle, including
    the initial wait for enough sound to start playing. */
 int port_voice_sound_left(unsigned int ear);
 

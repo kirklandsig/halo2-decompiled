@@ -4,7 +4,8 @@ Start with WATCHES at the end of the file for the regular reads. LaterPlay.later
 current level's waits.
 
 In link.py's notation, NAME= names a value for later reads. ->OFF follows a pointer. +[NAME&MASK]*SIZE adds
-SIZE times that value under the mask, to select one record of a list. :floatN reads N floats and :N reads an
+SIZE times that value under the mask, to select one record of a list. If all bits under the mask are set,
+the read returns None. :floatN reads N floats and :N reads an
 N-byte integer. Without such an ending the read is a 4-byte integer.
 `reads` is the dictionary {place: value} that link.py returns for one sample.
 It gives float values as bytes."""
@@ -70,17 +71,31 @@ def definition_spec(kind):
     return DEFINITIONS + "->%d+[%s&0xffff]*%d->" % (DEFINITION_POINTER_OFFSET, kind, DEFINITION_ENTRY_SIZE)
 
 
+# Append these fields to an object_spec prefix. A unit's facing is where it looks.
+# A vehicle's forward vector is part of its orientation.
+PLACE_FIELD = "0x64:float3"
+MIDDLE_FIELD = "0x30:float3"
+FORWARD_FIELD = "0x70:float3"
+FACING_FIELD = "0x18c:float3"
+PARENT_FIELD = "0x14"
+SEAT_FIELD = "0x1fc:2"
+TEAM_FIELD = "0x138:2"
+VITALITY_OFFSET = 0xe4      # also read directly from the object record in level7_top.py
+VITALITY_FIELD = "0x%x:float4" % VITALITY_OFFSET
+
 # ---- the first player's unit
 UNIT_INDEX = "unit=g_player_records->0x44->0x2c"
 UNIT = object_spec("unit")
-PLACE, FACING, VITALITY = UNIT + "0x64:float3", UNIT + "0x18c:float3", UNIT + "0xe4:float4"
-TEAM = UNIT + "0x138:2"
+PLACE, FACING = UNIT + PLACE_FIELD, UNIT + FACING_FIELD
+VITALITY, TEAM = UNIT + VITALITY_FIELD, UNIT + TEAM_FIELD
 # the numbers of the weapons in its right hand and in its left one, a byte each (unit_record.h), and two counts
 # of a byte, the grenades of each kind
 HELD, GRENADES = UNIT + "0x212:2", UNIT + "0x23e:2"
 CHARGE_SPENT_LIMIT = 0.98   # at this fraction spent, count an energy weapon as empty
 RIGHT, LEFT = 0, 8          # where in HELD each hand's number begins
 WEAPON_SLOTS = 4
+WEAPON_HANDLE_OFFSET = 0x218   # byte offset of slot 0 in the unit
+WEAPON_HANDLE_SIZE = 4         # bytes per slot
 # The pool reader in objects.py uses these fields for weapons on the ground.
 CHARGE_SPENT, ROUNDS = 0x184, 0x22a
 PARTS = 0x2c0               # magazine, trigger and barrel lists in the definition, each a count and a pointer
@@ -93,10 +108,11 @@ def weapon_specs(i):
     """Return the watches for weapon slot i of the unit's four slots.
     Look up each watch in reads to get the handle, the first magazine's rounds and the fraction of
     charge spent. The round count packs two 16-bit counts, reserve first and loaded second
-    (src/weapons/weapons.cpp). The fraction is 0 for a weapon with a magazine and 1 for a spent energy weapon."""
+    (src/weapons/weapons.cpp). The fraction is 0 for an unused battery and 1 for a spent one.
+    A weapon with a magazine can also use a battery."""
     name = "wp%d" % i
     weapon = object_spec(name)
-    return WeaponSpecs("%s=%s0x%x" % (name, UNIT, 0x218 + 4 * i),
+    return WeaponSpecs("%s=%s0x%x" % (name, UNIT, WEAPON_HANDLE_OFFSET + WEAPON_HANDLE_SIZE * i),
                        weapon + "0x%x" % ROUNDS, weapon + "0x%x:float" % CHARGE_SPENT)
 
 
@@ -120,7 +136,8 @@ def charged(reads, i):
 def rounds(reads, blade=None):
     """The rounds in the unit's hands, of both weapons where it holds two, and the most of another it carries, as
     (held, other), each None when it is not read. What is left of an energy weapon's charge counts in hundredths. The
-    weapon with the handle blade counts for nothing: it is changed for another like a dry one."""
+    weapon with the handle blade counts for nothing. The driver changes it for another only if that weapon
+    has more than BLADE_FOR rounds."""
     held, now, other = reads.get(HELD), None, None
     if not isinstance(held, int):
         return None, None
@@ -151,9 +168,10 @@ def weapon_held(reads, hand=RIGHT):
 
 # what the unit sits in: an object's parent (slot_handler.h), the unit's seat there (units.cpp), and the
 # parent's place, forward, up and velocity. A seated unit's own place is one in its vehicle
-RIDE, RIDE_SEAT = "ride=" + UNIT + "0x14", UNIT + "0x1fc:2"
+RIDE, RIDE_SEAT = "ride=" + UNIT + PARENT_FIELD, UNIT + SEAT_FIELD
 RIDE_OBJECT = object_spec("ride")
-RIDE_READS = [RIDE, RIDE_SEAT] + [RIDE_OBJECT + "0x%x:float3" % o for o in (0x64, 0x70, 0x7c, 0x88)]
+RIDE_READS = [RIDE, RIDE_SEAT, RIDE_OBJECT + PLACE_FIELD, RIDE_OBJECT + FORWARD_FIELD,
+              RIDE_OBJECT + "0x7c:float3", RIDE_OBJECT + "0x88:float3"]
 # the vehicle's seats, by its definition: their count and their list, SEAT_SIZE each, the flags first
 # (src/characters/unit_object_type.cpp); a seat with one of SEAT_CLOSED is no comrade's: a place to board from, or
 # one that no player may take
@@ -181,8 +199,10 @@ SWITCH_SIZE, SWITCH_BYTES = 14, 3 * 2
 DIFFICULTY = "g_current_game->0x132:2"
 SCENE = "g_cutscene_globals->0x4"                       # whether a scene of the level plays: its byte at +5
 CHECKPOINT = "g_game_state_globals+0x2518"               # the tick of the last checkpoint (game_state_memory.cpp)
-# the volumes that kill (include/scripts/kill_volumes.h): one with a number other than -1 kills a unit inside it while
-# that number's bit is clear
+# the volumes that kill (include/scripts/kill_volumes.h): one with a number other than -1 is enabled while
+# that number's bit is clear. The game tests at most one kill volume per object per tick.
+# Bipeds and creatures skip the test when their root object is at rest.
+# Distributed clients skip the fatal falling damage to bipeds.
 KILL_BITS = ("g_kill_volume_globals->0x0", "g_kill_volume_globals->0x4")
 
 
@@ -219,8 +239,8 @@ def other_specs(pad):
     its part of the players' controls 0x94."""
     unit, ride = (object_spec("%s%d" % (name, pad)) for name in ("unit", "ride"))
     return OtherReads(index="unit%d=g_player_records->0x44->0x%x" % (pad, 0x2c + 0x21c * (pad - 1)),
-                      place=unit + "0x64:float3", facing=unit + "0x18c:float3", ride="ride%d=%s0x14" % (pad, unit),
-                      seat=unit + "0x1fc:2", ride_place=ride + "0x64:float3", ride_on=ride + "0x14",
+                      place=unit + PLACE_FIELD, facing=unit + FACING_FIELD, ride="ride%d=" % pad + unit + PARENT_FIELD,
+                      seat=unit + SEAT_FIELD, ride_place=ride + PLACE_FIELD, ride_on=ride + PARENT_FIELD,
                       offer="g_player_control_globals->0x%x" % (0x80 + 0x94 * (pad - 1)))
 
 
@@ -246,7 +266,7 @@ def device_specs(n):
     """Return watches for the device's handle, place, power and position (devices.cpp).
     Position measures progress through the device's position animation, normally from 0 to 1."""
     handle, obj = script_object_specs(n)
-    return DeviceSpecs(handle, obj + "0x64:float3", obj + "0x134:float", obj + "0x140:float")
+    return DeviceSpecs(handle, obj + PLACE_FIELD, obj + "0x134:float", obj + "0x140:float")
 
 
 MiddleSpecs = collections.namedtuple("MiddleSpecs", "handle middle")
@@ -256,13 +276,13 @@ def middle_specs(n):
     """Return watches for the script object's handle and its center in world coordinates.
     The object's own position is relative to what it hangs on."""
     handle, obj = script_object_specs(n)
-    return MiddleSpecs(handle, obj + "0x30:float3")
+    return MiddleSpecs(handle, obj + MIDDLE_FIELD)
 
 
 def parked_specs(n):
     """Return watches for the script vehicle's handle, position and forward direction."""
     handle, obj = script_object_specs(n)
-    return handle, obj + "0x64:float3", obj + "0x70:float3"
+    return handle, obj + PLACE_FIELD, obj + FORWARD_FIELD
 
 
 # ---- object records read through Objects.pool and the level's vehicle and machine types
@@ -297,8 +317,8 @@ def actor_specs(i):
     obj = object_spec("ac%d" % i)
     offset = ACTOR_SIZE * i
     return ActorSpecs("g_actors->0x44->0x%x:2" % offset, "ac%d=g_actors->0x44->0x%x" % (i, offset + 0x18),
-                      "g_actors->0x44->0x%x" % (offset + 0x30), obj + "0x64:float3", obj + "0x138:2",
-                      obj + "0xe4:float4")
+                      "g_actors->0x44->0x%x" % (offset + 0x30), obj + PLACE_FIELD, obj + TEAM_FIELD,
+                      obj + VITALITY_FIELD)
 
 
 def first_known(i):
@@ -329,8 +349,8 @@ def read_film(reads):
     return "may end" if flags & 2 and (not flags & 0x100 or state >> 24 & 0xff) else "goes on"
 
 
-WATCHES = ([UNIT_INDEX, PLACE, FACING, UNIT + "0x30:float3", VOLUMES,
-            "d467=g_object_indices_by_name->0x74c", DEVICE_VALUE, DEVICE + "0x64:float3",
+WATCHES = ([UNIT_INDEX, PLACE, FACING, UNIT + MIDDLE_FIELD, VOLUMES,
+            "d467=g_object_indices_by_name->0x74c", DEVICE_VALUE, DEVICE + PLACE_FIELD,
             "g_device_groups->0x44->0x718", "g_player_look_test_pitch"]
            + [VOLUME_RECORDS] + list(KILL_BITS)
            + [HELD, GRENADES] + [w for i in range(WEAPON_SLOTS) for w in (*weapon_specs(i), *magazine_specs(i))]

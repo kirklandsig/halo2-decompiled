@@ -110,13 +110,19 @@ static void own_bytes(const s_namesake &save, DWORD number, const wchar_t *name)
 	sign(g_data, size, g_data + size);
 }
 
+/* a file of a save, signed, with NUMBER and the save's name in it */
+static void signed_file(const s_namesake &save, const char *name, DWORD number)
+{
+	own_bytes(save, number, save.copied);
+	make_file_in(save, name, g_data, own_file_size(save) + MARK);
+}
+
 /* Makes a save's folder as a player's copying leaves it, with NUMBER in its own file. */
 static void copied_save(const s_namesake &save, DWORD number)
 {
 	CreateDirectoryA(save.folder, NULL);
 	make_file_in(save, "savename.port", save.copied, words_length(save.copied) * sizeof(wchar_t));
-	own_bytes(save, number, save.copied);
-	make_file_in(save, own_file_name(save), g_data, own_file_size(save) + MARK);
+	signed_file(save, own_file_name(save), number);
 }
 
 /* Make a profile and its Windows copy with the same display name. */
@@ -187,7 +193,7 @@ static bool changed_by_the_game(const s_namesake &save, const wchar_t *known, DW
 
 /* ---- the saves of two players ---- */
 
-/* whether a search gives these saves by these names in this order, and no more */
+/* whether a search gives these display names in this order, and no more */
 static bool namesakes_listed(const s_namesake *saves, int count)
 {
 	XGAME_FIND_DATA data;
@@ -268,7 +274,7 @@ static bool both_as_copied(const s_namesake &own, const s_namesake &late, DWORD 
 		is_there(file_in(own, "savename.port")) && is_there(file_in(late, "savename.port"));
 }
 
-/* Whether the game's list has these two saves, each with its own name. It gives them in the order of their folders. */
+/* Whether the game's list has just these two display names in the expected order of their folders. */
 static bool both_listed(const s_namesake &own, const s_namesake &late)
 {
 	const bool own_first = strcmp(own.folder, late.folder) < 0;
@@ -291,12 +297,12 @@ static bool is_meant(const s_namesake &save)
 		strstr(path, save.folder) == path && path[test_length(save.folder)] == '\\';
 }
 
-/* Has another program hold this file of the save. */
+/* Simulates another program holding this file by refusing opens of it. */
 static void hold_file(const s_namesake &save, const char *name)
 {
 	static char held[64];
 	sprintf(held, "/%s/%s", save.folder + test_length("u:\\"), name);
-	g_held = held;
+	g_held_suffix = held;
 }
 
 /* Put the player's own save where the start finds it, and the copy beside it once the game has listed its saves. */
@@ -310,7 +316,7 @@ static void add_late_copy(const s_namesake &own, const s_namesake &late)
 
 /* Checks that a copy which comes once the game has its list takes nothing from the save that the game has: the name goes on
    standing for that one, and the copy gets a number as soon as its files can be changed, and keeps it at the next start. The
-   game knows a player by the name alone. If the name stood for the copy, the player's next setting would go there. */
+   game opens a save by name in XCreateSaveGame. It writes a setting through the location stored for the file index. */
 static void a_copy_that_comes_late(const s_namesake &own, const s_namesake &late)
 {
 	add_late_copy(own, late);
@@ -373,7 +379,7 @@ static void a_late_copy_at_the_next_start()
 static void a_save_that_was_out_of_reach()
 {
 	make_matching_saves();
-	g_held = "/00000001/savename.port";
+	g_held_suffix = "/00000001/savename.port";
 	port_saves_start();
 	list();
 	unwatch();
@@ -426,7 +432,7 @@ static void names_that_cannot_change()
 	port_saves_start();
 	unwatch();
 	TEST_CHECK("XFindFirstSaveGame", "a save whose name another program holds keeps that name in its file too", still_alike(2));
-	g_held = "/profile";
+	g_held_suffix = "/profile";
 	port_saves_start();
 	unwatch();
 	TEST_CHECK("XFindFirstSaveGame", "a save whose file another program holds keeps the name beside it too", still_alike(2));
@@ -449,7 +455,7 @@ static void a_name_that_may_be_taken()
 	const s_namesake third = {"u:\\00000003", g_second.listed, g_second.listed};
 	make_matching_saves();
 	copied_save(third, 3);
-	g_held = "/00000003/savename.port";
+	g_held_suffix = "/00000003/savename.port";
 	port_saves_start();
 	unwatch();
 	const s_namesake as_they_were[3] = {g_first, g_both_alike[1], third};
@@ -492,14 +498,14 @@ static void names_changed_halfway()
 /* a new file that an ended program left without its last name: the save's own under NAME, with NUMBER */
 static void waiting_file(const char *name, DWORD number)
 {
-	own_bytes(g_second, number, g_second.copied);
-	make_file_in(g_second, name, g_data, own_file_size(g_second) + MARK);
+	signed_file(g_second, name, number);
 }
 
 /* The name must go into the file that counts, and that may still be a new one beside the old. */
 static void newer_files_that_wait()
 {
-	const char *const side = "profile.port-new-00000abc";
+	char side[sizeof("profile") + sizeof(g_other_suffix)] = "profile";
+	test_copy(side + test_length(side), g_other_suffix);
 	make_matching_saves();
 	waiting_file("profile.port-whole", 3);
 	port_saves_start();
@@ -529,7 +535,7 @@ static void newer_files_that_wait()
 	waiting_file(side, 2);
 	port_host_path(file_in(g_second, side), host, sizeof(host));
 	host_age(host, OLD_SAVE_TIME);
-	g_held = "/profile";
+	g_held_suffix = "/profile";
 	list();
 	unwatch();
 	TEST_CHECK("XFindFirstSaveGame", "an older file does not replace one that cannot be read", told_apart(3));
@@ -614,7 +620,7 @@ static void names_that_differ()
 {
 	copied_save(g_first, 1);
 	numbered_beside_alone(2);
-	g_held = "/profile";
+	g_held_suffix = "/profile";
 	port_saves_start();
 	unwatch();
 	/* The game cannot create a save under the name inside the file.
@@ -643,7 +649,7 @@ static void a_copy_with_a_held_name()
 {
 	char folder[256];
 	copied_save(g_second, 2);
-	g_held = "/00000001 - Copy/savename.port";
+	g_held_suffix = "/00000001 - Copy/savename.port";
 	const bool refused = XCreateSaveGame("u:\\", g_second.copied, CREATE_NEW, 0, folder, sizeof(folder)) != ERROR_SUCCESS &&
 		XCreateSaveGame("u:\\", g_second.copied, OPEN_ALWAYS, 0, folder, sizeof(folder)) != ERROR_SUCCESS;
 	list(); /* (a delete right behind a new save that failed is the game's clearing up) */

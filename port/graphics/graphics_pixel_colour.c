@@ -57,8 +57,17 @@ static inline __attribute__((always_inline)) float port_map(float value, unsigne
 /* Map the register's alpha (bit 4 set) or blue into an alpha input. */
 static inline __attribute__((always_inline)) float port_alpha_input(float const registers[16][4], unsigned byte)
 {
-	return port_map(registers[byte & 15][byte & 0x10 ? 3 : 2], byte >> 5);
+	return port_map(registers[byte & 15][byte & PORT_INPUT_ALPHA ? 3 : 2], byte >> 5);
 }
+
+/* The RGB and alpha output words share the multiplexer and scale fields. */
+enum
+{
+	PORT_COMBINER_CD_DOT = 0x1000,
+	PORT_COMBINER_AB_DOT = 0x2000,
+	PORT_COMBINER_MUX = 0x4000,
+	PORT_COMBINER_SCALE_SHIFT = 15
+};
 
 /* Bits 15 to 17 of the output word select a column in both tables.
    Subtract the bias first, then multiply by the scale factor. */
@@ -91,7 +100,7 @@ struct port_alpha_out
 static inline __attribute__((always_inline)) void port_combiner_alpha(float const registers[16][4],
 	DWORD inputs, DWORD outputs, int mux_msb, struct port_alpha_out *out)
 {
-	unsigned mapping = (outputs >> 15) & 7;
+	unsigned mapping = (outputs >> PORT_COMBINER_SCALE_SHIFT) & 7;
 	struct port_plan_outputs const dest = port_plan_outputs_of(outputs);
 	/* Separate stores let 32-bit Clang keep the alpha destinations in registers. */
 	out->dest.ab = dest.ab;
@@ -104,7 +113,7 @@ static inline __attribute__((always_inline)) void port_combiner_alpha(float cons
 	if (out->dest.sum)
 	{
 		float sum;
-		if (outputs & 0x4000)
+		if (outputs & PORT_COMBINER_MUX)
 			sum = port_r0_selects_cd(registers[PORT_REG_R0][3], mux_msb) ? out->cd : out->ab;
 		else
 			sum = out->ab + out->cd;
@@ -137,11 +146,19 @@ static inline __attribute__((always_inline)) port_vec port_vinput(float const re
 {
 	unsigned reg = byte & 15;
 	port_vec v;
-	if ((byte >> 4) & 1)
+	if (byte & PORT_INPUT_ALPHA)
 		v = port_vsplat(registers[reg][3]);
 	else
 		v = port_vload(registers[reg]);
 	return port_vmap(v, (byte >> 5) & 7);
+}
+
+/* Multiply two mapped inputs by channel, or repeat their RGB dot product in every lane. */
+static inline __attribute__((always_inline)) port_vec port_combiner_product(float const registers[16][4],
+	unsigned first, unsigned second, int dot)
+{
+	port_vec product = port_vinput(registers, first) * port_vinput(registers, second);
+	return dot ? port_vsplat(product[0] + product[1] + product[2]) : product;
 }
 
 struct port_rgb_out
@@ -163,8 +180,10 @@ struct port_rgb_out
 static void port_combiner_rgb(float const registers[16][4], DWORD inputs, DWORD outputs, int mux_msb,
 	struct port_rgb_out *out)
 {
-	unsigned mapping = (outputs >> 15) & 7;
-	int ab_dot = (outputs & 0x2000) != 0, cd_dot = (outputs & 0x1000) != 0, mux = (outputs & 0x4000) != 0;
+	unsigned mapping = (outputs >> PORT_COMBINER_SCALE_SHIFT) & 7;
+	int ab_dot = (outputs & PORT_COMBINER_AB_DOT) != 0;
+	int cd_dot = (outputs & PORT_COMBINER_CD_DOT) != 0;
+	int mux = (outputs & PORT_COMBINER_MUX) != 0;
 	int need_ab, need_cd;
 	port_vec bias = port_vsplat(port_scale_bias[mapping]), factor = port_vsplat(port_scale_factor[mapping]);
 	out->dest = port_plan_outputs_of(outputs);
@@ -172,15 +191,9 @@ static void port_combiner_rgb(float const registers[16][4], DWORD inputs, DWORD 
 	need_ab = out->dest.ab || out->dest.sum;
 	need_cd = out->dest.cd || out->dest.sum;
 	if (need_ab)
-	{
-		port_vec p = port_vinput(registers, (inputs >> 24) & 0xff) * port_vinput(registers, (inputs >> 16) & 0xff);
-		out->ab = ab_dot ? port_vsplat(p[0] + p[1] + p[2]) : p;
-	}
+		out->ab = port_combiner_product(registers, (inputs >> 24) & 0xff, (inputs >> 16) & 0xff, ab_dot);
 	if (need_cd)
-	{
-		port_vec p = port_vinput(registers, (inputs >> 8) & 0xff) * port_vinput(registers, inputs & 0xff);
-		out->cd = cd_dot ? port_vsplat(p[0] + p[1] + p[2]) : p;
-	}
+		out->cd = port_combiner_product(registers, (inputs >> 8) & 0xff, inputs & 0xff, cd_dot);
 	if (out->dest.sum)
 	{
 		port_vec sum;
@@ -235,7 +248,7 @@ static inline __attribute__((always_inline)) void port_combiner_write_alpha(floa
 static inline __attribute__((always_inline)) float port_final_alpha(float const registers[16][4], unsigned byte)
 {
 	unsigned reg = byte & 15, invert = (byte >> 5) & 1;
-	float value = registers[reg][byte & 0x10 ? 3 : 2];
+	float value = registers[reg][byte & PORT_INPUT_ALPHA ? 3 : 2];
 	value = port_clamp(value, 0.0f, reg == PORT_REG_V1R0 && !invert ? 2.0f : 1.0f);
 	return invert ? 1.0f - value : value;
 }
@@ -246,7 +259,7 @@ static inline __attribute__((always_inline)) float port_final_alpha(float const 
 static inline __attribute__((always_inline)) port_vec port_vfinal_input(float const registers[16][4],
 	unsigned byte, port_vec sum, port_vec ef)
 {
-	unsigned reg = byte & 15, use_alpha = (byte >> 4) & 1, invert = (byte >> 5) & 1;
+	unsigned reg = byte & 15, use_alpha = byte & PORT_INPUT_ALPHA, invert = (byte >> 5) & 1;
 	port_vec value;
 	if (reg == PORT_REG_V1R0)
 		value = use_alpha ? port_vsplat(0.0f) : sum;
@@ -317,7 +330,7 @@ void port_combine(struct port_pixel_state const *state, float registers[16][4], 
 	b = port_vfinal_input((float const (*)[4])registers, (def->PSFinalCombinerInputsABCD >> 16) & 0xff, sum, ef);
 	c = port_vfinal_input((float const (*)[4])registers, (def->PSFinalCombinerInputsABCD >> 8) & 0xff, sum, ef);
 	d = port_vfinal_input((float const (*)[4])registers, def->PSFinalCombinerInputsABCD & 0xff, sum, ef);
-	g = port_final_alpha(registers, (def->PSFinalCombinerInputsEFG >> 8) & 0xff);
+	g = port_final_alpha(registers, (def->PSFinalCombinerInputsEFG >> PORT_FINAL_G_SHIFT) & 0xff);
 	rgb_out = port_vclamp(a * b + (port_vsplat(1.0f) - a) * c + d, 0.0f, 1.0f);
 	for (i = 0; i < 3; i++)
 		out[i] = rgb_out[i];

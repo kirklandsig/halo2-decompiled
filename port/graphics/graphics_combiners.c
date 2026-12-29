@@ -21,6 +21,7 @@
 #include <string.h>
 
 #include "graphics_combiners.h"
+#include "graphics_settings.h"
 
 /* ---- the plan's combiners as machine code ----
 
@@ -44,9 +45,10 @@
    It reads factors, addends, scales and known values directly from
    the plan. Each plan has static storage, so those addresses stay valid.
 
-   The four-pixel compiler runs only on 32-bit x86. Other hosts use
-   port_span_combine, as does a host that cannot supply executable
-   memory. A draw also uses port_span_combine if a stage chooses
+   The four-pixel compiler runs only on 32-bit x86. Other hosts and
+   hosts without executable memory use port_span_combine for four
+   pixels and may use a list of steps for eight. A draw also uses
+   port_span_combine if a stage chooses
    between products by R0's alpha and the plan does not round to
    nearest. That choice is the multiplexer. In this case lrintf
    uses the x87 unit's rounding mode.
@@ -61,17 +63,16 @@
    1 (unset, "1" or any other unrecognized value) allows machine code.
    2 ("check") runs the generated code and port_span_combine from the
    same registers for each span with generated code. It keeps the C
-   results and counts spans whose results differ. Like the plan's check,
-   it reports differences and prints totals every 500 draws on the
-   error output. */
+   results and counts spans whose results differ. It prints totals on
+   the error output after the first draw with code, when the difference
+   count changes or after 500 more draws with code. */
 
 int port_pixel_code_mode(void)
 {
 	static int mode = -1;
 	if (mode < 0)
 	{
-		char const *asked = getenv("HALO2_PORT_PIXEL_CODE");
-		int got = asked && strcmp(asked, "0") == 0 ? 0 : asked && strcmp(asked, "check") == 0 ? PORT_PIXEL_CODE_CHECK : 1;
+		int const got = port_graphics_check_mode(getenv("HALO2_PORT_PIXEL_CODE"));
 		if (got == PORT_PIXEL_CODE_CHECK)
 			port_at_end(port_plan_last_report, &port_plan_last_told);
 		mode = got;
@@ -141,7 +142,7 @@ static void port_code_memory_op(struct port_code *c, unsigned op, unsigned xmm, 
 static void port_code_register_op(struct port_code *c, unsigned op, unsigned xmm, unsigned from)
 {
 	port_code_opcode(c, op);
-	port_code_byte(c, 0xc0 | (xmm << 3) | from);
+	port_code_register_byte(c, xmm, from);
 }
 
 static struct port_code_place port_code_at(void const *address)
@@ -267,7 +268,7 @@ static void port_code_load_product(struct port_code *c, port_vec const product[4
 	}
 }
 
-/* Emit the stage's two products before either is scaled. */
+/* Emit the products the stage needs before scaling either one. */
 static void port_code_emit_products(struct port_code *c, struct port_plan_stage const *st)
 {
 	if (st->need_ab)
@@ -402,7 +403,6 @@ static void port_code_final_input(struct port_code *c, struct port_pixel_plan co
    Returns 1 if the inputs are valid and 0 if the draw needs the C combiners. */
 static int port_code_final(struct port_code *c, struct port_pixel_plan const *plan)
 {
-	enum { E, F, A, B, C, D };  /* order in plan->final */
 	enum { SUM = 0, EF = 1, OUT = 12 };
 	int part;
 	if (!port_code_final_inputs_valid(plan))
@@ -412,8 +412,8 @@ static int port_code_final(struct port_code *c, struct port_pixel_plan const *pl
 		struct port_code_place zero = port_code_at(&port_code_zero), sum = zero, ef = zero;
 		if (plan->needs_ef)
 		{
-			port_code_final_input(c, plan, E, part, zero, zero, 0, 1);
-			port_code_final_input(c, plan, F, part, zero, zero, 2, 3);
+			port_code_final_input(c, plan, PORT_FINAL_E, part, zero, zero, 0, 1);
+			port_code_final_input(c, plan, PORT_FINAL_F, part, zero, zero, 2, 3);
 			port_code_register_op(c, PORT_CODE_MUL, 0, 2);
 			ef = port_code_work(EF);
 			port_code_memory_op(c, PORT_CODE_STORE, 0, ef);
@@ -439,7 +439,7 @@ static int port_code_final(struct port_code *c, struct port_pixel_plan const *pl
 		   gives them, d + (b * a + (1 - a) * c) and d + abc, since when
 		   both operands are NaNs the first one's sign and payload are
 		   the result's */
-		port_code_final_input(c, plan, D, part, sum, ef, 6, 7);
+		port_code_final_input(c, plan, PORT_FINAL_D, part, sum, ef, 6, 7);
 		if (plan->abc_known)
 		{
 			port_code_memory_op(c, PORT_CODE_LOAD, 0, port_code_at(&plan->span_abc[part]));
@@ -447,9 +447,9 @@ static int port_code_final(struct port_code *c, struct port_pixel_plan const *pl
 		}
 		else
 		{
-			port_code_final_input(c, plan, A, part, sum, ef, 0, 1);
-			port_code_final_input(c, plan, B, part, sum, ef, 2, 3);
-			port_code_final_input(c, plan, C, part, sum, ef, 4, 5);
+			port_code_final_input(c, plan, PORT_FINAL_A, part, sum, ef, 0, 1);
+			port_code_final_input(c, plan, PORT_FINAL_B, part, sum, ef, 2, 3);
+			port_code_final_input(c, plan, PORT_FINAL_C, part, sum, ef, 4, 5);
 			port_code_memory_op(c, PORT_CODE_LOAD, 1, port_code_at(&port_code_one));
 			port_code_register_op(c, PORT_CODE_SUB, 1, 0);
 			port_code_register_op(c, PORT_CODE_MUL, 1, 4);
@@ -531,7 +531,7 @@ void port_plan_code_of(struct port_pixel_plan *plan)
 		c.end = c.at + PORT_CODE_FOUR_BYTES;
 		c.failed = 0;
 		/* mov eax, [esp + 4]: the span's registers */
-		port_code_u32_le(&c, 0x0424448bu);
+		port_code_u32_le(&c, PORT_CODE_LOAD_SPAN);
 		for (i = 0; ok && i < plan->count; i++)
 			ok = port_code_stage(&c, plan, &plan->stages[i]);
 		ok = ok && port_code_final(&c, plan);

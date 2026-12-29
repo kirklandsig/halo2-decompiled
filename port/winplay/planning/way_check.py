@@ -17,6 +17,8 @@ LEG_LONGER, LEG_ROOM = 1.35, 3.0    # route length multiplier and horizontal sea
 # A short detour can hide a corner cut. Probe the floor at the centre and on four sides.
 # FOOT_ROOM is the sideways offset. FOOT_OVER and FOOT_UNDER set the vertical range from the unit's centre.
 FOOT_ROOM, FOOT_OVER, FOOT_UNDER = 0.25, 0.2, 1.2
+PROBE_SHIFT = (0.0013, 0.0017)     # shift x and y slightly to avoid probing exactly on shared edges
+FLOOR_MARGIN = 2.0                 # padding around the route must cover all five probes, including their shift
 # NEAR_WAY limits which weapons appear in the report. TAKEN_WITHIN estimates the reach for taking rounds
 # from a matching weapon (unit radius plus 0.3 in src/players/player_interaction.cpp).
 NEAR_WAY, TAKEN_WITHIN = 3.0, 0.66
@@ -44,11 +46,10 @@ def failed_legs(answer, places):
 
 def off_floor(surfaces, places):
     """Report points where any of five floor probes misses. Each result is (one-based point number,
-    floor under the centre). True indicates an edge nearby, False a missing floor under the centre."""
+    whether the center probe hits). A probe counts any collision surface it crosses as a hit."""
     got = []
     for k, (x, y, z) in enumerate(places, 1):
-        # Offset the probes slightly to avoid testing exactly on shared edges.
-        x, y = x + 0.0013, y + 0.0017
+        x, y = x + PROBE_SHIFT[0], y + PROBE_SHIFT[1]
         near = [s for s in surfaces if s[0][0] - FOOT_ROOM <= x <= s[1][0] + FOOT_ROOM and s[0][1] - FOOT_ROOM <= y <=
                 s[1][1] + FOOT_ROOM and s[0][2] <= z + FOOT_OVER and s[1][2] >= z - FOOT_UNDER]
         floor = [any(crosses([x + a, y + b, z + FOOT_OVER], [x + a, y + b, z - FOOT_UNDER], s) for s in near)
@@ -89,8 +90,8 @@ def check_routes_by_structure(level, map_file, points):
         for v, places in points.items():
             bad = failed_legs(planner.answer, places)
             if v not in held or len(bad) < len(held[v][1]):
-                about = planner.within([min(p[k] for p in places) - 2.0 for k in range(3)],
-                                       [max(p[k] for p in places) + 2.0 for k in range(3)])
+                about = planner.within([min(p[k] for p in places) - FLOOR_MARGIN for k in range(3)],
+                                       [max(p[k] for p in places) + FLOOR_MARGIN for k in range(3)])
                 held[v] = (index, bad, off_floor(about, places))
     return held
 

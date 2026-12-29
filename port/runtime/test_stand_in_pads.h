@@ -11,8 +11,8 @@
 
    This header answers the backend's ioctl calls. test.py uses the linker's
    --wrap for HOST_IOCTL, the name the backend's object calls.
-   As with the kernel, an axis reads 0 until the device first reports its
-   position, whatever its range. */
+   An axis starts at 0 whatever its range, unless the test sets its
+   initial position. */
 #ifndef PORT_RUNTIME_TEST_STAND_IN_PADS_H
 #define PORT_RUNTIME_TEST_STAND_IN_PADS_H
 
@@ -248,24 +248,33 @@ static void report(stand_in *pad, int type, int code, long value)
 	event(pad, EV_SYN, 0, 0);
 }
 
+/* Disconnect the pad by closing the test's end of the socket.
+   Clear its identity so the stand-in won't answer for a file that
+   gets the same descriptor later. */
+static void pull_out(stand_in *pad)
+{
+	if (pad->other >= 0)
+		close(pad->other);
+	pad->other = -1;
+	pad->model = 0;
+}
+
 /* Connect a pad through a socket and return its port number.
    A return of -2 means the backend accepts the stream but has no port
-   for it yet. On -1, the caller closes the backend end if it was opened. */
+   for it yet. Only -1 leaves both ends for us to close. */
 static int plug_in(stand_in *pad, const kind *k)
 {
 	test_fill(pad, 0, sizeof(*pad));
 	pad->model = k;
 	pad->device = open_event_stream(&pad->other);
-	return port_evdev_attach(pad->device);
-}
-
-/* Disconnect the pad by closing the test's end of the socket.
-   Clear the pad's identity because the backend closes its end and
-   another file can then get the same descriptor number. */
-static void pull_out(stand_in *pad)
-{
-	close(pad->other);
-	pad->model = 0;
+	const int port = port_evdev_attach(pad->device);
+	if (port == -1)
+	{
+		if (pad->device >= 0)
+			close(pad->device);
+		pull_out(pad);
+	}
+	return port;
 }
 
 /* Put a link to the pad into the folder the backend searches, or take it out
@@ -284,7 +293,7 @@ static void unlink_from_folder(const char *folder, int index)
 	unlink(path);
 }
 
-/* Open a pseudoterminal that stands for the pad until it is linked into the folder. */
+/* Open a pseudoterminal that stands for the pad. The caller links it into the folder later. */
 static void open_terminal(stand_in *pad, const kind *k)
 {
 	test_fill(pad, 0, sizeof(*pad));

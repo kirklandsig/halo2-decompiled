@@ -1,5 +1,6 @@
-// Tests that the game loads at most ten different fonts. The list of the fonts is a text file beside the levels. It
-// names a font for each of 11 uses. An eleventh different font is not loaded, and the first one stands in for it.
+// Tests that the game loads at most ten different fonts. The list of the fonts is a text file in maps\fonts on the
+// disc.
+// It names fonts for up to 11 uses. An eleventh different font is not loaded, and the first one stands in for it.
 
 #include "../../../src/menus_and_screens/text/font_table_startup.cpp"
 #include "../network_limits/limits.h"

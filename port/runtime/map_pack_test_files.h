@@ -1,5 +1,6 @@
 /* port/runtime/map_pack_test_files.h: the made-up map packs of map_packs_test.cpp and map_pack_forms_test.cpp, and the
-   game's own reading of them. A record has the words, the picture and the checksum that the game wants. A map has a header
+   game's own reading of them. A record normally has the words, the picture and the checksum that the game wants.
+   Some tests give it a wrong checksum. A map has a header
    and nothing behind it that could be used; map_pack_forms_test.cpp makes others, which say of themselves what the menu
    shows. Include after test.h. */
 #ifndef PORT_RUNTIME_MAP_PACK_TEST_FILES_H
@@ -89,7 +90,8 @@ static void put_words(BYTE *record, char letter)
 }
 
 /* Fills g_record with the record that MADE describes, with its checksum. With a size above PATCH_BYTES the sum is that of all
-   these bytes. With a smaller size it is still that of a whole record, of which add_record writes only the first part. */
+   these bytes. With a smaller size it is still that of a whole record, of which add_record writes only the first part.
+   If MADE.wrong_sum is true, the function adds one to the sum before storing it. */
 static void make_record(const made_patch &made)
 {
 	test_fill(g_record, 0x5a, sizeof(g_record));

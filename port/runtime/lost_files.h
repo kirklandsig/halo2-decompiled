@@ -13,9 +13,10 @@ void port_file_lasts(struct port_file *file, int open_flags);
 /* Returns whether the file's descriptor may be of no use any more: some disk, its own or another, has come back since it was
    opened, or the file cannot be flushed. */
 int port_file_is_dead(const struct port_file *file);
-/* Adds SIZE bytes that were just written, up to the file's position, to the checksum of what the file holds. The sum tells
-   later whether the file is whole on a disk that is back. Files that need no sum, or can have none as they are written, are
-   left without one. */
+/* Adds SIZE bytes that were just written, up to the file's position, to the checksum of the bytes written from the
+   start.
+   The sum checks those bytes when the disk comes back. Bytes beyond them do not affect the result.
+   Files that need no sum, or can have none as they are written, are left without one. */
 void port_file_wrote(struct port_file *file, const void *bytes, DWORD size);
 /* Returns 1 if the requested read or write may use the file now. Otherwise returns 0 and sets errno.
    A recorded flush failure gives EIO. If the contents are in doubt, the game can still read a map copy.
@@ -26,9 +27,11 @@ int port_file_usable(struct port_file *file, enum port_drive_use use);
    The last writes may be lost too. The next read or write that reaches port_file_usable
    tries to reopen the file. An unbuffered write first reports any outstanding flush error and fails. */
 void port_file_flush_failed(struct port_file *file, int error);
-/* Opens the file anew if its disk is lost. Call it after a read or a write that failed with errno. For a file of z: or n: it
-   waits until the disk is back; on another drive it tries once, after port_copies_waited. Returns 1 when the call may be
-   tried again; else 0, with errno for the caller to report: as it was, or EBADF. */
+/* Opens the file anew if its disk is lost. Call it after a read or a write that failed with errno.
+   On z: or n: it waits for the disk. If the folder remains visible but the disk does not answer,
+   only a map copy read keeps treating the disk as lost after PORT_SILENT_MOST_MS.
+   On another drive it tries once after port_copies_waited.
+   Returns 1 when the call may be tried again, else 0 with the original errno or EBADF. */
 int port_file_found_again(struct port_file *file, enum port_drive_use use);
 /* Waits for the disk of the maps' copies if that is away too. Call it after a call on one of the player's own maps or on a
    save that failed with errno. Returns 1 if the failed call may be tried again: after such a wait, or when the file's own

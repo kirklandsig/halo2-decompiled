@@ -743,8 +743,8 @@ static void multiply_unaligned(const void *at, unsigned char *xmm0)
    a 16-byte boundary, as physlib_tree_walk_ray_cells does with a leaf
    (port/online/docs/system_link_game.md, "What can stop a game or a player").
    The build reads a plain __m128 with moves that take any address
-   (-fmax-type-align, port/probe.py), so only a type that states its alignment
-   still needs the fix-up. */
+   (-fmax-type-align, port/probe.py). A type that states its alignment
+   can still need the fix-up, as can aligned moves in inline assembly. */
 
 /* two 16-byte columns of a transform, as the leaf's code reads them */
 struct test_columns
@@ -1078,7 +1078,8 @@ static void test_stores()
 /* Check how the game reads two columns from an unaligned buffer.
    Plain __m128 members need no fix-up with -fmax-type-align. A type
    that declares its own alignment needs the fix-up on each read.
-   Reading it twice must leave the count of distinct addresses unchanged. */
+   The first read adds distinct instruction addresses. The second read
+   must leave their count unchanged. */
 static void test_game_shapes()
 {
 	static const float values[8] = {1, 2, 3, 4, 10, 20, 30, 40};

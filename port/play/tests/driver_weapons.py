@@ -79,7 +79,7 @@ def charges_are_read():
 class LyingAbout:
     """The game's pool with these weapons in it, each (place, spare and loaded rounds, share of its charge spent, kind),
     and with one that is carried and an object that is no weapon. Kind 0 has a magazine, 1 fires from a charge, 2 is a
-    blade, and 3 and 4 fire once a pull, the one every 0.3 s and the other every 0.1. 0 and 3 can be held in both
+    blade, and 3 and 4 fire once a pull, with recovery times of 0.3 and 0.1 seconds. 0 and 3 can be held in both
     hands. Only 1 can overheat."""
     TABLE, KINDS, POOL = 0x100000, 0x200000, 0x300000
 
@@ -137,8 +137,8 @@ def weapons_that_lie_about():
 def what_a_weapon_is():
     """Check what make_of reads from a weapon's definition: whether it fires at all, whether from a charge, the ticks
     between two pulls if it fires once a pull, whether another can be held beside it, the heat at which it stops firing,
-    and the heat that a shot adds. A definition once read is kept. Where there is none, make_of gives None and reads
-    nothing more."""
+    and the fraction of that heat that a shot adds. A definition once read is kept. Where there is none, make_of
+    gives None and reads nothing more."""
     there = LyingAbout()
     d, _, _ = fighter([])
     d.memory = there.memory
@@ -195,9 +195,11 @@ def weapon_that_two_shots_overheat():
 @check
 def blade_by_need():
     """Check when the driver switches between a blade and a gun.
-    It switches to a gun with more than two rounds unless the unit is using the blade.
+    It switches to a gun with more than two rounds.
     It switches back when the gun is empty, except on later levels or while a newly picked up gun
-    has yet to report its rounds. A blade counts as empty whether held or carried."""
+    has yet to report its rounds. It skips either switch during a pickup trip or while seated.
+    It also waits 60 ticks after strike checks for enemies and 150 ticks after the switch recorded in swapped.
+    A blade counts as empty whether held or carried."""
     there = LyingAbout()
     for held, spare, cutting, away, more in (
             (0, 40, 0, True, {}), (0, 0, 0, False, {}), (0, 40, 990, False, {}), (1, 40, 0, False, {}), (1, 1, 0, False, {}),
@@ -294,9 +296,11 @@ def weapon_gone_to():
     """Check how the driver picks up a weapon when both carried weapons are empty.
     It goes to the nearest weapon with enough ammunition and holds the action button.
     A change of weapon or a reading of rounds in hand confirms the pickup.
-    A new weapon counts as usable for 10 bursts even if it reports no rounds.
+    A new weapon counts as usable for 10 full bursts even if it reports no rounds.
+    The count restarts when the driver detects damage to its target in a fight.
     After three failed attempts the driver ignores that weapon for a while.
-    It skips the search on later levels or when it has plenty of ammunition."""
+    It skips the search on later levels. With plenty of ammunition it can still search for a weapon
+    for the left hand."""
     there = LyingAbout(((1.5, 0.0, 0.0), 0, 4, 0.0, 0), ((3.0, 0.0, 0.0), 0, 40, 0.0, 0),
                        ((-6.0, 0.0, 0.0), 0, 0, 0.0, 1))
     for takes in (True, False):
@@ -349,9 +353,11 @@ def weapon_behind_a_wall():
     Two pushes in a row that each move the unit less than 0.2 horizontally count as a wall.
     The driver skips this check within 1.5 horizontal units of the weapon if no intermediate waypoint remains.
     On a straight walk the driver gives up and tries the next weapon.
-    On a known route it skips one waypoint first. At the next wall it ends the trip.
+    On a known route it skips one intermediate waypoint if any remain. Otherwise it ends the trip.
+    At the next wall it ends the trip.
     It can try that route again after more than WALLED_AGAIN ticks.
-    The unit leaves cover by the way it came in before it goes to a weapon."""
+    The driver puts off a trip to a weapon on the ground while a route out of cover remains.
+    It can go to a known rack first."""
     behind, other = (4.0, 0.0, 0.0), (-5.0, 0.0, 0.0)
     d, _, log = near_a_weapon((0, 0), weapons_lying=[(behind, 900), (other, 900)])
     for tick, x, goes in ((1000, 0.0, True), (1050, 1.0, True), (1100, 1.05, True), (1150, 1.1, False)):
@@ -389,7 +395,8 @@ def second_weapon_is_changed():
     """Check that the driver replaces a dry second weapon when the first has few rounds left.
     The action button swaps the weapon in hand for the one on the ground, so the driver first takes the dry one into
     the hand. It does not go with many rounds in the first, some in the second or neither read, with the shield down,
-    just after a hit, or with an enemy near on the same floor. With both weapons dry it goes even with an enemy near."""
+    just after a hit, or with an enemy near on the same floor unless it is on the fifth level's platform.
+    With both weapons dry it goes even with an enemy near."""
     for rounds, takes in (((30, 0), True), ((61, 0), False), ((30, 5), False), ((None, None), False)):
         d, sent, log = near_a_weapon(rounds)
         assert d.take(1000, BESIDE, AHEAD) == takes, rounds

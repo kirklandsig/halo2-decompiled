@@ -115,8 +115,8 @@ typedef char look_lines_have_one_length[sizeof(look_line) == sizeof(look_kept) ?
 
 /* ---- words ---- */
 
-/* The text window takes 16-bit letters, whatever page it reads bytes in; an
-   output that goes elsewhere gets the program's own, UTF-8 */
+/* The text window takes 16-bit letters, whatever page it reads bytes in.
+   Output that goes elsewhere gets the original bytes in the process's code page. */
 static void say(const char *text)
 {
 	static unsigned short wide[LINE];
@@ -152,8 +152,9 @@ static void let_read(const char *words)
    player whose game shows none presses it to read why */
 static int ended_from_here;
 
-/* Asks whether the game is to start although something is wrong: 1 after
-   Enter, or where there is no input; 0 after Ctrl+C */
+/* Asks whether the game is to start although something is wrong.
+   Returns 0 if the handler has recorded Ctrl+C or Ctrl+Break since
+   the launcher installed it. Otherwise returns 1. */
 static int is_to_start(const char *words)
 {
 	enum { HANDLER_MS = 200 }; /* Ctrl+C can end the read before the handler, on a thread of its own, has set ended_from_here */
@@ -397,6 +398,7 @@ static void *handed_on(void *handle)
 
 /* Starts another copy of this program and waits for it to exit.
    Uses the named input and output files and sends errors to the log.
+   If the output file cannot be opened, it tries NUL instead.
    A null input name selects this program's own input.
    Returns 1 after the child exits and puts its exit code in *status.
    If Windows cannot start the child, prints the reason and returns 0. */

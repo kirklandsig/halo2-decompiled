@@ -93,7 +93,7 @@ DUALSENSE_MAP = ("030000004c050000e60c000000000000,DualSense,a:b1,b:b2,x:b0,y:b3
 SWITCH_MAP = ("030000007e0500000920000000000000,Switch,a:b0,b:b1,x:b2,y:b3,dpup:h0.1,dpright:h0.2,dpdown:h0.4,dpleft:h0.8,back:b8,start:b9,"
               "leftstick:b10,rightstick:b11,leftshoulder:b4,rightshoulder:b5,leftx:a0,lefty:a1,rightx:a2,righty:a3,lefttrigger:b6,"
               "righttrigger:b7,platform:Windows,")
-# a line for a pad that is not there
+# a line for a pad that is there, with its controls numbered another way
 OTHER_PAD_MAP = "03000000341200000300000000006800,Pad,a:b1,platform:Windows,"
 
 
@@ -134,7 +134,7 @@ RUNS = {
         pads("one pad that Windows shows twice", "joypads-twin", HALO2_PORT_GAMEPAD_MAP=DUALSENSE_MAP),
         pads("pads of other makers with a PlayStation pad's form", "joypads-form"),
         pads("pads whose triggers are buttons", "joypads-sticks"),
-        # (a launcher's list of pads to leave out: one that names others changes nothing)
+        # (a launcher's list of pads to leave out keeps the Switch pad out of the game)
         pads("the player's own lists of buttons", "joypads-map", HALO2_PORT_GAMEPAD_MAP=JOYPAD_MAPS,
              SDL_GAMECONTROLLER_IGNORE_DEVICES="0x28de/0x11ff,0x057e/0x2009"),
         pads("PlayStation pads", "playstation"),
@@ -280,15 +280,18 @@ def import_library(llvm, dlls, name, sizes, out, log):
     return None if done.returncode else library, set(exports)
 
 
-def call_sizes(objects, defined, prefix):
+def call_sizes(objects, defined, prefix, *, require_letter=True):
     """Return each system call's name and argument size in bytes.
     Read symbols the objects define if defined is true, or symbols they need
     otherwise. Match names that start with prefix and end in @ followed by
-    the argument size. Leave both parts out of the returned names."""
+    the argument size. Leave both parts out of the returned names.
+    The PC check also accepts names that start with an underscore or digit."""
+    first = "[A-Za-z]" if require_letter else r"\w"
+    call = re.compile(re.escape(prefix) + r"(%s\w*)@(\d+)$" % first)
     found = {}
     for obj in objects:
         for name in tools.symbols(str(obj), defined):
-            m = re.match("^%s([A-Za-z]\\w*)@(\\d+)$" % prefix, name)
+            m = call.match(name)
             if m:
                 found[m.group(1)] = int(m.group(2))
     return found
@@ -434,7 +437,8 @@ def check_names(build, part):
              % (len(build.namesakes), ", ".join(counts), len(build.imported), ", ".join(clash) or "none"))
     later = sorted(set(build.imported) & set(LATER_CALLS))
     part.say("windows: calls among them that an older Windows (Vista, 7) lacks: %s" % (", ".join(later) or "none"), bool(later))
-    # (the start-up makes one such call, for make-report.cmd beside the program. Its test links it without the host layer)
+    # (the start-up uses _access for make-report.cmd beside the program and _access and _unlink for the thread report
+    # request file. Its test links it without the host layer)
     plain = sorted("%s in %s" % (name[1:], obj.name) for obj in build.runtime
                    for name in set(tools.symbols(str(obj), False)) & {"_" + name for name in PLAIN_FILE_CALLS})
     part.say("windows: the C library's plain file calls the runtime's files make: %s" % (", ".join(plain) or "none"), bool(plain))

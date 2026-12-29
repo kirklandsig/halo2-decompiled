@@ -18,7 +18,7 @@ enum
 {
 	PORT_DATA_FONT_NAME = 64,  /* the bytes for the name of a font or of the fonts folder */
 	PORT_DATA_NAMED_FILES = 8, /* the most map files, and the most fonts, named one by one */
-	PORT_DATA_NEEDED = 3       /* the map files that the menus and every level take */
+	PORT_DATA_NEEDED = 3       /* the map files that other maps can require */
 };
 
 /* ---- lines for the player ---- */
@@ -75,8 +75,8 @@ int port_data_ends_with(const char *name, const char *end);
 /* Whether the game takes a file for a map by its name. */
 int port_data_is_map_name(const char *name);
 /* Whether a folder holds a name, letters' case aside. match, if given, gets the
-   name as the folder has it (PORT_DATA_FONT_NAME bytes). With no name: whether
-   it holds a map file. */
+   name as the folder has it (PORT_DATA_FONT_NAME bytes). With no name, it
+   checks whether an entry has a map file's name. */
 int port_data_holds(const char *folder, const char *name, char *match);
 /* Reads up to size bytes from a file's place on. Returns how many, or -1 when it
    does not open or read. */
@@ -87,7 +87,7 @@ const char *port_data_copy_again(const char *path);
 
 /* ---- maps and fonts ---- */
 
-/* the map files that the menus and every level take, and the reason said for each */
+/* the map files that other maps can require, and the reason said for each */
 extern const struct port_data_needed_map
 {
 	const char *name;
@@ -100,8 +100,10 @@ enum port_data_map
 	PORT_DATA_MAP_FAULTY,
 	PORT_DATA_MAP_OTHER_BUILD
 };
-/* Looks at the header and the end of one map file and returns its state. A
-   faulty one gets a line, which calls it shown, unless say is 0. For a map of
+/* Looks at the header and the end of one map file and returns its state.
+   If it cannot allocate the path, it returns PORT_DATA_MAP_WHOLE without
+   checking the file. A faulty one gets a line, which calls it shown,
+   unless say is 0. For a map of
    another build the build's name goes to build (PORT_MAP_BUILD bytes), and the
    caller has the line. */
 enum port_data_map port_data_look_at_map(const char *folder, const char *name, const char *shown, int say, char *build);

@@ -11,8 +11,10 @@
 
    Each draw is a random stage: compressed blocks of the three kinds, 32-bit
    texels, a palette's indices, greys or pairs in the swizzled order, or 32-bit
-   texels in rows, of any size and number of levels, flat or a cube map, under
-   any address mode, with point or linear filtering, on random bytes; some of
+   texels in rows, flat or a cube map. Linear textures are at most 200 by 120
+   with one level. Other textures have power-of-two sides up to 256 and one
+   to eight levels. Signed pairs exclude border addressing. The test uses
+   point or linear filtering on random bytes. Some of
    the bytes are written over between draws, so blocks a tile kept change under
    it. Two draws in three try the last draw's place, so its levels are kept
    worked out; what is told of the bytes written over is what the rasteriser
@@ -21,7 +23,8 @@
    as a triangle's do (some jump anywhere, some coordinates are NaN or far
    away), and each goes three ways, in three bands of their own: all four parts
    and the counts must be the same bits. How many spans went the shorter way is
-   counted too, by kind, and how many could try it on cube maps. After each
+   counted too, by kind, and how many cube map spans have a flat reader
+   available, even when the lanes select different faces. After each
    draw apart from cube maps the kept levels' bytes are compared with the
    memory. First come the kinds of notice in a fixed order (test_notices) and
    the marks of notices of some memory alone, in lists of several lengths with
@@ -534,7 +537,9 @@ static int test_plan_of(void)
 
 /* volumes against the plain read of each pixel (port_sample_volume). Half of
    the spans start over a wider range, often well outside. The parts are
-   asked for as a program does, all of them or some. The spans that went wrong */
+   asked for as a program does, all of them or some. Return the number of
+   spans that went wrong. If the plan or volume reader is unavailable,
+   stop and add one failure. */
 static unsigned long test_volumes(unsigned long *spans, unsigned long *bordered)
 {
 	struct port_sampler *s = &test_pixel.samplers[0];
@@ -649,7 +654,8 @@ enum { TEST_CUBES = PORT_FLAT_PAIRS + 1, TEST_WAYS };
    levels of the eight pixels. The first way can read eight pixels at
    once. The third can use cached levels.
    TAKEN counts successful eight-pixel reads by kind and cube map
-   spans that can try them. For non-cube textures with a flat read
+   spans with a flat reader available, even when the lanes select
+   different faces. For non-cube textures with a flat read
    available, *KEPT counts spans where the level selected by the
    first lane's integer level index has cached texels. */
 TEST_STEPS static unsigned test_span(struct test_line *line, int fresh, struct port_plan_texture *t, unsigned long taken[TEST_WAYS],

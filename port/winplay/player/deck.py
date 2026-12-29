@@ -12,12 +12,12 @@ the unit waits."""
 
 import math
 
-from winplay.geometry import angles, bearing, flat, from_node, off, off_line, to_node, volume_inside
+from winplay.geometry import angle_change, angles, bearing, flat, from_node, off_line, to_node, volume_inside
 from winplay.player.aim import aim_offsets
 from winplay.player.common import (
     LEVEL_FIGHT_LEAST, LEVEL_SEARCH_READS, LEVEL_SHIELD_FULL, LEVEL_SHIELD_LOW)
-from winplay.player.doors import OBJECT_BIPED
 from winplay.player.pushes import reads_for
+from winplay.player.riding import OBJECT_BIPED
 
 CARRIERS_NEAR = 40.0            # an object that carries a volume's box counts for a planned way from this near, flat
 DECK_EVERY, DECK_NEAR = 0.2, 24.0   # seconds between two reads of where the object is; its surfaces are asked about this near
@@ -35,10 +35,13 @@ DECK_HELD, DECK_LEFT = 3, 7     # pushes that gained nothing: a jump goes with t
 DECK_CLIMB, DECK_BESIDE = 0.75, 0.6
 DECK_DOWN = 6                   # reads at least of a push to a place further down than DECK_HIGH: over the edge, with no jump
 DECK_BACK = 1.1                 # further from the post than this the unit goes back to it
-DECK_LOW = 3.0                  # lower than this in the object's frame is under the post's floor. It fits the one object with
-                                # deck lines (ways/level-way-3.txt). One with other floors needs another height.
-ROOF_HEIGHT_MARGIN = 0.3        # how far below the roof exit the unit can still take that route
+# These three dimensions fit the object in ways/level-05.txt, the only way file with deck lines.
+# Heights are in the object's frame. The slope runs along its centre line.
+# A deck with different floors or a wider slope needs its own measurements.
+DECK_LOW = 3.0                  # below this height the unit is under the post's floor
+DECK_HEAD = 2.2                 # crew below this height cannot block the way to the roof
 SLOPE_HALF_WIDTH = 0.7
+ROOF_HEIGHT_MARGIN = 0.3        # how far below the roof exit the unit can still take that route
 POST_FLOOR_DROP = 0.1           # farther below the post floor, return up the slope from either side
 CREW_BOX_MARGIN = 0.4           # extra room on each side of the deck box when counting enemies
 CREW_BELOW_POST = 0.3           # count crew this far below the post floor when choosing a side
@@ -52,13 +55,15 @@ DECK_AIM = 5.0                  # degrees off: the view is on a line's place
 DECK_BURSTS = 8                 # a weapon seen loaded with at most this many rounds is taken for one whose shots burst
 DECK_LOADED = 0.7               # between two fights a weapon with less than this part of its most loaded is loaded
 DECK_BELOW = 20.0               # seconds to stand for a script's wait on the way down before going back up
-DECK_HUNT_TIME = 3.0 * DECK_BELOW  # seconds to seek the remaining crew below the post
+DECK_HUNT_TIME = 3.0 * DECK_BELOW  # seconds after descent to plan hunts on any floor while crew remain on board
+                                    # Skip these hunts if a script waits for the volume when the descent ends.
 DECK_UP = 8.0                   # seconds allowed to return to the post with a low shield
 DECK_ROOF_AGAIN, DECK_ROOF_REST = 20.0, 5.0     # seconds before another way to the roof, and to rest up there after arrival or a hit
 # A hurt unit within DECK_HIDE of the hide line's last place goes behind the wall instead of up to the roof if one of the
-# crew is within DECK_PAST of the way to the roof. One lower than DECK_HEAD does not count: it is far enough under the way.
-DECK_PAST, DECK_HIDE, DECK_HEAD = 2.5, 2.2, 2.2
-DECK_OVER = 40.0                # seconds quiet with nobody left on board and no wait there: the walk's turn again
+# crew is within DECK_PAST of the way to the roof and at least as high as DECK_HEAD.
+DECK_PAST, DECK_HIDE = 2.5, 2.2
+DECK_OVER = 40.0                # seconds quiet before the walk resumes if no crew remain and no script waits
+                                # for the deck's volume
 DECK_NOTES = 40                 # the times on board that the report keeps
 NEVER = -1e9
 
@@ -95,16 +100,16 @@ class Deck:
         if self.carrier is None and self.deck is not None:
             self.carrier = was                  # (one read that failed)
 
-    def carrier_asked(self, r):
-        """What a question to the planner says of that object, while it is near the unit: its surfaces count too."""
+    def deck_surfaces_asked(self, r):
+        """Include the deck's surfaces in the planner's "on" entry when the unit is near it in three dimensions."""
         c, u = self.carrier, r.get("unit centre")
         if c is None or u is None or math.dist(u, c["matrix"][10:13]) > DECK_NEAR:
             return {}
         return {"on": [c["object"], c["definitions"]]}
 
-    def carriers_asked(self, u):
+    def box_carriers_asked(self, u):
         """Returns the planner's "on" entry for objects near the unit at U seen carrying a waited volume's box.
-        The floor there may be theirs. Returns an empty dictionary if there are none."""
+        The floor there may be theirs. Only horizontal distance counts. Returns an empty dictionary if there are none."""
         got = []
         for vol in sorted(self.carried):
             c = self.read_box(vol).get("carrier")
@@ -114,7 +119,7 @@ class Deck:
 
     def bursting(self, weapon):
         """Whether a held weapon is taken for one whose shots burst: few rounds loaded at most, counting charge too."""
-        return weapon["index"] in self.with_rounds and 0 < self.most_loaded.get(weapon["index"], 0) <= DECK_BURSTS
+        return self.few_loaded(weapon, DECK_BURSTS)
 
     def crew(self):
         """The enemies on board: their places in the object's frame."""
@@ -129,7 +134,7 @@ class Deck:
 
     # ---- on board and off again
 
-    def deck_step(self, view, pad, now, second, r, tests):
+    def deck_step(self, view, pad, now, second, r, waits):
         """Decide whether the deck controls the player for this step.
         Return True while the unit settles on landing or the deck handles the step.
         Allow a brief absence from the deck before ending the visit.
@@ -155,8 +160,8 @@ class Deck:
             return False
         d["on at"] = second
         self.gained(second)
-        if tests is not None:
-            d["waits"] = any(vol == c["volume"] for _, vol in tests)
+        if waits is not None:
+            d["waits"] = any(vol == c["volume"] for _, vol in waits)
         return not d["released"] and self.deck_move(view, pad, now, second, r, at)
 
     def stands_there_now(self, second, height):
@@ -179,17 +184,17 @@ class Deck:
         #                               "down" goes to the lower floor. "roof" and "hide" seek cover.
         #                               "on the roof" rests at either kind of cover.
         #   walk                        the walk along a deck line, None at its end
-        #   post at, fought, roofed     when it was last at its post, in a fight, and on the roof
+        #   post at, fought, roofed     when it was last at its post, in a fight, and entering or leaving either cover
         #   calls, called               the calls in a row that brought nobody, and when the last one was
-        #   up, foot at, for wait       when it was sent up again for its shield, since when it stands on the lower floor, and
-        #                               whether it went there for a wait
+        #   up, foot at, for wait       when it was sent up again for its shield, when the descent ends, and
+        #                               whether a script waits for the volume when the descent ends
         #   waits, released, side       whether a script waits for the volume, whether ordinary play has control again,
         #                               and which side the unit takes toward the roof (1: as written, -1: mirrored)
         #   throws, threw               the number of grenades or shots in this call and the time of the last one
         self.deck = {"since": second, "on at": second, "phase": "post", "note": note, "walk": None, "calls": 0,
                      "post at": NEVER, "fought": NEVER, "called": None, "released": False, "waits": True, "up": None,
                      "roofed": NEVER, "foot at": None}
-        if self.kept is not None:
+        if self.current_way is not None:
             self.end_way("on board", second, r)
         self.end_search("on board", second)
         self.planned, self.retreat, self.sally, self.fetch, self.arm = None, None, None, None, None
@@ -254,8 +259,9 @@ class Deck:
     def deck_hurt(self, view, pad, now, second, r, at):
         """Move a recently hit unit with a low shield toward cover.
         Return True when a retreat takes this step. Otherwise let ordinary deck actions continue.
-        From the slope or below it, climb to the post without fighting because the crew below
-        cannot see the upper floor. From the post, seek the roof or shelter behind the wall."""
+        Below DECK_LOW, climb to the post without fighting because the crew below
+        cannot see the upper floor. At or above DECK_LOW, seek the roof or shelter behind the wall
+        if a roof route exists and the DECK_ROOF_AGAIN delay has passed."""
         d, v, lines = self.deck, self.vital, self.carrier["lines"]
         hurt = 0.0 < v["max shield"] and v["shield"] < LEVEL_SHIELD_LOW and second - self.last_hit() <= DECK_HIT
         if hurt and d["up"] is None and at[2] < DECK_LOW:
@@ -277,7 +283,10 @@ class Deck:
         return False
 
     def leave_post(self, second, r, at):
-        """Up to the roof on the side with fewer of the crew; behind the wall when one of them stands by the way there."""
+        """Go to the roof on the side with fewer crew near or above the post floor.
+        Exclude crew near the center line. In a tie, favor the unit's side.
+        Hide instead if the hide route ends within DECK_HIDE of the unit and a crew member at least
+        DECK_HEAD high stands within DECK_PAST of the roof route. Both distances are horizontal."""
         d, lines, crew = self.deck, self.carrier["lines"], self.crew()
         near = [q for q in crew if q[2] >= DECK_LOW - CREW_BELOW_POST and abs(q[1]) >= CREW_OFF_CENTRE]
         left = sum(1 for q in near if q[1] > 0.0)
@@ -347,7 +356,7 @@ class Deck:
     def deck_down(self, view, pad, now, second, r, at):
         """Down the slope, into the volume a script waits for, or to those of the crew that are left there."""
         d, push = self.deck, (view, pad, now, second, r)
-        if self.kept is not None and self.follow_way(*push):
+        if self.current_way is not None and self.follow_way(*push):
             return True
         if d["foot at"] is None:
             # (no further than into the volume: it begins on the slope, between its walls)
@@ -360,7 +369,7 @@ class Deck:
             self.deck_face(*push, "foot")
             return True
         if self.crew() and not d["for wait"] and stood < DECK_HUNT_TIME and self.plan_hunt(second, r) or \
-                self.kept is not None:
+                self.current_way is not None:
             return True
         d.update(phase="post", walk=None, calls=0, called=None, **{"foot at": None})
         return True
@@ -429,10 +438,10 @@ class Deck:
         reads = reads_for(left, max(self.pace(), DECK_RATE), LEVEL_SEARCH_READS)
         if at[2] - places[w["at"]][2] > DECK_HIGH:
             reads, jump = max(reads, DECK_DOWN), False
-        self.walk_by(view, pad, now, second, r, off(angles(r["direction"])[1], bearing(u, goal)), reads,
+        self.walk_by(view, pad, now, second, r, angle_change(angles(r["direction"])[1], bearing(u, goal)), reads,
                      "the level: on board, to the %s, place %d of %d (%d reads%s, %.2f to it)" % (
                          name, w["at"] + 1, len(places), reads, " with a jump" if jump else "", left),
-                     jump=0 if jump else None, retreat=w)
+                     jump=0 if jump else None, off_way=True)
         return True
 
     def deck_face(self, view, pad, now, second, r, name):

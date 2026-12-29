@@ -35,7 +35,8 @@ def world(at, tick_globals=(), boxes=(), fw=AHEAD):
 
 
 def at_goal(goal, at, **more):
-    """Return a driver at the given goal and world position, its sent commands and its log.
+    """Return a driver at the given goal, its sent commands and its log.
+    The world position is used only for the initial log entry.
     Mark earlier goals as passed at tick 900. If there are none, record the start at that tick.
     Apply the extra state supplied by the caller and clear the commands and log."""
     d, sent, logs = a_driver()
@@ -55,6 +56,7 @@ def fourth_level_ways():
     fourth = [g for g in level4.GOALS if isinstance(g, int)]
     assert not set(third) & set(fourth) and all(level4.THOUSAND <= g < level4.THOUSAND + level4.VOLUMES for g in fourth)
     assert len(set(level4.GOALS)) == len(level4.GOALS) and level4.GOALS[-1] == "end4"
+    assert level4.RUSH_DRY == tuple(fourth[-19:]) and level4.RUSH_DRY[0] == 1052
     assert all(g in levels.WAYS and levels.DWELL[g] == 5 for g in fourth)
     assert levels.WAYS[1079] == levels.WAYS["yard"] and levels.WAYS[1079][-1] == level4.YARD
     assert levels.WAYS[1063] == [(13.6, 658.1, -9.4), (13.4, 664.1, -9.4), (16.8, 669.1, -9.6), (20.6, 678.1, -9.4)]
@@ -99,7 +101,7 @@ def fourth_level_begins():
             d.sample(10.0 + tick / 30.0, tick, world(START))
             assert (d.level == 4) == (tick >= begun), (tick, logs)
         assert "no opening scene" in " ".join(logs) and d.goals[d.s["goal"]] == level4.GOALS[0], logs
-    # from a kept save, at a goal by its name or its number; a goal that is not one is refused
+    # from a kept save, at a goal by its name or its number. An unknown nonnumeric name is refused.
     for word, goal in (("1079", 1079), ("waves4", "waves4"), ("gate4", "gate4"), ("1018", 1018)):
         d, sent, logs = a_driver(["resume=" + word])
         for sec, tick in ((1.0, 0), (2.0, 5), (3.0, 6000), (4.0, 6012)):
@@ -177,7 +179,8 @@ def waves_and_gate():
 
 @check
 def sections_are_passed():
-    """Check that a section ends when the unit enters its volume or the script sets the corresponding global.
+    """Check that a section ends after five ticks inside its volume or when its script global counts.
+    The global counts once at least 30 ticks have passed since the previous goal.
     Use the volume's own number to read its box. Rules for the same volume number in level 3 do not apply."""
     for goal, inside, said, done in ((1016, True, (), True), (1016, False, (37,), True), (1016, False, (), False),
                                      (1018, False, (36,), True), (1018, False, (37,), False),
@@ -291,7 +294,7 @@ def runs_of_the_fourth_level():
                              vitality=Vitality(30.0, 70.0, 1.0, 1.0))
         assert d.rush(1.0, 1000, at4(0.0, 0.0, 0.0), goal, near), (goal, logs)
     # in the third structure with rounds left: a run once it was turned back three times before one goal, not before, and
-    # with a full shield only
+    # with at least 95 percent shield
     for turned, shield, runs in ((3, 1.0, True), (2, 1.0, False), (3, 0.8, False)):
         d, sent, logs = at_goal(1064, at4(-115.0, 927.0, -17.4), origin=level4.START, start_facing=0.0, rounds=(45, 0),
                                 vitality=Vitality(30.0, 70.0, 1.0, shield))

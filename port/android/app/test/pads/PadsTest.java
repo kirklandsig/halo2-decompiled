@@ -37,13 +37,22 @@ public class PadsTest {
     // The words with the horizontal places of the sticks.
     private static final int LEFT_X = Pad.STICKS + Pad.LEFT_X, RIGHT_X = Pad.STICKS + Pad.RIGHT_X;
 
+    // Start listening to the listed controllers and keep the device list and touch controls available to the test.
+    private static final class ListeningPads {
+        final InputManager manager = new InputManager();
+        final Overlay overlay = new Overlay();
+        final Pads pads;
+
+        ListeningPads(int count, ButtonChoice choice) {
+            manager.count = count;
+            pads = new Pads(manager, overlay, choice);
+            pads.listen();
+        }
+    }
+
     // One controller that Android lists, whose buttons stand for what the choice says.
     private static Pads playing(ButtonChoice choice) {
-        InputManager manager = new InputManager();
-        manager.count = 1;
-        Pads pads = new Pads(manager, new Overlay(), choice);
-        pads.listen();
-        return pads;
+        return new ListeningPads(1, choice).pads;
     }
 
     // Press or release a key. Return whether the app took it.
@@ -159,12 +168,10 @@ public class PadsTest {
     // small move of a stick, the release of a button, a volume key.
     // The touch controls stay, and a real gamepad is player one all the same.
     private static void phantom() {
-        InputManager manager = new InputManager();
-        manager.count = 1;
-        Overlay overlay = new Overlay();
-        Pads pads = new Pads(manager, overlay, new ButtonChoice());
         Arrays.fill(Bridge.states, null);
-        pads.listen();
+        ListeningPads input = new ListeningPads(1, new ButtonChoice());
+        Pads pads = input.pads;
+        Overlay overlay = input.overlay;
         assert touchPlays(overlay);
         pads.onInputDeviceAdded(CONTROLLER);
         pads.onInputDeviceChanged(CONTROLLER);
@@ -179,7 +186,7 @@ public class PadsTest {
         assert pads.reportLine().equals("gamepads: Pad 0 045e:0b00, not used");
 
         int real = 1;
-        manager.count = 2;
+        input.manager.count = 2;
         pads.onInputDeviceAdded(real);
         assert touchPlays(overlay);
         assert key(pads, real, BUTTON_A, true) && !overlay.shown;
@@ -191,11 +198,9 @@ public class PadsTest {
     // Check how a button, stick, trigger or direction gives the controller the first player's place and a finger takes it back.
     // A control that stays held cannot take the place back by itself. If another stick takes it back, the game gets both sticks.
     private static void takeTurns() {
-        InputManager manager = new InputManager();
-        manager.count = 1;
-        Overlay overlay = new Overlay();
-        Pads pads = new Pads(manager, overlay, new ButtonChoice());
-        pads.listen();
+        ListeningPads input = new ListeningPads(1, new ButtonChoice());
+        Pads pads = input.pads;
+        Overlay overlay = input.overlay;
         int[] axes = {AXIS_X, AXIS_Y, AXIS_Z, AXIS_RZ, AXIS_LTRIGGER, AXIS_RTRIGGER, AXIS_HAT_X, AXIS_HAT_Y};
         for (int axis : axes) {
             assert pads.motion(new MotionEvent(CONTROLLER).with(axis, .4f)) && touchPlays(overlay) : axis;
@@ -226,7 +231,7 @@ public class PadsTest {
         assert key(pads, CONTROLLER, BUTTON_B, true) && !overlay.shown && pressure(ConsoleButton.B) == 255;
         assert key(pads, CONTROLLER, BUTTON_B, false) && controllerPlays(0);
 
-        // A film takes every finger, and a pause leaves the place as it is.
+        // A finger cannot take the controller's place during a film, and a pause leaves the place as it is.
         Bridge.film = true;
         pads.finger();
         assert !overlay.shown && controllerPlays(0);
@@ -248,12 +253,10 @@ public class PadsTest {
     // A fifth one gets no place as long as four have theirs. Its buttons go to Android, but the app keeps the events of its
     // sticks, of which Android would make direction keys.
     private static void severalPlayers() {
-        InputManager manager = new InputManager();
-        manager.count = 5;
-        Overlay overlay = new Overlay();
-        Pads pads = new Pads(manager, overlay, new ButtonChoice());
         Arrays.fill(Bridge.states, null);
-        pads.listen();
+        ListeningPads input = new ListeningPads(5, new ButtonChoice());
+        Pads pads = input.pads;
+        Overlay overlay = input.overlay;
         int[] used = {2, 0, 3, 1};
         for (int player = 0; player < used.length; player++) {
             assert (player == 0 ? touchPlays(overlay) : Bridge.states[player] == null);
@@ -274,15 +277,15 @@ public class PadsTest {
         for (boolean finger : new boolean[]{false, true}) {
             if (finger)
                 pads.finger();
-            manager.gone.add(used[0]);
+            input.manager.gone.add(used[0]);
             pads.onInputDeviceRemoved(used[0]);
             assert touchPlays(overlay) && controllerPlays(1) && tapA(pads, used[1]) && touchPlays(overlay);
-            manager.gone.clear();
+            input.manager.gone.clear();
             pads.onInputDeviceAdded(used[0]);
             assert touchPlays(overlay) && tapA(pads, used[0]) && controllerPlays(0) && !overlay.shown;
         }
         // The third player's place is free now. The controller that had none gets it.
-        manager.gone.add(used[2]);
+        input.manager.gone.add(used[2]);
         pads.onInputDeviceRemoved(used[2]);
         assert Bridge.states[2] == null && !overlay.shown && tapA(pads, FIFTH_CONTROLLER) && controllerPlays(2);
         assert pads.reportLine().equals("gamepads: Pad 0 045e:0b00, used as player 2; Pad 1 045e:0b01, used as player 4; " +
@@ -291,9 +294,28 @@ public class PadsTest {
         System.out.println("PASS four players by first use, their places while a finger plays, and a place given back");
     }
 
+    // Removing a controller clears its held stick even if all four slots were taken when it pushed.
+    private static void forgetPushes() {
+        InputManager manager = new InputManager();
+        manager.count = 5;
+        Pads pads = new Pads(manager, new Overlay(), new ButtonChoice());
+        pads.listen();
+        for (int id = 0; id < FIFTH_CONTROLLER; id++)
+            assert tapA(pads, id);
+        assert stick(pads, FIFTH_CONTROLLER, 1);
+        pads.onInputDeviceRemoved(CONTROLLER);
+        // The fifth controller has no slot on its first removal and slot zero on its second.
+        for (int attempt = 0; attempt < 2; attempt++) {
+            pads.onInputDeviceRemoved(FIFTH_CONTROLLER);
+            pads.onInputDeviceAdded(FIFTH_CONTROLLER);
+            assert stick(pads, FIFTH_CONTROLLER, 1) && Bridge.states[0][LEFT_X] > 0;
+        }
+    }
+
     // Check that nothing stays held when another window comes to the front, and that the stick works afterwards. The player
     // lets a stick and a button go there, and this window never hears of it. Android's last event still has the stick's old
-    // place. It may come before or after letGo(), which Play calls when its window loses the focus.
+    // place. It may come before or after letGo(), which Play calls when its window loses focus
+    // while runRequested is true.
     private static void anotherWindow() {
         MotionEvent pushed = new MotionEvent(CONTROLLER).with(AXIS_X, 1).with(AXIS_RTRIGGER, 1);
         for (boolean eventFirst : new boolean[]{false, true}) {
@@ -313,6 +335,7 @@ public class PadsTest {
     // A pause lets go of everything, also when controllers went while the app was away. A controller shakes as long as the
     // game asks for it and its player holds it.
     private static void pausesAndMotors() {
+        // Keep the same Pads across pauses and change the device list before each listen.
         InputManager manager = new InputManager();
         Pads pads = new Pads(manager, new Overlay(), new ButtonChoice());
         Arrays.fill(Bridge.states, null);
@@ -366,6 +389,7 @@ public class PadsTest {
         phantom();
         takeTurns();
         severalPlayers();
+        forgetPushes();
         anotherWindow();
         pausesAndMotors();
     }

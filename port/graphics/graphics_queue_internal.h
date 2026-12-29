@@ -1,6 +1,5 @@
 /* port/graphics/graphics_queue_internal.h: what the files share that put draws
-   into the queue and wait for them, all on the device's thread. The threads that
-   draw from it need none of this:
+   into the queue and wait for them on the device's thread. The queue files are:
 
      graphics_queue.c              the draws, the waits and the notes
      graphics_queue_triangles.c    a draw's triangles in memory of their own
@@ -11,18 +10,7 @@
 #ifndef PORT_GRAPHICS_QUEUE_INTERNAL_H
 #define PORT_GRAPHICS_QUEUE_INTERNAL_H
 
-#include <stdlib.h>
-#include <string.h>
-
 #include "graphics_queue.h"
-
-/* Reads the queue setting NAME. Returns 0 (off) for "0", 2 (on, with its
-   check) for "check", and 1 (on) for anything else or when it is not set. */
-static inline __attribute__((always_inline)) int port_raster_check_mode(char const *name)
-{
-	char const *asked = getenv(name);
-	return asked && !strcmp(asked, "0") ? 0 : asked && !strcmp(asked, "check") ? 2 : 1;
-}
 
 /* ---- places and waits (graphics_queue.c) ---- */
 

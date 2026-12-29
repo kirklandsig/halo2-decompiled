@@ -326,7 +326,7 @@ public class Test {
         System.out.println("PASS map packs with the game's files, added later and kept");
     }
 
-    // Check that adding the same packs twice preserves the file names and sizes
+    // Check that adding the same packs twice keeps the file names in lowercase and preserves the sizes
     // of the pack with five maps and leaves the pack count unchanged on the second pass.
     // The pack includes patch_v3.lvl for later versions of the game.
     private static void severalMaps(Copy copy, File game) throws IOException {
@@ -615,7 +615,8 @@ public class Test {
         System.out.println("PASS the line on the way of shading and why");
     }
 
-    // Check the report's line on the gamepads: the name and two numbers of each, who used it, and no name of a person or path.
+    // Check the report's line on the gamepads: the name and two numbers of each and who used it.
+    // Check that names with an apostrophe or @ are left out and path separators are replaced.
     private static void checkGamepads() {
         PadList list = new PadList();
         assert list.line().isEmpty();
@@ -667,7 +668,7 @@ public class Test {
         assert Bridge.stop() == 0;
         String end = run.finish(LastRun.Ending.PLAYER, Bridge.result());
         assert end.startsWith("Run ended by the player") && end.contains("First picture 3500 ms, programs 5");
-        // The run found no room in memory. What the report says of that comes first, and nobody used a gamepad.
+        // The run finds no room in memory. The final report leaves out the gamepad line even though it records a player.
         assert Bridge.result() == ADDRESS_IN_USE && !end.contains("gamepads");
         // The game's line on its way of shading was in the log at first and is gone by now. Each report has it once.
         String shading = "graphics: the exact way of shading, as the player chose\n";

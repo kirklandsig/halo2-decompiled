@@ -63,6 +63,14 @@ static int port_begin_and_wait(void (__cdecl *thread)(void *), void *argument, c
 	return 1;
 }
 
+/* Keep a watcher that has finished its work asleep until the process ends. */
+static __declspec(noreturn) void port_wait_for_process_end(void)
+{
+	for (;;)
+		SleepEx(0xfffffffful, 0);
+}
+
+/* Report the threads and exit at the time limit unless a crash already owns the report. */
 static void __cdecl port_watchdog(void *seconds)
 {
 	char text[160], *at = text;
@@ -76,18 +84,18 @@ static void __cdecl port_watchdog(void *seconds)
 	   from now on writes its line and its summary) */
 	if (__atomic_load_n(&port_crash_thread, __ATOMIC_SEQ_CST) ||
 		!__atomic_compare_exchange_n(&port_places_owner, &none, 1, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST))
-		for (;;)
-			SleepEx(0xfffffffful, 0);
+		port_wait_for_process_end();
 	at = port_text(at, "port windows: still running after ");
 	at = port_decimal(at, (unsigned long)(size_t)seconds);
 	at = port_text(at, " s; the program ends itself through exit\n");
 	*at = 0;
 	port_log_ready();
 	port_say(text);
-	/* the fallback's thread first, then the places, then the motors at
-	   once (no lock: a thread of the game's may hold one) and exit. Should
-	   the thread not start, the places are read with no guard, and the
-	   process ends at once after them */
+	/* the fallback's thread first, then the places, then the motors
+	   (the gamepad backend limits its wait for the sending lock) and exit. Should
+	   the thread not start, the places are read with no guard. The program
+	   then asks the motors to stop, flushes the streams and ends without
+	   running exit handlers. */
 	guarded = port_begin_and_wait(port_time_fallback, 0, &port_fallback_running);
 	/* Let a request finish its list first, for up to two seconds. */
 	port_places_take(2000);
@@ -142,8 +150,7 @@ static void __cdecl port_requests(void *path)
 			break;
 		}
 	}
-	for (;;)
-		SleepEx(0xfffffffful, 0);
+	port_wait_for_process_end();
 }
 
 /* ---- the threads of a game that shows no new picture (port/link/standstill.c) ---- */
@@ -229,6 +236,14 @@ static void port_seen_say(struct port_seen_thread *seen)
 	port_say(text);
 }
 
+/* Read the top of the calling thread's stack from its Windows information block. */
+static unsigned long port_thread_stack_top(void)
+{
+	unsigned long top;
+	__asm__ volatile("movl %%fs:4, %0" : "=r"(top));
+	return top;
+}
+
 /* Records thread starts and logs starts and ends when logging is on.
    Before startup reads the setting, the callback saves up to
    PORT_SEEN_THREADS starts for later reporting. It does not save ends.
@@ -261,7 +276,7 @@ static void __stdcall port_thread_seen(void *image, unsigned long reason, void *
 		seen = &port_seen[place];
 	seen->claimed = 0;
 	seen->id = port_thread_id();
-	__asm__ volatile("movl %%fs:4, %0" : "=r"(seen->top));
+	seen->top = port_thread_stack_top();
 	__asm__ volatile("movl %%fs:0xe0c, %0" : "=r"(seen->low));
 	seen->main = reason == 1;
 	__atomic_store_n(&seen->ready, 1, __ATOMIC_SEQ_CST);
@@ -315,7 +330,7 @@ static long port_start_watchers(void)
 	if (seconds > 0)
 	{
 		port_main_thread = OpenThread(port_thread_report_access, 0, port_main_thread_id);
-		__asm__ volatile("movl %%fs:4, %0" : "=r"(port_main_stack_high));
+		port_main_stack_high = port_thread_stack_top();
 		port_begin_and_wait(port_watchdog, (void *)(size_t)seconds, &port_watchdog_running);
 	}
 	return seconds;

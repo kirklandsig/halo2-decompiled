@@ -26,7 +26,8 @@ extern "C" {
    A place begins and ends where the system can begin a mapping: at a page on
    Linux, at a multiple of 64 KB on Windows. So there the game's last 0x5000
    bytes lie in the second place. (The app for phones maps in units of 16 KB:
-   there its last 0x1000 do.) Nothing else of the port asks for an address.
+   there its last 0x1000 do.) The standalone ARM64 build also asks for
+   specific addresses for its heap and thread stacks.
 
    The runtime holds all three from the program's start, with nothing behind
    them, until the calls below and the game's own ask for them. Where
@@ -44,9 +45,10 @@ struct port_host_place
 };
 /* the list, and its length in *count */
 const struct port_host_place *PORT_HOST_CALL port_host_places(int *count);
-/* how many times the program started itself again before this start to get
-   its places, 0 as a rule; in *holder (NULL: not wanted) what sat in the
-   way the first time, in words, "" when nothing did */
+/* Returns the number of restart attempts to get the places, usually 0.
+   On Windows this includes children that never run. In *holder (NULL:
+   not wanted) it gives what sat in the way the first time, in words,
+   "" when nothing did. */
 int PORT_HOST_CALL port_host_places_again(const char **holder);
 /* what sits in a range now, in words that name a library or a file without
    its folder ("the library NAME sits there") */
@@ -130,10 +132,14 @@ int PORT_HOST_CALL port_host_unmap_twin(void *first, void *second, size_t length
    backend's images of render targets, has to drop those in the range then: the
    new user writes there next, and a copy written back later would undo that. */
 
-/* The call for that: the range in whole pages, by the game's addresses
-   (physical address | 0x80000000), and the game's PAGE_ word as it is. It is
-   made on the game's thread, with no lock of the runtime's held, once the
-   pages' protection has changed, and not when it could not be changed. */
+/* The call gives the range rounded out to whole pages and the game's
+   PAGE_ word as it is. It runs on the game's thread with no runtime lock
+   held. On Linux and Windows it uses host pages and the game's addresses
+   (physical address | 0x80000000). It runs if the protection request
+   succeeds. On pages larger
+   than 4 KB, a read-only request leaves partially covered pages unchanged.
+   On the Mac the call uses 4 KB pages and adds GUEST_BIAS to the game's
+   address. The Mac leaves page protection unchanged. */
 typedef void (PORT_HOST_CALL *port_host_physical_protected)(void *address, size_t length, unsigned long protection);
 /* sets that call in the place of the one before (NULL, as at the start: none).
    Any thread may set it */

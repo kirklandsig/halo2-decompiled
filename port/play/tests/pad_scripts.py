@@ -9,7 +9,7 @@ import tempfile
 import textwrap
 
 from harness import outcome, pad_script, script_copy
-from tests.common import ROOT, Skip, check, scratch, scripts
+from tests.common import ROOT, Skip, check, check_rejected, scratch, scripts
 
 MIN_BUNDLED_SCRIPTS = 13  # A partial set can pass every check on the remaining files.
 
@@ -147,9 +147,10 @@ def scripts_resume():
 
 @check
 def scripts_level_list():
-    """The script for a run from the start of the last level a kept profile has come to: resume.txt's steps
-    to the campaign screen, one step down there to the level list (its first entry is the saved game), then A on the
-    entry, on the level the list opens on and on the difficulty; run.py's --difficulty finds its line."""
+    """The script starts a kept profile's level from the beginning. It follows resume.txt to the campaign screen,
+    moves down one entry to the level list (the first entry is the saved game), then presses A on the entry,
+    on the level the list opens on and on the difficulty. This assumes no online sign-in offer after the profile.
+    run.py's --difficulty finds the difficulty line."""
     path = bundled_script("level-list")
     steps, _ = pad_script.read_script(path)
     resume, _ = pad_script.read_script(bundled_script("resume"))
@@ -212,8 +213,8 @@ def scripts_end_the_film():
 @check
 def scripts_main_menu():
     """The main-menu script presses start on the title, A on the profile choice and start on the name
-    keyboard, each held longer than a slow menu frame and 30 s apart or more, and nothing after that: the game
-    then waits on the main menu."""
+    keyboard, each held longer than a slow menu frame and 30 s apart or more, and nothing after that.
+    The game then waits on the main menu unless it offers online sign-in first."""
     path = bundled_script("main-menu")
     steps, problems = pad_script.read_script(path)
     assert not problems, problems
@@ -351,7 +352,8 @@ def scripts_runtime_reader():
         exe = runtime_reader(work)
         bad = write_script(work, "bad.txt", BAD_LINES)
         paths = scripts() + [bad] + [write_script(work, name + ".txt", text) for name, text in (
-            ("reads", READ_FORMS_GOOD), ("pads", PAD_FORMS_GOOD), ("waits", WAIT_FORMS_GOOD + WAIT_FORMS_BAD))]
+            ("reads", READ_FORMS_GOOD), ("pads", PAD_FORMS_GOOD), ("waits", WAIT_FORMS_GOOD + WAIT_FORMS_BAD),
+            ("offsets", OFFSETS), ("plug", PLUG_WAITS))]
         p = subprocess.run([exe] + paths, capture_output=True, text=True)
         assert p.returncode == 0, "the runtime reader exited with %d: %s" % (p.returncode, p.stderr)
         counts = [int(x) for x in p.stdout.split()]
@@ -406,6 +408,25 @@ def reader_refusals():
         raise AssertionError("an unknown script was found")
     except SystemExit:
         pass
+
+
+OFFSETS = "now+-1 mark\nnow+0 mark\nnow+0.5 mark\n5 mark\n+-1 mark\n"
+PLUG_WAITS = "screen:9 plug\nmaybe:9:2 pad 1 plug\nplayers:2 plug\nscreen:9 pad 2 plug\nplayers:2 pad 3 plug\n"
+
+
+@check
+def reader_time_offsets():
+    """An offset must be nonnegative even when its sum with the preceding time is positive or unknown."""
+    check_rejected(pad_script.read_when, ["now+-1", "+-1"])
+    steps, problems = pad_script.script_steps(OFFSETS.splitlines())
+    assert [n for n, _ in problems] == [1, 5] and [s["line"] for s in steps] == [2, 3, 4], (steps, problems)
+
+
+@check
+def reader_plug_after_wait():
+    """Screen and player waits count reads of pad 1. Only the other pads can plug in on such a wait."""
+    steps, problems = pad_script.script_steps(PLUG_WAITS.splitlines())
+    assert [n for n, _ in problems] == [1, 2, 3] and [s["pad"] for s in steps] == [2, 3], (steps, problems)
 
 
 # Examples with times measured in gamepad reads. Both readers get the valid lines.

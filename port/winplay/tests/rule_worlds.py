@@ -1,5 +1,5 @@
 """port/winplay/tests/rule_worlds.py: a stand-in for port/play's driver, for the checks of driver_rules/boarding.py and
-driver_rules/stretches.py."""
+driver_rules/stretches.py. Start with driver_with_rules() to set up a test driver."""
 
 from types import SimpleNamespace
 
@@ -101,7 +101,7 @@ def parts():
                            later_steps=SimpleNamespace(LEFT_FOR=1500))
 
 
-def unit(*rules, **state):
+def driver_with_rules(*rules, **state):
     """Return a driver with the given rules and override its initial state with the keyword arguments."""
     d = with_rules(Driver, parts(), rules)()
     d.s.update(state)

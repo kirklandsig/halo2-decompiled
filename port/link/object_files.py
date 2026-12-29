@@ -71,8 +71,9 @@ class Elf:
         return whole.elf_string(self.data, section, off).decode("utf-8", "replace")
 
     def place(self, name):
-        """(section, offset in it) of a definition; None when the object has
-        none of that name in a section."""
+        """Return the section and offset of a definition in the original symbol
+        table, or None if none is found. This lookup skips new entries that
+        define adds to the end of the table."""
         i = self.named.get(name)
         if i is None:
             return None
@@ -211,6 +212,7 @@ class Elf:
 
 # COFF is the Windows object format. Each symbol can be followed by
 # auxiliary entries of the same size, which have no name of their own.
+COFF_SYMBOL_TABLE_OFFSET = 8  # the header's pointer to the symbol table, followed by the symbol count
 COFF_NAME_SIZE = 8  # the value and section follow the symbol's name
 COFF_STORAGE_CLASS, COFF_AUX_COUNT = 16, 17
 COFF_DATA, COFF_UNINITIALIZED_DATA = 0x40, 0x80
@@ -325,7 +327,7 @@ class Coff:
         struct.pack_into("<I", self.strings, 0, len(self.strings))
         raw = b"".join(self.entries) + self.strings
         at = append_aligned(self.data, raw, COFF_ALIGNMENT)
-        struct.pack_into("<II", self.data, 8, at, len(self.entries))
+        struct.pack_into("<II", self.data, COFF_SYMBOL_TABLE_OFFSET, at, len(self.entries))
         for i, h in enumerate(self.heads):
             whole.COFF_SECTION_HEADER.pack_into(self.data, self.first + whole.COFF_SECTION_HEADER.size * i, *h)
         return bytes(self.data)

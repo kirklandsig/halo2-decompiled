@@ -90,7 +90,8 @@ class Games:
             self.fault("player %d's start opened no pause screen" % pad)
 
     def leave_by_pause(self, pause, seconds):
-        """The pause screen's last row and yes to its question; then SECONDS at the most until the game is left."""
+        """Try to choose the row in PAUSE_LEAVE_ROW.
+        If the question appears within eight seconds, try to answer yes and wait up to SECONDS for the game to end."""
         state = self.game.state
         yield from self.onto(screens.PAUSE_LEAVE_ROW[pause])
         self.tap("a-button")
@@ -113,7 +114,7 @@ class Games:
             raise GaveUp("no statistics after the game")
 
     def end_shared(self):
-        """The game ended, its statistics, and the lobby again."""
+        """End the game and return to the lobby. The statistics screen may be skipped."""
         yield from self.to_statistics()
         yield from self.wait(6)
         self.measure_at("statistics")

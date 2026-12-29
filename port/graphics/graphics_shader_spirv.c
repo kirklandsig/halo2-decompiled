@@ -191,7 +191,8 @@ uint32_t port_discard_if(struct port_spirv *s, uint32_t condition)
 
    A card's division may be off by 2.5 units in the last place, and its square root by more.
    Even one step can change a depth equality test or select the next texel.
-   The exact shaders correct the card's initial result with integer arithmetic. */
+   The exact shaders correct the card's initial result with integer arithmetic.
+   By default they skip correction on devices known to divide exactly. */
 
 /* whether the host device's own quotients are the nearest ones (graphics_shader.h) */
 static int port_shader_divides;

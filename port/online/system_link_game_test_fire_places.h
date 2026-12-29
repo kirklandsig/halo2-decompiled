@@ -203,7 +203,7 @@ static void tell_what_stops_the_forward(const s_fire_party *party)
 	}
 }
 
-/* the others to their places on a way, facing the vehicle */
+/* the others to their places on a way, all facing back along the way */
 static void put_on_the_way(const s_fire_party *party, const s_way_out *way)
 {
 	const point3f &centre = party->centre;
@@ -224,13 +224,14 @@ static void put_on_the_way(const s_fire_party *party, const s_way_out *way)
 
 /* the host, when the shooter sits: puts every other player whose
    unit rides in nothing on a way out from the shooter's vehicle, side by side and
-   facing it. It takes the first of these that there is, nearer ways before
+   facing back along the way. It takes the first of these that there is, nearer ways before
    farther ones (FIRE_AHEAD), and only ways whose places keep the place rules:
    - a clear way: a shot from the vehicle reaches the point the shooter aims at
      over each place. Each place has a line of its own, from the height of the
      muzzle: one from higher up, or to the middle between two places, would pass
      over the edge of the platform that a turret stands on;
-   - the vehicle's forward at the first distance, though it is not clear;
+   - the vehicle's forward at the first distance, with no requirement for
+     a clear shot or ground under the center of the row;
    - any way that has ground.
    Returns 0 if the vehicle is gone. Returns -1 if no way meets the rules.
    Otherwise it returns the number of players it places, which is 0 if

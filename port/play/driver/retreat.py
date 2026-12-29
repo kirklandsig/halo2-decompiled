@@ -16,7 +16,7 @@ MAX_TRAIL_RISE = 1.0        # a higher trail point may be on a ledge the unit fe
 TRAIL = 120                 # so many of the places the unit walked are kept
 OFF_TRAIL = 1.5             # so far above or below the newest of them, and steeper than a stair, it was lifted or fell
 FALL = 6                    # a fall is measured against each of so many newest places, for some were noted in the air
-# ticks a retreat may last, and those of a run with no way back after one that failed
+# ticks a retreat may last, and ticks to suppress the usual shield retreat after no_use sets run_on
 RETREAT_FOR, RUN_ON_FOR = 900, 500
 PINNED, GROUND = 60, 1.0    # a walk back that gets no farther than GROUND in so many ticks is blocked,
 PAUSE = 90                  # counted anew after a fight of more ticks than this
@@ -248,9 +248,10 @@ class Retreat:
     def no_use(self, seconds, tick, pos, vitality):
         """End the retreat and return True if waiting in cover no longer helps.
         The unit must have waited at least 60 ticks, taken a hit in the last 60 ticks and have no enemy
-        within step_away. Give up the wait at an UNDYING goal when no fight is active, or when the unit
-        loses body strength without doing recent damage. In the latter case, run toward the goal if it
-        is a volume. At a fight or a wait there is nowhere to run, so the unit can fight on from here."""
+        within step_away. Give up the wait at an UNDYING goal when no fight is active. Otherwise, give up
+        if the unit has lost at least 0.15 of its body strength since the wait began and has done no damage
+        in the last 60 ticks. Run toward the goal if it is a volume. At a fight or a wait there is nowhere
+        to run, so the unit can fight on from here."""
         s = self.s
         if tick - s.get("retreat_from", tick) < 60 or tick - s.get("hit_at", -10000) > 60 or \
                 self.foes(pos, self.o["step_away"]):

@@ -55,6 +55,22 @@ def test_absolute_field_must_be_an_address_in_retail():
     assert run(ours, 0x401000, bytes.fromhex('b8' '00204000' 'c3'), absolute={0x401001})[:2] == ('matched', None)
 
 
+@pytest.mark.parametrize('kind', ['relative', 'absolute'])
+def test_internal_target_must_fit_both_functions(kind):
+    # Both fields point to offset 5, the last byte in our function and just past retail's end.
+    def code(base):
+        if kind == 'relative':
+            return bytes.fromhex('e900000000')
+        return b'\xb8' + (base + 5).to_bytes(4, 'little')
+
+    ours, theirs = code(0x401000) + b'\xc3', code(0x1000)
+    fields = {kind: {0x401001}}
+    assert run(ours, 0x401000, theirs, **fields)[:2] == ('todo', 1)
+    assert run(ours, 0x401000, theirs + b'\xc3', **fields)[:2] == ('matched', None)
+    if kind == 'absolute':
+        assert run(ours[:5], 0x401000, theirs + b'\xc3', **fields)[:2] == ('todo', 1)
+
+
 def test_field_straddling_the_start_is_not_masked():
     status, first, _, _ = run(bytes.fromhex('c3'), 0x401000, bytes.fromhex('90'), relative={0x400ffd})
     assert first == 0 and status == 'near'
@@ -347,6 +363,19 @@ def fake_tree(monkeypatch, tmp_path):
         REDUCED_MAP, {0x401000: b'\xc3', 0x401010: b'\xc3', 0x401020: b'\xc3'})))
     monkeypatch.setattr(check, 'write_rows', lambda *a: pytest.fail('--fast wrote config/functions.csv'))
     return tmp_path, asked
+
+
+def test_full_check_refuses_an_empty_marker_scan(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(check, 'ROOT', str(tmp_path))
+    monkeypatch.setattr(check, 'full_image', lambda args: image(REDUCED_MAP, {}))
+    monkeypatch.setattr(check, 'Xbe', lambda path: Retail())
+    monkeypatch.setattr(check, 'read_rows', lambda path: {})
+    monkeypatch.setattr(check.build, 'marked_sources', lambda: [])
+    monkeypatch.setattr(check.build, 'stub_sources', lambda: STUBS)
+    monkeypatch.setattr(check, 'write_rows', lambda *args: pytest.fail('empty scan rewrote the inventory'))
+    assert check.full_check(None, set(), None) == 1
+    assert 'no @retail' in capsys.readouterr().out
+    assert not (tmp_path / 'build' / 'report.json').exists()
 
 
 def test_fast_writes_only_its_own_report(fake_tree, capsys):

@@ -44,7 +44,7 @@ def output(run_dir, name):
         return ""
 
 
-def thread_lines(lines):
+def thread_summary(lines):
     """Summarise thread starts and exits from (run second, line) pairs.
     Count all events, peak and remaining threads, and stack sizes in KB. Keep the first THREAD_ROWS_KEPT
     events as [second, event, thread ID, is main, stack low, stack top]."""
@@ -54,8 +54,11 @@ def thread_lines(lines):
         m = THREAD_LINE_RE.match(line.strip())
         if not m:
             continue
-        kind, main = m.group(1), bool(m.group(3))
-        thread, low, top = (None if x is None else "0x" + x for x in m.group(2, 4, 5))
+        kind, thread, main_mark, low, top = m.groups()
+        main = bool(main_mark)
+        thread = "0x" + thread
+        if low:
+            low, top = "0x" + low, "0x" + top
         if len(got["rows"]) < THREAD_ROWS_KEPT:
             got["rows"].append([None if second is None else round(second, 1), kind, thread, main, low, top])
         got[kind] += 1
@@ -115,7 +118,7 @@ def summarise(run_dir, settings, places, letters, script_steps, status, harness_
            "start-up values": "not found" if LOADER_MISSING_TEXT in errs + outs else
            "asked for" if settings.get("xbe") else "not asked for",
            "output": {"standard output lines": len(stdout_lines), "standard error lines": len(errs.splitlines())}}
-    threads = thread_lines([(when - origin, line) for when, line in reader_lines])
+    threads = thread_summary([(when - origin, line) for when, line in reader_lines])
     if threads["rows"]:
         got["threads"] = threads
     return got

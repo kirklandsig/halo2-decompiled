@@ -129,7 +129,7 @@ RETURN = dict(loaded=8, passes=62, listed=111, made_ahead=111, ready=111, taken=
 
 
 def test_return_to_first_level():
-    """Each count but the time and the two that say nothing of the pipelines has to be the expected one."""
+    """Each count except loaded, wait_ms and before_wait has to be the expected one."""
     row = level_row(**RETURN)
     assert shapes.level_return_ready(row)
     assert not shapes.level_return_ready(row[:10])
@@ -177,7 +177,7 @@ def test_memory_ignores_revisit_and_requires_samples():
 def test_again_and_still_use_the_same_level_pass_count():
     got = {name: {"lines": ["again 0 0 0 0 0"]} for name in ("seed", "check", "later")}
     got["first"] = {"lines": ["again 34 0 196 5 0", "still 5"]}
-    every = shapes.OWN_PASSES  # Fourteen of them are the menus', the others the levels'.
+    every = shapes.OWN_PASSES  # This test assumes fourteen passes are for menus only.
     got["every"] = {"lines": ["again %d 0 %d 14 0" % (every - 14, every), "still 14"]}
     got["late"] = {"lines": ["again %d 1 %d 14 0" % (every - 14, every)]}
     wrong, check = shapes.check_runs({})
@@ -279,6 +279,37 @@ def test_cache_folder_prepared_once(runners, tmp_path, monkeypatch):
     monkeypatch.setattr(runs, "go", lambda *args, **kwargs: {"lines": ["backend headless"]})
     assert runs.store() is None
     assert prepared == ["store"]
+
+
+@pytest.mark.parametrize("change", ["none", "paths", "picture"])
+def test_cache_folder_compares_paths_and_picture(runners, tmp_path, monkeypatch, change):
+    """A second file can take the first one's place without changing the file count."""
+    _, code = runners
+    runs = code.CodeRuns(tmp_path, {})
+
+    def start(home, name, **settings):
+        cache = home / code.CODE_FOLDER
+        if name == "store-first":
+            cache.mkdir()
+            (cache / "first").write_bytes(b"cache")
+        elif name == "store-second":
+            (cache / "index").touch()
+            if change == "paths":
+                (cache / "first").rename(cache / "second")
+        elif name == "store-damaged":
+            kept = "second" if change == "paths" else "first"
+            assert (cache / kept).read_bytes() == b"ca"
+        elif name == "store-own":
+            Path(settings["MESA_SHADER_CACHE_DIR"]).mkdir()
+        picture = "hash 2" if name == "store-second" and change == "picture" else "hash 1"
+        return {"lines": ["backend vulkan"], "hashes": [picture]}
+
+    monkeypatch.setattr(runs, "go", start)
+    assert runs.store() == 1
+    if change == "none":
+        assert not runs.wrong
+    else:
+        assert len(runs.wrong) == 1 and runs.wrong[0].startswith("store:")
 
 
 def test_cache_worker_failure_survives_a_skipped_store(runners, monkeypatch):

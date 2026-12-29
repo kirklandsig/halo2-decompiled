@@ -2,8 +2,9 @@
 
 Start at program_starts(), the last function. It builds the stand-ins and runs the checks.
 Small programs in host/ exercise the stand-in clock and sound card. Temporary drives exercise
-write restrictions and a full disk. The Windows checks need no Wine: the start's settings and batch file, which process is
-the game's, the names in a map file, and what the sound and gamepad libraries export."""
+write restrictions and a full disk. The Windows checks run without starting Wine. They check the start's settings and
+batch file, which process is the game's, the names in a map file, and what the sound and gamepad libraries export.
+The export checks need 32-bit Windows DLLs in a Wine installation directory."""
 
 import mmap
 import os

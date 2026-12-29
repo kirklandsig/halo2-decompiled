@@ -10,11 +10,6 @@
 static const unsigned __int64 units_per_millisecond = 10000;
 static const unsigned __int64 units_per_second = 1000 * units_per_millisecond;
 
-static unsigned __int64 value_of(const FILETIME &time)
-{
-	return ((unsigned __int64)time.dwHighDateTime << 32) | time.dwLowDateTime;
-}
-
 static FILETIME file_time(unsigned __int64 value)
 {
 	FILETIME time;
@@ -30,7 +25,7 @@ static void system_time()
 	GetSystemTimeAsFileTime(&first);
 	Sleep(100);
 	GetSystemTimeAsFileTime(&second);
-	unsigned __int64 elapsed = value_of(second) - value_of(first);
+	unsigned __int64 elapsed = file_time_units(second) - file_time_units(first);
 	TEST_CHECK("GetSystemTimeAsFileTime", "counts 100 ns units (100 ms sleep)",
 		elapsed >= 99 * units_per_millisecond && elapsed < 2 * units_per_second);
 	TEST_CHECK("GetSystemTimeAsFileTime", "fills both halves", first.dwHighDateTime != 0);
@@ -48,6 +43,23 @@ static void compares()
 	TEST_CHECK("CompareFileTime", "equal is 0", CompareFileTime(&a, &c) == 0);
 }
 
+static bool same_minute(const SYSTEMTIME &a, const SYSTEMTIME &b)
+{
+	return a.wYear == b.wYear && a.wMonth == b.wMonth && a.wDay == b.wDay &&
+		a.wHour == b.wHour && a.wMinute == b.wMinute;
+}
+
+/* The first read may be in the preceding minute. Subtract it before
+   splitting the date into fields so that month and year changes count too. */
+static bool same_or_previous_minute(const SYSTEMTIME &local, const FILETIME &local_now, const SYSTEMTIME &converted)
+{
+	if (same_minute(local, converted))
+		return true;
+	const FILETIME earlier = file_time(file_time_units(local_now) - 60 * units_per_second);
+	SYSTEMTIME previous;
+	return FileTimeToSystemTime(&earlier, &previous) && same_minute(local, previous);
+}
+
 /* a known date: 2000-01-01 00:00:01.234 UTC, in the port's count from 1601 */
 static void known_date()
 {
@@ -61,8 +73,13 @@ static void known_date()
 		parts.wYear == 2000 && parts.wMonth == 1 && parts.wDay == 1 &&
 		parts.wHour == 0 && parts.wMinute == 0 && parts.wSecond == 1);
 
+	SYSTEMTIME previous = {1999, 12, 5, 31, 23, 59, 59, 0};
+	TEST_CHECK("GetLocalTime", "allows a minute across New Year", same_or_previous_minute(previous, known, parts));
+	previous.wMinute = 58;
+	TEST_CHECK("GetLocalTime", "rejects a difference of two minutes", !same_or_previous_minute(previous, known, parts));
+
 	/* Advance from January 1 to leap day, then add 13 hours, 7 minutes and 9 seconds. */
-	FILETIME later = file_time(value_of(known) +
+	FILETIME later = file_time(file_time_units(known) +
 		(((31 + 28) * 24 + 13) * 3600 + 7 * 60 + 9) * units_per_second);
 	FileTimeToSystemTime(&later, &parts);
 	TEST_CHECK("FileTimeToSystemTime", "counts months from 1 (2000-02-29 13:07:10)",
@@ -86,7 +103,7 @@ static void local_time()
 
 	/* Check the offset in 100 ns units and the quarter hours in calendar
 	   fields. This avoids 64-bit division helpers that some test builds omit. */
-	__int64 offset = (__int64)(value_of(local_now) - value_of(now));
+	__int64 offset = (__int64)(file_time_units(local_now) - file_time_units(now));
 	const __int64 max_offset = 14 * 3600 * units_per_second;
 	FileTimeToSystemTime(&now, &universal);
 	FileTimeToSystemTime(&local_now, &converted);
@@ -94,11 +111,7 @@ static void local_time()
 	TEST_CHECK("FileTimeToLocalFileTime", "moves by a whole quarter hour, at most 14 hours",
 		minute_remainder == 0 && converted.wSecond == universal.wSecond &&
 		offset <= max_offset && offset >= -max_offset);
-	long minutes_local = ((long)local.wDay * 24 + local.wHour) * 60 + local.wMinute;
-	long minutes_converted = ((long)converted.wDay * 24 + converted.wHour) * 60 + converted.wMinute;
-	TEST_CHECK("GetLocalTime", "agrees with the converted system time",
-		local.wYear == converted.wYear && local.wMonth == converted.wMonth &&
-		minutes_converted - minutes_local >= 0 && minutes_converted - minutes_local <= 1);
+	TEST_CHECK("GetLocalTime", "agrees with the converted system time", same_or_previous_minute(local, local_now, converted));
 }
 
 #ifndef __ELF__

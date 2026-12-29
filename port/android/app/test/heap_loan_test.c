@@ -109,13 +109,19 @@ static void lends_on_reported_phone(void)
 	low_map_free(&map);
 }
 
+/* Map the phone's main heap space and borrow the game's addresses from it. */
+static void borrow_from_main_space(void)
+{
+	java_space(HEAP_START, HEAP_BYTES, MAIN_SPACE);
+	free(take());
+}
+
 /* The game's memory keeps its contents while the runtime drops the pages of each region of its heap, lent ones too.
    As in the app, that memory is a shared file mapped at the lent addresses: private pages would come back empty. */
 static void outlives_dropped_pages(void)
 {
 	enum { REGION_BYTES = 256 << 10 };
-	java_space(HEAP_START, HEAP_BYTES, MAIN_SPACE);
-	free(take());
+	borrow_from_main_space();
 	int file = memfd_create("game", MFD_CLOEXEC);
 	size_t size = PORT_GAME_PLACE_END - PORT_GAME_PLACE;
 	CHECK(file >= 0 && !ftruncate(file, (off_t)size));
@@ -239,8 +245,7 @@ static void leaves_large_objects(void)
 
 static void sees_heap_grow(void)
 {
-	java_space(HEAP_START, HEAP_BYTES, MAIN_SPACE);
-	free(take());
+	borrow_from_main_space();
 	for (uintptr_t at = HEAP_START; at < WATCHED_START; at += PAGE_BYTES)
 		*(unsigned *)at = 1;
 	CHECK(!heap_loan_too_near());
@@ -254,16 +259,14 @@ static void sees_heap_grow(void)
 /* An object right before the game's memory ends the process. */
 static void closes_heap_before_place(void)
 {
-	java_space(HEAP_START, HEAP_BYTES, MAIN_SPACE);
-	free(take());
+	borrow_from_main_space();
 	*(volatile unsigned *)(PORT_GAME_PLACE - PAGE_BYTES) = 1;
 }
 
 /* What another part of the process put into the place in the meantime stays there. */
 static void keeps_what_came_between(void)
 {
-	java_space(HEAP_START, HEAP_BYTES, MAIN_SPACE);
-	free(take());
+	borrow_from_main_space();
 	unsigned *other = java_space(0x81000000, MB, "other");
 	*other = 42;
 	heap_loan_return();

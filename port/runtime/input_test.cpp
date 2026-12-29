@@ -368,7 +368,8 @@ static void tap(BYTE rest)
 /* Checks that the game gets at most two taps between reads, with a
    release between them. A held button stays down at every read.
    Two pulls of a trigger count separately even if the player releases
-   it only partway between them. Each pull gives its highest pressure. */
+   it only partway between them. Both pulls give the highest pressure
+   recorded across the two. */
 static void check_two_taps(HANDLE pad)
 {
 	char found[16];
@@ -1205,7 +1206,7 @@ static void test_lent_port()
 }
 
 /* The keyboard and three gamepads have the four ports. A fourth gamepad comes into the keyboard's and is gone again, all
-   between two of the keyboard's states (window_player.c gives one a picture). That port, or -1 */
+   between two of the keyboard's states (window_player.c can give several in one picture). That port, or -1 */
 static int fourth_passes()
 {
 	reset_ports();

@@ -15,8 +15,9 @@
    for each pass (and puts them back), and calls the drawing backend for each different one
    (vulkan/level_shapes.h, port_vk_level_pass), which makes the shape's key as at a draw.
 
-   What is read is the player's own data, where the game has it in memory; nothing of it is kept,
-   written or told on. How it lies there is read from the game's own code: shader_pass_apply (a pass
+   What is read is the player's own data, where the game has it in memory. The backend keeps shape
+   keys that include pixel program words and can save them for later runs.
+   How it lies there is read from the game's own code: shader_pass_apply (a pass
    set up), shader_pass_set (the states under every pass), shader_state_apply_render_states and
    shader_state_apply_samplers (a pass's render and stage states), shader_state_build_combiners (a
    program put together from parts), shader_state_load_bitmaps and shader_load_textures (the stages'
@@ -24,7 +25,7 @@
 
    What the materials do not say is taken as the game's drawing has it most often, with the other
    ways after it: the stencil and the stipple of the layer a pass is drawn in, the textures the game
-   sets itself, and how many lights a program put together from parts is for. The passes come in the
+   sets itself, and the light settings that select blocks in a program built from parts. The passes come in the
    order of how likely a draw is: those wanted least last, for a backend that stops at some number.
 
    The game's tables are read through graphics_level_tables.c, which looks at every address first: a
@@ -49,16 +50,24 @@ volatile port_game_address port_level_globals __attribute__((weak)) = 0;    /* g
 
 #define PORT_LEVEL_SHADER 0x73686164u    /* shad */
 #define PORT_LEVEL_PARTICLE 0x70727433u  /* prt3 */
+#define PORT_LEVEL_TAG_BYTES 16
 #define PORT_LEVEL_TABLES_BYTES 0x38
 #define PORT_LEVEL_DETAIL_BYTES 10
 #define PORT_LEVEL_LAYER_BYTES 2
 #define PORT_LEVEL_PASS_BYTES 10
 #define PORT_LEVEL_LAYOUT_BYTES 6
+#define PORT_LEVEL_PLACE_BYTES 4
+#define PORT_LEVEL_BITMAP_REFERENCE_BYTES 12
+#define PORT_LEVEL_READ_BYTES 4
 #define PORT_LEVEL_STATE_BYTES 5
+#define PORT_LEVEL_SAMPLER_BYTES 0x18
 #define PORT_LEVEL_IMPLEMENTATION_BYTES 0x132
 #define PORT_LEVEL_PART_BYTES 4
 #define PORT_LEVEL_BLOCK_BYTES 6
 #define PORT_LEVEL_STEP_BYTES 32
+#define PORT_LEVEL_PARTS 8               /* the most parts considered in one program */
+#define PORT_LEVEL_MIP_COUNT_MASK 0xf0000u
+#define PORT_LEVEL_ONE_MIP_LEVEL 0x10000u
 #define PORT_LEVEL_ENTRIES 8192          /* the most different passes kept */
 #define PORT_LEVEL_SLOTS 16384           /* the table they are found by */
 #define PORT_LEVEL_FAR 4                 /* Ranks this high come last. Few observed draws reach this rank. */
@@ -69,7 +78,7 @@ struct port_level_entry
 {
 	DWORD record, tables;                /* the implementation's record, and the pass's tables (addresses) */
 	DWORD format[PORT_TEXTURE_STAGES], size[PORT_TEXTURE_STAGES];   /* the texture headers; 0 no texture */
-	unsigned char parts[8];              /* a program from parts: which of each part's ways */
+	unsigned char parts[PORT_LEVEL_PARTS];   /* the block selected for each program part */
 	unsigned char layer, surfaces;       /* the layer drawn in, and the stages marked as surfaces, a bit each */
 	unsigned char small;                 /* its textures of few levels taken with one (port_level_bitmap) */
 	unsigned char rank;                  /* how far from the likeliest way (0) */
@@ -177,12 +186,13 @@ static unsigned port_level_stage_place(struct port_level_use const *use, unsigne
 	DWORD k;
 	for (k = 0; k < use->places.count; k++)
 	{
-		unsigned char const *place = port_level_entry_of(use->layout, use->places.first + k, 4), *bitmap;
+		unsigned char const *place = port_level_entry_of(use->layout, use->places.first + k, PORT_LEVEL_PLACE_BYTES);
+		unsigned char const *bitmap;
 		DWORD other;
 		int found;
 		if (!place || place[0] != name)
 			continue;
-		bitmap = port_level_entry_of(use->bitmaps, place[3], 12);
+		bitmap = port_level_entry_of(use->bitmaps, place[3], PORT_LEVEL_BITMAP_REFERENCE_BYTES);
 		found = bitmap ? port_level_bitmap(port_level_dword(bitmap), port_level_dword(bitmap + 4), &e->format[stage],
 			&e->size[stage]) : 0;
 		if (!found)
@@ -192,7 +202,7 @@ static unsigned port_level_stage_place(struct port_level_use const *use, unsigne
 		}
 		if (found == 2 && way == PORT_LEVEL_SMALL)
 		{
-			e->format[stage] = (e->format[stage] & ~0xf0000u) | 0x10000u;
+			e->format[stage] = (e->format[stage] & ~PORT_LEVEL_MIP_COUNT_MASK) | PORT_LEVEL_ONE_MIP_LEVEL;
 			e->small = 1;
 		}
 		else if (found == 2)
@@ -217,7 +227,7 @@ static int port_level_stages(struct port_level_use const *use, unsigned char con
 	DWORD i;
 	for (i = 0; i < range.count; i++)
 	{
-		unsigned char const *b = port_level_entry_of(port_level_table_of(t + 8), range.first + i, 4);
+		unsigned char const *b = port_level_entry_of(port_level_table_of(t + 8), range.first + i, PORT_LEVEL_READ_BYTES);
 		DWORD stage;
 		if (!b)
 			return -1;
@@ -250,6 +260,16 @@ static struct port_level_range port_level_read_parts(unsigned char const *record
 	return port_level_range_of(record + 0xf6);
 }
 
+/* Return the program part and fill in its block range, or return NULL for a missing part. */
+static inline __attribute__((always_inline)) unsigned char const *port_level_read_part(unsigned char const *tables,
+	DWORD index, struct port_level_range *blocks)
+{
+	unsigned char const *part = port_level_entry_of(port_level_table_of(tables + 0x20), index, PORT_LEVEL_PART_BYTES);
+	if (part)
+		*blocks = port_level_range_of(part + 2);
+	return part;
+}
+
 /* Keeps the pass for up to 64 combinations of blocks from the first
    eight program parts. Each block contains combiner stages. A switch
    selects a block for each part (shader_external_index_get).
@@ -262,18 +282,17 @@ static struct port_level_range port_level_read_parts(unsigned char const *record
 static void port_level_keep_parts(struct port_level_use const *use, unsigned char const *t, struct port_level_range range,
 	int rank, struct port_level_entry *e)
 {
-	DWORD const parts = range.count < 8 ? range.count : 8;
-	DWORD ways[8], choice[8], i, k;            /* ways: how many blocks of the part to try, 0 if its block is settled; choice: that block */
+	DWORD const parts = range.count < PORT_LEVEL_PARTS ? range.count : PORT_LEVEL_PARTS;
+	/* For part i, try ways[i] blocks or use choice[i] when ways[i] is zero. */
+	DWORD ways[PORT_LEVEL_PARTS], choice[PORT_LEVEL_PARTS], i, k;
 	for (i = 0; i < parts; i++)
 	{
-		unsigned char const *b = port_level_entry_of(port_level_table_of(t + 0x20), range.first + i,
-			PORT_LEVEL_PART_BYTES);
 		struct port_level_range blocks;
+		unsigned char const *part = port_level_read_part(t, range.first + i, &blocks);
 		unsigned source;
-		if (!b)
+		if (!part)
 			return;
-		source = port_word16(b);
-		blocks = port_level_range_of(b + 2);
+		source = port_word16(part);
 		ways[i] = choice[i] = 0;
 		if (source == 0xffff || !blocks.count)
 			continue;
@@ -379,9 +398,9 @@ static void port_level_material_pass(struct port_level_use *use, unsigned char c
 	}
 }
 
-/* Collects the passes a material can draw with. Walks its template's
-   levels of detail and supported layers, trying each implementation
-   of each pass. */
+/* Collects the passes a material can draw with. Walks up to 16 levels
+   of detail in its template and every layer in each range. It tries
+   each implementation of each pass without checking the layer mask. */
 static void port_level_material(DWORD parameters, unsigned const material_switches[2])
 {
 	unsigned char const *material = port_level_at(parameters, 0x40), *template_tag, *template_tables;
@@ -441,12 +460,13 @@ enum
 /* Invert the constant zero in input G for an opaque pixel. */
 enum { PORT_FINAL_ALPHA_ONE = 0x20 << PORT_FINAL_G_SHIFT };
 
-/* Builds the pixel program in program from the record's texture settings
-   and the selected parts, as shader_state_build_combiners does.
+/* Builds the pixel program in program for shape selection from the record's
+   texture settings and the selected parts. Unlike shader_state_build_combiners,
+   it uses at most eight parts and leaves ordinary stage constants at zero.
    Returns 1 on success. Returns 0 if a required table entry is missing
    or the parts need more than eight ordinary combiner stages. */
 static int port_level_program(unsigned char const *t, unsigned char const *record, struct port_level_range range,
-	unsigned char const parts[8], D3DPIXELSHADERDEF *program)
+	unsigned char const parts[PORT_LEVEL_PARTS], D3DPIXELSHADERDEF *program)
 {
 	DWORD output = 0, i, j;
 	int final = 0;
@@ -454,15 +474,15 @@ static int port_level_program(unsigned char const *t, unsigned char const *recor
 	program->PSTextureModes = port_level_dword(record + 0xde);
 	program->PSDotMapping = port_level_dword(record + 0xe2);
 	program->PSInputTexture = port_level_dword(record + 0xe6);
-	for (i = 0; i < range.count && i < 8; i++)
+	for (i = 0; i < range.count && i < PORT_LEVEL_PARTS; i++)
 	{
-		unsigned char const *b = port_level_entry_of(port_level_table_of(t + 0x20), range.first + i,
-			PORT_LEVEL_PART_BYTES);
+		struct port_level_range blocks;
+		unsigned char const *part = port_level_read_part(t, range.first + i, &blocks);
 		unsigned char const *block;
 		struct port_level_range steps;
-		if (!b)
+		if (!part)
 			return 0;
-		block = port_level_entry_of(port_level_table_of(t + 0x28), port_level_range_of(b + 2).first + parts[i],
+		block = port_level_entry_of(port_level_table_of(t + 0x28), blocks.first + parts[i],
 			PORT_LEVEL_BLOCK_BYTES);
 		if (!block)
 			return 0;
@@ -520,7 +540,7 @@ static int port_level_states(struct port_level_entry const *e, struct D3DBaseTex
 	D3D__RenderState[D3DRS_ALPHATESTENABLE] = 0;
 	D3D__RenderState[D3DRS_ALPHABLENDENABLE] = 0;
 	D3D__RenderState[D3DRS_BLENDOP] = D3DBLENDOP_ADD;
-	D3D__RenderState[D3DRS_COLORWRITEENABLE] = 0x01010101u;
+	D3D__RenderState[D3DRS_COLORWRITEENABLE] = PORT_WRITE_RGBA;
 	D3D__RenderState[D3DRS_FOGENABLE] = 1;
 	D3D__RenderState[D3DRS_SOLIDOFFSETENABLE] = 0;
 	D3D__RenderState[D3DRS_STENCILENABLE] = 0;
@@ -541,7 +561,7 @@ static int port_level_states(struct port_level_entry const *e, struct D3DBaseTex
 		s[D3DTSS_ALPHAKILL] = 0;
 		if (stage < range.count)
 		{
-			if (!(b = port_level_entry_of(port_level_table_of(t + 0x18), range.first + stage, 0x18)))
+			if (!(b = port_level_entry_of(port_level_table_of(t + 0x18), range.first + stage, PORT_LEVEL_SAMPLER_BYTES)))
 				return 0;
 			s[D3DTSS_ADDRESSU] = b[4];
 			s[D3DTSS_ADDRESSV] = b[5];
@@ -584,7 +604,7 @@ enum
 };
 
 /* what a layer's draws have beside their passes' states: the stencil on
-   (every pixel marked, render_state_set_stencil_mode's modes 1 and 2), the stipple, and a
+   (pixels that pass the depth test marked, render_state_set_stencil_mode's modes 1 and 2), the stipple, and a
    target that has no depth buffer */
 struct port_level_way
 {
@@ -608,8 +628,8 @@ static int port_level_ways(int layer, struct port_level_way out[4])
 		memcpy(out, casters, sizeof(casters));
 		return 2;
 	}
-	/* (an object that fades in or out takes its stipple to every layer it is
-	   drawn in, though few are ever seen so) */
+	/* A fading object sets its stipple pattern in each layer. The render
+	   mode controls whether the pattern takes effect. */
 	memcpy(out, clear, sizeof(clear));
 	if (layer == PORT_LAYER_TRANSPARENT)
 		return 4;
@@ -619,8 +639,9 @@ static int port_level_ways(int layer, struct port_level_way out[4])
 
 /* Estimates how many out of 100 passes like this one the game draws.
    The estimates come from runs on four maps. Only about one in ten
-   shapes gets drawn. When the processor draws, the default is to prepare
-   the 120 most likely shapes plus those drawn before (vulkan/level_shapes.h).
+   shapes gets drawn. When the processor draws, the default limit is 120 shapes.
+   Some previously drawn shapes fall outside the limit. Returning menus can
+   have a shorter list (vulkan/level_shapes.h).
 
    The best clues are the layer and the states it adds to the pass.
    On the light map layer (3), the first implementation draws the ground
@@ -629,41 +650,41 @@ static int port_level_ways(int layer, struct port_level_way out[4])
 
    The entry's rank also matters. A higher rank can mean less detail,
    another bitmap variant or a program part the material does not select.
-   The number of materials that share a pass tells us little.
+   The number of times the walk finds the same pass tells us little.
    port_level_turns uses it only to break ties. */
 static unsigned port_level_chance(struct port_level_entry const *e, struct port_level_way const *way)
 {
 	int const usual = !way->stencil && !way->stipple && !way->no_depth_buffer;
-	int const second = e->rank != 0;
+	int const nonzero_rank = e->rank != 0;
 	switch (e->layer)
 	{
 	case PORT_LAYER_OFFSCREEN:
 		if (way->stipple)
 			return 0;
 		if (way->stencil)
-			return e->disables_depth_test ? 0 : second ? 10 : 31;
-		return second ? 10 : e->disables_depth_test ? 24 : 19;
+			return e->disables_depth_test ? 0 : nonzero_rank ? 10 : 31;
+		return nonzero_rank ? 10 : e->disables_depth_test ? 24 : 19;
 	case PORT_LAYER_LIGHTMAP:
 		if (!way->stencil)
-			return way->stipple ? 0 : second ? 1 : 5;
+			return way->stipple ? 0 : nonzero_rank ? 1 : 5;
 		if (way->stipple)
-			return second ? 3 : 4;
-		if (second)
+			return nonzero_rank ? 3 : 4;
+		if (nonzero_rank)
 			return e->first_implementation == 2 ? 16 : 6;
 		return e->first_implementation == 0 ? 41 : e->first_implementation == 2 ? 28 : 10;
 	case PORT_LAYER_TRANSPARENT:
-		return way->no_depth_buffer ? 1 : way->stencil ? 9 : second ? 5 : 20;
+		return way->no_depth_buffer ? 1 : way->stencil ? 9 : nonzero_rank ? 5 : 20;
 	case PORT_LAYER_AFTER_LIGHTS: case PORT_LAYER_LAST_BEFORE_LIGHTS: case PORT_LAYER_BEFORE_LIGHTS:
-		return second ? 10 : 35;
+		return nonzero_rank ? 10 : 35;
 	case PORT_LAYER_SHADOW_CASTERS:
 		return way->no_depth_buffer ? 30 : 12;
 	case PORT_LAYER_SHADOW_RECEIVERS: case PORT_LAYER_FOG: case PORT_LAYER_BLOOM_MASK:
-		return second ? 5 : 13;
+		return nonzero_rank ? 5 : 13;
 	case PORT_LAYER_LIGHT_COLOR:
-		return second ? 1 : 3;
+		return nonzero_rank ? 1 : 3;
 	default:
 		/* (never drawn in those runs, but few enough to say little) */
-		return usual && !second ? 4 : 2;
+		return usual && !nonzero_rank ? 4 : 2;
 	}
 }
 
@@ -756,7 +777,8 @@ static void port_level_walk(void)
 	unsigned i;
 	for (i = 0; i < PORT_LEVEL_TAGS; i++)
 	{
-		unsigned char const *entry = port_level_at((DWORD)(uintptr_t)port_level_tags + i * 16, 16), *at;
+		unsigned char const *entry = port_level_at((DWORD)(uintptr_t)port_level_tags + i * PORT_LEVEL_TAG_BYTES,
+			PORT_LEVEL_TAG_BYTES), *at;
 		DWORD group, handle, data;
 		unsigned material_switches[2] = {0, 0};
 		if (!entry)

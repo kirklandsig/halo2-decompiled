@@ -104,8 +104,9 @@ def linux_picture(linux, name):
 
 
 def require_current_links(base, linux):
-    """End the program if one of the two libraries is not what the tree would give, or a picture to compare with is of an
-    older library than the Linux one. This test compiles its own part from the tree."""
+    """End the program if either library lacks a source list or a listed source has changed or disappeared.
+    Also stop if a comparison picture is missing or its modification time precedes the Linux library's.
+    This test compiles its own part from the tree."""
     link = "python3 " + HERE + "/link_arm.py --arm64 --app"
     made_of.require_current(base, link + " --android NDK --tag " + base.name)
     made_of.require_current(linux, link)

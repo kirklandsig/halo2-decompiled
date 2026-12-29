@@ -141,7 +141,7 @@ static void test_shadow_map_drawn_again(shadow_target *target, D3DTexture *map)
 {
 	enum { RAW_MADE, RAW_IN_MEMORY, RAW_REUSED, DEPTH_WORDS_REUSED, RAW_COUNTS };
 	unsigned long raw_before[RAW_COUNTS], raw_after[RAW_COUNTS];
-	unsigned long targets_before[BACKEND_COUNTS], targets_after[BACKEND_COUNTS];
+	unsigned long targets_before[PORT_BACKEND_COUNTS], targets_after[PORT_BACKEND_COUNTS];
 	port_vulkan_shadow_raw_counts(raw_before);
 	port_backend_counts(targets_before);
 	draw_shadow_quad(target, 6000);

@@ -8,11 +8,12 @@
    (port_pixel_stencil_word's steps) */
 PORT_W_INLINE wide_ivec PORT_W(stencil)(struct port_pixel_state const *pixel, DWORD operation, wide_ivec words)
 {
+	enum { PORT_STENCIL_ZERO = 0 };
 	wide_ivec old = words & 0xff, value, one = port_w_splati(1), mask = port_w_splati(pixel->stencil_write_mask);
 	switch (operation)
 	{
 	case D3DSTENCILOP_REPLACE: value = port_w_splati(pixel->stencil_reference); break;
-	case 0: value = old ^ old; break;
+	case PORT_STENCIL_ZERO: value = port_w_splati(0); break;
 	case PORT_STENCIL_INCREMENT_SATURATE: value = old + (one & (old < 255)); break;
 	case PORT_STENCIL_DECREMENT_SATURATE: value = old - (one & (old > 0)); break;
 	case PORT_STENCIL_INVERT: value = ~old; break;
@@ -60,8 +61,7 @@ PORT_W_INLINE void PORT_W(factors)(DWORD factor, wide_vec const s[4], wide_vec c
 PORT_W_INLINE wide_vec PORT_W(byte)(wide_ivec bytes)
 {
 	wide_vec n = port_w_float(bytes);
-	return n * port_w_splat(1.0f / 256.0f + 1.0f / 65536.0f) +
-		n * port_w_splat((float)(1.0 / 255.0 - (1.0 / 256.0 + 1.0 / 65536.0)));
+	return n * port_w_splat(PORT_WIDE_MOST) + n * port_w_splat(PORT_WIDE_REST);
 }
 
 /* Copy a span's written words to the row below. Where the even columns alone
@@ -143,12 +143,13 @@ struct PORT_W(writing)
 };
 
 /* Update the mask of lanes to write and return 1 if any survive.
-   First discard pixels killed by a texel's zero alpha. Then count and
+   First discard pixels killed by a texel's alpha in the range from
+   -PORT_ALPHA_KILLED inclusive to PORT_ALPHA_KILLED exclusive. Then count and
    discard pixels that fail the alpha test. If any lane drops out of a
    full group of even columns, mark the survivors for individual writes. */
 PORT_W_INLINE int PORT_W(keep_alpha)(struct port_pixel_state *pixel, struct PORT_W(writing) *span, wide_vec const out[4])
 {
-	/* the pixels a texel's alpha of 0 leaves out (PORT_PIXEL_LEFT_OUT) */
+	/* the pixels marked by the texel alpha kill test (PORT_PIXEL_LEFT_OUT) */
 	if (__builtin_expect(pixel->kill != 0, 0))
 	{
 		span->bits &= ~port_w_bits((wide_ivec)out[3] == port_w_splati(PORT_PIXEL_LEFT_OUT));
@@ -177,27 +178,30 @@ struct PORT_W(targets)
 	DWORD *pixels[PORT_WIDE_LANES], *depths[PORT_WIDE_LANES];
 };
 
-/* Locate the first pair of color and depth words or a pair per lane for scattered pixels.
-   Unused lanes read the first pixel. */
+/* Locate a pixel's color word and its depth word if either test needs it. */
+PORT_W_INLINE void PORT_W(locate_pixel)(struct port_raster_wide const *w, int column, int row,
+	struct PORT_W(targets) *to, unsigned lane)
+{
+	struct port_pixel_state const *pixel = w->pixel;
+	to->pixels[lane] = (DWORD *)(w->target->bits + (size_t)row * w->target->pitch) + column;
+	to->depths[lane] = pixel->depth || pixel->stencil ?
+		(DWORD *)(pixel->depth_bits + (size_t)row * pixel->depth_pitch) + column : NULL;
+}
+
+/* Adjacent pixels need only the first address pair. Keep the scattered loop
+   at a fixed length so the compiler can unroll it without testing adjacency
+   again in each lane. Unused lanes read the first pixel. */
 PORT_W_INLINE void PORT_W(locate_pixels)(struct port_raster_wide const *w, struct PORT_W(writing) const *span,
 	int const *column, int const *row, struct PORT_W(targets) *to)
 {
-	struct port_pixel_state const *pixel = w->pixel;
-	DWORD **pixels = to->pixels, **depths = to->depths;
 	unsigned lane;
 	if (span->adjacent)
-	{
-		pixels[0] = (DWORD *)(w->target->bits + (size_t)row[0] * w->target->pitch) + column[0];
-		depths[0] = pixel->depth || pixel->stencil ?
-			(DWORD *)(pixel->depth_bits + (size_t)row[0] * pixel->depth_pitch) + column[0] : NULL;
-	}
+		PORT_W(locate_pixel)(w, column[0], row[0], to, 0);
 	else
 		for (lane = 0; lane < PORT_WIDE_LANES; lane++)
 		{
-			unsigned from = lane < span->lanes ? lane : 0;
-			pixels[lane] = (DWORD *)(w->target->bits + (size_t)row[from] * w->target->pitch) + column[from];
-			depths[lane] = pixel->depth || pixel->stencil ?
-				(DWORD *)(pixel->depth_bits + (size_t)row[from] * pixel->depth_pitch) + column[from] : NULL;
+			unsigned const from = lane < span->lanes ? lane : 0;
+			PORT_W(locate_pixel)(w, column[from], row[from], to, lane);
 		}
 }
 
@@ -289,9 +293,10 @@ PORT_W_INLINE void PORT_W(write_depth_stencil)(struct port_pixel_state const *pi
 
 /* Round and saturate one channel as in port_word_nearest, then shift
    its bytes into position in the color words.
-   For values between 0 and 1 after the nudge, adding 2^23 to the
-   scaled value rounds it to a whole number in single precision.
-   The low byte of the sum's bits holds that number. */
+   Between 2^23 and 2^24, consecutive floats differ by one. Adding
+   2^23 rounds the scaled channel to an integer, ties to even. Since
+   2^23 has zero fraction bits, the low byte holds that integer for
+   channels in range (0 to 255). */
 PORT_W_INLINE wide_ivec PORT_W(channel_bytes)(wide_vec value, int shift)
 {
 	wide_vec v = value - port_w_splat(PORT_RASTER_NUDGE);
@@ -300,27 +305,32 @@ PORT_W_INLINE wide_ivec PORT_W(channel_bytes)(wide_vec value, int shift)
 	return port_w_up(byte, shift);
 }
 
-/* Round each channel as in port_word_nearest and write only the bytes selected by the draw's mask. */
+/* Pack one color word per lane with alpha in the high byte and blue in the low byte. */
+PORT_W_INLINE wide_ivec PORT_W(pack_colour)(wide_vec const out[4])
+{
+	wide_ivec word = { 0 };
+	int c;
+	for (c = 0; c < 4; c++)
+		word |= PORT_W(channel_bytes)(out[c], c == 3 ? 24 : 16 - 8 * c);
+	return word;
+}
+
+/* Round each channel as in port_word_nearest and update the bytes selected by the draw's mask.
+   For a full span of even columns, copy each resulting word to both columns of both rows. */
 PORT_W_INLINE void PORT_W(write_colour)(struct port_raster_wide const *w, struct PORT_W(writing) const *span,
 	DWORD *const *pixels, wide_vec const out[4])
 {
-	int c;
 	unsigned lane;
-	wide_ivec word = { 0 };
+	wide_ivec word = PORT_W(pack_colour)(out);
 	DWORD __attribute__((aligned(32))) words[PORT_WIDE_LANES];
-	for (c = 0; c < 4; c++)
-		word |= PORT_W(channel_bytes)(out[c], c == 3 ? 24 : 16 - 8 * c);
-	if (span->apart)
+	if (span->adjacent && span->bits == PORT_W_ALL)
 	{
 		if (w->mask != 0xffffffffu)
-			word = (word & port_w_splati(w->mask)) | (PORT_W(evens)(pixels[0]) & port_w_splati(~w->mask));
-		PORT_W(fours)(pixels[0], w->target->pitch, word);
-	}
-	else if (span->adjacent && span->bits == PORT_W_ALL)
-	{
-		if (w->mask != 0xffffffffu)
-			word = (word & port_w_splati(w->mask)) | (port_w_load(pixels[0]) & port_w_splati(~w->mask));
-		port_w_store(pixels[0], word);
+			word = (word & port_w_splati(w->mask)) | (PORT_W(words_of)(span, pixels) & port_w_splati(~w->mask));
+		if (span->apart)
+			PORT_W(fours)(pixels[0], w->target->pitch, word);
+		else
+			port_w_store(pixels[0], word);
 	}
 	else
 	{

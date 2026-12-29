@@ -1,6 +1,6 @@
 /* port/runtime/handles.c: the runtime's handles and CloseHandle. One table
    holds the objects of every kind, since the game closes files and searches
-   alike, and each entry has the routine that closes its object. A handle is a
+   alike, and each entry stores its object's close routine, if any. A handle is a
    place in that table, never NULL and never INVALID_HANDLE_VALUE (-1), the two
    values the game takes for a failure.
 

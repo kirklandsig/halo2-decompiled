@@ -105,8 +105,8 @@ def seventh_level_has_its_own_rules():
 
 @check
 def first_room_is_won():
-    """Script 171 waits for its group: the unit stands until that is over, and goes back to the stand where it has gone
-    on too early."""
+    """The unit waits for the first room's far door to clear and goes back to the stand if it goes on too early.
+    It can hunt while it waits. The wait ends when script 171 ends, script 168 runs or the door is half open."""
     w = Waits("hall7")
     d = w.d
     for tick, threads in ((500, {}), (550, {168: "", 171: ""}), (600, {168: "", 171: RUNS})):
@@ -130,7 +130,9 @@ def enemies_of_the_first_room():
 
 @check
 def passage_is_held():
-    """The unit holds the end of the passage until nobody has been near for 240 ticks."""
+    """The unit holds the end of the passage for 240 ticks without a nearby enemy.
+    It also moves on after more than 3,600 ticks since the previous goal or if its y coordinate
+    is below 86 or its height is below 51."""
     w, foe = Waits("mouth7", since=700), [Actor(5, 0, 6, (0.0, 82.0, 52.0), 2, 1.0)]
     for tick, who, done in ((710, foe, False), (1000, foe, False), (1100, [], False), (1230, [], False),
                             (1245, [], True)):
@@ -141,8 +143,8 @@ def passage_is_held():
 @check
 def lift_in_the_shaft():
     """The unit goes onto the middle of the lift's plate, rests there on the way down and passes the goal at the shaft's
-    foot. From the plate's side it is pushed back to the middle every 40 ticks, and at once after the level was set
-    back."""
+    foot. From the plate's side it is pushed back to the middle every 40 ticks. The lift handler skips the delay
+    if the clock goes back before the previous push."""
     w = Waits("lift7")
     pushed = []
     w.d.push = lambda pos, fw, to, *_: pushed.append(to)
@@ -170,8 +172,8 @@ def drop_behind_the_core():
 def off_the_lift_s_lip():
     """While the lift goes, the unit jumps back to the middle from each of the plate's three sills and from its open north
     end. A sill is a gap in the curb round the plate, 0.3 lower. The west one counts over the bridge too. The jump comes
-    before anything else and is not broken off. There is none from the plate itself, none while the lift stands at the
-    top or at the shaft's foot, and none on another goal."""
+    before a fight or the rest after a setback and is not broken off. There is none from the safe part of the plate,
+    none while the lift stands at the top or at the shaft's foot, and none on another goal."""
     d, jumps = Waits("lift7").d, []
     d.push = lambda pos, fw, to, *_, jump=False: jumps.append((to[0], jump)) or d.s.update(pending={"t0": 900, "n": 16})
     for goal, pos, made in (("lift7", (5.1, 82.0, 30.1), True), ("lift7", (-5.1, 82.0, 30.1), True),
@@ -316,8 +318,8 @@ def room_between_two_doors():
 
 @check
 def core_is_won():
-    """The unit waits at the core door until the script signals the end of the scene. After a spell without
-    nearby enemies it presses A to skip the scene. The driver clears the trail because the scene moves the unit."""
+    """The unit visits the core door and can then hunt until a script signals the end of the scene. After a spell
+    without nearby enemies it presses A to skip the scene. The driver clears the trail because the scene moves the unit."""
     w, foe = Waits("core7", left_alone={}, trail=[ORIGIN], trail_healed=[True]), [Actor(5, 59, 6, (8.3, 3.0, 25.0), 2, 1.0)]
     for tick, who, runs, presses, done in ((2000, foe, "", 0, False), (2290, [], "", 0, False),
                                            (2310, [], "", 1, False), (2400, [], "", 1, False),
@@ -370,7 +372,7 @@ def ramp_of_the_last_building():
     """Check when the unit leaves cover behind the corner to climb the ramp.
     After 120 ticks it can leave if squads 109 and 110 are gone and the shield has recovered.
     After 1,200 ticks it can leave the corner regardless of the squads or shield.
-    A setback restarts the wait. The unit skips the wait on the ramp.
+    A setback to before the wait began restarts it. The unit skips the wait on the ramp.
     From the floor before the ramp it follows a known route back to the corner even after the timeout."""
     w = Waits(4067)
     for tick, squads, shield, z, held in ((5000, (109, 110), 1.0, 28.0, True), (5100, (), 1.0, 28.0, True),

@@ -1,4 +1,6 @@
-// A blow on a collection of shapes takes its sound from the first child's material. The game asks the collection
+// An obstacle smash looks up the impact material in the striking biped's physics model.
+// The main rigid body of the target's root object supplies its first model body index. For a collection,
+// the first child's surface material index helps select the sound. The game asks the collection
 // for the first child's key and then for that child. Check that the second virtual call passes the key and
 // the buffer in the right argument slots.
 
@@ -32,7 +34,7 @@ struct s_port_shape
 	virtual long child_count() { return 2; }
 	virtual long first_key() const { return port_first_child_key; }
 	virtual unsigned long next_key(unsigned long key) const { return NONE; }
-	virtual void const *make_shape(unsigned long key, void *buffer) const
+	virtual void const *get_child(unsigned long key, void *buffer) const
 	{
 		port_asked_key = key;
 		port_child_buffer_given = buffer != NULL;
@@ -64,10 +66,9 @@ static void port_test(void)
 	g_tag_instances = tags;
 
 	long const key = physics_model_get_body_material(0, 0, &index);
-	printf("the material is %ld with the index %d; the child asked for is %#lx, its room %s\n",
+	printf("material %ld, surface index %d, child key %#lx, buffer %s\n",
 		key, index, port_asked_key, port_child_buffer_given ? "given" : "not given");
-	/* make_shape must receive the first key and a nonnull buffer. It returns the existing child. */
 	port_check(port_asked_key == port_first_child_key && port_child_buffer_given,
-		"the first child is made in the room meant for it");
+		"the child lookup receives the first key and a nonnull buffer");
 	port_check(key == 55 && index == 9, "and its material is the one found");
 }

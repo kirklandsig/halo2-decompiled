@@ -2,7 +2,8 @@
    On every system lines on standard error say what went wrong, and at which picture the game closed a film before its
    end. A film that plays to its end without a fault gets no such line.
    In an app each film also has one line that stays in the report of the run (film_note and what follows it):
-   its size, its length and its sound, what went wrong, and how far the game played it. */
+   its size, its length and its sound, what went wrong, and how far the game played it.
+   If the decoder is unavailable, one line reports that failure for all films together. */
 #ifndef PORT_LIBRARY_FILM_REPORT_H
 #define PORT_LIBRARY_FILM_REPORT_H
 

@@ -17,26 +17,32 @@ struct port_mix_list
 	unsigned long long lent;     /* the places of the numbers put there for one step */
 };
 
-/* Appends an instruction for work (PORT_DO_ADD and so on) and returns it with its
-   other fields cleared.
-   If the list is full, sets m->failed and returns the last instruction in the list. */
-static struct port_mix_do *port_mix_do(struct port_mix_list *list, int work)
+/* Reserve one instruction after its operands, or fail the program if the list is full. */
+static inline __attribute__((always_inline)) struct port_mix_do *port_mix_reserve(struct port_mix_list *list)
 {
-	struct port_mix_do *step = list->at;
-	if (step == list->end)
+	if (list->at == list->end)
 	{
 		list->m->failed = 1;
-		return step - 1;
+		return NULL;
 	}
+	return list->at++;
+}
+
+/* Start an instruction with all fields except work cleared, or return NULL if the list is full. */
+static struct port_mix_do *port_mix_do(struct port_mix_list *list, int work)
+{
+	struct port_mix_do *step = port_mix_reserve(list);
+	if (!step)
+		return NULL;
 	memset(step, 0, sizeof(*step));
 	step->work = (unsigned short)work;
-	list->at++;
 	return step;
 }
 
 /* Returns the number of the vector that holds value AT, counted from the span's
    registers on. For a constant it first takes a free slot and appends an instruction
-   that puts the constant there. The slot is noted in lent and serves this step only. */
+   that puts the constant there. The slot is noted in lent and serves this step only.
+   For a constant, a full list sets m->failed and the function returns zero. */
 static unsigned short port_mix_vector(struct port_mix_list *list, int at)
 {
 	struct port_mix_value const *v = &list->m->v[at];
@@ -49,6 +55,8 @@ static unsigned short port_mix_vector(struct port_mix_list *list, int at)
 	place = port_mix_keep(list->m);
 	list->lent |= 1ull << place;
 	step = port_mix_do(list, PORT_DO_NUMBER);
+	if (!step)
+		return 0;
 	step->number = v->number;
 	return step->into = (unsigned short)(PORT_WIDE_REGISTERS + place);
 }
@@ -58,13 +66,13 @@ static unsigned short port_mix_vector(struct port_mix_list *list, int at)
 static int port_mix_leads_to(struct port_mix const *m, int i, int op)
 {
 	struct port_mix_step const *step = &m->steps[i], *next = step + 1;
-	int of[3], operands, k, reads = 0;
+	int operand_indices[3], operands, k, reads = 0;
 	if (step->part >= 0 || i + 1 == m->step_count || next->part >= 0 || m->v[next->value].op != op ||
 		m->v[step->value].next != i + 1)
 		return 0;
-	operands = port_mix_operands(m, next, of);
+	operands = port_mix_operands(m, next, operand_indices);
 	for (k = 0; k < operands; k++)
-		if (of[k] == step->value)
+		if (operand_indices[k] == step->value)
 		{
 			if (next->after[k] != PORT_MIX_NEVER)
 				return 0;
@@ -164,8 +172,8 @@ static inline __attribute__((always_inline)) int port_mix_pair_bounds(struct por
 static inline __attribute__((always_inline)) void port_mix_release_inputs(struct port_mix *m,
 	struct port_mix_step const *step)
 {
-	int of[3], operands = port_mix_operands(m, step, of);
-	port_mix_let_go(m, step, of, operands);
+	int operand_indices[3], operands = port_mix_operands(m, step, operand_indices);
+	port_mix_let_go(m, step, operand_indices, operands);
 }
 
 /* Take a slot for the result of an instruction that covers COUNT steps from step I on, and return the number of the vector
@@ -189,7 +197,7 @@ static int port_mix_list_value(struct port_mix_list *list, int i)
 {
 	struct port_mix *m = list->m;
 	struct port_mix_value const *v = &m->v[m->steps[i].value];
-	struct port_mix_do made;
+	struct port_mix_do made, *step;
 	int count = 1;
 	memset(&made, 0, sizeof(made));
 	port_mix_select_work(list, v, &made);
@@ -198,7 +206,9 @@ static int port_mix_list_value(struct port_mix_list *list, int i)
 	else if (v->op == PORT_MIX_LEAST)
 		count += port_mix_pair_bounds(m, i, &made);
 	made.into = port_mix_reuse_slots(list, i, count);
-	*port_mix_do(list, made.work) = made;
+	step = port_mix_reserve(list);
+	if (step)
+		*step = made;
 	return count;
 }
 
@@ -219,6 +229,8 @@ static unsigned port_mix_write_list(struct port_mix *m, struct port_mix_do *step
 		{
 			unsigned short const from = port_mix_vector(&list, step->value);
 			struct port_mix_do *out = port_mix_do(&list, PORT_DO_OUT);
+			if (!out)
+				return 0;
 			out->a = from;
 			out->into = (unsigned short)step->part;
 			port_mix_release_inputs(m, step);

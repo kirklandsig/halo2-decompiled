@@ -129,8 +129,8 @@ def reach_demangled(rows):
 
 
 # What --reach has found before, each with why it is or is not a fault (port/link/docs/checks.md, "Variables shorter
-# than their use"). reach.tsv is marked by it, and port/link/link_test.py fails on a variable it lacks or one reached
-# farther.
+# than their use"). reach.tsv is marked by it, and port/link/link_test.py checks the game's files alone for variables
+# it lacks or ones reached farther. Either fails the test.
 REACH_KNOWN_FILE = "port/link/reach_known.tsv"
 
 
@@ -249,8 +249,9 @@ def list_loops(link):
 
 def compare_loops(old_file, rows):
     """Compare the rows of list_loops with an earlier run's loops.tsv, old_file.
-    Return one summary line and its details, by file and function: the waits that are now endless and the endless
-    loops that are gone. Return (None, []) if old_file cannot be read."""
+    Return one summary line and its details, by file and function. Report functions with waits but no endless loops
+    that now have endless loops, and functions with endless loops that now have no listed loops.
+    Return (None, []) if old_file cannot be read."""
     try:
         with open(old_file) as stream:
             old_rows = list(csv.reader(stream, delimiter="\t", quoting=csv.QUOTE_NONE))[1:]

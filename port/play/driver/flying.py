@@ -14,7 +14,9 @@ OUT_AGAIN = 60              # ticks from one press to get out to the next
 
 def reverse_if_stalled(flight, tick, ticks, moved, ahead):
     """Count slow ticks under forward thrust and return True when the aircraft starts reversing."""
-    flight["slow"] = flight["slow"] + ticks if moved < MIN_FLIGHT_SPEED * ticks and ahead else 0
+    # The first sample that puts the stick forward again still measures motion in reverse.
+    forward = ahead > 0 and tick - ticks >= flight["back"]
+    flight["slow"] = flight["slow"] + ticks if forward and moved < MIN_FLIGHT_SPEED * ticks else 0
     if flight["slow"] >= STANDS_FOR:
         flight["slow"], flight["back"] = 0, tick + BACK_FOR
         return True

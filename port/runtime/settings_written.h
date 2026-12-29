@@ -148,6 +148,7 @@ static int port_write_whole(int file, const char *data, size_t length)
 
 /* Cuts the file to its first BEFORE bytes, writes TEXT behind them, flushes
    the file and closes it. Returns 0, or errno's number for the first error.
+   port_file_flush ignores EINVAL and EBADF from fsync.
    With BEFORE 0 the file is a new one, and nothing is cut.
    A disk may refuse the bytes only at flush or close. After a failed write or
    flush an addition is cut off again. The first error is kept even if the
@@ -247,7 +248,7 @@ static void port_letters_put(struct port_text *text, const char *data, size_t le
 	}
 }
 
-/* how many bytes a letter of the file has: 2 in UTF-16, else 1 */
+/* how many bytes a code unit of the file has: 2 in UTF-16, else 1 */
 static size_t port_letter_size(enum port_letters letters)
 {
 	return letters == PORT_LETTERS_LITTLE || letters == PORT_LETTERS_BIG ? 2 : 1;
@@ -273,8 +274,9 @@ static int port_settings_drop_zeros(struct port_text *text, size_t *length, enum
 
 /* Appends missing settings when the list of names changes. The new text
    replaces any trailing zeros left by a power cut during an earlier addition.
-   If a write or flush fails, port_settings_write tries to cut the file
-   back to the end of the text before those zeros. */
+   If port_write_whole or port_file_flush reports an error,
+   port_settings_write tries to cut the file back to the end of the
+   text before those zeros. */
 static void port_settings_add(const char *bytes, size_t length)
 {
 	struct port_text text = {NULL, 0, 0, 0}, more = {NULL, 0, 0, 0}, ready = {NULL, 0, 0, 0};

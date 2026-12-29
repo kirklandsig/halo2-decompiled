@@ -7,9 +7,12 @@
 
 #include "graphics_test_calls.h"
 
-/* What port_vulkan_pipeline_counts counts, by its places. Two counts are of pipelines given back, with a draw and without one
-   since they were made. REBUILT is of shapes asked for that this run had made a pipeline for before. The last two are of the
-   pipelines that are kept, with a draw and without. */
+/* What port_vulkan_pipeline_counts counts, by its places. RELEASED_USED counts drawing table entries given back,
+   including those that use an open pipeline. RELEASED_UNUSED counts pipelines the periodic check releases
+   before a draw takes them.
+   REBUILT counts attempts to record a shape whose hash is already on file in memory for this run.
+   The last two are of the pipelines that are kept,
+   with a draw and without. */
 enum { RELEASED_USED, RELEASED_UNUSED, REBUILT, HELD_USED, HELD_UNUSED, PIPELINE_COUNTS };
 
 /* Each macro waits and then calls the function of the same name. The preprocessor does not expand that name again.

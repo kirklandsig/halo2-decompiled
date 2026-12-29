@@ -2,7 +2,7 @@
    window the file STEPS names, by its title, writes the text of its visible controls to the file NOTES, fills in a file's
    name and presses a button by number. QUESTION and CHOOSER are the two windows' titles, from the test. */
 #include "port/runtime/host_windows.h"
-#include "port/runtime/windows/dlfcn.h"
+
 enum { IDCANCEL = 2 };   /* the button that the program itself presses. The steps have the numbers of theirs */
 enum { WM_SETTEXT = 0x000c, WM_GETTEXT = 0x000d, WM_COMMAND = 0x0111 };
 enum { POLLS_PER_SECOND = 10, POLL_NS = 1000000000 / POLLS_PER_SECOND,
@@ -16,6 +16,8 @@ static void *(__stdcall *dialog_item)(void *window, int number);
 static long (__stdcall *send)(void *window, unsigned int message, unsigned int first, const void *second);
 static int (__stdcall *post)(void *window, unsigned int message, unsigned int first, const void *second);
 static FILE *notes;
+
+/* Record a visible control's text and return 1 to visit the next control. */
 static int __stdcall note(void *window, void *data)
 {
 	static char text[8192];
@@ -24,13 +26,14 @@ static int __stdcall note(void *window, void *data)
 		fprintf(notes, "|%s", text);
 	return 1;
 }
+
 int main(int argc, char **argv)
 {
 	static char line[4096];
 	const struct timespec moment = {0, POLL_NS};
 	void *library = dlopen("user32.dll", RTLD_NOW), *window = NULL;
 	FILE *steps = argc > 2 ? fopen(argv[1], "r") : NULL;
-	int waited, lost = 0;
+	int waited, step_failed = 0;
 	notes = argc > 2 ? fopen(argv[2], "w") : NULL;
 	*(void **)&find_window = dlsym(library, "FindWindowA");
 	*(void **)&enum_child_windows = dlsym(library, "EnumChildWindows");
@@ -53,8 +56,8 @@ int main(int argc, char **argv)
 				nanosleep(&moment, NULL);
 			}
 			fprintf(notes, "%s|%s", window ? "WINDOW" : "NONE", line + 7);
-			lost = !window;
-			if (lost)
+			step_failed = !window;
+			if (step_failed)
 				break;
 			enum_child_windows(window, (void *)note, NULL);
 			fprintf(notes, "\n");
@@ -70,9 +73,9 @@ int main(int argc, char **argv)
 			post(window, WM_COMMAND, (unsigned int)button, dialog_item(window, button));
 			for (waited = 0; waited < DIALOG_POLLS && is_window(window); waited++)
 				nanosleep(&moment, NULL);
-			lost = waited == DIALOG_POLLS;
-			fprintf(notes, "%s\n", lost ? "STILL THERE" : line);
-			if (lost)
+			step_failed = waited == DIALOG_POLLS;
+			fprintf(notes, "%s\n", step_failed ? "STILL THERE" : line);
+			if (step_failed)
 				break;
 		}
 		fflush(notes);
@@ -80,7 +83,7 @@ int main(int argc, char **argv)
 	fclose(notes);
 	/* after a step that failed, try for five seconds to answer the question or the file window with "Cancel"
 	   so the program can end */
-	for (waited = 0; lost && waited < CANCEL_POLLS; waited++)
+	for (waited = 0; step_failed && waited < CANCEL_POLLS; waited++)
 	{
 		if ((window = find_window(NULL, CHOOSER)) != NULL || (window = find_window(NULL, QUESTION)) != NULL)
 			post(window, WM_COMMAND, IDCANCEL, dialog_item(window, IDCANCEL));

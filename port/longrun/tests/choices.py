@@ -1,5 +1,5 @@
 """Runs test_actions.py, the checks of the made-up player's own choices, as one subject of evening_test.py. Its checks are unittest's
-and import this folder's files by their plain names, so they run in a program of their own, from port/longrun."""
+and import files in port/longrun by their plain names, so they run in a program of their own, from port/longrun."""
 
 import re
 import subprocess

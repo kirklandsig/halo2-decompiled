@@ -4,7 +4,7 @@ Positive turns go left. Angles are in degrees except for the yaw stored in a sta
 import collections
 import math
 
-WATCH_UNIT = (0.9, 1.1)     # three floats whose length is always in here are a direction
+DIRECTION_LENGTH = (0.9, 1.1)     # three floats whose length is always in here are a direction
 
 
 def distance(a, b):
@@ -12,8 +12,9 @@ def distance(a, b):
 
 
 def is_direction(values):
-    vs = [v for v in values if isinstance(v, list) and len(v) == 3]
-    return bool(vs) and all(WATCH_UNIT[0] <= distance(v, (0, 0, 0)) <= WATCH_UNIT[1] for v in vs)
+    """Return True if there is at least one three-component list and all such lists have near-unit length."""
+    vectors = [v for v in values if isinstance(v, list) and len(v) == 3]
+    return bool(vectors) and all(DIRECTION_LENGTH[0] <= distance(v, (0, 0, 0)) <= DIRECTION_LENGTH[1] for v in vectors)
 
 
 def angles(v):
@@ -27,7 +28,7 @@ def turn(a, b):
     way round."""
     pa, ya = angles(a)
     pb, yb = angles(b)
-    return pb - pa, off(ya, yb)
+    return pb - pa, angle_change(ya, yb)
 
 
 def flat(a, b):
@@ -40,7 +41,7 @@ def bearing(a, b):
     return math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))
 
 
-def off(a, b):
+def angle_change(a, b):
     """B - A in degrees, the short way round."""
     return (b - a + 180.0) % 360.0 - 180.0
 

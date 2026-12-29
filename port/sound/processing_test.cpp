@@ -5,10 +5,13 @@
    and velocity_test.cpp.
 
    render prints a SPAN line with the name, first frame and length of each
-   stretch of sound. test_reference.py computes the expected samples for it.
+   stretch of sound. test_reference.py computes the expected samples for most
+   spans. For two it checks properties of the echo instead.
    Normally render advances the clock and calls the device once per span.
-   With any command-line argument it splits each span into uneven steps
-   and calls the device after each step. The recording must stay the same. */
+   With any command-line argument it advances through each span in steps
+   of varying size and calls the device after each step. A one-frame span
+   takes one step. A two-frame span takes two equal steps.
+   The recording must stay the same. */
 #include "checks.h"
 #include "sound_mixbins.h"
 #include "sound_driver.h"
@@ -26,13 +29,6 @@ static LPDIRECTSOUND device;
 static DWORD frame;      /* where the test clock is */
 static bool split_clock; /* a span in several calls */
 
-static WAVEFORMATEX pcm(unsigned channels)
-{
-    WORD align = 2 * channels;
-    WAVEFORMATEX wave = {WAVE_FORMAT_PCM, (WORD)channels, 48000, 48000ul * align, align, 16, 0};
-    return wave;
-}
-
 static void render(const char *name, unsigned count)
 {
     printf("SPAN %s %lu %u\n", name, frame, count);
@@ -46,15 +42,6 @@ static void render(const char *name, unsigned count)
         DirectSoundDoWork();
         count -= step;
     }
-}
-
-static LPDIRECTSOUNDBUFFER source(WAVEFORMATEX *wave, short *data, DWORD size)
-{
-    DSBUFFERDESC desc = buffer_desc(wave, 0);
-    LPDIRECTSOUNDBUFFER b = NULL;
-    device->CreateSoundBuffer(&desc, &b, NULL);
-    IDirectSoundBuffer_SetBufferData(b, data, size);
-    return b;
 }
 
 static void submit(LPDIRECTSOUNDSTREAM s, short *data, DWORD bytes)
@@ -93,7 +80,7 @@ static void filters()
     };
     for (const filter_case &test : cases) {
         unsigned channels = test.mode == DSFILTER_MODE_MULTI ? 1 : 2;
-        WAVEFORMATEX wave = pcm(channels);
+        WAVEFORMATEX wave = pcm_format(16, channels);
         short data[192] = {};
         data[0] = 12000;
         if (channels == 2)
@@ -106,10 +93,10 @@ static void filters()
         s->Release();
     }
 
-    WAVEFORMATEX wave = pcm(1);
+    WAVEFORMATEX wave = pcm_format(16, 1);
     short data[128] = {12000};
     DSFILTERDESC d = description(DSFILTER_MODE_DLS2);
-    LPDIRECTSOUNDBUFFER b = source(&wave, data, sizeof(data));
+    LPDIRECTSOUNDBUFFER b = open_buffer(device, &wave, data, sizeof(data));
     IDirectSoundBuffer_SetFilter(b, &d);
     b->Play(0, 0, 0);
     render("buffer_filter", 17);
@@ -118,7 +105,7 @@ static void filters()
     render("switch_bypass", 11);
     IDirectSoundBuffer_Release(b);
 
-    b = source(&wave, data, 2);
+    b = open_buffer(device, &wave, data, 2);
     d.dwMode = DSFILTER_MODE_DLS2;
     IDirectSoundBuffer_SetFilter(b, &d);
     b->Play(0, 0, 0);
@@ -170,7 +157,7 @@ static void modulation()
     const bool with_combined = true, without_combined = false;
     const bool extreme_settings = true, usual_settings = false;
 
-    WAVEFORMATEX wave = pcm(1);
+    WAVEFORMATEX wave = pcm_format(16, 1);
     static short data[8192];
     for (unsigned i = 0; i < 8192; ++i)
         data[i] = tone(i);
@@ -230,8 +217,8 @@ static short alternating[] = {12000, 0};
    then obstructed, then occluded as well, then silent. */
 static void environment()
 {
-    WAVEFORMATEX wave = pcm(1);
-    LPDIRECTSOUNDBUFFER b = source(&wave, alternating, sizeof(alternating));
+    WAVEFORMATEX wave = pcm_format(16, 1);
+    LPDIRECTSOUNDBUFFER b = open_buffer(device, &wave, alternating, sizeof(alternating));
     DSI3DL2BUFFER e = {};
     IDirectSoundBuffer_SetI3DL2Source(b, &e, DS3D_IMMEDIATE);
     b->Play(0, 0, play_looping);
@@ -404,7 +391,7 @@ static void two_rooms(room_scene *scene)
 /* The room's part of a sound three units away. */
 static void room_distance(room_scene *scene)
 {
-    WAVEFORMATEX wave = pcm(1);
+    WAVEFORMATEX wave = pcm_format(16, 1);
     LPDIRECTSOUNDBUFFER b;
     DSI3DL2BUFFER &e = scene->e;
     s_sound_driver_reverb &room = scene->room;
@@ -428,8 +415,8 @@ static void room_distance(room_scene *scene)
 
 static void reverb()
 {
-    WAVEFORMATEX wave = pcm(1);
-    room_scene scene = {source(&wave, alternating, sizeof(alternating))};
+    WAVEFORMATEX wave = pcm_format(16, 1);
+    room_scene scene = {open_buffer(device, &wave, alternating, sizeof(alternating))};
     route_to(scene.b, _mixbin_reverb);
     scene.e.lDirect = -6400;
     scene.e.Obstruction.lHFLevel = -6400;
@@ -461,11 +448,9 @@ static void game_rates()
 {
     static const DWORD rates[] = {22050, 44100, 32000};
     for (long format = 0; format < NUMBEROF(rates); ++format) {
-        WAVEFORMATEX wave = pcm(1);
-        wave.nSamplesPerSec = rates[format];
-        wave.nAvgBytesPerSec = rates[format] * 2;
+        WAVEFORMATEX wave = pcm_format(16, 1, rates[format]);
         LPDIRECTSOUNDSTREAM s = open_stream(device, &wave, 1);
-        DWORD own = rates[format] * 4096, tolerance = own / 10000;
+        DWORD own = rates[format] * rate_scale, tolerance = own / 10000;
         CHECK(test.own_rate, test_rate(s) == own);
         program_pitch(s, format, 0);
         CHECK(test.asked_rate, rate_in_range(test_rate(s), own, tolerance));
@@ -478,7 +463,7 @@ static void game_rates()
 /* The game's own Doppler shift, by the speeds of the source and the listener. */
 static void velocities()
 {
-    WAVEFORMATEX wave = pcm(1);
+    WAVEFORMATEX wave = pcm_format(16, 1);
     short data[2048];
     for (unsigned i = 0; i < 2048; ++i)
         data[i] = tone(i);
@@ -529,7 +514,7 @@ static void game_environment()
     const DSI3DL2BUFFER &e = test_source(b)->environment;
     CHECK(test.game_environment, e.lDirect == -602 && e.lDirectHF == -249 && e.lRoom == -1804 &&
           e.lRoomHF == e.lRoom && e.Obstruction.lHFLevel == -1204 && e.Occlusion.lHFLevel == -602);
-    WAVEFORMATEX wave = pcm(1);
+    WAVEFORMATEX wave = pcm_format(16, 1);
     LPDIRECTSOUNDSTREAM s = open_stream(device, &wave, 1);
     s->SetOutputBuffer(b);
     short impulse = 12000;
@@ -550,7 +535,7 @@ static void filtered_send()
     route_to(b, input);
     DSFILTERDESC d = description(DSFILTER_MODE_DLS2);
     IDirectSoundBuffer_SetFilter(send, &d);
-    WAVEFORMATEX wave = pcm(1);
+    WAVEFORMATEX wave = pcm_format(16, 1);
     LPDIRECTSOUNDSTREAM apart = open_stream(device, &wave, 1), same = open_stream(device, &wave, 1);
     apart->SetOutputBuffer(b);
     DSMIXBINVOLUMEPAIR pair = {input, 0};

@@ -11,8 +11,8 @@
    - an operand is read where it lies: its row, or the constant's own memory made four-wide (the constants change
      between draws, their places do not), or no memory for a part that is always 0; its sign flipped only where the step
      negates it;
-   - each vector part goes to its rows as soon as it is made where no later part reads what it writes, else from
-     registers once all the needed parts are made. The scalar result, read before any write, waits in a register
+   - each vector part goes to its rows as soon as it is made if the check finds no possible conflict in the vector.
+     Otherwise all needed parts wait in registers. The scalar result, read before any write, waits in a register
      or in scratch rows (for a move of several different parts or a call).
    - the position's temporary is output 0 itself: the loops copy output 0 into it before a step that names it and back
      after one that writes it, except for the parts the step writes to output 0 itself.
@@ -287,7 +287,7 @@ static void port_row_code_scalar(__m128 *group, int scalar_op)
 /* Computes the requested parts of a power or logarithm for four vertices in the scratch rows.
    The caller must ignore z. A power can still supply its whole power of two and its fraction.
    A logarithm can supply its exponent and mantissa. Both give 1 in w.
-   If any lane needs the C library, all four use it.
+   If any lane needs the C library, all four use port_program_scalar.
    The low four bits of step hold the operation. The remaining bits hold the parts mask. */
 static void port_row_code_exponent(__m128 *group, int step)
 {
@@ -376,7 +376,7 @@ static void port_rc_whole(struct port_row_writer *c)
    for a number below -2^31. Adding any constant number from 0 to 255 leaves
    both results outside 0 to 191.
 
-   The inline code transposes the four lanes with moves alone, as the call does.
+   The inline code transposes the four lanes with unpack and move instructions.
    It uses xmm0 through xmm5 and eax. No register holds a value from this step yet. */
 static void port_rc_indexed(struct port_row_writer *c, int constant)
 {

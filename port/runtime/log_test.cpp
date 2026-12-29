@@ -198,7 +198,7 @@ int main()
 	else if (mode_is("whole") || mode_is("wrong"))
 	{
 		lines('a', 1, 20000);
-		Sleep(2500); /* time for the watcher to look, which it does once a second */
+		Sleep(2500); /* time for the watcher to look once a second if a limit is set */
 		TEST_CHECK("port_log_watch", "nothing is taken out below the limit, or without one", length_now() >= 2000000);
 	}
 	else

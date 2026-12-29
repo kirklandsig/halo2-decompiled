@@ -250,7 +250,7 @@ static int draw_in_child(UINT start, UINT count, WORD const *indices)
 /* The high nibble gives the component count and the low nibble the attribute type. */
 enum { FOUR_FLOATS = (4 << 4) | PORT_ATTRIBUTE_FLOATS };
 
-/* Return true if the last complete vertex is drawn and the one just past memory is rejected. */
+/* Return true if the last complete vertex is counted as drawn and the one just past memory is rejected. */
 static int test_vertex_boundary(long format, DWORD bytes)
 {
 	describe_corner_stream(PORT_VIDEO_PHYSICAL_END - bytes, bytes, 0, format);
@@ -440,10 +440,16 @@ static unsigned video_bytes_used(void)
 	return (unsigned)used;
 }
 
+/* Create a single-level texture for the tests that release it while a stage still uses it. */
+static struct D3DTexture *create_test_texture(void)
+{
+	return port_D3DDevice_CreateTexture2(64, 64, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
+}
+
 static void test_set_and_released(void)
 {
 	unsigned const before = video_bytes_used();
-	struct D3DTexture *texture = port_D3DDevice_CreateTexture2(64, 64, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE), *next;
+	struct D3DTexture *texture = create_test_texture(), *next;
 	struct D3DPalette *palette = port_D3DDevice_CreatePalette2(0);
 	struct D3DSurface *surface;
 	int kept, gone;
@@ -453,7 +459,7 @@ static void test_set_and_released(void)
 	port_D3DResource_Release((struct D3DResource *)texture);
 	port_D3DResource_Release((struct D3DResource *)palette);
 	kept = port_resource_lookup(texture) && port_resource_lookup(palette) && video_bytes_used() > before;
-	next = port_D3DDevice_CreateTexture2(64, 64, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
+	next = create_test_texture();
 	kept = kept && next && next != texture && ((struct D3DResource *)next)->Data != ((struct D3DResource *)texture)->Data;
 	test_check("a texture and a palette the game releases while a stage has them stay, and a new texture gets neither "
 		"their header nor their memory", kept);
@@ -516,7 +522,7 @@ static void test_video_memory_reuse(void)
 	for (i = 0; i < 40 && good; i++)
 	{
 		/* a texture set, and released by the game, when the device goes */
-		struct D3DTexture *texture = port_D3DDevice_CreateTexture2(64, 64, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
+		struct D3DTexture *texture = create_test_texture();
 		port_D3DDevice_SetTexture(3, (struct D3DBaseTexture *)texture);
 		port_D3DResource_Release((struct D3DResource *)texture);
 		port_D3DDevice_Release();
@@ -590,6 +596,7 @@ static void test_addresses(void)
    threads is negative. */
 static char const *draw_triangle_with_threads(int threads, int *drawn)
 {
+	enum { WRITE_ALL_CHANNELS = 0x01010101 };
 	static float const places[3][2] = { { 0.0f, 0.0f }, { 200.0f, 0.0f }, { 0.0f, 200.0f } };
 	DWORD const before = 0x12345678;
 	int status = -1;
@@ -606,12 +613,12 @@ static char const *draw_triangle_with_threads(int threads, int *drawn)
 		if (!open_test_device() || !port_target_describe((struct D3DPixelContainer const *)port_graphics.render_target, &back))
 			_exit(1);
 		load_position_program();
-		D3D__RenderState[D3DRS_COLORWRITEENABLE] = 0x1010101;
+		D3D__RenderState[D3DRS_COLORWRITEENABLE] = WRITE_ALL_CHANNELS;
 		D3D__RenderState[D3DRS_ZENABLE] = 0;
 		/* a pixel inside the triangle */
 		pixel = (DWORD *)(void *)(back.bits + 20 * back.pitch) + 20;
 		*pixel = before;
-		/* (draws are queued from the first wait on) */
+		/* (draws may be queued from the first wait on) */
 		port_raster_wait(PORT_STEP_CHECK);
 		test_threads_left = threads;
 		port_D3DDevice_Begin(D3DPT_TRIANGLELIST);

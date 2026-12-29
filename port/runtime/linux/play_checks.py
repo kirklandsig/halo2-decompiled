@@ -113,10 +113,10 @@ class Play:
     def plays(self, copy="ask", named=False, **more):
         """Return True if the game receives the expected path and settings.
         COPY is the value for HALO2_PORT_DRIVE_D (port/link/first_start.c).
-        HALO2_PORT_FILE_FIRST lists the settings the launcher supplies.
-        Include the path there unless the player names it on the command
-        line (NAMED) or supplies it in the environment. MORE overrides the
-        expected values.
+        HALO2_PORT_FILE_FIRST keeps its original names and adds the names of
+        the settings the launcher chooses. Add HALO2_PORT_DRIVE_D unless the
+        player names the path on the command line (NAMED) or supplies a
+        nonempty value in the environment. MORE overrides the expected values.
         """
         chosen = ([] if named or self.given.get("HALO2_PORT_DRIVE_D") else ["HALO2_PORT_DRIVE_D"]) + [
             name for name in PLAY_SETTINGS if not self.given.get(name)]
@@ -282,7 +282,7 @@ GOOD_GAME = ["port runtime: this game's settings: HALO2_PORT_GRAPHICS=vulkan", "
 def after_checks(shell):
     """Check that play.sh shows one message about problems the player can fix
     for the next game. It stays quiet when the player can read the terminal,
-    another program sets HALO2_PORT_WINDOW, or the game reports its own crash.
+    HALO2_PORT_FILE_FIRST omits HALO2_PORT_WINDOW, or the game reports its own crash.
     """
     check = Checks()
     play = Play(shell, 13)
@@ -436,8 +436,8 @@ def maps_checks(shell):
 def alone_checks(shell):
     """Check how a direct start of the program uses play.sh.
     A small program linked with the runtime exercises port/runtime/start_beside.c.
-    It starts through play.sh when that script is beside it and the environment
-    supplies no game folder. Otherwise it runs directly.
+    It tries to start through play.sh when that script is readable beside it
+    and HALO2_PORT_DRIVE_D is unset or empty. Otherwise it runs directly.
     """
     check = Checks()
     play = Play(shell, 5)
@@ -457,7 +457,8 @@ def alone_checks(shell):
         # double click the bare program; the folder of files does
         check("with another setting in the environment it is still play.sh's start",
               play.start(command=alone, HALO2_PORT_WINDOW_SCALE="2").plays(HALO2_PORT_WINDOW_SCALE="2"), play)
-        check("and that setting is kept", play.start(command=alone, HALO2_PORT_WINDOW="0").settings.get("HALO2_PORT_WINDOW") == "0", play)
+        play.start(command=alone, HALO2_PORT_WINDOW="0")
+        check("and that setting is kept", (play.settings or {}).get("HALO2_PORT_WINDOW") == "0", play)
         check("an empty folder setting names no folder", play.start(command=alone, HALO2_PORT_DRIVE_D="").plays(), play)
         check("with the folder of files set it is the program itself", play.start(command=alone, HALO2_PORT_DRIVE_D="/x").settings ==
               {"HALO2_PORT_DRIVE_D": "/x"}, play)
@@ -467,8 +468,8 @@ def alone_checks(shell):
         check("with the folder named in the settings file it is play.sh's start, and the file's values count", play.plays(play.copy,
             HALO2_PORT_GRAPHICS="software", HALO2_PORT_LOG_MB="3", HALO2_PORT_FILE_FIRST=" ".join(
                 ["HALO2_PORT_DRIVE_D"] + list(PLAY_SETTINGS) + ["HALO2_PORT_LOG_MB"])), play)
-        check("a folder dropped on it goes before the file's",
-              play.start("/x", command=alone).settings.get("HALO2_PORT_DRIVE_D") == "ask:/x", play)
+        play.start("/x", command=alone)
+        check("a folder dropped on it goes before the file's", (play.settings or {}).get("HALO2_PORT_DRIVE_D") == "ask:/x", play)
         play.file(None)
         (play.folder / "play.sh").unlink()
         check("and so it is with no play.sh beside it", play.start(command=alone).settings == {}, play)

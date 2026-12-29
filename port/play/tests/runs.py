@@ -16,6 +16,7 @@ import struct
 import subprocess
 import sys
 import time
+from unittest.mock import patch
 
 import test_discs
 from harness import folders, launch, map_letters, network, outcome, pad_script, report
@@ -486,6 +487,33 @@ def run_locks():
         process.send_signal(signal.SIGTERM)
         process.wait(60)
     assert is_gone(child) and not any(map(os.path.exists, locks)), "the locks were not given back"
+
+
+@check
+def clean_keeps_a_reused_tag():
+    """Only the finished run's own frames and root can go while another name uses its build tag."""
+    out = os.path.join(scratch(), "play")
+    old = os.path.join(out, "finished")
+    shared = os.path.join(scratch(), "build", "port", "shared", "run")
+    for folder in (old, shared):
+        os.makedirs(os.path.join(folder, "root"))
+    os.mkdir(os.path.join(old, "frames"))
+    with open(os.path.join(old, "settings.json"), "w") as f:
+        json.dump({"tag": "shared"}, f)
+    for name in ("frame.bmp", "frame.bmp.txt"):
+        with open(os.path.join(shared, name), "w") as f:
+            f.write("live")
+    locks = folders.run_locks(out, "current", "shared")
+    for lock in locks:
+        with open(os.path.join(lock, "pid"), "w") as f:
+            f.write(str(os.getppid()))
+    with patch.object(folders, "ROOT", scratch()):
+        folders.clean(out)
+        assert os.listdir(old) == ["settings.json"]
+        assert sorted(os.listdir(shared)) == ["frame.bmp", "frame.bmp.txt", "root"], os.listdir(shared)
+        for lock in locks:
+            folders.release_lock(lock)
+        assert folders.clean(out) == 3 and not os.listdir(shared)
 
 
 def take_when_told(lock, begin, got, done):

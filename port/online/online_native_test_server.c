@@ -29,8 +29,9 @@
    - PORT_TEST_SERVER_OVERFLOW, on a POSIX host: "recording" or "playing". A stream
      of that kind runs its thread's stack out at its first read or write, which shows
      how a stack overflow on that thread ends the program.
-   - PORT_TEST_WAVE_GONE, on Windows: a device that goes away, while it is set.
-     "refuse" is a headset pulled out, "stuck" a driver that hangs
+   - PORT_TEST_WAVE_GONE, on Windows: no new device opens while it is set.
+     "refuse" is a headset pulled out, "stuck" a driver that hangs.
+     A device that hangs stays hung after the setting clears
      (online_native_test_server_windows.h says what each does). */
 #ifdef PORT_ONLINE_NATIVE
 
@@ -114,7 +115,7 @@ static long long stand_in_time(void)
 	return now;
 }
 
-/* puts a stream that is now open in the list, or with waits NULL takes it out */
+/* puts an open stream in the list if there is room, or with waits NULL takes it out */
 static void stand_in_listed(void *stream, stand_in_waits *waits)
 {
 	int i;

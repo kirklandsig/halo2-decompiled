@@ -13,7 +13,8 @@
      layers. The lighter way uses the card's own cube maps and volumes and may round texels to bytes;
    - in the exact way, one sampler for every stage (the nearest texel, the edges clamped). The shader
      does the filter, the address modes and the border color itself (graphics_shader_texture.c), at the
-     level of detail the software path works out. The lighter way can use the card's filters (light_reads.h);
+     level of detail the triangle supplies or the shader calculates. The lighter way can use the card's
+     filters (light_reads.h);
    - its constants (the program's, the fog color, the coordinate scales, the alpha reference, the depth
      clip planes) in a uniform slot of its own;
    - one pipeline per shape and state, made ahead or when needed. The blend color and the stencil's
@@ -22,10 +23,10 @@
      blend unit rounds in its own way;
    - with a depth or stencil test, the depth buffer's image beside the color image, or alone if no color is written.
 
-   Every such draw comes here first, so the depths a later equal-depth test compares were all
-   written by one rasterizer. What the backend cannot take (a shader the driver refused, a texture
-   larger than the staging ring, a target larger than the depth buffer or overlapping it in a color pass)
-   goes to the software path, counted by its reason. */
+   While the backend is on, every such draw comes here first to keep draws that compare depths for equality
+   on one rasterizer when possible. What the backend cannot take (a shader with no usable pipeline, a texture
+   upload larger than the staging ring, a target larger than the depth buffer or overlapping it in a color pass
+   except for a draw into its stencil bytes) goes to the software path. The backend counts the reason if it stays on. */
 
 #define PORT_VULKAN_TEXTURES 1024                /* the most kept (port_vk_texture_rooms) */
 #define PORT_VK_TEXTURE_MB_MASK ((1u << 12) - 1)  /* the requested megabytes keep twelve bits, so that their
@@ -69,7 +70,8 @@ struct port_vulkan_texture
 	int cube, swizzled;
 	int volume;                          /* a volume: its slices as layers in the exact way, depth of them at level 0 */
 	DWORD depth;
-	uint32_t layers;                     /* the image's layers: 6 a cube map, depth a volume in the exact way, else 1 */
+	uint32_t layers;                     /* 0 for a target's own image, 6 for a cube map,
+	                                        depth for a volume in the exact way, otherwise 1 */
 	unsigned char *kept;                 /* a copy of the bytes its image was filled from, which the
 	                                        next draw in a new epoch compares with the memory, or sooner if marked, */
 	size_t kept_size;                    /* and their count */
@@ -94,7 +96,7 @@ struct port_vulkan_texture
 	                                        a target, made on the host device for a draw into that target,
 	                                        or, with levels, of the targets its levels are */
 	struct port_vulkan_image const *snapshot_of;  /* the target it was last copied from (level 0's), */
-	uint64_t snapshot_at;                /* and the last draw that took the copy */
+	uint64_t snapshot_at;                /* and the last draw that made or reused the copy */
 	unsigned long snapshot_changes;      /* the change stamp for a depth copy or the latest of the mip levels' */
 	int raw_depths;                      /* a shadow map's raw depths (a float a texel, read in all
 	                                        four parts: port_vk_depth_colour) */
@@ -133,9 +135,9 @@ static int port_vk_texture_rooms(void)
 	if (!rooms)
 	{
 		char const *v = getenv("HALO2_PORT_VULKAN_TEXTURE_ROOM");
-		char const *bytes = v ? strchr(v, ',') : NULL;
+		char const *comma = v ? strchr(v, ',') : NULL;
 		rooms = v && *v ? atoi(v) : PORT_VULKAN_TEXTURES;
-		port_vk_texture_megabytes = bytes ? strtoul(bytes + 1, NULL, 10) & PORT_VK_TEXTURE_MB_MASK : 0;
+		port_vk_texture_megabytes = comma ? strtoul(comma + 1, NULL, 10) & PORT_VK_TEXTURE_MB_MASK : 0;
 		rooms = rooms < 8 ? 8 : rooms > PORT_VULKAN_TEXTURES ? PORT_VULKAN_TEXTURES : rooms;
 	}
 	return rooms;

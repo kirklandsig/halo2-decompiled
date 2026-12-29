@@ -43,6 +43,37 @@ class OutputChecks(unittest.TestCase):
         for name, _, _, unwanted in pc.CASES:
             self.assertFalse(set(unwanted) - pc.GOOD.keys(), name)
 
+    def test_passing_lines(self):
+        passed = "  passed         Gamepads\n" + " " * pc.REPORT_LABEL_WIDTH + "found: 1.\n"
+        missing = 'no line "passed: Gamepads found: 1."'
+        extra = "a line that should not come: Gamepads found: 1."
+        with patch.object(pc, "GOOD", {"pad": "Gamepads found: 1."}):
+            for line, unwanted, problems in ((passed, [], []), ("", [], [missing]),
+                                             (passed, ["pad"], [extra]), ("", ["pad"], [])):
+                with self.subTest(line=line, unwanted=unwanted):
+                    run = pc.CaseRun(("pad", {}, [], unwanted), self.root, pc.FIRST_PORT)
+                    run.text = line + "In short: %d passed, 0 did not pass, 0 to know, 0 not checked." % bool(line)
+                    run.check_lines(0)
+                    self.assertEqual(run.problems, problems)
+
+    def test_report_folder(self):
+        for changes in ({}, {"temp": "around"}):
+            run = pc.CaseRun(("test", changes, [], []), self.root, pc.FIRST_PORT)
+            self.assertEqual(run.temporary, run.folder)
+            self.assertEqual(run.report, run.made.own / pc.REPORT)
+        run = pc.CaseRun(("test", {"temp": "own"}, [], []), self.root, pc.FIRST_PORT)
+        self.assertEqual(run.temporary, run.folder / "temp")
+        self.assertEqual(run.report, run.temporary / pc.REPORT)
+
+    def test_image_only_when_requested(self):
+        made = pc.MadeFolders(self.root / "case", {})
+        with patch.object(made, "put_programs"), patch.object(made, "image") as image:
+            self.assertEqual(made.make([], {}), made.data)
+            self.assertIsNone(made.make([], {"data": None}))
+            image.assert_not_called()
+            self.assertIs(made.make([], {"data": "an image"}), image.return_value)
+            image.assert_called_once_with()
+
     def test_port_ranges(self):
         # Cases run in parallel with the ones that deliberately hold a port.
         held = {changes["hold port"] for _, changes, _, _ in pc.CASES if "hold port" in changes}
@@ -56,14 +87,14 @@ class OutputChecks(unittest.TestCase):
         suite = pc.Suite({}, None, 1)
         conflict = pc.CaseRun(case, self.root, pc.FIRST_PORT)
         passed = pc.CaseRun(case, self.root, pc.FIRST_PORT)
-        free = pc.GOOD["free"] % (pc.FIRST_PORT, pc.last_port(pc.FIRST_PORT))
-        for problem in ('no line "passed: %s"' % free,
-                        'no line "to know: 1 of the 7 ports the game takes first"',
-                        "failed too: 1 of the 7 ports the game uses"):
+        free = pc.free_ports_line(pc.FIRST_PORT)
+        held = "failed too: 1 of the 7 ports the game uses"
+        for problem in ('no line "passed: %s"' % free, 'no line "to know: 1 of the 7 ports the game takes first"', held):
             conflict.problems = [problem]
             with self.subTest(problem=problem), patch.object(pc, "ports_free", return_value=True), \
                     patch.object(suite, "one", side_effect=[conflict, passed]):
                 self.assertIs(suite.one_with_the_games_ports("msvcrt", case), passed)
+        conflict.problems = [held]
         with patch.object(pc, "ports_free", return_value=True), patch.object(suite, "one", return_value=conflict) as run:
             self.assertIs(suite.one_with_the_games_ports("msvcrt", case), conflict)
             self.assertEqual(run.call_count, 4)
@@ -124,9 +155,25 @@ class OutputChecks(unittest.TestCase):
             self.assertEqual(status, expected)
 
     def test_short_crash_report(self):
-        ways, _ = self.simulated_run(99, b"only the last line\n")
+        ways, _ = self.simulated_run(player_checks.HANDLER_EXIT_STATUS, b"only the last line\n")
         (status, call, _), _ = next(ways.reported())
         self.assertEqual((status, call), ("FAIL", "port_fault_last_words"))
+
+    def test_crash_report_help(self):
+        ways, run = self.simulated_run(player_checks.HANDLER_EXIT_STATUS, b"")
+        ways.with_report_maker = Mock(return_value=run)
+        crash = "port runtime: the game crashed: a bad address"
+        last = ('port runtime: the game has ended at a fault. The line further up that begins '
+                '"port runtime: the game crashed" says at which')
+        run.shown.write_text("start make-report.sh, beside the game's program, before you play twice more\nreport.txt\nEND\n")
+        for ending, expected in ((player_checks.REPORT_HELP_SUFFIX, "PASS"), ("", "FAIL")):
+            (run.root / "log.txt").write_text(crash + ending + "\n")
+            (status, _, _), _ = next(ways.named())
+            self.assertEqual(status, expected)
+            run.written = ("\n" + last + ending + "\n").encode()
+            help_lines = [status for (status, _, what), _ in ways.reported()
+                          if what.startswith("the last line names the file to send")]
+            self.assertEqual(help_lines, [expected])
 
     def test_unfinished_save(self):
         drive = self.root / "u"
@@ -216,6 +263,14 @@ class PowerCut(unittest.TestCase):
                                           {"a": b"abc\0\0", "b": b"\0"},
                                           {"a": b"12\0\0\0", "b": b"x"},
                                           {"a": b"12345", "b": b"x"}])
+
+    def test_shortened_file(self):
+        file = power_cut.File()
+        file.safe = b"abcde"
+        file.live = b"123"
+        self.assertEqual(power_cut.left(file), [b"abcde", b"abc", b"1\0\0", b"123"])
+        file.live = b""
+        self.assertEqual(power_cut.left(file), [b"abcde", b""])
 
     def test_rename_and_remove(self):
         disk = self.disk

@@ -45,8 +45,7 @@ static stand_in *const g_pads = g_stand_ins;
 static void both_out(void)
 {
 	pull_out(&g_pads[0]);
-	pull_out(&g_pads[1]);
-	ports(0);
+	unplug_and_wait_for_ports(&g_pads[1], 0);
 }
 
 /* Two pads come, go together and come back in the other order. They stay in
@@ -84,8 +83,24 @@ static void check_wired_pads(void)
 	both_out();
 	TEST_CHECK(g_call, "a pad with a number of its own keeps its port in another socket too",
 		came && plug_in(&g_pads[1], &g_numbered_there) == 1 && ports_stay(2));
-	pull_out(&g_pads[1]);
-	ports(0);
+	unplug_and_wait_for_ports(&g_pads[1], 0);
+}
+
+/* Force a refusal after the socket has opened. The backend asks the
+   pad for its identity before it tries to claim a port. */
+static void check_full_ports(void)
+{
+	char path[40], target[64];
+	stand_in *pad = &g_pads[0];
+	for (int i = 0; i < 4; i++)
+		port_gamepad_connect(i);
+	const int result = plug_in(pad, &g_beside);
+	snprintf(path, sizeof(path), "/proc/self/fd/%d", pad->device);
+	TEST_CHECK(g_call, "with every port taken the stand-in closes the refused stream",
+		result == -1 && pad->asked && readlink(path, target, sizeof(target)) < 0 && pad->other == -1 && !pad->model);
+	pull_out(pad);
+	for (int i = 0; i < 4; i++)
+		port_gamepad_disconnect(i);
 }
 
 /* Checks that another pad can connect and send a button press and that
@@ -107,10 +122,10 @@ static void check_flood(void)
 
 enum { DEVICES = 70, FIRST_NUMBER = 100 };
 
-/* Waits until the search has asked the first COUNT devices who they are, at
-   most four seconds (it searches once a second). Returns how many it has
-   asked just once, and in *IN_ORDER how many of them had their turn by their
-   number. */
+/* Waits until the search has asked the first COUNT devices who they are,
+   with up to 4000 one-millisecond sleeps. The search runs once a second and
+   when the folder watch reports a change. Returns how many it has asked just
+   once, and in *IN_ORDER how many of them had their turn by their number. */
 static int asked_once(int count, int *in_order)
 {
 	int once = 0;
@@ -147,7 +162,6 @@ static void check_other_devices(const char *folder)
 		Sleep(1);
 	TEST_CHECK(g_call, "a device that went and came again is looked at again (its number may be another's now)", g_pads[0].asked == 2);
 	unlink_from_folder(folder, FIRST_NUMBER);
-	/* (their terminals stay open: the next ones would get the same numbers, and the search knows those for no gamepads) */
 }
 
 /* Is the right stick of the pad in this port at PLACE? */
@@ -165,18 +179,20 @@ static bool tilted_to(int port, long place)
 	return there;
 }
 
-/* The search finds two pads at once, as at the game's start. By their letters
-   event10 comes before event9, and the folder lists the newest first. */
+/* Leave the search off until both links exist. An alphabetical search
+   would give event10 the lower port. Keep the first DEVICES stand-ins
+   free for check_other_devices. */
 static void check_two_found_together(const char *folder)
 {
 	enum { NINE = 9, PLACE = 1000 }; /* (the stick's place tells which is which) */
 	for (int i = 0; i < 2; i++)
 	{
-		open_terminal(&g_pads[i], &g_tilted);
-		g_pads[i].axis_values[ABS_RX] = PLACE + i;
+		stand_in *pad = &g_pads[DEVICES + i];
+		open_terminal(pad, &g_tilted);
+		pad->axis_values[ABS_RX] = PLACE + i;
+		link_in_folder(pad, folder, NINE + i);
 	}
-	for (int i = 0; i < 2; i++)
-		link_in_folder(&g_pads[i], folder, NINE + i);
+	setenv("HALO2_PORT_GAMEPADS", "", 1);
 	TEST_CHECK(g_call, "two pads found together: event9 gets the lower port, event10 the next",
 		ports_stay(7) && tilted_to(1, PLACE) && tilted_to(2, PLACE + 1));
 }
@@ -196,10 +212,10 @@ int main()
 #ifdef HOST_IOCTL
 	check_wireless_pads();
 	check_wired_pads();
+	check_full_ports();
 	check_flood();
-	setenv("HALO2_PORT_GAMEPADS", "", 1);
-	check_other_devices(folder);
 	check_two_found_together(folder);
+	check_other_devices(folder);
 #else
 	TEST_CHECK(g_call, "test.py names the backend's ioctl (HOST_IOCTL), so the stand-ins answer", false);
 #endif

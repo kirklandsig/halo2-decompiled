@@ -14,7 +14,8 @@
    The library checks motor and startup reports against the pad's format.
    It checks the report number, length, required bytes and checksum or
    sequence number. It also checks that the report leaves the rest of
-   the pad alone. A bad report increments wrong but the write succeeds. */
+   the pad alone. A bad report increments wrong but the write succeeds.
+   The library skips these checks for refused or pending PlayStation writes. */
 
 /* ---- the gamepad library ---- */
 
@@ -586,7 +587,8 @@ static void fake_switch_short(const fake_switch_pad &pad, unsigned char *report)
 /* Waits for the next report of Switch pad WHICH: a reply to an order first,
    then a full report, or a short one when a control has changed. Returns 0
    if the pad is gone or SIZE is not its input size, and otherwise 1. A quiet
-   pad sends nothing, and neither does a wired one before it is asked. */
+   pad sends nothing. A wired pad waits until asked unless it already
+   sends full reports. */
 static int fake_switch_read(int which, unsigned char *to, unsigned long size, unsigned long *got)
 {
 	fake_switch_pad &pad = port_fake_switch_pads[which];

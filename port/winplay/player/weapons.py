@@ -9,7 +9,7 @@ counts as its kind, and one with a flag set is no player's, however many rounds 
 import math
 import struct
 
-from winplay.player.common import CUT_BLADE, OBJECT_MACHINE, OBJECT_PARENT
+from winplay.player.common import BLADE_MARK_RADIUS, OBJECT_MACHINE, OBJECT_PARENT
 
 WEAPON_USED = 0x184             # the part used of a weapon's charge
 CHARGE_ROUNDS = 80              # the rounds a whole charge counts as
@@ -81,9 +81,9 @@ def lies_free(watcher, obj):
 
 def blade_kinds(lying, places):
     """Return weapon kinds found near at least two places on a "blade" line, or near its only place.
-    LYING contains (kind, index, place) triples. Each weapon counts toward every place within CUT_BLADE.
+    LYING contains (kind, index, place) triples. Each weapon counts toward every place within BLADE_MARK_RADIUS.
     With several places, this excludes a different kind of weapon an enemy drops near just one of them."""
     at = {}
     for kind, _, q in lying:
-        at.setdefault(kind, set()).update(n for n, p in enumerate(places) if math.dist(q, p) <= CUT_BLADE)
+        at.setdefault(kind, set()).update(n for n, p in enumerate(places) if math.dist(q, p) <= BLADE_MARK_RADIUS)
     return {kind for kind, got in at.items() if got and len(got) >= min(2, len(places))}

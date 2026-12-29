@@ -69,7 +69,7 @@ struct port_input_gamepad
 /* a gamepad's state: the gamepad at +4 */
 typedef struct port_input_state
 {
-	DWORD port_change_count;    /* The port counts state changes here. The game ignores this word. */
+	DWORD port_change_count;    /* The port counts state updates here, even identical ones. The game ignores this word. */
 	struct port_input_gamepad Gamepad;
 } XINPUT_STATE;
 

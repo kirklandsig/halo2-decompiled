@@ -86,12 +86,6 @@ PORT_W_INLINE void PORT_W(dot_vector)(wide_vec const texel[4], DWORD mapping, in
 			}
 }
 
-/* a vector's product with a stage's first three coordinates */
-PORT_W_INLINE wide_vec PORT_W(dot)(wide_vec const at[3], wide_vec const vector[3])
-{
-	return at[0] * vector[0] + at[1] * vector[1] + at[2] * vector[2];
-}
-
 /* For each stage in planes->needs, store the four texture coordinates
    at each pixel in point[stage][0] and their changes across one pixel
    in x and y in point[stage][1] and point[stage][2]. */
@@ -133,14 +127,13 @@ PORT_W_INLINE wide_vec PORT_W(lookup_lod)(struct port_pixel_state const *state, 
 
 /* the place that PORT_MODE_BUMP reads, by port_pixel_push's steps: AT, the stage's coordinates, over q and moved by the TEXEL's
    blue and green */
-PORT_W_INLINE void PORT_W(push)(DWORD stage, wide_vec const at[4], wide_vec const texel[4], wide_vec place[3])
+PORT_W_INLINE void PORT_W(push)(DWORD stage, wide_vec const at[4], wide_vec const texel[4], wide_vec place[2])
 {
 	float m[4];
 	port_pixel_push_numbers(stage, m);
 	(void)PORT_W(project)(at, place);
 	place[0] += (port_w_splat(m[0]) * texel[2] + port_w_splat(m[2]) * texel[1]);
 	place[1] += (port_w_splat(m[1]) * texel[2] + port_w_splat(m[3]) * texel[1]);
-	place[2] = place[1];
 }
 
 /* Put the direction in which mode 11 reads its cube map in NORMAL: the dot
@@ -154,7 +147,7 @@ PORT_W_INLINE void PORT_W(dot_normal)(wide_vec const *in, wide_vec const dots[PO
 	PORT_W(dot_vector)(texel, mapping, odd, third_vector);
 	normal[0] = dots[1];
 	normal[1] = dots[2];
-	normal[2] = PORT_W(dot)(&in[8 + 4 * 3], third_vector);
+	normal[2] = PORT_W(lod_dot3)(&in[8 + 4 * 3], third_vector);
 }
 
 /* Mode 12 reflects the eye vector about the normal formed by the three dot products.
@@ -166,8 +159,8 @@ PORT_W_INLINE void PORT_W(reflect_eye)(wide_vec const *in, wide_vec const dots[P
 	wide_vec eye[3], length_squared, along;
 	for (c = 0; c < 3; c++)
 		eye[c] = in[8 + 4 * (1 + c) + 3];
-	length_squared = dots[1] * dots[1] + dots[2] * dots[2] + dots[3] * dots[3];
-	along = dots[1] * eye[0] + dots[2] * eye[1] + dots[3] * eye[2];
+	length_squared = PORT_W(lod_dot3)(&dots[1], &dots[1]);
+	along = PORT_W(lod_dot3)(&dots[1], eye);
 	along = (wide_vec)((wide_ivec)(port_w_splat(2.0f) * along *
 		(port_w_splat(1.0f) / length_squared)) & (length_squared > port_w_splat(0.0f)));
 	for (c = 0; c < 3; c++)
@@ -218,7 +211,7 @@ static __attribute__((noinline)) int PORT_W(dots)(struct port_pixel_plan const *
 			continue;
 		}
 		PORT_W(dot_vector)(PORT_W_SOURCE(stage), state->dot_mappings[stage], odd, vectors[stage]);
-		dots[stage] = PORT_W(dot)(&in[8 + 4 * stage], vectors[stage]);
+		dots[stage] = PORT_W(lod_dot3)(&in[8 + 4 * stage], vectors[stage]);
 		if (mode == PORT_MODE_DOT)
 			continue;
 		state->counts->dot_lookups += (unsigned long)__builtin_popcount((unsigned)live);
@@ -226,11 +219,10 @@ static __attribute__((noinline)) int PORT_W(dots)(struct port_pixel_plan const *
 			continue;
 		if (mode == PORT_MODE_DOT_FLAT)
 		{
-			wide_vec const place[3] = { dots[1], dots[2], dots[2] };
 			if (point)
 				lod = PORT_W(lookup_lod)(state, t->numbers, stage, PORT_MODE_DOT_FLAT, point,
 					(wide_vec const (*)[3])vectors, live);
-			odd |= PORT_W(placed)(r, place, &lod, live, out);
+			odd |= PORT_W(placed)(r, &dots[1], &lod, live, out);
 		}
 		else
 		{

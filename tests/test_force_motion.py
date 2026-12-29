@@ -1,8 +1,8 @@
 """Optional retail differential checks for force and swept-pose callers.
 
-Requires Unicorn, a retail XBE and a current full build. Both callers use the
-retail math callees: this tests caller reconstruction, not the still-stubbed
-quaternion-to-matrix implementation at 0x372500.
+Requires Unicorn, a retail XBE and a current full build. The swept-pose caller
+uses the retail math callees. This tests caller reconstruction and leaves the
+compiled quaternion-to-matrix implementation at 0x372500 untested.
 """
 import math
 import random

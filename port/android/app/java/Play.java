@@ -42,7 +42,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
     private AlertDialog interrupted;
     private Pads pads;
     private Tilt tilt;
-    private ParcelFileDescriptor image;     // the disc image that the game plays from, open until it has stopped
+    private ParcelFileDescriptor image;     // the disc image that the game plays from, open until stopGame() returns
     private Surface surface;
     private boolean attached;
     private boolean audible, runRequested, leaving, filmTouch;
@@ -97,9 +97,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
     public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
         if (focused) {
-            WindowInsetsController bars = getWindow().getInsetsController();
-            bars.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-            bars.hide(WindowInsets.Type.systemBars());
+            TouchPicture.hideSystemBars(getWindow());
         } else if (runRequested) {
             // The game runs on behind the notifications, and what the player lets go there does not reach this window.
             pads.letGo();
@@ -119,7 +117,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
     }
 
     // Takes whether the game's sound may play, and runs or pauses the game by that.
-    // The game runs only while its sound may play. message is a string resource, or 0 for no message.
+    // The game can also run silently while it closes. message is a string resource, or 0 for no message.
     // A message stays until the player resumes or ends the game.
     void sound(boolean allowed, int message) {
         audible = allowed;
@@ -228,7 +226,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
     }
 
     // Ends the activity because the disc image cannot be opened.
-    // It was there when the player tapped Play, and now it or the right to read it is gone.
+    // The launcher could open it earlier. The file, permission to read it or its provider may now be unavailable.
     private void imageLost() {
         if (leaving)
             return;
@@ -257,7 +255,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
     // Any other finger brings the touch controls back before the event looks for the view under it.
     public boolean dispatchTouchEvent(MotionEvent event) {
         int action = event.getActionMasked();
-        // The call also tells the game of the tap, which skips the film.
+        // The call also tells the game of the tap, which asks to skip the film.
         if (action == MotionEvent.ACTION_DOWN)
             filmTouch = runRequested && Bridge.film(true);
         if (filmTouch)

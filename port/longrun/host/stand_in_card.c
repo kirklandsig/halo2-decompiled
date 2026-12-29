@@ -11,9 +11,10 @@
    MS SPEAKERS     the card is gone for so many milliseconds. SPEAKERS, which
                    may be left out, is what it has when it is back
                    (SOUND_STAND_IN_SPEAKERS has the form)
-   end MS FOLDER   the program is gone in the middle of a save: so many
-                   milliseconds after a file that is being written lies in
-                   FOLDER the process ends at once, with nothing told to
+   end MS FOLDER   the process ends so many milliseconds after it sees a
+                   name containing .port-new- in FOLDER. It ignores up to
+                   16 such names present when the watch starts. The save
+                   may finish during the wait. The process ends with nothing told to
                    anyone, as when the list of tasks ends it. It does so
                    itself, since a program under Wine is not to be ended
                    from outside

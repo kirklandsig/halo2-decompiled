@@ -1,6 +1,6 @@
 // Tests what happens when a message names a part of an object, called a node, that the object lacks.
-// A grenade does not attach. A shot's impact effect still plays without a node.
-// The message has eight bits for a node number and can name 255. The object's model determines how many nodes it has.
+// A grenade does not attach. A shot's impact effect still plays. Its supplied markers use the object's first node.
+// The message has eight bits for a node number and can name 255. The game counts the object's allocated node matrices.
 
 #include "../../../src/network/simulation/simulation_item_events.cpp"
 #include "../../../src/network/simulation/projectile_object_impact_event.cpp"
@@ -42,7 +42,7 @@ static long sticks_to(short node)
 	return attached_to;
 }
 
-/* Returns the effect's node, NONE for an effect without a node, or NOWHERE if no effect plays. */
+/* Returns the node passed to the effect, NONE for the default node, or NOWHERE if the game skips playback. */
 static long shows_at(long node)
 {
 	static c_projectile_object_impact_effect_event definition;
@@ -57,9 +57,10 @@ static long shows_at(long node)
 
 static void port_test(void)
 {
+	enum { LAST_NODE_INDEX = (1 << k_impact_node_bits) - 1 };
 	static s_record_pool objects;
 
-	for (long i = 0; i < 2; i++)
+	for (long i = 0; i < NUMBEROF(headers); i++)
 		headers[i].object = (s_object_common_datum *)memory_before_a_wall(sizeof(s_object_common_datum));
 	headers[PROJECTILE].type = _object_kind_projectile;
 	headers[PROJECTILE].object->parent_index = NONE;
@@ -68,9 +69,8 @@ static void port_test(void)
 	g_object_headers = &objects;
 
 	limit_check(sticks_to(0) == 0 && sticks_to(NODES - 1) == NODES - 1, "a grenade sticks to the node that it names");
-	limit_check(sticks_to(NODES) == NOWHERE && sticks_to(255) == NOWHERE, "to a node past the last it does not");
-	/* The target still has three nodes. This message names none of them. */
-	limit_check(sticks_to(NONE) == NOWHERE, "nor to an object without a node");
+	limit_check(sticks_to(NODES) == NOWHERE && sticks_to(LAST_NODE_INDEX) == NOWHERE, "to a node past the last it does not");
+	limit_check(sticks_to(NONE) == NOWHERE, "the grenade does not stick when the message names no node on the target");
 	limit_check(shows_at(NODES - 1) == NODES - 1, "the effect of a hit follows the node that it names");
-	limit_check(shows_at(NODES) == NONE && shows_at(255) == NONE, "without such a node it follows none");
+	limit_check(shows_at(NODES) == NONE && shows_at(LAST_NODE_INDEX) == NONE, "without such a node it follows none");
 }

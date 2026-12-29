@@ -1,4 +1,4 @@
-"""Check the graphics test runners with recorded lines in place of a Vulkan driver."""
+"""Check the graphics test runners with synthetic output in place of a Vulkan driver."""
 
 from pathlib import Path
 from types import SimpleNamespace
@@ -91,6 +91,9 @@ def test_room_runs_and_report_order(watch, tmp_path, monkeypatch, case):
                       "stderr: graphics: slow frames in this run: 1 of 1, the longest 710 ms, 700 ms shaders"]
         if name == "addresses-few":
             lines.append("short of addresses")
+        if name == "hang-twice":
+            period = "after the last" if case == "faults" else "after the first hang, excluding hangs"
+            lines.append(f"the backend drew 7 {period}")
         checks = [] if name == "exit" else [("PASS", "finished")]
         text = TOTAL.split(", made")[0] if name == "small-enough" else TOTAL
         failed = case == "faults" and name == "small"
@@ -122,6 +125,7 @@ def test_room_runs_and_report_order(watch, tmp_path, monkeypatch, case):
             "  FAIL room: small: draw",
             "  FAIL room: small: REPORT 1 x layout",
             "  FAIL room: small: ended with 0 after 1 checks",
+            "  FAIL room: hang-twice: the draw count must cover all non-hanging frames after the first hang",
             "  FAIL room: told: no line names the shader: none at all",
             "  FAIL room: told: no line sums the slow frames up at the end: none at all",
             "  FAIL room: small: another picture than small-enough: [[], ['hash abc']]",

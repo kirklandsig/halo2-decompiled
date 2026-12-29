@@ -232,14 +232,14 @@ static void part_size_while_minimised(void)
 /* Check the picture's pixels per window unit and the number of windows
    created on a display with twice the usual pixel density. Check that a
    trip through full screen preserves the size in desktop units.
-   Set surface to use the window's surface. Otherwise driver_of names
+   Set surface to use the window's surface. Otherwise opengl_driver names
    the OpenGL driver, or is NULL for a renderer that uses no OpenGL. */
-static void scaled(int surface, const char *driver_of, unsigned pixels, int made, const char *what)
+static void scaled(int surface, const char *opengl_driver, unsigned pixels, int made, const char *what)
 {
 	struct port_window_status status;
 	int width, height;
 	library.no_renderer = surface;
-	library.driver_of = driver_of;
+	library.opengl_driver = opengl_driver;
 	library.density = 2;
 	present();
 	width = library.width;
@@ -267,11 +267,10 @@ static void part_scaled_surface(void)
 	scaled(1, NULL, 1, 2, "and so on the window's surface");
 }
 
-/* Check that the window draws on its surface when SDL 2 running over
-   SDL 3 supplies a software renderer because no accelerated renderer
-   is available. setting is the player's renderer choice, or NULL for
-   the default. lines is the expected number of warnings about the
-   missing accelerated renderer. */
+/* Check that the window draws on its surface when the library supplies
+   only a software renderer, as SDL 2 running over SDL 3 can do.
+   setting is the player's renderer choice, or NULL for the default.
+   lines is the expected number of warnings about the missing accelerated renderer. */
 static void software_only(const char *setting, int lines, const char *what)
 {
 	struct port_window_status status;
@@ -300,8 +299,7 @@ static void part_missed_size(void)
 	present();
 	port_window_read_status(&status);
 	check("renderer", "the software renderer the player asked for draws", strstr(status.backend, ", renderer software") != NULL);
-	push_key(KEY_F11, 1);
-	push_key(KEY_F11, 0);
+	tap(KEY_F11);
 	frames(1);
 	port_window_read_status(&status);
 	check("renderer", "full screen, and the renderer misses the new size: the window's surface draws the picture for it, "
@@ -320,18 +318,24 @@ static void part_renderer_long_reason(void)
 		said("; the window's surface draws the frames from now on, with no wait for the display's refresh") == 1);
 }
 
-/* Checks which video drivers the window tries on a Wayland desktop, optionally
-   with an environment setting. Each pair of brackets holds the driver hint for
-   one attempt. Empty brackets leave the choice to the library. */
-static void wayland(const char *name, const char *value, const char *failed_driver,
-	const char *expected_attempts, const char *what)
+/* Start with a Wayland desktop and no video driver selected by the player. */
+static void wayland_desktop(void)
 {
 	setenv("WAYLAND_DISPLAY", "wayland-0", 1);
 	unsetenv("SDL_VIDEODRIVER");
 	unsetenv("HALO2_PORT_WINDOW_DRIVER");
+}
+
+/* Checks which video drivers the window tries on a Wayland desktop, optionally
+   with an environment setting. Each pair of brackets holds the driver hint for
+   one attempt. Empty brackets leave the choice to the library. */
+static void wayland(const char *name, const char *value, const char *failing_driver,
+	const char *expected_attempts, const char *what)
+{
+	wayland_desktop();
 	if (name)
 		setenv(name, value, 1);
-	library.no_driver = failed_driver;
+	library.failing_driver = failing_driver;
 	check("wayland", what, present() && strcmp(library.drivers, expected_attempts) == 0);
 }
 static void part_wayland(void)
@@ -356,10 +360,8 @@ static void part_wayland_no_opengl(void)
 static void part_wayland_no_opengl_no_x(void)
 {
 	library.no_opengl = 1;
-	setenv("WAYLAND_DISPLAY", "wayland-0", 1);
-	unsetenv("SDL_VIDEODRIVER");
-	unsetenv("HALO2_PORT_WINDOW_DRIVER");
-	library.no_driver = "x11";
+	wayland_desktop();
+	library.failing_driver = "x11";
 	check("wayland", "without OpenGL and without an X server there is no window, and the game goes on", !present() &&
 		said("no window (no display") == 1);
 	check("wayland", "one line names both, and none a window of the X server's", said("OpenGL is not here") == 1 &&
@@ -368,9 +370,8 @@ static void part_wayland_no_opengl_no_x(void)
 static void part_wayland_no_opengl_asked(void)
 {
 	library.no_opengl = 1;
-	setenv("WAYLAND_DISPLAY", "wayland-0", 1);
+	wayland_desktop();
 	setenv("SDL_VIDEODRIVER", "wayland", 1);
-	unsetenv("HALO2_PORT_WINDOW_DRIVER");
 	check("wayland", "without OpenGL, and with a player's own SDL_VIDEODRIVER for Wayland: no window, and the line names both",
 		!present() && said("OpenGL is not here") == 1 && said("SDL_VIDEODRIVER asks for Wayland") == 1 &&
 		said("X server's instead") == 0);
@@ -432,11 +433,18 @@ static int waits_with_focus(const char *driver, int focus)
 }
 static void part_refresh_unseen(void)
 {
+	struct port_window_status status;
 	setenv("HALO2_PORT_WINDOW_VSYNC", "1", 1);
+	setenv("HALO2_PORT_WINDOW_COUNTS", "1", 1);
 	driver_name = "wayland";
 	present();
+	library.show_takes = 0.005;
 	check("refresh", "a Wayland window without the focus, which may be hidden: no wait for a refresh nobody tells it",
 		!waits_with_focus("wayland", 0));
+	port_window_read_status(&status);
+	check("refresh", "the hand-over still counts while the refresh wait is suspended",
+		status.refresh_wait && status.wait_microseconds >= 5000 &&
+		said("hand-over while the renderer accepts the refresh wait 5.") == 1);
 	check("refresh", "the focus back: the renderer waits for the refresh", waits_with_focus("wayland", 1));
 	check("refresh", "on X11 it goes on waiting", waits_with_focus("x11", 0));
 }
@@ -484,7 +492,8 @@ static void unseen(const char *driver, const char *setting, int expected_reports
 		setenv(setting, driver, 1);
 	driver_name = driver;
 	/* The state file tells a script whether the window opened. For a window
-   that nobody can see it must say "none" and the reason. */
+   that nobody can see it must say "none" and the reason unless the player
+   explicitly requests the driver. */
 	{
 		char name[] = "/tmp/port-window-state-XXXXXX", state[400] = "";
 		int shown, file = mkstemp(name);

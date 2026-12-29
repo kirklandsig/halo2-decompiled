@@ -12,7 +12,8 @@ It compiles the C tests as host programs.
 The default target is 32-bit ARM. --arm64 keeps four-byte game addresses on 64-bit ARM.
 The tests run under an emulator unless the host runs the 32-bit programs directly.
 
-LEFT_OUT lists the skipped tests and the reasons. See port/compat/not_x86/README.md for prerequisites.
+LEFT_OUT lists the skipped families and the reasons. The script also skips individual runs of some families.
+See port/compat/not_x86/README.md for prerequisites.
 The exit status is 0 if every family run passes."""
 
 import argparse

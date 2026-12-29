@@ -16,8 +16,8 @@
      free of it;
    - those of a level's materials, and behind them what its draws ask for. They are made first, by several threads, while
      the game waits behind its loading screen; what the time is too short for is made after it, beside the game. The next
-     level's take their places. Among them are open shapes (port_vk_open_shape), of which a draw takes one at once and
-     asks for its own.
+     level's take their places. Among them are open shapes (port_vk_open_shape). A draw can take one and
+     ask for its own. It waits if a worker is still making the open pipeline.
 
    A draw takes a ready pipeline from the list (port_vk_shapes_take). If its pipeline is missing,
    it can draw with an open shape and ask a worker to build its own pipeline. Without an open shape,
@@ -28,8 +28,9 @@
    at the start and the game's own at the clear. */
 #define PORT_VK_SHAPES_ROOM 512          /* the most of the file's (each keeps the driver's memory) */
 #ifndef PORT_VK_LEVEL_ROOM               /* (a test has fewer places) */
-#define PORT_VK_LEVEL_ROOM 1536          /* and of a level's (HALO2_PORT_LEVEL_SHAPES_MOST: as many as asked, up to it):
-                                            the game's have 800 to 1,220 */
+#define PORT_VK_LEVEL_ROOM 1536          /* Room for a level's new entries. This also caps HALO2_PORT_LEVEL_SHAPES_MOST.
+                                            Some previously drawn shapes do not count toward that limit.
+                                            The game's levels have 800 to 1,220. */
 #define PORT_VK_ASKED_ROOM 512           /* extra room for shapes draws ask for and pipelines kept from earlier levels */
 #endif
 #define PORT_VK_OWN_ROOM 256             /* and of the game's own passes */
@@ -46,8 +47,9 @@ struct port_vk_shape_record
 
 /* A shape waits for a worker, is being made by one, or has a pipeline ready for a draw.
    From GONE on there is no pipeline and none is coming. A shape is GONE when a draw
-   takes it, its pipeline is given back, its level ends or the worker skips it to save
-   address space. It is REFUSED if it does not fit the device or settings, or if the
+   takes it, its pipeline is given back or the worker skips it to save address space.
+   A level change removes the level's own entries and clears the level flag on shared entries.
+   It is REFUSED if it does not fit the device or settings, or if the
    worker fails to make its pipeline. */
 enum { PORT_VK_SHAPE_WAITS, PORT_VK_SHAPE_IN_HAND, PORT_VK_SHAPE_MADE, PORT_VK_SHAPE_GONE, PORT_VK_SHAPE_REFUSED };
 
@@ -75,7 +77,7 @@ static struct
 	int state;
 	int level;                           /* one of the level's (a file's that the level's materials have too, as well) */
 	VkPipeline pipeline;
-	uint64_t second, shown;              /* when it came on the list: the second, and the presents so far (port_vk_pipelines_give_back) */
+	uint64_t second, shown;              /* second and present count from which port_vk_pipelines_give_back measures age */
 	int asked;                           /* a draw requested it. Its age starts when port_vk_pipelines_held first counts it as ready. */
 	uint32_t open_shape_hash;            /* file entries only (port_vk_level_known) */
 	struct port_vk_shape_record const *record;
@@ -83,8 +85,6 @@ static struct
 static struct port_vk_shape_record *port_vk_level_records;
 static void port_vk_pipeline_room_read(void);
 static int port_vk_pipeline_room = -1;   /* not read yet */
-static uint64_t port_vk_nanoseconds(void);
-static uint64_t port_vk_shown, port_vk_second;
 /* [0] shapes read from the file, [1] of them made by a thread, [2] of those taken by a draw,
    [3] waits of a draw for a shape of any kind in a thread's hand, [4] attempts to make a
    pipeline at a draw */
@@ -112,8 +112,8 @@ static int port_vk_shapes_fits(struct port_shader_key const *shape)
    it. A level has some 700 shapes, and on a computer's first visit a card's
    driver may take 50 ms for each: one thread would come to the last half a
    minute into the level, and a draw before its shape's turn stands still. So
-   with a card it is half the processors but one, which leaves the game's own
-   threads the rest, and one with four processors or fewer. Where the processor
+   with a card it is half the processors rounded down, minus one, with a minimum
+   of one and a maximum of eight. The game's own threads have the rest. Where the processor
    draws it is one too, as the driver needs them all */
 static int port_vk_shapes_stay = 1;
 static void port_vk_shapes_stay_set(void)
@@ -261,8 +261,10 @@ static void *port_vk_shapes_main(void *number)
 		pthread_mutex_lock(&port_vk_shapes_lock);
 		port_vk_shapes[i].pipeline = pipeline;
 		port_vk_shapes_tell(i, pipeline ? PORT_VK_SHAPE_MADE : PORT_VK_SHAPE_REFUSED);
-		/* the device is lost, not this one refused: the rest is
-		   not tried. (The game's thread hears of it at its own next call) */
+		/* A failed pipeline is marked refused even when the device is lost.
+		   If pipeline creation has reported device loss, the workers take no
+		   more shapes. The game's thread handles the loss when one of its own
+		   calls reports it. */
 		if (!pipeline && __atomic_load_n(&port_vk_make_lost, __ATOMIC_RELAXED))
 		{
 			port_vk_shapes_end = 1;

@@ -5,7 +5,7 @@ from winplay.player import level, retreat
 from winplay.tests.support import change, check, put_back
 from winplay.tests.worlds import level_report_text, stand_in_ways
 from winplay.tests.fight_worlds import (
-    VIEW, FightWatcher, SquadWorld, at_east, beside_enemy, fire_world_run, quiet_answer, track_east)
+    VIEW, FightWatcher, SquadWorld, at_east, beside_enemy, enemy_to_east, fire_world_run, quiet_answer, track_east)
 
 
 class StandUnderFire(SquadWorld):
@@ -32,7 +32,7 @@ def level_retreat():
     went = s["vitality"]["retreats"]
     assert w.deaths == 0 and went and went[0]["back"] >= retreat.LEVEL_RETREAT_MIN and \
         went[0]["ended"] and went[0]["ended"].startswith("the shield is full"), (w.deaths, went)
-    assert [p[0] for p in w.passed] == [9, 12], w.passed
+    assert w.passed_waits() == [9, 12], w.passed
     text = level_report_text(s, lv.rows)
     assert "retreat at" in text and "0 deaths" in text, text
 
@@ -56,7 +56,7 @@ def level_retreat_way():
         w, lv = fire_world_run(retreat=True, ways=ways, body=0.1)
         s = lv.summary()
         walked = s["way file"]["walked"]
-        assert lv.problem is None and w.deaths == 0 and [p[0] for p in w.passed] == [9, 12] and s["vitality"]["retreats"] and \
+        assert lv.problem is None and w.deaths == 0 and w.passed_waits() == [9, 12] and s["vitality"]["retreats"] and \
             any(n.get("again after a retreat") for n in walked), (lv.problem, w.deaths, w.passed, s["vitality"]["retreats"], walked)
     return "forward again on a plain way and on one with a jump"
 
@@ -70,18 +70,18 @@ def level_rest_in_fire():
     go = lambda **kw: fire_world_run(foe_until=1e9, **kw)
     here = dict(foe=(-1.2, -1.0, 1.0), reach=2.6, shield=0.15, body=0.2, back_at=45.0, limit=200.0)
     w, lv = go(**here)
-    quiet = level.LevelAnswer.read_vitals
+    read_vitals = level.LevelAnswer.read_vitals
 
     def unhit(self, second):
-        got = quiet(self, second)
+        got = read_vitals(self, second)
         if self.back_rest is not None:
             self.hit_at = None              # (as if a hit did not end the rest)
         return got
     with put_back():
         level.LevelAnswer.read_vitals = unhit
-        w2, lv2 = go(**here)
-    assert w.deaths == 0 and [p[0] for p in w.passed] == [9, 9, 12] and w2.deaths >= 2, (w.deaths, w.passed, w2.deaths,
-                                                                                        w2.passed)
+        w2, _ = go(**here)
+    assert w.deaths == 0 and w.passed_waits() == [9, 9, 12] and w2.deaths >= 2, (
+        w.deaths, w.passed, w2.deaths, w2.passed)
     rest = lv.summary()["vitality"]["stands after a set back"]
     assert rest and rest[0][1] - rest[0][0] <= 5.0, rest
     # a retreat everywhere in reach: the shield low, the body whole
@@ -92,7 +92,7 @@ def level_rest_in_fire():
         w4, lv4 = go(**there)
     told = [r["what"] for r in lv3.rows if "has not risen" in r["what"]]
     assert told and not [r for r in lv4.rows if "has not risen" in r["what"]], told
-    assert [p[0] for p in w3.passed] == [p[0] for p in w4.passed] == [9, 12] and w3.passed[-1][1] < w4.passed[-1][1] - 15.0, (
+    assert w3.passed_waits() == w4.passed_waits() == [9, 12] and w3.passed[-1][1] < w4.passed[-1][1] - 15.0, (
         w3.passed, w4.passed)
     return "rested %.0f s after the set back, 0 lives lost (%d without the rule); a shield that did not rise: there at %.0f s, " \
         "not %.0f" % (rest[0][1] - rest[0][0], w2.deaths, w3.passed[-1][1], w4.passed[-1][1])
@@ -101,15 +101,15 @@ def level_rest_in_fire():
 @check
 def level_fight_or_back():
     """With its shield low the unit leaves the fight for a retreat only where there is somewhere to go back to: by the track,
-    or, with the track begun anew at a jump, by the way it came."""
+    or, with the track begun anew after a fall or a wide gap, by the way it came."""
     way = {"places": [[x, 0.0, 1.0] for x in (-9.0, -6.0, -3.0, -1.0, 2.0)], "at": 4, "runs": [False] * 5, "volume": 27}
-    for kept in (None, way):
+    for current_way in (None, way):
         lv = beside_enemy(3.5, shield=1.0)
-        lv.state, lv.target, lv.kept, lv.vital["shield"] = "walk", (40, 27), kept, 0.2
+        lv.state, lv.target, lv.current_way, lv.vital["shield"] = "walk", (40, 27), current_way, 0.2
         lv.track = [{"at": [0.0, 0.0, 1.0], "full": False, "second": 9.0}]
         fought = [lv.fight_step(VIEW, None, 10.0, 10.0, at_east(0.0)) for _ in (1, 2)]
-        assert (lv.fight is not None and all(fought)) == (kept is None), (kept, fought, lv.fights[-1])
-        assert (lv.back_path([0.0, 0.0, 1.0], 0, None) is None) == (kept is None), kept
+        assert (lv.fight is not None and all(fought)) == (current_way is None), (current_way, fought, lv.fights[-1])
+        assert (lv.back_path([0.0, 0.0, 1.0], 0, None) is None) == (current_way is None), current_way
     assert lv.way_back([0.0, 0.0, 1.0]) == ([[-1.0, 0.0, 1.0], [-3.0, 0.0, 1.0], [-6.0, 0.0, 1.0], [-9.0, 0.0, 1.0]], 9.0)
     assert lv.way_back([-5.5, 0.0, 1.0])[0] == [[-6.0, 0.0, 1.0], [-9.0, 0.0, 1.0]]     # (not forward again from further back)
 
@@ -161,11 +161,30 @@ def level_retreat_track():
 
 
 def way_east(first, last, **more):
-    """A kept way to volume 12 with a place at every whole x from FIRST to LAST, along y = 0. MORE adds fields or replaces
+    """A way to volume 12 with a place at every whole x from FIRST to LAST, along y = 0. MORE adds fields or replaces
     them. The caller gives "at", the index of the place gone to."""
     count = last - first + 1
     return dict({"places": [[float(x), 0.0, 1.0] for x in range(first, last + 1)], "runs": [False] * count, "volume": 12,
                  "fails": 0, "backs": 0, "note": {"reached": 0}}, **more)
+
+
+@check
+def level_retreat_delay():
+    """A full shield ends the retreat without a delay while standing. While walking, the unit also needs a fresh
+    reading, at least one push and no visible enemy within fighting range."""
+    for stand, shield in ((None, 1.0), (2, 1.0), (2, 0.2)):
+        lv = quiet_answer()
+        lv.track, lv.vital = track_east(9), {"body": 1.0, "shield": 0.2}
+        assert lv.begin_retreat(2, at_east(8), 8)
+        lv.retreat["stand"], lv.retreat["note"]["pushes"] = stand, 1
+        now = 2 + retreat.LEVEL_RETREAT_MOST
+        lv.vital.update(shield=shield, second=now)
+        assert not lv.retreat_step(VIEW, None, now, now, at_east(6))
+        assert lv.retreat is None
+        assert lv.retreat_quiet == (None if shield == 1.0 else now + retreat.LEVEL_RETREAT_MOST)
+    lv.retreat = {"note": {}, "cover": None}
+    lv.end_retreat("recharged", now, None, full=True)
+    assert lv.retreat_quiet is None
 
 
 @check
@@ -178,28 +197,29 @@ def level_way_after_retreat():
     for flung, joined in ((0.0, (11, 5)), (20.0, (9, 2))):
         assert lv.begin_retreat(2.0, at_east(8.0), 8), flung
         lv.retreat["walked"] = [[8.0, flung, 1.0], [7.0, flung, 1.0], [6.0, flung, 1.0]]
-        kept = lv.kept = way_east(4, 12, at=5)
-        lv.end_retreat("the shield is full again (1.00)", 3.0, at_east(6.2, 1.0))
-        assert (len(kept["places"]), kept["at"]) == joined, (flung, kept)
-    lv.kept, lv.planner, lv.retreat = way_east(4, 12, at=5), object(), None
-    assert lv.follow_way(VIEW, None, 4.0, 4.0, at_east(6.2, 14.0)) is False and lv.kept is None
+        way = lv.current_way = way_east(4, 12, at=5)
+        lv.end_retreat("the shield is full again (1.00)", 3.0, at_east(6.2, 1.0), full=True)
+        assert (len(way["places"]), way["at"]) == joined, (flung, way)
+    lv.current_way, lv.planner, lv.retreat = way_east(4, 12, at=5), object(), None
+    assert lv.follow_way(VIEW, None, 4.0, 4.0, at_east(6.2, 14.0)) is False and lv.current_way is None
 
 
 @check
 def level_run_gives_way():
-    """A run that has not begun gives way to the retreat once, with the shield low; one that has begun does not."""
+    """A run that has not begun can give way to a retreat once with the shield low. Once the run begins, the unit
+    can still retreat inside a cover box."""
     for shield, may, begun, gave in ((0.2, True, False, True), (0.8, True, False, False), (0.2, False, False, False),
                                      (0.2, True, True, False)):
         lv = quiet_answer()
         lv.ways, lv.track = None, track_east(9)
         lv.vital = {"body": 1.0, "shield": shield, "max shield": 1.0, "second": 10.0, "place": None}
-        lv.others = [{"distance": 5.0, "kind": 0, "same team": False, "index": 4, "team": 0, "peace": False, "height": 0.0,
-                      "at": [13.0, 0.0, 1.0], "body": 1.0, "shield": 1.0}]
-        lv.kept = way_east(8, 12, at=1, runs=[True] * 5, note={"reached": 0, "places": 5, "pushes": 0})
+        # The player starts at x = 8, five units west of the enemy.
+        lv.others = [dict(enemy_to_east(5.0, shield=1.0, body=1.0), at=[13.0, 0.0, 1.0])]
+        lv.current_way = way_east(8, 12, at=1, runs=[True] * 5, note={"reached": 0, "places": 5, "pushes": 0})
         if not may:
-            lv.kept["gives way"] = False
+            lv.current_way["gives way"] = False
         if begun:
-            lv.kept["run begun"] = True
+            lv.current_way["run begun"] = True
         assert lv.follow_way(VIEW, None, 10.0, 10.0, at_east(8.0))
-        got = (lv.retreat is not None, bool(lv.kept.get("run begun")), "gave way" in lv.kept["note"])
+        got = (lv.retreat is not None, bool(lv.current_way.get("run begun")), "gave way" in lv.current_way["note"])
         assert got == (gave, not gave, gave), (shield, may, begun, got)

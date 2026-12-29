@@ -64,7 +64,7 @@ def priorities_part(bench, check):
 def waits_part(bench, check):
     """Check when the clock thread updates sound while the game waits for the graphics driver.
     waits_test.c supplies the clock ticks and counts calls to a stand-in for the game's update routine."""
-    bench.program("waits_test", ("waits",))
+    bench.program("waits_test", ("waits",), wrap=("pthread_mutex_lock",) if bench.system == "linux" else ())
     run = bench.start("waits_test", []).finish()
     found = [match for line in run.stdout
              for match in [re.match(r"CHECK (ok|FAIL) (.*?) \(\d+ calls\)\s*$", line)] if match]

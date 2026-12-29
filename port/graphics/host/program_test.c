@@ -1,5 +1,5 @@
-/* port/graphics/host/program_test.c checks that every way of running a vertex program in graphics_program.c
-   gives the same bits. Start at main for the test groups. In test_rows, the same inputs run through the
+/* port/graphics/host/program_test.c checks that the ways of running a whole vertex program in graphics_program.c
+   give the same bits. Start at main for the test groups. In test_rows, the same inputs run through the
    plan loops, through generated code when available and one vertex at a time.
 
    A block of vertices runs in rows. A row holds one component of one register for every vertex of the
@@ -36,8 +36,8 @@ enum
 #define TEST_ROUNDS 4                    /* the runs of each, on other vertices */
 #define TEST_TURNS 500                   /* threes of programs loaded in turn (test_turns) */
 
-/* 1 while random_value gives everyday numbers alone, -10 to 10: with the others most results soon are NaN, and one
-   that differs would not show */
+/* 1 while random_value gives everyday numbers alone, -10 to 10. With the others most results soon are NaN,
+   which can hide an earlier difference if both results have the same bits. */
 static int test_plain;
 
 /* a random value: an everyday number ten times in sixteen, else any bits at all, an infinity, NaN, or one that a
@@ -103,6 +103,12 @@ struct test_instruction
 	DWORD output, output_mask, from_scalar, flags;
 };
 
+/* Return a pointer to the four words of instruction index, counting from zero after the header. */
+static DWORD *get_instruction_words(DWORD *words, DWORD index)
+{
+	return &words[1 + TEST_INSTRUCTION_WORDS * index];
+}
+
 /* Pack one instruction into the four words that graphics_program.c decodes.
    The vector operation takes A, B and C. The scalar operation takes C.
    All input operands must name the same register because the instruction has one input number.
@@ -112,8 +118,9 @@ struct test_instruction
    In a mask, 8 selects x and 1 selects w.
    FLAGS fills the two lowest bits of the last word. 1 marks the last instruction. 2 adds the address
    register to the constant number. test_known marks the last instruction itself. */
-static void pack_instruction(DWORD w[TEST_INSTRUCTION_WORDS], struct test_instruction op)
+static void pack_instruction(DWORD *words, DWORD index, struct test_instruction op)
 {
+	DWORD *w = get_instruction_words(words, index);
 	/* An unused operand still carries the identity swizzle. */
 	struct test_operand const a = op.a.kind ? op.a : none;
 	struct test_operand const b = op.b.kind ? op.b : none;
@@ -191,10 +198,10 @@ static void test_known_positions(void)
 	/* a vector operation that writes output 0 alone, paired with a
 	   reciprocal (which goes to temporary 1 whatever temporary the
 	   instruction names, here 12): the position stands */
-	pack_instruction(&words[1], (struct test_instruction){
+	pack_instruction(words, 0, (struct test_instruction){
 		.vector_op = MOVE, .a = v1, .result = 2, .vector_mask = 0xf
 	});
-	pack_instruction(&words[5], (struct test_instruction){
+	pack_instruction(words, 1, (struct test_instruction){
 		.vector_op = MOVE, .scalar_op = RECIPROCAL, .a = v0, .c = v0w, .result = 12, .scalar_mask = 0x1,
 		.output_mask = 0xf
 	});
@@ -204,7 +211,7 @@ static void test_known_positions(void)
 			"temporary 12 (it goes to temporary 1), in every way a vertex runs", test_known(words, 2, input, expected));
 	}
 	/* and the reciprocal is in temporary 1: the position times it */
-	pack_instruction(&words[9], (struct test_instruction){
+	pack_instruction(words, 2, (struct test_instruction){
 		.vector_op = MULTIPLY, .a = position, .b = r1w, .output_mask = 0xf
 	});
 	{
@@ -214,7 +221,7 @@ static void test_known_positions(void)
 	}
 	/* one instruction writing the first three parts through temporary 12
 	   and the last through output 0 */
-	pack_instruction(&words[5], (struct test_instruction){
+	pack_instruction(words, 1, (struct test_instruction){
 		.vector_op = MOVE, .a = r2, .result = 12, .vector_mask = 0xe, .output_mask = 0x1
 	});
 	{
@@ -223,10 +230,10 @@ static void test_known_positions(void)
 			"through output 0 writes all four", test_known(words, 2, input, expected));
 	}
 	/* parts of it alone: the others keep what an earlier one wrote */
-	pack_instruction(&words[5], (struct test_instruction){
+	pack_instruction(words, 1, (struct test_instruction){
 		.vector_op = MOVE, .a = v0, .output_mask = 0xf
 	});
-	pack_instruction(&words[9], (struct test_instruction){
+	pack_instruction(words, 2, (struct test_instruction){
 		.vector_op = MOVE, .a = r2, .result = 12, .vector_mask = 0x8
 	});
 	{
@@ -235,7 +242,7 @@ static void test_known_positions(void)
 			test_known(words, 3, input, expected));
 	}
 	/* the scalar result to output 0's x, the vector one to temporary 12's x and y */
-	pack_instruction(&words[5], (struct test_instruction){
+	pack_instruction(words, 1, (struct test_instruction){
 		.vector_op = MOVE, .scalar_op = SCALAR_MOVE, .a = r2, .c = v0, .result = 12, .vector_mask = 0xc,
 		.output_mask = 0x8, .from_scalar = 1
 	});
@@ -252,9 +259,15 @@ static float const product_input[2][4] = { { 0.0f, 2.0f, 0.0f, 3.0f }, { 5.0f, -
 /* Check multiplication, multiply-add and all three dot products against the console's zero rule. */
 static void test_products_and_dots(DWORD *words, int use_nan)
 {
+	/* The first three products sum to 1. DOT_3_ADD adds the constant's w (2),
+	   while DOT_4 adds the fourth product (3 times 2). */
+	static struct { DWORD operation; float result; } const dots[] = {
+		{ DOT_3, 1.0f }, { DOT_3_ADD, 3.0f }, { DOT_4, 7.0f }
+	};
+	unsigned i;
 	int good;
 	/* the product: (0 x ?, 2 x 0.5, 0 x infinity, 3 x 2) */
-	pack_instruction(&words[1], (struct test_instruction){
+	pack_instruction(words, 0, (struct test_instruction){
 		.vector_op = MULTIPLY, .constant = 20, .a = v0, .b = constant_operand, .output_mask = 0xf
 	});
 	{
@@ -262,7 +275,7 @@ static void test_products_and_dots(DWORD *words, int use_nan)
 		good = test_known(words, 1, product_input, expected);
 	}
 	/* with v0 added (an instruction reads one input register) */
-	pack_instruction(&words[1], (struct test_instruction){
+	pack_instruction(words, 0, (struct test_instruction){
 		.vector_op = MULTIPLY_ADD, .constant = 20, .a = v0, .b = constant_operand, .c = v0,
 		.output_mask = 0xf
 	});
@@ -270,27 +283,14 @@ static void test_products_and_dots(DWORD *words, int use_nan)
 		static float const expected[4] = { 0.0f, 3.0f, 0.0f, 9.0f };
 		good = test_known(words, 1, product_input, expected) && good;
 	}
-	/* the dot products of three parts, of three and the fourth
-	   added, and of four */
-	pack_instruction(&words[1], (struct test_instruction){
-		.vector_op = DOT_3, .constant = 20, .a = v0, .b = constant_operand, .output_mask = 0xf
-	});
+	/* Each dot product writes the same value to all four components. */
+	for (i = 0; i < sizeof(dots) / sizeof(dots[0]); i++)
 	{
-		static float const expected[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-		good = test_known(words, 1, product_input, expected) && good;
-	}
-	pack_instruction(&words[1], (struct test_instruction){
-		.vector_op = DOT_3_ADD, .constant = 20, .a = v0, .b = constant_operand, .output_mask = 0xf
-	});
-	{
-		static float const expected[4] = { 3.0f, 3.0f, 3.0f, 3.0f };
-		good = test_known(words, 1, product_input, expected) && good;
-	}
-	pack_instruction(&words[1], (struct test_instruction){
-		.vector_op = DOT_4, .constant = 20, .a = v0, .b = constant_operand, .output_mask = 0xf
-	});
-	{
-		static float const expected[4] = { 7.0f, 7.0f, 7.0f, 7.0f };
+		float const value = dots[i].result;
+		float const expected[4] = { value, value, value, value };
+		pack_instruction(words, 0, (struct test_instruction){
+			.vector_op = dots[i].operation, .constant = 20, .a = v0, .b = constant_operand, .output_mask = 0xf
+		});
 		good = test_known(words, 1, product_input, expected) && good;
 	}
 	test_check(use_nan ? "0 times a NaN is 0, in the product, the product with a sum and the three dot products" :
@@ -305,18 +305,18 @@ static void test_hidden_products(DWORD *words, int use_nan)
 	/* The maximum of a zero product and -3 is 0. A NaN gives -3 instead.
 	   The power operation reads the product's x component. It is zero,
 	   so 2 raised to that power is 1. */
-	pack_instruction(&words[1], (struct test_instruction){
+	pack_instruction(words, 0, (struct test_instruction){
 		.vector_op = MULTIPLY, .constant = 20, .a = v0, .b = constant_operand,
 		.result = 2, .vector_mask = 0xf
 	});
-	pack_instruction(&words[5], (struct test_instruction){
+	pack_instruction(words, 1, (struct test_instruction){
 		.vector_op = LARGER, .constant = 21, .a = r2, .b = constant_operand, .output_mask = 0xf
 	});
 	{
 		static float const expected[4] = { 0.0f, 1.0f, 0.0f, 6.0f };
 		good = test_known(words, 2, product_input, expected);
 	}
-	pack_instruction(&words[5], (struct test_instruction){
+	pack_instruction(words, 1, (struct test_instruction){
 		.scalar_op = POWER_OF_TWO, .c = r2x, .output_mask = 0xf, .from_scalar = 1
 	});
 	{
@@ -331,11 +331,11 @@ static void test_hidden_products(DWORD *words, int use_nan)
 	   is a NaN, no zero meets an infinity, so the product does not set
 	   the processor's invalid flag. Generated code must then find the
 	   NaN by its own check (port_row_code_run). */
-	pack_instruction(&words[1], (struct test_instruction){
+	pack_instruction(words, 0, (struct test_instruction){
 		.vector_op = MULTIPLY_ADD, .constant = 20, .a = v0, .b = constant_operand, .c = v0y,
 		.result = 2, .vector_mask = 0xf
 	});
-	pack_instruction(&words[5], (struct test_instruction){
+	pack_instruction(words, 1, (struct test_instruction){
 		.scalar_op = LIGHTING, .c = r2, .output_mask = 0xf, .from_scalar = 1
 	});
 	port_graphics.vertex_constants[20][2] = port_graphics.vertex_constants[20][0];
@@ -352,13 +352,13 @@ static void test_normalize_zero(DWORD *words)
 {
 	struct test_operand const v0xzxz = { INPUT, 0, XZXZ };
 	struct test_operand const r1 = { TEMPORARY, 1, AS_IT_IS };
-	pack_instruction(&words[1], (struct test_instruction){
+	pack_instruction(words, 0, (struct test_instruction){
 		.vector_op = DOT_3, .a = v0xzxz, .b = v0xzxz, .result = 2, .vector_mask = 0xf
 	});
-	pack_instruction(&words[5], (struct test_instruction){
+	pack_instruction(words, 1, (struct test_instruction){
 		.scalar_op = INVERSE_ROOT, .c = r2x, .result = 1, .scalar_mask = 0xf
 	});
-	pack_instruction(&words[9], (struct test_instruction){
+	pack_instruction(words, 2, (struct test_instruction){
 		.vector_op = MULTIPLY, .a = v0xzxz, .b = r1, .output_mask = 0xf
 	});
 	{
@@ -418,7 +418,7 @@ static void make_random_words(DWORD *words, DWORD most, int options)
 	words[0] = count << INSTRUCTION_COUNT_SHIFT;
 	for (i = 0; i < count; i++)
 	{
-		DWORD *w = &words[1 + TEST_INSTRUCTION_WORDS * i];
+		DWORD *w = get_instruction_words(words, i);
 		DWORD const vector_op = test_next() % 14;
 		w[0] = 0;
 		w[1] = (test_next() & 0x0fffffffu & ~(0xfu << VECTOR_OP_SHIFT)) | (vector_op << VECTOR_OP_SHIFT);
@@ -597,7 +597,7 @@ static void test_blocks(void)
    any other value to zero.
    test_rows calls this between two blocks of the same program. If the program uses the
    new value, the comparison can catch a row that still holds the old one. */
-static void change_random_constant(void)
+static void assign_random_constant(void)
 {
 	DWORD const which = test_next();
 	float *cell = &port_graphics.vertex_constants[which % PORT_VERTEX_CONSTANTS][(which >> 16) & 3];
@@ -618,7 +618,7 @@ struct row_outputs
 
 struct row_totals
 {
-	unsigned long vertices, blocks, row_different, code_different, constants_changed;
+	unsigned long vertices, blocks, row_different, code_different, constant_assignments;
 };
 
 /* The stage's counts since the start: blocks run, row plans made, blocks that generated code
@@ -704,15 +704,16 @@ static void check_row_counts(struct row_counts const *before, struct row_totals 
 		"(some constants changed between blocks of one program): each vertex the same both ways, bit for bit, and "
 		"the words' interpreter's",
 		totals->vertices > 0 && checked == 3 * totals->vertices && different == 0 && totals->row_different == 0 &&
-		blocks_run == 2 * totals->blocks && blocks_run > 0 && plans > 0 && totals->constants_changed > 0);
+		blocks_run == 2 * totals->blocks && blocks_run > 0 && plans > 0 && totals->constant_assignments > 0);
 	printf("random programs %d, by rows: %lu vertices in %lu blocks, %lu plans, different from each vertex alone %lu, "
 		"from the words' interpreter %lu; constants changed between blocks %lu; the programs' own code: %lu blocks, "
 		"%lu programs written, %lu found again, %lu refused, vertices different %lu, blocks the loops ran again %lu\n",
-		TEST_PROGRAMS / 2, totals->vertices, blocks_run, plans, totals->row_different, different, totals->constants_changed,
-		code[CODE_RUN], code[CODE_WRITTEN], code[CODE_FOUND], code[CODE_REFUSED], totals->code_different, again);
+		TEST_PROGRAMS / 2, totals->vertices, blocks_run, plans, totals->row_different, different, totals->constant_assignments,
+		code_runs, code[CODE_WRITTEN] - before->code[CODE_WRITTEN], code[CODE_FOUND] - before->code[CODE_FOUND],
+		code[CODE_REFUSED] - before->code[CODE_REFUSED], totals->code_different, again);
 }
 
-/* Exercise blocks of 1 to 16 vertices, changing a constant between some runs of the same program. */
+/* Exercise blocks of 1 to 16 vertices, assigning a constant between some runs of the same program. */
 static void test_rows(void)
 {
 	static struct row_outputs out;
@@ -730,8 +731,8 @@ static void test_rows(void)
 			int const n = 1 + (int)(test_next() % PORT_PROGRAM_BLOCK);
 			if (round && test_next() % 3 == 0)
 			{
-				change_random_constant();
-				totals.constants_changed++;
+				assign_random_constant();
+				totals.constant_assignments++;
 			}
 			run_row_block(&out, n);
 			compare_row_outputs(&out, n, &totals);
@@ -822,7 +823,7 @@ static int test_block_alone(float const numbers[PORT_PROGRAM_BLOCK])
    TEST_NEAR patterns before it and TEST_NEAR starting with it. Below zero the unsigned bits
    wrap around to NaN patterns. Then come 200000 random bit patterns. For the power operation
    the test replaces every second input in both groups with a random number from -150 to 150. */
-#define TEST_NEAR 300                  /* so many numbers to each side of a power of two */
+#define TEST_NEAR 300
 static void test_exponents(void)
 {
 	static struct { DWORD operation, mask; } const kinds[] = {
@@ -838,7 +839,7 @@ static void test_exponents(void)
 	for (k = 0; k < 4; k++)
 	{
 		words[0] = 1u << INSTRUCTION_COUNT_SHIFT;
-		pack_instruction(&words[1], (struct test_instruction){
+		pack_instruction(words, 0, (struct test_instruction){
 			.vector_op = MOVE, .scalar_op = kinds[k].operation, .a = v0, .c = v0x, .result = 2,
 			.output_mask = kinds[k].mask, .from_scalar = 1, .flags = LAST_INSTRUCTION
 		});
@@ -869,7 +870,7 @@ static void test_exponents(void)
 /* Checks that a block matches the individual vertices without a retry through the loops.
    The distance calculation for an invisible figure raises 2 to the exponent of a number
    that is often zero. The logarithm of zero is minus infinity. Raising 2 to that power gives zero. */
-static void test_exponent_of_nothing(void)
+static void test_power_of_two_after_log_of_zero(void)
 {
 	static DWORD words[TEST_PROGRAM_WORDS];
 	struct test_operand const r1x = { TEMPORARY, 1, ALL_X };
@@ -878,10 +879,10 @@ static void test_exponent_of_nothing(void)
 	unsigned long const again = port_program_code_again_count();
 	int same;
 	words[0] = 2u << INSTRUCTION_COUNT_SHIFT;
-	pack_instruction(&words[1], (struct test_instruction){
+	pack_instruction(words, 0, (struct test_instruction){
 		.scalar_op = LOGARITHM, .c = v0x, .result = 1, .scalar_mask = 0x8
 	});
-	pack_instruction(&words[5], (struct test_instruction){
+	pack_instruction(words, 1, (struct test_instruction){
 		.vector_op = MOVE, .scalar_op = POWER_OF_TWO, .a = v0, .c = r1x, .result = 2, .output_mask = 0x9,
 		.from_scalar = 1, .flags = LAST_INSTRUCTION
 	});
@@ -894,7 +895,8 @@ static void test_exponent_of_nothing(void)
 
 /* Check how HALO2_PORT_VERTEX_CODE selects the execution mode.
    Mode 0 runs the plan loops. Mode 1 runs generated code where available.
-   Mode 2 runs both and compares them.
+   Mode 2 runs both and compares them when generated code is available. Otherwise it runs only the loops.
+   If generated code rejects a block, the comparison uses the loop results for both sides.
    port_program_code_choose returns the previous mode. Passing -1 makes
    the next mode lookup read the setting again. The first call clears
    the saved mode so each call in the loop reads the value just set. */
@@ -934,6 +936,6 @@ int main(void)
 	test_known_positions();
 	test_known_products();
 	test_exponents();
-	test_exponent_of_nothing();
+	test_power_of_two_after_log_of_zero();
 	return test_done();
 }

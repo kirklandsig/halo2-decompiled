@@ -50,8 +50,8 @@ def left(file):
         return [live]
     half = len(live) // 2
     return list(dict.fromkeys([safe,
-                               safe[:len(live)] + bytes(max(0, len(live) - len(safe))),
-                               live[:half] + bytes(len(live) - half),
+                               safe[:len(live)].ljust(len(live), b"\0"),
+                               live[:half].ljust(len(live), b"\0"),
                                live]))
 
 
@@ -211,7 +211,7 @@ def faults(output, tolds):
     and of the profile whether it is none, whole or broken, and its number.
     There is no such line when no save is there. NEXT says whether a save
     made after the cut is whole, how many saves are listed then and how many
-    files are left over."""
+    entries match *.port-* in the open save's folder."""
     found = {what: (state, int(number))
              for what, state, number in re.findall(r"^FOUND (\w+) (\w+) (\d+)$", output, re.M)}
     wrong = set()

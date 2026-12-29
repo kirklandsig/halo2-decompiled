@@ -133,6 +133,31 @@ static void packed_levels(void)
 	test_check("the first level falls short by one byte", !s.on);
 	test_check("a short first level leaves the format unset", !s.format);
 
+	/* A packed cube with a zero level count still has six full-size faces.
+	   The 64-byte faces start 128 bytes apart. */
+	texture.Format = PORT_FORMAT_BASE | PORT_FORMAT_CUBEMAP | (2u << 4) | (D3DFMT_A8R8G8B8 << 8) |
+		(2u << 20) | (2u << 24);
+	texture.Data = PORT_VIDEO_PHYSICAL_END - 5 * 128 - 64;
+	port_sampler_setup(0, &s, PORT_IMAGE_CUBE);
+	test_check("the sixth face fits exactly with a zero level count",
+		s.on && s.cube && s.face_bytes == 128 && s.mip_levels == 1 && !s.levels);
+	texture.Data++;
+	port_sampler_setup(0, &s, PORT_IMAGE_CUBE);
+	test_check("the sixth face falls short by one byte", !s.on);
+
+	/* Even a flat read needs the whole swizzled volume because its two slices interleave. */
+	texture.Format = PORT_FORMAT_BASE | (3u << 4) | (D3DFMT_A8R8G8B8 << 8) |
+		(1u << 16) | (2u << 20) | (2u << 24) | (1u << 28);
+	texture.Data = PORT_VIDEO_PHYSICAL_END - 128;
+	port_sampler_setup(0, &s, PORT_IMAGE_VOLUME);
+	test_check("both volume slices fit exactly", s.on && s.volume && s.depth == 2 && s.slice == 64 && s.size == 128);
+	texture.Data++;
+	port_sampler_setup(0, &s, PORT_IMAGE_FLAT);
+	test_check("reading just the first slice still needs both slices", !s.on);
+	texture.Data = 0xfffffff0u;
+	port_sampler_setup(0, &s, PORT_IMAGE_VOLUME);
+	test_check("a wrapped end address cannot make the volume fit", !s.on);
+
 	/* A one-texel indexed texture can still address the last palette entry. */
 	texture.Format = PORT_FORMAT_BASE | (2u << 4) | (0x0bu << 8) | (1u << 16);
 	texture.Data = PORT_VIDEO_PHYSICAL_START;
@@ -148,7 +173,7 @@ static void packed_levels(void)
 }
 
 /* Return 1 if the queue saves the input as expected. It must copy the input
-   exactly when copied is nonzero and preserve both the bytes and the offset
+   exactly when copied is 1 and preserve both the bytes and the offset
    within a video memory page. A degenerate triangle lets us inspect the saved
    input without changing a pixel. */
 static int saved_input(struct port_target const *target, struct port_pixel_state *pixel, DWORD mask, int copied)

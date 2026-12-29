@@ -4,15 +4,16 @@ import re
 
 import game_copy
 
-# the campaign's difficulty screen: four entries, opened on the difficulty chosen last
-# (profile_and_variant_screens.cpp), which is the second for a game with no preferences yet. A script's line that
+# The campaign's difficulty screen has four entries. It opens on the last choice for solo or squad play
+# (profile_and_variant_screens.cpp). Both default to the second entry. A script's line that
 # chooses there says so in its comment
 DIFFICULTIES = ("easy", "normal", "heroic", "legendary")
 DIFFICULTY_DEFAULT = 1
 DIFFICULTY_LINE = "choose difficulty"
 DIFFICULTY_LEAD = 8.0       # seconds before that line's press at which the moves to the entry begin
 
-# The opening film lasts 18.6 s and takes input only after the menu map loads (src/maps/loading.cpp).
+# The opening film lasts 18.6 s. During a map copy, it accepts a skip once the wait for the copy ends
+# (src/maps/loading.cpp).
 # Start can end the film before the title screen sees it. Tap X three times instead, then press
 # Start at FILM_TITLE or later. FILM_TAPS gives the seconds before that press.
 FILM_ENDING = ".bik"          # (the port finds a file whatever the case of its name)
@@ -34,7 +35,7 @@ SECONDS_RE = re.compile(r"^\d+(\.\d+)?$")
 
 
 def with_difficulty(text, name, opens_on=DIFFICULTY_DEFAULT):
-    """Select the named difficulty in the script. If any marked choice waits for a screen,
+    """Select the named difficulty in the script. If any marked choice begins with "screen:",
     change the row number for every such choice and leave timed presses alone. Rows start at 1.
     Otherwise insert d-pad taps a second apart before the first marked press timed in seconds.
     The starting entry is opens_on, counting from 0."""

@@ -110,8 +110,9 @@ class Shooting:
     def no_shot(self, f, pos, d, a, explosive):
         """Return True to skip a shot that may go to waste or hurt the unit.
         With explosive rounds, skip shots at enemies that cannot see the unit, at targets less than 2 units
-        away and between the platform's walls. With other rounds, stop after two bursts at an enemy that
-        cannot see the unit unless the enemy is within ambush range at an ambush. A wall often blocks the shot."""
+        away and between the platform's walls. With other rounds, skip a shot if the enemy cannot see the unit
+        and "on_it" counts at least two full bursts. The count resets when the target moves more than 0.5 units
+        from its recorded place. Allow the shot within ambush range at an ambush. A wall often blocks the shot."""
         if explosive and (d < 2.0 or self.s.get("on_deck") is not None):
             return True
         return a.sight in (0, -1) and (explosive or f.get("on_it", 0) >= 2 and
@@ -182,8 +183,12 @@ class Shooting:
         return self.with_both_triggers(lines)
 
     def other_weapon(self, f, tick):
-        """The button for the other weapon, where the one in hand reads dry and the other does not, fires rounds
-        that burst on deck, or has done SWAP_AFTER full bursts at one target. Else None."""
+        """The button for the other weapon when a change is due. Else None.
+        Switch from a dry weapon if the other is better, or from an explosive weapon on deck if the other
+        has rounds. Both changes require 60 ticks since the switch recorded in "swapped".
+        When "at_it" reaches SWAP_AFTER full bursts, switch unless the unit carries a blade or an explosive
+        weapon on deck. This switch leaves "swapped" unchanged. If the current weapon has rounds, also avoid
+        this switch when the other reads empty or the left hand holds a weapon."""
         s, (now, other) = self.s, self.s.get("rounds") or (None, None)
         if self.burster(tick):
             s["swapped"] = tick
@@ -200,8 +205,9 @@ class Shooting:
         return OTHER_WEAPON
 
     def throw(self, f, tick, pos, d, a):
-        """The button for a grenade, at two enemies or more together or at a strong one, 2.5 to 7 away and no friend by
-        them. Else None. On the platform, 4.5 to 7 away. None at a swarm, which runs out from under it, nor with a
+        """The button for a grenade, at two enemies or more together 2.5 to 7 away or at a strong one 3 to 7 away,
+        unless a friend more than 0.5 from the unit is within 2.5 of the target. Else None.
+        On the platform, 4.5 to 7 away. None at a swarm, which runs out from under it, nor with a
         weapon in the left hand, whose trigger it is, nor where it would come back from the crates before the unit."""
         s, others = self.s, self.s.get("actors") or ()
         if s.get("left") or a.squad == SWARM or not (2.5 if s.get("on_deck") is None else 4.5) <= d <= 7.0 or \
@@ -220,7 +226,7 @@ class Shooting:
 
     def feet(self, f, tick, pos, yaw, d, a, clear, crowd):
         """The next step, which may cut a dodge short, up to an enemy for a blow, back from one, in from an edge, or past a
-        friend that stood in the line for 30 ticks."""
+        friend that blocks the shot for 30 ticks. If the shot stays blocked, retry after 15 ticks."""
         if clear:
             f.pop("held", None)
         else:

@@ -3,7 +3,7 @@
    Start at main.
 
    Each draw runs twice on separate copies of the same starting data. The first run works out every span.
-   The second can skip stretches. Color, depth, stencil and pixel counts must match.
+   The second uses the requested setting for skipping stretches. Color, depth, stencil and pixel counts must match.
    The test compares the count of second texture levels blended in only when raster counts are on
    and the wide pixel check is off. Texels in stretches that the rasterizer skips
    do not contribute to that count.
@@ -28,6 +28,7 @@ static unsigned long long test_dark_pixels, test_run_pixels, test_groups;
 #define PORT_TEST_STILL(count, pixels) __atomic_add_fetch((count), (pixels), __ATOMIC_RELAXED)
 #include "../../graphics/graphics_raster.c"
 #include "../../graphics/graphics_plan_unchanged.c"
+#include "../../graphics/graphics_combiners.h"   /* PORT_PIXEL_WIDE_CHECK */
 #include "test_random.h"
 #include "test_target.h"
 
@@ -119,7 +120,7 @@ static void test_program(unsigned stages)
 	p->PSAlphaInputs[0] = 0x18140000;
 	p->PSRGBOutputs[0] = p->PSAlphaOutputs[0] = 0xc0;
 	p->PSFinalCombinerInputsABCD = TEST_FINAL_COLOR_R0;
-	p->PSFinalCombinerInputsEFG = 0x1c00;   /* (R0's alpha) */
+	p->PSFinalCombinerInputsEFG = TEST_FINAL_ALPHA_R0;
 	test_blend_by_alpha(&test_pixel);
 }
 
@@ -226,16 +227,15 @@ static void test_make_draw(void)
 	}
 }
 
-/* Make the draw with DARK as the setting, into the memory and the counts of that way. */
-static void test_make(int dark, DWORD mask, int rounding)
+/* Each pass has its own target, depth buffer and counts. */
+static void test_make(int pass, DWORD mask, int rounding)
 {
-	struct port_target target = test_target_of(test_after[dark][0], TEST_WIDTH, TEST_HEIGHT);
+	struct port_target target = test_target_of(test_after[pass][0], TEST_WIDTH, TEST_HEIGHT);
 	struct port_pixel_state pixel = test_pixel;
-	port_pixel_dark_value = dark;
-	memcpy(test_after[dark], test_before, sizeof(test_before));
-	memset(&test_counts[dark], 0, sizeof(test_counts[dark]));
-	pixel.counts = &test_counts[dark];
-	test_depth_in(&pixel, test_after[dark][1], TEST_WIDTH, TEST_HEIGHT);
+	memcpy(test_after[pass], test_before, sizeof(test_before));
+	memset(&test_counts[pass], 0, sizeof(test_counts[pass]));
+	pixel.counts = &test_counts[pass];
+	test_depth_in(&pixel, test_after[pass][1], TEST_WIDTH, TEST_HEIGHT);
 	fesetround(rounding);
 	port_raster(&target, test_triangles, TEST_TRIANGLES, 0, 0, TEST_WIDTH, TEST_HEIGHT, mask, &pixel);
 	fesetround(FE_TONEAREST);
@@ -261,9 +261,7 @@ int main(int argc, char **argv)
 	unsigned long long shaded = 0;
 	unsigned long wrong = 0;
 	unsigned d, k;
-	int dark;
-	port_pixel_dark_mode();
-	dark = port_pixel_dark_value;
+	int const dark = port_pixel_dark_mode();
 	test_other_row(argc, argv);
 	for (k = 0; k < TEST_SKIES; k++)
 		test_sky(k);
@@ -273,13 +271,18 @@ int main(int argc, char **argv)
 		int const rounding = roundings[test_next(6)];
 		test_make_draw();
 		test_memory();
+		port_pixel_dark_value = 0;
 		test_make(0, mask, rounding);
+		port_pixel_dark_value = dark;
 		test_make(1, mask, rounding);
-		if (!dark)
-			test_dark_pixels = 0;
+		if (!dark && test_dark_pixels)
+		{
+			fprintf(stderr, "dark_rows: draw %u skipped %llu pixels with the shortcut off\n", d, test_dark_pixels);
+			return 1;
+		}
 		shaded += test_counts[1].shaded;
 		/* (the texels that were not read are not counted) */
-		if (!port_raster_counts() || port_pixel_wide_mode() == 2)
+		if (!port_raster_counts() || port_pixel_wide_mode() == PORT_PIXEL_WIDE_CHECK)
 			test_counts[1].mip_weighed = test_counts[0].mip_weighed;
 		if ((memcmp(test_after[0], test_after[1], sizeof(test_after[0])) || memcmp(&test_counts[0], &test_counts[1],
 				sizeof(test_counts[0]))) && wrong++ < 5)

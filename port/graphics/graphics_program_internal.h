@@ -41,7 +41,7 @@ enum port_vector_operation
 };
 /* The scalar operation, by the number its field gives it. It reads operand C alone. In a block, the operations up to
    PORT_SCALAR_OVER_ROOT run on four vertices at once. So does a power or logarithm whose z no write takes, where
-   port_row_exponent succeeds. The others call the C library for each vertex. */
+   port_row_exponent succeeds. The others run one vertex at a time. */
 enum port_scalar_operation
 {
 	PORT_SCALAR_NONE,
@@ -76,7 +76,8 @@ struct port_program_step
 	/* A mask's bits are x 8, y 4, z 2 and w 1. The vector result goes to result_temporary. The scalar result goes there
 	   too, but to temporary 1 if the step has a vector operation. */
 	unsigned char vector_mask, result_temporary, scalar_mask, output_mask;
-	/* The output is a register or a constant, numbered by output_address. It takes the scalar or the vector result.
+	/* The output is a register or a constant. The low four bits of output_address select a register.
+	   All eight bits select a constant. The output takes the scalar or the vector result.
 	   indexed adds the address register to constant_index. last marks the program's last step. */
 	unsigned char output_is_register, output_from_scalar, indexed, last;
 	unsigned char reads;             /* the operands its operations read: A 1, B 2, C 4 */
@@ -92,8 +93,8 @@ static inline int port_program_step_reads(struct port_program_step const *step, 
 {
 	return (step->reads >> k & 1) && step->operand[k].kind == kind;
 }
-/* Returns 1 if the step writes an output register or a constant. Its output mask must name a part, and the step must
-   have the operation whose result goes there. */
+/* Returns 1 if the step requests a write to an output register or a constant. Its output mask must name a part,
+   and the step must have the operation whose result goes there. This test does not check the constant address. */
 static inline int port_program_step_outputs(struct port_program_step const *step)
 {
 	return step->output_mask && (step->output_from_scalar ? step->scalar_op : step->vector_op) != 0;

@@ -1,8 +1,9 @@
 /* Format %e, %f and %g for print.h using Microsoft's rounding rules.
    Start at port_format_float. For finite numbers, port_float_digits
    rounds half up to 17 significant digits. Then port_round_digits
-   rounds half up to the requested precision. Even the letters in
-   a NaN or infinity pass through the second round. */
+   rounds half up to the requested precision, capped at 512.
+   For %g and %G, zero precision means one significant digit.
+   Even the letters in a NaN or infinity pass through the second round. */
 
 /* The float conversion checks in checks.h read the same binary64 fields. */
 #define PORT_DOUBLE_FRACTION_BITS 52
@@ -21,7 +22,7 @@
 #define PORT_EXACT_DIGITS 800 /* 767 digits, padded to 774 in groups of nine, plus a terminator */
 
 /* point locates the decimal point relative to the first digit.
-   For 0.0012, digits is "12" and point is -2. The string omits trailing
+   For 0.001953125, digits is "1953125" and point is -2. The string omits trailing
    zeros and can also hold an infinity or NaN. */
 struct port_float {
 	int negative;

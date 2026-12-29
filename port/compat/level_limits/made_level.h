@@ -202,7 +202,8 @@ static bool loads(void)
 	return cache_files_load_map("level");
 }
 
-/* Returns true if the game leaves the level alone, has let go of all of it and has told the player why. */
+/* Returns true if the load fails, the game tells the player once, the tag memory pointer is null
+   and the current file and loaded scenario indices are NONE. */
 static bool is_refused(void)
 {
 	bool is_loaded = loads();

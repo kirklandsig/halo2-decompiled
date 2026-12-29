@@ -101,8 +101,10 @@ class Code:
     def rules_out_wait(self, text):
         """Whether an instruction is no part of a wait on plain memory: a volatile or atomic access, or a call that may write
         memory. may_change_exit_reads looks at ordinary stores."""
-        return bool(SPECIAL_ACCESS.search(text)) or \
-            bool(CALL.search(text)) and not HARMLESS_CALL.search(text) and not self.called_reader(text)
+        if SPECIAL_ACCESS.search(text):
+            return True
+        call = CALL.search(text)
+        return call is not None and call.group(1) not in self.readers and not HARMLESS_CALL.search(text)
 
     def waits(self):
         """Return the waits of the function, each as the list of instructions that read what ends it."""

@@ -14,8 +14,8 @@
 
    Only the library's video part is started here: the runtime reads gamepads
    (on Linux, port/runtime/gamepad_evdev.c). The library's handlers for the interrupt and
-   termination signals stay off, so that Ctrl+C keeps its meaning. HALO2_PORT_WINDOW_DRIVER picks
-   the library's video driver; the tests take the dummy and offscreen drivers.
+   termination signals stay off, so that Ctrl+C keeps its meaning. HALO2_PORT_WINDOW_DRIVER suggests
+   a video driver. SDL_VIDEODRIVER takes precedence. The tests take the dummy and offscreen drivers.
 
    On Windows the window_library C files are empty: window_system.c has the window
    there. */
@@ -99,7 +99,7 @@ static int port_library_try_start(void)
 	return port_library.start(PORT_LIBRARY_VIDEO) == 0;
 }
 
-/* the library's video started, with the driver that was asked for: 1, or 0 */
+/* Starts the library's video. Returns 1 on success or 0 on failure. SDL_VIDEODRIVER can override the request. */
 static int port_library_start_asked(void)
 {
 	const char *driver = port_window_setting("HALO2_PORT_WINDOW_DRIVER");
@@ -231,7 +231,7 @@ const char *port_window_library_unseen(void)
 static struct
 {
 	int captured;
-	double moved_at; /* its last motion; 0: none since it was captured, or since the window got another size */
+	double moved_at; /* last motion time, or 0 to treat the next motion as the first while captured */
 	/* for port_library_take_loose: the pointer's place at the capture or the last look, whether a motion was told since
 	   then, whether the last try to take the mouse again failed, and when that was */
 	int x, y, motion_seen, failed;
@@ -348,8 +348,8 @@ static int port_library_motion_came(double now)
    goes, tells the place the captured pointer has in it by then, once, with the mouse's next
    motion. The library makes a motion of that place, some hundred pixels long at a switch to
    full screen, and the view would leap aside. So after such a change no motion counts until
-   the place has been told: a motion has come PORT_LIBRARY_PLACED seconds later at the
-   earliest, the window handed two frames since the change. What is taken from the queue in
+   a batch contains motion and ends at least PORT_LIBRARY_PLACED seconds after the change,
+   with two frames handed to the window since the change. What is taken from the queue in
    one go with it is left out too, since the hand's own motions may come before the place. */
 #define PORT_LIBRARY_PLACED 0.3
 #define PORT_LIBRARY_PLACED_FRAMES 2
@@ -451,7 +451,8 @@ static void port_library_window_event(int what, uint32_t time, double now)
 	case PORT_LIBRARY_FOCUS_LOST:
 		port_library_focus_came(what == PORT_LIBRARY_FOCUS_GAINED, time);
 		/* a Wayland desktop does not tell that the window was minimised, only that the focus went.
-		   Without the focus no key and no gamepad reaches the game, so nobody plays */
+		   Losing focus releases held keys. Once the window has had focus, losing it also
+		   silences the PC's gamepads */
 		if (port_library_on_wayland())
 		{
 			port_library_let_rest(what == PORT_LIBRARY_FOCUS_LOST);

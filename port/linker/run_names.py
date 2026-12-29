@@ -1,14 +1,12 @@
 """Names for a run's addresses: the program's functions and variables, and the PC's libraries."""
 
 import os
-import subprocess
 from dataclasses import dataclass
 from typing import Optional
 
-from .common import environment, find_tool
 from .names import demangle_all
 from .objects import (
-    NM_EXPORT_TYPES, SYMBOL_DISTANCE_LIMIT, data_at, data_symbols, exec_ranges, nm_fields, symbol_at, text_symbols
+    NM_EXPORT_TYPES, SYMBOL_DISTANCE_LIMIT, data_at, data_symbols, exec_ranges, nm_definitions, symbol_at, text_symbols
 )
 
 
@@ -21,10 +19,8 @@ _DYNAMIC_SYMBOLS = {}
 def dynamic_symbols(path):
     """[(offset, name)] of a library's exported functions, by offset; read once."""
     if path not in _DYNAMIC_SYMBOLS:
-        p = subprocess.run([find_tool("nm") or "nm", "-D", "-n", "--defined-only", path], capture_output=True,
-                           text=True, errors="replace", env=environment())
         rows = []
-        for parts in nm_fields(p):
+        for parts in nm_definitions(path, "-D", "-n"):
             if len(parts) == 3 and parts[1] in NM_EXPORT_TYPES:
                 try:
                     rows.append((int(parts[0], 16), parts[2].split("@")[0]))

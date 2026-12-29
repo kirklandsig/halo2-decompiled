@@ -1,4 +1,4 @@
-"""The PC sleeps while the game stands somewhere, and the sound card goes and comes back."""
+"""Simulate PC sleep and the loss and return of a sound card while the game runs."""
 
 from person import screens
 from rules.troubles import RATE, judge_card, judge_sleep
@@ -8,7 +8,7 @@ MAX_GAME_SECONDS_DURING_SLEEP = 8
 
 class Sleeps:
     def sleeps(self, kept):
-        """The PC asleep in the menus, in a loading screen, in a level and in a split screen game."""
+        """Simulate PC sleep in the menus, in a loading screen, in a level and in a split screen game."""
         yield from self.begin(kept)
         yield from self.wait(3)
         yield from self.sleep("main menu")

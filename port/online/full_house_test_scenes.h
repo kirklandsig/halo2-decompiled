@@ -190,10 +190,9 @@ static void put_out_as_a_betrayer(const char *directory)
 		pace();
 	}
 	house_pads_still();
-	printf("%sout of the session and at the main menu after %u ms; session state %ld, owner state %ld\n", who,
-		port_link_test_milliseconds() - start, session()->state, g_session_lifecycle_state.state);
+	bool left = report_return_to_menu(start);
 	check(told, "a dialog tells the betrayer that it was booted");
-	check(session()->state == _network_session_state_none && menu_is_loaded(), "and is at its main menu once A is pressed");
+	check(left, "and is at its main menu once A is pressed");
 	frames(3000, NULL);
 	if (join_the_house())
 		check(leave_the_house(), "it joins again, and leaves");
@@ -234,9 +233,9 @@ static void play_on_without_one(const char *directory, long members)
 	check(game_ticks() > before + PLAY_TICK_THRESHOLD, "the game's time goes on");
 }
 
-/* Checks that this copy has a connection to every other member. Two clients say
-   nothing to each other in a game, so it could go on without one, until the host
-   leaves */
+/* Checks that this copy has a connection to every other member. Two clients
+   can exchange voice and hellos, but play can continue with a missing connection
+   between them until the host leaves. */
 static void check_connections(void)
 {
 	const c_network_game_session *s = session();

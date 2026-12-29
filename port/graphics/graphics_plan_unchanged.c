@@ -10,7 +10,8 @@
    channels in question are zero.
 
    The spans are tested elsewhere, by the functions below. PORT_W(name)
-   is a function that is built once for each form in graphics_lanes.h.
+   names a function for a vector form in graphics_lanes.h. Some functions
+   are built only for eight lanes.
 
    PORT_W(textures_dark) tests these inputs as it reads a span. If every
    live lane passes a zero test and PORT_W(numbers) accepts its inputs,
@@ -22,10 +23,12 @@
    (PORT_W(out_still)), or has whole runs of groups blended with that
    zero (PORT_W(still_run)).
 
-   In any other triangle, PORT_W(out_dark) shades a span and, if its
-   colors stay the same, has PORT_W(dark_way) follow the row's texels from
-   there to the first that counts. The spans up to that one are tested and
-   get their depths and stencils, but are not shaded (PORT_W(leave_group)).
+   In other eligible triangles, PORT_W(out_dark) shades a span of eight.
+   If its colors stay the same and at least three whole groups remain,
+   including this one, PORT_W(dark_way) can check how far the row is sure
+   to keep its colors. Within that stretch, PORT_W(leave_group) skips
+   shading after the tests and writes depth and stencil as needed.
+   If passing pixels write depth or change stencil, only whole groups can skip shading.
 
    For a screen pass, PORT_W(even_unchanged) finds whole runs of spans
    whose colors stay unchanged. A pass that caches filtered rows can

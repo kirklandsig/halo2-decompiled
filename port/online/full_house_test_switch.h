@@ -24,23 +24,23 @@ enum
 	SWITCH_PRESS = 400,	/* holds X for so long, */
 	SWITCH_WAIT = 3000,	/* and stands there for so long more, while the group moves */
 	SWITCH_VISIT_MS = SWITCH_TURN + SWITCH_PRESS + SWITCH_WAIT,
-	SWITCH_RETRY_MS = SWITCH_VISIT_MS + 1000	/* one second between visits */
+	SWITCH_RETRY_MS = SWITCH_VISIT_MS + 1000	/* one second beyond the visit time between attempts */
 };
 static const real SWITCH_VISIT_DISTANCE = 1.3f;	/* from the player's position to the centre of the switch */
 static const real SWITCH_GROUND_OFFSET = 0.4f;	/* look for ground this far below the centre */
 static const real SWITCH_MAX_HEIGHT = 1.2f;	/* above the ground at the player's feet */
 
 static bool switch_asked;	/* PORT_TEST_SWITCH */
-static long switch_presses;	/* by this copy's players in this game, */
+static long switch_presses;	/* by this copy's players since the last switch report or the start of the test, */
 static long switch_answers;	/* and those after which the group moved here */
 static long switch_moves;	/* how often it went the other way here, whoever pressed */
 static struct
 {
 	unsigned int since;	/* when the player came before the switch, or 0 */
-	bool done;		/* it has pressed X since then */
-	bool pressed;		/* and the group has not moved since */
+	bool pressed_this_visit;
+	bool awaiting_response;	/* the group may move after the player leaves */
 	bool before;		/* what switch_is_on gave when it pressed */
-} switch_visit[4];		/* for each local player */
+} switch_visit[k_local_player_limit];		/* for each local player */
 static long switch_was = NONE;	/* switch_is_on in the last frame */
 
 /* Return the device group the switch moves, or NONE if the switch has no group. */
@@ -114,26 +114,27 @@ static bool switch_place(real *place)
 /* the gamepad of a player who stands before the switch */
 static void switch_pad(long local, s_pad_state *pad)
 {
+	auto &visit = switch_visit[local];
 	long player = house_local_player(local), control;
 	unsigned int now = port_link_test_milliseconds();
 	real at[3];
 	const s_object_common_datum *object = switch_asked ? switch_find(&control) : NULL;
 	bool here = object && player != NONE && player_unit_position(player, at) && voice_player_is_alive(player) &&
 		separation(at, object->bounds_center.n) < SWITCH_VISIT_DISTANCE;
-	if (switch_visit[local].pressed && object && switch_is_on(object) != switch_visit[local].before)
+	if (visit.awaiting_response && object && switch_is_on(object) != visit.before)
 	{
 		switch_answers++;
-		switch_visit[local].pressed = false;
+		visit.awaiting_response = false;
 	}
 	if (!here)
 	{
-		switch_visit[local].since = 0;
-		switch_visit[local].done = false;
+		visit.since = 0;
+		visit.pressed_this_visit = false;
 		return;
 	}
-	if (!switch_visit[local].since)
-		switch_visit[local].since = marked(now);
-	unsigned int since = now - switch_visit[local].since;
+	if (!visit.since)
+		visit.since = marked(now);
+	unsigned int since = now - visit.since;
 	if (since > SWITCH_VISIT_MS)
 		return;		/* and it runs on */
 	vector3f along = switch_direction(object->bounds_center.n, at);
@@ -146,11 +147,11 @@ static void switch_pad(long local, s_pad_state *pad)
 	reset_analog_controls(pad);
 	if (since < SWITCH_TURN || since >= SWITCH_TURN + SWITCH_PRESS)
 		return;
-	if (!switch_visit[local].done)
+	if (!visit.pressed_this_visit)
 	{
-		switch_visit[local].done = true;
-		switch_visit[local].pressed = true;
-		switch_visit[local].before = switch_is_on(object);
+		visit.pressed_this_visit = true;
+		visit.awaiting_response = true;
+		visit.before = switch_is_on(object);
 		switch_presses++;
 	}
 	pad->analog[PAD_USE] = 255;

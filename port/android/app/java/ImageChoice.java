@@ -80,11 +80,12 @@ final class ImageChoice {
             release(previous);
     }
 
-    private void release(Uri document) {
+    // Give up the saved right to read an image or a folder.
+    void release(Uri document) {
         try {
             resolver.releasePersistableUriPermission(document, READ);
         } catch (SecurityException gone) {
-            // The player or the document's provider already withdrew it.
+            // The app may already have released it, or the player or provider may have withdrawn it.
         }
     }
 }

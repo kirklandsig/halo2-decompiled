@@ -21,7 +21,8 @@ SWARM_FLOOR = 1.5           # a small creature this far above or below the unit 
 # ticks a fight lasts at most (three times as long while it does harm), and those of the walk after it
 MOST, REST = 450, 200
 NO_USE = 150                # ticks without harm, the shield at least 0.8, after which a fight may be left
-# ticks a target counts as seeing the unit after it last did, and ticks a new one is kept
+# ticks the current target counts as seeing the unit after any chosen target last saw it,
+# and ticks a new target gets extra preference
 KEEP_SIGHT, KEEP_TARGET = 40, 60
 # On level three, fight the undying squads at range once either door opens this far.
 UNDYING_DOORS, DOOR_OPENING = (445, 446), 0.3
@@ -145,9 +146,9 @@ class Fight:
 
     def target(self, tick, f, foes, seeing, near):
         """Choose a target and return (distance, actor). Keep the previous target if it still qualifies and
-        is close enough to the first choice. On the fifth level's platform, a wounded enemy nearby can
-        take priority beyond arm's reach. Also add what the target has lost since the last sample to "harm", note the
-        tick in "harm_at" and set "dry" back to 0."""
+        is close enough to the first choice. During goal aboard5, a wounded enemy nearby can
+        take priority beyond arm's reach. If the same target loses more than 0.004 between calls,
+        add the loss to "harm", note the tick in "harm_at" and set "dry" back to 0."""
         s, arm, (first_away, _) = self.s, self.o["step_away"], foes[0]
         d, a = foes[0]
         for far, foe in seeing if seeing and first_away > arm else foes:
@@ -160,10 +161,11 @@ class Fight:
                     self.left_of(x.actor) <= 0.8]
             if weak:
                 d, a = min(weak, key=lambda x: self.left_of(x.actor) + (0.0 if x.actor.record == f.get("target") else 0.2))
+        if f.get("target") != a.record:
+            f.pop("sight_at", None)
+            f.update(target=a.record, picked=tick, target_at=None, at_it=0, worked=0, dry=0, left=None)
         if self.sees(a):
             f["sight_at"] = tick
-        if f.get("target") != a.record:
-            f.update(target=a.record, picked=tick, target_at=None, at_it=0, worked=0, dry=0, left=None)
         left = self.left_of(a)
         if left is not None and f.get("left") is not None and left < f["left"] - 0.004:
             f["dry"], f["harm"], f["harm_at"] = 0, f.get("harm", 0.0) + f["left"] - left, tick

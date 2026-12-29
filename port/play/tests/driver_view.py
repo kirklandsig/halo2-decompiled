@@ -5,12 +5,7 @@ from types import SimpleNamespace
 from driver.enemies import Actor
 from driver.levels import level3
 from driver.pace import PaceSample
-from tests.common import AHEAD, ORIGIN, Skip, a_driver, check, facing, fighter
-
-
-def pushes(sent):
-    """The pushes of the look stick among the lines, as (side, up)."""
-    return [tuple(map(float, l.split()[3:5])) for l in sent if " stick right " in l and not l.endswith(" 0 0")]
+from tests.common import AHEAD, ORIGIN, Skip, a_driver, check, facing, fighter, look_pushes
 
 
 @check
@@ -21,12 +16,12 @@ def view_faces_the_way():
     assert not d.face((-5.0, 0.0), ORIGIN, AHEAD, 100) and not sent
     d.s["goal"] = level3.GOALS.index(2)
     assert not d.face((5.0, 3.0), ORIGIN, AHEAD, 100) and not sent
-    assert d.face((-5.0, 0.5), ORIGIN, AHEAD, 100) and pushes(sent)[0][0] < -0.9, sent
+    assert d.face((-5.0, 0.5), ORIGIN, AHEAD, 100) and look_pushes(sent)[0][0] < -0.9, sent
     n = d.s["turn"]["n"]
     assert d.face((-5.0, 0.5), ORIGIN, facing(20), 101) and len(sent) == 2                      # (still turning)
     assert not d.face((-5.0, 0.5), ORIGIN, facing(150), 102 + n) and d.s["faced"] == 0
     assert [d.face((-5.0, 0.5), ORIGIN, AHEAD, 1000 + 100 * k) for k in range(4)] == [True] * 3 + [False]
-    assert d.face((5.0, 0.0), ORIGIN, facing(0, 40), 2000) and pushes(sent)[-1][1] < -0.3, sent[-2:]
+    assert d.face((5.0, 0.0), ORIGIN, facing(0, 40), 2000) and look_pushes(sent)[-1][1] < -0.3, sent[-2:]
     for off, close, turned in ((-9, False, 0), (4, True, 0), (-9, True, 6)):
         d, sent, _ = fighter([])
         d.s["goal"] = level3.GOALS.index(39)
@@ -38,38 +33,38 @@ def view_faces_the_way():
 def view_on_the_floor():
     """At rest, look down once and level the view before walking. A hit delays looking down for 300 ticks.
     Before goal 46, look down while walking if enemies are more than about 12 units away. Look up when
-    one comes within 9. Pause the walk while the view turns."""
+    one comes within 9. Wait more than 100 ticks before looking down again. Pause the walk while the view turns."""
     d, sent, log = fighter([])
     d.rest(facing(0, 0), 1000)
-    assert len(sent) == 2 and pushes(sent)[0][1] < -0.9, sent
+    assert len(sent) == 2 and look_pushes(sent)[0][1] < -0.9, sent
     d.rest(facing(0, -30), 1001)
     assert len(sent) == 2
     d.rest(facing(0, -65), 1017)
     assert len(sent) == 2 and "tilted from 0 to -65 degrees (wanted -60) in 17 ticks and 1 pushes" in log[-1], log
     d.rest(facing(0, -65), 1030)
     assert len(sent) == 2 and d.s["rested"]
-    assert not d.risen(facing(0, -65), 1040) and pushes(sent)[1][1] > 0.9, sent
+    assert not d.risen(facing(0, -65), 1040) and look_pushes(sent)[1][1] > 0.9, sent
     # (too far: put right by the next)
-    assert not d.risen(facing(0, 35), 1060) and pushes(sent)[2][1] < -0.3, sent
+    assert not d.risen(facing(0, 35), 1060) and look_pushes(sent)[2][1] < -0.3, sent
     assert d.risen(facing(0, 2), 1070) and d.risen(facing(0, 2), 1080) and len(sent) == 6, sent
     d.s["hit_at"] = 1100
     d.rest(facing(0, 0), 1200)
     assert len(sent) == 6, sent
 
     d, sent, log = fighter([])
-    assert d.quiet(ORIGIN, AHEAD, 1000) and pushes(sent)[0][1] < 0.0
+    assert d.quiet(ORIGIN, AHEAD, 1000) and look_pushes(sent)[0][1] < 0.0
     for tick in range(1100, 1500, 100):
         assert d.tilt(-60.0, AHEAD, tick)
-    assert not d.tilt(-60.0, AHEAD, 1500) and len(pushes(sent)) == 5
+    assert not d.tilt(-60.0, AHEAD, 1500) and len(look_pushes(sent)) == 5
     assert "in 500 ticks and 5 pushes" in log[-1]
 
     d, sent, _ = fighter([Actor(40, 6, 3, (11.0, 0.0, 0.0))])
     assert not d.quiet(ORIGIN, facing(0, 0), 1000) and not sent
     d.s["actors"] = [Actor(40, 6, 3, (13.0, 0.0, 0.0)), Actor(41, 2, 2, (3.0, 0.0, 0.0))]
-    assert d.quiet(ORIGIN, facing(0, 0), 1010) and pushes(sent)[0][1] < 0.0, sent
+    assert d.quiet(ORIGIN, facing(0, 0), 1010) and look_pushes(sent)[0][1] < 0.0, sent
     assert not d.quiet(ORIGIN, facing(0, -65), 1030) and len(sent) == 2
     d.s["actors"] = [Actor(40, 6, 3, (8.0, 0.0, 0.0))]
-    assert d.quiet(ORIGIN, facing(0, -65), 1040) and pushes(sent)[1][1] > 0.0, sent
+    assert d.quiet(ORIGIN, facing(0, -65), 1040) and look_pushes(sent)[1][1] > 0.0, sent
     assert not d.quiet(ORIGIN, facing(0, 3), 1060) and "rested" not in d.s
     d.s["goal"], d.s["actors"] = level3.GOALS.index(46), []
     assert not d.quiet(ORIGIN, facing(0, 3), 1300) and len(sent) == 4, sent
@@ -81,7 +76,7 @@ def view_after_a_set_back():
     d, sent, _ = fighter([])
     d.rest(facing(0, 0), 5000)
     d.rest(facing(0, 0), 1000)
-    assert len(pushes(sent)) == 2 and d.s["tilt"]["t0"] == 1000 and d.s["tilt"]["k"] == 1, sent
+    assert len(look_pushes(sent)) == 2 and d.s["tilt"]["t0"] == 1000 and d.s["tilt"]["k"] == 1, sent
 
 
 @check
@@ -90,6 +85,11 @@ def view_pace():
     estimate. With no usable readings, assume 8 ticks per second."""
     d, _, _ = fighter([])
     assert d.ticks_a_second() == 8.0
+    # At 100 degrees a second, 50.5 degrees takes 4.04 ticks. Both axes use the rounded four.
+    assert d.stick_for(50.5, 25.0) == (d.look.stick(-1.0, 0.5), 4)
+    assert d.stick_for(-51.0, -31.25)[1] == 5
+    assert d.stick_for(0.05, -0.05) == ((0.0, 0.0), 4)
+    assert d.stick_for(float("nan"), -25.0) == (d.look.stick(0.0, -0.5), 4)
     d.s["pace_samples"] = [PaceSample(10.0 + k, 1000 + 30 * k) for k in range(6)]
     assert d.ticks_a_second() == 30.0
     steps = [PaceSample(10.0 + 0.25 * k, 1000 + 7 * k) for k in range(40)]

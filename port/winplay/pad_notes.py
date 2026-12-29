@@ -1,6 +1,7 @@
 """Match scripted gamepad presses to frames to tell which presses the game could see.
 
-The game reads the pad once per frame. A press between frames is lost.
+The game reads the pad once per main loop frame. It also reads it during loading.
+A press entirely between reads is lost.
 The title screen accepts the first press from the frame before the menu map loads.
 Look for the loading pause in the frame notes [(run second, frame number)]."""
 
@@ -10,7 +11,8 @@ import re
 
 # the runtime's line of a step; the brackets after the line's number may say more
 PAD_LINE = "port runtime: gamepad script: "
-PAD_STEP_RE = re.compile(r"^port runtime: gamepad script: ([\d.]+) s \(line (\d+)(?:, [^)]*)?\): (.*)$")
+PAD_LINE_PATTERN = "^" + re.escape(PAD_LINE)
+PAD_STEP_RE = re.compile(PAD_LINE_PATTERN + r"([\d.]+) s \(line (\d+)(?:, [^)]*)?\): (.*)$")
 PAD_CLOCK_SPAN = 300.0          # seconds to each side of a step whose notes tell where the runtime's clock began
 MENU_MARGIN_SECONDS = 10        # include frame gaps this far before and after the menu presses
 PRESS_SLACK = 0.25              # seconds allowed for a frame note to arrive after the button is released
@@ -30,7 +32,8 @@ def timed_steps(lines):
     for k, (when, text) in enumerate(lines):
         match = PAD_STEP_RE.match(text)
         if match:
-            steps.append((k, when, float(match.group(1)), int(match.group(2)), match.group(3)))
+            second, line, action = match.groups()
+            steps.append((k, when, float(second), int(line), action))
     # Keep the pairs in increasing order of offset. The first is the minimum.
     got, soonest, upto = {}, collections.deque(), 0      # (soonest: ClockPairs)
     for k, _, own, line, what in steps:
@@ -46,11 +49,6 @@ def timed_steps(lines):
             soonest.popleft()
         got[k] = PadStep(soonest[0].offset + own, own, line, what)
     return got
-
-
-def pad_seconds(lines):
-    """Map each step's index in LINES [(time, text)] to its estimated time on the harness clock."""
-    return {k: step.second for k, step in timed_steps(lines).items()}
 
 
 # ---- the presses

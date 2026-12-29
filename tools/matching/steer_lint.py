@@ -18,7 +18,7 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import source_tree
-from reduced import find_body, match_brace
+from reduced import _skip_literal, match_brace
 from xbe import ROOT
 
 DESCRIPTION = """Classes each change to a decompiled function by the rules of"""
@@ -48,7 +48,9 @@ CALL = re.compile(r'\b([A-Za-z_]\w*)\s*\(')
 BARE_DECLARATION = re.compile(r'^\s*(?:const\s+)?[A-Za-z_]\w*\s*[*&]?\s*[A-Za-z_]\w*\s*;\s*$')
 NEW_LOCAL = re.compile(r'^\s*(?:const\s+)?([A-Za-z_][\w:]*)(?:\s*(\*+|&)\s*|\s+)(?:const\s+)?([A-Za-z_]\w*)\s*(=|;|\[)')
 ZERO_TEST_TOKENS = {'!', '<=', '==', '!=', '>', '<', '>=', '0'}
-MARKER = re.compile(r'^[ \t]*//[ \t]*@retail[ \t]+(0x[0-9a-fA-F]+)\b[^\n]*$', re.M)
+# Only these markers have a body of their own. A compiler-generated symbol
+# such as a deleting destructor can sit directly above another marker.
+MARKER = re.compile(r'^[ \t]*//[ \t]*@retail[ \t]+(0x[0-9a-fA-F]+)(?:[ \t]+(?:standard|abstract))?[ \t]*\r?$', re.M)
 CONTENT = ('helper', 'type', 'control', 'include')
 # Removing one of these tokens suggests that a new if replaces existing control flow.
 GUARD_FREE = {'?', 'switch', 'case', '&&', '||', 'while', 'for', 'do', 'else', 'if', 'goto'}
@@ -72,12 +74,16 @@ def functions(text):
     out = {}
     for m in MARKER.finditer(text):
         va = int(m.group(1), 16)
-        try:
-            start, _ = find_body(text, va)
-        except ValueError:
+        i = m.end()
+        # A prototype can precede the definition under the same marker.
+        while i < len(text) and text[i] != '{':
+            i = max(i + 1, _skip_literal(text, i))
+        if i >= len(text) or va in out:
             continue
-        if va not in out:
-            out[va] = (m.start(), match_brace(text, start - 1) + 1)
+        try:
+            out[va] = (m.start(), match_brace(text, i) + 1)
+        except ValueError:
+            continue  # incomplete body
     return out
 
 
@@ -476,7 +482,7 @@ def _source_at(commit, path):
 
 def main():
     ap = argparse.ArgumentParser(description=DESCRIPTION)
-    ap.add_argument('paths', nargs='*', help='sources to compare (default: every changed one under src/)')
+    ap.add_argument('paths', nargs='*', help='sources to compare (default: .cpp files listed by git diff under src/)')
     ap.add_argument('--base', default='HEAD', help='compare the working tree with the point HEAD left this commit '
                     '(git merge-base REV HEAD; default HEAD)')
     ap.add_argument('--old', help='compare this file ...')

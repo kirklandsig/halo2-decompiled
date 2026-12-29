@@ -1,8 +1,8 @@
 """Plan and follow routes through the later levels while the game runs.
 
 Start at later_go. It asks for a route, checks for the answer and follows the route one sample at a time.
-later_blocked handles a route the unit cannot follow. later_ground and later_footing check for falls
-before the unit jumps, steps aside or moves in a fight."""
+later_blocked handles a route the unit cannot follow. later_ground gets the floor map.
+later_footing checks for falls before some jumps, steps aside and moves in a fight."""
 import collections
 import math
 import os
@@ -42,7 +42,8 @@ class PlannedWalk:
     "t" is the tick of the last sample. "ask" is the question to the planner, and "asked", "asked_at" and "asked_from"
     are the second, the tick and the place it was asked at.
     "got" is the tick of the last progress. The tick in "best" can be later: it moves on while the walk waits for a
-    turn of the view. "tried" counts the jumps and steps aside since the last progress.
+    turn of the view. "tried" counts jump attempts after JUMP_AFTER ticks and attempts to step aside
+    since the last progress. An attempt counts even if the footing check stops it.
     "off" is the distance from the line to the next place. "along" is the fraction of that line covered.
     "over" counts samples near a walk or jump point but well above or below it. The count carries over
     from one point to the next on the same route.
@@ -228,7 +229,7 @@ class PlannedWalk:
 
     @staticmethod
     def fell(pos, a, b):
-        """Whether the unit is well under the line from place a to place b."""
+        """Whether the unit is more than UNDER_IT below the lower of places a and b."""
         return pos[2] < min(a[2], b[2]) - UNDER_IT
 
     def left_the_way(self, tick, pos, key, w, a, b):
@@ -271,7 +272,9 @@ class PlannedWalk:
 
     def way_jump(self, tick, pos, fw, w, to, held):
         """A jump toward the next place, that the way asks for or that something held the unit for. Where the way itself
-        goes down behind a rim, it goes for the place below: a jump to the rim would end on it, or before it."""
+        goes down behind a rim, a jump to the rim could end on it or before it. Unless the next place calls
+        for a jump, aim for a drop at that place or the following one if it is less than 2.0 away horizontally
+        from the next place."""
         w["tried"] += held >= JUMP_AFTER
         down = next((q for q in w["way"][w["i"]:w["i"] + 2] if q.how == "drop" and flat(q, to) < 2.0), None)
         if to.how != "jump" and not down and not self.later_safe(pos, to, 1.2):
@@ -399,7 +402,8 @@ class PlannedWalk:
         return True
 
     def hold_place(self, pos, key, w, to):
-        """The place just before the unit, kept for the next plans as one that is shut."""
+        """Keep the place just ahead of the unit as shut for the next plans.
+        Skip it if the route ends "near" and the target is within 1.0 horizontally."""
         d = max(flat(pos, to), 0.01)
         step = min(0.6, d)
         if w["end"] != "near" or d > 1.0:
@@ -469,8 +473,8 @@ class PlannedWalk:
                                for y in (0.0, -BESIDE, BESIDE))
 
     def later_room(self, pos, way, most):
-        """How far the floor goes on from a place before a fall, up to MOST, which is also the answer before a wall and where
-        no map of the floor is there."""
+        """How far the floor goes on from a place before a fall, up to MOST.
+        Return MOST at a wall or without a floor map. If the wall marks a rim, return the distance to it."""
         g = self.ground_near(pos)
         if g is None:
             return most
@@ -485,7 +489,7 @@ class PlannedWalk:
 
     def fall_between(self, pos, to):
         """Whether the straight line to a place leads over a fall. It tells of the first LOOK_AHEAD of it at the most, and of
-        nothing where the map does not have the floor under the unit, as on a lift or a car."""
+        nothing where the map is missing or marks a fall under the unit, as on a lift or a car."""
         g = self.ground_near(pos)
         if g is None or floor_letter(g, *pos[:2]) == "o":
             return False

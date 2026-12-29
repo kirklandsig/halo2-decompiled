@@ -1,7 +1,8 @@
 /* port/runtime/gamepad_reports_send.c sends motor speeds, startup commands
    and lamp settings to the pads that gamepad_reports.c reads.
-   Start at port_report_pads_send for normal play, port_report_pads_off
-   for program shutdown and port_report_send_no_more for a pad that leaves.
+   Start at port_report_pads_send for normal play and normal shutdown,
+   port_report_pads_off for emergency shutdown and port_report_send_no_more
+   for a pad that leaves.
 
    It goes through a second opening of the pad, for writing: a write through the
    one that waits in a read would wait for the read. One thread sends to every
@@ -117,8 +118,8 @@ static void port_report_pad_off(struct port_report_pad *pad)
 	port_report_send_final(pad, PORT_REPORT_LEAVE);
 }
 
-/* the pad has not taken a report for its motors; after so many it is asked no
-   more */
+/* Count a failed motor report. At the limit, suspend regular writes.
+   They can resume when the pad wakes. Shutdown can still send final reports. */
 static void port_report_refused(struct port_report_pad *pad)
 {
 	if (pad->refused + 1 < PORT_REPORT_REFUSED_MOST)
@@ -143,8 +144,8 @@ static int port_report_begin(struct port_report_pad *pad, int port, long long no
 	length = pad->kind->begin(pad, port, now, pad->report);
 	if (length > 0 && !pad->out)
 		port_report_open_out(pad);
-	/* (one that the pad does not take is one it does not answer: the kind's
-	   file has it sent again) */
+	/* A failed write gets no answer. The kind's file decides whether
+	   to try again. */
 	if (length > 0 && pad->out)
 	{
 		pad->waits_motors = 0;

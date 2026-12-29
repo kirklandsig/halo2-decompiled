@@ -3,7 +3,7 @@
 
    The queue holds no vertex buffers or texels (graphics_calls.c): the game asks before it writes over them,
    and then every queued call has run. Here each piece of memory kept for the check is
-   summed up when the first call that needs it is queued, and once more when all have run: a piece that
+   summed up when the check first records it, and once more when all queued calls have run: a piece that
    changed was written while a draw might still have to read it.
    The device itself can write pixels back to target memory. The check
    suppresses reports for any piece that overlaps a recorded target range.
@@ -35,7 +35,6 @@ static unsigned long port_kept_compared, port_kept_changed;
 /* PORT_PHYSICAL_MASK strips the cached or write-combined address bits before the game and video memory range is
    checked. PORT_PHYSICAL_START is where that range begins, with the game's own memory (graphics_core.h). */
 #define PORT_PHYSICAL_MASK 0x0fffffffu
-#define PORT_PHYSICAL_START 0x61000u
 
 /* the memory of the targets set through the queue, by its physical address */
 static struct
@@ -99,11 +98,15 @@ void port_calls_check_done(void)
 	{
 		struct port_kept_piece *piece = &port_kept_pieces[port_kept_places[i]];
 		port_kept_compared++;
-		if (port_hash64(PORT_HASH64, piece->at, piece->bytes) != piece->sum && !port_kept_overlaps_target(piece) &&
-			port_kept_changed++ < PORT_KEPT_LINES)
-			fprintf(stderr, "graphics: second thread check: %s at %08lx (%lu bytes) changed while queued draws needed it, "
-				"in picture %lu\n", piece->what, (unsigned long)port_video_physical(piece->at), (unsigned long)piece->bytes,
-				port_graphics.swaps);
+		if (port_hash64(PORT_HASH64, piece->at, piece->bytes) != piece->sum && !port_kept_overlaps_target(piece))
+		{
+			/* A wrapped count of zero is still past the reporting limit. */
+			port_kept_changed++;
+			if (port_kept_changed && port_kept_changed <= PORT_KEPT_LINES)
+				fprintf(stderr, "graphics: second thread check: %s at %08lx (%lu bytes) changed while queued draws "
+					"needed it, in picture %lu\n", piece->what, (unsigned long)port_video_physical(piece->at),
+					(unsigned long)piece->bytes, port_graphics.swaps);
+		}
 		piece->at = NULL;
 	}
 	port_kept_count = 0;

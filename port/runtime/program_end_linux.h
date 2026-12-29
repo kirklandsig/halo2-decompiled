@@ -16,9 +16,12 @@ void port_files_finish(void) __attribute__((weak));
    those may wait for ever. The player closed the window, or chose an entry
    that ends the game, and sees nothing of the program any more, but left
    running it keeps its folders: the next start would say that another copy
-   of the game runs. A saved game being written has long been waited for by
-   then (files.c) */
+   of the game runs. An exit function waits up to three seconds for writes
+   (files.c). If graphics shutdown stalls, the limit can expire before
+   that function runs. */
 #define PORT_END_SECONDS 15
+#define PORT_END_QUOTE(value) #value
+#define PORT_END_TEXT(value) PORT_END_QUOTE(value)
 
 /* the status the end was to have; PORT_END_BY_INTERRUPT: none, the
    interrupt signal ends the process, so whoever started the program sees
@@ -39,7 +42,8 @@ static void port_end_take_interrupt(void)
 /* The thread of the limit: wait, say that the end did not finish, and end the process. */
 static void *port_end_limit(void *unused)
 {
-	static const char line[] = "port runtime: the program's end did not finish in 15 s; the process ends at once\n";
+	static const char line[] = "port runtime: the program's end did not finish in "
+		PORT_END_TEXT(PORT_END_SECONDS) " s; the process ends at once\n";
 	struct timespec rest = {PORT_END_SECONDS, 0};
 	struct sigaction plain;
 	(void)unused;

@@ -22,7 +22,7 @@ final class GameFiles {
     }
 
     // A file or folder as a Tree lists it. bytes is below zero if the size is not known.
-    // modified tells a changed file from the one of an earlier copy. It need not be a time.
+    // Copy compares modified with the earlier copy. It need not be a time or change with the file.
     static final class Entry {
         final String name, id;
         final boolean folder;
@@ -122,16 +122,15 @@ final class GameFiles {
     }
 
     // Find packs in this folder and its subfolders. Depth counts folders below content.
-    // Either patch.lvl or patch_v3.lvl marks a pack. As in the game's search, stop
-    // at a pack below the starting folder. The starting folder itself can hold
-    // a pack and folders of other packs.
+    // Below the starting folder, either list name stops the search even if fault() rejects the pack.
+    // The starting folder itself can hold a pack and folders of other packs.
     private void scanPacks(String folder, String path, int depth) throws IOException {
         SortedMap<String, Entry> inside = inside(folder, path);
-        boolean pack = inside.containsKey("patch.lvl") || inside.containsKey("patch_v3.lvl");
-        Fault fault = fault(inside, pack, depth);
+        boolean hasPackList = inside.containsKey("patch.lvl") || inside.containsKey("patch_v3.lvl");
+        Fault fault = fault(inside, hasPackList, depth);
         String place = path;
         // A pack's files may lie in content itself, or the player chose the pack's own folder. It keeps that folder's name.
-        if (depth == 0 && (pack || fault != null)) {
+        if (depth == 0 && (hasPackList || fault != null)) {
             String name = tree.name(folder).toLowerCase(Locale.ROOT);
             if (!isSafe(name))
                 throw new IOException();
@@ -142,15 +141,16 @@ final class GameFiles {
         for (Map.Entry<String, Entry> item : inside.entrySet()) {
             String name = item.getKey();
             Entry entry = item.getValue();
-            if (!entry.folder && pack && fault == null)
+            if (!entry.folder && hasPackList && fault == null)
                 files.put(place + "/" + name, entry);
-            else if (entry.folder && (!pack || depth == 0) && depth < 2 * packDepth && !name.startsWith("."))
+            else if (entry.folder && (!hasPackList || depth == 0) && depth < 2 * packDepth && !name.startsWith("."))
                 scanPacks(entry.id, path + "/" + name, depth + 1);
         }
     }
 
-    // Why the files in a folder are no pack that can be played. Null if they are one, or have nothing of one.
-    private static Fault fault(Map<String, Entry> inside, boolean pack, int depth) {
+    // Why the launcher leaves out a possible pack. Null if the names and depth pass or show no sign of a pack.
+    // This does not check the contents of the files.
+    private static Fault fault(Map<String, Entry> inside, boolean hasPackList, int depth) {
         boolean map = false, packed = false;
         for (String name : inside.keySet()) {
             if (inside.get(name).folder)
@@ -160,7 +160,7 @@ final class GameFiles {
             // has the same name without the archive extension.
             packed |= name.matches(".*\\.(zip|rar|7z)") && !inside.containsKey(name.substring(0, name.lastIndexOf('.')));
         }
-        if (pack)
+        if (hasPackList)
             return depth > packDepth ? Fault.TOO_DEEP : map ? null : Fault.NO_MAP;
         return map ? Fault.NO_LIST : packed ? Fault.PACKED : null;
     }

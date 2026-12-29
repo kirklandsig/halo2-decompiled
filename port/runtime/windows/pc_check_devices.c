@@ -58,7 +58,7 @@ void part_break(void)
 
 /* ---- the graphics card ---- */
 
-/* the one kind of device that vulkan_api.h has no name for: the port does not ask for it */
+/* a virtual graphics card, a kind of device that vulkan_api.h has no name for */
 #define VIRTUAL_CARD 3
 #define MOST_CARDS 8
 
@@ -146,7 +146,8 @@ void part_graphics(void)
 #define WAVE_DEVICE_TAKEN 4
 #define WAVE_NO_DRIVER 6
 
-/* Opens the default device as the game does, plays half a second of silence and takes the time of both. */
+/* Opens the default device in stereo, plays half a second of silence and takes the time of both.
+   The game can try six channels first and pauses the device before it queues sound. */
 void part_sound(void)
 {
 	static char silence[SOUND_BLOCKS][SOUND_BLOCK_BYTES];
@@ -334,7 +335,8 @@ static int pairs_of_halves(int left, int right, int grips)
 	return pairs;
 }
 
-/* Reports the gamepads the game reads directly from their device reports.
+/* Reports unmapped gamepads whose device reports the game knows how to read.
+   The count includes models that a launcher tells the game to ignore.
    known gives the count of each kind. If beside is true, an Xbox pad is
    also present. Warn that Windows may list the same pad twice. Otherwise
    report the count of each kind. */
@@ -454,8 +456,9 @@ enum { CHINESE = 0x04, JAPANESE = 0x11, KOREAN = 0x12 };
 #define WITH_CTRL_AND_ALT 0x600
 #define MOST_LAYOUTS 32
 
-/* whether a keyboard layout has signs behind the right alt key, and
-   whether it is one whose text goes through a window of its own */
+/* Checks whether a layout uses Ctrl and Alt for any of the signs below
+   and whether its language is Chinese, Japanese or Korean. These languages
+   may use a separate window for entering text. */
 void part_keyboards(void)
 {
 	static const port_wide signs[] = L"@{[]}\\~|#\x20ac";
@@ -524,6 +527,7 @@ static unsigned int displays; /* how many there are */
 
 /* Counts each display Windows lists. Records the scale of the first MOST_SCALES displays
    and reports the size and scale of the first SHOWN_DISPLAYS.
+   Uses 100% when Windows does not supply the scale.
    Returns 1 so Windows continues to the next display. */
 static int __stdcall one_display(void *display, void *unused, long *edges, intptr_t word)
 {

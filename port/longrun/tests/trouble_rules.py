@@ -139,6 +139,25 @@ def unfinished(folder):
                  "the wait until a save clears an unfinished file away", "%s, %s" % (waits, said and said.group(1)))
 
 
+def unfinished_at_exit(folder):
+    """Each exit must report pending saves after any fault in the exit itself."""
+    case = Trouble(SimpleNamespace(out=folder, windows=True), "signed-out")
+    case.kept, case.tell_all = Kept(), mock.Mock()
+    drive = case.drives / "u"
+    drive.mkdir(parents=True)
+    (drive / "save").touch()
+    (drive / "save.port-new-1").touch()
+    (drive / "other.port-whole").touch()
+    bad = 0
+    for finish, action in ((case.close, "close"), (case.leave, "close"), (case.sign_out, "sign-out")):
+        run = SimpleNamespace(closed_at=None, left_after=0, ended_with=None, lines=list, faults=[], told=[])
+        case.start = mock.Mock(return_value=run)
+        finish("main menu")
+        expected = ["it did not come to the " + action, "2 files of a save that was not finished are left"]
+        bad += check(run.faults == expected, "unfinished saves after %s" % finish.__name__, run.faults)
+    return bad
+
+
 def saved_map(folder):
     """Check that a map keeps its letter, the short name that Game.letter_for gives it for one session.
     The map to resume gets its letter before the first reading. The readings then give another map,
@@ -281,5 +300,5 @@ def trouble_rules(folder):
     bad = closes(folder)
     for what, got, faults in RULES:
         bad += check(len(got) == faults, "%s: %d faults" % (what, faults), "; ".join(got) or "none found")
-    bad += kinds_of_start() + cut_off() + new_save() + unfinished(folder)
+    bad += kinds_of_start() + cut_off() + new_save() + unfinished(folder) + unfinished_at_exit(folder)
     return bad + saved_map(folder) + look_speed(folder) + sign_outs(folder) + level_entries(folder) + thread_search(folder)

@@ -189,7 +189,7 @@ static void startup_heap()
 {
 	holder_storage storage;
 	long *counter = 0;
-	/* the game's first heap has an address and no bytes */
+	/* Test a heap that has an address and no bytes. */
 	s_allocator_globals *g = install_holder(storage, tiny, 0, &counter);
 	CHECK("zero-byte startup heap constructs", g && g->allocator);
 	if (!g || !g->allocator)

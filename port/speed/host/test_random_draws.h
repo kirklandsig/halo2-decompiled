@@ -59,7 +59,8 @@ static void test_texture(unsigned which, int dark)
 	for (i = 0; i + unit <= past; i += unit)
 	{
 		BYTE *to = &test_bytes[which][i];
-		unsigned part, like = test_next(zeros ? 12 : 3);        /* 1 requests zero alpha where handled below. 2 clears all bytes. */
+		/* Unless copied, 1 requests zero alpha where handled. 2 clears the bytes. */
+		unsigned part, like = test_next(zeros ? 12 : 3);
 		if (one_colour && i)
 		{
 			memcpy(to, test_bytes[which], unit);
@@ -200,12 +201,16 @@ static void test_random_triangles(unsigned stages, int weighed, int dark)
 
    A stage of a colour program takes four inputs, A to D, a byte each: the
    register in bits 0 to 3, 0x10 for its alpha, and in bits 5 to 7 a mapping.
-   Mapping 1 gives 1 less the number, so 0x20, which is register 0 through it,
-   is a 1. A stage's results are A times B, C times D and their sum. The registers
+   Mapping 1 clamps the number to the range 0 to 1 and subtracts it from 1.
+   Thus 0x20, which is register 0 through it, is a 1. A stage normally gives
+   A times B, C times D and their sum. An RGB product can be a dot product.
+   R0's alpha can select one product in place of the sum. The registers
    are 0 nothing, 1 and 2 the constants, 3 the fog's colour, 4 and 5 the first
    and the second colour, 8 to 11 the texels, 12 (0xc) R0 and 13 R1. The final
-   step also has 14, the second colour and R0 added, and 15, its own E times F.
-   The low byte of its second word holds flags: 0x80 limits the sum in 14 to 1.
+   step also has 14, the sum of the second color and R0, and 15, its own E times F.
+   The low byte of its second word holds flags. Before the addition each input
+   is clamped to the range 0 to 1. Flag 0x40 inverts the second color and 0x20
+   inverts R0. Flag 0x80 limits the sum in 14 to 1.
    graphics_pixel_colour.c works a program out. */
 
 /* a register an input may read: often a texel */
@@ -215,7 +220,7 @@ static unsigned test_register(void)
 	return test_next(5) < 2 ? 8 + test_next(4) : others[test_next(12)];
 }
 
-/* four inputs: any mapping in one of four, else the number as it is */
+/* four inputs: any mapping in one of four, else the number clamped to the range 0 to 1 */
 static DWORD test_inputs(unsigned alpha)
 {
 	DWORD out = 0;
@@ -298,8 +303,8 @@ static void test_random_program(void)
 	}
 }
 
-/* a random program over dark textures and colours, with any blend and
-   channels */
+/* a random program over dark textures and colours, with a choice of blend
+   factors and operations and one of four channel masks */
 static void test_random_draw(void)
 {
 	unsigned stages = 1 + test_next(4), stage;

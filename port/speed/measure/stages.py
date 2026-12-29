@@ -14,7 +14,7 @@ DRAWING_STAGES = [
     ("software drawing's queue", "queue.c queue_triangles.c queue_state.c queue_rows.c queue_visibility.c "
      "queue_internal.h queue.h bands.c meets.c threads.c census.c"),
 ]
-# a source file's stage: the first row whose beginning it has
+# A source file takes the first matching row. A port/ prefix can also follow any slash in the path.
 FILE_STAGES = [("port/graphics/graphics_" + name, "%s (graphics_%s)" % (stage, name))
                for stage, names in DRAWING_STAGES for name in names.split()] + [
     # (each a part of the file that takes it in)

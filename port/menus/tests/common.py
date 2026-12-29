@@ -82,14 +82,14 @@ def dry_run(*args):
 
 
 def parts():
-    """Every loaded module of the runner's, the checks' own among them."""
+    """Every loaded module in the runner, measures and tests packages."""
     return [module for name, module in sorted(sys.modules.items())
             if name.split(".")[0] in ("runner", "measures", "tests")]
 
 
 @contextlib.contextmanager
 def replaced(**stand_ins):
-    """Puts a stand-in for each of these names into every part of the runner that has the name, while the block runs."""
+    """Puts a stand-in for each name into every module in parts() that has the name, while the block runs."""
     before = [(part, name, getattr(part, name)) for part in parts() for name in stand_ins if hasattr(part, name)]
     assert set(name for _, name, _ in before) == set(stand_ins), ("no part of the runner has one of %s" %
                                                                   sorted(stand_ins))

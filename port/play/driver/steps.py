@@ -120,8 +120,8 @@ class Steps:
 
     def step_back(self, f, place, pos, tick):
         """A step away from an enemy at place, or to one side where the last one met a wall; none where no way has a
-        footing. Near an edge it goes along it or round the enemy, to where a blow does not throw the unit off. On a car the
-        step back to its middle line, wherever the enemy is: they push."""
+        footing. Where the driver knows how far the floor extends, it favors the step that leaves the most room
+        behind the unit for a blow. On a car the step back to its middle line, wherever the enemy is: they push."""
         away = heading(pos, self.back_to_middle(pos)) if self.middle_line() else heading(place, pos)
         turn = BLOCKED_TURNS[f.get("blocked", 0)]
         ways = [way for way in (away + math.radians(t) for t in (turn, *AWAY)) if self.footing(pos, way)]

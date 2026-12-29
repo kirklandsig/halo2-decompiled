@@ -301,7 +301,7 @@ def check_time_limit(calls, out):
     link, faults = calls.link, []
     # calls_test.cpp selects these two cases by argument count. Two arguments spin and five wait in pause (call 29).
     # A row of run.threads is (thread ID, is main, system call number, stack pointer, instruction pointer, stack bytes).
-    # The number is -1 for a thread that is in no system call.
+    # The number is -1 for a thread stopped outside a system call and None if its registers are unavailable.
     run = link.Run(calls.program("stop"), out, 2, ["fault", "spin"]).go()
     report = calls.fault(run.err)
     main = next((t for t in run.threads if t[1]), (None,) * 6)
@@ -438,7 +438,7 @@ def check_fault_pages(link):
 
 def check_elf_sections(case, link, out):
     """Check the offsets, stand-in sizes and alignments read from an ELF object, also with an extended section count.
-    An object with an extended count has 0 as the count in its ELF header and 0xffff as the index of the section names.
+    This test extends both fields. The ELF header has 0 as the section count and 0xffff as the section name table index.
     Section header 0 holds the real numbers. object_alignments follows them. elf_symbols returns None, which leaves the
     symbols to nm and readelf, and data_offsets finds nothing."""
     folder = fresh(out / "elf-sections")

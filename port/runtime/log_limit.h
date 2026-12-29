@@ -1,6 +1,9 @@
-/* port/runtime/log_limit.h: declares the lock shared by two log operations.
+/* port/runtime/log_limit.h: declares the lock shared by log operations.
    log_limit.c trims the log. When the game starts without a terminal,
-   player.c can move the log from memory to a file. */
+   player.c can move the log from memory to a file. It tries to take the
+   lock for the move and when replacing the log's descriptor after a disk
+   returns. Both operations proceed if the wait times out.
+   Crash reporting uses the lock to wait for these operations. */
 #ifndef PORT_LOG_LIMIT_H
 #define PORT_LOG_LIMIT_H
 

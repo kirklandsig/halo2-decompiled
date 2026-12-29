@@ -18,7 +18,7 @@ class Function:
 
     def __init__(self, lines, in_place=IN_PLACE, divisors=(), whole=True):
         self.lines = lines
-        self.divisors = divisors     # variables of the source of which one inverse serves several divisions
+        self.divisors = divisors     # divisors marked for possible sharing of an inverse
         self.asked = ()              # and those of which a root or a sine was taken twice
         self.block = []          # by line: the number of its basic block. part() and sink() move single lines to another
         self.labels = {}         # by label: the number of the block that it begins
@@ -104,7 +104,8 @@ class Function:
 
     def part(self):
         """Assign separate block numbers to operations from branches that clang folds into a select.
-        An operation used only by selects gets its own block. Operations used only in that block join it.
+        An arithmetic operation of the source used only by selects gets its own block.
+        Other arithmetic of the source used only in that block joins it.
         This changes the rounding analysis and leaves the LLVM instructions in place."""
         number = self.block_count
         for i in sorted(self.steps, reverse=True):
@@ -268,7 +269,8 @@ class Function:
 
     def dropped(self, i):
         """The edges (from, to) on which the value of line i dies: it is live out of the first block and not into the second, so
-        the float unit would have to throw it away there. Not an edge that hands over another value of the same variable."""
+        the float unit would have to throw it away there. Skip edges that give the value to a phi.
+        Also skip edges into blocks that give the same phi a different value."""
         live_in, live_out, given = self.live_range(i)
         predecessors = self.predecessors()
         name = RESULT.match(self.lines[i]).group(1)
@@ -325,7 +327,7 @@ class Function:
         if kind == "negate":
             return [m.group(4)]
         if kind == "intrinsic":
-            return [re.sub(r"^float (?:\w+ )*(?=[%s\d.+-])" % "%", "", part.strip()) for part in m.group(5).split(",")]
+            return [re.sub(r"^float (?:\w+ )*(?=[%\d.+-])", "", part.strip()) for part in m.group(5).split(",")]
         if kind in ("widen", "to"):
             return [m.group(3)]
         if kind == "return":

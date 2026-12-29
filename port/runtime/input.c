@@ -23,8 +23,8 @@
    - input_read_gamepads tests XInputGetState with SUCCEEDED, so a failure must
      have the top bit set: the port returns E_FAIL then.
    - input_send_rumble sends rumble again only when the request's status is
-     ERROR_SUCCESS and waits while it is ERROR_IO_PENDING; the port takes a
-     request at once and marks it ERROR_SUCCESS. */
+     ERROR_SUCCESS. It skips the gamepad while the status is ERROR_IO_PENDING.
+     The port takes a request at once and marks it ERROR_SUCCESS. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -45,8 +45,9 @@
 #include "stick_reach.h"
 
 #ifdef __APPLE__
-/* port/macos/host/gamepad_mac.c: looks at the gamepads, once a frame, with
-   one plugged in or none */
+/* port/macos/host/gamepad_mac.c: polls gamepads on the main thread when
+   the backend starts and on each check for changes while it runs,
+   with one plugged in or none */
 void PORT_HOST_CALL port_mac_gamepads_poll(void);
 #endif
 
@@ -85,7 +86,7 @@ static struct
 	struct port_input_presses presses;
 } port_gamepad_keyboard[PORT_GAMEPAD_PORTS];
 /* port_gamepad_lent is the port whose keyboard lets a gamepad in when no other
-   port is free (port_gamepad_lend), or -1. port_gamepad_let_in is the port
+   requested port is free (port_gamepad_lend), or -1. port_gamepad_let_in is the port
    where a gamepad has come in that way, or -1. It stays set until the next
    port_gamepad_lend tells the keyboard's source. By then that gamepad may be
    gone again, and another one there. Lock held. */
@@ -184,7 +185,7 @@ static int port_gamepad_take(unsigned ports)
 	}
 	/* If no requested port is free, try the keyboard's port if the mask
 	   allows it. Keep the keyboard's state and pending presses alongside
-	   the new gamepad. The game already has this port open. */
+	   the new gamepad. The keyboard's insertion already covers this port. */
 	if (result < 0 && port_gamepad_lent >= 0 && (ports & ~script_ports & (1u << port_gamepad_lent)))
 	{
 		result = port_gamepad_lent;
@@ -601,13 +602,16 @@ static void port_input_register_exit(void)
    Either the keyboard or a gamepad can get the first port. A player who
    switches between them could lose the offer of that profile.
 
-   On the console the player chooses the port. Here the first press of Start
-   or A at the title chooses player one. If the keyboard or gamepad that
-   sends the press is in another seat, it trades places with the one in
-   the first seat. The new order stays in effect.
+   On the console the player chooses the port. Here a press of Start
+   or A outside a film can choose player one. If several presses are
+   waiting, the lowest seat number wins. If that seat is not the first
+   and the game knows the first gamepad, the two trade places.
+   If the first gamepad is gone, the player keeps the current seat.
+   The new order stays in effect.
 
-   Until then the game reads the others as still, since it must not see the
-   press where it came. Any other button chooses nothing (a click into the window
+   Until then the game reads the others as still while the first gamepad is
+   connected and no film is playing. It must not see the press where it came.
+   Any other button chooses nothing (a click into the window
    is one), nor does a press that ends a film. A gamepad script has its own order,
    and so has a program in which the keyboard has no port to itself. */
 
@@ -682,7 +686,8 @@ static int port_input_opens(int port)
 }
 
 /* a gamepad as the game reads it before the first press: still. A press of
-   start or A waits for its place, and any other is over; lock held */
+   start or A waits for its place. Other queued presses are lost, but a
+   button still held can count on a later read. Lock held. */
 static void port_input_read_still(int port, XINPUT_STATE *state)
 {
 	struct port_input_presses *presses = &port_gamepads[port].presses;
@@ -715,8 +720,9 @@ static void port_input_bring_up_to_date(int port)
 /* Swaps the first seat with the first other seat that has a pending
    Start or A press. The game must already know the first gamepad.
    Its own Start or A press takes priority and needs no swap.
-   With no other gamepad there is nothing to swap. A press that comes
-   after this check on another seat waits for the next frame. */
+   With no other gamepad there is nothing to swap. A later press on
+   another seat waits for the next check if the order is still undecided
+   and the first gamepad is still connected. */
 static void port_input_take_seat(void)
 {
 	int seat, unseated, others = 0;
@@ -751,7 +757,8 @@ static void port_input_take_seat(void)
    A script chooses its own ports. Otherwise the Android, Windows, Linux
    or Mac backend finds the gamepads. The Mac supplies its own
    port_evdev_start (port/macos/host/gamepad_mac.c).
-   XGetDeviceChanges reports each gamepad as the backend finds it.
+   XGetDeviceChanges reports a new gamepad if it is still connected
+   and did not join a port already occupied by the keyboard.
 
    input_open_devices asks for four gamepads and voice devices. The slots
    are fixed, so the allocation requests need no work. The first call
@@ -801,7 +808,7 @@ BOOL WINAPI port_XGetDeviceChanges(struct port_xdevice_type *type, DWORD *insert
 	port_gamepad_removals = 0;
 	changed = *insertions != 0 || *removals != 0;
 	pthread_mutex_unlock(&port_input_lock);
-	port_input_take_seat(); /* (the game asks once a picture, before its reads) */
+	port_input_take_seat(); /* (the game asks before its reads and separately before the intro) */
 	return changed;
 }
 

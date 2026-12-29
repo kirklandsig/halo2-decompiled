@@ -263,10 +263,10 @@ class ToyWorld:
             self.in12 = self.T
 
     def note_the_giving_back(self, driver):
-        """Note where the unit is as the driver gives back the script's lines, and later open the third level.
+        """Note where the unit is 27 ticks after the driver gives back the script's lines, and later open the third level.
         Each note says whether the unit is in the volume that the second level waits for: 5, then 0, then 3.
-        The third level begins with its opening scene at the first sample more than 400 ticks after the last lines are
-        given back. Its play begins 5 seconds later."""
+        The third level begins with its opening scene at the first sample more than 400 ticks after the last note.
+        Its play begins 5 seconds later."""
         phase = driver.s.get("l2", {}).get("phase")
         if phase == "wait0" and self.inside5_at_give_back is None:
             self.inside5_at_give_back = self.inside(5)
@@ -338,7 +338,7 @@ class ScriptedPad:
 class ToyAim(ScriptedPad):
     """Test the driver's aim against a moving target that changes direction.
     The look stick uses the game's dead zone and stretches, with a made-up turn curve and speeds.
-    Read the script every 0.05 seconds and apply each step when due.
+    Read the script on the first frame and then at least 0.05 seconds apart. Apply each step when due.
 
     fight_shares() returns two fractions of the requested duration. The first counts time on target.
     The second counts time on target with the trigger held. Both count the whole last frame."""
@@ -495,7 +495,7 @@ class ToyRide(ScriptedPad):
         self.wait.extend(lines)
 
     def by_seat(self):
-        """Whether the game would take the unit in from where it stands and looks."""
+        """Whether the unit meets the simulation's distance and horizontal angle limits for boarding."""
         h = math.radians(self.head)
         for (ahead, left), way, side, sight in (self.SEATS5 if self.fifth else self.SEATS)[self.KIND]:
             mark = (self.at[0] + ahead * math.cos(h) - left * math.sin(h), self.at[1] + ahead * math.sin(h) +
@@ -553,7 +553,8 @@ class ToyRide(ScriptedPad):
         return r
 
     def run(self, seconds, until=None):
-        """Run for up to seconds, sampling the driver every 0.2 seconds.
+        """Run in whole ticks until the requested time elapses.
+        Sample the driver on the first tick and then at least 0.2 seconds apart.
         Stop when until(self) is true. Return False only if the time runs out before that happens."""
         end = sample = read = self.t
         end += seconds
@@ -607,9 +608,9 @@ class ToyRide(ScriptedPad):
         """A tick in the seat. The fourth level's vehicle turns to where the view points and goes forward or backward by the
         stick. The fifth level's turns to where the stick points, counted from the view, or drives there backward if that
         is REVERSES_FROM degrees or more from its front.
-        A wall stops it, and so does the rock when it is driven farther onto that, which also tips it a little more each tick.
-        Off the rock it rights itself a little each tick until it is upright. Once on its side it puts the unit out. Else it goes on,
-        at the height of the road."""
+        A wall stops it. The rock stops it and tips it a little more each tick when the stick points forward
+        and the move would take it farther onto the rock. Otherwise it rights itself a little each tick until upright.
+        Once on its side it puts the unit out. Else it goes on, at the height of the road."""
         way, push = self.yaw, self.feet[1]
         if self.fifth and any(self.feet):       # (it goes where the stick points, counted from the view; backward too)
             way, push = self.yaw - math.degrees(math.atan2(*self.feet)), math.hypot(*self.feet)

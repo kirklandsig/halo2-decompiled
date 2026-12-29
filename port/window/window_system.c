@@ -13,7 +13,8 @@
    into the window, and what else it asks (a size, full screen, the title) goes to
    the window's thread as a message, which the system's loops hand on as well.
    With HALO2_PORT_WINDOW_THREAD=0 the game's thread opens the window and takes
-   its messages at its frames and reads. docs/desktops.md, "Held by its title bar".
+   its messages at frames, at gamepad reads and during long frames.
+   See docs/desktops.md, "Held by its title bar".
 
    Alt or F10 alone do not open the window's menu, whose loop would hold its
    messages too; Alt+F4 still closes. */
@@ -319,9 +320,9 @@ static void port_system_take_messages(void)
 /* what the system is asked for once, before the window: how it treats this program */
 static void port_system_prepare(void)
 {
-	/* aware of each display's own density where the system can (Windows 10 from 2017),
-	   else of the main display's: a window on a second display of another density is then
-	   not stretched by the system */
+	/* Ask for awareness of each display's own density where the system can (Windows 10 from 2017).
+	   Otherwise ask for awareness of the main display's density. Windows may then stretch
+	   the window on a second display of another density. */
 	if (!port_system.each_display || !port_system.each_display(PORT_SYSTEM_EACH_DISPLAY))
 		port_system.density_aware();
 	/* a level's loading can keep the window from its messages for seconds; the system then
@@ -501,8 +502,8 @@ static intptr_t port_system_do(uint32_t message, uintptr_t wparam, intptr_t lpar
 /* The window's own thread: opens the window, tells the presenting thread
    how that went, and takes the window's messages for as long as the
    program lives (the program's end ends it, as it does the game's). Until
-   the first frame's events it takes only what others ask of it: window.c
-   reads its map and plugs the gamepad in meanwhile. */
+   the first frame's events it takes only what others ask of it. Meanwhile
+   window_player.c reads the map and tries to connect the gamepad. */
 static void *port_system_run(void *unused)
 {
 	struct port_system_message message;
@@ -531,7 +532,7 @@ static void *port_system_run(void *unused)
 		port_system_message_from(message.time);
 		port_system.dispatch(&message);
 		port_window_on_thread_message(port_system_kind(message.message), port_window_clock() - got);
-		port_window_on_switch(); /* the full-screen key is answered here, whatever the game does */
+		port_window_on_switch(); /* handle any pending full-screen switch even while the game is busy */
 	}
 	return NULL;
 }
@@ -578,8 +579,8 @@ static int port_system_open(char *why, size_t room)
 
 /* Process waiting messages on the presenting thread unless the window
    has its own thread. In that case the first call tells the window
-   thread to start taking queued messages. By then window.c has read
-   the key map and tried to connect the window's gamepad. Later calls
+   thread to start taking queued messages. By then window_player.c has
+   read the key map and tried to connect the window's gamepad. Later calls
    do nothing. */
 static void port_system_pump(void)
 {

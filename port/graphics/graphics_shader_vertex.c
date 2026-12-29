@@ -125,8 +125,7 @@ uint32_t *port_shader_vertex(size_t *count)
 	corners = port_declare_corners(&s, s.t_float, 4, &p_float);
 	function = port_new_id(&s);
 	port_spirv_head(&s, SHADER_VERTEX, function, interface, (int)n);
-	PORT_OP(&s, &s.code, OP_FUNCTION, s.t_void, function, 0, s.t_function);
-	PORT_OP(&s, &s.code, OP_LABEL, port_new_id(&s));
+	port_shader_begin(&s, function);
 	/* which triangle and which of its corners this is, and where the corner and the record start */
 	index = port_load(&s, s.t_int, vertex_index);
 	triangle = port_binary_int(&s, OP_SDIV, index, port_const_int(&s, 3));
@@ -158,7 +157,5 @@ uint32_t *port_shader_vertex(size_t *count)
 		PORT_OP(&s, &s.code, OP_CONSTRUCT, s.t_vec4, vector, part[0], part[1], part[2], part[3]);
 		PORT_OP(&s, &s.code, OP_STORE, outputs[i], vector);
 	}
-	PORT_OP(&s, &s.code, OP_RETURN);
-	PORT_OP(&s, &s.code, OP_FUNCTION_END);
-	return port_spirv_finish(&s, count);
+	return port_shader_end(&s, count);
 }

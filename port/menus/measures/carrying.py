@@ -12,7 +12,7 @@ import struct
 from measures.game import (
     ASSAULT, BASES, BOUNDS_APART, CARRIERS, CHARGE_AT, CLOCK_SLACK, CTF, FLAG_AWAY, GOALS_AT,
     GOAL_BOUNDS, JUGGERNAUT, NEAR_RULES, NEUTRAL, ODDBALL, OWN_AT, Level, carries_something, check_camouflage, held_by,
-    player_at, read_game, settings_of, slot_state, unit_of)
+    player_for_pad, read_game, read_game_and_player, settings_of, slot_state, unit_of)
 from measures.layout import ENGINE, SCENARIO, TICKS, WALK_MOST
 from measures.profile import FIRE, INTERACT
 from measures.variant import engine_of
@@ -25,7 +25,7 @@ JUGGERNAUT_SPEEDS = {0: 0.75, 1: 1.0, 2: 1.5}
 CARRIER_SPEEDS = {0: 0.75, 1: 1.0, 2: 1.25}
 # in the engine's globals, the side of each base; in the scenario, the address of its markers; the bytes of one marker
 BASE_SIDES, MARKERS, MARKER_SIZE = 0x10, 0x11c, 0x20
-# in the rules' constants (NEAR_RULES): from how far off a thing is taken
+# in the rules' constants (NEAR_RULES): how close an eligible player must be to count as nearby
 REACH = 0xd8
 # the number of a type's setting for the seconds until a flag or a bomb that lies about goes home, and of that for extra time
 RETURN_SETTING, EXTRA_SETTING = {CTF: 0x36, ASSAULT: 0x3d}, {CTF: 0x33, ASSAULT: 0x3c}
@@ -56,9 +56,10 @@ def walk_and_take(probe):
     take = button_for(probe, INTERACT)
     me, near, had = None, math.inf, None
     while probe.now < most:
-        got, level, me = read_game(probe.mem, probe.at), Level(probe), player_at(probe)
-        if not got or me is None or got["finish"]:
+        got, me = read_game_and_player(probe)
+        if me is None or got["finish"]:
             break
+        level = Level(probe)
         had = carries_something(got, me)
         mine = level.carried(got["players"][me]["unit"])
         if had:
@@ -137,8 +138,8 @@ def nearest_goal(places, position):
 
 
 def reach_of(probe):
-    """From how far off a player takes a flag, a bomb or a ball. As long as somebody who may take it is that near, its
-    time stands still (ctf_has_eligible_player_nearby)."""
+    """Return the radius within which an eligible player counts as nearby (ctf_has_eligible_player_nearby).
+    A nearby eligible player pauses the return timer of a dropped flag or unarmed bomb."""
     rules = read_word(probe.mem, Level(probe).rules + NEAR_RULES)
     return struct.unpack("<f", read_block(probe.mem, rules + REACH, 4))[0]
 
@@ -147,7 +148,11 @@ def let_fall(probe, walker, me, thing, side, units, look=lambda: False, back=Non
     """The player ME lets THING fall and walks UNITS away from it: (whether it fell, the seconds it was given until it
     goes home by itself or None, how far off the player came). A true word from LOOK ends the wait for a drop or the
     walk, but the player may try to drop it again. BACK: a place it walks to by a known way."""
-    level, fire, tries, got = Level(probe), button_for(probe, FIRE), 0, read_game(probe.mem, probe.at)
+    got = read_game(probe.mem, probe.at)
+    if not got or me not in got["players"]:
+        walker.stop()
+        return False, None, 0.0
+    level, fire, tries = Level(probe), button_for(probe, FIRE), 0
     # (player_perform_action_requests: the button that fires a weapon lets a thing fall that cannot be put away)
     while tries < 4 and carries_something(got, me):
         probe.pad_line("tap %s" % fire)
@@ -173,8 +178,8 @@ def let_fall(probe, walker, me, thing, side, units, look=lambda: False, back=Non
         if at and mine:
             spare["off"] = math.dist(at, mine.position)
         return not state & FLAG_AWAY or spare["off"] >= units
-    # The player has to walk away: the seconds until the thing goes home stand still while somebody who may take it is
-    # near it (ctf_has_eligible_player_nearby).
+    # The player has to walk away because a nearby eligible player pauses the return timer
+    # (ctf_has_eligible_player_nearby). An armed bomb keeps counting down.
     end = probe.now + 30
     while fell and back and probe.now < end and not gone():
         mine = level.carried(unit_of(probe, me))
@@ -230,12 +235,12 @@ def set_out(probe, me, places):
 def drop_thing(probe, units):
     """The player at the step's gamepad, who carries a flag or a bomb, takes it out of the base it stood in, lets it
     fall and walks so many UNITS away: it lies there, and has its setting's seconds until it goes home by itself."""
-    me, walker, level = player_at(probe), Walker(probe, probe.pad), Level(probe)
-    got = read_game(probe.mem, probe.at)
+    got, me = read_game_and_player(probe)
+    walker, level = Walker(probe, probe.pad), Level(probe)
     values, engine = settings_of(got)
     (thing, side), start = held_by(got, me), level.carried(got["players"][me]["unit"])
     fell, seconds, off = False, None, 0.0
-    if thing != -1 and start:       # (no wall is between it and who comes for it then)
+    if thing != -1 and start:       # (try to leave it in the open for whoever comes for it)
         yield from walk_out(probe, me, start.position)
         fell, seconds, off = yield from let_fall(probe, walker, me, thing, side, units)
     what = "flag" if engine == CTF else "bomb"
@@ -251,20 +256,24 @@ def step_aside(probe, got, me, place, walkers):
     the goal. Stop any remaining walkers when the approach ends."""
     level = Level(probe)
     for i, p in got["players"].items():
-        theirs = level.carried(p["unit"]) if i != me and 0 <= p["local"] < PADS and p["unit"] != -1 else None
+        pad = p["pad"]
+        if i == me or not 0 <= pad < PADS or p["unit"] == -1:
+            continue
+        theirs = level.carried(p["unit"])
         if not theirs:
             continue
         position = theirs.position
-        if p["local"] not in walkers and math.dist(position, place) < 2:
-            walkers[p["local"]] = Walker(probe, p["local"])
-        if p["local"] in walkers:
-            if math.dist(position, place) < 3:
+        distance = math.dist(position, place)
+        if pad not in walkers and distance < 2:
+            walkers[pad] = Walker(probe, pad)
+        if pad in walkers:
+            if distance < 3:
                 off = [a - b for a, b in zip(position, place)]
                 size = math.hypot(*off[:2]) or 1.0
-                walkers[p["local"]].step(
+                walkers[pad].step(
                     position, (place[0] + 5 * off[0] / size, place[1] + 5 * off[1] / size, position[2]), 0.5)
             else:
-                walkers.pop(p["local"]).stop()
+                walkers.pop(pad).stop()
 
 
 class HeldRound:
@@ -284,7 +293,7 @@ class HeldRound:
     def is_held(self, got):
         """Return True if the player at this step's gamepad carries any objective
         or if any player stands within reach of this one and may take it."""
-        if carries_something(got, player_at(self.probe)):
+        if carries_something(got, player_for_pad(got["players"], self.probe.pad)):
             return True
         at = self.level.position_of(self.thing)
         for player in got["players"].values() if at else ():
@@ -336,11 +345,12 @@ class HeldRound:
 
 def outlast_round(probe, seconds):
     """The player at the step's gamepad, who carries a flag or a bomb, keeps it until the round's time is over and
-    SECONDS more, then lets it fall and walks off: with setting 0x33 or 0x3c the round goes on for as long as somebody
-    has a thing or stands near one he may take, with five seconds on its clock, and is over five seconds after that.
-    Without it the round ends with its time."""
-    me = player_at(probe)
-    thing, side = held_by(read_game(probe.mem, probe.at), me)
+    SECONDS more, then lets it fall and walks off. With setting 0x33 or 0x3c, the game resets the clock to five
+    seconds in the last five seconds of the round while somebody carries a thing, an eligible player stands
+    near it or a bomb is planted. Otherwise the clock counts down. A winning score can still end the round.
+    Without extra time the clock runs out at the time limit."""
+    got, me = read_game_and_player(probe)
+    thing, side = held_by(got, me)
     if thing == -1:
         probe.said([("the thing", "it is held as the time runs out", "no", False)])
         return
@@ -367,7 +377,8 @@ def run_ahead(probe, seconds):
     Setting 0x60 gives a Juggernaut a multiplier of 0.75, 1 or 1.5.
     A carrier uses the speed setting for the object carried."""
     axes, _ = feet(probe)
-    got, me, best = read_game(probe.mem, probe.at), player_at(probe), 0.0
+    got, me = read_game_and_player(probe)
+    best = 0.0
     unit, end = got["players"][me]["unit"], probe.tick + seconds * TICKS
     values, engine = settings_of(got)
     quick = JUGGERNAUT_SPEEDS[values[0x60]] if engine == JUGGERNAUT and got["juggernauts"] >> me & 1 else 1.0

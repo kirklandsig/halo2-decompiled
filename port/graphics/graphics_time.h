@@ -21,7 +21,7 @@ enum port_time_part
 	PORT_TIME_VERTEX,   /* the vertex stage: the streams read, the game's vertex programs run */
 	PORT_TIME_DRAW,     /* a draw's triangles: put together, cut and culled (graphics_target_draw.c) */
 	PORT_TIME_RECORD,   /* the backend's recording of a draw (its corners, its commands) */
-	PORT_TIME_COMPARE,  /* the bytes of each texture a draw reads, compared to see whether they changed */
+	PORT_TIME_COMPARE,  /* checking whether a texture changed and saving its source bytes for later checks */
 	PORT_TIME_TEXTURE,  /* a texture's texels decoded into the staging ring for the backend */
 	PORT_TIME_PIPELINE, /* the backend's shaders and pipelines made (the host device compiles them) */
 	PORT_TIME_MEMORY,   /* the game's memory to the backend's images and back */
@@ -79,8 +79,8 @@ void port_time_leave(void);
 void port_time_frame(void);
 /* the second thread says that it is that one: its parts are timed too */
 void port_time_second_thread(void);
-/* the game comes to its wait for a blank, once a turn of its main loop. A
-   frame with more than one held pictures back (graphics_slow.c) */
+/* The game comes to its wait for a blank, including during loading.
+   Extra waits between swaps count as pictures held back (graphics_slow.c). */
 void port_time_blank_wait(void);
 /* the steady clock in nanoseconds where the times are read (the Android
    report, the frame times' file, the frame file's notes, the lines for slow frames), else 0 */
@@ -93,24 +93,25 @@ char const *port_time_part_name(int part);
 /* ---- why a frame took long (graphics_slow.c) ----
 
    The backend counts what it does in the rare and long steps of a frame,
-   and says before a wait for the card what the wait is for; a frame that
-   took far longer than those before it gets a line in the log. All of it
+   and says before a wait for the card what the wait is for. A frame that
+   exceeds the time limit and takes far longer than those before it gets
+   a line in the log if the line limit allows it. All of it
    on the thread that has the device: the game's, or the second one while the
    game goes on beside it. */
 enum port_slow_counted
 {
-	PORT_SLOW_SHADERS,         /* shaders the card's driver made while the draw waited */
+	PORT_SLOW_SHADERS,         /* attempts to make a pipeline on the drawing thread */
 	PORT_SLOW_SHADERS_IN_HAND, /* and those a thread of the port was still making */
 	PORT_SLOW_LEVELS,          /* levels that came, with their shaders asked for before their first picture */
-	PORT_SLOW_TEXTURES,        /* textures' images made and filled */
-	PORT_SLOW_TEXTURES_AGAIN,  /* images filled once more, as the texture's bytes may have changed */
-	PORT_SLOW_TEXTURE_BYTES,   /* the bytes written for both */
-	PORT_SLOW_COMPARES,        /* textures' bytes compared with those their images were made from */
-	PORT_SLOW_COMPARE_BYTES,
+	PORT_SLOW_TEXTURES,        /* attempts to create and fill texture images */
+	PORT_SLOW_TEXTURES_AGAIN,  /* attempts to refill existing images because the texture's bytes may have changed */
+	PORT_SLOW_TEXTURE_BYTES,   /* the initial staging space requested in bytes for both */
+	PORT_SLOW_COMPARES,        /* attempts to compare a texture with its saved source bytes */
+	PORT_SLOW_COMPARE_BYTES,   /* full sizes of the saved copies in bytes, even when a comparison stops early */
 	PORT_SLOW_BROUGHT_BACK,    /* targets' images copied back to the game's memory, a wait each */
 	PORT_SLOW_COUNTS
 };
-#define PORT_SLOW_WHYS 4    /* different reasons for a wait kept for a frame */
+#define PORT_SLOW_WHYS 4    /* wait reason slots per frame. The last combines all remaining reasons. */
 
 struct port_slow_why
 {

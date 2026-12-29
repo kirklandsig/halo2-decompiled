@@ -16,6 +16,7 @@ import whole
 from first_start_tests import common as first
 
 ROOT = Path(__file__).resolve().parents[3]
+NT_GNU_BUILD_ID = 3
 COMMIT = types.SimpleNamespace(name="0123456789" * 4, time=1800000000, changes=[])
 WINDOWS_FILES = {"halo2-port.exe", "play.cmd", "check-pc.exe", "by-hand.txt", "READ ME FIRST.txt", "LICENSE.txt", "built-from.txt",
                  "recomplauncher.json", "make-report.cmd", "update.cmd", "version.txt"}
@@ -53,10 +54,12 @@ def linux_program(turn=1, libraries=("libc.so.6", "libm.so.6"), version=34, code
     The value of turn sets both the 20-byte build ID and the debug file checksum."""
     names = b"\0.names\0.note.gnu.build-id\0.gnu_debuglink\0"
     needs = b"\0" + b"".join(x.encode() + b"\0" for x in libraries) + b"GLIBC_2.4\0GLIBC_2.%d\0" % version
-    build_id = struct.pack("<3I", 4, 20, 3) + b"GNU\0" + bytes([turn] * 20)
+    owner = b"GNU\0"
+    build_id = bytes([turn]) * 20
+    note = struct.pack("<3I", len(owner), len(build_id), NT_GNU_BUILD_ID) + owner + build_id
     debug_link = b"a.debug\0" + struct.pack("<I", turn)
     dynamic = b"".join(struct.pack("<II", maker.DT_NEEDED, needs.index(x.encode() + b"\0")) for x in libraries) + bytes(8)
-    parts = [(0, b""), (names.index(b".names"), names), (names.index(b".note.gnu.build-id"), build_id),
+    parts = [(0, b""), (names.index(b".names"), names), (names.index(b".note.gnu.build-id"), note),
              (names.index(b".gnu_debuglink"), debug_link), (0, code), (0, needs), (0, dynamic)]
     name_table, strings, loader = 1, 5, 6
     head = bytearray(b"\x7fELF\x01\x01\x01".ljust(whole.ELF_HEADER_SIZE, b"\0"))

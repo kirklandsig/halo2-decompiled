@@ -1,6 +1,6 @@
 """Test how the harness reads a level's script threads from simulated program memory.
 
-Start with script_reader for a thread that changes from waiting to sleeping. script_world builds the memory
+Start with script_reader for a thread that changes from due to sleeping. script_world builds the memory
 it reads. The last two checks cover command options and requests for Windows thread locations."""
 
 import os
@@ -47,16 +47,23 @@ def set_game_tick(link, mem, tick):
 
 
 def script_world(link, mem, base, waiting=True):
-    """Populate mem with a script runtime at image base base using the layout read by port/link.py.
+    """Populate mem with the script runtime of a simulated image loaded at base, using port/link.py's layout.
     The scenario has two script bodies. The single thread runs script 7 at tick 900.
     With waiting=True it calls function 34 with short 3 and global 5. Otherwise it calls function 12
     with long 60 and sleeps until tick 960."""
-    delta = base - 0x400000
+    delta = base - image.IMAGE_BASE
     addresses = dict((n, a + delta) for n, a in (
         ("g_hs_threads", 0x410000), ("g_hs_expression_nodes", 0x410004), ("g_game_time_globals", 0x410008),
         (link.SCENARIO_GLOBAL, 0x410010), ("g_hs_functions_table", 0x410100)))
     mem.word(addresses["g_game_time_globals"], GAME_CLOCK)
     set_game_tick(link, mem, 900)
+
+    def write_pool(name, header, data, size, count):
+        """Point the named global at a pool of count records, each size bytes long."""
+        mem.word(addresses[name], header)
+        mem.word(header + link.POOL_SIZE, size)
+        mem.word(header + link.POOL_HIGH_WATER, count)
+        mem.word(header + link.POOL_DATA, data)
 
     # Call 0 points to name 1, which links to arguments 2 and 3.
     # Call 4 points to name 5, which links to argument 6. Node 7 is unused.
@@ -65,35 +72,36 @@ def script_world(link, mem, base, waiting=True):
              (SHORT_INTEGER, VALUE_NODE, 3, 3), (0, GLOBAL_NODE, -1, 5),
              (12, CALL_NODE, -1, 5), (12, CALL_NODE, 6, 0),
              (LONG_INTEGER, VALUE_NODE, -1, 60), (0, VALUE_NODE, -1, 0)]
-    mem.word(addresses["g_hs_expression_nodes"], 0x510000)
-    mem.word(0x510000 + link.POOL_SIZE, link.HS_NODE_SIZE)
-    mem.word(0x510000 + link.POOL_HIGH_WATER, len(nodes))
-    mem.word(0x510000 + link.POOL_DATA, 0x520000)
+    node_data = 0x520000
+    write_pool("g_hs_expression_nodes", 0x510000, node_data, link.HS_NODE_SIZE, len(nodes))
     for i, (fi, flags, nxt, value) in enumerate(nodes):
-        mem.put(0x520000 + i * link.HS_NODE_SIZE, struct.pack("<hhhBBiii", i, fi, 0, flags, 0, nxt, 0, value))
-    # the threads: one, its bottom frame at the stack's start
-    mem.word(addresses["g_hs_threads"], 0x530000)
-    mem.word(0x530000 + link.POOL_SIZE, link.HS_THREAD_SIZE)
-    mem.word(0x530000 + link.POOL_HIGH_WATER, 1)
-    mem.word(0x530000 + link.POOL_DATA, 0x540000)
-    frame = 0x540000 + link.HS_THREAD_STACK
+        mem.put(node_data + i * link.HS_NODE_SIZE, struct.pack("<hhhBBiii", i, fi, 0, flags, 0, nxt, 0, value))
+
+    # One thread with its bottom frame at the start of its stack.
+    thread_data = 0x540000
+    write_pool("g_hs_threads", 0x530000, thread_data, link.HS_THREAD_SIZE, 1)
+    frame = thread_data + link.HS_THREAD_STACK
     thread = bytearray(link.HS_THREAD_SIZE)
     kind, flags, script = 0, 0, 7
     sleep_until, saved_sleep_until = (0 if waiting else 960), 0
     previous_frame, root_node = 0, (0 if waiting else 4)
     struct.pack_into("<hBBiiiI", thread, 0, THREAD_SALT, kind, flags, script, sleep_until, saved_sleep_until, frame)
     struct.pack_into("<Ii", thread, link.HS_THREAD_STACK, previous_frame, root_node)
-    mem.put(0x540000, bytes(thread))
+    mem.put(thread_data, bytes(thread))
+
     # the function table: the global itself, each entry's evaluator at +4
     for fi, entry, evaluator in ((34, 0x550000, 0x401100 + delta), (12, 0x550010, 0x401200 + delta)):
         mem.word(addresses["g_hs_functions_table"] + 4 * fi, entry)
         mem.word(entry + 4, evaluator)
 
     mem.word(addresses[link.SCENARIO_GLOBAL], 0x560000)
-    mem.word(0x560000 + link.HS_SCENARIO_SCRIPT_COUNT, 2)
+    roots = (0, 4)
+    mem.word(0x560000 + link.HS_SCENARIO_SCRIPT_COUNT, len(roots))
     mem.word(0x560000 + link.HS_SCENARIO_SCRIPTS, 0x570000)
-    for i, root in enumerate((0, 4)):
-        mem.put(0x570000 + i * link.HS_SCRIPT_SIZE, bytes(link.HS_SCRIPT_TYPE) + struct.pack("<hhi", 1, 0, root))
+    kind_of_script, return_type = 1, 0
+    for i, root in enumerate(roots):
+        header = struct.pack("<hhi", kind_of_script, return_type, root)
+        mem.put(0x570000 + i * link.HS_SCRIPT_SIZE, bytes(link.HS_SCRIPT_TYPE) + header)
 
 
 SCRIPTS_BASE = 0x10000000       # where the made-up image lies
@@ -145,7 +153,7 @@ def script_thread_kinds():
 @check
 def script_reader():
     """Check that --scripts relocates the globals from the map and samples at the requested interval.
-    The same thread changes from a wait to a sleep. Check its expressions, both script bodies and the
+    The same thread changes from due to sleeping. Check its expressions, both script bodies and the
     single span covering all three samples. The live table records only the first sample and the change."""
     with scratch_folder() as d:
         stage = ReaderStage(d)
@@ -188,8 +196,8 @@ def script_reader():
 
 @check
 def script_time_back():
-    """A level that sets its time again between two reads (a level's start, a scene's end or a revert) is a step back in the
-    report, with the read's second."""
+    """Check that the report gives the read's second when game time goes back by more than 50 ticks between reads.
+    The report keeps the first 40 such drops."""
     with scratch_folder() as d:
         stage = ReaderStage(d)
         reader = stage.reader()
@@ -220,7 +228,6 @@ def script_reader_faults():
         bad.fail = True
         faulty = stage.reader(every=0.2)
         for k in range(script_threads.FAULTS_MOST + 5):
-            faulty.sampler.last = 0.0
             stage.poll(faulty, float(k), bad)
         assert faulty.faults == script_threads.FAULTS_MOST and "made-up fault" in faulty.fault, faulty.fault
         with open(stage.map, "w") as f:
@@ -248,7 +255,8 @@ def script_options():
         assert not os.path.exists(stage.seen), "something ran"
 
 
-# What the program's Windows start-up code writes to stderr for one request: where each of its two threads is.
+# A sample Windows start-up reply on stderr with a shortened header. It lists two threads and leaves out the request
+# thread.
 PLACES_SAID = """\
 port windows: the threads at request 1: 2 threads, up to 0 stack words each
 port windows: thread 0x00000024 (the main thread) at 0x00401200 (image base 0x00400000); stack pointer 0x0012ff00, top 0x00130000
@@ -263,8 +271,14 @@ def script_places():
     first reply from stderr on the next poll, before the next sample is due. The environment gives the request
     file's Windows path. Shutdown drops the unanswered request and removes its file.
     Without the option there are no requests."""
+    def make_plain_sampler(map_file, every, frame, watches, bodies):
+        """Stand in for a sampler that only accepts the five arguments for reading scripts."""
+        return types.SimpleNamespace(script_addrs={"g_hs_threads": 1})
+
     with scratch_folder() as d:
         stage = ReaderStage(d)
+        link = types.SimpleNamespace(WindowsSampler=make_plain_sampler)
+        assert script_threads.ScriptReader(link, stage.map).requests is None
         if not hasattr(stage.link, "WindowsPlaceRequests"):
             raise Skip("port/link.py makes no place requests")
         request, said = os.path.join(d, session.PLACES_REQUEST), os.path.join(d, "stderr.txt")

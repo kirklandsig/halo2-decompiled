@@ -23,13 +23,15 @@ import test_tools as tools
 sys.path.append(str(tools.ROOT / "port"))
 import test_programs  # noqa: E402  (port/test_programs.py)
 
-# player_test.cpp's message, as the checks here must find it in the log and in the
-# message window
+# player_test.cpp's message as it appears in the log. The message window
+# shows it with a capital first letter.
 MESSAGE = "a message with \"quotes\", 'more', $HOME, `ls`, 100%s & <b>letters</b>: \u00e9."
+REPORT_HELP_SUFFIX = ". For help send report.txt, which make-report.sh beside the program makes"
 # the lines its "play" way writes, in their order
 PLAY_LINES = ["a line before the game"] + ["a line in the middle of a save"] * 8 + ["the saves are written"]
 SAVES = {name: b"0123456789abcdef" * 8 for name in ("one", "two", "three", "four")}
 LOGS = ("log.txt", "log-before.txt", "log-second.txt")
+HANDLER_EXIT_STATUS = 99  # handler in player_test.cpp exits after writing its own report.
 # how each crash is said: the words, the signal it ends by
 BAD_READ = (r"a bad address \(signal 11\), a read of 0x00000008, at 0x[0-9a-f]{8}; callers.*", 11)
 CRASHES = {
@@ -429,26 +431,25 @@ class Ways:
             crash = [line for line in log.splitlines() if line.startswith("port runtime: the game crashed: ")]
             shown = " ".join((run.message() or "").split())
             yield said("port_player_has_report", "%s: the crash's line and the message name the file to send" % mode, len(crash) == 1 and
-                       crash[0].endswith(". For help send report.txt, which make-report.sh beside the program makes") and
+                       crash[0].endswith(REPORT_HELP_SUFFIX) and
                        "start make-report.sh, beside the game's program, before you play twice more" in shown and "report.txt" in shown, run)
 
     def reported(self):
         # with a report of the program's own, which can be long: the runtime's words are the first and the last line
         own = "port test: a run: the program's own report"
-        to_send = ". For help send report.txt, which make-report.sh beside the program makes"
         last = 'port runtime: the game has ended at a fault. The line further up that begins "port runtime: the game crashed" says at which'
         for mode in ("crash", "crash-library"):
             run = self.new("reported-" + mode).start(mode, "pipe", PORT_TEST_HANDLER="1").end()
             lines = run.written.decode().splitlines()
             yield said("port_fault_last_words", "%s: the crash in words, the program's own report, and the last line" % mode,
-                       run.status == 99 and len(lines) >= 3 and lines[-3].startswith("port runtime: the game crashed: ") and
-                       lines[-2:] == [own, last], run)
+                       run.status == HANDLER_EXIT_STATUS and len(lines) >= 3 and
+                       lines[-3].startswith("port runtime: the game crashed: ") and lines[-2:] == [own, last], run)
         run = self.with_report_maker("reported-help").start("crash", "pipe", PORT_TEST_HANDLER="1").end()
-        yield said("port_fault_last_words", "the last line names the file to send", run.status == 99 and
-                   run.written.decode().endswith("\n" + last + to_send + "\n"), run)
+        yield said("port_fault_last_words", "the last line names the file to send", run.status == HANDLER_EXIT_STATUS and
+                   run.written.decode().endswith("\n" + last + REPORT_HELP_SUFFIX + "\n"), run)
         run = self.new("reported-alone").start("crash", "pipe", PORT_TEST_HANDLER="1", HALO2_PORT_SSE_FIXUP="0").end()
-        yield said("port_fault_last_words", "where the runtime reports no crash it has no last line either", run.status == 99 and
-                   run.written.decode().endswith("\n" + own + "\n"), run)
+        yield said("port_fault_last_words", "where the runtime reports no crash it has no last line either",
+                   run.status == HANDLER_EXIT_STATUS and run.written.decode().endswith("\n" + own + "\n"), run)
 
     def stopped(self):
         run = self.new("stopped", desktop=["zenity"]).start("hold")
@@ -461,7 +462,8 @@ class Ways:
 
 
 def checks(exe, data, env):
-    """player_test.cpp started in each of the Ways, eight at a time: (the checks, the runs' outputs)"""
+    """Run the tests of player_test.cpp, up to eight Ways methods at a time.
+    Return the checks and the runs' outputs."""
     ways = Ways(exe, data, env)
     calls = [ways.root, ways.null_device, ways.log_back, ways.closed, ways.early, ways.journal, ways.desktop_file,
              ways.readers, ways.broken_pipe, ways.again, ways.programs, ways.quiet, ways.notes,

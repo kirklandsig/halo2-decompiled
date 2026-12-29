@@ -13,7 +13,8 @@ EXTRA_TICKS_WITHOUT_CHECKPOINT = 90
 
 
 def last_save(memory):
-    """(whether the level has a save, the game time it was made at), from the game's memory."""
+    """Read the checkpoint selection flag and the last save tick from the game's memory.
+    The flag can be set even if the checkpoint write fails."""
     store = memory.at(STORE)
     return (memory.word(store + STORE_SAVED, "<B"), memory.word(store + STORE_TIME, "<i")) if store else (None, None)
 
@@ -89,8 +90,8 @@ class Progress:
             was.where, was.tick, was.at if was.saved else "none yet"))
 
     def comes_back(self, was, now):
-        """Compare the first nonzero tick on return with the expected resume tick. Every run goes on with the campaign it
-        left, so another map is a fault. With a zero expected tick the level begins."""
+        """Compare the first nonzero tick on return with the expected resume tick.
+        A resume is pending, so another map is a fault. With a zero expected tick the level begins."""
         place, kept, had_checkpoint = self.pending_resume
         self.pending_resume = None
         if now.where != place or not kept:

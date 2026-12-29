@@ -5,13 +5,13 @@ makes a class of the driver's with those that fit it.
 
 s is the driver's own state: "goal" the index in driver.goals of the goal it is at (goal_now() gives the goal itself, a number
 or a name), "later_step" how far it has come in that goal's list of steps, "actors" the units it reads, each an Actor of
-driver/enemies.py, and "rounds" what is left in the weapon in hand and in the other one. driver/state.py lists the driver's
-own keys, and KEYS those that the rules add."""
+driver/enemies.py, and "rounds" the total ammunition in both hands and the largest count in any other weapon.
+driver/state.py lists the driver's own keys, and KEYS those that the rules add."""
 
 import functools
 import math
 
-ARM = 1.6                       # an enemy so near is struck at before the way goes on
+ARM = 1.6                       # an enemy this near counts as being within arm's reach
 
 # For each key the rules add to s, give the module that writes it and the value it holds.
 # Times are in game ticks unless stated otherwise, as in driver/state.py.

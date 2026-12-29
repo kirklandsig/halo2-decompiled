@@ -60,19 +60,33 @@ class OpenedWorld(DoorWorld):
         DoorWorld.read(self)
 
 
+DOOR_RADIUS = 1.5
+UNIT_RADIUS = 0.4
+
+
+def record_door(answer, second, centre, away, state, flags, others=0):
+    """Give the level answer a single nearby door and return the doors it sees this second."""
+    answer.doors_near = {5: {
+        "index": 5, "second": second, "centre": centre, "away": away, "radius": DOOR_RADIUS,
+        "open": float(state == "open"), "state": state, "flags": flags, "front": True, "others": others}}
+    answer.door_states = {5: state}
+    return answer.doors_near
+
+
 def door_run(world, way, limit, read=True, **lines):
     """A walk along WAY to volume 9, which lies behind the door of WORLD at x 4: (the world, the answer, the way's row in the
     report, what the report's rows say). READ: whether the answer reads the door; LINES: more of the way file."""
     def read_doors(self, second):
-        w = self.watcher.world
-        u = w.unit()
-        state = "shut" if w.opened is None else "open"
-        self.door_places[5] = [4.0, 0.0, u[2] + 0.3]
-        self.doors_near = {5: {
-            "index": 5, "second": second, "centre": [4.0, 0.0, u[2] + 0.3], "away": geometry.flat(u, (4.0, 0.0)),
-            "radius": 1.5, "open": float(state == "open"), "state": state, "flags": 0, "front": True, "others": 0}} if read else {}
-        self.door_states = {k: d["state"] for k, d in self.doors_near.items()}
-        return self.doors_near
+        world = self.watcher.world
+        unit = world.unit()
+        centre = [4.0, 0.0, unit[2] + 0.3]
+        self.door_places[5] = centre.copy()
+        if not read:
+            self.doors_near, self.door_states = {}, {}
+            return self.doors_near
+        state = "shut" if world.opened is None else "open"
+        return record_door(self, second, centre, geometry.flat(unit, centre), state, flags=0)
+
     with put_back():
         level.LevelAnswer.read_doors = read_doors
         boxes = {9: ((7.0, 0.0, 0.8), 0.0, (0.8, 1.0, 1.0), common.VOLUME_NONE)}
@@ -90,32 +104,41 @@ RUN_WAY = [[1.0, 0.0, 0.0], [2.2, 0.0, 0.0], [3.5, 0.0, 0.0], [4.1, 0.0, 0.0], [
 def level_door_wait():
     """Checks that the unit waits beside a shut door and walks on when it opens, without losing its place on the way.
     No long push takes it across the shut door on a run. Without the door reads, failed pushes take it back."""
-    w, lv, n, rows = door_run(DoorWorld, RUN_WAY, 140.0, runs=[9])
+    w, lv, walk, rows = door_run(DoorWorld, RUN_WAY, 140.0, runs=[9])
     assert lv.watcher.world is w and lv.ways["file"] == "a way" and lv.ways["runs"] == [9]
-    assert w.passed and w.opened and n["backs"] == 0 and n["failed"] <= 2 and n["doors"][0][0] == 5 and \
-        20.0 <= n["doors"][0][2] <= doors.DOOR_WAIT and any("a shut door" in q for q in rows), (w.passed, w.opened, n, rows[-8:])
-    # no push over several places leads across the door while it is shut: place 4 of RUN_WAY is the first behind it, and a
-    # row says "places 1 to 3 of 6 in one push"
-    long = [r["what"] for r in lv.rows if r["run second"] < w.opened and "in one push" in r["what"] and
-            int(r["what"].split(" to ")[2].split(" of ")[0]) >= 4]
-    assert not long, long
-    x, _, q, _ = door_run(DoorWorld, RUN_WAY, 140.0, read=False, runs=[9])
-    assert "doors" not in q and q["failed"] >= 3 and q["backs"] >= 1, (x.passed, w.passed, q)
+    assert w.passed and w.opened and walk["backs"] == 0 and walk["failed"] <= 2 and walk["doors"][0][0] == 5 and \
+        20.0 <= walk["doors"][0][2] <= doors.DOOR_WAIT and any("a shut door" in q for q in rows), (
+            w.passed, w.opened, walk, rows[-8:])
+    # No push over several places leads across the door while it is shut. Place 4 of RUN_WAY is the first behind it.
+    # Each row for such a push gives the first and last places it covers.
+    first_behind_door = 4
+    crossing = []
+    for row in lv.rows:
+        text = row["what"]
+        if row["run second"] < w.opened and "in one push" in text:
+            places = text.split("places ", 1)[1]
+            last_place = int(places.split(" to ", 1)[1].split(" of ", 1)[0])
+            if last_place >= first_behind_door:
+                crossing.append(text)
+    assert not crossing, crossing
+    unread, _, unread_walk, _ = door_run(DoorWorld, RUN_WAY, 140.0, read=False, runs=[9])
+    assert "doors" not in unread_walk and unread_walk["failed"] >= 3 and unread_walk["backs"] >= 1, (
+        unread.passed, w.passed, unread_walk)
     return "open %.1f s after the unit came, passed at %.0f s with %d failed pushes; without the rule %d failed, %d step back" % (
-        n["doors"][0][2], w.passed[0][1], n["failed"], q["failed"], q["backs"])
+        walk["doors"][0][2], w.passed[0][1], walk["failed"], unread_walk["failed"], unread_walk["backs"])
 
 
 @check
 def level_door_never():
     """A shut door that never opens is waited for DOOR_WAIT seconds, then the way is pushed at, stepped back on and left; once
     something else opens it the way is walked again."""
-    w, _, n, rows = door_run(OpenedWorld, RUN_WAY, 140.0, runs=[9])
-    assert not w.passed and w.opened is None and doors.DOOR_WAIT - 2.0 <= n["doors"][0][2] <= doors.DOOR_WAIT and \
-        n["backs"] >= 1, (w.passed, n, rows[-8:])
-    y, _, _, rows = door_run(type("Late", (OpenedWorld,), {"at": 190.0}), RUN_WAY, 260.0, runs=[9])
-    assert y.passed and 190.0 < y.passed[0][1] < 240.0 and any("was left at is open: gone for again" in q for q in rows), (
-        y.passed, rows[-12:])
-    return "left after %.0f s; opened at 190 s, passed at %.0f s" % (n["doors"][0][2], y.passed[0][1])
+    w, _, walk, rows = door_run(OpenedWorld, RUN_WAY, 140.0, runs=[9])
+    assert not w.passed and w.opened is None and doors.DOOR_WAIT - 2.0 <= walk["doors"][0][2] <= doors.DOOR_WAIT and \
+        walk["backs"] >= 1, (w.passed, walk, rows[-8:])
+    late, _, _, rows = door_run(type("Late", (OpenedWorld,), {"at": 190.0}), RUN_WAY, 260.0, runs=[9])
+    assert late.passed and 190.0 < late.passed[0][1] < 240.0 and any(
+        "was left at is open: gone for again" in q for q in rows), (late.passed, rows[-12:])
+    return "left after %.0f s; opened at 190 s, passed at %.0f s" % (walk["doors"][0][2], late.passed[0][1])
 
 
 @check
@@ -132,7 +155,7 @@ def level_door_stand():
     active_wait = waiting_thread(0x002c0000, 44, condition)
     for state, over in (("shut", False), ("open", True)):
         lv.passed, lv.left, lv.stand_for, lv.stand_doing = [(44, 23)], {(40, 9)}, [44, 300.0], None
-        lv.shut_out, lv.door_states, lv.kept = {9: 5}, {5: state}, None
+        lv.shut_out, lv.door_states, lv.current_way = {9: 5}, {5: state}, None
         own = lv.stand_by([active_wait], [(40, 9)], 310.0, None)
         if over:
             assert own == [(40, 9)] and lv.stand_for is None and not lv.left, (state, own)
@@ -159,21 +182,23 @@ def level_stay():
     back, it is kept the last time."""
     way, stay = [[1.0, 0.0, 0.0], [2.0, 0.0, 0.0], [3.2, 0.0, 0.0], [5.0, 0.0, 0.0], [7.0, 0.0, 0.0]], {9: [1.0, 0.0, 0.0]}
     later = type("Late", (FarthestWorld,), {"at": 90.0})
-    w, _, n, rows = door_run(later, way, 160.0, stays=stay)
-    assert w.passed and w.passed[0][1] > 90.0 and w.most < 2.0 and n["failed"] == 0, (w.passed, w.most, n, rows[-8:])
+    w, _, walk, rows = door_run(later, way, 160.0, stays=stay)
+    assert w.passed and w.passed[0][1] > 90.0 and w.most < 2.0 and walk["failed"] == 0, (w.passed, w.most, walk, rows[-8:])
     assert any("the unit stays at place 1 of it" in q for q in rows) and any(
         "on from place 1 of the way: no shut door lies across it" in q for q in rows), rows[-12:]
-    x, _, _, rows = door_run(later, way, 160.0, stays={})
-    assert x.most > 2.5 and not any("the unit stays at" in q for q in rows), (x.most, rows[-8:])
-    y, _, _, rows = door_run(later, [way[0], [1.5, 2.0, 0.0], [0.0, 1.5, 0.0]] + way, 160.0, stays=stay)
-    assert y.passed and y.passed[0][1] > 90.0 and y.most < 2.0 and y.side > 1.5 and any(
-        "the unit stays at place 4 of it" in q for q in rows), (y.passed, y.most, y.side, rows[-12:])
+    no_line, _, _, rows = door_run(later, way, 160.0, stays={})
+    assert no_line.most > 2.5 and not any("the unit stays at" in q for q in rows), (no_line.most, rows[-8:])
+    twice_past, _, _, rows = door_run(later, [way[0], [1.5, 2.0, 0.0], [0.0, 1.5, 0.0]] + way, 160.0, stays=stay)
+    assert twice_past.passed and twice_past.passed[0][1] > 90.0 and twice_past.most < 2.0 and twice_past.side > 1.5 and \
+        any("the unit stays at place 4 of it" in q for q in rows), (
+            twice_past.passed, twice_past.most, twice_past.side, rows[-12:])
     with put_back():
         change(STAY_MOST=30.0)
-        v, _, _, rows = door_run(FarthestWorld, way, 160.0, stays=stay)
-    assert v.most > 2.5 and any("on from place 1 of the way: stood 30 s" in q for q in rows), (v.most, rows[-12:])
+        timed_out, _, _, rows = door_run(FarthestWorld, way, 160.0, stays=stay)
+    assert timed_out.most > 2.5 and any("on from place 1 of the way: stood 30 s" in q for q in rows), (
+        timed_out.most, rows[-12:])
     return "kept back %.1f from the door till it opened, passed at %.0f s; without the line %.1f from it" % (
-        4.0 - w.most, w.passed[0][1], 4.0 - x.most)
+        4.0 - w.most, w.passed[0][1], 4.0 - no_line.most)
 
 
 def restore_door_wait(world, saved):
@@ -198,10 +223,7 @@ def level_door_hunt():
 
     def go(others, fight=True, limit=120.0):
         def read_doors(self, second):
-            self.doors_near = {5: {"index": 5, "second": second, "centre": [3.0, 9.0, 1.3], "away": 5.0, "radius": 1.5,
-                                   "open": 1.0, "state": "open", "flags": 1, "front": True, "others": others}}
-            self.door_states = {5: "open"}
-            return self.doors_near
+            return record_door(self, second, [3.0, 9.0, 1.3], 5.0, "open", doors.DOOR_NOT_ITSELF, others)
 
         def holders(self, door):
             return [{"index": 2, "kind": 0, "body": 1.0, "peace": False, "from door": 1.6}][:others]
@@ -226,12 +248,12 @@ def level_door_hunt():
 @check
 def level_door_holders():
     """Check which other units hold a door open and which ones the player fights.
-    The game counts a unit if its sphere touches or overlaps the door's sphere and its death
+    The harness counts a unit if its sphere touches or overlaps the door's sphere and its death
     flag is clear. The player's own unit is excluded. A unit with zero health can still hold
     the door open. The player treats it as an enemy only while it is marked for a finishing blow."""
-    # (index, kind, where, its sphere, its body, its team, marked dead)
+    # (index, kind, where, its sphere, its body, its team, flags). Only bit 2 marks a unit dead.
     units = [(1, 0, 0.5, 0.5, 1.0, 0, 0), (2, 0, 1.9, 0.5, 0.0, 3, 0), (3, 0, 0.6, 0.5, 0.0, 3, 4), (4, 0, 2.1, 0.5, 1.0, 3, 0),
-             (6, 1, 2.8, 1.5, 1.0, 1, 0)]
+             (6, 1, 2.8, 1.5, 1.0, 1, 0x102)]
 
     class Near:
         UNIT_STRIDE = 0x1000
@@ -241,17 +263,17 @@ def level_door_holders():
 
         def read_at(self, address, size):
             index, offset = divmod(address, self.UNIT_STRIDE)
-            _, _, at, radius, body, team, dead = next(q for q in units if q[0] == index)
+            _, _, at, radius, body, team, flags = next(q for q in units if q[0] == index)
             raw = bytearray(0x200)
             struct.pack_into("<4f", raw, memory.UNIT_CENTRE, at, 0.0, 0.0, radius)
             struct.pack_into("<f", raw, common.OBJECT_VITALITY + 8, body)
-            struct.pack_into("<H", raw, doors.UNIT_DEAD, dead)
+            struct.pack_into("<H", raw, doors.UNIT_DEAD_FLAG[0], flags)
             struct.pack_into("<h", raw, common.OBJECT_TEAM, team)
             return bytes(raw[offset:offset + size])
     _, lv = fire_world_run(watcher=FightWatcher, kind=FightWorld, foe_until=-1.0, fight=True, limit=30.0)
     lv.watcher, lv.vital = Near(), {"team": 1}
     lv.watch_value = lambda spec: 1 if spec == common.PLAYER_UNIT_HANDLE else 0b10
-    who = lv.door_holders({"centre": [0.0, 0.0, 0.0], "radius": 1.5})
+    who = lv.door_holders({"centre": [0.0, 0.0, 0.0], "radius": DOOR_RADIUS})
     assert [(o["index"], o["body"], o["peace"]) for o in who] == [(2, 0.0, False), (6, 1.0, True)], who
     o = {"index": 2, "kind": 0, "peace": False, "body": 0.0, "distance": 2.0, "height": 0.0}
     lv.let_be, lv.finish = {}, set()
@@ -275,7 +297,7 @@ def level_leave_door():
         def read(self):
             keep = list(self.waits)
             FireWorld.read(self)
-            if math.dist(self.unit(), door) <= 1.9:
+            if math.dist(self.unit(), door) <= DOOR_RADIUS + UNIT_RADIUS:
                 self.clear = None
             elif self.clear is None:
                 self.clear = self.t
@@ -285,14 +307,12 @@ def level_leave_door():
     class OwnWatcher(UnitWatcher):
         def read_at(self, address, size):
             if self.split_address(address)[1] == memory.UNIT_CENTRE + 12 and size == 4:
-                return struct.pack("<f", 0.4)
+                return struct.pack("<f", UNIT_RADIUS)
             return UnitWatcher.read_at(self, address, size)
 
     def read_doors(self, second):
-        self.doors_near = {5: {"index": 5, "second": second, "centre": door, "away": 2.0, "radius": 1.5, "open": 1.0,
-                               "state": "open", "flags": 1, "front": True, "others": 0}}
-        self.door_states = {5: "open"}
-        return self.doors_near
+        return record_door(self, second, door, 2.0, "open", doors.DOOR_NOT_ITSELF)
+
     boxes = {9: ((3.0, 3.0, 0.8), 0.0, (1.0, 2.6, 2.0), common.VOLUME_NONE),
              12: ((-2.0, 6.0, 0.8), 0.0, (1.2, 0.8, 2.0), common.VOLUME_NONE)}
     got = []
@@ -360,11 +380,12 @@ class DoorWatcher(FightWatcher):
 
 @check
 def level_doors():
-    """The doors near the unit, read as the game's machine update keeps them: how far open, the flags, on which side the unit
-    stands, how many others are within its radius; a row each time a door's state changes; a machine that is no door is left
+    """The doors near the unit, as the harness reports them: how far open, the flags, on which side the unit
+    stands, how many others with positive body strength have their centers within the radius; a row each time
+    a door's state changes; a machine that is no door is left
     out, a door out of reach counted with no rows; the report says what the flags mean."""
     assert [door_motion(20, t) for t in (60, 62, 80, 82)] == [(0.5, 0.5), (1.0, 0.0), (0.5, -0.5), (0.0, 0.0)]
-    w, lv = fire_world_run(watcher=DoorWatcher, kind=FightWorld, foe_until=-1.0, fight=True, limit=120.0,
+    _, lv = fire_world_run(watcher=DoorWatcher, kind=FightWorld, foe_until=-1.0, fight=True, limit=120.0,
                            ways=stand_in_ways({}))
     door_rows = dict((str(d["object"]), d) for d in lv.summary()["doors"])
     assert sorted(door_rows) == ["20", "21", "23"] and not door_rows["23"]["rows"] and door_rows["20"]["flags"] == 9 and \

@@ -87,8 +87,8 @@ struct port_own_row
 	unsigned char formats;               /* 1: its bitmap comes from the level's data, in any of port_own_formats */
 };
 
-#define OWN_RGB 0x10101u
-#define OWN_RGBA 0x1010101u
+#define OWN_RGB PORT_WRITE_RGB
+#define OWN_RGBA PORT_WRITE_RGBA
 #define OWN_ALPHA 0x1000000u
 #define OWN_BLUE 0x1u
 #define OWN_TRANSITION_OP 0xf006u        /* screen_transition_draw_bitmap sets this operation */
@@ -202,7 +202,7 @@ static struct port_own_program const port_own_programs[P_COUNT] = {
 	[P_TINTED] = {0x11001, 0x1, 0, 0x8010000, 0},
 	[P_TINTED_PUSHED] = {0x11001, 0x2621, 0x11, 0xa010000, 0},
 	/* screen_transition_draw_bitmap: a bitmap of the transition, in its ways: plain, inverse, with
-	   a blend operation of its own, simple, and with the alpha kept */
+	   a blend operation of its own, simple, and simple with the output alpha set to zero */
 	[P_TRANSITION] = {0x11002, 0x1, 0, 0xf200000, 0xc0d1d00, {0x8200211, 0x8011811}, {0, 0xcd}},
 	[P_TRANSITION_INVERSE] = {0x11002, 0x1, 0, 0xf110000, 0xc0d1d00, {0x8200211, 0x8011811}, {0x800, 0xcd}},
 	[P_TRANSITION_BLEND] = {0x11002, 0x1, 0, 0xf200000, 0xc0d0000, {0x8200211, 0x8011811}, {0, 0xcd}},
@@ -433,7 +433,8 @@ struct port_own_ramp
 };
 
 /* The ramps the function can come to, each with the depth test and without. A ramp as long as the view is deep needs
-   no doubling. The near form's ramp is at most a 256th of that and is stretched as much, so it needs one at least. */
+   no doubling. The near form stretches the range by 256. Its table starts at one doubling, though a range
+   that spans zero to one after scaling and rounding needs none. */
 static struct port_own_ramps
 {
 	unsigned char use, near_form, saved;
@@ -442,7 +443,7 @@ static struct port_own_ramps
 } const port_own_ramps[] = {
 	{RAMP_AIR, 0, 0, 0, 6, 5},
 	{RAMP_PATCHES, 0, 0, 0, 7}, {RAMP_PATCHES, 1, 0, 1, 7},
-	/* (a sprite does not reach over a sixteenth of the view's depth) */
+	/* The table assumes that a sprite's unscaled fade range spans less than a sixteenth of the far distance. */
 	{RAMP_SPRITES, 0, 0, 5, 9}, {RAMP_SPRITES, 1, 0, 1, 9},
 	{RAMP_WEATHER, 0, 0, 0, 7},
 	{RAMP_PATCHES, 0, 1, 0, 7}, {RAMP_PATCHES, 1, 1, 1, 7}

@@ -28,6 +28,11 @@ def write_follow_source(folder):
     return written(folder, "gamepad_script.c", '/* getenv("%s") */\n' % follow_pad.FOLLOW_SETTING)
 
 
+def script_copy_path(stage, name):
+    """Return the path of the gamepad script copy for the named run."""
+    return os.path.join(stage.out, name, "gamepad-script.txt")
+
+
 def campaign_script(play):
     """Return the timed campaign script's path, parsed steps and line count."""
     path, steps, problems = pad_scripts.timed_script(play, play.find_script("campaign"))
@@ -36,18 +41,18 @@ def campaign_script(play):
         return path, steps, sum(1 for _ in f)
 
 
-def campaign_run(stage, name, step, *options):
-    """Run the harness with port/play's campaign script and OPTIONS.
+def campaign_run(stage, name, step, *arguments):
+    """Run the harness with port/play's campaign script and ARGUMENTS.
     The stand-in reports the script line at index STEP in the parsed steps.
     Return the original steps and the steps in the copy the run reads."""
     play = paths.load_play()
     script, steps, _ = campaign_script(play)
     with open(script) as f:
         before = f.read()
-    status, out, err = capture(stage.argv("--no-data", "--script", "campaign", *options, "--name", name),
+    status, out, err = capture(stage.argv("--no-data", "--script", "campaign", *arguments, "--name", name),
                                stage.env(pad_line=steps[step]["line"]))
     assert status == 0, err + out
-    copy = os.path.join(stage.out, name, "gamepad-script.txt")
+    copy = script_copy_path(stage, name)
     assert stage.seen_runs()[-1]["env"]["HALO2_PORT_GAMEPAD_SCRIPT"] == "Z:" + copy
     got, problems = play.read_script(copy)
     assert not problems and len(got) == len(steps), problems
@@ -131,6 +136,14 @@ def script_delay():
 
 
 @check
+def script_delay_relative_start():
+    """Only the leading + time counts from the read. Later + times keep their spacing."""
+    got = script_copied("# opening\n\n+2 press start-button 1 # first\n+3 press a-button 1\n9 release\n", 5)
+    assert [step["time"] for step in got] == [7, 10, 14], got
+    assert got[0]["line"] == 3 and got[0]["note"] == "first"
+
+
+@check
 def script_hold():
     """--script-hold: each press of the first script is held at least so many seconds.
     This changes presses with no pad number whose hold is a number or left out. Longer holds and other steps stay."""
@@ -167,7 +180,7 @@ def difficulty_taps():
         status, out, err = capture(stage.argv("--no-data", "--script", "campaign", "--script-delay", "3",
                                               "--difficulty", "easy", "--name", "easy"), stage.env())
         assert status == 0, err + out
-        copy = os.path.join(stage.out, "easy", "gamepad-script.txt")
+        copy = script_copy_path(stage, "easy")
         got, problems = play.read_script(copy)
         assert not problems and len(got) == len(steps) + 1, problems
         for step, copied in zip(steps, got):
@@ -253,27 +266,27 @@ def second_script_options():
     play = paths.load_play()
     _, steps, _ = campaign_script(play)
     with Stage() as stage:
-        def dry(*options):
-            return capture(stage.argv("--dry-run", "--no-data", *options), stage.env())
+        def dry(*arguments):
+            return capture(stage.argv("--dry-run", "--no-data", *arguments), stage.env())
         status, o, err = dry("--script", "campaign", "--script-delay", "0", "--then", "walk", "--then-repeat", "--seconds", "400")
         walk, _ = play.read_script(os.path.join(HERE, "scripts", "walk.txt"))
         assert status == 0 and "second script: port/winplay/scripts/walk.txt (%d steps) from script second %g, repeated " \
             "every %g s" % (len(walk), pad_scripts.script_end(steps) + pad_scripts.THEN_GAP, pad_scripts.script_end(walk)) in o, \
             o + err
         broken = written(stage.dir, "broken.txt", "1 press no-such-button\n")
-        for options, whys in ((("--then", "no-such-script"), ("no second script", "walk")),
-                              (("--then", broken), ("broken.txt: line 1",)),
-                              (("--then-repeat",), ("need --then",)), (("--then-at", "5"), ("need --then",))):
-            status, o, err = dry(*options)
-            assert status != 0 and all(why in err for why in whys), (options, err)
+        for arguments, whys in ((("--then", "no-such-script"), ("no second script", "walk")),
+                                (("--then", broken), ("broken.txt: line 1",)),
+                                (("--then-repeat",), ("need --then",)), (("--then-at", "5"), ("need --then",))):
+            status, o, err = dry(*arguments)
+            assert status != 0 and all(why in err for why in whys), (arguments, err)
         assert not os.path.exists(stage.seen), "something ran"
 
 
 @check
 def second_script():
     """A run with --then: a second script's steps follow the first's from --then-at, and with --then-repeat round after round
-    to the time limit. The report lists the first round and counts the later ones, and the second script's presses are not
-    counted among the menus' presses. Without a first script it begins at once."""
+    to the time limit. The report lists the first round and counts the steps in later rounds. The second script's presses are not
+    counted among the menus' presses. Without a first script it starts at zero unless --then-at sets another time."""
     _, steps, first_lines = campaign_script(paths.load_play())
     with Stage() as stage:
         second = written(stage.dir, "second.txt", SECOND)
@@ -286,7 +299,7 @@ def second_script():
         t = report["settings"]["then"]
         assert t["path"].endswith("second.txt") and [t[k] for k in (
             "at", "length", "rounds", "steps", "first_line", "later_line")] == [300, 3, 4, 3, first_lines + 1, first_lines + 7], t
-        copy = os.path.join(stage.out, "then", "gamepad-script.txt")
+        copy = script_copy_path(stage, "then")
         assert stage.seen_runs()[-1]["env"]["HALO2_PORT_GAMEPAD_SCRIPT"] == "Z:" + copy
         pad = [p for p in report["summary"]["gamepad"] if "line" in p]
         mine = [p["note"] for p in pad if p["line"] > first_lines]
@@ -301,7 +314,7 @@ def second_script():
         assert status == 0, err + o
         t = stage.report("alone")["settings"]["then"]
         assert t["at"] == 0 and t["rounds"] == 1 and t["first_line"] == 1, t
-        got, problems = paths.load_play().read_script(os.path.join(stage.out, "alone", "gamepad-script.txt"))
+        got, problems = paths.load_play().read_script(script_copy_path(stage, "alone"))
         assert not problems and [g["time"] for g in got] == [0.0, 1.0, 3.0], got
 
 
@@ -326,7 +339,7 @@ def second_scripts_kept():
 
 @check
 def pad_step_forms():
-    """Check that the harness reads all four forms of port/runtime's note of a step.
+    """Check that the harness reads four forms of port/runtime's note of a step.
     They are for a step timed in seconds, in reads, in ticks and in levels. A line that is not a step note is not
     taken for one."""
     head = "port runtime: gamepad script: 12.50 s "
@@ -366,8 +379,8 @@ def title_frames():
 
 @check
 def title_delay():
-    """The delay --script-delay auto makes of the times measured: whole seconds, the first press at least TITLE_MARGIN
-    seconds after the latest of them, never before the script's own time."""
+    """The delay --script-delay auto makes of the times measured: whole seconds, the first press at least the chosen
+    margin after the latest of them, never before the script's own time. The default margin is TITLE_MARGIN seconds."""
     _, steps, _ = campaign_script(paths.load_play())
     assert title_times.first_press(steps) == min(s["time"] for s in steps) and title_times.first_press([]) is None
     delay, why = title_times.auto_delay(8.0, [11.0, 17.4, 12.3])
@@ -376,10 +389,12 @@ def title_delay():
     assert delay == 0.0 and "begins 40.0 s after that" in why, (delay, why)
     assert title_times.auto_delay(8.0, [11.0], margin=1.0)[0] == 4.0
     assert title_times.auto_delay(8.0, [1.0])[0] == 0.0 and title_times.auto_delay(None, [30.0])[0] == 0.0
-    for invalid in (math.nan, math.inf, -math.inf):
+    # The gap can overflow even with finite inputs.
+    for latest, margin in ((math.nan, 1.0), (math.inf, 1.0), (-math.inf, 1.0), (1e308, 1e308)):
         try:
-            title_times.auto_delay(8.0, [invalid])
-        except ValueError:
+            title_times.auto_delay(8.0, [latest], margin)
+        except ValueError as error:
+            assert str(error) == "cannot convert float NaN to integer", error
             continue
         raise AssertionError("accepted a nonfinite title time")
     delay, why = title_times.auto_delay(8.0, [])
@@ -430,23 +445,24 @@ def presses_noted():
             (133.5, "33.00 s (line 10): a-button up"), (140.7, "40.00 s (line 12): start-button down"))]
     assert pad_notes.first_down(lines, 100.0) == 20.5 and pad_notes.first_down(lines[:1], 100.0) is None and \
         pad_notes.first_down(lines[2:3], 100.0) is None and round(pad_notes.first_down(lines[4:5], 100.0), 3) == 31.9
-    assert [round(x, 3) for x in pad_notes.pad_seconds(lines).values()] == [120.5, 123.5, 130.5, 131.5, 133.5, 140.5] and \
-        not pad_notes.pad_seconds(lines[:1])
+    steps = pad_notes.timed_steps(lines)
+    assert [round(step.second, 3) for step in steps.values()] == [120.5, 123.5, 130.5, 131.5, 133.5, 140.5]
+    assert not pad_notes.timed_steps(lines[:1])
     got = pad_notes.presses(lines, 100.0)
     assert got == [(20.5, 23.5, 9), (30.5, 33.5, 10), (31.5, None, 11), (40.5, None, 12)], got
     # A note exactly 300 seconds away counts. One second further, its offset expires.
     boundary = [(t + delay, pad_notes.PAD_LINE + "%d s (line 1): a-button down" % t)
                 for t, delay in ((0, 1), (300, 3), (301, 4))]
-    assert pad_notes.pad_seconds(boundary) == {0: 1, 1: 301, 2: 304}
+    assert {k: step.second for k, step in pad_notes.timed_steps(boundary).items()} == {0: 1, 1: 301, 2: 304}
     # two clocks that go apart, 0.1 s in 1,000: a step is counted from the notes near it, whatever a late one says
     began = lambda t: 100.0 + 1.0001 * t
     times = range(0, 3000, 7)
     late = 504
     apart = [(began(t) + (4.0 if t == late else 0.05 * (t % 3)), "port runtime: gamepad script: %.2f s (line 9): "
               "left stick 0.00 1.00" % t) for t in times] + [(3500.0, "another line")]
-    estimated = pad_notes.pad_seconds(apart)
+    estimated = pad_notes.timed_steps(apart)
     assert times.index(late) in estimated and len(estimated) == len(times), len(estimated)
-    off = [estimated[k] - began(t) for k, t in enumerate(times)]
+    off = [estimated[k].second - began(t) for k, t in enumerate(times)]
     assert -0.031 <= min(off) and max(off) <= 0.001, (min(off), max(off))
     notes = [(19.0, 136), (21.0, 137), (23.6, 138), (26.0, 139), (34.0, 140)]
     assert len(pad_notes.frames_while_down(notes, 20.5, 23.5)) == 2, "a frame noted just after the release counts"
@@ -457,8 +473,8 @@ def presses_noted():
 def first_press_and_title():
     """Check which first presses are reported as lost at the title screen, and the reason given.
     The game takes a press as it goes down, at the first frame drawn while it is down. The title screen is ready from
-    the frame before its pause. A press is lost if no frame was drawn while it was down, or if the first one came
-    before the title screen was ready."""
+    the frame before its pause. The harness counts frame notes through PRESS_SLACK seconds after release.
+    It reports a press as lost if no frame counts or the first one comes before the title screen is ready."""
     title, early = pad_notes.title_frame(SLOW_START), "before the title screen was ready"
     for down, up, lost in ((11.0, 14.0, None), (5.0, 11.0, None), (4.0, 7.0, None),     # (after it; in its pause; just before)
                            (5.0, 8.0, "no frame"),                                      # (over within the pause)
@@ -470,13 +486,13 @@ def first_press_and_title():
         assert got is None if lost is None else lost in got, (down, up, got)
 
 
-def title_run(stage, name, lines, seconds, *options, earlier=0.6, **env):
+def title_run(stage, name, lines, seconds, *arguments, earlier=0.6, **env):
     """A run against the stand-in whose title screen comes at 5 s, with LINES as its script and an earlier run's title time
     in the table: (its report, its text, the starts of the program)."""
     script = written(stage.dir, name + ".txt", lines)
     table = os.path.join(stage.out, title_times.TITLE_TIMES_NAME)
     title_times.note_title_time(table, "earlier", "msvcrt", "vulkan", False, pad_notes.TitleFrame(earlier, 26, None), 2.0, 0)
-    argv = stage.argv("--script", script, "--data", stage.data, "--name", name, *options)
+    argv = stage.argv("--script", script, "--data", stage.data, "--name", name, *arguments)
     argv[argv.index("--seconds") + 1] = str(seconds)
     status, out, err = capture(argv, dict(stage.env("title"), **env))
     assert status == 0, err + out
@@ -485,6 +501,19 @@ def title_run(stage, name, lines, seconds, *options, earlier=0.6, **env):
 
 FRAMES = ("--every", "0.5")
 EARLY = "0.4 press start-button 6.0   # the title: start, down too early and held\n"
+
+
+@check
+def second_script_no_restart():
+    """A press in the second script alone cannot trigger a retry or add a title time."""
+    with Stage() as stage:
+        second = written(stage.dir, "second.txt", "0 press a-button 0.5\n")
+        report, _, runs = title_run(stage, "no-press", "# no menu presses\n", 7,
+                                    "--then", second, "--then-at", "2", *FRAMES)
+        assert report["summary"]["title"]["first press began"] is None
+        with open(os.path.join(stage.out, title_times.TITLE_TIMES_NAME), newline="") as f:
+            names = [row["run"] for row in csv.DictReader(f, delimiter="\t")]
+        assert names == ["earlier"] and len(runs) == 1, (names, len(runs))
 
 
 @check
@@ -502,7 +531,7 @@ def early_press_started_again():
         # the second run: the delay from the first one's own title time
         want = title_times.auto_delay(1.0, [0.6, round(again[0]["title second"], 1)], margin=1.0)[0]
         assert report["settings"]["script_delay"] == want and want >= 4.0, (report["settings"], want)
-        copy = os.path.join(stage.out, "auto", "gamepad-script.txt")
+        copy = script_copy_path(stage, "auto")
         assert runs[1]["env"]["HALO2_PORT_GAMEPAD_SCRIPT"] == "Z:" + copy
         later, problems = paths.load_play().read_script(copy)
         assert not problems and later[0]["time"] == 1.0 + want and later[0]["note"] == "the title: start", later
@@ -589,8 +618,8 @@ def press_down_too_early_started_again():
 
 @check
 def pause_after_the_second_press():
-    """A pause that begins after the second press went down (the menus took both) is no title screen's, but a level's load:
-    the run is not started again for it."""
+    """The harness ignores a pause that begins after the second press goes down. The pause can be a level loading.
+    The run is not started again for it."""
     with Stage() as stage:
         report, _, runs = title_run(
             stage, "late-pause", "1 press start-button 0.5 # the title: start\n3 press start-button 0.5 # a menu\n", 11,
@@ -606,7 +635,7 @@ def started_again_with_a_followed_script():
         source = write_follow_source(stage.dir)
         _, _, runs = title_run(stage, "early-follow", EARLY, 7, "--title-margin", "0", "--pad", "follow", "--script-source",
                                source, *FRAMES, earlier=0.1)
-        copy = os.path.join(stage.out, "early-follow", "gamepad-script.txt")
+        copy = script_copy_path(stage, "early-follow")
         assert len(runs) == 2 and all(r["env"].get(follow_pad.FOLLOW_SETTING) == "1" and
                                       r["env"]["HALO2_PORT_GAMEPAD_SCRIPT"] == "Z:" + copy for r in runs), \
             [dict((k, v) for k, v in r["env"].items() if k.startswith("HALO2_PORT_GAMEPAD")) for r in runs]
@@ -618,3 +647,18 @@ def title_not_timed_without_frames():
     with Stage() as stage:
         report, text, _ = title_run(stage, "blind", "1 press start-button 0.5   # the title: start\n", 6)
         assert "the title screen: not timed (the run asked for no frame" in text and "title" not in report["summary"]
+
+
+@check
+def pad_events_in_order():
+    """A script's steps in the runtime's order, a press as a down and an up."""
+    with scratch_folder() as d:
+        script = written(d, "s.txt", "1 press start-button\n1 stick right 0 1\n2 press a-button 3\n"
+                                    "2 down left-trigger 0.5\n3 release\n")
+        steps = paths.load_play().read_script(script)[0]
+        events = pad_scripts.pad_events(steps)
+    assert pad_scripts.script_end(steps[:1]) == 1.5 and pad_scripts.script_end(steps[:1], hold=2) == 3
+    assert pad_scripts.script_end(steps) == 5 and pad_scripts.script_end(steps, hold=4) == 6
+    assert [(second, action, words[:1]) for second, _, _, action, words in events] == [
+        (1.0, "down", ["start-button"]), (1.0, "stick", ["right"]), (1.5, "up", ["start-button"]),
+        (2.0, "down", ["a-button"]), (2.0, "down", ["left-trigger"]), (3.0, "release", []), (5.0, "up", ["a-button"])], events

@@ -13,7 +13,7 @@
    is the engine's running number for the port, which comes round at 256. The
    other nine are the headset's (PORT_VOICE_HEADSET_SIZE). The game supplies no
    sequence number of its own. voice_channel_write_entries (0x55c40) puts only
-   a radio flag and, for relay through the host, a two-byte destination mask
+   a radio flag and, for packets to the relay, a two-byte destination mask
    before each frame. */
 
 #ifdef PORT_ONLINE_NATIVE
@@ -101,8 +101,7 @@ struct port_voice_remote
 {
 	bool used;
 	bool heard;                /* a frame has come since it was registered */
-	bool running;              /* next is the number the engine expects */
-	unsigned char next;
+	unsigned char next;        /* expected frame number once heard is true */
 	XUID xuid;
 	unsigned int last_frame;   /* the host's clock at its last frame */
 	port_allowance played;     /* its frames and the numbers given up (port_voice_burst) */
@@ -137,8 +136,8 @@ static port_voice_remote *port_voice_find(const XUID *xuid)
 }
 
 /* ---- the order of a remote talker's frames ----
-   With three machines or more the game sends some members a talker's frames
-   itself and leaves others to the host to relay, so a few come after later ones
+   With three machines or more the game can send some members a talker's frames
+   itself and leave others to a relay, so a few come after later ones
    (measured with three and four machines: up to 7 numbers and 84 ms behind, the
    time of one of the game's sends, about 12 a second). So the engine keeps for
    each talker the number that is played next.
@@ -247,11 +246,10 @@ static void port_voice_wait_out(port_voice_remote *entry, unsigned int now)
 static void port_voice_take(port_voice_remote *entry, unsigned char number, const unsigned char *frame, unsigned int now)
 {
 	int distance = (signed char)(unsigned char)(number - entry->next);
-	if (!entry->running || now - entry->last_frame > port_voice_silence_milliseconds ||
+	if (!entry->heard || now - entry->last_frame > port_voice_silence_milliseconds ||
 		distance >= port_voice.new_run_distance || -distance >= port_voice.new_run_distance)
 	{
 		port_voice_drain(entry);
-		entry->running = true;
 		entry->next = number;
 		entry->order.runs++;
 		distance = 0;
@@ -307,7 +305,8 @@ static void port_voice_take(port_voice_remote *entry, unsigned char number, cons
    chunk names the port's own format, and a data chunk has the headset's frames of
    nine bytes, one for every 20 ms.
 
-   Playing. DoWork hands a buffer's frames to the host side, one every 20 ms, for
+   Playing. DoWork hands the host side all frames due so far. The first is due
+   at the start and another every 20 ms. The frames are for
    the port's headset, or for the speakers when the game forces it
    (voice_play_voice_mail 0x538e0: the player chose them or cannot talk).
    The engine calls VoiceMailStopped (0x55680) when playback ends, when
@@ -467,8 +466,10 @@ HRESULT __stdcall XHVEngine::SetMaxPlaybackStreamsCount(DWORD count)
 /* ---- this PC's ports ----
    A port with a headset reports "inserted". The game reads that once, as it makes
    the engine, and hears of a later change by CommunicatorStatusUpdate (0x555b0),
-   which DoWork calls. It then marks the port's player as one that can talk
-   (voice_port_can_talk 0x536b0) and tells the other machines. */
+   which DoWork calls. While chat is enabled, the game marks the port's player
+   as able to talk if a headset is present, voice output is on and the account
+   allows voice (voice_port_can_talk 0x536b0). It shares the flags through
+   the player's session record. */
 
 HRESULT __stdcall XHVEngine::RegisterLocalTalker(DWORD port)
 {

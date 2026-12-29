@@ -1,6 +1,7 @@
 // Tests how the game picks the pieces to draw for the parts of a model. An object keeps the number of the look that each of
-// its parts shows. The model that is drawn can have fewer parts than the object, and a part of it fewer looks or none. Then
-// nothing is drawn for the part.
+// its parts shows. The model that is drawn can have fewer parts than the object, and a part of it fewer looks or none.
+// Missing parts and parts without looks show nothing. If the requested look is missing, the previous one can still
+// show.
 // @with src/rendering/object_render_cache.cpp src/rendering/structures.cpp src/objects/object_regions.cpp
 
 #include "../../../src/rendering/render_visibility_lists.cpp"

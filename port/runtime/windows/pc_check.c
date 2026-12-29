@@ -67,7 +67,7 @@ static const struct part parts[] = {
 	{"keyboards", NULL, "", 30, part_keyboards},
 	{"network", "Network", "14, 15, 16", 60, part_network},
 	{"displays", "Displays", "17, 21", 30, part_displays},
-	/* Helpers run only when another part starts them. Keep these last. */
+	/* run_parts skips the helpers. Other parts start them with --part. Keep these last. */
 	{"lock-holder", "", "", 10, part_lock_holder},
 	{"break-self", "", "", 10, part_break_self},
 };
@@ -161,8 +161,8 @@ static void drain_pipe(int pipe, struct part_output *out)
 }
 
 /* Collect the part's output and return 0 when the parent gets its exit status.
-   Return 1 if the parent still has no exit status after the part's time limit
-   plus ten seconds. */
+   Return 1 if the parent still has no exit status after the supplied number
+   of seconds plus ten seconds. */
 static int collect_output(void *process, int pipe, struct part_output *out, unsigned long *status, int seconds)
 {
 	struct timespec began;
@@ -189,7 +189,8 @@ static void remove_carriage_returns(char *text, size_t used)
 	text[plain] = 0;
 }
 
-/* Run one part and return 0 with its status, 1 on timeout or -1 if it could not start.
+/* Run one part and return 0 with its status, including STATUS_TOO_LONG if its own timer ends it.
+   Return 1 if the parent times out or -1 if the part could not start.
    The lock check reads text while its helper is still running. */
 int run_part(const char *name, char *text, size_t size, unsigned long *status, int seconds)
 {
@@ -277,7 +278,7 @@ static void add_wrapped(char *to, size_t size, size_t *used, const char *label, 
 	add(to, size, used, "\n");
 }
 
-/* the words for the window alone (ALOUD), in lines of REPORT_WIDTH letters
+/* the words for the window alone (ALOUD), in lines of REPORT_WIDTH bytes
    where the folders' names leave it: a line breaks only at a space */
 static void add_aloud(const char *text)
 {
@@ -358,8 +359,8 @@ static void tell_part(const struct part *part, char *text, int answer, unsigned 
 	}
 }
 
-/* the starts in which a place was taken at first (AGAIN): how many, the
-   most new starts one of them made, and by what in the first of them */
+/* the successful memory checks in which a place was taken at first (AGAIN):
+   how many, the most new starts one of them made, and by what in the first of them */
 static struct
 {
 	int starts, most;

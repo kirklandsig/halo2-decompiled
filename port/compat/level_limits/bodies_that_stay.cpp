@@ -1,11 +1,11 @@
 // Tests that the game stops looking for bodies to remove when too few may go. With 850 bodies in the physics world it
 // lets some go before it takes another, until 846 are left. A level can have more that nobody may take away. Here crates
 // may go, and objects of the machine kind must stay. The console repeats a search that found nothing, without end.
-// In a network game the host controls the crates. The game only rebuilds its copy of one, which makes no room. The port
+// On a client, the game rebuilds its copy of a crate that the host controls. Here that makes no room. The port
 // stops after 32 of those.
 
 #include "../../../src/physics/physlib_world.cpp"
-#include "../network_limits/limits.h"
+#include "record_pool_test.h"
 
 enum { LIMIT = 850, LEFT = k_physlib_world_entity_eviction_target, OBJECTS = LIMIT + 50, REBUILDS_WITHOUT_PROGRESS = 32 };
 
@@ -57,14 +57,14 @@ void __fastcall physlib_recover_pending_islands() {}
 void __fastcall physlib_memory_relieve_pressure(void) {}
 
 /* Fill the world with count bodies and try to make room for another body.
-   The first crates bodies belong to crates. The rest belong to machines.
+   The first crate_count objects are crates. The rest are machines.
    Return the number of bodies left, even if none can go. */
-static long left_of(long count, long crates)
+static long left_of(long count, long crate_count)
 {
 	for (long i = 0; i < count; i++)
 	{
 		headers[i].flags = k_object_header_active;
-		headers[i].type = i < crates ? _object_kind_crate : _object_kind_machine;
+		headers[i].type = i < crate_count ? _object_kind_crate : _object_kind_machine;
 		headers[i].object->physlib_component_index = i;
 		components[i].object_index = i;
 		components[i].is_in_world = true;
@@ -83,7 +83,6 @@ static long left_of(long count, long crates)
 
 static void port_test(void)
 {
-	static s_record_pool object_pool, component_pool;
 	static c_physlib_body_group *active[1] = { &island };
 	// The test supplies just the lists without constructing the world's collision system.
 	static __m128 storage[sizeof(c_physlib_world) / sizeof(__m128)];
@@ -93,10 +92,8 @@ static void port_test(void)
 
 	limit_seconds(20);
 	components = (s_physlib_component *)memory_before_a_wall(OBJECTS * sizeof(s_physlib_component));
-	object_pool.data = (byte *)headers;
-	component_pool.data = (byte *)components;
-	g_object_headers = &object_pool;
-	g_physlib_components = &component_pool;
+	g_object_headers = pool_of(headers);
+	g_physlib_components = pool_of(components);
 	for (long i = 0; i < OBJECTS; i++)
 		headers[i].object = (s_physics_object *)memory_before_a_wall(sizeof(s_object_common_datum));
 	world.active_islands.data = active;

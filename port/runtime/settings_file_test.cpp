@@ -33,19 +33,17 @@ extern "C" const char *__cdecl port_settings_file(void);
 #define HOST_SHORTEN(prefix) prefix##ftruncate64
 #define HOST_FLUSH(prefix) prefix##fsync
 #define HOST_CLOSE(prefix) prefix##close
-extern "C" int *__cdecl __errno_location(void);
 enum { HOST_IO_ERROR = 5 };
-static void disk_error() { *__errno_location() = HOST_IO_ERROR; }
+static void disk_error() { host_errno() = HOST_IO_ERROR; }
 #else
 #define HOST_SHORTEN(prefix) prefix##port_host_ftruncate
 #define HOST_FLUSH(prefix) prefix##_commit
 #define HOST_CLOSE(prefix) prefix##_close
-extern "C" int *__cdecl _errno(void);
 extern "C" unsigned long *__cdecl __doserrno(void);
 enum { HOST_BAD_DESCRIPTOR = 9 };
 static void disk_error()
 {
-	*_errno() = HOST_BAD_DESCRIPTOR;
+	host_errno() = HOST_BAD_DESCRIPTOR;
 	*__doserrno() = ERROR_ACCESS_DENIED;
 }
 #endif

@@ -6,8 +6,8 @@
    Begin at test_files in host_layer_test.c, which calls test_full_tables,
    test_streams, test_renames and test_names_from_threads in this order. */
 
-/* Return true if the calls fail as expected when the table is full
-   (EMFILE). Test fopen alone when streams is set, otherwise test both
+/* Return true if all calls fail when the table is full and the selected calls report EMFILE.
+   Test fopen alone when streams is set, otherwise test both
    open and fopen. After it frees some room, test_full_tables checks
    that the existing file keeps its bytes and no new file appears. */
 static int refused_without_room(const char *kept, const char *fresh, int streams)

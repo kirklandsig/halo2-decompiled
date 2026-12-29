@@ -26,7 +26,7 @@
 /* ---- users ------------------------------------------------------------ */
 
 /* a user id: 12 bytes, 4-byte aligned (s_online_player_data_globals holds
-   two at 0xec and 0xf8; online_friend_copy 0x8cec0 copies three dwords).
+   three at 0x34, 0x40 and 0x4c; online_friend_copy 0x8cec0 copies three dwords).
    The low two bits of dwUserFlags are the guest number (xuid_equal
    0x63d00, online_mutelists_refresh 0x6c170: test 3). The game names the
    tag (struct _XUID). */
@@ -335,7 +335,7 @@ typedef struct port_xonline_team
 } XONLINE_TEAM;
 
 /* a member's standing: 0x6a bytes (online_team_member_set_rank 0xac360
-   copies 0x1a dwords and a word; online_team_create 0xabe60 writes the rank at +0 and a
+   copies 0x1a dwords and a word; online_team_create 0xabe60 writes the privilege mask at +0 and a
    word size at +4) */
 #pragma pack(push, 2)
 typedef struct port_xonline_team_member_properties
@@ -551,11 +551,14 @@ typedef struct port_xonline_feedback_params
    XNetGetEthernetLinkStatus), so sign-in never starts (online_logon_add_user
    0x6c8b0 needs the transport), the sign-in task g_online_logon_task_index stays NONE and
    online_logon_connected() is false.
-   - Every task-starting call except XOnlineLogon is behind
-     that test: online_task_new_if_logged_on 0x6b730, or online_task_allocate_if_logged_on's
-     own test for statistics and arbitration. If one is reached anyway, it
-     returns a negative HRESULT: the game frees the task slot
+   - New tasks other than sign-in require that test through
+     online_task_new_if_logged_on 0x6b730 or online_task_allocate_if_logged_on's
+     own test for statistics and arbitration. Restarting an existing
+     friends task skips the test. If one is reached anyway, it
+     returns a negative HRESULT. The game usually frees the task slot
      (online_task_close 0x6b640) and treats the service as unavailable.
+     Failed mute list startup, mute list reads and game invitation
+     answers leave the new slot allocated.
      XOnlineTaskContinue and XOnlineTaskClose only see tasks that started.
    - Also behind that test: XOnlineMessageEnumerate, XOnlineMessageDelete,
      the message details and attachment results, XOnlineMutelistAdd and
@@ -579,12 +582,13 @@ typedef struct port_xonline_feedback_params
      then shows "?".
      XOnlineSaveLogonState: a failure; xbox_launch_content_downloader 0x22387b then tries
      to start the downloader without a saved sign-in.
-     XOnlineTitleIdIsSameTitle and XOnlineTitleIdIsSamePublisher: FALSE for
-     every title id. Every caller asks about a friend's, a presence record's
-     or a message's title (online_friend_state_get_flags 0x8cf00,
-     online_presence_get_flags 0x8c280, online_title_is_this_title 0x8c540;
-     online_friend_get_presence_status 0x8d230 about the publisher), and
-     offline there is none, so the stand-ins answer FALSE.
+     XOnlineTitleIdIsSameTitle: FALSE for every title id. Callers check
+     titles from friends, clan members, presence records and messages
+     (online_friend_state_get_flags 0x8cf00, online_presence_get_flags
+     0x8c280, online_title_is_this_title 0x8c540).
+     The selected-player menu also checks zero when neither list has the player.
+     XOnlineTitleIdIsSamePublisher also returns FALSE, but its only caller,
+     online_friend_get_presence_status 0x8d230, requires a connection.
      XOnlineTitleUpdate: a failure, and nothing else happens. On the console
      it restarts into the updater and comes back only after an error;
      dialog_callback_update_title 0x236926 then goes to the main menu. */

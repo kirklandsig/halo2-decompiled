@@ -18,13 +18,16 @@
    2. One of its entry markers, four at most, is in reach
       (vehicle_seat_is_in_reach 0xc6fb0). For that the marker must be near enough
       to the player's eyes, the player must look towards it, the marker must face
-      the player, and the two must move at about the same speed
+      the player, and their relative speed must be low enough
       (vehicle_seat_accepts_approach 0xc9040; how much of each is allowed is in
       the seat's definition).
    3. The unit has an animation for getting in.
-   4. The vehicle takes it (vehicle_seat_can_take_unit 0xc92c0). The seat is
-      free, and no weapon in the unit's hands rules it out. A boarding seat,
-      from which one throws a rider out, needs an enemy in the seat it leads to.
+   4. The vehicle takes it (vehicle_seat_can_take_unit 0xc92c0), or a friendly
+      actor occupies the seat. Only a player who is not on a distributed
+      client can ask the actor to get out through this interaction. For entry,
+      the seat must be free, and no weapon in the unit's hands may rule it out. A boarding seat,
+      if it leads to another seat, needs an enemy in that seat. A boarding
+      seat with no target needs an enemy aboard only if requires_enemy is set.
       A player also needs a clear line from its middle to the vehicle's.
 
    The host predicts whether a place allows entry into an empty vehicle
@@ -206,18 +209,18 @@ static real seat_eye_height;
 static real seat_line_height;
 static long seat_eye_measures;
 
-/* measures them on the players themselves: on every one that is on foot, does
-   not crouch and does not fall. The last measure stays */
+/* measures them on players on foot who do not crouch and whose vertical speed
+   is at most 0.05. It needs ground below them and both heights within range.
+   The last accepted measure stays */
 static void measure_eye_height(void)
 {
 	for (long i = 0; i < SAMPLED_PLAYERS; i++)
 	{
-		long parent = NONE;
-		long unit_index = player_unit(i, &parent);
-		byte *unit = object_data(unit_index);
 		real position[3], ground_z = 0.0f;
-		if (unit_index == NONE || parent != NONE || !unit || !player_unit_position(i, position))
+		long unit_index = player_unit_on_foot(i, position);
+		if (unit_index == NONE)
 			continue;
+		byte *unit = object_data(unit_index);
 		vector3f velocity;
 		object_root_read_velocities(unit_index, &velocity, NULL);
 		if (((const s_unit_record *)unit)->crouch != 0.0f || fabs(velocity.k) > 0.05f)
@@ -434,16 +437,15 @@ static void seat_check_frame(long own, long this_try, bool holding, long vehicle
 	vector3f unit_velocity, vehicle_velocity;
 	object_root_read_velocities(unit_index, &unit_velocity, NULL);
 	object_root_read_velocities(vehicle, &vehicle_velocity, NULL);
-	real dx = unit_velocity.i - vehicle_velocity.i, dy = unit_velocity.j - vehicle_velocity.j,
-		dz = unit_velocity.k - vehicle_velocity.k;
-	real relative_speed = (real)sqrt((double)(dx * dx + dy * dy + dz * dz));
+	real relative_speed = separation(unit_velocity.n, vehicle_velocity.n);
 	if (relative_speed > seat_check.max_relative_speed)
 		seat_check.max_relative_speed = relative_speed;
 	if ((markers && !place) || (place && !markers && relative_speed < 0.05f))
 		seat_check.differs++;
 }
 
-/* the host, once a game: a line for each seat of each low vehicle, with what its
+/* the host, once after a varied actions test of more than 33 seconds:
+   a line for each seat of each low vehicle, with what its
    definition allows and where its entry markers are and face, as forward, left
    and up from the vehicle's origin */
 static void seat_entries_report(void)

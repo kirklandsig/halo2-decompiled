@@ -20,9 +20,9 @@ struct port_vk_draw
 	   light passes' casters, whose colour target lies over their depth
 	   buffer) is drawn in the depth buffer's pass alone: its colour target is
 	   not touched. What it leaves is its depths and stencils, and the pixels
-	   a visibility test counts. Of the pixel stage those depend on the alpha
-	   test and the alpha kill alone, so without either the shape is the plain
-	   one (no program, no texture read); neither blends (port_vk_reduce) */
+	   a visibility test counts. The alpha test, alpha kill and stipple pattern
+	   can all discard pixels. Without the alpha test or alpha kill the shape
+	   needs no program or texture read. Neither case blends (port_vk_reduce) */
 	int depth_only;
 	/* The color target is the depth buffer's own memory and the draw writes blue alone, the stencil byte: the
 	   image is then that of the stencil bytes (stencil_bytes.h) */
@@ -116,11 +116,11 @@ static int port_vk_draw_depth(struct port_vk_draw *draw)
 		(!draw->depth_only && !draw->stencils && target->physical < depth_end && pixel->depth_physical < target_end))
 		return PORT_VKP_DEPTH;
 	/* With the depth on z from the plane (the shape's depth 1) a triangle
-	   weighed through 1/w goes to the card at its corners' w, which cuts away
-	   what lies at or behind the eye; the software path draws it at its
-	   corners' window places. The light passes' cut at the depth range leaves
-	   no such triangle: a draw with one is the software path's. (Of a draw by
-	   places every w is above 0, port_target_draw_places) */
+	   weighed through 1/w goes to the card at its corners' w. This requires
+	   all three w values to be positive, so the test below rejects no draw.
+	   With any nonpositive w the card gets w of 1 at every corner.
+	   The light passes' cut at the depth range leaves no such triangle.
+	   (Of a draw by places every w is above 0, port_target_draw_places) */
 	for (t = 0; draw->shape.depth == 1 && draw->triangles && t < draw->count; t++)
 	{
 		float const *w = draw->triangles[t].w;
@@ -230,9 +230,10 @@ static void port_vk_draw_set(struct port_vk_draw const *draw, VkRect2D const *sc
 {
 	/* The viewport is as large as every device takes, whatever the target's
 	   size: a card cuts a triangle that passes its viewport's edge and makes
-	   new corners there, which the software path does not. No triangle
-	   reaches that far, as both paths' were cut at the guard lines, a pixel
-	   inside it. It is the same at every draw, so the scissor alone tells */
+	   new corners there, which the software path does not. Both paths clip
+	   triangles at the guard lines, a pixel inside the viewport, unless a
+	   corner has a nonpositive w or a nonfinite coordinate.
+	   The viewport is the same at every draw, so the scissor alone tells */
 	float const half = (float)PORT_HOST_VIEWPORT_HALF;
 	VkViewport const view = { -half, -half, 2.0f * half, 2.0f * half, 0.0f, 1.0f };
 	if (!port_vk_kept_state.pipeline_set || port_vk_kept_state.pipeline != draw->pipeline)

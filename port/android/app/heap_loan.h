@@ -23,7 +23,8 @@
 #define HEAP_WATCHED_BYTES (16ul << 20)
 
 /* Frees the game's addresses where the heap's main space covers them and may lend them. Call it before port_start.
-   Writes a line for each fixed place of the game: what lies there, and whether the game gets it. */
+   Writes a line for each fixed place of the game with the outcome of the loan check.
+   When it checks the map, it also lists up to three occupants of the place. */
 void heap_loan_take(const struct low_map *map, FILE *report);
 
 /* Returns 1 if a page of the watched part is in memory, or if the system does not say. Either can mean that the Java heap

@@ -99,7 +99,8 @@ def walk(f, base, sector, size, prefix, out, seen_dirs=None, depth=0):
 
 
 def list_entries(image):
-    """Return sorted (path, size, start_sector) tuples from an XISO image."""
+    """Return sorted (path, size, start_sector) tuples from an XISO image.
+    Directory paths end in a slash and have a reported size of zero."""
     with open(image, 'rb') as f:
         base, root_sector, root_size = find_partition(f)
         entries = []

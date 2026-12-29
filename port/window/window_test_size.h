@@ -181,7 +181,7 @@ static unsigned long switch_count()
 	return status.switches;
 }
 
-/* Check both Alt+Enter combinations and Enter alone, which maps to A. */
+/* Check two Alt+Enter combinations and Enter alone, which maps to A. */
 static void check_alt_enter()
 {
 	const unsigned long before = switch_count();
@@ -275,7 +275,8 @@ static unsigned long decimal_argument(const char *text)
 /* With HALO2_PORT_WINDOW_SCALE=auto, allow 16 pixels in width and 64
    in height for the window frame, as window_library_place.c does. Expect the
    largest whole scale up to 16 that fits the remaining space, or 1 if
-   none fits or the usable size is unknown. Later frames keep that scale. */
+   none fits or the usable size is unknown. The next frame, half the size,
+   keeps that scale. */
 static void mode_scale_auto(const char *width_text, const char *height_text)
 {
 	enum { FRAME_WIDTH_ALLOWANCE = 16, FRAME_HEIGHT_ALLOWANCE = 64, MAX_AUTO_SCALE = 16 };

@@ -13,9 +13,10 @@ says what to change, which messages to expect and which of GOOD to leave out.
 PAD_LIBRARY = "port_test_gamepad.dll"
 DECODER = ("avcodec-62.dll", "avutil-60.dll")
 SITS_FILE = "port_test_overlay.dll"
-# The sound stand-in has no device from the start. In each SOUND_STAND_IN_LOSE
-# setting, 0 means before the first write and 600000 is the time in
-# milliseconds before another device can open.
+# The sound stand-in has no device from the start in the "absent" case.
+# "absent" and "taken" ignore the write count. In "stuck", 0 makes the
+# device stop playing on the first write. In each SOUND_STAND_IN_LOSE
+# setting, 600000 is the time in milliseconds before another device can open.
 SOUND_AWAY = "0:600000:absent"
 
 # lines that pass in a run without a fault; a case may turn some of them
@@ -70,9 +71,16 @@ FIREWALL = "HKLM|SYSTEM\\CurrentControlSet\\Services\\SharedAccess\\Parameters\\
 FIREWALL_PUBLIC = (FIREWALL % (6, "Block", "TRUE", "In", "@IMAGE@")).replace("Private", "Public")
 OTHER_RULES = [FIREWALL % (1, "Block", "TRUE", "In", "C:\\other\\halo2-port.exe"),
                FIREWALL % (2, "Block", "FALSE", "In", "@IMAGE@"), FIREWALL % (3, "Block", "TRUE", "Out", "@IMAGE@")]
-IN_ORDER = ["HKLM|%s|Value|Allow" % MICROPHONE, "HKCU|%s|Value|Allow" % MICROPHONE,
-            "HKCU|%s\\NonPackaged|Value|Allow" % MICROPHONE, PROTECTED % 0] + OTHER_RULES + [
+DESKTOP_MICROPHONE = "HKCU|" + MICROPHONE + "\\NonPackaged|Value|%s"
+
+
+def registry_settings(desktop_microphone):
+    """Allow the game through the firewall and set microphone access for desktop programs."""
+    return ["HKLM|%s|Value|Allow" % MICROPHONE, "HKCU|%s|Value|Allow" % MICROPHONE,
+            DESKTOP_MICROPHONE % desktop_microphone, PROTECTED % 0, *OTHER_RULES,
             FIREWALL % (4, "Allow", "TRUE", "In", "@IMAGE@")]
+
+
 # the last game's log.txt and window.txt ("log", "window")
 LOG_START = "port runtime: this game's settings: HALO2_PORT_GRAPHICS=vulkan\n"
 LOG_CARD = "graphics: Vulkan backend on (a card of @USER@), depth buffer: 24-bit depth and 8-bit stencil\n"
@@ -132,14 +140,15 @@ CARD_NAME_OMITTED = "to know:Vulkan offers a graphics card: (its name is left ou
 # (pc_check_test.py), so no folder can be made in it.
 CASES = [
     ("as it is", {}, ["not checked:No game was played from this folder yet."], []),
-    ("a PC in order, after a good game", {"build": ("test build 5", "test build 5"), "settings": IN_ORDER, "log": LOG_START + LOG_CARD, "window": "open: 640 x 480\n",
-                                          "PORT_PC_CHECK_NETWORK": "one"},
+    ("a PC in order, after a good game", {
+        "build": ("test build 5", "test build 5"), "settings": registry_settings("Allow"),
+        "log": LOG_START + LOG_CARD, "window": "open: 640 x 480\n", "PORT_PC_CHECK_NETWORK": "one"},
      ["passed:This is test build 5: the program and play.cmd are of one build.",
       "passed:The last game opened its window.", "passed:The last game was drawn through the graphics driver.",
       "passed:Windows's privacy settings let the game use a microphone.",
       "passed:Windows's firewall lets the game's program take part in network games.", "spared:16, 21, 22"], []),
     ("a notebook on two networks, a no to the firewall", {
-        "settings": IN_ORDER[:2] + ["HKCU|%s\\NonPackaged|Value|Deny" % MICROPHONE] + IN_ORDER[3:] + [
+        "settings": registry_settings("Deny") + [
             FIREWALL % (5, "Block", "TRUE", "In", "@IMAGE@")],
         "PORT_PC_CHECK_NETWORK": "two", "PORT_PC_CHECK_PC": "saver german pad-low remote abrupt"},
      ["The microphone is switched off for programs", "Windows's firewall keeps other PCs and consoles from the game",
@@ -333,6 +342,7 @@ CASES = [
       "not checked:Two copies on one folder were not tried"],
      ["drives", "replaced", "files", "room", "lock"]),
     ("a folder for the saves two folders deep, neither of them made yet", {"HALO2_PORT_ROOT": "@FOLDER@\\not there\\saves"}, [], ["left"]),
+    ("a missing relative folder for the saves", {"layout": "player", "HALO2_PORT_ROOT": "abc"}, [], ["left"]),
     ("another copy that comes too late to be seen", {"PORT_PC_CHECK_PC": "slow-holder"},
      ["not checked:Whether two copies on one folder take turns was not seen"], ["lock"]),
     ("a folder for the saves that cannot be made", {"HALO2_PORT_ROOT": "@FOLDER@\\screen.txt\\saves"},

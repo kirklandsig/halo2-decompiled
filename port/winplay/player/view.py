@@ -12,10 +12,10 @@ import collections
 
 from winplay.memory import told_fault
 from winplay.pad_scripts import STEP_READ_TICKS, step_in_ticks
-from winplay.player.common import DEVICE_FLAG, VOLUME_COUNT_SPEC
+from winplay.player.common import DEVICE_FLAG, GAME_TICKS_PER_SECOND, VOLUME_COUNT_SPEC
 from winplay.player.look_tests import LookTests
+from winplay.player.pushes import release_sticks
 from winplay.player.reverts import Reverts
-from winplay.player.saves import GAME_TICKS_PER_SECOND
 from winplay.player.spiral import Spiral
 from winplay.player.view_keeper import ViewKeeper
 
@@ -27,13 +27,8 @@ RESUME_OTHER = 5.0              # a run from a save begins in a level that is no
 ViewRead = collections.namedtuple("ViewRead", "second point direction")
 
 
-def release_sticks():
-    """Return the steps to centre the move stick and then the look stick."""
-    return [("stick", ["left", "0", "0"]), ("stick", ["right", "0", "0"])]
-
-
 class ViewAnswer(LookTests, Spiral, Reverts):
-    """Polled with each of the run's reads; plays its steps on the pad."""
+    """Play steps on the pad when the run loop polls the answer, even between new samples."""
 
     def __init__(self, start, pace=1.0, camera=(0, 1), device=None, counts=None):
         self.start = start          # the pad's second at which it begins
@@ -62,7 +57,7 @@ class ViewAnswer(LookTests, Spiral, Reverts):
         self.phase = phase          # waiting, look, try, walk, device or level
                                     # device also runs the volume and level answers. A saved game uses level directly.
         self.answers = 0            # look tests answered
-        self.inverted = False       # the stick's way against the view's, as the last answer showed
+        self.inverted = False       # whether the stick reverses the view's tilt, estimated from taps and test counts
         self.push, self.next_at = None, second  # the push that is out; when the next may come
         self.walked_at = None       # when the player first walked
 
@@ -151,10 +146,19 @@ class ViewAnswer(LookTests, Spiral, Reverts):
         except Exception as e:
             answer.problem = "the %s answer stopped at run second %.0f: %s" % (name, second, told_fault(e))
 
+    def wait_for_other_level(self, count, second):
+        """Return True while a level other than the way file's still needs time to load.
+        Its trigger volume count must hold for RESUME_OTHER seconds. A missing count or a
+        return to the menus restarts the wait."""
+        if not count or count == self.menu_count:
+            self.resume_other = None
+            return True
+        if self.resume_other is None or self.resume_other[0] != count:
+            self.resume_other = (count, second)
+        return second - self.resume_other[1] < RESUME_OTHER
+
     def play_resumed(self, pad, now, second, samples):
-        """Play a run from a kept save: nothing until the first script is over and the level is there, then the level answer
-        alone. The level is known by its count of trigger volumes. A level that is not the way file's is accepted once it
-        has been there for RESUME_OTHER seconds. ways_here() then takes up the way file for it, if there is one."""
+        """Run the level answer alone once the opening script ends and the saved level is ready."""
         level = self.level
         if self.phase == "waiting":
             count = level.watch_value(VOLUME_COUNT_SPEC)
@@ -163,14 +167,9 @@ class ViewAnswer(LookTests, Spiral, Reverts):
             if pad.second(now) < self.start:
                 return
             if count != self.resume:
-                if not count or count == self.menu_count:
-                    self.resume_other = None
+                if self.wait_for_other_level(count, second):
                     return
-                other, since = self.resume_other or (None, None)
-                if other != count:
-                    _, since = self.resume_other = (count, second)
-                if second - since < RESUME_OTHER:
-                    return
+                # Select that level's way file if available. begin_resumed() clears any mismatch for a later check.
                 level.ways_here(count)
             self.phase = "level"
             level.begin_resumed(second)

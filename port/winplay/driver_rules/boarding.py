@@ -3,9 +3,10 @@
 The ninth level ends with an opponent that floats round the hall on a car of its own, and guards come without an end as long
 as it is there. By the level's script the fight is won when a player sits on the car and the opponent has no strength left
 but what it cannot lose; the script looks every 30 ticks, for 150 after it has seen the player there. Then the player is
-thrown off, and a new opponent comes, whole again. So it is won in one ride or not at all. The car comes first here: as long
-as it is low and near the unit goes to it, through its guards and with a falling shield, and strikes only at one at arm's
-length; on the car it strikes as fast as the game takes it. While the car is away the driver fights as it does elsewhere."""
+thrown off, and a new opponent comes, whole again. So it is won in one ride or not at all. When the car is low and near,
+the unit tries to board it even with a falling shield. A guard at arm's length allows an ordinary fight. The driver
+pauses this priority between attempts. On the car it strikes as fast as the game takes it. While the car is away the
+driver fights as it does elsewhere."""
 
 import math
 
@@ -20,6 +21,7 @@ BEFORE, FOOT = 6080, "foot9"
 FOOT_AT = (-9.0, 128.4, 18.4)
 FOOT_APPROACH_RADIUS = 1.5      # target radius passed to the route planner
 FOOT_GOAL_RADIUS = 0.5
+FOOT_PASSED_ABOVE = 1.0         # height above the ramp's foot beyond which the unit skips that goal
 FOOT_TIMEOUT_TICKS = 600
 
 # the car is in reach
@@ -80,6 +82,7 @@ class Boarding(Rule):
     def begin(cls, parts):
         """Add a goal at the foot of the ninth level's ramp if the preceding goal exists and the new one is missing.
         Its one step, "fall", walks to FOOT_AT until the unit is near it or the time is over.
+        The driver skips the goal if the unit is more than FOOT_PASSED_ABOVE above the foot.
         port/play/driver/levels/later.py lists the words of the steps.
         Return True to include the boarding rule even when the list needs no change or the level is absent."""
         later = parts.levels.later
@@ -110,7 +113,7 @@ class Boarding(Rule):
                 tick, left, math.dist(place[:2], pos[:2]), place[2] - pos[2], ", the unit on it" if s.get("seat") else ""))
 
     def later_walk(self, seconds, tick, reads, pos, fw, goal):
-        if goal == FOOT and pos[2] > FOOT_AT[2] + 1.0:
+        if goal == FOOT and pos[2] > FOOT_AT[2] + FOOT_PASSED_ABOVE:
             self.later_stop()                   # (the unit is up the ramp already, where it followed the last enemy)
             self.passed(seconds, tick, pos, "it is up already")
         else:

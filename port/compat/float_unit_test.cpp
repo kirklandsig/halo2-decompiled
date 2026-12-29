@@ -2,7 +2,8 @@
    Start with root_times for rounding and products_of_two_vectors for the order of addition.
    Each pattern uses the fewest steps that ask its question.
 
-   The float unit (x87) keeps a result at a double's precision until it is stored. SSE rounds each step to a float.
+   The float unit (x87) keeps a result at a double's precision. A float store rounds the copy in memory.
+   The next operation can still use the unrounded result. SSE rounds each step to a float.
    A basic block is a run of instructions without a branch. port/compat/docs/float_rounding.md has the rules that the
    patterns test.
 
@@ -12,8 +13,9 @@
    The driver compares each checksum with one from the console compiler's code or one worked out by hand.
    It skips the comparison where the game has no matching function.
 
-   The driver finds a pattern by its first line, so keep that in one piece, and picks the arguments by their types. Numbers get
-   one of the inputs each. A float const * is an array of 16 more, with 8 zeros behind them for a loop that looks at the
+   The driver finds a pattern by its first line, so keep that in one piece, and picks the arguments by their types.
+   Numbers get one of the inputs each. For a double, the driver multiplies that input by 1.000000123.
+   A float const * is an array of 16 more, with 8 zeros behind them for a loop that looks at the
    numbers of its next turn. A float * or v3 * is the buffer o of 24 floats, of which the first 8 start at zero and the rest
    are copies of those 16. An s_fields * points to these copies. */
 
@@ -198,7 +200,7 @@ T by_constants(float *o, float a, float b, float c, float d) {
 }
 
 T by_one_number(float *o, float a, float b, float c, float d) { o[0] = a / c; o[1] = b / c; o[2] = d / c; }
-T one_and_another(float *o, float a, float b, float c) { o[0] = 1.0f / c; o[1] = b / c; }
+T one_and_another(float *o, float unused_a, float b, float c) { o[0] = 1.0f / c; o[1] = b / c; }
 T by_one_sum(float *o, float a, float b, float c) { o[0] = a / (b + c); o[1] = b / (b + c); }
 T behind_branch(float *o, float a, float b, float c) { o[0] = a / c; if (o[0] > b) o[1] = b / c; }
 
@@ -621,7 +623,8 @@ T larger_of_two_distances(float *o, float a, float b, float c) {
 }
 
 /* These patterns test when the float unit stores a value that one arm of a branch uses again.
-   When the comparison also uses the value, the float unit stores it before the branch. */
+   When the comparison also uses the value, the float unit stores it before the branch in a file with SSE.
+   Without SSE, it keeps the value unrounded through the branch. */
 T root_in_limit_and_arm(float *o, float a, float b, float c, float e) {
 	float t = (float)sqrt(a) * b;
 	if (t * c > e)
@@ -689,7 +692,7 @@ T own_vector_scaled(float *o, float const *v, float a) {
 	o[0] = y.i * u + v[0];
 }
 
-T two_own_vectors_turned(float *o, float const *v, float a) {
+T two_own_vectors_turned(float *o, float const *unused_v, float a) {
 	v3 x, y;
 	fill(&x);
 	fill(&y);
@@ -925,7 +928,7 @@ T variable_for_two_roots(float *o, float a, float b, float c, float e) {
 	o[2] = x;
 }
 
-T roots_of_an_equation(float *o, float a, float b, float c, float e) {
+T roots_of_an_equation(float *o, float a, float b, float unused_c, float e) {
 	float v = b - 3.5f;
 	float x = 0.0f - e, y = v * 2.0f;
 	float q = y * y - x * a * 4.0f;
@@ -959,17 +962,17 @@ T product_with_its_sign_turned(float *o, float a, float b, float c, float e) {
    products_and_a_distance. */
 struct rows { v3 i, j, k; float scale; };
 inline float dot(v3 const *a, v3 const *b) { return a->i * b->i + a->j * b->j + a->k * b->k; }
-inline float size(v3 const *a) { return a->i * a->i + a->j * a->j + a->k * a->k; }
+inline float squared_length(v3 const *a) { return a->i * a->i + a->j * a->j + a->k * a->k; }
 inline void away(v3 const *a, v3 const *b, v3 *r) { r->i = b->i - a->i; r->j = b->j - a->j; r->k = b->k - a->k; }
 T products_of_two_vectors(float *o, float const *v) { o[0] = dot((v3 const *)v, (v3 const *)(v + 3)); }
-T squares_in_memory(float *o, float const *v) { o[0] = size((v3 const *)(v + 3)); }
+T squares_in_memory(float *o, float const *v) { o[0] = squared_length((v3 const *)(v + 3)); }
 
 T squares_of_two_differences(float *o, float const *v) {
 	v3 d;
 	away((v3 const *)v, (v3 const *)(v + 6), &d);
-	o[0] = size(&d);
+	o[0] = squared_length(&d);
 	away((v3 const *)(v + 3), (v3 const *)(v + 9), &d);
-	o[1] = size(&d);
+	o[1] = squared_length(&d);
 }
 
 T squares_of_three_variables(float *o, float const *v) {
@@ -1188,7 +1191,7 @@ T fields_of_a_copied_record(float *o, float a, float b) {
 	*(v3 *)(o + 4) = d;
 }
 
-/* one branch of the source whose arm shortens three numbers: clang makes one choice of the factor */
+/* one branch of the source whose arm normalizes a vector: clang makes one choice of the factor */
 T vector_shortened_in_an_arm(float *o, float const *v, float a, float b, float c) {
 	v3 d = *(v3 const *)v;
 	float s = (float)sqrt(d.k * d.k + d.j * d.j + d.i * d.i);

@@ -34,7 +34,7 @@ static double from_bits(unsigned __int64 bits)
    The caller must supply at most 127 bytes before the terminating zero.
    Rotate through buffers so one call can use several strings.
    The eighth subsequent conversion reuses the returned buffer. */
-static const wchar_t *w(const char *text)
+static const wchar_t *wide_from_ascii(const char *text)
 {
 	static wchar_t pool[8][128];
 	static int next;
@@ -86,7 +86,7 @@ static void test_print_conversions(void)
 	CHECK(!strcmp(text, "2.8|  3.14|-001.5|0.5"));
 	narrow_print(text, sizeof(text), "%s|%5s|%-5s|%.2s|%c|%%", (const char *)0, "ab", "cd", "efgh", 'z');
 	CHECK(!strcmp(text, "(null)|   ab|cd   |ef|z|%"));
-	narrow_print(text, sizeof(text), "%S|%ls|%hs|%C", w("wide"), w("text"), "narrow", (int)'Q');
+	narrow_print(text, sizeof(text), "%S|%ls|%hs|%C", wide_from_ascii("wide"), wide_from_ascii("text"), "narrow", (int)'Q');
 	CHECK(!strcmp(text, "wide|text|narrow|Q"));
 	narrow_print(text, sizeof(text), "%p", (void *)0x1234abcd);
 	CHECK(!strcmp(text, "1234ABCD"));
@@ -125,20 +125,20 @@ static void test_print_floats(void)
    give the expected output, even with the most negative int as a width. */
 static void test_print_widths(void)
 {
-	static char wide_text[700];
+	static char padded_text[700];
 	int volatile least = (int)0x80000000;
-	int length = narrow_print(wide_text, sizeof(wide_text), "%600d|", 57);
-	CHECK(length == 601 && wide_text[597] == ' ' && !strcmp(wide_text + 598, "57|"));
-	length = narrow_print(wide_text, sizeof(wide_text), "%-600x|", 0x5a);
-	CHECK(length == 601 && !strncmp(wide_text, "5a ", 3) && wide_text[600] == '|');
-	length = narrow_print(wide_text, sizeof(wide_text), "%.600d|%+0520d", -57, 8);
-	CHECK(length == -1 && !strncmp(wide_text, "-000", 4) && !strncmp(wide_text + 598, "057|+000", 8));
-	length = narrow_print(wide_text, 8, "%99999999999d", 5);
-	CHECK(length == -1 && !strncmp(wide_text, "        ", 8));
-	length = narrow_print(wide_text, 8, "%*d", least, 5);
-	CHECK(length == -1 && !strncmp(wide_text, "5       ", 8));
-	length = narrow_print(wide_text, 8, "%.99999999999s|", "abc");
-	CHECK(length == 4 && !strcmp(wide_text, "abc|"));
+	int length = narrow_print(padded_text, sizeof(padded_text), "%600d|", 57);
+	CHECK(length == 601 && padded_text[597] == ' ' && !strcmp(padded_text + 598, "57|"));
+	length = narrow_print(padded_text, sizeof(padded_text), "%-600x|", 0x5a);
+	CHECK(length == 601 && !strncmp(padded_text, "5a ", 3) && padded_text[600] == '|');
+	length = narrow_print(padded_text, sizeof(padded_text), "%.600d|%+0520d", -57, 8);
+	CHECK(length == -1 && !strncmp(padded_text, "-000", 4) && !strncmp(padded_text + 598, "057|+000", 8));
+	length = narrow_print(padded_text, 8, "%99999999999d", 5);
+	CHECK(length == -1 && !strncmp(padded_text, "        ", 8));
+	length = narrow_print(padded_text, 8, "%*d", least, 5);
+	CHECK(length == -1 && !strncmp(padded_text, "5       ", 8));
+	length = narrow_print(padded_text, 8, "%.99999999999s|", "abc");
+	CHECK(length == 4 && !strcmp(padded_text, "abc|"));
 }
 
 /* infinity and NaN, Microsoft's spelling: the letters are rounded as
@@ -157,7 +157,7 @@ static void test_print_no_numbers(void)
 	CHECK(!strcmp(text, "1.#J|1.#IO|1.$|1|   -1.#IO|1.$    |"));
 	narrow_print(text, sizeof(text), "%f|%f|%g|%5.3f|%.2f", quiet, indefinite, indefinite, quiet, indefinite);
 	CHECK(!strcmp(text, "1.#QNAN0|-1.#IND00|-1.#IND|1.#QO|-1.#J"));
-	wide_print(wide, 64, w("%.1f|%f"), infinity, indefinite);
+	wide_print(wide, 64, wide_from_ascii("%.1f|%f"), infinity, indefinite);
 	CHECK(same_wide(wide, "1.$|-1.#IND00"));
 }
 
@@ -167,24 +167,24 @@ static void test_wide_print(void)
 	wchar_t wide[64];
 	int result;
 
-	wide_print(wide, 64, w("%d"), 1234);
+	wide_print(wide, 64, wide_from_ascii("%d"), 1234);
 	CHECK(same_wide(wide, "1234"));
-	wide_print(wide, 64, w("%s/%s"), w("prefix"), w("name"));
+	wide_print(wide, 64, wide_from_ascii("%s/%s"), wide_from_ascii("prefix"), wide_from_ascii("name"));
 	CHECK(same_wide(wide, "prefix/name"));
-	wide_print(wide, 64, w("%hs"), "gamertag");
+	wide_print(wide, 64, wide_from_ascii("%hs"), "gamertag");
 	CHECK(same_wide(wide, "gamertag"));
-	wide_print(wide, 64, w("%S"), "");
+	wide_print(wide, 64, wide_from_ascii("%S"), "");
 	CHECK(same_wide(wide, ""));
-	wide_print(wide, 64, w("Halo%04d|%d:%02d| %d%%|%c|%.1f"), 7, 3, 5, 50, (int)'x', 1.25);
+	wide_print(wide, 64, wide_from_ascii("Halo%04d|%d:%02d| %d%%|%c|%.1f"), 7, 3, 5, 50, (int)'x', 1.25);
 	CHECK(same_wide(wide, "Halo0007|3:05| 50%|x|1.3"));
 	wide[3] = 0x2222;
-	result = wide_print(wide, 3, w("%s"), w("abc"));
+	result = wide_print(wide, 3, wide_from_ascii("%s"), wide_from_ascii("abc"));
 	CHECK(result == 3 && wide[2] == 'c' && wide[3] == 0x2222);
-	result = wide_print(wide, 3, w("%s"), w("abcd"));
+	result = wide_print(wide, 3, wide_from_ascii("%s"), wide_from_ascii("abcd"));
 	CHECK(result == -1 && wide[2] == 'c' && wide[3] == 0x2222);
 	{
 		wchar_t one[2] = {0x263a, 0};
-		wide_print(wide, 64, w("[%s]"), one);
+		wide_print(wide, 64, wide_from_ascii("[%s]"), one);
 		CHECK(wide[0] == '[' && wide[1] == 0x263a && wide[2] == ']' && wide[3] == 0);
 	}
 }
@@ -192,20 +192,23 @@ static void test_wide_print(void)
 /* the wide string calls, through the compat declarations */
 static void test_wide_strings(void)
 {
-	CHECK(wcslen(w("sixteen")) == 7);
+	CHECK(wcslen(wide_from_ascii("sixteen")) == 7);
 	{
 		wchar_t buffer[8];
 		for (int i = 0; i < 8; i++)
 			buffer[i] = 0x1111;
-		wcsncpy(buffer, w("ab"), 5);
+		wcsncpy(buffer, wide_from_ascii("ab"), 5);
 		CHECK(buffer[0] == 'a' && buffer[1] == 'b' && buffer[2] == 0 && buffer[4] == 0 && buffer[5] == 0x1111);
-		wcsncat(buffer, w("cdef"), 2);
+		wcsncat(buffer, wide_from_ascii("cdef"), 2);
 		CHECK(same_wide(buffer, "abcd"));
 		CHECK(wcschr(buffer, (wchar_t)'c') == buffer + 2 && !wcschr(buffer, (wchar_t)'z'));
 		CHECK(wcschr(buffer, 0) == buffer + 4);
 	}
-	CHECK(!wcscmp(w("same"), w("same")) && wcscmp(w("a"), w("b")) < 0 && wcscmp(w("b"), w("a")) > 0);
-	CHECK(!wcsncmp(w("prefix1"), w("prefix2"), 6) && wcsncmp(w("prefix1"), w("prefix2"), 7) < 0);
+	CHECK(!wcscmp(wide_from_ascii("same"), wide_from_ascii("same")) &&
+	      wcscmp(wide_from_ascii("a"), wide_from_ascii("b")) < 0 &&
+	      wcscmp(wide_from_ascii("b"), wide_from_ascii("a")) > 0);
+	CHECK(!wcsncmp(wide_from_ascii("prefix1"), wide_from_ascii("prefix2"), 6) &&
+	      wcsncmp(wide_from_ascii("prefix1"), wide_from_ascii("prefix2"), 7) < 0);
 }
 
 /* one letter, and texts compared without regard to capitals */
@@ -219,6 +222,7 @@ static void test_letters(void)
 	CHECK(iswalnum(0xe9) && iswalnum(0xc9) && iswalnum(0xdf) && iswalnum(0xff) && iswalnum(0x153));
 	CHECK(!iswalnum(0xd7) && !iswalnum(0xf7) && !iswalnum(0xbf) && !iswalnum(0xa1));
 	CHECK(towlower(0xc9) == 0xc9 && towlower(0x5b) == 0x5b);
-	CHECK(!_wcsicmp(w("Profile"), w("pROFILE")) && _wcsicmp(w("a"), w("B")) < 0);
+	CHECK(!_wcsicmp(wide_from_ascii("Profile"), wide_from_ascii("pROFILE")) &&
+	      _wcsicmp(wide_from_ascii("a"), wide_from_ascii("B")) < 0);
 	CHECK(!_strnicmp("HELLOx", "helloY", 5) && _strnicmp("abc", "ABD", 3) < 0);
 }

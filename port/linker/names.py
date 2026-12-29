@@ -1,4 +1,6 @@
-"""A symbol's name taken apart: Microsoft's form, Linux's, and the plain one a person writes."""
+"""A symbol's name taken apart: Microsoft's form, Linux's, and the plain one a person writes.
+
+Start with demangle_all for the readable declarations and name_parts for the names in them."""
 
 import functools
 import re
@@ -23,7 +25,8 @@ def parameter_start(text):
 
 
 def bare_name(text):
-    """Extract a qualified name from a demangled declaration, keeping any class or namespace.
+    """Extract a qualified name from a demangled declaration.
+    For a conversion operator, the result can be just the type name.
     For example, 'void __fastcall unit_begin_wandering(long)' gives 'unit_begin_wandering'.
     Return the original text if no name can be identified."""
     t = text.strip()
@@ -108,6 +111,11 @@ def strip_params(d):
 MS_DATA_RE = re.compile(r"^\?([A-Za-z_]\w*(?:@[A-Za-z_]\w*)*)@@[0-3]")
 
 
+def qualified_parts(qualified, *, is_class=False):
+    """Return the qualified name, its last identifier and the class name for a class symbol."""
+    return qualified, qualified.split("::")[-1], qualified if is_class else None
+
+
 @functools.lru_cache(maxsize=None)
 def ms_name_parts(d):
     """Return name_parts' three values for a Microsoft name as llvm-undname writes it.
@@ -115,8 +123,7 @@ def ms_name_parts(d):
     after the '*'. An operator keeps its whole spelling, spaces included."""
     m = re.search(r"([\w:<>]+)::`(?:vftable|vbtable|RTTI[^']*)'", d)
     if m:
-        cls = m.group(1)
-        return cls, cls.split("::")[-1], cls
+        return qualified_parts(m.group(1), is_class=True)
     m = re.match(r"^[^(]*\(\s*__\w+\s*\*\s*([\w:]+)\s*\)\s*\(", d)
     op = re.search(r"[\w:]*\boperator\b", d)
     if m:
@@ -125,14 +132,14 @@ def ms_name_parts(d):
         base = strip_params(d) if d.rstrip().endswith((")", ") const")) else d
         i = base.find(op.group(0))
         q = base[i:].strip() if i >= 0 else op.group(0)
-        return q, q.split("::")[-1], None
+        return qualified_parts(q)
     else:
         q = strip_params(d)
         words = q.split()
         if words:
             q = words[-1]
     q = re.sub(r"<.*>", "", q).lstrip("*&")
-    return q, q.split("::")[-1], None
+    return qualified_parts(q)
 
 
 CC_RE = re.compile(r"\b__(?:cdecl|stdcall|fastcall|thiscall|vectorcall)\b\s*")
@@ -141,8 +148,10 @@ CC_RE = re.compile(r"\b__(?:cdecl|stdcall|fastcall|thiscall|vectorcall)\b\s*")
 @functools.lru_cache(maxsize=None)
 def linux_key(d):
     """Convert a demangled Microsoft function name to a key comparable with a Linux signature.
-    Keep the qualified name, parameters and trailing const. Return None if the parameter list
-    cannot be identified."""
+    Keep the qualified name, parameters and trailing const. Drop calling conventions from parameters.
+    For ordinary names, strip template arguments from the last word before the parameter list.
+    Spaces in template arguments can cut off part of the name.
+    Return None if the parameter list cannot be identified."""
     d = re.sub(r"^(?:\[thunk\]:)?\s*(?:public|private|protected): ", "", d)
     d = re.sub(r"\b(?:virtual|static) ", "", d)
     d, i, tail = split_const(d)
@@ -191,19 +200,17 @@ def name_parts(demangled, mangled=None):
         if m:
             # a global's Microsoft name spells its scopes innermost first: ?name@class@space@@3... is space::class::name
             q = "::".join(reversed(m.group(1).split("@")))
-            return q, q.split("::")[-1], None
+            return qualified_parts(q)
         return ms_name_parts(demangled)
     m = SPECIAL_RE.match(demangled)
     if m:
         what, rest = m.group(1), m.group(2)
         if what.startswith(("vtable", "typeinfo", "VTT", "construction")):
-            cls = rest.strip()
-            return cls, cls.split("::")[-1], cls
+            return qualified_parts(rest.strip(), is_class=True)
         demangled = rest
     q = strip_params(demangled)
     q = re.sub(r"<.*>", "", q) if "operator<" not in q else q
-    ident = q.split("::")[-1]
-    return q, ident, None
+    return qualified_parts(q)
 
 
 def split_signature(d):

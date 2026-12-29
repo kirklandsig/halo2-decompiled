@@ -14,7 +14,7 @@ FETCHED_NEAR = 2.2          # horizontal search radius for boarding while walkin
 MAX_BOARD_DISTANCE = 30.0
 VEHICLE_SEARCH_TICKS, ROLLING_SEARCH_TICKS = 30, 6
 MOVES = 0.05                # its speed a second at or above which it is allowed to stop first
-AGAIN = 6000                # ticks one that could not be entered is left alone, or one that was fetched
+AGAIN = 6000                # ticks to wait after giving up boarding after a press or before fetching the same vehicle again
 EXIT_RETRY_TICKS = 75       # wait between presses to leave an unwanted seat
 BOARDING_TICKS = 900        # time limit for a boarding attempt, reset while waiting for the wingman
 PRESS_WAIT_TICKS = 45       # give the game time to act on a press before trying again
@@ -57,12 +57,14 @@ class Boarding:
     s["board"] tracks the current attempt, s["ridden"] the vehicles driven and s["refused"] those given up after
     TRIES presses. s["board_bad"] gives the tick each vehicle's wait counts from.
 
-    Of an attempt, "t0" is the tick its time counts from, and "handle" and "kind" name the vehicle. "walks" counts all
-    pushes toward it, "walked" those since the last press. "tries" counts the presses, "held" is the tick of the last
-    one or None, and "faced" counts the turns of the view since then. "turned" is True after a press that turns the
-    vehicle upright. "near" is the least distance so far to the place to stand at, "stuck" the walks in a row that came
-    no nearer, "beside" the pushes in a row made within IN_REACH of the seat, and "sides" the order the sides are tried
-    in."""
+    Of an attempt, "t0" is the tick its time counts from, and "handle" and "kind" name the vehicle. "walks" counts
+    pushes toward it and jumps to WALKS when the unit gets stuck. "walked" counts pushes since the last press.
+    "tries" counts the presses, "held" is the tick of the last
+    one or None, and "faced" counts the turns of the view since then. "turned" records a press to turn the vehicle
+    upright. It clears when beside_seat sees the vehicle upright. "near" is the least distance recorded while more
+    than 1.5 from the place to stand at. "stuck" counts consecutive checks there without a gain of more than 0.4
+    over the best distance. "beside" counts pushes in a row made within IN_REACH of the seat, and "sides" gives the
+    order the sides are tried in."""
 
     # ---- entering and leaving seats
 
@@ -248,7 +250,7 @@ class Boarding:
         seat, spot = self.beside_seat(pos, b, v, over)
         d = flat(pos, spot)
         if d > 1.5:
-            # (four walks that brought it no nearer: something stands between)
+            # (four checks without a gain of more than 0.4 over the best distance suggest an obstruction)
             b["stuck"] = 0 if d < b.get("near", 1e9) - 0.4 else b.get("stuck", 0) + 1
             b["near"] = min(d, b.get("near", 1e9))
             if b["stuck"] >= 4:
@@ -322,7 +324,7 @@ class Boarding:
         _, long, there, v = min(found, key=lambda f: f[:3])
         s["fetched"][v.handle] = tick
         s.get("board_bad", {}).pop(v.handle, None)
-        # (by the road's places to the one nearest it, and only from there straight to it)
+        # (follow the road to its nearest point in the list, then to the closest spot on an adjoining segment)
         road, q = level4.ROAD, self.frame(v.place)
         a, b, line = adjacent_segment(road, q, there)
         last = point_on_segment(a, b, line.along)

@@ -100,10 +100,10 @@ def arms_after_a_set_back():
 
 @check
 def arms_given_up():
-    """Check when the unit gives up walking straight to a weapon and when it stops looking for one.
+    """Check when the unit gives up walking straight to a weapon and when it skips a new choice.
     A rim can block the walk. The unit keeps trying while it gets closer or is within reach.
-    After VAIN_MOST unsuccessful pickups, it stops searching until it has ammunition again
-    or enough time passes."""
+    With no ammunition, it skips new choices once it has chosen VAIN_MOST different weapons.
+    A search with ammunition clears the record. Each choice expires after GO_AGAIN ticks."""
     field = Field()
     field.lay_ten()
     field.lay_behind_hole()
@@ -223,7 +223,8 @@ def arms_on_a_car():
 
 @check
 def arms_not_from_a_kept_place():
-    """Where a level's step tells the unit to keep to a place, it does not walk off for a weapon, however little it has."""
+    """A keep step blocks a planned walk to a weapon, however little ammunition the unit has.
+    At a goal in UNSEEN, a keep step counts as a stand instead."""
     field = Field()
     field.lay(4, (8.0, 0.0, 0.0), (90, 30))
     for step, goes in (("keep", False), ("stand", True)):
@@ -273,7 +274,7 @@ def arms_stand_after_set_back():
 def arms_kinds():
     """Check how the weapon definition determines the round count and the fraction of charge spent.
     A blade counts as having zero rounds and all its charge spent. A charged weapon uses only
-    its charge reading because its round count is unreliable. An empty hand releases the trigger."""
+    its charge reading because its round count is unreliable. The unit releases the trigger when it is dry."""
     field = Field()
     b, reads = field.unit(), field.reads
     assert b.trigger({}, 100, 0) == [(0, "up right-trigger")] and b.s["trigger"] is False, "pulled with nothing in it"

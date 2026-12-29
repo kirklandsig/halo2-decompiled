@@ -6,7 +6,7 @@
 #include "../../../include/network/simulation/simulation_event_shots.h"
 #include "limits.h"
 
-enum { TARGET_OBJECT_INDEX = 0x10000, MODEL_TARGET_COUNT = 2, FIRST_NAME = 100 };
+enum { TARGET_OBJECT_INDEX = 1 << k_record_pool_salt_shift, MODEL_TARGET_COUNT = 2, FIRST_NAME = 100 };
 
 s_record_pool *g_object_headers;
 s_tag_instance *g_tag_instances;

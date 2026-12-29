@@ -108,9 +108,12 @@ def test_run_tool_reports_a_failed_tool_without_retrying(tmp_path, monkeypatch):
     assert len(calls) == 1
 
 
-def test_running_a_tool_kills_it_on_timeout(tmp_path, monkeypatch):
+@pytest.mark.parametrize('deadline', [build_lock.STOP_TIMEOUT, build_lock.STOP_TIMEOUT + 1])
+def test_running_a_tool_kills_it_on_timeout(tmp_path, monkeypatch, deadline):
     """On POSIX the launcher kills the process group. Elsewhere it kills the child."""
     started = {}
+    waits = []
+    monkeypatch.setattr(sdk_tools, 'TOOL_TIMEOUT', deadline)
 
     class Hung:
         pid = 4242
@@ -120,9 +123,9 @@ def test_running_a_tool_kills_it_on_timeout(tmp_path, monkeypatch):
 
         def wait(self, timeout):
             """Time out on the tool deadline and finish on the wait after the kill."""
-            if timeout == sdk_tools.TOOL_TIMEOUT:
+            waits.append(timeout)
+            if not killed:
                 raise subprocess.TimeoutExpired('CL.Exe', timeout)
-            assert timeout == build_lock.STOP_TIMEOUT
 
     def fake_popen(command, **kwargs):
         started.update(kwargs)
@@ -134,6 +137,7 @@ def test_running_a_tool_kills_it_on_timeout(tmp_path, monkeypatch):
         monkeypatch.setattr(sdk_tools.os, 'killpg', lambda pid, sig: killed.append((pid, sig)))
     with pytest.raises(subprocess.TimeoutExpired):
         sdk_tools.run_once(['CL.Exe'], str(tmp_path), {})
+    assert waits == [sdk_tools.TOOL_TIMEOUT, build_lock.STOP_TIMEOUT]
     assert started['start_new_session'] == (os.name == 'posix')
     if os.name == 'posix':
         assert killed == [(4242, signal.SIGKILL)]

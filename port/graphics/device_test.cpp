@@ -8,6 +8,7 @@
    A check marked "returns" only checks that the call returns. */
 
 #include "test_drawing.h"
+#include "device_push_words.h"
 
 static void *g_device; /* the game's g_render_device */
 static D3DPalette *g_palette; /* the game's g_default_palette.palette */
@@ -20,7 +21,7 @@ struct push_fields
 	DWORD flags;
 };
 
-/* push_buffer_reserve lets the game write this many words past the push limit. */
+/* The test checks this many words past the push limit. push_buffer_reserve allows up to 126. */
 enum { SPARE_WORDS = 0x80, SPARE_BYTES = SPARE_WORDS * sizeof(DWORD) };
 
 /* The reset tests change both the width and the depth format. */
@@ -108,7 +109,8 @@ static void first_frame(void)
 	/* push_buffer_reserve allows its caller to write past the limit */
 	TEST_CHECK("Direct3D_CreateDevice", "the 0x80 words past the limit are writable",
 		device && test_writable(device->limit, SPARE_BYTES, 3));
-	TEST_CHECK("Direct3D_CreateDevice", "the state flag word starts clear", device && (device->flags & 0x1800) == 0);
+	TEST_CHECK("Direct3D_CreateDevice", "the state flag word starts clear",
+		device && (device->flags & k_device_primitive_flags) == 0);
 
 	D3DDevice_Swap(0);
 	TEST_CHECK("D3DDevice_Swap", "returns (render_device_show_blank_frame's first frame)", true);
@@ -199,7 +201,7 @@ static void start_up_states(void)
 		D3D__RenderState[D3DRS_ZENABLE] == D3DZB_USEW && D3D__RenderState[D3DRS_SPECULARENABLE] == 1);
 	D3DDevice_GetRenderState(D3DRS_SPECULARENABLE, &value);
 	TEST_CHECK("D3DDevice_GetRenderState", "the value set last", value == 1);
-	D3D__RenderState[D3DRS_ALPHATESTENABLE] = 1; /* as sprite_set_default_states does on the console */
+	D3D__RenderState[D3DRS_ALPHATESTENABLE] = 1; /* sprite_set_default_states writes 0 here on the console */
 	D3DDevice_GetRenderState(D3DRS_ALPHATESTENABLE, &value);
 	TEST_CHECK("D3DDevice_GetRenderState", "a table entry the game wrote itself", value == 1);
 	D3DDevice_SetRenderStateNotInline(D3DRS_FRONTFACE, D3DCULL_CW);
@@ -500,7 +502,8 @@ static void resets(void)
 		test_writable((void *)(data | 0x80000000), 640 * 480 * 4, 8));
 	D3DResource_Release(after);
 	/* Alternate sizes long enough to exhaust the device's share of video
-	   memory if every reset keeps another set of frame buffers. */
+	   memory if every reset keeps another set of frame buffers.
+	   The width check can miss smaller leaks. */
 	int fits = 1;
 	for (int i = 0; i < 40; i++)
 	{
@@ -515,6 +518,7 @@ static void resets(void)
    Half a second of counting distinguishes 50 Hz from 60 Hz. */
 static void refresh_rates(void)
 {
+	enum { AFTER_RESET_US = 40000, COUNT_MS = 500 };
 	static int const rates[2] = { 200, 50 };
 	D3DPRESENT_PARAMETERS parameters = wide_parameters();
 	bool kept = true;
@@ -522,8 +526,8 @@ static void refresh_rates(void)
 	{
 		parameters.FullScreen_RefreshRateInHz = rates[i];
 		D3DDevice_Reset(&parameters);
-		usleep(40000);
-		kept = blanks_keep_to(rates[i], 500) && kept;
+		usleep(AFTER_RESET_US);
+		kept = blanks_keep_to(rates[i], COUNT_MS) && kept;
 	}
 	TEST_CHECK("D3DDevice_Reset", "a reset to another refresh rate paces the vertical blank from the next one (in half a "
 		"second 100 at 200 Hz, 14 more or less, and 25 at 50 Hz, 3 more or less)", kept);
@@ -540,7 +544,7 @@ static long blanks_of_frames(int frames)
 
 /* Returns true if any try presents six frames at this interval in a number
    of vertical blanks between least and most, inclusive. Each try starts
-   with an extra frame so counting begins on a vertical blank. */
+   with an extra frame to set the pace before counting. A late frame can return between blanks. */
 static bool six_frames_take(DWORD interval, long least, long most)
 {
 	D3DPRESENT_PARAMETERS parameters = wide_parameters();
@@ -589,10 +593,10 @@ static void intervals(void)
 	D3DDevice_Reset(&parameters);
 }
 
-/* Checks that MakeRequestedSpace gives push_buffer_reserve writable space
-   for a request smaller than a segment, a whole segment and more than the
-   entire buffer. The first request is 0x2208 bytes: 0x800 words and the
-   0x208 bytes that push_buffer_reserve adds.
+/* Checks that MakeRequestedSpace returns writable space for three requests:
+   less than a segment, a whole segment and more than the entire buffer.
+   The first call asks for 0x2208 bytes with a fallback of
+   0x4000 bytes. MakeRequestedSpace reserves the larger amount.
    After the largest request, the limit must still leave
    writable space at the end of the buffer. */
 static void requested_space(void)
@@ -684,20 +688,22 @@ static void push_buffer(void)
 	push[1] = 0;
 	device->push = push + 2;
 
-	/* immediate_primitive_end clears both flags and asks for a fence if 0x1000 was set. */
-	device->flags |= 0x1000;
-	device->flags &= ~0x1800;
+	/* immediate_primitive_end clears both flags and asks for a fence if the request bit was set.
+	   A fence marks this point in the device's work. */
+	device->flags |= k_device_fence_wanted_flag;
+	device->flags &= ~k_device_primitive_flags;
 	DWORD fence = D3D::SetFence(1);
 	TEST_CHECK("D3D::SetFence", "each fence after the last", D3D::SetFence(1) == fence + 1);
 
-	/* MakeSpace processes the two push words. Count 8 records words read,
-	   count 9 words passed over. */
+	/* MakeSpace processes the two push words. */
+	enum { PUSH_WORDS_READ = 8, PUSH_WORDS_SKIPPED = 9 };
 	unsigned long before[10], after[10];
 	port_backend_draw_counts(before);
 	D3DDevice_MakeSpace();
 	port_backend_draw_counts(after);
 	TEST_CHECK("D3DDevice_MakeSpace", "the device reads the two words the game wrote (immediate_primitive_end) and knows them",
-		after[8] == before[8] + 2 && after[9] == before[9]);
+		after[PUSH_WORDS_READ] == before[PUSH_WORDS_READ] + 2 &&
+		after[PUSH_WORDS_SKIPPED] == before[PUSH_WORDS_SKIPPED]);
 
 	requested_space();
 	push_batches();
@@ -751,8 +757,9 @@ static void states_and_shaders(void)
 	D3DDevice_SetVertexShaderConstantFast(94, constants, 4);
 	TEST_CHECK("D3DDevice_SetVertexShaderConstantFast", "returns: 4 vectors at 94, two of them past the last address, 95",
 		true);
-	static const DWORD program[4] = { 0x2078, 1, 2, 3 };
-	D3DDevice_LoadVertexShaderProgram(program, 0);
+	/* Bits 16 through 23 of the program header count the instructions that follow. */
+	static const DWORD zero_instruction_program = 0x2078;
+	D3DDevice_LoadVertexShaderProgram(&zero_instruction_program, 0);
 	TEST_CHECK("D3DDevice_LoadVertexShaderProgram", "returns", true);
 	DWORD attributes[16] = { 0 };
 	D3DDevice_SelectVertexShaderDirect((D3DVERTEXATTRIBUTEFORMAT *)attributes, 0);

@@ -209,6 +209,16 @@ static int give_type(void *decoder, unsigned place, struct wave_shape *wave)
 
 struct decoder { void *object; unsigned channels, room; };
 
+/* Free the decoder record even if creation failed before it acquired a COM object. */
+static void close_decoder(void *made)
+{
+    struct decoder *d = made;
+    if (d->object)
+        release(d->object);
+    free(d);
+}
+
+/* Return a decoder for this piece, or NULL if creation or either format fails. */
 static void *open_decoder(const struct sound_music_form *form)
 {
     struct wave_shape in = {music_kind, (unsigned short)form->channels, form->rate, form->bytes_a_second,
@@ -224,17 +234,8 @@ static void *open_decoder(const struct sound_music_form *form)
     d->room = out.bytes_a_second; /* a second at a time, more than a block holds */
     if (d->object && give_type(d->object, call_input_type, &in) && give_type(d->object, call_output_type, &out))
         return d;
-    if (d->object)
-        release(d->object);
-    free(d);
+    close_decoder(d);
     return NULL;
-}
-
-static void close_decoder(void *made)
-{
-    struct decoder *d = made;
-    release(d->object);
-    free(d);
 }
 
 /* Submits one block, or signals the end of input when BYTES is NULL.

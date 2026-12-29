@@ -12,7 +12,6 @@
 #include "base_definitions.h"
 #include <xtl.h>
 #include <math.h>
-#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -20,21 +19,7 @@
 /* the compiler layer's copy (port/compat/msvc_runtime.c, which is not linked here) */
 extern "C" void *__cdecl port_memcpy(void *to, const void *from, size_t size) { return memmove(to, from, size); }
 
-/* the host's own, which that layer has under Microsoft's name alone */
-extern "C" int __cdecl vsnprintf(char *text, size_t size, const char *format, va_list values);
-
-/* what the parts print is kept, and searched by the checks below */
-static char said[0x4000];
-
-static int __cdecl keep_what_is_said(const char *format, ...)
-{
-	size_t length = strlen(said);
-	va_list values;
-	va_start(values, format);
-	int count = vsnprintf(said + length, sizeof(said) - length, format, values);
-	va_end(values);
-	return count;
-}
+#include "test_output.h"
 
 /* the parts, with this world's frame in the place of the game's */
 #define printf keep_what_is_said
@@ -58,7 +43,7 @@ static void pace(void) {}
 #include "system_link_game_test_mute.h"
 #include "system_link_game_test_voice_map.h"
 #include "system_link_game_test_map.h"
-/* Only the session, the countdown and the menu change in the end tests.
+/* The session, game clock, countdown and menu change in the end tests.
    Leave out the status dumps that need the network and simulation. */
 static c_network_game_session party;
 static struct { long state; } owner;
@@ -108,7 +93,11 @@ static const char *name_in(const char *path)
 
 unsigned int PORT_LINK_TEST_CALL port_link_test_milliseconds(void) { return world_clock; }
 unsigned int PORT_LINK_TEST_CALL port_link_test_shared_milliseconds(void) { return world_clock; }
-int PORT_LINK_TEST_CALL port_link_test_setting_number(const char *, int fallback) { return fallback; }
+static int client_number = 1;
+int PORT_LINK_TEST_CALL port_link_test_setting_number(const char *name, int fallback)
+{
+	return !strcmp(name, "PORT_TEST_CLIENT") ? client_number : fallback;
+}
 void PORT_LINK_TEST_CALL port_link_test_sleep(int) {}
 void PORT_LINK_TEST_CALL port_link_test_exit(int status) { test_exit_status = status; }
 
@@ -234,7 +223,11 @@ void __stdcall player_find_interaction_target(long, void *output)
 }
 bool __stdcall vehicle_seat_is_in_reach(long, long, short) { return true; }
 bool __stdcall vehicle_seat_can_take_unit(long, long, short, long *, bool *) { return entry_allowed; }
-void object_root_read_velocities(long, vector3f *linear, vector3f *) { memset(linear, 0, sizeof(*linear)); }
+void object_root_read_velocities(long index, vector3f *linear, vector3f *)
+{
+	const vector3f player = {{3, 1, 4}}, vehicle = {{2, -1, 2}};
+	*linear = (index & k_record_pool_index_mask) == 0 ? player : vehicle;
+}
 void unit_get_eye_position(long, point3f *eye) { eye->x = eye->y = 0; eye->z = 1; }
 
 /* One entry marker faces the player at eye level. */
@@ -263,7 +256,14 @@ c_voice_xhv g_voice_xhv;
 void PORT_NET_CALL port_voice_talk(int, int on) { microphone_on = on != 0; }
 unsigned int PORT_NET_CALL port_voice_captured(int) { return microphone_gave; }
 void PORT_NET_CALL port_voice_heard_anew(unsigned int) {}
-int PORT_NET_CALL port_voice_heard_from(unsigned int, port_voice_heard *heard) { memset(heard, 0, sizeof(*heard)); return 0; }
+static port_voice_heard headset_counts[PORT_VOICE_MAIL_EAR + PORT_VOICE_PORTS];
+int PORT_NET_CALL port_voice_heard_from(unsigned int talker, port_voice_heard *heard)
+{
+	if (talker >= NUMBEROF(headset_counts))
+		return -1;
+	*heard = headset_counts[talker];
+	return 0;
+}
 unsigned int PORT_NET_CALL port_voice_speakers_fed(unsigned int) { return 0; }
 static bool speakers_on;
 static unsigned int speakers_held;
@@ -417,7 +417,7 @@ static void the_end_of_the_samples_is_told(void)
 }
 
 /* Checks how walks are sampled and measured: a sample's time by the shared clock,
-   the length of a path on foot and in a seat, and the comparison with the host's
+   the total distance and the distance in a seat, and the comparison with the host's
    samples. Sample time covers the entire unsigned millisecond clock. */
 static void walk_samples(void)
 {
@@ -449,13 +449,14 @@ static void walk_samples(void)
 	expect(!failures && strstr(said, "4 samples with a unit on both, 4 within"), "matching paths on both copies");
 }
 
-/* A gap gives the walker a second unit. Only the plain walk should fail. */
+/* This test gives the host one counted unit and two sample runs.
+   For a plain walk the host checks the unit count and the client checks runs. */
 static void walk_with_a_replacement(void)
 {
 	begin_as("(host) ");
 	map_anew(10, 0);
 	own_samples.walker = 0;
-	units_had[1] = 2;
+	units_had[1] = 1;
 	own_samples.count = 6;
 	for (int i = 0; i < own_samples.count; i++)
 	{
@@ -466,8 +467,16 @@ static void walk_with_a_replacement(void)
 	}
 	host_samples = own_samples;
 	check_clients_walk(0);
+	expect(!failures && strstr(said, "units 1, sample runs 2"), "a gap alone does not replace the unit on the host");
+	begin_as("(client) ");
 	check_own_walk(0, 1, 0, 10);
-	expect(failures == 2 && own_samples.second == NONE, "both copies require one unit in a plain walk");
+	expect(failures == 1 && strstr(said, "sample runs 2"), "a plain walk on the client requires one continuous run");
+
+	begin_as("(host) ");
+	own_samples.second = NONE;
+	units_had[1] = 2;
+	check_clients_walk(0);
+	expect(failures == 1 && own_samples.second == NONE, "a plain walk on the host requires one unit");
 	check_clients_walk(ACTION_VARIED);
 	voice_asked = true;
 	check_own_walk(0, 1, 0, 10);
@@ -475,8 +484,53 @@ static void walk_with_a_replacement(void)
 	speak_map.wanted = true;
 	check_clients_walk(0);
 	speak_map.wanted = false;
-	expect(failures == 2 && own_samples.second == 1 && own_samples.second_on_ground == 150,
+	expect(failures == 1 && own_samples.second == 1 && own_samples.second_on_ground == 150,
 		"actions and voice allow a replacement and keep the walk in the sample header");
+}
+
+/* The host reports hundredths. A client walking exactly three quarters as far passes. */
+static void check_seen_ground(void)
+{
+	begin_as("(client) ");
+	host_samples.walker = 0;
+	host_samples.walker_on_ground = 400;
+	own_samples.count = host_samples.count = 7;
+	for (long i = 0; i < own_samples.count; i++)
+	{
+		s_player_sample sample = {};
+		sample.unit_mask = HOST_BIT;
+		sample.position[0][0] = 0.5f * i;
+		own_samples.samples[i] = host_samples.samples[i] = sample;
+	}
+	expect(check_seen_walk() == 0 && !failures && strstr(said, "4.00 and 3.000 of it on the ground"),
+		"the walk report and the three-quarter check use the same ground distances");
+	host_samples.walker_on_ground++;
+	check_seen_walk();
+	expect(failures == 1 && strstr(said, "4.01 and 3.000 of it on the ground"), "one more hundredth fails the check");
+}
+
+/* Check both walks at each change of direction, the client's pauses and the wrap to the start. */
+static void check_walk_sticks(void)
+{
+	static const short host[][2] = {{0, 32767}, {32767, 0}, {0, -32767}, {-32767, 0}};
+	static const short client[][2] = {{32767, 0}, {0, 32767}, {-32767, 0}, {0, -32767}};
+	s_pad_state a = {}, b = {};
+	host_stick(999, &a);
+	client_stick(999, &b);
+	expect(!a.left_x && !a.left_y && !b.left_x && !b.left_y, "both sticks wait a second");
+	for (unsigned i = 0; i <= 4; i++)
+	{
+		unsigned start = 1000 + i * 2000;
+		host_stick(start, &a);
+		client_stick(start, &b);
+		expect(a.left_x == host[i % 4][0] && a.left_y == host[i % 4][1] &&
+			b.left_x == client[i % 4][0] && b.left_y == client[i % 4][1], "the two sticks follow different paths");
+		a = b = s_pad_state();
+		host_stick(start + 1000, &a);
+		client_stick(start + 1000, &b);
+		expect(a.left_x == host[i % 4][0] && a.left_y == host[i % 4][1] && !b.left_x && !b.left_y,
+			"only the host keeps pushing for both seconds");
+	}
 }
 
 /* Check the eight analog slots in the order port_gamepad_set_state reads them, then both crouches. */
@@ -761,8 +815,12 @@ static void check_seat_lookup(s_seat_test &test)
 	seat.maximum_aim_angle = seat.maximum_approach_angle = 1;
 	seat_eye_height = 1;
 	seat_line_height = 0.5f;
+	vehicle_positions[1] = {{1, -2, 0.5f}};
 	note_vehicle_places();
+	vehicle_positions[1] = {{1, 0, 0}};
 	note_vehicle_places();
+	expect(first_places[0][0] == 1 && first_places[0][1] == -2 && first_places[0][2] == 0.5f,
+		"all three coordinates come from the first sighting");
 	expect(first_count == 1 && first_place_of(test.vehicle) == 0 && first_place_of(test.unit) == NONE,
 		"each vehicle keeps its first place");
 	expect(face_seat_vehicle(0, 0) == test.vehicle && player_direction.i == 1, "the player faces the free vehicle");
@@ -795,6 +853,7 @@ static void check_entry_offers(s_seat_test &test)
 	expect(strstr(said, "at (0.00 0.00 1.00) facing (0.00 1.00 0.00)"), "marker coordinates use the vehicle's axes");
 	entry_allowed = true;
 	seat_check_frame(0, 1, true, test.vehicle, false);
+	expect(seat_check.max_relative_speed == 3.0f, "relative speed includes all three velocity differences");
 	entry_allowed = false;
 	seat_check_frame(0, 2, true, test.vehicle, false);
 	seat_check_end();
@@ -813,6 +872,9 @@ static void check_shooter_placement(s_unit_record &vehicle)
 	place_by_vehicles(FIRST_FIRE_TRY, 0);
 	place_by_vehicles(FIRST_FIRE_TRY, 0);
 	expect(placed_count[0] == 1 && placed_try[0] == FIRST_FIRE_TRY, "the host places the shooter once per try");
+	char attempt[32];
+	sprintf(attempt, "(try %ld;", (long)FIRST_FIRE_TRY);
+	expect(strstr(said, attempt), "a placement reports the try number even on the first successful move");
 	expect(placed.z == 0.3f && placed_forward.i == 1, "beside a vehicle the lift starts at its origin");
 	s_fire_party targets = {};
 	targets.count = 1;
@@ -1048,6 +1110,39 @@ static void check_voice_positions(void)
 	g_object_headers = g_player_records = NULL;
 }
 
+/* Place a listener on foot, then try with each player riding and with the talker missing. */
+static void check_voice_placement(void)
+{
+	begin_as("(host) ");
+	static s_test_units world;
+	set_up_players(world, 2, 3);
+	real here[3] = {}, given[1][3] = {{PLACE_APART, 0, 0}};
+	bool exempt[SAMPLED_PLAYERS] = {true, true};
+	expect(check_place_spacing(here, exempt, given, 1) == PLACE_ACCEPTED,
+		"exactly the minimum spacing suffices with both players exempt");
+	given[0][0] = 1;
+	expect(check_place_spacing(here, exempt, given, 1) == PLACE_NEAR_PLACE, "a previous place blocks a nearby target");
+	exempt[1] = false;
+	expect(check_place_spacing(here, exempt, given, 1) == PLACE_NEAR_PLAYER, "a stationary player takes precedence");
+	probes = misses = 0;
+	placed = {};
+	voice_place(0, true);
+	expect(placed.z == 2.3f && strstr(said, "player 1 is put"), "the listener moves above level ground");
+	long vehicle = data_datum_index(&world.units, 2);
+	world.objects[1].parent_index = vehicle;
+	placed = {};
+	voice_place(0, true);
+	expect(placed.z == 0, "a seated listener stays put");
+	world.objects[1].parent_index = NONE;
+	world.objects[0].parent_index = vehicle;
+	voice_place(0, true);
+	expect(placed.z == 0 && strstr(said, "has no unit on foot"), "a seated talker leaves the listener in place");
+	world.players[0].unit_index = NONE;
+	voice_place(0, true);
+	expect(placed.z == 0, "a missing talker leaves the listener in place");
+	g_object_headers = g_player_records = NULL;
+}
+
 /* Check the reach both with the default motion sensor and with the map's own range. */
 static void check_voice_range(void)
 {
@@ -1163,6 +1258,68 @@ static void check_voice_distances(void)
 		"radio separates teams and a mute takes precedence inside reach");
 }
 
+/* Exactly nine tenths heard or half shown falls short at both distances. */
+static void check_voice_thresholds(void)
+{
+	s_voice_turn turn = {};
+	s_voice_sum sum = {};
+	turn.radio = turn.one_team = true;
+	turn.frames = 100;
+	turn.marked = 50;
+	turn.heard.frames = 180;
+	for (int i = 0; i < 2; i++)
+	{
+		voice_count_turn(&turn, VOICE_INSIDE, &sum);
+		voice_count_turn(&turn, VOICE_OUTSIDE, &sum);
+		expect(sum.inside_heard == i && sum.inside_shown == i && sum.mates_heard == i && sum.mates_shown == i,
+			"nearby players and distant teammates use the same strict voice thresholds");
+		turn.marked++;
+		turn.heard.frames++;
+	}
+}
+
+/* In a three-copy game only the last client should hear no teammates by radio. */
+static void check_radio_teams(void)
+{
+	voice_radio = true;
+	members_expected = 3;
+	for (client_number = 1; client_number <= 2; client_number++)
+	{
+		for (long mates = 0; mates <= 1; mates++)
+		{
+			begin_as("(client) ");
+			s_voice_sum sum = {};
+			sum.mates = sum.mates_heard = sum.mates_shown = mates;
+			sum.other_team = sum.other_team_silent = 1;
+			voice_check_radio(&sum);
+			expect(failures == (client_number == 1 ? !mates : mates), "only the last client is alone on its team");
+		}
+	}
+	client_number = 1;
+	members_expected = 2;
+	voice_radio = false;
+}
+
+/* Count only frames since the mark and discount missing frames that arrived late. */
+static void check_voice_marks(void)
+{
+	s_voice_mark mark;
+	headset_counts[1].frames = 3;
+	voice_mark(&mark);
+	headset_counts[1].frames = 8;
+	headset_counts[1].lost = 2;
+	headset_counts[1].out_of_order = 1;
+	s_voice_heard heard;
+	voice_since(&mark, 1, &heard);
+	expect(heard.frames == 5 && heard.lost == 1 && heard.swapped == 1, "the talk starts at the mark");
+	headset_counts[1] = port_voice_heard();
+	begin_as("(client) ");
+	s_speak_look look = {};
+	look.talker = NONE;
+	speak_was_heard(&look, false);
+	expect(failures == 1 && strstr(said, "got 0 frames from player -1"), "a missing talker gives no frames");
+}
+
 /* Check which talker the map test judges and when silence is a failure. */
 static void check_map_speakers(void)
 {
@@ -1188,7 +1345,7 @@ static void check_map_speakers(void)
 	expect(checks == 5 && failures == 4, "inside reach, a silent speaker fails all four checks");
 }
 
-/* Checks that the game counts the ticks before and after a clock restart.
+/* Checks that the system link test counts the ticks before and after a clock restart.
    A restart must not subtract the ticks that already ran. */
 static void clock_after_loss(void)
 {
@@ -1292,6 +1449,8 @@ extern "C" int __cdecl parts_test_main(void)
 	the_end_of_the_samples_is_told();
 	walk_samples();
 	walk_with_a_replacement();
+	check_seen_ground();
+	check_walk_sticks();
 	check_walk_buttons();
 	ground_and_shots();
 	check_volume_list();
@@ -1305,6 +1464,7 @@ extern "C" int __cdecl parts_test_main(void)
 	fire_damage();
 	check_walk_at_drop();
 	check_voice_positions();
+	check_voice_placement();
 	check_voice_range();
 	check_lobby_headsets();
 	check_speaker_queue();
@@ -1312,6 +1472,9 @@ extern "C" int __cdecl parts_test_main(void)
 	check_voice_turn_timing();
 	check_voice_coverage();
 	check_voice_distances();
+	check_voice_thresholds();
+	check_radio_teams();
+	check_voice_marks();
 	check_copy_exit();
 	/* The speaker checks must start fresh even after the two failed writes. */
 	check_map_speakers();

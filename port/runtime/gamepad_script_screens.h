@@ -21,7 +21,7 @@ LONG __attribute__((fastcall)) port_script_players(void)
 	return 0;
 }
 
-/* the screen in front, as a button would find it now */
+/* the screen in front among the shared windows and the first player's windows */
 struct port_script_front
 {
 	int screen;    /* its number, or -1 for none (or one still to come) */

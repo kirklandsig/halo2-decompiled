@@ -88,7 +88,7 @@ The commands are `run.py`, `games.py`, `driven.py`, `test.py` and `plan.py`. The
 | `driven.py`, `driver_rules/` | the same image played by port/play's driver, and what the program holds of memory and handles written down as it goes; the rules that the driver gets here on top of its own |
 | `test.py`, `tests/` | the checks: no game data, no Windows image and no Wine needed |
 | `scripts/walk.txt`, `scripts/look-walk.txt` | a second gamepad script for `--then`: sticks only, a round of 60 s and one of 20 s |
-| `ways/level-way.txt`, `-2`, `-3`, `-4`, `-5`, `-12` | the ways the player is led by on the campaign's third to seventh level and on its last. A level is known by its count of trigger volumes: 52, 132, 117, 123, 130 and 81 |
+| `ways/level-way.txt`, `level-04.txt`, `level-05.txt`, `level-06.txt`, `level-07.txt`, `level-15.txt` | Routes for campaign levels 3 to 7 and 15. The player identifies them by their trigger volume counts of 52, 132, 117, 123, 130 and 81 respectively. |
 
 It reads other folders of the port and never changes them: `port/link.py` builds the image and reads its running
 program; `port/play` has the gamepad scripts for the menus, the script reader, the frame keeper, the copying of saves,
@@ -121,7 +121,7 @@ parts. `run.py` has finished the first six and reached part of the seventh and p
 Each check has a line with `PASS`, `SKIP` or `FAIL`, and the last line counts them. The command fails when one did, or
 when `-k` found no check of that name.
 
-The checks need no game data, no Windows image, no Wine and no network. Every `HALO2_PORT_` setting of yours is
+The checks need no game data, Windows image or Wine. One binds a local UDP socket without a peer. Every `HALO2_PORT_` setting is
 cleared first. They keep real time, since the harness does. `tests/` has a file for each part of the harness,
 `support.py` what they share, `stage.py` the stand-in for the link and for Wine, and `worlds.py`, `level_worlds.py`
 and `fight_worlds.py` the small levels that the player is let loose in, each with the thing its rule is about. For the

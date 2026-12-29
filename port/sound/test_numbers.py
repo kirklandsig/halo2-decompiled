@@ -7,6 +7,7 @@ import math
 import operator
 from typing import NamedTuple
 
+from test_runs import FRAMES_PER_MS, FRAMES_PER_SECOND
 from test_speakers import first_nonzero
 
 # loud_test.c: 24 looped voices of one 1 kHz sine, of which 12 are just under full scale together. Every sample must be the
@@ -17,14 +18,14 @@ LOUD_PARTS = (24000, 24000, 48000)      # frames with the first voices, with all
 
 def full_scale_part(bench, check):
     bench.program("loud_test")
-    sine = [round(LOUD_LEVEL * math.sin(2 * math.pi * i / 48)) for i in range(48)]
+    sine = [round(LOUD_LEVEL * math.sin(2 * math.pi * i / FRAMES_PER_MS)) for i in range(FRAMES_PER_MS)]
     voices = [count for count, frames in zip((LOUD_FIRST, LOUD_VOICES, LOUD_FIRST), LOUD_PARTS) for _ in range(frames)]
     for channels, name in ((2, "the stereo pair"), (6, "six speakers")):
         recording = bench.record("loud_test", [], channels)
         problems, flat = [], []
         for c, side, share in ((0, "left", 1), (1, "right", 10 ** (-600 / 2000))):
             speaker = recording.channel(c)
-            wanted = [min(32767, max(-32768, round(sine[i % 48] * count * share))) for i, count in enumerate(voices)]
+            wanted = [min(32767, max(-32768, round(sine[i % FRAMES_PER_MS] * count * share))) for i, count in enumerate(voices)]
             wrong = sum(a != b for a, b in zip(speaker, wanted))
             if wrong or len(speaker) != len(wanted):
                 problems.append(f"{wrong} of {len(speaker)} frames of the {side} speaker are not the sum")
@@ -45,6 +46,7 @@ ECHO_RUMBLE_DB = 4.0            # maximum gain below 35 Hz with the decay time s
 ECHO_COPY_PART = 0.05           # maximum fraction of one speaker's echo energy in a single frame
 ECHO_STANDS_OUT_DB = 6.0        # maximum rise of the loudest millisecond over its neighbours' mean energy
 ECHO_LIKENESS = .2              # maximum absolute correlation between two speakers' late echoes
+NEIGHBOR_MS = 10                # compare the peak with this much sound on each side
 ECHO_FIRST_MS = 20              # interval measured from the start of the late field
 ECHO_RETURNS = 150              # minimum frames per speaker within 20 dB of that interval's peak
 FRONT, CENTRE, REAR = (0, 1), (2,), (4, 5)
@@ -56,8 +58,9 @@ def level_db(power, beside):
 
 def echo_power(recording, speakers):
     """Return the mean power across SPEAKERS after skipping the first two seconds."""
-    return sum(sum(v * v for v in recording.channel(c)[96000:]) for c in speakers) / len(speakers) / (
-        len(recording) - 96000)
+    start = 2 * FRAMES_PER_SECOND
+    energy = sum(sum(v * v for v in recording.channel(c)[start:]) for c in speakers)
+    return energy / len(speakers) / (len(recording) - start)
 
 
 def echo_part(bench, check):
@@ -88,16 +91,16 @@ def echo_part(bench, check):
         worst = max(max(v * v for v in heard) / max(1, sum(v * v for v in heard)) for heard in speakers)
         # Each speaker's first return must fall between the programmed delay and 5 ms later.
         problems = [f"the speakers begin at frames {starts}, not at {delay}"] if min(starts) < delay or \
-            max(starts) > delay + 240 else []
+            max(starts) > delay + 5 * FRAMES_PER_MS else []
         check(f"a click's {name} hold no copy of it: the biggest single return has {100 * worst:.1f}% of a speaker's echo",
               problems + ([f"over {100 * ECHO_COPY_PART:g}%"] if worst > ECHO_COPY_PART else []))
-    # Measure density only in the recording of the late field alone.
-    check(*late_field_density(speakers, delay))
+        if kind == "late":
+            check(*late_field_density(speakers, delay))
 
 
 def count_returns(heard, delay):
     """Count returns above a tenth of this speaker's peak in the first ECHO_FIRST_MS milliseconds."""
-    first = [abs(v) for v in heard[delay:delay + ECHO_FIRST_MS * 48]]
+    first = [abs(v) for v in heard[delay:delay + ECHO_FIRST_MS * FRAMES_PER_MS]]
     threshold = max(first, default=0) / 10
     return sum(v > threshold for v in first)
 
@@ -106,9 +109,10 @@ def late_field_density(speakers, delay):
     """Check that a click's late field is dense from the start and differs between speakers.
     Look for an isolated peak, too few early returns or too much correlation between speakers.
     Return the check's label and a list of problems."""
-    loud = [sum(v * v for heard in speakers for v in heard[i:i + 48]) for i in range(delay, len(speakers[0]) - 48, 48)]
+    loud = [sum(v * v for heard in speakers for v in heard[i:i + FRAMES_PER_MS])
+            for i in range(delay, len(speakers[0]) - FRAMES_PER_MS, FRAMES_PER_MS)]
     most = max(range(len(loud)), key=loud.__getitem__)
-    around = loud[max(0, most - 10):most] + loud[most + 1:most + 11]
+    around = loud[max(0, most - NEIGHBOR_MS):most] + loud[most + 1:most + 1 + NEIGHBOR_MS]
     over = level_db(loud[most], sum(around) / len(around))
     returns = min(count_returns(heard, delay) for heard in speakers)
     likeness = max(abs(sum(map(operator.mul, a, b))) / math.sqrt(sum(v * v for v in a) * sum(v * v for v in b))
@@ -171,9 +175,15 @@ def decay_time(heard, hz):
     """Estimate the time in seconds for energy near HZ to fall by 60 dB.
     Fit a line to 50 ms energy measurements in dB, starting at 100 ms and stopping at a 25 dB drop.
     """
-    turn = [complex(math.cos(2 * math.pi * hz * i / 48000), -math.sin(2 * math.pi * hz * i / 48000)) for i in range(160)]
-    parts = [abs(sum(map(operator.mul, heard[i:i + 160], turn))) ** 2 for i in range(4800, len(heard) - 159, 160)]
-    steps = [sum(parts[i:i + 15]) for i in range(0, len(parts) - 14, 15)]
+    interval_ms = 50
+    frames_per_measurement = 160
+    measurements_per_interval = interval_ms * FRAMES_PER_MS // frames_per_measurement
+    angles = (2 * math.pi * hz * i / FRAMES_PER_SECOND for i in range(frames_per_measurement))
+    turn = [complex(math.cos(angle), -math.sin(angle)) for angle in angles]
+    starts = range(100 * FRAMES_PER_MS, len(heard) - frames_per_measurement + 1, frames_per_measurement)
+    parts = [abs(sum(map(operator.mul, heard[i:i + frames_per_measurement], turn))) ** 2 for i in starts]
+    intervals = range(0, len(parts) - measurements_per_interval + 1, measurements_per_interval)
+    steps = [sum(parts[i:i + measurements_per_interval]) for i in intervals]
     levels = []
     for step in steps:
         if step < steps[0] / 316:  # 25 dB below the first measurement
@@ -183,7 +193,7 @@ def decay_time(heard, hz):
         return 0
     middle = (len(levels) - 1) / 2
     slope = sum((i - middle) * level for i, level in enumerate(levels)) / sum((i - middle) ** 2 for i in range(len(levels)))
-    return -60 * .05 / slope
+    return -60 * (interval_ms / 1000) / slope
 
 
 def low_pass_db(word, inverse, hz):
@@ -262,7 +272,8 @@ def numbers_part(bench, check):
     rows = []
     for release in (9, 23):
         heard = numbers.heard("envelope", 48000, 1000, 0, release, 100, ms=600)
-        rows.append((release, 100 + release * RELEASE_STEP_FRAMES / 48, (max(i for i, v in enumerate(heard) if v) + 1) / 48))
+        end = max(i for i, v in enumerate(heard) if v) + 1
+        rows.append((release, 100 + release * RELEASE_STEP_FRAMES / FRAMES_PER_MS, end / FRAMES_PER_MS))
     numbers.compare("an envelope's release, from the flush at 100 ms to silence", "ms", 1, rows)
 
 
@@ -277,7 +288,7 @@ def pitches(numbers):
         # the wave's top, a quarter of a turn in, where the pitch stands still for a while
         quarter = OSCILLATOR_TURN_UNITS // delta // 4 * OSCILLATOR_STEP_FRAMES
         wanted = 1000 * 2 ** (depth / PITCH_DEPTH_PER_OCTAVE)
-        heard = numbers.heard("vibrato", 48000, 1000, 0, delta, depth, ms=quarter // 48 + 300)
+        heard = numbers.heard("vibrato", 48000, 1000, 0, delta, depth, ms=quarter // FRAMES_PER_MS + 300)
         rows.append((f"{depth} at {delta}", wanted, tone_pitch(heard, wanted, quarter - 4800)))
     numbers.compare("an oscillator's highest pitch, a quarter of its turn in", "Hz", WITHIN_PITCH, rows)
 
@@ -365,7 +376,7 @@ def room(numbers):
         rows = []
         for ms in (7, 11, 30, 100, 300):
             heard = numbers.heard("room", 48000, 0, 0, 0, 1490, 1000, *sends(ms), 0, 100, 5000, ms=ms + 60)
-            rows.append((ms, ms, first_nonzero(heard) / 48))
+            rows.append((ms, ms, first_nonzero(heard) / FRAMES_PER_MS))
         numbers.compare(name, "ms", WITHIN_MS, rows)
     rows = []
     for decay, ratio in ((1000, 830), (1490, 590), (3000, 690), (4240, 330), (5240, 330)):

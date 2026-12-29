@@ -51,6 +51,7 @@ final class Touch {
     }
 
     final Place[] places = new Place[LOOK + 1];
+    private final Place[] lookControls;
     // The middle of the circle that is drawn round the stick. The stick itself is where the finger came down.
     float circleX, circleY;
     private final Pad pad = new Pad(true);
@@ -59,10 +60,10 @@ final class Touch {
     private float restX, restY;     // the stick's place without a finger
     private float dx, dy;       // the drag that turns the view since the last sample, in pixels
     private boolean turning;
-    private int fingers;        // a bit for each finger on the screen, by its number
+    private int fingers;        // a bit for each finger that holds a control, by its ID
     private final float speed;
     private final LookAxis yaw = new LookAxis(), pitch = new LookAxis();
-    private boolean flicked;    // The finger that looked is gone, and its flick still turns the view.
+    private boolean flicked;    // A finger has lifted and any remaining turn may continue.
 
     // Takes the player's camera speed, 1 for the usual one, and the layout. At 2 half the drag does the same.
     Touch(float speed, TouchLayout layout) {
@@ -70,6 +71,7 @@ final class Touch {
         this.layout = layout;
         for (int i = 0; i < places.length; i++)
             places[i] = new Place();
+        lookControls = new Place[]{places[LOOK], places[GRENADE], places[FIRE]};
     }
 
     // Lay out the controls in the free part of the screen.
@@ -118,12 +120,18 @@ final class Touch {
 
     // Returns whether a finger on this control turns the view. It can keep aiming while it holds either trigger.
     private boolean looks(Place p) {
-        return p == places[LOOK] || p == places[GRENADE] || p == places[FIRE];
+        for (Place control : lookControls)
+            if (control == p)
+                return true;
+        return false;
     }
 
     // Returns whether any finger is on such a control now.
     private boolean looking() {
-        return places[LOOK].owner >= 0 || places[GRENADE].owner >= 0 || places[FIRE].owner >= 0;
+        for (Place control : lookControls)
+            if (control.owner >= 0)
+                return true;
+        return false;
     }
 
     // Give a new finger the control under it. If another finger holds that control, the new one does nothing.
@@ -194,9 +202,9 @@ final class Touch {
 
     // Convert drag speed to right-stick position. At the usual camera speed each axis reaches
     // full deflection at 80 mm/s, whatever the screen's size and density, even on a scaled-down layout.
-    // The game turns no faster than that. A flick is a finger that lifts while its drag asks for more.
-    // Above the usual speed the view can keep turning for a moment after a flick.
-    // When flicked is false at the time of the sample, the combined drag on Look and both triggers must
+    // The game turns no faster than that. A drag beyond full deflection can leave part of the turn for later.
+    // Above the usual speed the view can keep turning for a moment after the finger lifts.
+    // When another finger comes down to look, the combined drag on Look and both triggers must
     // reach full deflection in the same direction on an axis to keep the remaining turn on that axis.
     void sample(float seconds) {
         float travel = area.pixelsPerMm * 80 / speed * seconds;

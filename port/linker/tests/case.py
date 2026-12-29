@@ -217,7 +217,7 @@ class Case:
         return self.built(self.compile_cmd + list(flags), file.with_suffix(".o"), file)
 
     def host_built(self, folder, file, owner="port/link"):
-        """The object of a C file, built as this folder of the port has its own built."""
+        """The object of a C file, built with the owner's base C command or the port's default C flags."""
         command = plain_c_command(self.link, owner, self.cc)
         return self.built(command, folder / (file.stem + ".o"), file)
 
@@ -233,8 +233,9 @@ class Case:
         return self.for_linker(folder / "objects", [start, *objects])
 
     def for_linker(self, folder, objects):
-        """Return objects ready to link. For Microsoft names, replace '@' because the linker reads it as a version marker.
-        Choose one replacement character unused across all the objects' symbol tables.
+        """Return objects for the linker. For Microsoft names, try to replace '@' because it marks a version.
+        Use the first of '.', '~' and '#' absent from all names read by read_symbols. If none is free, keep the originals.
+        If objcopy fails for an object, keep that original too.
         Renaming deletes folder and everything in it, then creates an empty folder for the new copies."""
         keys = [rel(obj) for obj in objects]
         tables = read_test_symbols(self.link, keys)

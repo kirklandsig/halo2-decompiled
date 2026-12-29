@@ -1,6 +1,6 @@
 /* Stands in for FFmpeg's two libraries in the tests that play a film in the app's own library.
-   Those tests run 64-bit ARM programs in an emulator. No system has the two libraries for such programs,
-   and the app's own two need a phone.
+   Those tests run 64-bit ARM programs in an emulator. The Linux test supplies its own pair of libraries.
+   The Android test links the decoder into a static program.
    Each picture comes out grey. The sound has the length that its packet names, with a tone of its own on each side:
    441 Hz on the left, and 220.5 Hz at half the amplitude on the right.
    port/compat/not_x86/film_in_app.py looks for them.

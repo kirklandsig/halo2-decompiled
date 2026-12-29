@@ -181,9 +181,9 @@ def frame_table(rows, whole=False):
     """the frames' table for a person: a heading and a row a frame, the
     first FRAME_ROWS_FIRST and the last FRAME_ROWS_LAST of a longer run
     (every row when whole).
-    A row says when the frame is black, or when a non-black frame is the
-    same picture as the row before (the same checksum: nothing moved, or
-    the game stood still)"""
+    A row says when the frame is black, or when a non-black frame has the
+    same checksum as the row before. Different pictures can share a
+    checksum, and the picture can change between samples."""
     if not rows:
         return []
     lines = ["%7s  %9s  %9s  %-17s  %s" % ("frame", "seconds", "a second", "not black", "checksum")]

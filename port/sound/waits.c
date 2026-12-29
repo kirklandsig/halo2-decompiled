@@ -24,8 +24,8 @@ static unsigned long kept;  /* how often the routine was called */
 static pthread_mutex_t keeping = PTHREAD_MUTEX_INITIALIZER; /* held while the routine runs */
 
 /* A wait this long is no picture's usual one, so a game that runs well never
-   has its routine called. The delay loses nothing: the game has at least the
-   piece that plays in hand then, and mostly one more. */
+   has its routine called. The game usually has the piece that plays in
+   hand and one more. A short queue can run dry during the delay. */
 enum { long_wait_ms = 60 };
 
 static unsigned long this_thread(void)
@@ -93,8 +93,16 @@ void sound_waits_tick(unsigned ms)
     pthread_mutex_lock(&keeping);
     int waits = game_waits;
     if (__atomic_compare_exchange_n(&state, &waits, clock_updating_sound, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
-        sound_game_update_waiting(); /* it leaves at once when its last turn is less than a tick of the game ago */
-        ++kept;
+        /* The game could have left one wait and entered another since the tick began.
+           Now that it cannot leave, check that this is still the wait we timed. */
+        unsigned claimed = __atomic_load_n(&wait_count, __ATOMIC_RELAXED);
+        if (claimed == current_wait_count) {
+            sound_game_update_waiting(); /* it leaves at once when its last turn is less than a tick of the game ago */
+            ++kept;
+        } else {
+            previous_wait_count = claimed;
+            waited_ms = 0;
+        }
         __atomic_store_n(&state, game_waits, __ATOMIC_RELEASE);
     }
     pthread_mutex_unlock(&keeping);

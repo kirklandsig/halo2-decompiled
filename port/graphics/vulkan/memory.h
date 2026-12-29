@@ -58,7 +58,7 @@ PORT_VK_INLINE VkMemoryAllocateInfo port_vk_allocation_info(VkDeviceSize bytes)
    piece would still fit, and ends the game with a word to the player where nothing is lost. Under
    Wine a Windows program cannot tell by itself, as the driver's memory does not come out of the
    part Windows programs are given. So where the processor draws the driver is asked, on the
-   presenting thread between two presents (port_vulkan_room) */
+   presenting thread during a present (port_vulkan_room) */
 static VkDeviceMemory port_vk_room_held;         /* the piece held back for the end */
 static unsigned long port_vk_room_asked[3];      /* questions, those that let something go first, those answered no */
 
@@ -75,8 +75,9 @@ static int port_vk_room_for(unsigned megabytes, VkDeviceMemory *memory)
 }
 static int port_vk_room_make(void);
 
-/* The backend's lock is not held here, and the program may end on another
-   thread meanwhile. So the driver is asked, and the device goes
+/* The window can call here without the backend's lock. Registering the
+   callback can also request a reservation with that lock held. The program
+   may end on another thread meanwhile. So the driver is asked, and the device goes
    (port_vk_release_device), with this lock held, and a device that is gone is
    not asked. It is taken with the backend's lock held or without, and that one
    never while this is held */
@@ -119,7 +120,8 @@ static int port_vk_room_hold(int hold, unsigned megabytes)
 /* Answers the window's request to test, reserve or release memory.
    Returns 1 on success or when there is no processor device to ask.
    Returns 0 if the requested allocation fails. For a test, it tries
-   again if releasing textures that no draw has read lately frees room. */
+   again if the backend releases textures that no draw has read lately
+   or frees empty memory blocks. */
 int PORT_WINDOW_CALL port_vulkan_room(int what, unsigned megabytes)
 {
 	int fits;
@@ -160,7 +162,8 @@ PORT_VK_INLINE int port_vk_memory_eligible(VkMemoryRequirements const *requireme
       nor the last frame with draws reads. Skipped frames do not count.
    2. for memory the processor need not see, any kind allowed (slower, the same
       pixels);
-   3. the kinds wanted, once every texture but this draw's is let go;
+   3. the kinds wanted, after releasing every texture in the table with its own
+      allocation or space in a block except those this draw reads;
    4. any kind allowed, as in 2.
 
    In this order, as a view that wants a little more than the card has would else

@@ -107,8 +107,9 @@ struct port_level_trail
 };
 extern struct port_level_trail port_level_trails[PORT_LEVEL_TRAILS];
 extern int port_level_trail_count;
-/* Read a trail tag at game address data and keep each distinct combination
-   of texture header, blend, shader and sampler settings once. */
+/* Read a trail tag at game address data and keep distinct combinations
+   of texture header, blend, shader and sampler settings for textured trails
+   with supported blends. Try bitmap 0 and at most one other precision group. */
 void port_level_trail_keep(DWORD data);
 /* Set the device state for this trail. The caller supplies one temporary
    texture header per stage and restores the device state afterwards. */

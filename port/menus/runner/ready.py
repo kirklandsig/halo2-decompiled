@@ -12,7 +12,7 @@ from runner.scripts import expected_row, expected_screen, level_offsets, read_st
 # runtime holds until the game has read it once. On a machine so loaded that the game stands still for some seconds, a
 # press by the clock would come before its screen.
 READY_LEAST, READY_MOST = 5.0, 600.0        # how long a press may be told to wait for its screen, in seconds
-# so many presses made without their screen or row end the run: nothing after them can go right
+# The run ends when this many steps other than level marks exhaust their waits.
 READY_FAILS = 2
 # After the group's last step, wait at least READY_END seconds for a normal finish.
 # The expected final screen must stay on top for a while too, unless any screen is allowed (step_driver.py's
@@ -91,7 +91,7 @@ def ready_times(play, group, pace=1.0):
 
 
 def ready_copy(path, out_dir, write=True):
-    """Write the copy of a script that port/play/run.py gets with --ready. Return (the copy's path, its count of lines).
+    """Write the copy of a script that the harness gets with --ready. Return (the copy's path, its count of lines).
     The copy goes to OUT_DIR and keeps the script line for line, with every step turned into a comment.
     With WRITE False, write nothing and return the same pair."""
     with open(path) as f:
@@ -106,8 +106,8 @@ def ready_copy(path, out_dir, write=True):
 
 class ReadyClock:
     """The clock of the COPIES of one game: it starts when the last of them runs and stands still while any has a step
-    that waits. It also knows which copies have made their last step, how many presses were made without their screen,
-    and why the whole group ends early (FAILED), if it does."""
+    that waits. It also knows which copies have made their last step, how many steps other than level marks
+    exhaust their waits, and why the whole group ends early (FAILED), if it does."""
 
     def __init__(self, copies):
         self.copies = copies
@@ -115,7 +115,7 @@ class ReadyClock:
         self.begun, self.held, self.done = set(), set(), set()
         # when the clock started, since when it stands still, and when a copy last made its final step
         self.start = self.since = self.last = self.failed = None
-        # the seconds it stood still in all, and the presses made without their screen or row
+        # the seconds it stood still in all, and the count of steps other than level marks that exhaust their waits
         self.lost, self.fails = 0.0, 0
         self.shared = {}        # (what the copies' measurements tell each other)
 
@@ -198,7 +198,7 @@ def ready_words(ready):
 
 
 def append_lines(script, lines):
-    """Adds LINES to the end of the followed SCRIPT, which the runtime goes on reading: it takes a new one within 50
-    ms."""
+    """Adds LINES to the end of the followed SCRIPT, which the runtime goes on reading.
+    The runtime schedules its next check 50 ms after each check."""
     with open(script, "a") as f:
         f.write("".join(lines))

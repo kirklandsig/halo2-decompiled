@@ -1,6 +1,6 @@
 """Check picture test settings, diagnostics and gamma samples without a graphics device.
-Some tests set HALO2_PORT_ROOT because test_settings.fresh fails without it. No program starts,
-so nothing is written to the folder it names."""
+Some tests set HALO2_PORT_ROOT because test_settings.fresh fails without it. No program starts.
+The gamma test creates temporary directories under build/port/graphics."""
 
 import os
 from pathlib import Path
@@ -86,7 +86,8 @@ class PictureTests(unittest.TestCase):
     @patch.dict(os.environ, HALO2_PORT_ROOT="build")
     def test_depth_loops_keep_their_form(self):
         """Check that the four- and eight-pixel runs each request a comparison with bands drawn one pixel at a time.
-        They override the caller's checks that force one pixel at a time. The ordinary headless run keeps those checks."""
+        They override the checks that the mock supplies to force one pixel at a time.
+        The ordinary headless run keeps those checks in this test."""
         environments = {}
 
         def run(test, objs, log, env, tag):

@@ -28,7 +28,7 @@ const unsigned port_qos_game_port = 1002;
 const DWORD port_qos_data_room = 0xff * 4;     /* the most that cfgQosDataLimitDiv4, a byte, can ask for */
 static DWORD port_qos_data_limit = port_qos_data_room;     /* what the game asked for (port_probes_start) */
 const unsigned port_qos_wait = 2000;           /* milliseconds a target has to answer */
-const unsigned port_qos_send_time = 800;       /* over which a lookup's probes go out */
+const unsigned port_qos_send_time = 800;       /* divide by the scheduled probe rounds for the minimum gap in ms */
 const unsigned port_qos_ask_time = 250;        /* from one question for the data alone to the next */
 const DWORD port_qos_listen_data = 4;          /* XNetQosListen's flags for the data and the rate */
 const DWORD port_qos_listen_rate = 8;
@@ -76,7 +76,8 @@ static DWORD port_last_lookup;                    /* for a host without a random
 static int port_qos_socket = -1;
 static unsigned long port_service_probes;   /* XNetQosServiceLookup's calls, for the trace */
 
-/* A probe and its reply share bytes 0 through 5. Bytes 0 through 3 hold
+/* A probe and its reply share bytes 0 through 5 of their bodies.
+   All offsets start after the 60-byte header. Bytes 0 through 3 hold
    the lookup ID, byte 4 the target index and byte 5 the probe index.
    In a probe, byte 6 asks for the session data when nonzero.
    In a reply, byte 6 gives the data status (port_qos_data_*).
@@ -374,8 +375,9 @@ static void port_qos_send(port_lookup *lookup)
    session, or one that chose a different base because the usual ports were
    taken, therefore sends a hello to everybody every port_hello_time (one
    byte after the header): whoever reads it knows where that copy is, and
-   sends its searches there too. A new neighbor's hello gets an answer to
-   its sender alone, so that both know each other. A copy without a session
+   sends its searches there too. The port answers a new neighbor's hello
+   request only if the rate limit allows it. The answer goes to its sender
+   alone, so that both know each other. A copy without a session
    on the default base sends only answers. */
 const unsigned port_hello_time = 5000;            /* milliseconds */
 const BYTE port_hello_asks = 0, port_hello_answers = 1;
@@ -410,10 +412,11 @@ static void port_hello_heard(const port_net_frame *frame, const BYTE *body, int 
 /* Reads the probes and answers that wait, completes the targets whose probes
    are all answered or whose time is up, and sends the probes that are due. The
    calling thread's last socket error is left as it was.
-   A flood of probes must not hold the frame up, so one call reads at most
-   port_qos_reads datagrams (more than a lookup of the game's has answers: 64
+   A flood of probes must not hold the frame up, so one call makes at most
+   port_qos_reads receive calls (more than a lookup of the game's has answers: 64
    targets, 8 probes each) and checks the port_read_time limit in milliseconds
-   after port_read_least reads. The rest wait for the next call. */
+   after port_read_least reads. With simulated lag, one receive call can
+   read and queue several datagrams from the host. */
 void port_probes_run(void)
 {
 	if (port_qos_socket < 0)
@@ -463,7 +466,7 @@ void port_probes_start(DWORD data_limit)
 {
 	port_qos_data_limit = data_limit ? data_limit : port_qos_data_room;
 	port_hello_sent = 0;
-	port_qos_open();                       /* what other copies say is heard from now on */
+	port_qos_open();                       /* start receiving from other copies if the socket opens */
 }
 
 /* Stops every listener, completes every pending target and closes the QoS
@@ -576,8 +579,9 @@ int __stdcall XNetQosLookup(DWORD count, const XNADDR **addresses, const XNKID *
    An unreachable service must count as a completed probe. While a sign-in
    is connected and has no probe, online_logon_update_qos_probe 0x2bb04e
    starts one through qos_service_lookup 0x7b5e0 and waits for it.
-   If the call reports failure, the game tries again every frame and
-   the sign-in screen waits forever.
+   If the call reports failure, the game tries again every frame while
+   the sign-in stays connected. The screen waits forever if every retry
+   fails and the sign-in stays connected.
 
    The game takes no measurement because qos_target_result 0x7b7b0
    requires the contacted flag. online_logon_finish_qos_probe 0x2bb0e9

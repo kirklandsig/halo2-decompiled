@@ -1,8 +1,10 @@
 /* port/speed/host/stipple_test.c: the holes of the stipple pattern in the
    software drawing (graphics_raster.c). A host C test of port/speed/test.py's.
 
-   Each random draw is made twice on the same memory: with the stipple off, then
-   with a random pattern of 32 words. A pixel whose bit is set must have the
+   Each random draw runs on separate copies of the same initial memory,
+   first with the stipple off, then with a random pattern of 32 words.
+   An immediate draw of one triangle runs again with the inverse pattern.
+   A pixel whose bit is set must have the
    first draw's bytes, colour, depth and stencil; a hole must have what was there
    before. The word is the pixel's row on the target modulo 32, the bit 31 less
    its column modulo 32. For an immediate draw of one triangle, the pixel
@@ -12,10 +14,10 @@
    The draws are a few triangles in many states (test_plain_draws.h), one in
    eight of them with no pixel stage, as those go through the pattern too.
 
-   The first quarter of the draws is made at once. The others go into the queue,
-   where a draw must keep the pattern it was queued with: the test sets another,
-   or turns the stipple off, right after it, and reads the memory many draws
-   later.
+   The first quarter of the draws is made at once. The others can go into the queue,
+   where a draw must keep the pattern it was queued with. The test sometimes sets
+   another pattern, clears it or turns the stipple off right after a draw.
+   It checks the memory at the end of each batch.
 
    Argument 1: how many draws.
 
@@ -97,7 +99,7 @@ int main(int argc, char **argv)
 		struct test_memory *m = &test_memories[slot];
 		DWORD *pattern = patterns[slot];
 		if (d == once)
-			port_raster_finish();   /* the first wait: draws are queued from here on */
+			port_raster_finish();   /* the first wait: draws can be queued from here on */
 		test_draw(100, 60);
 		test_pattern(pattern);
 		memcpy(m->pattern, pattern, sizeof(m->pattern));

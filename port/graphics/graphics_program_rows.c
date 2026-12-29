@@ -22,8 +22,9 @@
    A plan can be of a part of the program: where a vertex lies, or all its other results (port_row_cut_plan).
 
    Each vertex gets the same result, bit for bit, as when it runs alone through port_program_run_steps or
-   port_program_run_words in graphics_program.c. Each lane does the same operations in the same order. A step reads
-   its operands before it writes a result to a register. It writes the vector result, the scalar result, then the
+   port_program_run_words in graphics_program.c. The loops can use port_row_exponent for powers and logarithms.
+   The x86 code can compute the scalar result first. In the loops, a step reads its operands before it writes
+   to a temporary or an output. It writes the vector result, the scalar result, then the
    output. If it wrote the position's temporary, it last copies that to output 0, except for the parts its own output
    wrote there. The loops can leave out a part that nothing takes, since no other part depends on it.
    host/program_test.c compares the results on random programs with NaNs of both signs.
@@ -42,7 +43,7 @@
 
 struct port_row_step port_row_steps[PORT_PROGRAM_SLOTS];
 struct port_row_shape port_row_shape;
-/* whether port_row_steps is the plan of port_rows_part of the selected program */
+/* Once port_rows_ready returns, whether port_row_steps holds the plan for the requested part */
 static int port_row_planned;
 /* How the blocks of the program that starts at port_rows_start run: by the loops, by its machine code, or by both to
    compare them. port_rows_ready sets the two variables. */

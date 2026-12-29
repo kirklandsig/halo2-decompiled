@@ -14,7 +14,7 @@ QUIT_LINES = ("+1 tap start-button", "+4 tap dpad-down", "+2 tap dpad-down", "+2
               "+2 tap dpad-down", "+3 tap a-button", "+5 tap dpad-up", "+3 tap a-button")
 AGAIN_LINES = ("+40 tap a-button", "+25 tap a-button")
 BACK_LINES = ("+1 tap start-button", "+4 tap dpad-down", "+3 tap a-button")
-MIN_PLAY_VOLUMES = 41  # Trigger volume count at which the driver starts following level goals.
+MIN_PLAY_VOLUMES = 41  # Minimum trigger volume count for level_loaded to report a loaded level.
 SAVE_GOALS = "2"            # the goals before which run.py --keep-saves asks for a save (the save_at option)
 # A save by goal waits if the game's last known checkpoint is more than SAVE_AGE ticks old. One put off for
 # that may still be made at this goal or one of the next SAVE_LATE goals
@@ -79,8 +79,9 @@ class Saves:
         return False
 
     def save(self, seconds, tick, pos):
-        """The pause screen's quit, by which the game writes its last saved state to the profile in a solo campaign
-        only (src/main/main_quit_and_bsp_switch.cpp). The presses are timed in seconds: a paused game makes no ticks."""
+        """Quit through the pause screen. In a solo campaign only, the game tries to restore the selected checkpoint
+        and saves the resulting state to the profile (src/main/main_quit_and_bsp_switch.cpp).
+        The presses are timed in seconds: a paused game makes no ticks."""
         s = self.s
         s["saved"] = tick
         s["saving"] = {"phase": "quit", "at": seconds, "out": 0, "tries": 1}
@@ -156,6 +157,7 @@ class Saves:
 
     def back_to_checkpoint(self, seconds):
         """Request a return to the last checkpoint through the pause screen's second item.
-        Goals.waits_for_set_back keeps the driver from sending commands while it waits for the restore."""
-        self.s["going_back"], self.s["trigger"] = seconds, False
+        Send the menu presses before blocking further commands until the restore or timeout."""
+        self.s["trigger"] = False
         self.send(LET_GO + BACK_LINES)
+        self.s["going_back"] = seconds

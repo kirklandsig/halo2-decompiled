@@ -21,8 +21,8 @@
    On each copy the first player to get in drives on. Players then alternate
    between staying still and driving on. A moving driver pushes the stick once
    a second. The host puts the attacker beside the vehicle's predicted path.
-   X takes the seat only when the attacker and vehicle move at nearly the
-   same speed (vehicle_seat_accepts_approach 0xc9040).
+   X takes the seat only when the relative speed of the attacker and vehicle
+   is within the seat's limit (vehicle_seat_accepts_approach 0xc9040).
 
    Every third time the host lays a free vehicle on its roof instead and puts a
    player beside it, whose X turns it over (player_interaction_flip_vehicle
@@ -30,7 +30,8 @@
    0xa90e0). At PORT_TEST_BOARD 2 it does nothing else.
 
    Every copy writes down who sits where, each time it changes, and the script
-   lays the lists side by side. DIR/NAME-rides has four numbers a line: the clock
+   lays the lists side by side. The file is DIR/NAME-rides for the first game
+   and DIR/NAME-rides-2 for the second, and so on. It has four numbers a line: the clock
    that all copies share, 0, whom it is about, and the news. For a player that is
    -1, or the low 16 bits of its vehicle's shared number times 64 plus the seat; for
    a vehicle (BOARD_VEHICLE and its place in the copies' table) it is 1 while it
@@ -46,7 +47,7 @@
 bool vehicle_is_overturned(long object_index);
 void __stdcall object_change_velocities_and_wake(long object_index, vector3f const *linear, vector3f const *angular);
 
-static const real EYES = 0.62f;			/* a standing player's eyes are so high above its place */
+static const real EYES = 0.62f;			/* estimated eye height of a standing player */
 static const real MIN_AIM_LENGTH = 0.05f;
 
 /* Aim from the player's eyes at the target's chest, before any weapon-specific adjustment. */
@@ -71,7 +72,7 @@ static inline bool normalize_aim(vector3f &along, real *distance = NULL)
 	return true;
 }
 
-/* Return the player slot for a controller, or NONE if unassigned.
+/* Return the player slot for a local user, or NONE if unassigned.
    The game's interaction search also needs the full player reference. */
 static long house_local_player(long local, long *reference = NULL)
 {
@@ -201,6 +202,13 @@ static short board_entry_markers(long vehicle, const s_unit_seat_definition *sea
 	return seat ? object_find_markers(vehicle, seat->entry_marker_name, markers, SEAT_ENTRY_MARKERS, false) : 0;
 }
 
+/* Find the ground height near z and write it to place[2]. Return true if
+   there is ground and it lies outside any region that kills a player (a kill volume). */
+static bool board_safe_ground(real *place, real z)
+{
+	return ground_at(place[0], place[1], z, &place[2]) && kill_volume_at(place) == NONE;
+}
+
 /* Find a place on the ground from which a player who looks at an entry marker of
    the seat can get in (evaluate_seat_marker). The line from there to the
    vehicle's middle must be clear too. Return true and write the place to place,
@@ -228,7 +236,7 @@ static bool board_place(long vehicle, long seat_index, real *place)
 			place[1] = at.y + apart * (real)sin(angle);
 			/* a marker can lie in the vehicle's middle: who is put into its body is pushed away */
 			real clear = sqrtf((place[0] - middle.x) * (place[0] - middle.x) + (place[1] - middle.y) * (place[1] - middle.y));
-			if (clear < BOARD_CLEAR || !ground_at(place[0], place[1], at.z, &place[2]) || kill_volume_at(place) != NONE)
+			if (clear < BOARD_CLEAR || !board_safe_ground(place, at.z))
 				continue;
 			real eye[3] = {place[0], place[1], place[2] + EYES};
 			vector3f way = {{at.x - eye[0], at.y - eye[1], at.z - eye[2]}};
@@ -265,9 +273,9 @@ static real board_reach(long unit, long vehicle, real *reach)
 	return separation(a->bounds_center.n, b->bounds_center.n);
 }
 
-/* Of the vehicles within BOARD_SEARCH_RADIUS, return the nearest one on its roof that the player can turn upright from
-   here. If there is none, return the nearest upright one, or NONE. Of two of a kind that are equally near, take the
-   first. */
+/* Of the vehicles within BOARD_SEARCH_RADIUS, return the nearest overturned one within flip reach.
+   This checks distance only for flip eligibility. If there is none, return the nearest upright one, or NONE.
+   Of two of a kind that are equally near, take the first. */
 static long board_nearest(long unit, const real *at)
 {
 	long vehicles[MAXIMUM_VEHICLES], count = find_vehicles(vehicles), best = NONE;
@@ -333,8 +341,9 @@ static void board_flips_vehicle(long player, unsigned int asks, s_pad_state *pad
 	}
 }
 
-/* Aim at the nearest usable entry marker and press X when board_presses
-   calls for it. Return the interaction the game offers (board_offers).
+/* Aim at the nearest entry marker less than 100 units away whose direction can be normalized.
+   Press X when board_presses calls for it. The aim ignores the game's reach and angle checks.
+   Return the interaction the game offers after its own checks (board_offers).
    Write the distance from the player's eyes to *marker, or 100 if no
    marker qualifies. */
 static short board_takes_seat(long local, long player, long unit, long vehicle, const s_unit_seat_definition *seat,
@@ -378,7 +387,7 @@ struct s_board_local
 	short offered;			/* the game's last offer (board_offers) */
 	real marker;			/* distance to the seat marker then */
 };
-static s_board_local board_local[4];
+static s_board_local board_local[k_local_player_limit];
 static bool board_goes_on = true;	/* this copy's next player to get in drives on */
 
 /* Return the local player's living unit and its position and vehicle, or NONE if unavailable. */
@@ -416,8 +425,9 @@ static void board_seated_pad(s_board_local &rider, unsigned int now, s_pad_state
 /* Set one local player's gamepad for this frame. In a vehicle the player sits
    still or drives on, and gets out after a while. On foot it asks with X for a
    seat in the nearest vehicle, for at most BOARD_ASKS milliseconds after the host
-   put it there. It turns over a vehicle that lies on its roof beside it, for at
-   most BOARD_FLIP_MS. At other times it moves as before. It never shoots, strikes
+   put it there. It tries to turn over a vehicle that lies on its roof beside it.
+   Each attempt lasts at most BOARD_FLIP_MS. It tries again if the vehicle stays
+   overturned within reach. At other times it moves as before. It never shoots, strikes
    or throws. Without PORT_TEST_BOARD this changes nothing. */
 static void board_pad(long local, s_pad_state *pad)
 {
@@ -515,7 +525,8 @@ static struct
 } board_counts;
 static real board_limit;		/* maximum relative speed allowed by the boarding seat */
 static long board_turn;			/* whose turn it is to be driven, and to drive */
-static long board_rounds;		/* how often the host began something with a vehicle: every third time it lays one on its roof */
+/* Trial attempts, including failed searches. Every third attempt in the mixed test is a roof trial. */
+static long board_rounds;
 
 /* Return true if the host found an entry point for this seat and moved the player there. */
 static bool board_puts(long player, long vehicle, long seat)
@@ -541,13 +552,16 @@ static long board_player(long turn, long different_machine_from)
 	return NONE;
 }
 
-/* Return the vehicle's horizontal speed and write its horizontal velocity to along. */
-static real board_speed(long vehicle, real *along)
+/* Return the vehicle's horizontal speed and optionally write its horizontal velocity to along. */
+static real board_speed(long vehicle, real *along = NULL)
 {
 	vector3f linear, angular;
 	object_root_read_velocities(vehicle, &linear, &angular);
-	along[0] = linear.i;
-	along[1] = linear.j;
+	if (along)
+	{
+		along[0] = linear.i;
+		along[1] = linear.j;
+	}
 	return sqrtf(linear.i * linear.i + linear.j * linear.j);
 }
 
@@ -563,7 +577,7 @@ static bool board_puts_attacker(void)
 	{
 		place[0] += along[0] * 0.5f;
 		place[1] += along[1] * 0.5f;
-		if (!ground_at(place[0], place[1], place[2], &place[2]) || kill_volume_at(place) != NONE)
+		if (!board_safe_ground(place, place[2]))
 			return false;
 	}
 	return objective_put(board_plan.attacker_or_flipper, place);
@@ -626,7 +640,7 @@ static bool board_beside(long unit, long vehicle, real *place)
 		real apart = distances[k / DIRECTIONS];
 		place[0] = middle[0] + apart * (real)cos(angle);
 		place[1] = middle[1] + apart * (real)sin(angle);
-		if (!ground_at(place[0], place[1], middle[2], &place[2]) || kill_volume_at(place) != NONE)
+		if (!board_safe_ground(place, middle[2]))
 			continue;
 		real there[3] = {place[0], place[1], place[2] + height};
 		if (separation(there, middle) < player->bounds_radius + car->bounds_radius + BOARD_PLACEMENT_MARGIN)
@@ -776,7 +790,7 @@ static void board_sends_who_boards(const byte *object)
 /* Record the boarding seat and, for a moving vehicle, its speed when the attacker got on. */
 static void board_got_on(long seat)
 {
-	real along[2], speed = board_speed(board_plan.vehicle, along);
+	real speed = board_speed(board_plan.vehicle);
 	board_plan.seat = seat;
 	board_counts.boarded++;
 	if (board_plan.speed <= BOARD_MOVING_SPEED)
@@ -790,11 +804,10 @@ static void board_got_on(long seat)
 /* Wait for the driver to leave and the attacker to take the wheel or jump off, as the seat requires. */
 static void board_waits_for_boarding(const byte *object, unsigned int since)
 {
-	real along[2];
 	long attacker = board_plan.attacker_or_flipper, parent = NONE;
 	long unit = player_unit(attacker, &parent), driver_seat = board_seat_of(object, true);
 	long sits = unit != NONE && parent == board_plan.vehicle ? board_seat_under(unit) : NONE;
-	board_plan.too_fast = board_plan.too_fast || (board_plan.seat == NONE && board_speed(board_plan.vehicle, along) > board_limit);
+	board_plan.too_fast = board_plan.too_fast || (board_plan.seat == NONE && board_speed(board_plan.vehicle) > board_limit);
 	if (sits != NONE && sits != driver_seat && board_plan.seat == NONE)
 		board_got_on(sits);
 	bool takes = board_plan.seat != NONE && (seat_definition(object, board_plan.seat)->flag_bits >> _seat_take_target_bit & 1);

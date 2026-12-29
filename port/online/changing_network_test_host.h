@@ -12,7 +12,7 @@ extern "C" {
 
 unsigned int PORT_NET_CALL cn_microseconds(void);
 unsigned int PORT_NET_CALL cn_processor_microseconds(void);
-unsigned int PORT_NET_CALL cn_kept_waiting_microseconds(void);
+void PORT_NET_CALL cn_set_read_clock(unsigned int milliseconds);
 void PORT_NET_CALL cn_flush(void);
 void PORT_NET_CALL cn_slow_cards(int milliseconds);
 int PORT_NET_CALL cn_asked_by_game(void);

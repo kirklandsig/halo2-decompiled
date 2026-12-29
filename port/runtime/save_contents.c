@@ -133,7 +133,8 @@ int port_save_file_is_unknown(const char *name)
 
 /* Return 1 if the file may contain a nonzero byte. Treat an unreadable
    file as data. Return 0 only if the file is empty or every byte is zero.
-   A rename starts with a full-length file of zeros. */
+   A rename starts with a file of zeros the size of the main data,
+   without the signature. */
 static int port_file_may_have_nonzero_bytes(const char *path)
 {
 	char bytes[0x1000];
@@ -182,9 +183,11 @@ int port_save_campaign_mark(const char *folder, long long *size, unsigned char m
 	return got < 0 ? -1 : got == PORT_SAVE_SIGNATURE;
 }
 
-/* Return 1 if another save has a campaign of the same size with the same
-   signature. A rename starts by copying the campaign. If either campaign
-   cannot be read, we cannot establish a match between them. */
+/* Return 1 if another folder under the same parent has a campaign of the
+   same size with the same signature. Skip names that start with a dot.
+   A rename reserves the main file
+   before copying the campaign. If either campaign cannot be read, we cannot
+   establish a match between them. */
 static int port_save_campaign_is_a_copy(const char *folder)
 {
 	const char *const own = strrchr(folder, '/') + 1, *name;
@@ -210,7 +213,9 @@ static int port_save_campaign_is_a_copy(const char *folder)
 
 /* Checks whether the save's folder holds player data, apart from its name and picture.
    A nonempty campaign outside a .port-new- file counts even on its own. Beside an empty or zero-filled main file,
-   it counts unless another save has a campaign of the same size with the same last 20 bytes.
+   it counts unless port_save_campaign_is_a_copy finds a match in another folder under the same parent.
+   A match requires more than 20 bytes, equal sizes and identical last 20 bytes.
+   Folder names that start with a dot are skipped.
    What cannot be read just now counts as player data. */
 int port_save_has_files(const char *folder)
 {
@@ -339,7 +344,8 @@ int64_t port_save_change_apart(const struct stat *status)
 /* The game creates an empty or zero-filled file before writing the save.
    Hide an unfinished save once the folder's timestamp is at least 200 ms
    from the current time. Until then another program may still be writing it.
-   Always allow a save that the game has. Cleanup has a separate, much
+   Always allow a save that the game has or whose folder name differs from
+   the runtime's eight uppercase hex digits. Cleanup has a separate, much
    longer delay (PORT_SAVE_BARE_SECONDS). */
 #define PORT_SAVE_MAKING_MS 200
 

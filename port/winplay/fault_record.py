@@ -5,8 +5,8 @@ memory filter is zero and the process's working directory is inside the run's fo
 again during the run.
 
 Start with FaultRecord: poll() works during the run, take_report() after it. take_report() reads the registers and
-mappings (read_fault_file), describes them (fault_words) and deletes the core file. It rejects records that contain any
-process memory beyond the host's own pages."""
+mappings (read_fault_file) and deletes the core file. It rejects records that contain any process memory beyond the
+host's own pages. It describes the accepted records with fault_words."""
 
 import collections
 import os
@@ -55,7 +55,8 @@ NAMES_EVERY, NAMES_MOST = 10.0, 4096    # seconds between two reads of the threa
 # ---- the record's file
 
 def read_fault_file(path):
-    """Read the signal, code, fault address and thread registers (faulting thread first) from a core file.
+    """Read the signal, code and thread registers (faulting thread first) from a core file.
+    The address field holds a fault address only for signals that report one.
     The result also lists mapped ranges (start, end, flags) and mapped files (start, end, byte offset, name).
     "host pages kept" and "memory kept" count bytes of host and process memory separately.
     Return None if the file cannot be read as a core file."""
@@ -100,8 +101,8 @@ def thread_note(machine, data):
 
 def call_page(elf, data):
     """Where the host's call page is, by the process's start-up table, or None."""
-    for at in range(0, len(data) - 2 * elf.step + 1, 2 * elf.step):
-        key, value = (struct.unpack_from(elf.word, data, at + k * elf.step)[0] for k in (0, 1))
+    for at in range(0, len(data) - 2 * elf.word_bytes + 1, 2 * elf.word_bytes):
+        key, value = (struct.unpack_from(elf.word, data, at + k * elf.word_bytes)[0] for k in (0, 1))
         if key in (0, TABLE_CALL_PAGE):
             return value if key else None
     return None
@@ -109,16 +110,17 @@ def call_page(elf, data):
 
 def file_note(elf, data):
     """The mapped files, each a MappedFile."""
-    header = FILE_HEADER_WORDS * elf.step
-    stride = FILE_MAPPING_WORDS * elf.step
+    header = FILE_HEADER_WORDS * elf.word_bytes
+    stride = FILE_MAPPING_WORDS * elf.word_bytes
     if len(data) < header:
         return []
-    count, page_size = (struct.unpack_from(elf.word, data, at)[0] for at in range(0, header, elf.step))
+    count, page_size = (struct.unpack_from(elf.word, data, at)[0] for at in range(0, header, elf.word_bytes))
     names = data[header + count * stride:].split(b"\0")
     got = []
     for k in range(min(count, len(names), (len(data) - header) // stride)):
         at = header + k * stride
-        start, end, pages = (struct.unpack_from(elf.word, data, at + j * elf.step)[0] for j in range(FILE_MAPPING_WORDS))
+        start, end, pages = (struct.unpack_from(elf.word, data, at + j * elf.word_bytes)[0]
+                             for j in range(FILE_MAPPING_WORDS))
         got.append(MappedFile(start, end, pages * page_size, names[k].decode("utf-8", "replace")))
     return got
 

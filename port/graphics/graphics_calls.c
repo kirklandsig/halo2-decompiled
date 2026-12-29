@@ -21,7 +21,8 @@
    queued draws find copies of them: before each draw the game's thread compares them with those it sent
    last, and sends the ones that changed (port_calls_look). Vertex buffers and texels are not copied: the game
    asks before it writes over what a draw may still read, and gives no block of its caches away in the
-   picture that used it. HALO2_PORT_SECOND_THREAD=check holds it to that (graphics_calls_check.c). */
+   picture that used it. HALO2_PORT_SECOND_THREAD=check looks for changes to the memory while calls
+   are queued (graphics_calls_check.c). */
 
 #define _GNU_SOURCE
 #include <fenv.h>
@@ -320,28 +321,28 @@ static void *port_draw_call_room(void (*run)(void const *call), size_t bytes)
 
    PORT_CALL_QUEUED takes the same written out: PARAMETERS in their parentheses, WORDS as the struct's members,
    LIST as the parameters' names in parentheses, and ARGUMENTS as the device's call reads them from CALL.
-   PORT_CALL_LIST takes the parentheses off LIST. */
+   PORT_CALL_LIST takes the parentheses off LIST so PORT_CALL_VALUE can initialize the argument record. */
 
 #define PORT_CALL_LIST(...) __VA_ARGS__
+#define PORT_CALL_VALUE(name, list) ((struct port_call_##name){ PORT_CALL_LIST list })
 #define PORT_CALL_QUEUED(name, symbol, parameters, words, list, arguments) \
 	PORT_CALL_NAMED(name, symbol); \
 	struct port_call_##name \
 	{ \
 		words \
 	}; \
-	static void port_run_##name(void const *at) \
+	static inline __attribute__((always_inline)) void port_run_##name(void const *at) \
 	{ \
 		struct port_call_##name const *call = at; \
 		port_##name arguments; \
 	} \
 	void WINAPI port_game_##name parameters \
 	{ \
-		struct port_call_##name const own = { PORT_CALL_LIST list }, *call = &own; \
-		struct port_call_##name *room = port_call_room(port_run_##name, sizeof(own)); \
+		struct port_call_##name *room = port_call_room(port_run_##name, sizeof(*room)); \
 		if (room) \
-			*room = own; \
+			*room = PORT_CALL_VALUE(name, list); \
 		else \
-			port_##name arguments; \
+			port_run_##name(&PORT_CALL_VALUE(name, list)); \
 	}
 #define PORT_CALL_QUEUED_1(name, symbol, A) PORT_CALL_QUEUED(name, symbol, (A a), A a;, (a), (call->a))
 #define PORT_CALL_QUEUED_2(name, symbol, A, B) \
@@ -660,7 +661,7 @@ static void port_run_palette(void const *at)
 }
 
 /* Sets up a texture or palette change for a stage. Returns 1 if the change
-   is queued or the stage already has this texture or palette. Returns 0
+   is queued or queuing is open and the stage already has this texture or palette. Returns 0
    if the caller must make the change directly on the game thread.
    This includes changes where the game has already released the old
    resource and the device must unset it (port_resource_unset). */

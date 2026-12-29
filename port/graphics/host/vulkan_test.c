@@ -127,7 +127,7 @@ static void test_device_setup(void)
 /* Capture the exact list passed to a wait, including after a refused submission. */
 static VkFence waited_fences[PORT_VULKAN_SUBMITS + 1];
 static uint32_t waited_count;
-static VkResult submit_result;
+static VkResult submit_result, wait_result;
 
 static VkResult PORT_VKAPI test_reset_fences(VkDevice device, uint32_t count, VkFence const *fences)
 {
@@ -146,7 +146,7 @@ static VkResult PORT_VKAPI test_wait_fences(VkDevice device, uint32_t count, VkF
 	if (count > PORT_VULKAN_SUBMITS + 1 || !all)
 		return VK_ERROR_DEVICE_LOST;
 	memcpy(waited_fences, fences, count * sizeof(*fences));
-	return VK_SUCCESS;
+	return wait_result;
 }
 
 static void test_pending_fences(void)
@@ -228,6 +228,11 @@ static void test_disposal(void)
 		!port_vulkan_handed_on(64, 0) && images[0].used && images[2].used &&
 		port_vulkan_handed_on(64, 32) == 1 && !images[0].used && !images[2].used &&
 		port_target_counts.images_dropped_newer == 1 && !port_vk_carried.count);
+	images[0] = images[1] = active;
+	images[1].physical = 64;
+	port_vk_memory_handed_on((void *)(uintptr_t)(PORT_VIDEO_WRITE_COMBINED | 63), 1, 0);
+	test_check("handing on one byte through the write-combined view spares its neighbor on the same page",
+		!images[0].used && images[1].used);
 	active.image_newer = 0;
 	images[0] = images[1] = active;
 	images[0].width = 2;
@@ -246,6 +251,65 @@ static void test_disposal(void)
 	port_vk_release_images();
 	test_check("shutdown discards the last target too", !images[PORT_VULKAN_IMAGES - 1].used);
 	port_vulkan_state = 0;
+}
+
+/* Stop at buffer creation so both paths report their space request without recording commands. */
+static VkDeviceSize requested_bytes;
+static VkResult PORT_VKAPI refuse_buffer(VkDevice device, VkBufferCreateInfo const *info, void const *allocator,
+	VkBuffer *buffer)
+{
+	requested_bytes = info->size;
+	return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+}
+
+/* A partial second group still needs two full groups of input and output. */
+static void test_depth_buffer_room(void)
+{
+	struct port_vulkan_image depth = { .depth = 1, .width = PORT_SHADER_WORDS_GROUP + 1, .height = 1 };
+	VkDeviceSize const bytes = 2 * PORT_SHADER_WORDS_GROUP * (4 + 1 + 4);
+	vkCreateBuffer = refuse_buffer;
+	port_vk_words_state = 1;
+	test_check("depth conversion reserves whole groups of depths, stencils and output words",
+		!port_vk_depth_words_ready(&depth) && requested_bytes == bytes);
+	requested_bytes = 0;
+	port_vk_words_state = -1;
+	test_check("stencil copies reserve the same room without compute support",
+		!port_vk_stencils_move(&depth, 1) && requested_bytes == bytes && !depth.stencils_apart);
+	port_vk_words_state = 0;
+}
+
+/* Row padding belongs to game memory. The copy buffer holds four depths followed by four stencil bytes. */
+static void test_depth_rows(void)
+{
+	DWORD const rows[2][3] = { { 0x123401, 0x567802, 7 }, { 0x9abc03, 0xdef004, 8 } };
+	DWORD output[2][3] = { { 0, 0, 7 }, { 0, 0, 8 } };
+	BYTE const stencils[4] = { 1, 2, 3, 4 };
+	uint32_t staging[5] = { 0 };
+	struct port_vulkan_image image = { .depth = 1, .width = 2, .height = 2, .pitch = sizeof(rows[0]),
+		.staging_bytes = (BYTE *)staging };
+	VkBufferImageCopy regions[2];
+	port_vk_depth_to_staging(&image, (BYTE const *)rows, image.pitch);
+	test_check("stencil bytes follow the depths without row padding",
+		port_vk_copy_regions(&image, regions) == 2 && regions[1].bufferOffset == 16 &&
+		staging[3] == 0xdef0 && !memcmp(staging + 4, stencils, sizeof(stencils)));
+	port_vk_depth_from_staging(&image, (BYTE *)output, image.pitch);
+	test_check("depth and stencil words return to their padded rows", !memcmp(output, rows, sizeof(rows)));
+}
+
+/* Group copies by the sampler's mip level count. Use one if mip reads are off or the count is zero. */
+static void test_copy_levels(void)
+{
+	struct port_vulkan_image image = { 0 };
+	struct port_sampler s = { .mip_levels = 3 };
+	port_vk_back_kind_count(PORT_DOWNLOAD_TEXTURE, &image, &s, 0);
+	s.mip_reads = 1;
+	port_vk_back_kind_count(PORT_DOWNLOAD_TEXTURE, &image, &s, 0);
+	s.mip_levels = 0;
+	port_vk_back_kind_count(PORT_DOWNLOAD_TEXTURE, &image, &s, 0);
+	test_check("disabled mip reads and zero levels both count as level zero alone",
+		port_vk_back_kinds[0].levels == 1 && port_vk_back_kinds[0].count == 2 &&
+		port_vk_back_kinds[1].levels == 3 && port_vk_back_kinds[1].count == 1);
+	memset(port_vk_back_kinds, 0, sizeof(port_vk_back_kinds));
 }
 
 /* Several tests may mark a pixel. The first explains the difference, and every test gets a count. */
@@ -322,6 +386,37 @@ static void test_allocations(void)
 	attempted_types = 0;
 	test_check("ordinary memory retries after a failure",
 		port_vk_allocate(&requirements, wanted, &memory) && attempted_types == 10 * 2 + 3);
+}
+
+/* Refuse every block and record the first two memory types tried for a one-megabyte allocation. */
+static unsigned block_types[2], block_attempts;
+static VkResult PORT_VKAPI refuse_block(VkDevice device, VkMemoryAllocateInfo const *info, void const *allocator,
+	VkDeviceMemory *memory)
+{
+	if (block_attempts < 2 && info->sType == VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO &&
+		!info->pNext && info->allocationSize == (1u << 20))
+		block_types[block_attempts] = info->memoryTypeIndex;
+	block_attempts++;
+	return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+}
+
+/* The image excludes type 0, the device excludes 1, and type 2 lacks local memory. */
+static void test_texture_blocks(void)
+{
+	struct port_vulkan_texture texture = { 0 };
+	VkMemoryRequirements wanted = { .size = PORT_VK_BLOCK_UNIT, .memoryTypeBits = 0x1e };
+	vkAllocateMemory = refuse_block;
+	port_vk_block_megabytes = 1;
+	port_vk_memory.memoryTypeCount = 5;
+	port_vk_kinds_usable = 0x1d;
+	for (unsigned i = 0; i < 5; i++)
+		port_vk_memory.memoryTypes[i].propertyFlags = i == 2 ? 0 : VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+	test_check("a refused block tries only eligible local types in order and releases its slot",
+		!port_vk_block_take(&texture, &wanted) && block_attempts == 2 && block_types[0] == 3 && block_types[1] == 4 &&
+		!texture.block && !port_vk_blocks[0].busy);
+	port_vk_block_megabytes = -1;
+	port_vk_block_refused = 0;
+	vkAllocateMemory = allocate;
 }
 
 /* Stand in for port_pixel_push_words and count the calls. vulkan_test.py links with --wrap, which sends the
@@ -462,6 +557,17 @@ static void test_equal_w(void)
 	test_check("only the exact writer keeps equal w for depth on w",
 		port_vk_record_light(&pixel, &from, light) == PORT_VK_WITHIN &&
 		exact[PORT_PIXEL_CORNER_W] == 2 && light[PORT_PIXEL_CORNER_W] == 1);
+
+	/* Depth on z leaves the decision to divide entirely to the three w values. */
+	pixel.depth = PORT_VK_DEPTH_Z;
+	port_vulkan_record_test(&pixel, 0, &triangle, NULL, NULL, 1, exact, 0, counts);
+	test_check("equal positive w still divides the cube coordinates with depth on z",
+		exact[PORT_PIXEL_RECORD + PORT_PIXEL_RECORD_LOD_PLANES] == 3 && exact[PORT_PIXEL_CORNER_W] == 1);
+	triangle.w[2] = 0;
+	port_vulkan_record_test(&pixel, 0, &triangle, NULL, NULL, 1, exact, 0, counts);
+	test_check("one zero w leaves all cube coordinates undivided with depth on z",
+		exact[PORT_PIXEL_RECORD + PORT_PIXEL_RECORD_LOD_PLANES] == 6 &&
+		exact[PORT_PIXEL_RECORD + PORT_PIXEL_RECORD_THROUGH_W] == 0);
 }
 
 /* Try the exact end of the carry buffer, then cross it by one byte or by a full 32-bit wrap. */
@@ -536,6 +642,35 @@ static void test_texture_keys(void)
 	test_check("volume levels need four, two and one slice", upload.runs == 1 && upload.need == 7 * 16);
 }
 
+/* A signed zero is stored as 128. Check each sign against both the encoded mip and the shader's scale and bias. */
+static void test_signed_channels(void)
+{
+	DWORD pixels[3] = { 0, 0, 0 };
+	struct port_sampler sampler = { .width = 2, .height = 1, .bytes = 4, .pitch = 8, .mip_levels = 2,
+		.bits = (BYTE const *)pixels, .kind = PORT_TEXEL_ARGB8888 };
+	struct port_pixel_state pixel = { 0 };
+	struct port_shader_key shape = { 0 };
+	struct port_vulkan_texture texture = { .texel_bytes = PORT_VK_BYTE_TEXEL, .divisors = { 15, 31, 63, 255 } };
+	struct port_vulkan_texture *textures[PORT_TEXTURE_STAGES] = { &texture };
+	float uniforms[PORT_VULKAN_UNIFORM_SLOT / sizeof(float)] = { 0 };
+	float const *scale = uniforms + 4 * PORT_U_LIGHT_SCALE;
+	unsigned const signs[4] = { 2, 4, 8, 1 };
+	int good = 1;
+	sampler.mips[1] = (struct port_sampler_level){ .width = 1, .height = 1, .pitch = 4, .offset = 8 };
+	for (int channel = 0; channel < 4; channel++)
+	{
+		BYTE bytes[8];
+		memset(bytes, 1, sizeof(bytes));
+		texture.biased = sampler.signs = signs[channel];
+		good &= port_vk_texels_rounded(&sampler, 1, 0, bytes) && bytes[4] == 1;
+		port_vk_light_numbers(&pixel, &shape, textures, uniforms);
+		for (int c = 0; c < 4; c++)
+			good &= c == channel ? bytes[c] == 128 && scale[c] == 2 && scale[4 + c] == -256.0f / 255.0f :
+				bytes[c] == 0 && scale[c] == 255.0f / texture.divisors[c] && scale[4 + c] == 0;
+	}
+	test_check("each signed RGBA channel has its own byte offset and shader correction", good);
+}
+
 /* Capture the image description and refuse allocation before the test needs device memory. */
 static VkImageCreateInfo requested_image;
 static VkResult PORT_VKAPI test_new_image(VkDevice device, VkImageCreateInfo const *info, void const *allocator,
@@ -545,7 +680,7 @@ static VkResult PORT_VKAPI test_new_image(VkDevice device, VkImageCreateInfo con
 	return VK_ERROR_OUT_OF_DEVICE_MEMORY;
 }
 
-/* Color and depth can each be read during a pass independently of the other. */
+/* Check that each image's usage follows its own read flag. Device setup enables depth reads only with color reads. */
 static void test_image_usage(void)
 {
 	struct port_vulkan_image target = { .width = 8, .height = 6 };
@@ -712,6 +847,48 @@ static void test_image_release(void)
 	test_check("target destruction releases all framebuffers before the views and frees each handle once",
 		released == 123456789 && !depth.used && !other->both_framebuffer && !other->both_depth_view);
 	memset(other, 0, sizeof(*other));
+}
+
+static VkResult PORT_VKAPI fail_command_end(VkCommandBuffer commands)
+{
+	return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+}
+
+static void PORT_VKAPI destroy_after_wait(VkDevice device, VkImage image, void const *allocator)
+{
+	test_check("the earlier frame finishes before its image is destroyed",
+		waited_count == 1 && waited_fences[0] == port_vk_fences[1] && wait_result == VK_SUCCESS);
+	release_handle(device, image, allocator);
+}
+
+/* The first frame still uses this target when the next command buffer cannot be ended. */
+static void test_image_in_use(void)
+{
+	struct port_vulkan_image target = { .used = 1, .image = 1 };
+	vkCmdPipelineBarrier = test_record_barrier;
+	vkEndCommandBuffer = fail_command_end;
+	vkDestroyImage = destroy_after_wait;
+	vkWaitForFences = test_wait_fences;
+	port_vk_fences[1] = 1;
+	port_vk_idle_fence = 2;
+	port_vk_pending[1] = port_vk_given_since_flush = port_vk_recording = 1;
+	port_vk_numbers[1] = ++port_vk_submitted;
+	waited_count = released = 0;
+	port_vk_image_destroy(&target);
+	test_check("a failed command buffer still allows safe cleanup", released == 1 && !target.used);
+
+	/* A previous flush submitted work but could not wait for it. The wait fails again. */
+	target = (struct port_vulkan_image){ .used = 1, .image = 2 };
+	port_vk_pending[1] = port_vk_given_since_flush = 0;
+	port_vk_idle_out = 1;
+	wait_result = VK_ERROR_OUT_OF_HOST_MEMORY;
+	waited_count = released = 0;
+	port_vk_image_destroy(&target);
+	test_check("a failed wait leaves the image with the driver and clears its slot",
+		waited_count == 1 && waited_fences[0] == port_vk_idle_fence && !released && !target.used);
+	port_vk_leave_all(0);
+	port_vk_hung = 0;
+	wait_result = VK_SUCCESS;
 }
 
 /* Check both paths at the boundary of the table of formats that failed byte encoding. */
@@ -1217,8 +1394,12 @@ int main(void)
 	test_check("texture megabytes keep twelve bits", port_vk_texture_rooms() == 8 && port_vk_texture_megabytes == 3);
 	test_ranges();
 	test_disposal();
+	test_depth_buffer_room();
+	test_depth_rows();
+	test_copy_levels();
 	test_differences();
 	test_allocations();
+	test_texture_blocks();
 	test_draws();
 	test_sampling();
 	test_level_depth();
@@ -1226,6 +1407,7 @@ int main(void)
 	test_carry_bounds();
 	test_carry_split();
 	test_texture_keys();
+	test_signed_channels();
 	test_target_reads();
 	test_image_usage();
 	test_image_views();
@@ -1251,5 +1433,6 @@ int main(void)
 	test_device_setup();
 	test_check("recovery time counts complete milliseconds", port_vk_milliseconds() == 123999);
 	test_pending_fences();
+	test_image_in_use();
 	return test_done();
 }

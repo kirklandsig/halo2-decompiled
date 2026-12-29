@@ -37,8 +37,10 @@ final class Bridge {
     static native int resume();
     static native int stop();
 
-    // Ask the game to end as the close of a PC's window does: a campaign level that one player plays is saved first, and
-    // the game stops some seconds later. Anywhere else it stops at its next frame. It is silent meanwhile.
+    // Ask the game to end as the close of a PC's window does. In a solo campaign it tries to save the last checkpoint
+    // before stopping. It waits six seconds after leaving the level. If the level stays open, it stops waiting
+    // after 30 seconds, counting at most one second between frames.
+    // Anywhere else it stops at its next frame. It is silent meanwhile.
     // Returns zero when it has asked, or -1 when there is no running game to ask.
     static native int close();
 
@@ -78,7 +80,9 @@ final class Bridge {
     // Return the end of the game's log with the counts of its pictures and times, as UTF-8 text.
     // It can be read during a run and after it. Save it before the next start.
     static native byte[] last();
-    // Give the game the Surface to draw on, or take it away with null. The call waits until the old one is out of use.
+    // Give the game the Surface to draw on, or take it away with null. The call normally waits until the old Surface
+    // is out of use. If the driver is late, the call can return sooner. The game keeps a reference to the old Surface
+    // until the driver answers.
     static native void window(Object surface);
     // Copy a Pad.snapshot() into the slot, or disconnect it if state is null.
     static native void pad(int slot, int[] state);

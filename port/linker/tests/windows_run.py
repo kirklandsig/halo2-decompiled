@@ -53,8 +53,8 @@ sys.stderr.write("port windows: start-up done; calling main\\n")
 class DriveRuns:
     """Runs of the Windows program with a stand-in for the Wine command (WINDRIVES_WINE), its program and map made up.
     run clears the windows folder first and gives what each left: its line and rows, the folder and locale the program
-    was given (root, locale), how many files the drives held before it, those there after it with their line counts
-    (left), and the frame files (frames)."""
+    was given (root, locale), how many files the drives held before it, all files under the root after it with their
+    line counts (left), and the frame files (frames)."""
 
     SETTINGS = ("HALO2_PORT_TEST_DRIVES", "HALO2_PORT_DRIVE_N", "HALO2_PORT_DRIVE_U", "HALO2_PORT_DRIVE_Z")
 
@@ -475,9 +475,10 @@ def check_windows_picture(link, out):
     got = [sample[3] for sample in sampler.samples]
     faults = [] if got == [None, None, None, ("366145be", 2, 2)] else ["pictures: %s" % got]
     # A complete frame on a second read cannot supply the missing pixels for the first read's checksum.
-    with patch.object(Path, "read_bytes", side_effect=[b"bad", bitmap]):
-        if sampler.picture() is not None:
-            faults.append("combined a bad frame with its replacement")
+    with patch.object(Path, "read_bytes", side_effect=[bitmap[:-1], bitmap]) as read:
+        picture = sampler.picture()
+        if picture is not None or read.call_count != 1:
+            faults.append("incomplete frame: %s from %d reads" % (picture, read.call_count))
     return verdict("windows picture", faults, "only a complete bitmap gives a checksum and pixel counts")
 
 
@@ -527,7 +528,7 @@ def request_rows_right(link, sampler, rows):
 
 
 def request_log(folder):
-    """Start the error log with the line that precedes requests for thread locations."""
+    """Start the error log with the line that announces the call to main."""
     errors = folder / "stderr.txt"
     errors.write_text("port windows: start-up done; calling main\n")
     return errors

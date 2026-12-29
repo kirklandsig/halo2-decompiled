@@ -35,7 +35,7 @@ class Objects:
     def __init__(self, *numbers):
         """Build one pool entry for each tuple of script object number, salt and flags.
         The salt identifies the occupant of a slot. Zero marks a free slot.
-        Use flag 1 for an unattached object and 0 for an attached object."""
+        Use flag 1 for an active object and 0 for an inactive object."""
         self.held, entries = {}, bytearray(POOL_HEADER.size * watches.POOL_SIZE)
         for i, (number, salt, flags) in enumerate(numbers):
             POOL_HEADER.pack_into(entries, POOL_HEADER.size * i, salt, flags, 0, 0, self.FIRST + self.SIZE * i)
@@ -111,7 +111,7 @@ def parts_are_cut_from_outside():
 
 @check
 def objects_are_found_by_number():
-    """The driver finds objects in the pool by their script numbers. It includes attached objects and ignores
+    """The driver finds objects in the pool by their script numbers. It includes inactive objects and ignores
     other numbers and the contents of free slots."""
     objects = Objects((93, 0x100, 0), (378, 0x101, 1), (5, 0x102, 1), (92, 0, 0))
     d = Top("cut7", objects).d
@@ -173,7 +173,8 @@ def floor_that_swings():
 
 @check
 def blade_is_fetched_and_a_part_is_struck():
-    """Check that the unit gets a blade after the lift stops and alternates trigger and button blows at the part.
+    """Check that the unit seeks a blade once the lift reads at least 0.94 at the top floor.
+    It alternates trigger and button blows at the part.
     The driver waits while the floor swings (global 36 set and global 30 clear) or the part cannot take damage.
     It stops striking a cut part. Global 3 tells it that all three cuts are complete."""
     objects, mark = Objects((93, 0x100, 0), (378, 0x101, 1)), (0.0, -15.0, 94.5)
@@ -226,11 +227,13 @@ def blade_is_fetched_and_a_part_is_struck():
 
 @check
 def crew_is_awaited():
-    """Before the first cut the unit stays in the middle, or goes back there, while one of the crew is about; for 900
-    ticks at most, and again after a set back."""
+    """Before the first cut the unit stays in the middle, or goes back there, while one of the crew is about.
+    It waits for up to 900 ticks. The timer restarts if the game goes back before the wait began
+    or 3,000 ticks pass from its start."""
     w = Top("cut7", Objects())
     for tick, x, crew, stays in ((1000, 0.0, 5.0, True), (1100, 2.5, 5.0, True), (1200, 0.0, 32.0, False),
-                                 (1950, 0.0, 5.0, False), (900, 0.0, 5.0, True)):
+                                 (1900, 0.0, 5.0, False), (1950, 0.0, 5.0, False), (3999, 0.0, 5.0, False),
+                                 (4000, 0.0, 5.0, True), (900, 0.0, 5.0, True)):
         w.walked.clear()
         w.d.s["actors"] = [Actor(7, 68, 4, (x + crew, 0.5, 92.1), 3, 1.0)]
         assert w.d.awaits_crew("the middle", TOP_MIDDLE, 1.0, tick, (x, 0.5, 92.1), NORTH) == stays == bool(w.walked)
@@ -272,7 +275,9 @@ def landing_is_cleared():
     """Under the core those near that see the unit are shot at from where it stands, 600 ticks at most; nobody who
     does not, nor one farther off, nor with a blade or an empty gun in the hand."""
     at = (0.1, 12.9, 15.0)
-    for y, sight, rounds, weapon, tick, shoots in ((9.9, 3, 60, 1, 2000, True), (9.9, 3, 60, 1, 2650, False),
+    for y, sight, rounds, weapon, tick, shoots in ((9.9, 3, 60, 1, 2000, True), (9.9, 3, 60, 1, 2590, False),
+                                                   (9.9, 3, 60, 1, 2650, False), (9.9, 3, 60, 1, 4989, False),
+                                                   (9.9, 3, 60, 1, 4990, True),
                                                    (9.9, 0, 60, 1, 2000, False), (7.9, 3, 60, 1, 2000, False),
                                                    (9.9, 3, 0, 1, 2000, False), (9.9, 3, 60, 2, 2000, False)):
         w = Waits(4050, vitality=Vitality(1, 1, 1.0, 0.5), rounds=(rounds, 0), weapon=weapon, blades=[2], landing7=1990,
@@ -406,7 +411,8 @@ def landing_under_the_core():
 @check
 def flight_of_the_seventh_level():
     """Check that the flight ends in the hall and that two stops make the driver turn back a waypoint.
-    The simulation moves the vehicle toward the current waypoint and points its nose there."""
+    The simulation moves the vehicle toward the current waypoint and turns it toward that waypoint
+    horizontally. The pitch stays at zero."""
     d, _, logs = driver_at_goal("scene7")
     sent = []
     d.send_timed = lambda lines, *_: sent.extend(l for _, l in lines)

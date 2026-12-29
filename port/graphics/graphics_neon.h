@@ -5,7 +5,7 @@
    supplies the common ones in C. This header supplies the SSE4.1 operations
    that graphics_halves.h needs and replaces some lane-by-lane operations
    with NEON instructions. The same code processes eight pixels in two
-   groups of four on 64-bit ARM and on PCs without AVX2.
+   groups of four on 64-bit ARM and on PCs with SSE4.1 but without AVX2.
 
    For the inputs the renderer uses, the results match x86 bit for bit
    except for the sign of a NaN produced by an operation. The renderer

@@ -68,8 +68,9 @@ def resolve(linkmap, marked, standin_calls=None):
 
 class StandinCalls:
     """What each marked function's stand-in (tools/build.py) calls or jumps to
-    directly, read from the built image. A stand-in calls exactly the overload
-    its marker names, whatever its parameter types."""
+    directly, read from the built image. A stand-in uses the marker's parameter
+    types. It calls methods through a non-const pointer, so it can select the
+    non-const overload of a const method."""
 
     def __init__(self, linkmap, image, marked):
         self.linkmap, self.image = linkmap, image
@@ -260,7 +261,9 @@ class Targets:
     the offsets from the symbol's base in the two images. For a literal,
     subtract the offset from retail's address and compare the literal's bytes.
     library (library_code.LibraryCode) settles the functions, variables and
-    imports of the libraries. Other symbols leave the field unverified.
+    imports of the libraries. A game variable also differs if retail has a
+    library variable at the target address. Other symbols leave the field
+    unverified.
 
     A loop's end pointer can fall inside the next symbol. An indexed read
     of array[index - first] can put the address field before the array.
@@ -424,9 +427,10 @@ def settle_targets(entries):
     has one with its targets: how many fields are verified, differ or are
     unverified, the unverified ones by category, and the first differing
     fields. A differing nonzero offset into a global of unknown size stays a
-    difference only when a verified field among the entries reaches at least
-    as far into that global; otherwise it may lie past the global's end, in
-    data the map does not name, and is unverified ('aggregate offset')."""
+    difference if it conflicts with a library variable or a verified field
+    among the entries reaches at least as far into that global. Otherwise
+    it may lie past the global's end, in data the map does not name, and is
+    unverified ('aggregate offset')."""
     reached = {}
     for e in entries:
         for *_, verdict, _, _, _, reach in e.get('targets', ()):

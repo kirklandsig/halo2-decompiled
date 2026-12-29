@@ -92,7 +92,8 @@ def mix_reference():
 def filter_reference(signal, hz, db, peak=False, quality=2, shifts=None):
     """Filter SIGNAL using the game's quantized settings. DB sets the low-pass resonance or, with PEAK,
     the equalizer gain. SHIFTS gives for each sample how many octaves to move the low-pass cutoff.
-    The frequency word uses 4096 steps per octave, or 5909.2788 per unit of natural logarithm.
+    The frequency word uses 4096 steps per doubling of the sine of half the cutoff angle,
+    or 5909.2788 per unit of natural logarithm.
     Multiplying decibels by .115129255 gives the natural logarithm of the amplitude ratio.
     The peak gain word measures the change from unity in units of 1/8192."""
     word = -32768 if hz < 30 else 0 if hz > 8000 else int(math.log(2 * math.sin(math.pi * hz / 48000)) * 5909.2788)
@@ -159,7 +160,8 @@ def interpolated_tone(phase):
 
 def modulation_cases():
     """Return the expected spans of modulation in processing_test.cpp. The lengths here are the lengths of its spans.
-    The pitch swings for 4,160 frames, with a pause after 2,109 of them, and then stays level for 64."""
+    The pitch oscillator is on for 4,160 frames, with a pause after 2,109 of them. The pitch stays level
+    for the first 128 frames and for 64 frames after the oscillator turns off."""
     def lfo(age, delay):
         return math.sin(2 * math.pi * max(0, age // STEP_FRAMES - delay) / 128)
 
@@ -218,7 +220,7 @@ def environment_cases():
     # The levels above are the settings that game_environment in processing_test.cpp expects from the game's driver: -602 for
     # the direct sound and -249 more for its highs, -1804 for the room and as much again for its highs, -1204 for the highs
     # of a source that is obstructed, and -602 for the highs through a wall, of which the lows lose a quarter.
-    # The voice stands straight ahead: each side takes half of its power.
+    # The voice is at the listener's position. Each side takes half of its power.
     direct, room = ([x / math.sqrt(2) for x in path] for path in (direct, room))
 
     def left_and_room(direct, room):
@@ -291,8 +293,8 @@ def diffusion_problems(heard, count):
     if len(heard) != count or any(frame != (0, 0) for frame in heard[:96]):
         return ["the late field begins elsewhere"]
     # the first arrival is the left ear's first line, listened to at its start (at density .4 the lines are shorter by
-    # .45 * .4 of their length). The click comes to it through four all-passes, and each passes on at once .7 times the
-    # diffusion of .8 (reverb.c). The decay time is .6 s.
+    # .45 * .4 of their length). The click comes to it through four all-passes. Each passes on the click at once
+    # with a gain of -.7 times the diffusion of .8 (reverb.c). The decay time is .6 s.
     first = round(12000 * (.8 * .7) ** 4 * late_level([round(.82 * length) for length in LINES], .6))
     if abs(heard[96][0] - first) > 1 or heard[96][1]:
         return [f"{heard[96]} at the first arrival, not {(first, 0)}"]

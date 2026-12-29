@@ -8,10 +8,9 @@ import os
 import shutil
 import time
 
-from .common import write_table
 from .names import MS_DATA_RE
 from .objects import STRONG_TYPES, WEAK_TYPES
-from .progress import progress_summary
+from .progress import write_progress
 from .run_files import (
     RUN_LOG_KEEP, companion_file, drive_summary, frame_numbers, log_tail, remove_run_files, run_root, write_log
 )
@@ -69,8 +68,8 @@ WINDOWS_CRASH_CALLERS = 4          # callers in the crash summary. The report li
 
 
 def windows_end_kind(missing, crashed, interrupted, waited_out, status, said_still):
-    """How a Windows run ended, in the words the Linux run's report uses; "no status" when a desktop run's status file never
-    came."""
+    """How a Windows run ends, in the words the Linux run's report uses.
+    A desktop run without a status gets "no status" unless a missing function, crash or interrupt takes precedence."""
     if missing:
         return "missing function"
     if crashed:
@@ -348,9 +347,7 @@ class WindowsRun:
             if self.unread:
                 self.row("progress", "", "", "", self.unread)
         elif self.reader.rows:
-            write_table(self.out / "progress.tsv", ["seconds"] + [f[0] for f in self.fields],
-                        (["%.2f" % seconds] + list(values) for seconds, values in self.reader.rows))
-            words = progress_summary(self.fields, self.reader.rows)[0]
+            words = write_progress(self.out, self.fields, self.reader.rows)
             self.row("progress", "", words, "progress.tsv", self.unread)
             self.notes.append("what it reached (windows/progress.tsv): %s%s" % (words, unread))
         else:
@@ -384,7 +381,8 @@ class WindowsRun:
 
     def say_drives(self):
         """Report what the run leaves in the console's drives.
-        Remove the files it creates and the picture unless --keep-run-files is set."""
+        Remove new drive folders under the run root and the picture unless --keep-run-files is set.
+        Existing drive folders and drives mapped elsewhere keep the run's writes."""
         drives = drive_summary(self.root) or "none"
         self.row("drives", "", drives, self.root_shown)
         self.notes.append("the drives after the run (%s): %s" % (self.root_shown, drives))

@@ -10,8 +10,8 @@
    It has to end as the first time: the game does each of these once, and
    shows what comes out as the truth.
 
-   called_through does the same with one call alone, and there the stick goes
-   as each of the host's calls begins that this one makes.
+   called_through does the same with one call alone. The stick goes
+   as each host call that reaches count_host_call begins.
 
    Most checks run twice (g_goes). First the stick and its folders disappear.
    Then the system still remembers the folders but loses their contents.
@@ -58,8 +58,8 @@ static HANDLE new_file(const char *path)
 	return test_open(path, GENERIC_WRITE, OPEN_EXISTING);
 }
 
-/* Writes a page of VALUE to the profile's file, which has to be there already, and its signature behind it, as every file of
-   a save has one. Returns whether both were written. */
+/* Writes a page of VALUE to the profile's file, which has to be there already, and its signature behind it.
+   Returns whether both were written. */
 static bool profile_is_written(const char *folder, char value)
 {
 	XCALCSIG_SIGNATURE signature;

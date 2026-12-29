@@ -21,7 +21,7 @@
    It is plain host C, as the graphics and sound devices' files are, and
    includes the same headers they do: on Linux those are the system's, so
    the run there shows that each check asks for what C and POSIX really do;
-   on Windows this folder comes first on the include path, so each
+   on Windows this folder follows port/platform on the include path, so each
    header is the stand-in that leads to host_windows.h, and the same checks
    run on the host layer (port/runtime/test.py builds and runs both; the
    Windows one under Wine). Each check prints "PASS <call> <what>" or
@@ -41,7 +41,7 @@
    The Windows program is built twice. The second one, with
    PORT_STRICT_SYSTEM, has the host layer built over strict_system.c: a
    Windows that refuses what the real one refuses and Wine lets pass (long
-   paths, a file another program holds, a wait that ends early). Every
+   paths, a file another program holds). It also ends waits early. Every
    check must pass there too, and a few more ask how the layer met them. */
 
 #ifndef _WIN32
@@ -127,7 +127,7 @@ static int test_failures;
 static volatile double g_half = 0.5, g_two = 2.0, g_zero = 0.0;
 static volatile float g_halff = 0.5f, g_twof = 2.0f;
 
-/* the lock of whatever the threads of one check share */
+/* a lock for shared data in several thread and file tests */
 static pthread_mutex_t g_guard = PTHREAD_MUTEX_INITIALIZER;
 
 /* Start count threads and wait for all the threads that start to finish.

@@ -20,7 +20,7 @@
    full-screen passes can wait for individual bands instead.
 
    port_pipe_stage_hash also helps graphics_bands.c check whether a
-   stage's texture changes while a draw is in the queue. It skips
+   stage's texture changes while the draw runs. It skips
    textures that overlap the draw's own target or depth buffer. */
 
 #define _GNU_SOURCE
@@ -57,8 +57,10 @@ static inline __attribute__((always_inline)) void port_pipe_set_range(struct por
    For a flat texture read (mode 1) with one level, constant q and no
    perspective correction, the texture row varies linearly across the
    triangle. port_pipe_sources finds the rows each band may read across
-   the triangle's full width. It allows an extra pixel on each side and
-   two extra rows at each end for rounding and filtering.
+   the triangle's full width. It allows an extra pixel on each side.
+   At each end it adds two texture rows plus the absolute change in
+   texture row over one screen pixel in each direction for rounding
+   and filtering.
 
    Each band waits for the bands that wrote those rows (port_pipe_behind).
    If the earlier pass reads what the later one writes, we reverse the
@@ -136,7 +138,8 @@ struct port_pipe_row_plane
 	long top, bottom;
 };
 
-/* Return 1 with a plane and conservative row bounds if the triangle permits linear interpolation. */
+/* Return 1 with a plane and conservative row bounds if the triangle permits linear interpolation
+   and passes the checks on its coordinates, size and precision. */
 static inline __attribute__((always_inline)) int port_pipe_find_plane(struct port_triangle const *triangle,
 	unsigned stage, double scale, struct port_pipe_row_plane *plane)
 {
@@ -418,24 +421,16 @@ int port_pipe_meets(struct port_pipe_draw const *n, struct port_pipe_draw const 
 		for (j = 0; j < m->read_count && !w->tested_only; j++)
 		{
 			struct port_pipe_range const *r = &m->reads[j];
-			int sourced;
 			if (!port_pipe_meet(w, r) || port_pipe_banded(r, w))
 				continue;
-			/* Save the stage number plus one for the array index below.
-			   port_pipe_sourced checks SOURCED again for zero. Always use
-			   the saved value for the index because another thread may
-			   already be preparing M's slot for a later draw. If the slot
-			   changes hands, port_pipe_find_met in graphics_bands.c
-			   discards the answer. */
-			sourced = __atomic_load_n(&r->sourced, __ATOMIC_RELAXED);
-			if (!needs || !sourced || !port_pipe_sourced(r, w))
+			if (!needs || !port_pipe_sourced(r, w))
 				return 2;
 			port_pipe_needs_begin(needs, passes);
 			/* Reverse M's source masks. Each band of N must wait for
 			   every band of M that reads the rows it will overwrite. */
 			for (band = 0; band < port_pipe_band_count; band++)
 			{
-				unsigned long long read = m->sources[sourced - 1][band];
+				unsigned long long read = m->sources[r->sourced - 1][band];
 				for (; read; read &= read - 1)
 					needs[__builtin_ctzll(read)] |= 1ull << band;
 			}

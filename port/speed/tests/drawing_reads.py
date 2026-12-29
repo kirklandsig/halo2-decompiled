@@ -57,7 +57,7 @@ def wide_reads(halves=False):
     # Totals across four runs in output order
     # draws, spans, blocks, swizzled, rows, pairs, cube maps,
     # spans with cached texels at the first lane's integer level index,
-    # rebuilt levels, stale levels, volume spans, pixels past a border, wrong
+    # changes detected in cached levels, stale levels, volume spans, pixels past a border, wrong
     sums = [sum(x) for x in zip(*(r.numbers for r in runs))]
     check(what + ": the same bits and counts as the reads that take any lanes",
           all(r.code == 0 for r in runs) and (not here or (sums[0] == 20000 and sums[-1] == 0)), lines)
@@ -88,7 +88,8 @@ def row_reads():
         return
     with open("/proc/cpuinfo") as f:
         eight = "sse4_1" in f.read().split()
-    # draws, by rows, of these larger or smaller, off the grid, with a moved read, of one colour, far away, pixels, wrong
+    # draws, by rows, scaled on the grid, with coordinates from the rasterizer, with a moved read, of one color,
+    # distant or nonfinite coordinates, pixels, wrong
     numbers = [r.numbers for r in runs]
     wide = (numbers[0], numbers[1], numbers[3]) if eight else ()
     check(what + ": each way taken often, and none where it is turned off",

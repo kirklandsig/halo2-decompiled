@@ -18,12 +18,27 @@ from test_discs import ENTRY_HEADER, MAP_LENGTH_OFFSET, MARK, SECTOR, WHOLE_DISC
 
 from .common import COPIED, NO_COPY, NO_IMAGE, OUT, SAID, ended, image_cases, listing, Place, ran
 
-# The entry of the top folder in an image: its offset, behind the 20 letters of the mark in sector 32, and its bytes, which
-# are the sector and the size of that folder's list
-ROOT_ENTRY = 32 * SECTOR + len(MARK), 8
+# Map types passed to test_discs.made_map (include/maps/map_types.h).
+MAIN_MENU_MAP, SHARED_MAP, CAMPAIGN_SHARED_MAP = 2, 3, 4
+
+# The film partition starts its ISO 9660 primary volume descriptor with these bytes.
+ISO_PRIMARY_DESCRIPTOR_SECTOR = 16
+ISO_PRIMARY_DESCRIPTOR_SIGNATURE = b"\1CD001\1"
+
+# The root entry follows the game partition's mark and gives the sector and size of its directory.
+MARK_SECTOR = 32
+ROOT_ENTRY = MARK_SECTOR * SECTOR + len(MARK), 8
 DIRECTORY_LINKS = struct.Struct("<HH")  # left and right links at the start of each directory entry
 # A list of files counts the places in it in units of so many bytes.
 DIRECTORY_LINK_UNIT_BYTES = 4
+
+
+def make_image_case(name, test_program, files, base, far):
+    """Make an image for copying or playing in place and return the case, path and original modification time."""
+    p = Place(name, test_program)
+    iso = p.base / "my disc (1).iso"
+    make_image(iso, files, base, far=far)
+    return p, iso, iso.stat().st_mtime_ns
 
 
 def make_copy_case(name, test_program, files):
@@ -33,13 +48,15 @@ def make_copy_case(name, test_program, files):
     return p
 
 
+def ran_with_copy(got, place, files):
+    """Return whether the game started from the copy and every copied file matches the image."""
+    return ran(got, place.root / "d") and place.copy() == taken(files)
+
+
 def check_images(check, test_program):
     files = game_files()
     for name, held, base, far in image_cases(files):
-        p = Place(name, test_program)
-        iso = p.base / "my disc (1).iso"
-        make_image(iso, held, base, far=far)
-        before = iso.stat().st_mtime_ns
+        p, iso, before = make_image_case(name, test_program, held, base, far)
         got = p.start("ask:%s" % iso, **COPIED)
         check(name, ran(got, p.root / "d"), got)
         copied, remembered = p.copy(), p.memory()
@@ -55,10 +72,11 @@ def check_images(check, test_program):
         got = p.start()
         check(name + ": the next start", ran(got, p.root / "d") and SAID not in got[2] and
               times == {f: f.stat().st_mtime_ns for f in p.root.rglob("*")}, got)
-    # the plain name of an image: copied too, and nothing is remembered; of a folder: nothing is done
+    # With copying enabled, a plain image name also gives a copy. The program records its source in copied-from.txt
+    # but leaves data-folder.txt alone. A plain folder name leaves the drive unchanged.
     p = make_copy_case("plain name", test_program, files)
     got = p.start(p.base / "x.iso", **COPIED)
-    check("an image's plain name", ran(got, p.root / "d") and p.copy() == taken(files) and p.memory() is None, got)
+    check("an image's plain name", ran_with_copy(got, p, files) and p.memory() is None, got)
     # each later start uses the copy as it is, also once the image is gone, but not for another image at that place
     (p.root / "d" / "maps" / "a.map").write_bytes(b"read no more")
     again = p.start(p.base / "x.iso", **COPIED)
@@ -67,22 +85,29 @@ def check_images(check, test_program):
     (p.base / "x.iso").rename(p.base / "aside.iso")
     gone = p.start(p.base / "x.iso", **COPIED)
     check("and with the image gone", ran(gone, p.root / "d") and SAID not in gone[2], gone)
+    folder = p.base / "x.iso"
+    (folder / "maps").mkdir(parents=True)
+    got = p.start(folder, **COPIED)
+    check("a plain folder in the image's place", ran(got, folder) and p.memory() is None, got)
+    folder.rename(p.base / "folder")
     other = {**files, "maps/c.map": files["maps/b.map"]}
     make_image(p.base / "x.iso", other)
     got = p.start(p.base / "x.iso", **COPIED)
-    check("another image there is copied", ran(got, p.root / "d") and p.copy() == taken(other), got)
-    # played in place, and then copied after all, as the setting says from now on
+    check("another image there is copied", ran_with_copy(got, p, other), got)
+    # The game plays from the image first. The second start requests a copy.
+    # The third uses the remembered folder without the copy setting.
     p = make_copy_case("copied later", test_program, files)
     first = p.start("ask:%s" % (p.base / "x.iso"))
     second = p.start(**COPIED)
     third = p.start()
     check("an image that is played in place and copied later", ran(first, p.base / "x.iso") and ran(second, p.root / "d") and
-          ran(third, p.root / "d") and p.copy() == taken(files), first, second, third)
+          ran_with_copy(third, p, files), first, second, third)
     for setting in (None, "", p.root / "d", p.base / "nowhere"):
         before = listing(p.base)
         got = p.start(setting)
         check("the setting %s" % setting, ran(got, setting or "") and before == listing(p.base) and SAID not in got[2], got)
-    # first_start.c leaves a plain file alone that is no image. The look at the game's data then reports it (data_folder.c).
+    # first_start.c leaves this file alone because it is neither an image nor in a game folder.
+    # The look at the game's data then reports it (data_folder.c).
     (p.base / "notes.txt").write_text("words")
     got = p.start(p.base / "notes.txt")
     check("a plain file is the look's", got[0] == 0 and "is a file, not a folder" in got[2], got)
@@ -134,8 +159,8 @@ class WrongImages:
 
 
 def cut_images(wrong):
-    wrong.image("cut in the mark's sector", ["is cut short", "before the game's files", AGAIN], cut=32 * SECTOR + 100)
-    wrong.image("cut before the list", ["cut short or damaged", "list of its files", AGAIN], cut=33 * SECTOR)
+    wrong.image("cut in the mark's sector", ["is cut short", "before the game's files", AGAIN], cut=MARK_SECTOR * SECTOR + 100)
+    wrong.image("cut before the list", ["cut short or damaged", "list of its files", AGAIN], cut=(MARK_SECTOR + 1) * SECTOR)
     wrong.image("cut in the files", ["is cut short: it has 0.0 GB", AGAIN], cut=lambda at: at["maps/shared.map"] + 5000)
     files = wrong.files
     wrong.image("cut one byte before the end", ["is cut short"], held=wrong.without("extras/title.bik"),
@@ -148,7 +173,8 @@ def cut_images(wrong):
 
 
 def files_of_another_kind(wrong):
-    wrong.raw("the film part alone", ["reads only the small film part"], b"\0" * 16 * SECTOR + b"\1CD001\1", 60 * SECTOR)
+    film = bytes(ISO_PRIMARY_DESCRIPTOR_SECTOR * SECTOR) + ISO_PRIMARY_DESCRIPTOR_SIGNATURE
+    wrong.raw("the film part alone", ["reads only the small film part"], film, 60 * SECTOR)
     wrong.raw("empty", ["is empty", AGAIN], b"")
     wrong.raw("another file", [NO_IMAGE], b"words " * 9000)
     wrong.raw("a short file", [NO_IMAGE], b"x")
@@ -167,7 +193,7 @@ def other_discs(wrong):
     wrong.image("no fonts", ["maps/fonts/font_table.txt is not in it"], held=wrong.without(*[n for n in files if "fonts" in n]))
     wrong.image("no level", ["has no level in it"], held=wrong.without("maps/a.map", "maps/b.map"))
     wrong.image("another build", ["another build of the game (01.02.03.4567)"],
-                held={**files, "maps/mainmenu.map": made_map(3000, 2, build=b"01.02.03.4567")})
+                held={**files, "maps/mainmenu.map": made_map(3000, MAIN_MENU_MAP, build=b"01.02.03.4567")})
 
 
 def damaged_maps(wrong):
@@ -235,8 +261,12 @@ def check_wrong(check, test_program):
         # with nobody to ask it ends, and says how to start it with another
         check(name, ended(got, "SAY|port link: ", "Start it with your copy's name", *words), name, got)
         copied, remembered = p.copy(), p.memory()
-        check(name + ": nothing kept", not copied or (copy_failure_file and copy_failure_file not in copied and
-                                                     not any(n.endswith(".part") for n in copied)), sorted(copied))
+        # Rejection leaves no files. A failure during copying may leave completed files.
+        if copy_failure_file:
+            good = copy_failure_file not in copied and not any(n.endswith(".part") for n in copied)
+            check(name + ": no damaged file or partial copy kept", good, sorted(copied))
+        else:
+            check(name + ": no files copied", not copied, sorted(copied))
         check(name + ": not remembered", remembered is None, remembered)
         got = p.start(path, **how)
         check(name + ", by its plain name", ended(got, *words) or
@@ -261,7 +291,8 @@ def check_random(check, checked, rounds=240):
     folder = OUT / "cases" / "random"
     folder.mkdir()
     files = game_files()
-    files.update({"maps/shared.map": made_map(900, 3), "maps/single_player_shared.map": made_map(800, 4)})
+    files.update({"maps/shared.map": made_map(900, SHARED_MAP),
+                  "maps/single_player_shared.map": made_map(800, CAMPAIGN_SHARED_MAP)})
     tables = {}
     make_image(folder / "whole.iso", files, tables=tables)
     whole = (folder / "whole.iso").read_bytes()
@@ -312,7 +343,7 @@ def check_stopped(check, test_program):
     (p.root / "d" / "maps" / "a.map").write_bytes(files["maps/a.map"][:-1] + b"\7")
     (p.root / "d" / "default.xbe").write_bytes(files["default.xbe"][:-1] + b"\7")
     got = p.start_image()
-    check("a file that is not whole is copied again", ran(got, p.root / "d") and p.copy() == taken(files), got)
+    check("a file that is not whole is copied again", ran_with_copy(got, p, files), got)
     p = make_copy_case("full", test_program, files)
     got = p.start_image(PORT_TEST_FULL="1500000")
     copied = p.copy()
@@ -321,13 +352,13 @@ def check_stopped(check, test_program):
     got = p.start_image(PORT_TEST_ROOM="1000000")
     check("one with too little room", ended(got, "has too little room", "are free"), got)
     got = p.start_image()
-    check("and with room again", ran(got, p.root / "d") and p.copy() == taken(files), got)
+    check("and with room again", ran_with_copy(got, p, files), got)
     p = make_copy_case("held", test_program, files)
     got = p.start_image(PORT_TEST_HELD="5 a.map.part")
-    check("a new file that another program holds for a moment", ran(got, p.root / "d") and p.copy() == taken(files), got)
+    check("a new file that another program holds for a moment", ran_with_copy(got, p, files), got)
     p = make_copy_case("no flush", test_program, files)
     got = p.start_image(PORT_TEST_NO_FLUSH="1")
-    check("a folder on a disk that knows no flush", ran(got, p.root / "d") and p.copy() == taken(files), got)
+    check("a folder on a disk that knows no flush", ran_with_copy(got, p, files), got)
     # the first start waits at its first large write until the file go_on is there (PORT_TEST_OPENED); the second comes meanwhile
     p = make_copy_case("started twice", test_program, files)
     go_on = p.base / "go on"
@@ -341,7 +372,7 @@ def check_stopped(check, test_program):
         got = first.result()
     check("a second start while the first one copies", ended(second, "that start is copying the disc's files", "Wait until it is done"),
           second)
-    check("and the first one's copy is whole", ran(got, p.root / "d") and p.copy() == taken(files), got)
+    check("and the first one's copy is whole", ran_with_copy(got, p, files), got)
     p = make_copy_case("protected", test_program, files)
     p.root.mkdir()
     p.root.chmod(0o555)
