@@ -188,12 +188,15 @@ void __cdecl port_raster_lists_bytes(unsigned long bytes[2]);
 void __cdecl port_pixel_kind_counts(unsigned long counts[7]);
 enum { PORT_LAYER_SIDE = 64, PORT_LAYER_SAMPLES = PORT_LAYER_SIDE * PORT_LAYER_SIDE };
 /* Install the device callbacks and reset the automatic layer offset.
-   on returns true while the device is available. For floating-point depth,
-   misses draws a square twice over a base layer and counts misses for each pass.
+   on returns true while the device is available. misses draws a square
+   twice over a base layer and counts misses for each pass.
    misses returns the total missed by the two tests, or -1 on an incomplete draw.
    A negative offset requests the control with both comparisons set to always.
-   Pass NULL for misses to disable the check on a device with fixed-point depth. */
+   Pass NULL for misses to disable the check on a device that needs none. */
 void __cdecl port_pixel_layers_device(int (*on)(void), int (*misses)(int steps, int *equal, int *less_equal));
+/* Set the fewest steps by which later layers move nearer on that device, whatever the check finds.
+   The number stays until the next call. HALO2_PORT_LAYERS_NEARER comes before it, also as 0. */
+void __cdecl port_pixel_layers_least(int steps);
 /* Override the number of steps for later layers. Restore the returned value after the test,
    including a negative value (unread setting or automatic choice). */
 float __cdecl port_pixel_layers_nearer_choose(float steps);
