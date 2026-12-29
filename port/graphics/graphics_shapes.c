@@ -101,7 +101,8 @@ static int port_shapes_put(FILE *file, uint32_t run, void const *record)
 	entry.hash = port_shapes_hash(run, record, port_shapes_size);
 	memcpy(bytes, &entry, sizeof(entry));
 	memcpy(bytes + sizeof(entry), record, port_shapes_size);
-	/* (given to the host at once, in one piece: the buffer is empty) */
+	/* Write the whole entry in one fwrite call and flush it before the next entry.
+	   This reduces the chance that concurrent appends split an entry. */
 	return fwrite(bytes, 1, size, file) == size && fflush(file) == 0;
 }
 

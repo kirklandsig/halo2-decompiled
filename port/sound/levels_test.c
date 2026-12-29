@@ -56,7 +56,7 @@ ENTRY(IDirectSound_Release, 4);
 enum { rate = sound_output_rate, after_ms = 100, rooms_frames = rate / 10 };
 enum { full = 0, silent = -10000 }; /* levels, in hundredths of a decibel */
 
-/* The five playback modes use 16-bit mono samples. */
+/* All six playback modes use 16-bit mono samples. */
 static WAVEFORMATEX mono = {WAVE_FORMAT_PCM, 1, rate, 2 * rate, 2, 16, 0};
 
 /* "voice" and "stream": each work call's milliseconds on the test clock, and
@@ -391,8 +391,9 @@ static int restart_packet(LPDIRECTSOUNDSTREAM stream, const LONG *row, unsigned 
     return calls->submit(stream, &packet, NULL) == S_OK;
 }
 
-/* The game's work for a sound's first restart_work_ms, then its levels
-   moved to ROW and restart_glide_ms of that glide. */
+/* Changes the stream's levels to ROW after restart_work_ms of playback.
+   Runs the device for restart_glide_ms more so the next packet arrives
+   partway through the glide when gliding is on. */
 static void restart_move(LPDIRECTSOUND device, LPDIRECTSOUNDSTREAM stream, const LONG *row)
 {
     DSMIXBINVOLUMEPAIR pairs[2];

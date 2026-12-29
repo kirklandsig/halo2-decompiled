@@ -27,9 +27,12 @@ enum
    that this call may change: it can cut the newline off. The first line of a
    look has a message window too, where the program has one. */
 void port_data_put_line(char *said);
-/* From here on the lines are about a map that the game gave up. While the game
-   goes on each has a message window. As the program ends (ends: 1) the first
-   has one, which is waited for. */
+/* Starts a report about a map the game gives up. Where message windows
+   are available, the first line of each report gets one during play.
+   At shutdown (ends is 1), only the first line across all reports gets
+   a window. On Windows the program waits for the player to close
+   it or for a timeout. On Linux the window can stay open after
+   the game ends. */
 void port_data_lines_late(int ends);
 
 /* One line, written whole however long a folder's name makes it: fprintf

@@ -8,7 +8,7 @@ from measures.carrying import (
     WALK_CLEAR, goals, let_fall, nearest_goal, reach_of, set_out, step_aside, way_home)
 from measures.flags import GOAL_NEAR
 from measures.game import (
-    ARMED, CARRIED_POSITION, FLAG_AWAY, PLANTED, Level, carries_something, held_by, player_at,
+    ARMED, FLAG_AWAY, PLANTED, Level, carries_something, held_by, player_at,
     read_game, settings_of, slot_state)
 from measures.layout import TICKS, WALK_MOST
 from measures.walking import Walker
@@ -68,10 +68,15 @@ def above_or_below(height):
 
 
 def charge_bomb(probe, walker, me, side, most):
-    """Brings SIDE's bomb to the other side's goal and stands still where its charge grows and it can be planted, until it
-    is armed or has MOST ticks of its charge.
-    Gives (the tick at which its charge began, or None; the charge; (how near the player came, how far above the goal it
-    was then); how far above it the player was at the end)."""
+    """Guide the carrier of SIDE's bomb to the opposing goal.
+    Stop where the bomb charges and the carrier is close enough to plant it.
+    Wait until the bomb arms, is planted or reaches MOST ticks of charge.
+    Stop early if time runs out, the game cannot be read, play ends or the player drops the objective.
+    Return the estimated start tick, the last recorded charge in ticks, the pair (closest distance,
+    height above the goal at that distance) and the last recorded height above the goal.
+    The charge starts at -1 and the height at zero. The last poll may update neither value.
+    The start tick is None without a charge. When the charge falls, estimate the start
+    again by subtracting the remaining charge from the current tick."""
     level, late, aside = Level(probe), probe.now + WALK_MOST - AFTER_APPROACH, {}
     got = read_game(probe.mem, probe.at)
     team = got["players"][me]["team"]
@@ -97,7 +102,7 @@ def charge_bomb(probe, walker, me, side, most):
         if not mine or not places:
             yield probe.ticks(10)
             continue
-        position = mine[CARRIED_POSITION]
+        position = mine.position
         place = nearest_goal(places, position)[0]
         far = math.dist(place, position)
         height = position[2] - place[2]
@@ -156,7 +161,7 @@ def plant_bomb(probe, walker, me, side, first, asks):
         player = got["players"][me]
         mine = level.carried(player["unit"]) if player["unit"] != -1 else None
         if mine and carries_something(got, me):
-            position = mine[CARRIED_POSITION]
+            position = mine.position
             places = goals(probe, got, player["team"], False)
             walker.step(position, nearest_goal(places, position)[0], 0.2)
         yield probe.ticks(2)

@@ -128,7 +128,9 @@ class Place:
         return image_files(self.root / "d")
 
     def killed_at(self, files):
-        """the bytes at which half of what is copied is written"""
+        """Return half the total size of the files to copy, in bytes.
+        The test program counts writes of at least 1024 bytes. It stops before
+        the first such write that takes the count past this limit."""
         return sum(map(len, taken(files).values())) // 2
 
     def memory(self):

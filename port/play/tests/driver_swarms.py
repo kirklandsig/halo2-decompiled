@@ -45,7 +45,9 @@ def swarm_is_read():
     """Each creature of a swarm, with the sight of its swarm's one actor; none that is dead, bursts, sits on a body, is
     not in play or belongs to a flock."""
     first, second = pool_handle(CREATURE_SALT, 0), pool_handle(CREATURE_SALT, 1)
-    there = Creatures({}, {"place": (1.0, 2.0, 0.5), "actor": 9}, {"left": 0.0}, {"going": 5}, {"on": second},
+    # Only the low half of the parent handle determines whether a creature sits on a body.
+    there = Creatures({}, {"place": (1.0, 2.0, 0.5), "actor": 9, "on": 0x1234ffff},
+                      {"left": 0.0}, {"going": 5}, {"on": second},
                       {"active": 0}, {"leader": 1}, {"place": (math.nan, 0.0, 0.0)})
     d, _, _ = fighter([])
     d.memory = there.memory

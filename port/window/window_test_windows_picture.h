@@ -51,7 +51,8 @@ static inline __attribute__((always_inline)) int read_window_pixel(void *dc, uns
 	return *pixel != 0xffffffffu;
 }
 
-/* GetPixel puts red in the low byte. Unpack the channels in frame order. */
+/* Unpack the pixel into blue, green and red bytes in frame order.
+   GetPixel puts red in the low byte. */
 static inline __attribute__((always_inline)) void unpack_pixel(uint32_t pixel, unsigned char colour[3])
 {
 	colour[0] = (unsigned char)(pixel >> 16);
@@ -259,7 +260,7 @@ static void note_window_shape(const char *area, const char *when)
 static int present_sized(unsigned width, unsigned height, unsigned seed)
 {
 	make_frame(width, height, width * 4, seed);
-	return show_frame(width, height, width * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+	return show_frame(width, height, width * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 }
 
 static int present_test_frame(void)
@@ -278,7 +279,7 @@ static void mode_frames(void)
 	uint32_t kept_state;
 	test_check("port_window_wanted", "HALO2_PORT_WINDOW=1 asks for a window", port_window_wanted() == 1);
 	make_frame(320, 240, pitch, 0);
-	shown = show_frame(320, 240, pitch, PORT_WINDOW_FORMAT_LINEAR_A);
+	shown = show_frame(320, 240, pitch, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 	port_window_read_status(&status);
 	opened = shown == 1 && status.state == PORT_WINDOW_OPEN && status.frames == 1 &&
 		strstr(status.backend, "system's own window calls") != NULL;
@@ -310,7 +311,7 @@ static void mode_frames(void)
 	test_check("port_window_present", "the window holds the frame, each pixel 2 x 2 (the rows' room and the fourth "
 		"byte left out)", compare_window(320, 240, pitch, 2) == 0);
 	make_frame(320, 240, 320 * 4, 77);
-	shown = show_frame(320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_B);
+	shown = show_frame(320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_XRGB8888);
 	test_check("port_window_present", "a frame of the other linear format (0x1e), rows end to end, replaces it",
 		shown == 1 && compare_window(320, 240, 320 * 4, 2) == 0);
 	shown = present_sized(160, 120, 31);
@@ -323,11 +324,11 @@ static void mode_frames(void)
 	test_check("port_window_present", "a format the window does not show is left out (0)",
 		show_frame(160, 120, 160 * 4, 0x05) == 0);
 	test_check("port_window_present", "a pitch shorter than the row is refused (0)",
-		show_frame(160, 120, 100, PORT_WINDOW_FORMAT_LINEAR_A) == 0);
+		show_frame(160, 120, 100, PORT_WINDOW_FORMAT_LINEAR_ARGB8888) == 0);
 	port_window_read_status(&status);
 	test_check("port_window_read_status", "three frames shown", status.frames == 3);
 	for (i = 0; i < 100; i++)
-		show_frame(160, 120, 160 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+		show_frame(160, 120, 160 * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 	port_window_read_status(&status);
 	test_check("port_window_present", "100 more frames shown", status.frames == 103);
 	snprintf(text, sizeof(text), "the window's own account: opening %lu us, showing %lu us and events %lu us over %lu "
@@ -335,9 +336,9 @@ static void mode_frames(void)
 	test_line("NOTE", "frames", text);
 }
 
-/* Flags for SetWindowPos (system_place), then the index of the window's style
-   for GetWindowLongA (system_get_long) and two parts of that style. The size,
-   pc and held tests use them too. */
+/* Flags for SetWindowPos (system_place), then the style index for
+   GetWindowLongA (system_get_long) and the style flags for the title bar,
+   resizing and minimizing. The size, pc and held tests use them too. */
 #define TEST_KEEP_POSITION 0x0002u
 #define TEST_KEEP_ORDER 0x0004u
 #define TEST_NO_ACTIVATE 0x0010u
@@ -424,7 +425,7 @@ static void mode_filter(void)
 	char text[200];
 	unsigned k;
 	make_noise_frame(test_frame, 160, 120, 160 * 4, 1);
-	show_frame(160, 120, 160 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+	show_frame(160, 120, 160 * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 	port_window_read_status(&status);
 	test_window = find_test_window();
 	test_check("filter", "the first frame opens the window on the system's own calls", status.state == PORT_WINDOW_OPEN &&
@@ -438,7 +439,7 @@ static void mode_filter(void)
 	{
 		drag_inside(sizes[k].width, sizes[k].height);
 		make_noise_frame(test_frame, 160, 120, 160 * 4, 2 + k);
-		show_frame(160, 120, 160 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+		show_frame(160, 120, 160 * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 		test_check("filter", sizes[k].what, client_is(sizes[k].width, sizes[k].height) &&
 			compare_filtered(160, 120, 160 * 4, &most) == 0);
 		if (most > largest)

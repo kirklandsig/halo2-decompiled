@@ -1,5 +1,8 @@
 # Looping sound tracks
 
+A looping sound has tracks that repeat and detail sounds that play from time to time.
+A controller can start several sounds together and give them the same Doppler shift.
+
 The game has room for 128 loops and 64 pooled controllers. For loops attached to an
 object, definition flag `0x10` or `0x20` makes the object the controller owner. With
 `0x20` and no owning object, the game marks the loop's own index as the owner.
@@ -14,9 +17,11 @@ A seven-bit count of sounds waiting to start shares byte 3 with the playback fla
 handle starts at byte 4, the generator state at 8 and the four Doppler shifts in cents at
 `0xc`.
 
-Definition flag `0x20` synchronizes track starts through a pooled controller. It waits until
-each counted loop queues its first chunk or stops. A sound that a track plays only once counts
-until it stops. The fallback has no owner and skips this count.
+Definition flag `0x20` synchronizes track starts through a pooled controller.
+The controller counts individual sounds on the tracks. A looping sound leaves the
+count when its voice queues the first chunk of audio or stops. A sound that a track
+plays only once counts until it stops. At zero, `looping_sound_controllers_synchronize`
+can start the streams together. The fallback has no owner and skips this count.
 
 A controller uses the low bit of the source update count to distinguish phases. On the
 first update of a new phase, a source in the world sets the Doppler shift for each active
@@ -53,4 +58,4 @@ start or a random skip sets a new random delay.
 `looping_sound_choose_offset` draws distance first. Zero distance
 gives the zero vector and consumes no further draws. Otherwise pitch comes next and yaw last.
 
-[sound_playback.cpp](../../src/sound/sound_playback.cpp) · [looping_sounds.cpp](../../src/sound/looping_sounds.cpp)
+[looping_sounds.h](../../include/sound/looping_sounds.h) · [object_looping_sound_playback.cpp](../../src/sound/object_looping_sound_playback.cpp) · [sound_playback.cpp](../../src/sound/sound_playback.cpp) · [looping_sounds.cpp](../../src/sound/looping_sounds.cpp)

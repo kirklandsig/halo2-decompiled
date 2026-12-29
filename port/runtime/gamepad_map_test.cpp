@@ -447,7 +447,9 @@ static void write_lines(const char *root)
 	setenv("HALO2_PORT_GAMEPAD_SWAP_XY", "1", 1);
 }
 
-/* the search's four devices */
+/* Checks that the search accepts the pad with a mapping line even though
+   it lacks BTN_A. It skips a pad on the ignore list, one missing from the
+   list of allowed devices and one with neither BTN_A nor a mapping line. */
 static void test_search(const char *input)
 {
 	DWORD insertions, removals;
@@ -645,7 +647,10 @@ static stand_in * halves_pad()
 	return halves;
 }
 
-/* one axis as both triggers */
+/* Checks how the mapping splits one axis between the two triggers.
+   It also presses BTN_B, KEY_BACK and the button mapped to Guide together.
+   It checks that Back is the only digital button down, A is fully pressed
+   and B is released. */
 static void halves_triggers(int halves_end, HANDLE second, DWORD *second_counter)
 {
 	send_event(halves_end, EV_KEY, BTN_B, 1);

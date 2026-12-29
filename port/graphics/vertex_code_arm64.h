@@ -232,7 +232,10 @@ static int port_step_part_alone(int vector_op, int a, int b, int c, int one, int
 	}
 }
 
-/* the vector operation's result, a value a part; zeros for parts left uncomputed */
+/* Records a value number for each requested part of the vector result.
+   The entries start at zero's value number. A requested dot product fills all four.
+   Distance always fills x, z and w. The caller uses only the requested parts.
+   The address operation updates the address register instead. */
 static void port_step_vector(struct port_state *s, struct port_row_step const *step, int const a[4], int const b[4],
 	int const c[4], int vector[4])
 {
@@ -677,8 +680,9 @@ static void port_value_used(int k, int place)
 	}
 }
 
-/* a call for a group's scalar operation (port_row_code_library, or port_row_code_exponent for a power or logarithm
-   whose z is unused), and its results out of the scratch rows, which are the next call's too */
+/* Writes instructions to call a scalar operation for four vertices and load its live results.
+   The call uses port_row_code_library, or port_row_code_exponent for a power or logarithm
+   whose z is unused. The results must leave the scratch rows before the next call reuses them. */
 static void port_value_emit_call(int k, struct port_value const *v, int const operands[4])
 {
 	struct port_values *p = &port_values;
@@ -776,8 +780,11 @@ static void port_value_emit(int k)
 		return;                             /* (a result is made with its call) */
 	for (i = 0; i < n; i++)
 		at[i] = port_value_in_register(operands[i]);
-	/* a register an operand no longer needs may take the result (not the selection's two sides: its register first
-	   takes the mask) */
+	/* An operand's register can hold the result after its last use.
+	   DUP copies one lane and FMUL can multiply by one lane directly.
+	   Selection must keep both alternatives in their registers. If the destination
+	   does not already hold the mask, ORR copies it there. BSL then uses the mask
+	   in the destination to select bits from the two alternatives. */
 	for (i = 0; i < n; i++)
 		if (v->op != PORT_V_SELECT || i == 0)
 		{

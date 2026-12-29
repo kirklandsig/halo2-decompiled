@@ -20,5 +20,10 @@
             android:theme="@style/GameScreen"
             android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale|keyboard|keyboardHidden|navigation|touchscreen|locale|layoutDirection|colorMode|grammaticalGender|fontWeightAdjustment" />
+        <!-- The window is the game's in shape and color, so that the page shows each button where it is in play. -->
+        <activity android:name=".ArrangePage" android:exported="false"
+            android:theme="@style/GameScreen"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale|keyboard|keyboardHidden|navigation|touchscreen|locale|layoutDirection|colorMode|grammaticalGender|fontWeightAdjustment" />
     </application>
 </manifest>

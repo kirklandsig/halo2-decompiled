@@ -111,7 +111,9 @@ static size_t line_end(const char *bytes, size_t size, size_t at, size_t *next)
 	return end;
 }
 
-/* many lines, each made clean */
+/* Append the lines after removing private information. Omit raw stack
+   dumps from test programs because they contain memory contents.
+   Append the number of lines omitted if there are any. */
 static void add_lines(struct wide_text *out, const char *bytes, size_t size)
 {
 	static const char stack[] = "port link: stack 0x"; /* raw memory, of a program linked for a test */
@@ -198,7 +200,8 @@ static void learn_copy(const char *bytes, size_t size)
 	for (at = 0; at + length < size; at = next)
 	{
 		const size_t end = line_end(bytes, size, at, &next);
-		/* A bare label followed by LF is skipped. A trailing CR counts as an empty path. */
+		/* Skip a bare label followed by LF. If a bare label ends in CR LF,
+		   the test below accepts it and line_end leaves an empty path. */
 		if (memcmp(bytes + at, words, length) == 0 && bytes[at + length] != '\n')
 		{
 			port_wide *wide = widened(bytes + at + length, end - at - length, &wide_size);
@@ -252,7 +255,8 @@ void port_build_named(const char *path, char *name)
 			const char c = block[i];
 			if (before[matched])
 			{
-				/* (its first letter is nowhere else in it) */
+				/* On a mismatch, only the current byte can start a new match.
+				   The marker "port build: " contains no other 'p'. */
 				matched = c == before[matched] ? matched + 1 : c == before[0];
 				length = 0;
 				continue;

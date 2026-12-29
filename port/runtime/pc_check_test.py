@@ -148,7 +148,9 @@ class MadeFolders:
         return self.data / "maps" / (FILE_WORD + letter + ".map")
 
     def image(self):
-        """the player's files as the image of a disc, in place of their folder. A folder is on a disc by the files in it"""
+        """Build a disc image from the player's files and return its path.
+    The image builder creates folders from file paths. Add font_table.txt
+    so the empty fonts folder appears in the image."""
         image = self.folder / (FILE_WORD + ".iso")
         files = {path.relative_to(self.data).as_posix(): path.read_bytes() for path in self.data.rglob("*") if path.is_file()}
         test_discs.make_image(image, dict(files, **{"maps/fonts/font_table.txt": b"\r\n"}), test_discs.WHOLE_DISC)
@@ -536,9 +538,11 @@ REPORT_BUILDS = {"as it is": (("test build 5", "test build 5"), "The build's nam
 
 
 class ReportRun:
-    """Runs make-report.cmd as a made-up player starts it, with the change that how names (one of REPORT_RUNS).
-    problems: what was wrong, once run() has come back. In the run "read only" the program's folder is the
-    player's home too. The report must then call it the port's folder (report_cases.lines)."""
+    """Runs make-report.cmd for a simulated player and checks the report.
+    The argument how selects a case from REPORT_RUNS. After run() returns,
+    problems lists the failures. In the "read only" case the program's folder
+    is also the player's home. The report must call it the port's folder
+    (report_cases.lines)."""
 
     def __init__(self, how, out, first_port):
         self.how, self.first_port, self.problems = how, first_port, []

@@ -1,8 +1,8 @@
 # Drawing a frame
 
 The renderer splits a frame into views: one for each local player and a last one for the interface.
-A view has a camera and its part of the screen. A level consists of clusters, regions joined by openings called
-portals, and the renderer draws only what a camera can see through them.
+A view has a camera and its part of the screen. The loaded section of a level is divided into regions called
+clusters. The renderer searches from the camera's cluster through openings called portals to find what may be visible.
 It draws a view in passes. One pass handles one part of the picture, such as baked light, shadows or fog.
 
 ## How it works
@@ -11,22 +11,28 @@ It draws a view in passes. One pass handles one part of the picture, such as bak
    [`render_draw_and_present_frame`](render_frame_views.cpp).
    While a game runs, `render_draw_game_views` sets up one to four player views and the interface view.
    During a cutscene the players share one view. [`draw_all_views`](fullscreen_passes.cpp) then draws the views in order.
+   Without a running game, `render_draw_interface_only` sets up a single full-screen view.
 
 2. **Place, sky and fog.** [`render_player_view`](fullscreen_passes.cpp) finds the camera's cluster and its sky.
-   [`fog_state_compute_for_view`](fog_view_state.cpp) blends the fog around the camera. Without a sky, opaque fog can
-   shorten the camera's view. `render_world_view` draws the scene, or a movie in its place, and adds the heads-up display
-   and the menu windows.
+   [`fog_state_compute_for_view`](fog_view_state.cpp) blends the fog around the camera. Without a sky or fog from a plane,
+   opaque fog can shorten the camera's view. `render_world_view` draws the scene, then the player's heads-up display,
+   screen flash and menu windows. If a movie is open, it takes the whole view and skips these steps.
 
-3. **Visibility.** [`visibility_query_run`](visibility_query.cpp) collects the clusters, objects and lights that the
-   camera reaches. [`visible_geometry_collect`](render_visibility_lists.cpp) turns the result into a list of geometry,
-   and [`visible_entries_mark_parts`](visible_geometry_parts.cpp) marks the parts of it that pass a finer test.
+3. **Visibility.** [`render_view_build_visibility`](render_visibility_lists.cpp) calls
+   [`visibility_build_for_camera`](render_first_person_geometry.cpp). Follow three calls there.
+   [`visibility_query_run`](visibility_query.cpp) finds clusters, objects, lights and copies of level geometry in view.
+   [`visible_geometry_collect`](render_visibility_lists.cpp) builds the list of geometry to draw.
+   [`visible_entries_mark_parts`](visible_geometry_parts.cpp) tests smaller groups of triangles where needed.
 
 4. **Queues.** [`render_queues_build`](render_device.cpp) queues the marked parts.
-   For each pass, [`render_queue_collect_records`](render_queue.cpp) sorts the draws, most of them by shader.
+   [`render_queue_collect_records`](render_queue.cpp) sorts each pass's drawing requests by shader, except for light
+   transfer, which groups them by geometry. Light transfer uses weights stored at a model's vertices to light it.
    [`shader_pass_apply`](shader_pass_parameters.cpp) sets the textures, constants and device states of a material.
 
-5. **Passes.** [`render_view_passes`](render_lights_shadows_sky.cpp) has the order:
-   - baked light on the level, then on models
+5. **Passes.** [`render_view_passes`](render_lights_shadows_sky.cpp) gives the drawing order. The numbers in
+   [`render_modes.h`](../../include/rendering/render_modes.h) identify passes. They do not give their order.
+   - drawing to an offscreen surface
+   - lightmaps (lighting stored with the level), then light transfer on models
    - the shadows of objects
    - the dynamic lights. Each one searches for what it reaches and can draw a shadow map first.
    - sky, fog and water
@@ -34,17 +40,18 @@ It draws a view in passes. One pass handles one part of the picture, such as bak
    - first-person models with their lights and fog
    - glow, the level's own screen effects and lens flares
 
-   Decals, marks on surfaces, come before and after the dynamic lights. Depth blur can split a view:
-   [`render_view_draw_scene`](render_device.cpp) then runs the passes for the far layer and again for the near one, and
-   blurs each.
+   Decals, marks on surfaces, come before and after the dynamic lights. With depth blur,
+   [`render_view_draw_scene`](render_device.cpp) can draw a full-screen view in two layers, far first, then near.
+   The near layer skips the sky, scene fog layers and sheets, lens flares and screen effects.
+   Each layer has its own blur strength.
 
-6. **Present.** After the vertical blank the frame reaches the screen. It is held back while the texture and
-   geometry caches still have frames to wait.
+6. **Present.** `render_draw_and_present_frame` waits for the vertical blank, the gap between screen refreshes.
+   It shows the new frame only when both the texture and geometry cache wait counters have reached zero.
 
 ## Where to start
 
 - [render_lights_shadows_sky.cpp](render_lights_shadows_sky.cpp) shows the frame's order in `render_view_passes`, near
-  the end. [render_modes.h](../../include/rendering/render_modes.h) names [the passes](#the-passes-and-their-order).
+  the end. See [the passes and their order](#the-passes-and-their-order).
 - [visibility_query.cpp](visibility_query.cpp) shows what the searches for a camera, a light and a shadow share. See
   [visibility](#visibility-what-a-camera-or-light-can-see).
 - [dynamic_lights.cpp](dynamic_lights.cpp) shows how lights are made, move and fade. `light_draw_ranked_lights` and
@@ -267,7 +274,7 @@ The notes explain [axes and bounds](../../docs/notes/axes_and_bounds.md),
 | [surface_resource_pairs.h](../../include/rendering/surface_resource_pairs.h) | Paired textures and drawing surfaces for lens flares, sights and shader effects |
 | [render_pass_states.cpp](render_pass_states.cpp) [.h](../../include/rendering/render_pass_states.h) | Sets blending, shadow tests, texture sampling and material detail for drawing passes |
 | [render_state_cache.h](../../include/rendering/render_state_cache.h) | Graphics device state numbers, settings and their cached values |
-| [render_depth_state.h](../../include/rendering/render_depth_state.h) | Cached depth settings. The build compared with the disc has variables of its own for them |
+| [render_depth_state.h](../../include/rendering/render_depth_state.h) | Caches the depth comparison function and whether drawing writes to the depth buffer; the retail comparison build without `GAME_BUILD` uses separate variables for them |
 | [push_buffer_reserve.cpp](push_buffer_reserve.cpp) [.h](../../include/rendering/push_buffer_reserve.h) | Reserves graphics command space after the device writes pending state changes |
 | [device_push_words.h](../../include/rendering/device_push_words.h) | Names the commands that drawing code writes into the device's push buffer itself |
 | [quad_vertex_copy.cpp](quad_vertex_copy.cpp) [.h](../../include/rendering/quad_vertex_copy.h) | Copies a screen rectangle's four vertices into the graphics command buffer |

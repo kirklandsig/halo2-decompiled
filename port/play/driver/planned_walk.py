@@ -43,8 +43,9 @@ class PlannedWalk:
     are the second, the tick and the place it was asked at.
     "got" is the tick of the last progress. The tick in "best" can be later: it moves on while the walk waits for a
     turn of the view. "tried" counts the jumps and steps aside since the last progress.
-    "off" is the distance from the line to the next place, "along" the share of that line done, and "over" the number
-    of samples on another floor over or under that place.
+    "off" is the distance from the line to the next place. "along" is the fraction of that line covered.
+    "over" counts samples near a walk or jump point but well above or below it. The count carries over
+    from one point to the next on the same route.
     "straight" is the tick the last steps straight to the aim began, "near" the question about the machines near a
     shut way, and "hop" is True once a hop was tried there."""
 
@@ -430,9 +431,9 @@ class PlannedWalk:
 
     def later_footing(self, pos, way, reach):
         """Return True if the unit can try a step in direction way without walking into a fall.
-        Check for falls within 0.4 of the line up to 0.5 past its end. A wall across the line stops the
-        check because it blocks the step, but a floor's rim is drawn like one: with a fall within RIM cells
-        behind it, it is no wall. Without a current floor map, allow only a step toward a place
+        Check for falls within 0.4 of the line up to 0.5 past its end. A wall ends the check and allows
+        the step unless it marks a floor's rim. Reject the step if a fall comes before any floor
+        in the next RIM cells. Without a current floor map, allow only a step toward a place
         where the unit has stood. On a car, allow only a step straight back toward its centerline.
         The floor map does not show where the car ends."""
         if self.middle_line():

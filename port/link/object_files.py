@@ -1,8 +1,11 @@
 """Read and change 32-bit objects of the two formats: ELF of Linux (Elf) and COFF of Windows (Coff).
 
-The two classes answer the same questions of an object, so that a step of the link can work on either. They change it in
-memory: a definition becomes a reference, a name gets a place in another variable. bytes returns the changed object.
-whole.py has the formats' numbers and the readers that change nothing."""
+Start with Elf for Linux or Coff for Windows. Both classes edit an object in memory.
+They share an interface so the same link step can work with either format.
+They can turn a definition into a reference and give a name a place in another variable.
+bytes returns the changed object. inside.py uses Elf to examine initial values and
+decide which names to join. The Windows link also uses Coff to make functions local
+to one object. whole.py has the format constants and the readers that change nothing."""
 
 import struct
 
@@ -277,8 +280,9 @@ class Coff:
         self.entries[self.named[name]][COFF_STORAGE_CLASS] = whole.COFF_STATIC
 
     def _leave_section(self, name):
-        """A definition a link keeps one copy of leads its section: without
-        that name the section is an ordinary one."""
+        """Clear the flag that tells the linker to keep one copy of the section.
+        The definition names the section for that choice. When it stops being
+        an external definition, the linker must treat the section as ordinary."""
         index = self.place(name)[0] - 1
         h = self.heads[index]
         self.heads[index] = h._replace(flags=h.flags & ~whole.COFF_GROUP)

@@ -292,7 +292,9 @@ static void test_watch_copies(void)
 	object_drop(MEMORY, 1);
 }
 
-/* Replacing an existing failure must not use up another slot, even when the table is full. */
+/* Check that replacing a failure uses its existing slot even when the table is full.
+   Canceling the failures for a leaves its slot occupied. The other seven slots take b through h.
+   The table must reject i but still accept a new failure for a. */
 static void test_failure_slots(void)
 {
 	int result, i;
@@ -707,8 +709,10 @@ static void test_close_reading_pass(void)
 	object_drop(IMAGE, 21);
 }
 
-/* A shader reads the depth that its own pass writes: what a draw wrote needs the order drawn, and what a clear wrote, by
-   the port's own rule, a barrier that the subpass allows. */
+/* Check when a shader can read depth written in the same pass.
+   For a draw, the pipeline must request reads in the order the triangles are drawn.
+   For a clear, the port requires a barrier that the subpass allows. The barrier must cover
+   both early and late depth tests and make their writes visible to the fragment shader. */
 static void test_reads_in_pass(char const *path)
 {
 	static char const unordered[] = "its pipeline does not ask for the order drawn";
@@ -749,8 +753,10 @@ static void test_reads_in_pass(char const *path)
 	test_close_reading_pass();
 }
 
-/* What a pass, a pipeline and the device's own features have to agree on before a shader reads a target in the order
-   drawn. */
+/* Check that the device enables ordered reads for each part of an image the subpass requests
+   and that the pipeline requests them only for parts the subpass allows.
+   Also check that the image layout permits both drawing and reading and that the subpass
+   requires barriers within it to work pixel by pixel. */
 static void test_order_agreed(char const *path)
 {
 	VkAttachmentReference const drawn = { 0, VK_IMAGE_LAYOUT_GENERAL };

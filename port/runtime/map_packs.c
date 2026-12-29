@@ -437,8 +437,9 @@ static void port_packs_free(struct port_packs *packs)
 }
 
 /* Searches both "content" folders and replaces the shared list of packages.
-   One folder is beside the maps folder of the player's copy of the game.
-   The other is on the port's drive t:.
+   The first folder is beside the player's maps folder. For a disc image,
+   it is the folder named by HALO2_PORT_CONTENT or, if that setting is
+   absent, d/content with the saves. The second is on the port's drive t:.
    A search for a saved map copy writes no report. Other searches report
    what they find. If neither folder exists, they report only a misplaced
    "content" folder that contains a pack or an archive. */
@@ -473,10 +474,12 @@ static void port_packs_search(enum port_packs_asker asker)
 
 /* Returns 1 if the console path names a package with a patch file.
    On success, copies the package into PACKAGE and points REST at the
-   part of the console path after the package name. MADE, if it is not
-   NULL, gets a copy of the record that the port has made for the package,
-   which the caller frees, or NULL without one. Returns 0 for other
-   paths and for packages the game is to refuse. */
+   part of the console path after the package name. Do not use the
+   pointer in PACKAGE->made. A new search can free that record as soon
+   as this function releases the lock. If the caller supplies MADE,
+   it gets a separate copy of the made record, or NULL if there is no
+   such record or allocation fails. The caller frees that copy.
+   Returns 0 for other paths and for packages the game is to refuse. */
 static int port_package_behind(const char *console_path, struct port_package *package, const char **rest, unsigned char **made)
 {
 	const size_t place = sizeof(PORT_PACKS_PLACE) - 1;

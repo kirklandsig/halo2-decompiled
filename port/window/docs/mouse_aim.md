@@ -3,24 +3,31 @@
 By default the mouse moves the right stick. The game decides how fast the view turns,
 how it speeds up and how much help the player gets with the aim.
 
-Set `HALO2_PORT_WINDOW_MOUSE_AIM=1` in `settings.txt` to turn the view directly. Each
-pixel of motion turns it 0.05 degrees times `HALO2_PORT_WINDOW_MOUSE`, whatever the
-mouse's speed or the frame rate. At the default sensitivity of 1, a full turn takes
+To turn the view directly, set `HALO2_PORT_WINDOW_MOUSE_AIM=1` in
+[`settings.txt`](../../README.md#settings) on Linux or Windows, or in
+[`options.txt`](../../macos/README.md) in the Mac app. Save the file and restart
+the game. Moving the mouse the same distance slowly or quickly should turn the
+view by the same angle.
+
+Each pixel of motion turns the view 0.05 degrees times `HALO2_PORT_WINDOW_MOUSE`,
+whatever the frame rate. At the default sensitivity of 1, a full turn takes
 7,200 pixels before zoom or stun slows it down.
 
-**The way of the motion.** `window_player.c` adds the motion up. The keyboard and mouse
-stand in one of the game's four gamepad ports. Each time the game reads that port,
-it takes what came since the read before, and `mouse_look.cpp` adds that,
-once, to the turn the game has made of the sticks for that picture
-(`player_control_build_action`). What no picture took, in a menu or behind a loading
-screen, is gone at the next read, so the view does not jump. Only motion assigned to the
-right stick in the [key map](controls.md#your-own-keys) turns the view. `mousey~`
-reverses the mouse's up and down motion.
+**How the motion reaches the game.** `window_player.c` adds up the mouse motion
+between reads of the keyboard's gamepad port. In `player_control_build_action`
+the game first works out the turn from the sticks. It then calls `port_mouse_look`
+in `mouse_look.cpp` to add the mouse's turn once for that picture. The next read
+discards any unused turn, so the view does not jump after a menu or a load.
 
-**The game's own rules stay.** The limits up and down and those of a seat hold. In a
-pause, a scene or a menu, and for a dead player, the mouse turns nothing. A script that
-blocks a direction blocks it for the mouse, and a lesson that waits for a look sees the
-mouse's. Zoomed in, the angle is as much smaller as the picture is magnified. In a
+Only motion assigned to the right stick in the [key map](controls.md#your-own-keys)
+turns the view directly. Use `righty:mousey~` to reverse the up and down motion.
+
+**The game's own rules stay.** The game still limits how far you can look up and
+down and how far you can turn in a vehicle seat. The mouse cannot turn the view
+while the game is paused, while a menu or scene blocks input or while the player
+has no unit to control. A script can block a direction or wait for the player to
+look that way with the mouse. At twice the magnification the same motion turns
+the view half as far. In a
 vehicle the view turns and the vehicle follows, as with the stick. The look inversion in
 the game's menu counts, its look sensitivity does not. Being stunned slows the
 mouse's turn as it does the stick's.
@@ -35,12 +42,17 @@ it, and a shot bends towards it. A player who aims with the mouse gets none of t
 `player_find_aim_target` and `player_adjust_shot_direction` ask the port
 (`include/players/mouse_aim.h`). The target itself stays: the crosshair turns red on it, a tracking
 projectile follows it, a launcher locks on to it and a sword's leap ends at it. The other
-players on the same screen keep their help; a gamepad that is one player with the keyboard
-(`HALO2_PORT_WINDOW_PLAYER=first`) has none either.
+players on the same screen keep their help. A gamepad that
+[shares the keyboard's port](controls.md) loses the same three kinds of help,
+even when the player uses the stick.
 
-**In a game with other PCs** each PC draws every shot, and the host decides what it hits, so
-both would bend it anew towards the target that is sent along. For a player who aims with the
-mouse only a tracking weapon needs the target. Both hands share one target in a control
-packet. The sender sets both aim strengths to zero. The receiver takes that to mean
+**In a game with other PCs** a receiving PC can fire a shot locally from a
+control packet or receive a separate shot event. In either case it needs to
+know whether to correct the shot towards the target.
+
+For a player aiming with the mouse, the sender includes the aim target only
+when a shot can track it. Both hands share one target in a control packet.
+The sender sets both aim strengths to zero. The receiver takes that to mean
 that a projectile may track the target but neither hand gets help with the shot.
+A weapon's stored lock travels separately.
 Use the same version on all PCs so they agree on what the two zeros mean.

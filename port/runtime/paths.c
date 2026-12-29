@@ -241,10 +241,13 @@ void port_make_folders(const char *folder)
 
 /* ---- names in another case ---- */
 
-/* Gives the last name in PATH the spelling its folder has, where the exact name
-   is missing and one there differs in case alone. NAME is where that last name
-   begins in PATH, right after a slash. Returns 0, also when the folder has no
-   such name, or -1 (errno set) when the host could not tell */
+/* Looks for another spelling of the last name in PATH when the exact
+   name is missing. NAME points to the start of that name in PATH,
+   right after a slash. Windows handles case itself. Elsewhere a match
+   in the cached folder list supplies the spelling. The list also keeps
+   names from unsuccessful lookups because the caller may create them.
+   Returns 0 even when no name matches. Returns -1 with errno set when
+   the host cannot tell. */
 #ifdef _WIN32
 static int port_match_case(char *path, char *name)
 {

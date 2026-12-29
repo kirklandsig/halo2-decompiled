@@ -45,7 +45,7 @@ static unsigned char port_net_address_bytes[4];
 static unsigned int port_net_base = PORT_NET_PORT_BASE_DEFAULT;
 static int port_net_base_error;           /* not 0: the port chooses its base, and none was free */
 static int port_net_base_own_choice;      /* PORT_ONLINE_PORT_BASE was absent or invalid */
-static unsigned int port_net_looked;      /* the number of the last look at the cards (port_net_look) */
+static unsigned int port_net_last_check;  /* the number of the last look at the cards (port_net_look) */
 static int port_net_address_missed;       /* The wait before giving up the address is in progress. */
 static time_t port_net_address_missed_time;   /* The first check that starts this wait, in seconds. */
 static int port_net_address_kept;         /* port_net_keep's */
@@ -69,10 +69,6 @@ static const unsigned char port_net_loopback_broadcast[4] = { 127, 0, 0, 1 };
 #else
 static const unsigned char port_net_loopback_broadcast[4] = { 127, 255, 255, 255 };
 #endif
-
-/* the first and the last of the game's ports, less the base */
-#define PORT_NET_PORT_FIRST 1000
-#define PORT_NET_PORT_LAST 1006
 
 /* ---- the last failure ---- */
 
@@ -471,10 +467,13 @@ int PORT_NET_CALL port_net_base_refused(void)
 	return 1;
 }
 
-/* takes the address the setting names. A wrong one is no reason to take
-   another behind the player's back: it is said, once and without the address,
-   which is the player's own, and the game tells of a network that is not
-   there */
+/* Uses the address the player specifies. Never substitutes another address
+   without the player's knowledge. "off", an invalid address or 0.0.0.0
+   leaves the game without a network. A valid nonzero address stays selected
+   even if no card has it.
+   On the first setting other than "off", warn if the address is invalid,
+   zero or missing from the latest card list. Skip the card check for loopback addresses.
+   Leave the player's address out of the warning to keep it private. */
 static void port_net_take_given(const char *text)
 {
 	static int said;
@@ -530,21 +529,26 @@ void port_net_know_settings(void)
 	else
 	{
 		const struct port_net_card_list *list = port_net_newest_cards();
-		port_net_looked = list->look;
+		port_net_last_check = list->check_number;
 		port_net_choose_address(list);
 	}
 	port_net_settings_read = 1;
 }
 
-/* Checks whether the port's address still fits the PC's cards, and gives it up
-   when it does not. With no address it chooses the best one there is. It does
-   this once for each look at the cards, about one a second (online_host.h).
-   - It stays while an interface holds it, and with a session on while any
-     interface is up.
-   - With none it stays for a while longer. That counts from the first look that
-     misses it, since a game that loads a map does not look for many seconds.
-   - With no session on it is given up for a better one, or when a card came
-     that the others are to know of.
+/* Checks whether to keep the automatically chosen address each time the
+   card list's check number changes, about once a second (online_host.h).
+   While the host's answer is pending, the check uses the previous list.
+   With no address, choose the best available one once the game knows of
+   any previous loss.
+   - With a session key registered, keep the address while the list has
+     at least one card. If the list is empty or the host cannot supply it,
+     wait PORT_NET_ADDRESS_WAIT_KEPT seconds before giving it up.
+   - Without a session key, give up the address if a better one appears
+     or if other machines need to learn of a new address. If no card holds
+     the current address, wait PORT_NET_ADDRESS_WAIT seconds before giving
+     it up.
+   Both waits start at the first check that detects the loss. The game
+   can go many seconds without checking while it loads a map.
    An address that is given up leaves the port without one. So the game sees
    the link go down, and stops its transport and starts it again: only then does
    it ask for its own address (transport_title_address_update 0x7a9b0). Its stop
@@ -557,9 +561,9 @@ static void port_net_look(void)
 	const struct port_net_card_list *list = port_net_newest_cards();
 	unsigned char other[4];
 	struct timespec now;
-	if (list->look == port_net_looked)
+	if (list->check_number == port_net_last_check)
 		return;
-	port_net_looked = list->look;
+	port_net_last_check = list->check_number;
 	clock_gettime(CLOCK_MONOTONIC, &now);
 	if (!port_net_address_found)
 	{
@@ -639,9 +643,11 @@ int PORT_NET_CALL port_net_own(unsigned char *name, unsigned char *others)
 
 /* ---- where an address is ---- */
 
-/* whether the system has a way of its own to an address, and not the one to
-   far hosts. A VPN can give each PC an address alone in its network, and a
-   way to each other PC's: those are near, though no card's network holds them */
+/* Returns true if the system chooses a source address in the card list
+   that differs from the recorded source address for distant hosts.
+   The recorded address is 0.0.0.0 if that lookup fails.
+   A VPN can give each PC a network of its own and routes to the other PCs.
+   Those PCs count as near even though they share no subnet with this one. */
 static int port_net_has_own_way(const struct port_net_card_list *list, const unsigned char *address)
 {
 	unsigned char from[4];

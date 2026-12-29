@@ -213,21 +213,21 @@ static void make_kept_file(const char *name)
 
 /* Makes a file of four bytes that may only be read, as one from a backup can be, and opens it for reading and writing.
    Returns what the game's open gives: a handle or INVALID_HANDLE_VALUE. */
-static HANDLE open_marked(const char *name, const char *host_name)
+static HANDLE open_as_read_only(const char *name, const char *host_name)
 {
 	make_kept_file(name);
 	chmod(host_name, 0400);
 	return test_open(name, GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, FILE_FLAG_NO_BUFFERING);
 }
 
-static void marked_files()
+static void read_only_files()
 {
-	HANDLE file = open_marked("z:\\marked.bin", host("z/marked.bin"));
+	HANDLE file = open_as_read_only("z:\\marked.bin", host("z/marked.bin"));
 	TEST_CHECK("CreateFileA", "a file of the game's own that may not be written to: the mark is taken off, and it has what it had",
 		file != INVALID_HANDLE_VALUE && GetFileSize(file, NULL) == 4);
 	CloseHandle(file);
 	DeleteFileA("z:\\marked.bin");
-	file = open_marked("d:\\marked.bin", host("d/marked.bin"));
+	file = open_as_read_only("d:\\marked.bin", host("d/marked.bin"));
 	TEST_CHECK("CreateFileA", "one of the player's stays as it is", file == INVALID_HANDLE_VALUE && GetLastError() == ERROR_ACCESS_DENIED);
 	chmod(host("d/marked.bin"), 0600);
 	DeleteFileA("d:\\marked.bin");
@@ -749,7 +749,7 @@ int main()
 	written_file();
 	read_file();
 	two_handles();
-	marked_files();
+	read_only_files();
 #ifndef __ELF__
 	held_files();
 #else

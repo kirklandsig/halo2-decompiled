@@ -133,8 +133,9 @@ void port_link_thread_main(void)
 	port_link_thread_write(PORT_LINK_THREAD_MAIN | (given ? PORT_LINK_THREAD_GIVEN : 0));
 }
 
-/* Sends a signal to the main thread and to every thread that the program's own code started, except the caller.
-   A library's threads are left alone, since one may take the interrupted system call for a failure. */
+/* Sends a signal to the main thread and the program's own threads recorded in the table.
+   Skips the caller and any thread without a row.
+   Leaves library threads alone because they may take an interrupted system call for a failure. */
 void port_link_threads_signal(int signal_number);
 void port_link_threads_signal(int signal_number)
 {

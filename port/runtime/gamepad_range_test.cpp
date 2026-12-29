@@ -463,8 +463,10 @@ static void check_black_and_white(const kind *k)
 	TEST_CHECK("XInputGetState", "black and white are the right and left bumper, or the console's pad's own two", buttons);
 }
 
-/* Reads the pad until an analog button has VALUE while the left stick is
-   pushed to the right or not, for 2000 tries at most */
+/* Returns true if a read finds analog button ANALOG at VALUE and the left
+   stick's X reading matches PUSHED. The reading must be above 16384 when
+   PUSHED is true and at or below 16384 otherwise. Tries up to 2000 times.
+   On success, g_counter holds the change count from that read. */
 static bool state_comes(int analog, int value, bool pushed)
 {
 	XINPUT_STATE state;
@@ -482,9 +484,10 @@ static bool state_comes(int analog, int value, bool pushed)
 	return false;
 }
 
-/* Holds a button and tells the backend that events were lost, which has it ask
-   the device for everything. The stick moves behind that, so that the state with
-   the stick pushed is one from after the loss */
+/* Returns true if the button reads fully down before the loss of events,
+   stays down as the left stick moves right and back, and reads zero when
+   released. The loss makes the backend read the device's state again.
+   Moving the stick after the loss identifies a reading from after that gap. */
 static bool stays_down(int code, int analog)
 {
 	host_input_event lost[2];

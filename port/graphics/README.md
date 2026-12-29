@@ -30,10 +30,11 @@ To read the code, follow a frame through these files, in this order:
 3. `graphics_draw.c`, `graphics_streams.c`, `graphics_push.c`: the three ways a
    draw comes in;
 4. `graphics_program.c`: the draw's vertices go through the game's vertex program;
-5. `graphics_triangles_named.c`: they become triangles, each named by its corners' numbers;
-   `graphics_triangles.c` writes out lines, points and the other draws that this one leaves to it;
-6. `graphics_target_draw.c`: the triangles go to one of the two paths, which are
-   `graphics_raster.c` with `graphics_pixel.c`, and `graphics_vulkan.c` with `vulkan/`;
+5. `graphics_target_draw.c`: `port_target_draw_on` first tries `graphics_triangles_named.c`,
+   which gives each triangle by its three vertex numbers. For lines, points and other draws
+   it cannot handle, `graphics_triangles.c` writes out the triangles in full;
+6. `graphics_target_draw.c` sends the triangles to `graphics_vulkan.c` and `vulkan/` if Vulkan
+   takes the draw. Otherwise `graphics_queue.c` queues them for `graphics_raster.c` and `graphics_pixel.c`;
 7. `graphics_present.c`: the finished frame goes to the window.
 
 Both paths run the game's vertex program on the processor. The software path queues the triangles for its
@@ -108,9 +109,11 @@ The tests compare the two paths pixel for pixel.
     python3 port/graphics/test.py --compat DIR       # with another compiler layer
     python3 port/graphics/test_graphics_tools.py     # what the runner reports when a build or a test fails; at once
 
-Use the [Linux build tools](../docs/building.md#the-tools). Most tests are 32-bit programs, so the Vulkan tests need a
-32-bit Vulkan driver. Two steps are 64-bit and need a 64-bit one: the loader's checking layer and the accesses without
-order. All Vulkan tests look for `llvmpipe` unless `HALO2_PORT_VULKAN_DEVICE` names another device. A run can exit 0
+Run these commands from the checkout's root with the [Linux build tools](../docs/building.md#the-tools).
+Most tests are 32-bit programs, so the Vulkan tests need a 32-bit Vulkan driver. Two steps need a 64-bit
+driver, the Vulkan validation layer check and the check for data races between threads.
+Tests on the host's Vulkan device normally look for `llvmpipe`. Set `HALO2_PORT_VULKAN_DEVICE` to
+part of another device's name to try it. A run can exit 0
 with Vulkan tests marked `NOT RUN`. With `--require-vulkan` it fails if `frame_test.cpp`, `draw_test.cpp` or
 `pixel_test.cpp` is among them.
 
@@ -155,8 +158,8 @@ are estimates.
   draws neither test nor write such a depth; the game asks for it only by a
   setting of its own;
 - a driver that never returns from a call on the game's own thread stops the game;
-- a Vulkan driver that draws on the processor prepares only the 120 likeliest
-  shapes of a new level by default. Other shapes may hold up their first draw;
+- a Vulkan driver that draws on the processor prepares the 120 likeliest
+  shapes of a new level by default, plus shapes drawn before. Other shapes may hold up their first draw;
 - a level's materials do not say everything the game may do with them, so a card
   may still make a shape at its first draw;
 - for Vulkan a texture is decoded on the thread that draws with it;

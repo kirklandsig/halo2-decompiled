@@ -148,7 +148,8 @@ def check_copy_window(check, test_program, have):
 
 
 def check_moved(check, test_program, have):
-    """The folder of last time is gone."""
+    """Check that the program reports a moved game folder and remembers its new location
+    when the player chooses default.xbe there."""
     p = Place("moved", test_program)
     old, new = make_folder(p.base / "old place", have.files), p.base / "new place"
     p.start("ask:%s" % old)

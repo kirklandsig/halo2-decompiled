@@ -78,20 +78,25 @@ static void qos_start(void)
 static const DWORD qos_with_data = XNET_QOS_LISTEN_ENABLE | 4;
 static const DWORD qos_with_rate = XNET_QOS_LISTEN_ENABLE | 8;
 
+/* Set the listener's reply to the session description and return the status from XNetQosListen. */
+static int qos_set_description(void)
+{
+	return XNetQosListen(&qos_test.kid, (const BYTE *)test_description, sizeof(test_description), 0, qos_with_data);
+}
+
 /* Starts a listener, sets its reply data and rate, and checks the size limit.
    The game sets up the listener in network_session_set_key 0x5fb00 and then
    updates its reply in session_listing_update_probe_reply 0x731d0. */
 static void qos_listen(void)
 {
 	check(XNetQosListen(&qos_test.kid, NULL, 0, 0, XNET_QOS_LISTEN_ENABLE) == 0, "listen under the key (1)");
-	check(XNetQosListen(&qos_test.kid, (const BYTE *)test_description, sizeof(test_description), 0, qos_with_data) == 0,
-		"the data to answer with (5)");
+	check(qos_set_description() == 0, "the data to answer with (5)");
 	check(XNetQosListen(&qos_test.kid, NULL, 0, 20000, qos_with_rate) == 0, "the rate (9)");
 	static BYTE big[0x3fd];
 	check(XNetQosListen(&qos_test.kid, big, 0x3fc, 0, qos_with_data) == 0 &&
 		XNetQosListen(&qos_test.kid, big, sizeof(big), 0, qos_with_data) != 0,
 		"0x3fc bytes of data (cfgQosDataLimitDiv4 0xff), not 0x3fd");
-	check(XNetQosListen(&qos_test.kid, (const BYTE *)test_description, sizeof(test_description), 0, qos_with_data) == 0, "the data again");
+	check(qos_set_description() == 0, "the data again");
 	check(XNetQosListen(&qos_test.stranger, big, sizeof(big), 0, qos_with_data) != 0, "a new listener refuses too much data");
 	check(XNetQosListen(&qos_test.stranger, NULL, 0, 0, XNET_QOS_LISTEN_RELEASE) != 0, "no listener to stop for a key not listened under");
 }
@@ -181,6 +186,13 @@ static void qos_most_listeners(void)
 	check(all, "every listener stopped");
 }
 
+/* Request eight probes of this machine using the session key identifier.
+   On success return 0 and leave the result for the caller to release. */
+static int lookup_own_machine(XNQOS **result)
+{
+	return XNetQosLookup(1, qos_test.addresses, qos_test.kids, qos_test.keys, 0, 0, 0, 8, 16384, 0, 0, result);
+}
+
 /* Request one probe with a key identifier that has no listener.
    Return 0 if the lookup starts and 1 if it fails to start.
    On success, the caller must release the result with XNetQosRelease.
@@ -250,8 +262,7 @@ static void qos(void)
 
 	/* clean-up completes what is pending */
 	XNQOS *pending = NULL;
-	check(XNetQosLookup(1, qos_test.addresses, qos_test.kids, qos_test.keys, 0, 0, 0, 8, 16384, 0, 0, &pending) == 0 && pending &&
-		pending->cxnqosPending == 1, "a lookup nobody answers now");
+	check(lookup_own_machine(&pending) == 0 && pending && pending->cxnqosPending == 1, "a lookup nobody answers now");
 	check(XNetCleanup() == 0 && pending && pending->cxnqosPending == 0 && qos_status(pending, 0) == 3,
 		"XNetCleanup completes it, not contacted");
 	check(XNetQosRelease(pending) == 0, "and it is released after");
@@ -271,12 +282,12 @@ static void qos_port_taken(void)
 	restart_xnet();
 	check(XNetRegisterKey(&qos_test.kid, &qos_test.key) == 0 &&
 		XNetQosListen(&qos_test.kid, NULL, 0, 0, XNET_QOS_LISTEN_ENABLE) == 0 &&
-		XNetQosListen(&qos_test.kid, (const BYTE *)test_description, sizeof(test_description), 0, qos_with_data) == 0,
+		qos_set_description() == 0,
 		"a session's key is listened under all the same");
 	closesocket(other);
 	XNetGetEthernetLinkStatus();           /* a frame, in which the port is asked for again */
 	XNQOS *probe = NULL;
-	check(XNetQosLookup(1, qos_test.addresses, qos_test.kids, qos_test.keys, 0, 0, 0, 8, 16384, 0, 0, &probe) == 0 && qos_wait(probe, 4000) &&
+	check(lookup_own_machine(&probe) == 0 && qos_wait(probe, 4000) &&
 		probe->axnqosinfo[0].cProbesRecv == 8 && probe->axnqosinfo[0].cbData == sizeof(test_description),
 		"and answers all 8 probes, with its data, once the port is free");
 	XNetQosRelease(probe);

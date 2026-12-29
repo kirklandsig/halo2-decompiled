@@ -193,7 +193,8 @@ static DWORD port_save_make(const char *host_root, const WCHAR *name, char *fold
 	port_save_known_note(folder_name);
 	if (port_save_file_make(folder, PORT_SAVE_NAME_FILE, name, port_save_name_length(name) * sizeof(WCHAR)) != 0)
 	{
-		/* a save without its name is none: nothing of it stays */
+		/* Remove the folder because a save needs its display name.
+		   If removal fails, keep the path for the next attempt. */
 		const int fault = errno;
 		if (rmdir(folder) != 0)
 			snprintf(unfinished, sizeof(folder), "%s", folder);

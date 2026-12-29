@@ -345,9 +345,13 @@ def near_a_weapon(rounds, **more):
 
 @check
 def weapon_behind_a_wall():
-    """A straight walk to a weapon ends at the second push in a row that does not move the unit, and the next weapon has
-    its turn. A known way to one goes on from its next place first, and ends at the next wall; it may be taken again soon.
-    Out of a cover the unit goes by the way it came in before it goes to any weapon."""
+    """Check how the driver handles a wall on the way to a weapon.
+    Two pushes in a row that each move the unit less than 0.2 horizontally count as a wall.
+    The driver skips this check within 1.5 horizontal units of the weapon if no intermediate waypoint remains.
+    On a straight walk the driver gives up and tries the next weapon.
+    On a known route it skips one waypoint first. At the next wall it ends the trip.
+    It can try that route again after more than WALLED_AGAIN ticks.
+    The unit leaves cover by the way it came in before it goes to a weapon."""
     behind, other = (4.0, 0.0, 0.0), (-5.0, 0.0, 0.0)
     d, _, log = near_a_weapon((0, 0), weapons_lying=[(behind, 900), (other, 900)])
     for tick, x, goes in ((1000, 0.0, True), (1050, 1.0, True), (1100, 1.05, True), (1150, 1.1, False)):
@@ -370,7 +374,8 @@ def weapon_behind_a_wall():
 
 @check
 def weapons_at_equal_distances():
-    """Keep the first of two equally close weapons. A setback cancels the walk even if no new trip starts."""
+    """Check that the driver chooses the first of two equally close weapons.
+    When the game tick falls below the trip's starting tick, the driver cancels the walk even if it starts no new trip."""
     first, second = (1.0, 0.0, 0.0), (-1.0, 0.0, 0.0)
     d, _, _ = near_a_weapon((0, 0), weapons_lying=[(first, 900), (second, 900)])
     assert d.take(1000, ORIGIN, AHEAD)
@@ -455,8 +460,9 @@ def near_the_racks(goal=41, **more):
 
 
 def choose_and_record_rack_route(d, tick, at):
-    """The places of the way to a rack from a place of the start's frame, in that frame, or None.
-    Counts the rack as gone to."""
+    """Choose a rack and return the waypoints to it, or None if the driver chooses no rack.
+    Both the starting position at and the returned waypoints use coordinates relative to the level's start.
+    The driver records the chosen rack as visited."""
     way = d.arms(tick, in_world(d, at))
     return way and [d.frame(q) for q in way]
 

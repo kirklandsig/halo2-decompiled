@@ -15,7 +15,7 @@ to find the implementations of the library calls.
 | `sound_device.h` | the sound device, its buffers, streams and effects | `port/sound` |
 | `graphics_device.h`, with `graphics_setup.h` and `graphics_push.h` | the graphics device: states, textures, drawing; making and showing it; the buffer that the game writes its orders into | `port/graphics` |
 | `d3d8.h` | `graphics_device.h` under the name that a few game files ask for | |
-| `game_address.h` | how a pointer is kept in the game's memory, whose addresses have 4 bytes, where the host's have 8 | |
+| `game_address.h` | how to store and read the game's 4-byte pointers, including on hosts with 8-byte pointers | |
 
 ## Where a declaration comes from
 
@@ -31,13 +31,14 @@ From the game alone: never from the console SDK's headers, samples or documents,
 
 So a new name needs a use in the game first, and then the function that shows how it is used.
 
-The larger headers also say how each family of calls must answer, for the program with a network and for the one
-without: what the game does with a failure is in its callers, which the notes name.
+The network and voice headers describe how the calls must answer in builds with and without network support.
+Their comments name the game functions to read to see how the game handles a failure.
 
 ## Who reads them
 
 The game's C++ files and the port's C files must agree on the sizes of shared records and the offsets of their
-fields. Otherwise they read different words. To check a change, run this from the repository's root:
+fields. Otherwise they read different words. Install [the build tools](../docs/building.md#the-tools) on Linux.
+To check a change, run this from the repository's root:
 
     python3 port/platform/test.py
 

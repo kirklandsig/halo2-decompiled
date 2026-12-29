@@ -110,7 +110,8 @@ def compile_host_side(name, command, obj, step):
 
 
 def without_start_up(rsp, is_start_up):
-    """Return (remaining objects, index of the removed start-up object).
+    """Read the linker's object list from response file rsp.
+    Return (remaining objects, index of the removed start-up object).
     Return None unless the response file contains exactly one start-up object."""
     with open(os.path.join(ROOT, rsp)) as f:
         objects = [line for line in f.read().split("\n") if line.strip()]
@@ -180,9 +181,11 @@ def build_program(tag, jobs, reuse, source, work, step, link_args=()):
     kept = without_start_up(rsp_word[1:], lambda o: START_OBJECT in os.path.basename(o))
     if kept is None:
         return None
-    rsp, exe, i = write_objects(work, kept[0]), os.path.join(work, base), words.index("-o")
-    p = step("link " + base, words[:i] + ["-o", exe, renamed, host_obj] +
-             [("@" + rsp) if w == rsp_word else w for w in words[i + 2:]])
+    rsp = write_objects(work, kept[0])
+    exe = os.path.join(work, base)
+    output_at = words.index("-o")
+    p = step("link " + base, words[:output_at] + ["-o", exe, renamed, host_obj] +
+             [("@" + rsp) if w == rsp_word else w for w in words[output_at + 2:]])
     missing = sorted(set(line.split("undefined reference to ")[1].strip("`'")
                          for line in p.stderr.splitlines() if "undefined reference to " in line))
     if p.returncode or not os.path.exists(exe) or missing:
@@ -292,7 +295,7 @@ def build_quietly(args, work, test, source, windows=False):
 
 def free_base(taken):
     """Choose a base outside taken with UDP ports base + 1000 through
-    base + 1006 free, including base + 1002 for QoS."""
+    base + 1006 free, including base + 1002 for quality-of-service probes."""
     def is_free(port):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             try:
@@ -403,10 +406,10 @@ def describe_windows_status(code):
 def multiplayer_maps(folder):
     """Return map names without extensions, in filename order. Keep names
     beginning with a letter and exclude the menu and both shared maps."""
-    own = ("mainmenu", "shared", "single_player_shared")
+    excluded_maps = ("mainmenu", "shared", "single_player_shared")
     names = (os.path.splitext(name) for name in sorted(os.listdir(folder)))
     return [stem for stem, extension in names
-            if extension.lower() == ".map" and stem.lower() not in own and stem[:1].isalpha()]
+            if extension.lower() == ".map" and stem.lower() not in excluded_maps and stem[:1].isalpha()]
 
 
 def first_multiplayer_map(folder):

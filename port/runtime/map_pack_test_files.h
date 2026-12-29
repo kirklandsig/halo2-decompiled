@@ -196,7 +196,9 @@ static bool gives_bytes(const char *directory)
 	return same;
 }
 
-/* returns true if a package's patch.lvl is this record, byte for byte */
+/* Returns true if the first record read after opening the package's
+   patch.lvl matches the record described by MADE byte for byte.
+   The file may contain more records. */
 static bool gives_record(const char *directory, const made_patch &made)
 {
 	make_record(made);

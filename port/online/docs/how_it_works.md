@@ -12,8 +12,10 @@ and the game's ports are free. The game calls `XNetStartup`, `WSAStartup` and
 transport. The port keeps room for 8 session keys and 40 peers (other copies
 of the game), as the game asks. Clean-up drops them all.
 
-**The port base.** Each copy adds a number to the game's UDP ports 1000 to
-1006. The usual base is 30000, so the PC uses ports 31000 to 31006.
+**The port base.** Each copy adds the same number to each UDP port it uses.
+The game uses 1000, 1001, 1005 and 1006. The port uses 1002 for probes and
+hellos and holds 1003 while it has the base it chose. The usual base is
+30000, so the PC needs ports 31000 to 31006 free.
 [How a copy chooses its ports](strangers_and_failures.md#a-port-the-copy-cannot-bind).
 
 **The machine's address.** The game's address of a machine holds its host
@@ -24,15 +26,18 @@ from the cards' hardware addresses and the port base. With `PORT_ONLINE_ADDRESS`
 it uses the given address and the base instead.
 
 The machine's address also holds up to four other cards' addresses. The port
-includes them in the headers of secure datagrams only. The game itself puts
+includes them only in the headers of datagrams sent to a peer's secure
+address. A secure address identifies a peer in the game. It does not prove
+[who sent the datagram](strangers_and_failures.md#what-a-stranger-on-the-network-can-send).
+The game itself puts
 the host's whole address in its answer to a search for games.
 [What happens when a card comes or goes](strangers_and_failures.md#when-the-network-goes-away).
 
 The system can take seconds to say which cards the PC has, while another program
 makes or changes a network. The game must not stand still for that. So the port
-asks on a thread of its own, once a second while the game looks at the network,
-and goes on with the list it has. The game takes a new one a frame after the
-answer. The first list alone is asked for on the game's own thread. The first
+asks on a thread of its own, at most once a second while the game checks the
+network. The game uses the old list until its first check after the answer.
+Only the first request runs on the game's own thread. The first
 one with a card in it brings the cards' hardware addresses, which name the
 machine (`online_host_cards.c`).
 
@@ -43,20 +48,25 @@ one arrives, or after 3 seconds of silence, it tries up to eight addresses:
 - the last one it heard from under a session's key,
 - addresses the peer gives on a local network, on a route such as a VPN or
   in `PORT_ONLINE_BROADCAST`,
-- addresses that searches or hellos in the peer's name came from.
+- addresses that searches or hellos in the peer's name came from. A hello
+  announces that a copy is there, even when nobody is looking for a game.
 
 If none fits, the port tries the peer's main address on a distant network.
 Another copy on this PC can use this PC's address with a different port base.
 
-A datagram meant for one machine carries its mark. Another machine with the
-same address drops it. When a datagram goes several ways, the copies carry
-the same random number so the receiver reads it once.
+A datagram sent to a peer's secure address, a probe or its reply, or an
+answer to a hello carries a mark made from the target machine's name and
+port base. Another machine with the same host address drops it. When a
+datagram goes several ways, the copies carry the same number so the receiver
+reads it once. The port chooses the number at random when it can.
 
 **Secure addresses.** The game knows itself as 127.0.0.1 and each peer by an
 address of the form 0.x.y.z. The port gives each peer one such address and
 keeps its full machine address and the session keys used with it. The game
 calls this an association. A key must be registered before use. Looking up a
-secure address gives back the machine address and the last key used with it.
+secure address gives back the machine address and the last key identifier
+used with it. If that key has been released, the port returns the identifier
+of another registered key used with the peer.
 
 The association goes when none of its keys is registered any more. The port
 can still send to the old address for 2 seconds. A copy leaving a session
@@ -69,9 +79,10 @@ the sender's machine address and space for an 8-byte key identifier.
 includes a datagram with no header or nothing after it. A different header
 version brings a line on standard error naming the sender.
 
-**Reading.** The game reads a socket until it is empty. Nothing outside may keep
-it there: after 8 ms without a pause, and at least 64 datagrams, the socket
-reads as empty until the next frame, or for 40 ms.
+**Reading.** The game reads a socket until it is empty. A steady stream of
+datagrams could keep the game in that loop. After at least 8 ms and 64
+datagrams without an empty read, the port reports the socket empty until
+the game next polls the link or 40 ms pass, whichever comes first.
 
 **Sockets.** A socket is the host's number for it. UDP, the console's
 voice-and-data datagrams (sent as plain UDP) and TCP streams work, over IPv4 and
@@ -95,14 +106,13 @@ address is not. There is no handshake of the port's own.
 copy for its session's description or measures the round trip. Each copy
 answers on game port 1002 plus the base, for the keys it listens under.
 
-For a round trip the game asks for 8 probes. The port sends them 100 ms apart,
-each asking for the description until it arrives. For the description alone
-the game asks for 0 probes. The port then asks every 250 ms until the other
-copy sends the data or says it has none. Either way the lookup ends after
-2 seconds at most. An answer must carry the lookup's random number and the
-key identifier of the request. Round trips count from a probe's sending
-to the frame its answer is read in. No bandwidth is measured: the result gives
-the rates the two games asked for.
+For a round trip the game asks for 8 probes. The port sends them at least
+100 ms apart, each asking for the description until it arrives. For the
+description alone the game asks for 0 probes. The port then asks at intervals
+of at least 250 ms until the other copy sends the data or says it has none.
+Either way the port checks for a timeout of 2 seconds whenever it processes
+probes. An answer must carry the lookup's number and the key identifier of
+the request.
 
 [The probes, call by call](#the-probes-call-by-call) has more, for work on the code.
 
@@ -132,10 +142,11 @@ so it is the same in every run.
 ## Voice
 
 `PORT_ONLINE_HEADSET` lists controller ports 0 to 3, separated by commas. The
-log tells of a part that is none of them. Setting either the microphone or the
-earpiece gives the lowest of those ports a sound headset, or port 0 if none is
-listed. With no headset settings the game hears others on the speakers and has
-no microphone. [How to use a headset](playing_together.md).
+log reports invalid entries. This setting alone gives the listed ports
+scripted headsets for tests. Setting `PORT_ONLINE_HEADSET_MICROPHONE` or
+`PORT_ONLINE_HEADSET_EARPIECE` gives the lowest listed port a sound headset,
+or port 0 if none is listed. With no headset settings the game hears others
+on the speakers and has no microphone. [How to use a headset](playing_together.md).
 
 The engine gives the game one 10-byte frame for each 20 ms of talk, up to
 8 frames per controller in one call. The game sends them in its own datagrams
@@ -147,8 +158,9 @@ about 12 times a second.
   until less than 60 ms of that talker's sound is left, with 15 waiting at most.
   A frame 32 or more away from the expected number, or the first after half a
   second, begins a new run.
-- *A flood.* A talker gets one frame for each 20 ms, with 512 saved up. A number
-  that never came counts as a frame, since filling it in costs as much.
+- *A flood.* The engine allows a burst of 512 frames per talker. It restores
+  the allowance by one frame every 20 ms, up to 512. Filling in a missing
+  frame costs as much as playing one and counts against the same limit.
 - *Talking.* A talker counts as talking until 0.25 seconds after its last frame.
 - *Voice mail* records into the game's buffer as a RIFF file of the port's own
   format, and plays it back. Another format does not play.
@@ -201,15 +213,16 @@ For work on `online_probes.cpp`. The addresses are those of the console's progra
   `network_session_release_key` (0x5fb60) stops it (0x10). Neither reads the result.
   `session_listing_update_probe_reply` (0x731d0) starts it too and goes on only on 0. It then gives the data to answer
   with (5) and the rate (9), so 4 marks the data and 8 the rate.
-- It looks up to 64 machines up at once (`qos_lookup`, 0x7b4c0), each by its console address and a key. It asks for 8
+- One lookup covers up to 64 machines (`qos_lookup`, 0x7b4c0), each by its console address and a key. It asks for 8
   probes to a channel's machine (`network_observer_channel_update_qos_lookup`, 0x77480), and for none where it wants a session's data
   alone (`session_state_joining_update_lookup`, 0x6f4b0).
-- It reads the result itself, with no call: how many targets are pending (`qos_is_complete`, 0x7b6c0), then each target's
+- The game reads the result directly from memory. It checks how many targets are pending (`qos_is_complete`, 0x7b6c0), then each target's
   flags, probe counts, round trips, rates and data (`qos_target_status`, 0x7b720, and `qos_target_result`, 0x7b7b0).
-  `online_search_update` (0xb3200) reads a target at its first answer and again at the end, so a result is right, as far
-  as it goes, before it is complete. `session_state_joining_update_lookup` waits for the pending count to reach 0 with no
+  `online_search_update` (0xb3200) reads a target at its first answer and again at the end. The port must therefore
+  fill in the result as answers arrive. `session_state_joining_update_lookup` waits for the pending count to reach 0 with no
   limit of its own, so every target must complete.
-- It releases the result (`qos_release`, 0x7b650) and forgets it on 0.
+- `qos_release` (0x7b650) clears the result pointer if `XNetQosRelease` returns 0. It frees the game's lookup slot
+  even if that call fails.
 
 **What the port does:**
 
@@ -218,12 +231,13 @@ For work on `online_probes.cpp`. The addresses are those of the console's progra
   answers with the data and the rate it was given.
 - All of it happens when the game polls the link (`transport_update`, 0x8d7e0, does so every frame), starts a lookup or
   sets up a listener.
-- The probes to a target go out over `port_qos_send_time`. Sent together, they would all meet the same moment of the
-  network, and one short gap in it would lose them all. Each asks for the session's data until it has come.
+- The port divides `port_qos_send_time` (800 ms) by the number of probes to get the minimum interval between them.
+  A short break in the connection could lose all the probes if they went out together.
 - A lookup of no probes wants the data alone: without it an invitation fails and a search drops the session. It asks
   every `port_qos_ask_time` until the machine has given the data, or said that it has none.
-- A target is complete when every probe sent is answered, the data alone is settled, the first send fails or
-  `port_qos_wait` passes.
+- A target is complete once all scheduled attempts have been made and every probe sent has an answer.
+  A request for data alone can finish sooner, on the first answer other than "later". Either kind finishes
+  if the first send fails or `port_qos_wait` passes.
 - A round trip is from the probe's sending to the frame its answer is read in, so it includes up to a frame at each end.
   For member latency, `network_session_get_member_latency` (0x64480) takes the median as 50 ms at least and 2,000 at most.
 - No bandwidth is measured. A result gives the lookup's own rate upstream and the target's rate downstream, or the
@@ -251,6 +265,10 @@ For work on `online_probes.cpp`. The addresses are those of the console's progra
 
 ## How the stand-ins answer (offline)
 
+Build with `port/link.py --no-online-native` to use `online_offline.cpp`
+for all network and voice calls. The default build uses the network and
+voice code above, with stand-ins for the missing online service.
+
 - The network link is down. The game starts its transport only when the link is
   up, so the transport, sign-in and every online task never start.
 - The calls that start the three services fail if they are reached.
@@ -276,9 +294,9 @@ C over the runtime's stand-in headers (`port/runtime/windows`). No Windows
 header is used; the system's calls are declared in `online_host_windows.c` or in
 the runtime's host layer, under names of the port's own.
 
-**The name rule.** Five of the game's socket calls, and 41 of the calls the
-runtime gives the game, have the very names of the system libraries' own
-functions, and the port's objects define them. A host object that imported one
+**The name rule.** Five of the game's socket calls and some of its runtime
+calls have the same names as functions in the system libraries. The port
+defines these functions itself. A host object that imported one
 would bring the system's into the link beside the port's, and the link would
 stop. So the host side imports none: it loads the system's libraries at run time
 and calls through pointers, or goes through the runtime's host layer.
@@ -300,8 +318,11 @@ it:
   says "try again". A blocking read pauses and goes on waiting.
 - A send without room for the moment is one that would wait. A network that is
   off and a host known to be down are no route.
-- Two programs may hold one port, so a port is asked for alone.
-- A wait on no socket is an error there; it is a pause here.
+- Windows lets two programs hold one port. The port requires exclusive use
+  when choosing a base. For the game's own sockets it asks for exclusive
+  use when sharing is off, but can go ahead if Windows refuses.
+- Windows rejects a wait with no sockets. The port pauses for the requested
+  time and rejects a wait with no time limit.
 - The interface list does not say what is running. The interface the system
   would send from to a far host is found by pointing a datagram socket at one,
   which sends nothing. The broadcast address is worked out from the mask.

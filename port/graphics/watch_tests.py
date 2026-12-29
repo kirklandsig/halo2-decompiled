@@ -111,8 +111,10 @@ WATCH_SOON = (
      ("(watch software)", "open again (watch discrete)")),
     ("both", "2 2 1 20", {"WATCH_LOST": "9,12", "WATCH_CARDS": "software,discrete", "WATCH_CARDS_LOST": "software,integrated"},
      ("the graphics card was lost (watch integrated", "another graphics card draws (watch integrated)"), ("(watch software)",)))
-# (name, watch_test.cpp's words, the stand-in's settings) for the program's end while a lost card is asked for, at
-# three moments, and for a card that opens and cannot be used (its render passes refused, after the first one's nine)
+# Test shutdown at three points while the backend tries to reopen a lost card.
+# Each entry gives the run name, arguments for watch_test.cpp and watch settings.
+# The unusable case opens a card that refuses every render pass after the first card's nine.
+# At most eight attempts to reopen the card may fail in the first 6,000 milliseconds.
 WATCH_ENDS = tuple(("soon-ends-%d" % ms, ["ends", ms], {"WATCH_LOST": "9", "WATCH_CARDS": "software,discrete",
                                                         "WATCH_CARDS_LOST": "software", "WATCH_SLOW": "vkCreateInstance:300"})
                    for ms in (60, 400, 900)) + (
@@ -177,8 +179,11 @@ ROOM_RUNS = (("ahead", "ahead", ROOM_CARD), ("ahead-software", "ahead", {}),
              ("second", "second", {"WATCH_CARDS": "discrete,integrated", "WATCH_BROKEN": "discrete"}),
              ("submit", "submit", ROOM_CARD), ("submit-software", "submit", {}), ("image", "image", ROOM_CARD),
              ("again", "again", ROOM_CARD),
-             # a device that never answers (the watch's HANG: from its n-th submission), the pieces of memory
-             # with no addresses, the window's question, the textures' bound, the corners in the card's memory
+             # WATCH_HANG makes the device stop answering at the specified submission.
+             # The first argument to hang gives the expected number of hangs.
+             # The second is 1 if the backend must draw again by the end, 0 if it must be off at the end.
+             # Later cases test memory without addresses, the window's request for memory,
+             # the texture limit and storage for vertices on the card.
              ("hang", "hang 1 1", dict(ROOM_HANGS, WATCH_CARDS="discrete")),
              ("hang-twice", "hang 2 0", dict(ROOM_HANGS, WATCH_CARDS="discrete", WATCH_HANG="12,14")),
              ("hang-software", "hang 1 0", ROOM_HANGS),

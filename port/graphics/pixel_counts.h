@@ -14,8 +14,8 @@ enum port_vulkan_pixel_count
 	   The groups cover a missing shader or pipeline, a missing texture,
 	   a problem with the depth test or buffer, and all other reasons. */
 	PORT_VKP_DRAWN, PORT_VKP_SHADER, PORT_VKP_TEXTURE, PORT_VKP_DEPTH, PORT_VKP_OTHER,
-	/* of the draws made, those in the depth buffer's pass alone, as they write
-	   no colour (the light passes' casters among them) */
+	/* Count draws Vulkan makes with color writes off and depth or stencil enabled.
+	   These include the casters in the light passes. */
 	PORT_VKP_DEPTH_ONLY,
 	/* texture images made and filled, pipelines made and refused */
 	PORT_VKP_TEXTURES_MADE, PORT_VKP_UPLOADS, PORT_VKP_PIPELINES, PORT_VKP_PIPELINES_REFUSED,

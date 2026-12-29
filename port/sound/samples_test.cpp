@@ -2,7 +2,8 @@
    whole samples of 8 and 16 bits, and the packed form, for one channel and for two. */
 #include "checks.h"
 
-/* Three frames of whole samples, each as a left and a right one. */
+/* Decodes three frames of whole samples. Returns true if the decoder
+   reports three frames and both samples of each frame match EXPECTED. */
 static bool pcm(unsigned bits, unsigned channels, const BYTE *data, const short *expected)
 {
     WORD align = channels * bits / 8;

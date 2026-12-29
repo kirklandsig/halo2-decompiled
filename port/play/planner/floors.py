@@ -253,7 +253,8 @@ class Floors:
         "ground" is a point. A request for the ground or a route needs "structure", the structure's number.
         A route leads to "volume", a trigger volume's number, or to "point", within "near" of it horizontally.
         "switches" lists other volumes to try. "held" lists points that cost extra to pass.
-        "kill" lists volumes to keep out of. "no_jumps", "most_drop" and "most_cost" limit the search (Search)."""
+        "kill" lists volumes that the search avoids. Shortcuts in the returned route may cross them.
+        "no_jumps", "most_drop" and "most_cost" limit the search (Search)."""
         if "machines" in q:
             return {"machines": self.machines(q["machines"], q.get("reach", 4.0))}
         grid = self.grid(q["structure"])

@@ -1,8 +1,10 @@
 # Levels, map files and their sections
 
-A map is a file with all the data of a level or of the main menu. Its data records are called tags.
+A map file holds the data of a level or of the main menu. Some data comes from shared map files.
+The records in a map are called tags.
 One tag, the scenario, lists the sections of the level and the objects to place in them.
-A section is the part of the level whose geometry is in memory, one at a time. The code calls it a structure BSP.
+The game loads the geometry of one section at a time. The code calls a section a structure BSP.
+A tree of planes divides the section into regions called leaves. Each leaf belongs to a cluster.
 Clusters, about a room each, divide a section, and portals lead from one cluster to the next.
 The game reads a level only from a copy of its map on the hard disk.
 
@@ -12,18 +14,19 @@ The game reads a level only from a copy of its map on the hard disk.
    for a multiplayer level, one for the menu and two for shared data. Each frame [`map_load_request_update`](loading.cpp) asks for the
    map that will be needed next, such as the next level of the campaign. [`cache_copy_advance`](cache_copy_state_machine.cpp) copies it
    piece by piece. It writes the header of the copy last, so an unfinished copy cannot pass for a good one.
-2. **The request.** [`main_request_map_change`](main_map_resources.cpp) keeps the options of the next game. Early in the next frame
-   [`main_perform_pending_map_change`](main_map_transitions.cpp) hands them to
-   [`main_change_map`](main_map_transitions.cpp), which unloads the old map.
+2. **The request.** [`main_request_map_change`](main_map_resources.cpp) keeps the options of the next game. Early in each frame
+   [`main_perform_pending_map_change`](main_map_transitions.cpp) checks for a request. Once pending save requests have finished
+   and no lost connection dialog is open, it hands the options to [`main_change_map`](main_map_transitions.cpp), which unloads the old map.
 3. **Loading.** [`main_load_from_options`](map_resource_startup.cpp) waits for the copy if it has to, with a loading screen or a movie.
    [`cache_files_load_map`](map_tags_and_load_progress.cpp) reads the tags and sets `g_tag_instances`, the table of all tags, and
    `g_scenario`. Textures, sounds and other large data stay on the disk until a cache asks for them.
 4. **The start.** [`main_start_loaded_map`](main_map_transitions.cpp) starts the subsystems, places objects, lights and players, loads
-   the section to start in and spawns the squads. If the map does not load or start, the game goes back to the menu.
-5. **Another section.** [`structure_change`](scenario_structure_change.cpp) tells the subsystems, drops the old section and reads the
-   geometry, collision data and baked lighting of the new one.
-   [`object_placement_on_bsp_change`](scenario_object_placement.cpp) decides which objects stay, and
-   [`object_placement_on_bsp_load`](scenario_object_placement.cpp) creates the missing ones.
+   the starting section and spawns the squads unless this machine is a client in a distributed game.
+   If the map does not load or start, the game tries the menu once. If that fails too, no map is loaded.
+5. **Another section.** [`structure_change`](scenario_structure_change.cpp) tells the subsystems which section comes next.
+   Before the game leaves the old section, [`object_placement_on_bsp_change`](scenario_object_placement.cpp) decides which objects stay.
+   The game reads the geometry, collision data and baked lighting of the new section.
+   [`object_placement_on_bsp_load`](scenario_object_placement.cpp) creates the missing objects unless a cutscene prevents it.
 6. **Where a point is.** [`location_find_for_position`](structure_location.cpp) finds the cluster of a point through the leaves of the
    section's tree, and [`structure_flood_from_sphere`](structure_cluster_portals.cpp) the clusters that a sphere reaches through portals.
 7. **Reading ahead.** [`camera_observer_update_all`](resource_requests.cpp) moves the players' cameras and then, outside cutscenes,

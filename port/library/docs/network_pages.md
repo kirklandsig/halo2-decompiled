@@ -5,8 +5,9 @@
 game's page heap without moving live records.
 
 The game builds the page heap in the first page of its reserved memory. `s_allocator_holder` owns a
-separate `c_network_page_allocator`. Its constructor installs the derived class's virtual table after
-the base constructor returns. The game's table has one entry, but callers use five slots up to slot 13.
+separate `c_network_page_allocator`. After the base constructor returns, the constructor of
+`c_network_page_allocator` installs its own virtual table. The game's table has one entry, but callers
+use five slots up to slot 13.
 [The link](../../link/docs/names.md#a-name-the-port-and-the-game-both-have) keeps the table from `pages.c`
 as directed by `port/link/doubled_known.tsv`.
 
@@ -14,10 +15,12 @@ as directed by `port/link/doubled_known.tsv`.
 interface and holder destruction](../../../include/main/globals.h), [page provider
 interface](../../../include/memory/page_heap.h).
 
-The game calls the constructor of the library's base class with the following arguments in order. It is
-`c_paged_heap_allocator` in [pages.c](../pages.c), at 0x32a850 in the console's program. Only one configuration appears
-in the source. "Accepted as supplied" means that the port ignores the value, because nothing in the game shows what the
-library does with it.
+The table gives the arguments to the base constructor `c_paged_heap_allocator` in [pages.c](../pages.c),
+at 0x32a850 in the console's program. [network_memory_initialize.cpp](../../../src/network/network_memory_initialize.cpp)
+explains what the console library uses them for. The last column describes the port's own allocator.
+"Accepted as supplied" means that the port ignores the value.
+The port has fixed rules for these choices: it searches the size tables and spans directly, reuses freed
+slots, returns empty spans on compaction and protects the span list with a lock.
 
 | Position | Value passed by the game | Rule used by the port |
 | ---: | --- | --- |
@@ -35,9 +38,13 @@ library does with it.
 | 12 | 0x400 | Accepted as supplied. |
 | 13 | 0 | Accepted as supplied. |
 
-For a new span the allocator rounds the preferred size up to whole pages. If that fails, it tries
-the fewest pages that hold one slot. The slot numbers below are positions in the virtual table,
-counting from zero.
+The port uses argument 5, the console library's page list count, as a size in bytes to choose between the tables.
+It uses the third word of each row, the console library's chunk size, as the preferred span size.
+
+For a new span the allocator rounds the preferred size up to whole pages. If that request fails and a smaller
+span would hold one slot, it tries the fewest pages that will do.
+
+The slot numbers below are positions in the virtual table, counting from zero.
 
 | Interface call | Argument and result rules | Caller evidence |
 | --- | --- | --- |
@@ -47,8 +54,9 @@ counting from zero.
 | Compact, slot 10 | The argument is zero. Return wholly empty spans to the supplied heap, preserving the addresses of all live blocks. Return void. | [Allocation retry](../../../src/network/simulation/replication_event_channel.cpp), [handle table retry](../../../src/network/simulation/replication_entity_messages.cpp). |
 | Dispose, slot 13 | Return every span and free its bookkeeping. Bit zero of the flags requests the game's scalar delete for the allocator object. The holder passes 1. Return void. | [Holder destructor](../../../include/main/globals.h), [network teardown](../../../src/network/network_memory_dispose.cpp). |
 
-The backing page interface also has two library calls. Its constructor at 0x329d20 returns the placement address. The
-game immediately fills the derived heap header and installs its own methods. The base destructor at 0x329e10 returns
+The page heap has a separate base class, `c_page_allocator`. Its constructor at 0x329d20 returns the address
+where the game is building the heap. The game fills the `c_page_heap` header and installs its own methods.
+The base destructor at 0x329e10 returns
 void. The derived heap owns its page bitmap in the reservation. Its allocation call receives a page-size-minus-one
 alignment mask, a page-rounded byte count and zero. Its release call receives the same start, byte count and zero. The
 game's bitmap updates the holder's page counter. The native allocator keeps individual block sizes outside the payload.

@@ -267,7 +267,8 @@ void port_evdev_search(void);
 
 /* ---- gamepad_evdev_maps.c ---- */
 
-/* reads the lines, once */
+/* Loads the player's and launcher's gamepad mappings and SDL's lists of
+   devices to ignore or allow. Call once when the backend starts. */
 void port_evdev_load_maps(void);
 /* what a device says of itself; 0: it is no event device */
 int port_evdev_describe(int fd, struct port_evdev_description *description);
@@ -299,7 +300,10 @@ void port_map_state(const struct port_evdev_pad *pad, unsigned short *buttons, u
 void port_evdev_init_axes(struct port_evdev_pad *pad, int fd, const struct port_evdev_description *description, const char *swap);
 /* reads what the pad has down now */
 void port_evdev_sync(struct port_evdev_pad *pad);
-/* takes one event */
+/* Updates the pad's state from one event and publishes it on SYN_REPORT.
+   Returns 1 if this is the first report after SYN_DROPPED and the backend
+   calls port_evdev_sync to read the current keys and axes. Otherwise returns 0.
+   Events left in the same buffer may be older than that reading. */
 int port_evdev_event(struct port_evdev_pad *pad, const struct input_event *event);
 /* a pad's state in the game's terms */
 void port_evdev_state(const struct port_evdev_pad *pad, unsigned short *buttons, unsigned char analog[PORT_ANALOG_COUNT], short sticks[4]);
@@ -320,7 +324,8 @@ int port_evdev_settle(void);
 
 /* ---- gamepad_evdev_halves.c ---- */
 
-/* whether a device is half a gamepad */
+/* Identifies the device as PORT_EVDEV_LEFT_HALF, PORT_EVDEV_RIGHT_HALF
+   or PORT_EVDEV_WHOLE from its vendor and controls. */
 enum port_evdev_half port_evdev_which_half(const struct port_evdev_description *description);
 /* whether a pad is a half that waits for its other one */
 int port_evdev_lone_half(const struct port_evdev_pad *pad);
@@ -336,10 +341,12 @@ const struct port_evdev_identity *port_evdev_who(const struct port_evdev_pad *pa
 /* Adds the state of HALF, the other half of a pair, to the state in
    BUTTONS, ANALOG and STICKS. */
 void port_evdev_add_half(const struct port_evdev_pad *half, unsigned short *buttons, unsigned char analog[PORT_ANALOG_COUNT], short sticks[4]);
-/* puts a half that waits together with one of the other kind that does: their
-   port, or PORT_EVDEV_WAITS */
+/* Tries to pair a waiting half with a matching half of the other side.
+   Returns their port number or PORT_EVDEV_WAITS if there is no match
+   or no free port. A matched pair stays together while it waits for a port. */
 int port_evdev_join(struct port_evdev_pad *pad);
-/* the same after a press on one that waits: the bumpers of two bring them together */
+/* Tries to pair a waiting half when its bumper is pressed.
+   Holding both halves' bumpers together lets them pair. */
 void port_evdev_half_pressed(struct port_evdev_pad *pad);
 /* Separates a disconnected half from its partner. The remaining half
    immediately looks for another match and waits if it finds none. */

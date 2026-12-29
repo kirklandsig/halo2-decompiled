@@ -2,19 +2,18 @@
 
 `port/runtime/` answers the game's system calls: files, saves, threads, the clock, memory, gamepads. It also has the
 program's start on Windows and on a Linux desktop, the settings, the log, and the two checks that tell a player what the
-PC lacks. Graphics, sound, network and window have folders of their own, and the C library is in `port/compat/`. Each
-call is written from what the game's own callers pass and test; the opening comment of each file has that.
+PC lacks. Graphics, sound, network and window have folders of their own, and the C library is in `port/compat/`.
+The opening comments explain what the game passes to the calls and which results it checks.
 
 ## How it works
 
-**The game finds a call by its name.** For example, the x86 objects ask for `_GetTickCount@0`
-and the ARM objects for `GetTickCount` (see `../compat/symbol_names.h`). `PORT_EXPORT` in
-`runtime.h` gives the port's function that name and the type of the platform header, so a definition that disagrees does
-not compile.
+**The game finds a call by its name.** `PORT_EXPORT` in `runtime.h` gives the port's function
+the name the game's object asks for and checks its type against the platform header.
+See [how the names differ on x86 and ARM](docs/calls.md#how-the-games-objects-find-the-runtime).
 
-**The console's drives are folders.** `d:` is the player's copy of the game, only read; `u:` has the profiles and saves;
-`z:` and `n:` hold the copies of the maps. A path such as `d:\maps\x.map` is worked out anew at each call, letters in
-the wrong case too ([files](docs/files.md)).
+**The console's drives.** `d:` is the player's disc image or game folder, opened only for reading.
+The other drives are folders. `u:` has the profiles and saves. `z:` and `n:` hold the copies of the maps.
+The runtime looks up a path such as `d:\maps\x.map` at each call, ignoring case ([files](docs/files.md)).
 
 **Three places in memory are fixed.** The game's code contains their addresses.
 At start-up the runtime tries to reserve all three. If a library occupies one,
@@ -22,11 +21,12 @@ the program can start itself again up to 20 times. On Linux these retries are
 silent ([memory](docs/memory.md)).
 
 **Saving a game.** Normally the runtime writes a file beside the old one, flushes
-it and renames it. If the disk is full and the reserve is gone, it can gather
-the save in memory and write it over the old file in one go. An interruption
-during that write can cost the save ([saves](docs/saves.md#saved-games)).
+it and renames it. The runtime reserves room for one more campaign.
+If even that leaves too little room for a second file, it may have to write
+over the old one. An interruption then can cost the save
+([saves](docs/saves.md#saved-games)).
 
-**The same C code serves both systems.** For Windows a small layer gives the port's host code the POSIX calls it is
+**The same C code serves Linux and Windows.** On Windows a small layer gives the port's host code the POSIX calls it is
 written against ([Windows](docs/windows.md)).
 
 ## The files
@@ -45,7 +45,7 @@ written against ([Windows](docs/windows.md)).
 | `sse_fixup.c`, `sse_instructions.h` | unaligned moves done for the game on a PC, on both systems |
 | `fault_*.h`, `program_end_linux.h`, `arm_faults.c` | on Linux: the report of a crash or a stack overflow; the program's own interrupt and the limit for its end. The headers are parts of the two `.c` files |
 | `crash_frames.h` | who called the place of a crash, from the thread's stack, for both systems' reports |
-| `input.c`, `input_presses.h`, `stick_reach.h`, `gamepad_*.c`, `gamepad_script_*.h` | the four ports; which presses a read of the game's sees; how far a stick reaches; the gamepads of each system; the scripted one, its file, the screens it waits for and the levels it counts |
+| `input.c`, `input_presses.h`, `stick_reach.h`, `gamepad_*.c`, `gamepad_script_*.h` | the four ports, which presses the game sees at each read, how far a stick reaches, the gamepads of each system and the scripted gamepad, including its file, screen waits and level count |
 | `console.c` | language, video standard, region, launch |
 | `settings_table.h`, `settings.c`, `settings_*.h`, `settings.py` | [every setting](../docs/settings.md), read by the game and by Python programs |
 | `player.c`, `log_limit.c` | the log, the messages for a player |
@@ -58,21 +58,22 @@ written against ([Windows](docs/windows.md)).
 
 ## Building and testing
 
-Run these from the repository's root on 64-bit Linux. For the PC tests install
+Run these from the repository's root on 64-bit x86 Linux. For the PC tests install
 Python 3, clang and the 32-bit build tools in [The tools](../docs/building.md#the-tools).
 
-- For Windows add `lld-link`, Wine with 32-bit support and an existing, up-to-date
-  Wine prefix (`WINEPREFIX`, by default `~/.wine`). Run `pc_check_test.py` with
-  the game's network ports free and no other Wine program running.
+- For Windows add `lld-link`, the 32-bit Windows DLLs (`libwine:i386` on Ubuntu)
+  and Wine with 32-bit support. Wine needs an existing, up-to-date prefix
+  (`WINEPREFIX`, by default `~/.wine`). Run `pc_check_test.py` with
+  [ports 31000 to 31006 free](docs/tests.md) and no other Wine program running.
 - For 32-bit ARM on a PC use `lld`, `qemu-arm` or `qemu-arm-static` and the ARM
   C library under `/usr/arm-linux-gnueabihf`.
 
 The commands:
 
     python3 port/runtime/test.py                 # every family
-    python3 port/runtime/test.py --family files  # one family (its name or its file), with --windows too
-    python3 port/runtime/test.py --windows --wine                              # as Windows programs (--family too)
-    python3 port/runtime/test.py --windows --wine --windows-library ucrtbase   # over the other C library
+    python3 port/runtime/test.py --family files  # one family, by name or test file
+    python3 port/runtime/test.py --windows --wine                              # under Wine with msvcrt
+    python3 port/runtime/test.py --windows --wine --windows-library ucrtbase   # under Wine with ucrtbase
     python3 port/runtime/arm_test.py             # 32-bit ARM Linux in an emulator (see compat/not_x86)
     python3 port/runtime/settings_test.py        # the settings: the table, the code, the page, the file; some seconds
     python3 port/runtime/unset_values_test.py    # a variable that is read before anything set it; a minute or two
@@ -83,10 +84,13 @@ The commands:
 
 The tests use their own folders and settings. The Linux families run under
 `build/port/runtime/root/`. For `test.py` read the count of calls that pass in
-`build/port/runtime/summary.txt`. The Windows summaries are in `windows/`
-and `windows-ucrtbase/` under `build/port/runtime/`. Look for the line beginning
-`on Windows (`. A command can finish successfully with `built, not run` if it
-could not use Wine. For `pc_check_test.py` check for `0 not checked`.
+`build/port/runtime/summary.txt` on the line beginning `all calls:`.
+The Windows summaries are in `windows/` and `windows-ucrtbase/` under
+`build/port/runtime/`. For a full run look for `on Windows (`. With
+`--family files` look for `files under Wine` instead. Give both `--windows`
+and `--wine` to run a family. A command can finish successfully with
+`built, not run` if it could not use Wine.
+For `pc_check_test.py` check for `0 not checked`.
 
 | Test | What it tries |
 | --- | --- |
@@ -112,7 +116,7 @@ could not use Wine. For `pc_check_test.py` check for `0 not checked`.
 | `gamepad_ports_test.cpp` | Linux: the port each gamepad gets, at first and when it comes back, and how the search goes through the devices |
 | `gamepad_halves_test.cpp` | Linux: a gamepad in two halves: each button and stick, one half alone, one that goes and comes back, two players' halves back in another order |
 | `gamepad_kinds_test.cpp` | Linux: every button, stick and trigger of thirteen kinds of pad, most with numbers of their own, some with a line in a made-up window library; a pad that has not spoken yet; a keyboard that claims a pad's button |
-| `gamepad_windows_test.cpp` | stand-ins for the Windows library, joystick maps, pads of other makers and a wheel, and the reports of PlayStation pads, their adapter, the Switch Pro Controller and the Joy-Con: start and lamps, ports and pairs of pads that are there from the start, two halves as one gamepad, silent, busy and duplicate pads, stick and trigger ranges, and stopping the motors. Three modes go by the clock of `test_clock.h`, since milliseconds decide there: `joypads-twin`, `switch-silent` and `halves-beside`. Its parts are the `gamepad_windows_test_*.h` beside it |
+| `gamepad_windows_test.cpp` | stand-ins for the Windows library, joystick maps, pads of other makers and a wheel, and the reports of PlayStation pads, their adapter, the Switch Pro Controller and the Joy-Con: start and lamps, ports and pairs of pads that are there from the start, two halves as one gamepad, silent, busy and duplicate pads, stick and trigger ranges, and stopping the motors. `returning`, `joypads-twin`, `switch-silent` and `halves-beside` use `test_clock.h` to control the timing. Its parts are the `gamepad_windows_test_*.h` beside it |
 | `gamepad_range_test.cpp` | Linux: five kinds of pad over the whole range of their sticks and triggers, through the game's own dead zone and stick shaping, held against the console's pad; round sticks at their edge in every direction |
 | `gamepad_script_test.cpp` | the scripted gamepad, on a clock that the test moves on (`test_clock.h`) |
 | `sse_fixup_test.cpp`, `linux/sse_refused_test.c` | every form of an aligned move, every packed instruction against the processor's own; a stack overflow; a system that refuses the calls the fix-up reads and writes memory with |

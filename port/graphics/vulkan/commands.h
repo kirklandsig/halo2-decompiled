@@ -97,8 +97,10 @@ static uint32_t port_vk_append_pending_fences(VkFence *fences, uint32_t count)
 
 /* Submits the given number of command buffers and waits for the new submission
    and all pending submissions. The caller may pass zero buffers.
-   Even if the card lacks memory for the new submission, wait for earlier work.
-   The caller releases the resources it uses unless the device hangs.
+   If the fence reset or submission reports VK_ERROR_DEVICE_LOST, return that
+   error without waiting. For other failures, including a shortage of memory,
+   wait for earlier work. The caller releases the resources it uses unless
+   the device hangs.
    Returns the wait error if the wait fails. Otherwise it returns the result of
    resetting the fence or submitting the commands. If either operation fails,
    *what describes that failure even if the wait for earlier work also fails.

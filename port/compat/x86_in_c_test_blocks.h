@@ -83,9 +83,10 @@ BLOCK dword pack_color4f(real const *color)
 #include IN(pack_color4f)
 	return pixel;
 }
-/* The block represents 1.0 as 2^14. After the high half of the multiply,
-   each of the four 16-bit color lanes still has one fractional bit.
-   Add one to each lane before shifting right to round to the nearest integer. */
+/* Return a packed color blended from first toward second by the fraction t.
+   The block represents 1.0 as 2^14. It keeps the high half of each product.
+   Each of the four 16-bit color values still has one fractional bit.
+   Add one to each value before shifting right to round to the nearest integer. */
 BLOCK dword pixel32(real t, dword second, dword first)
 {
 	static real scale = 16384.0f;

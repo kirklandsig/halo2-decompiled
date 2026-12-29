@@ -11,8 +11,8 @@
    check, the frame file, the wait for the presentation interval and the wait
    for the second thread. The time in no part
    is the game's own (its code, and the device's calls too small to have a
-   part). Each part's time is its own: a part entered inside another is taken
-   out of the outer one's. A frame runs from just after the pace wait in one
+   part). Each timed part gets its own time. A nested part takes time
+   from the enclosing part only when the nested part is timed. A frame runs from just after the pace wait in one
    D3DDevice_Swap to the same point in the next; the first from the first part entered.
 
    The thread measured is the first to enter a part (the game's main

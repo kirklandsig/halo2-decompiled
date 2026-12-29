@@ -169,7 +169,7 @@ static library_mode desktop_mode()
 
 /* whether SDL 2 is only a layer over SDL 3 here, as on newer Linux systems: its version's third number is 50 or more
    then. Its software renderer misses the first change of the window's size */
-static bool made_on_3()
+static bool library_is_layer_over_sdl3()
 {
 	void (__cdecl *ask)(unsigned char *version) = 0;
 	unsigned char version[3] = { 0, 0, 0 };
@@ -229,7 +229,7 @@ static void push_motion(int dx, int dy)
 static void push_wheel(int y)
 {
 	library_event event;
-	if (made_on_3())
+	if (library_is_layer_over_sdl3())
 	{
 		port_window_on_wheel(y);
 		return;
@@ -342,10 +342,11 @@ static bool read_pad(HANDLE pad)
 	return SUCCEEDED(XInputGetState(pad, &g_state));
 }
 
-static bool analog_is(int a0, int a1, int a2, int a3, int a4, int a5, int a6, int a7)
+static bool analog_is(int a, int b, int x, int y, int black, int white, int left_trigger, int right_trigger)
 {
-	const BYTE *b = g_state.Gamepad.bAnalogButtons;
-	return b[0] == a0 && b[1] == a1 && b[2] == a2 && b[3] == a3 && b[4] == a4 && b[5] == a5 && b[6] == a6 && b[7] == a7;
+	const BYTE *buttons = g_state.Gamepad.bAnalogButtons;
+	return buttons[0] == a && buttons[1] == b && buttons[2] == x && buttons[3] == y &&
+		buttons[4] == black && buttons[5] == white && buttons[6] == left_trigger && buttons[7] == right_trigger;
 }
 
 static bool sticks_are(int lx, int ly, int rx, int ry)
@@ -368,7 +369,7 @@ static void start_input()
 static int present_test_frame()
 {
 	make_frame(320, 240, 320 * 4, 9);
-	return port_window_present(g_frame, 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+	return port_window_present(g_frame, 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 }
 
 /* Present a frame to open the window and open its gamepad for the game.
@@ -480,7 +481,7 @@ int main(int argc, char **argv)
 	{
 		/* what this host has, for test.py */
 		if (test_same(mode, "library"))
-			printf("LIBRARY %s\n", !load_library() ? "no" : made_on_3() ? "yes, made on version 3" : "yes");
+			printf("LIBRARY %s\n", !load_library() ? "no" : library_is_layer_over_sdl3() ? "yes, made on version 3" : "yes");
 		else
 			printf("ACCELERATES %s\n", library_accelerates() ? "yes" : "no");
 		return 0;

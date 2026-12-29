@@ -444,8 +444,12 @@ def request_places_problems(lines, requests):
 
 
 def standstill_problems(lines):
-    """What is wrong with the places of the threads that the program was asked for twice: each time a line for the main thread and
-    one for the marked thread, which both wait in a library, and none for the thread that asks."""
+    """Return problems in the thread reports from two requests during a standstill.
+    Each request should list the main thread and the marked thread, both waiting
+    in a DLL. The thread that asks should stay out of the report.
+    This check counts both reports together. It requires four lines in the
+    expected format, all in DLLs, with two marked as the main thread.
+    It does not check thread IDs or which lines belong to each request."""
     said = [line for line in lines if line.startswith("port windows: at the standstill ")]
     whole = [m for m in map(STANDSTILL_LINE.match, said) if m and m.group(2).endswith(".dll")]
     if len(said) == len(whole) == 4 and sum(1 for m in whole if m.group(1)) == 2:

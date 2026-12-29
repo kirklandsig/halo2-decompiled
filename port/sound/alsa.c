@@ -268,7 +268,9 @@ unsigned sound_alsa_speakers(void)
     return told_speakers;
 }
 
-/* Whether the device NAME takes six channels of its own. One that gives no answer is tried with six. */
+/* Returns 1 if playback should try six channels on the named device.
+   Try six if the speaker query chose six, if the device gives no answer,
+   or if its maximum is at least six. */
 static int has_six(const char *name)
 {
     struct alsa_own own;

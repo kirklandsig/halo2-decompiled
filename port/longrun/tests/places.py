@@ -67,7 +67,9 @@ def game_places(folder):
 
 
 def game_names():
-    """Check that the globals the scripts look up still have declarations under their own names."""
+    """Look for the globals by name in the game source and check for macros that redirect them.
+    A use of a name can also match this search. It does not prove that the global is declared.
+    Also compare the number of flags that cutscene_begin and SCENE_BEGINS set or clear."""
     text = "".join((ROOT / path).read_text(errors="replace") for path in source_tree.headers() + source_tree.sources())
 
     def there(name):

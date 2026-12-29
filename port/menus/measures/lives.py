@@ -110,10 +110,12 @@ def places_of(players, values, teams):
 
 
 def judge_active(game, deaths, values, teams):
-    """Check that each side stays within its active player limit and that players wait long enough to return.
-    places_of gives the limits. Players who die first have priority. Count a player's wait only
-    while a place is free after allowing for everyone ahead in the queue
-    (game_engine_update_player_respawn)."""
+    """Check each side's active player limit and each player's time waiting with a place free.
+    places_of gives the limits. Players who die first have priority. Count time only while
+    a place is free after allowing for everyone ahead in the queue
+    (game_engine_update_player_respawn).
+    A player who returns must be within BACK_SLACK ticks of the assigned wait.
+    For a player who never returns, check only the upper bound."""
     out, looks = [], [(tick, players, places_of(players, values, teams)) for tick, _, players in game["alive"]]
 
     def active_count(players, side):

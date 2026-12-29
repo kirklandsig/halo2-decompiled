@@ -168,9 +168,10 @@ static bool switch_keys_released(HANDLE pad)
 	return read_state(pad) && buttons_are(0, -1, 0);
 }
 
-/* Checks each key and direction as the game reads it, then checks
-   that all are released. Short reports omit the edge buttons and use
-   a single direction number, so they cannot show opposing directions. */
+/* Returns true if the game reads every applicable button and direction
+   as expected and then reads all buttons released. Short reports omit
+   the edge buttons and use a single direction number, so they cannot
+   show opposing directions. */
 static bool switch_buttons(HANDLE pad, int number, bool shorter)
 {
 	bool good = true;

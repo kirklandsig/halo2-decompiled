@@ -6,8 +6,8 @@
    host (online_host_posix.c, online_host_windows.c) carries the socket calls
    out and knows the host's error numbers, its interfaces and its random
    source. The headset is in voice_headset.c. This is host code.
-   The two tests online_windows_test.c and network_cards_test.c also
-   include this header, as does the PC check
+   The tests online_windows_test.c, online_host_parts_test.c and
+   network_cards_test.c also include this header, as does the PC check
    (port/runtime/windows/pc_check_network.c).
 
    The host's part defines these calls of online_host.h directly:
@@ -100,6 +100,9 @@ int port_net_host_send_frame(int s, const struct port_net_frame *frame, const vo
 int port_net_host_read_frame(int s, struct port_net_frame *frame, void *buffer,
 	int length, struct port_net_address *from, int no_wait);
 
+/* One wait combines the game's read, write and error sets of 64 sockets each (xtl_net.h). */
+#define PORT_NET_WAIT_MAX (3 * 64)
+
 /* online_host.h's port_net_wait on the host's sockets alone */
 int port_net_host_wait(int count, const int *sockets, const unsigned char *wanted,
 	unsigned char *ready, int milliseconds);
@@ -179,7 +182,7 @@ static __inline int port_net_interface_worth(const unsigned char *own, int broad
 /* the cards as the host gave them at one time */
 struct port_net_card_list
 {
-	unsigned int look;                    /* When this number changes, the game checks its address again.
+	unsigned int check_number;            /* When this number changes, the game checks its address again.
 	                                       Starts at 1. Each new list adds one. While a request is pending,
 	                                       a check also adds one if at least a second has passed since the
 	                                       last such increase or the last result from the worker. */
@@ -195,7 +198,7 @@ struct port_net_card_list
    See the start of online_host_cards.c for when the worker asks again.
 
    port_net_ask_for_cards queries the host on the calling thread.
-   It fills in every field of the list except look. */
+   It fills in every field of the list except check_number. */
 const struct port_net_card_list *port_net_newest_cards(void);
 void port_net_ask_for_cards(struct port_net_card_list *list);
 /* Returns the PC's part of the machine's name. It is 0 until the first

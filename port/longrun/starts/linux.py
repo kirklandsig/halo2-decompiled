@@ -216,7 +216,7 @@ class Run:
                 return
             except GaveUp as e:
                 player.fault("gave up: %s" % e)
-                player.stop("gave up")
+                player.measure_at("gave up")
                 return
             time.sleep(0.2)
 

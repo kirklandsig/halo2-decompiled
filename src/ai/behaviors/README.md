@@ -9,12 +9,14 @@ down to an action.
 
 1. Each tick [`actor_behavior_run_decision_step`](actor_behavior_choice.cpp) walks down from the root. A group keeps its
    running child or takes another. A choice that fails is barred for this tick, and the parent chooses again.
-2. Most groups use [`actor_behavior_choose_prioritized`](actor_behavior_choice.cpp). The running child speaks first, but
-   children in front of it in the list can interrupt it. So the list's order is the order of importance. The root's list
-   is `g_actor_behavior_root_child_table` in [actor_behavior.cpp](actor_behavior.cpp).
+2. Most groups use [`actor_behavior_choose_prioritized`](actor_behavior_choice.cpp). The running child says whether to
+   go on. An earlier child can interrupt it if its entry allows that and its priority is above 1. When the running
+   child finishes, the first child above 1 wins, or else the first with 1. The root's list is
+   `g_actor_behavior_root_child_table` in [actor_behavior.cpp](actor_behavior.cpp).
 3. [`actor_behavior_get_child_priority`](actor_behavior_choice.cpp) asks a child only if it fits the actor's alertness
    and seat, if the actor's style allows it and if its timer is over. A style is a set of allowed behaviors.
-4. [`actor_behavior_start_at_level`](actor_behavior.cpp) starts the choice and stops what ran at that level and below.
+4. [`actor_behavior_start_at_level`](actor_behavior.cpp) tries to start the chosen behavior. Only if it succeeds does
+   it stop the old behaviors, from the deepest level back up to the level of the new one.
 5. An event can offer a child to a group for some ticks ([`actor_behavior_queue_request`](actor_behavior.cpp)).
    Behaviors for several actors begin with invitations ([ai_joint_behaviors.cpp](ai_joint_behaviors.cpp)).
 
@@ -24,25 +26,32 @@ down to an action.
    ([`actor_update_threat_and_friendly_fire`](../actor_threat_assessment.cpp)).
 2. An actor that fights runs the combat group, whose list in [actor_behavior_combat.cpp](actor_behavior_combat.cpp)
    begins with an evasion and the reasons for cover.
-   [`actor_behavior_cover_pressure_trigger`](actor_behavior_cover_triggers.cpp) wants enough pressure, low health and
-   shields and a pause since the last cover. A visible target must not be too near. Then chance decides, at odds set by
-   the pressure. Other triggers ask about an enemy that is stronger, too near or out of reach. Those for drivers ask
-   about an enemy behind, a damaged vehicle or a player aboard with weak shields. The character's tag, its record in the
-   map file, sets the limits.
+   [`actor_behavior_cover_pressure_trigger`](actor_behavior_cover_triggers.cpp) checks an actor on foot. It needs a
+   target and must be past the wait since the last trigger or exit from cover. Pressure must reach its minimum, and
+   health and shields must each be at or below their limits. Aggressive pursuit or a visible target too near rules
+   out this trigger. Otherwise pressure sets the chance of taking cover this tick.
+   Other triggers ask about an enemy that is stronger, too near or out of reach. Those for drivers ask about an enemy
+   behind, damage to the vehicle or a player aboard with less than a quarter of its shields left. The character's tag,
+   its record in the map file, supplies the pressure and vitality limits.
 3. The trigger names the cover group, which replaces combat.
    [`actor_behavior_cover_group_choose`](actor_behavior_cover_triggers.cpp) goes through its list by priority. Taking
    cover comes last, after a grenade, a blow or an evasion.
 4. [`actor_behavior_cover_move`](actor_behavior_take_cover.cpp) waits for the actor's turn to plan a path. Then
-   [`actor_find_and_enter_cover`](actor_behavior_take_cover.cpp) looks for cover markers on the nearest object within
-   four world units ([`actor_collect_object_cover_positions`](actor_behavior_take_cover.cpp)) and calls
-   [`actor_find_firing_position`](../fighting_places/actor_firing_position_request.cpp). That function weighs them
+   [`actor_find_and_enter_cover`](actor_behavior_take_cover.cpp) looks for cover markers unless the actor is waiting
+   for its squad. [`actor_collect_object_cover_positions`](actor_behavior_take_cover.cpp) checks up to 20 objects
+   whose bounding spheres touch a search sphere of radius four world units. It takes markers from the nearest object
+   that allows cover and can supply firing positions.
+   [`actor_find_firing_position`](../fighting_places/actor_firing_position_request.cpp) weighs the resulting positions
    against the squad's places in the level by [the rules for a hiding
    place](../fighting_places/README.md#what-makes-a-good-hiding-place).
 5. [`actor_move_to_cover_position`](actor_behavior_take_cover.cpp) sends the actor to the winner. On arrival
-   [`actor_behavior_cover_face_and_take`](actor_behavior_take_cover.cpp) asks the unit for the cover pose, or to crouch
-   if there is none.
-6. [`actor_behavior_cover_tick`](actor_behavior_take_cover.cpp) keeps the actor there until its time is over and its
-   shields are strong enough. Then it can lean out to shoot, the peek behavior, or leave, if possible with allies.
+   [`actor_behavior_cover_face_and_take`](actor_behavior_take_cover.cpp) waits until the unit faces the right way
+   before asking for the cover pose. Without a pose it asks the unit to crouch.
+6. [`actor_behavior_cover_tick`](actor_behavior_take_cover.cpp) usually waits for the timer to run out and the shields
+   to recover. Aggressive pursuit can end the wait early. An unreachable target or an order to wait indefinitely
+   keeps the actor in cover. Losing the target makes it ready to leave.
+   [`actor_behavior_cover_evaluate`](actor_behavior_take_cover.cpp) can then propose a peek, leaning out to shoot.
+   An invitation to leave with allies takes precedence.
 
 ## Where to start
 

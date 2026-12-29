@@ -1,6 +1,6 @@
-// Tests that the game leaves out an update if its entity is gone or another one has taken its place. The game reads the
-// whole packet before it carries out any of it, so an earlier message of the same packet can remove the entity or put a
-// larger one in its place before the update's turn comes.
+// Tests that the game skips an update if the entity is gone, another entity has taken its place, or its state
+// has changed size. The game reads the whole packet before it acts on any message. An earlier message in the
+// same packet can remove the entity or replace it with a larger one before the game applies the update.
 
 #include "../../../src/network/simulation/simulation_entity_table.cpp"
 #include "limits.h"

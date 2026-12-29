@@ -38,18 +38,22 @@ applies. With
 `HALO2_PORT_WINDOW_MOUSE_AIM=1` the mouse is no stick and turns the view itself
 ([Aiming with the mouse itself](mouse_aim.md)).
 
-By default the keyboard takes the lowest free gamepad port. Whoever
-presses Start or A first at the title becomes [player one](../../runtime/docs/gamepads.md).
+By default the keyboard takes the lowest free gamepad port. While it has
+a port of its own, whoever presses Start or A first at the title becomes
+[player one](../../runtime/docs/gamepads.md).
 On the keyboard that means Escape, Enter or Space. A press that skips
 the opening film does not count.
 
 With `HALO2_PORT_WINDOW_PLAYER=first` the keyboard shares the first
-gamepad's port. Otherwise, with four gamepads plugged in, it shares
-the fourth. The game reads both devices as one player.
+gamepad's port. The Mac app starts this way. Otherwise, with four
+gamepads plugged in, the keyboard shares the fourth. The game reads
+both devices as one player. While they share a port, a press at the
+title does not change the order of the players.
 
 If the shared gamepad is unplugged and the game asks for it, press
-a mapped key or mouse button, or turn the wheel. Moving the mouse
-alone does not answer.
+a key or mouse button that works a gamepad button or pushes a stick,
+or turn the wheel if it does either. The walk key alone and mouse
+motion alone do not answer.
 
 With another program in front the game goes on, as the console would, and nothing the
 player does there reaches it. The keys and buttons are let go, the mouse is free, and the
@@ -64,17 +68,18 @@ This is about the keyboard and the mouse. For a gamepad on a PC see
 [Maps for pads](../../runtime/docs/gamepads.md#maps-for-pads-with-another-layout). In the Android app you choose
 [the controller's buttons](../../android/docs/playing.md#the-controllers-buttons) on a page of its own.
 
-Open `settings.txt` in [the folder of your saves](../../docs/saves.md). Find
-`HALO2_PORT_WINDOW_MAP`, remove the `#` in front and give it a list of changes.
+On Linux and Windows, start the game once to make `settings.txt` in
+[the folder of your saves](../../docs/saves.md). Open it, find
+`HALO2_PORT_WINDOW_MAP` and remove the `#` in front. In the Mac app,
+add the setting to [`options.txt`](../../macos/README.md) instead.
 Write the gamepad button first, then a colon and the key. Separate the pairs
 with commas.
 
     HALO2_PORT_WINDOW_MAP = lefttrigger:f, white:v, rightstick:mouseright
 
-On the Mac write this line into [`options.txt`](../../macos/README.md) instead.
-
-Save the file and start the game again. With this line F throws a
-grenade, V switches the light and the right mouse button zooms.
+Save the file and start the game again. With the game's own layout,
+F now throws a grenade, V switches the light and the right mouse
+button zooms. The middle mouse button and Z no longer zoom.
 
 - A button that is named has just the keys the line gives it. Named twice it has two
   (`a:f, a:enter`).
@@ -85,9 +90,9 @@ grenade, V switches the light and the right mouse button zooms.
   `map: "white:shift" is left out: ...`, with the names there are. `check-pc` tells the player
   that the log has such a line, or that a file of keys could not be used.
 
-The names are the gamepad's, and there are none for what a button does. A button does several
-things: whoever gave "jump" another key would find that Enter no longer chooses in the menus. And
-the game's own settings screen gives the buttons other tasks.
+Use the name of the gamepad button, such as `a`, even if you only want to change
+the key for jumping. `a:f` makes F both jump and choose in a menu. Space and Enter
+lose both jobs. The game's settings screen can change what a button does.
 
 | Button | The game's |
 | --- | --- |
@@ -125,12 +130,14 @@ A line of button and key pairs without `keyboard` changes the existing map.
 
 **Several lines.** Put the lines in a text file, one map or list of
 changes per line. Save it as UTF-8 or as UTF-16 with a byte order mark.
-For a file called `keys.txt` beside `settings.txt`, put this in `settings.txt`:
+On Linux and Windows, save `keys.txt` beside `settings.txt` and put this
+line in `settings.txt`:
 
     HALO2_PORT_WINDOW_MAP_FILE = keys.txt
 
-The window starts with the default map, reads the file from top to bottom,
-then applies `HALO2_PORT_WINDOW_MAP`. Changes add up. A whole map replaces
+Save `settings.txt` and restart the game. The window starts with the default
+map, reads `keys.txt` from top to bottom, then applies `HALO2_PORT_WINDOW_MAP`.
+Changes add up. A whole map replaces
 everything before it. Lines beginning with `#` are ignored. A line with
 `platform:Linux`, `platform:Windows` or `platform:Mac` applies on that system
 alone.
@@ -138,8 +145,8 @@ alone.
 The window skips gamepad lines. To use one file for both, give
 `HALO2_PORT_GAMEPAD_MAP_FILE` the same file name.
 
-The port's own map is `window_map.c`'s `port_window_default_map`; `demo.py --controls` prints it
-as a table.
+The default map is `port_window_default_map` in `window_map.c`. To print it
+as a table, run `python3 port/window/demo.py --controls` from the repository's root.
 
 **Taps.** The game reads its gamepads once per picture. A key pressed and released between reads
 still reaches the game. The window can keep two presses waiting and shows the key up between

@@ -9,6 +9,7 @@ import java.util.List;
 
 import static io.github.kirklandsig.halo2port.Test.*;
 import static io.github.kirklandsig.halo2port.Touch.*;
+import static io.github.kirklandsig.halo2port.TouchLayout.*;
 
 final class TouchTest {
     // The long phone that most of the tests use, with what its camera and the system's bars take from each side.
@@ -28,40 +29,44 @@ final class TouchTest {
     private static float pixelsPerMm(int dotsPerInch) { return dotsPerInch / 25.4f; }
 
     // A screen held sideways, with its camera on the left or on the right.
-    private record Screen(int width, int height, int dotsPerInch, boolean cameraOnRight) {
+    record Screen(int width, int height, int dotsPerInch, boolean cameraOnRight) {
         float pixelsPerMm() { return TouchTest.pixelsPerMm(dotsPerInch); }
 
         // The edges of the part that the controls may use: free of the camera and the system's bars, below the game's counters.
         float left() { return (cameraOnRight ? 4 : 8) * pixelsPerMm(); }
         float right() { return width - (cameraOnRight ? 8 : 4) * pixelsPerMm(); }
-        float top() { return Math.max(4 * pixelsPerMm(), countersEnd(width, height)); }
+        float top() { return Math.max(highest(), countersEnd(width, height)); }
         float bottom() { return height - 5 * pixelsPerMm(); }
+        // The upper edge for a button that the player moves, which may lie beside the counters.
+        float highest() { return 4 * pixelsPerMm(); }
 
-        void layOut(Touch touch) {
-            touch.layout(left(), top(), right(), bottom(), wantedUnit(pixelsPerMm(), height), pixelsPerMm());
+        Area area() {
+            return new Area(left(), highest(), top(), right(), bottom(), wantedUnit(pixelsPerMm(), height), pixelsPerMm());
         }
 
-        Touch touch() {
-            Touch touch = new Touch();
-            layOut(touch);
+        Touch touch() { return touch(new TouchLayout()); }
+
+        Touch touch(TouchLayout layout) {
+            Touch touch = new Touch(1, layout);
+            touch.layOut(area());
             return touch;
         }
     }
 
-    // Phones of 16:9, 19.5:9 and 20:9 and tablets of 16:10 and 4:3, each with its camera on either side.
-    private static final List<Screen> SCREENS = new ArrayList<>();
+    // Phones of 16:9, 19.5:9, 20:9 and a little longer and tablets of 16:10 and 4:3, each with its camera on either side.
+    static final List<Screen> SCREENS = new ArrayList<>();
     static {
-        int[][] sizes = {{1280, 720, 320}, {2340, 1080, 400}, {2400, 1080, 400}, {PHONE_WIDTH, PHONE_HEIGHT, PHONE_DPI},
-                {3200, 1440, 420}, {1920, 1200, 224}, {2048, 1536, 264}};
+        int[][] sizes = {{1280, 720, 320}, {2340, 1080, 400}, {2400, 1080, 400}, {2408, 1080, 400},
+                {PHONE_WIDTH, PHONE_HEIGHT, PHONE_DPI}, {3200, 1440, 420}, {1920, 1200, 224}, {2048, 1536, 264}};
         for (int[] size : sizes)
             for (boolean cameraOnRight : new boolean[]{false, true})
                 SCREENS.add(new Screen(size[0], size[1], size[2], cameraOnRight));
     }
 
     private static Touch phone() {
-        Touch touch = new Touch();
-        touch.layout(INSET_LEFT, Math.max(INSET_TOP, countersEnd(PHONE_WIDTH, PHONE_HEIGHT)), PHONE_WIDTH - INSET_RIGHT,
-                PHONE_HEIGHT - INSET_BOTTOM, wantedUnit(PIXELS_PER_MM, PHONE_HEIGHT), PIXELS_PER_MM);
+        Touch touch = new Touch(1, new TouchLayout());
+        touch.layOut(new Area(INSET_LEFT, INSET_TOP, Math.max(INSET_TOP, countersEnd(PHONE_WIDTH, PHONE_HEIGHT)),
+                PHONE_WIDTH - INSET_RIGHT, PHONE_HEIGHT - INSET_BOTTOM, wantedUnit(PIXELS_PER_MM, PHONE_HEIGHT), PIXELS_PER_MM));
         return touch;
     }
 
@@ -136,17 +141,21 @@ final class TouchTest {
         System.out.println("PASS the stick's place is back where it rests when the thumb is gone");
     }
 
-    // The game's counters in its picture of 640 by 480: the grenades or the left weapon's ammunition in the one upper corner and
-    // the weapon's ammunition in the other, as left, top, right and bottom. The wide picture has them at the same places.
-    private static final float[][] COUNTERS = {{47, 36, 152, 78}, {489, 36, 592, 78}};
-    // The shapes of the game's two pictures: the width by the height.
-    private static final float NORMAL = 4 / 3f, WIDE = 16 / 9f;
-
     // Returns whether a circle reaches into a box, given as its left, top, right and lower edges.
     private static boolean covers(float x, float y, float radius, float[] box) {
         double across = Math.max(0, Math.max(box[0] - x, x - box[2]));
         double down = Math.max(0, Math.max(box[1] - y, y - box[3]));
         return Math.hypot(across, down) < radius - .01;
+    }
+
+    // The normal and the wide picture between their bars, and either of them over the whole screen.
+    private static final PictureChoice[] PICTURES = new PictureChoice[4];
+    static {
+        for (int i = 0; i < PICTURES.length; i++) {
+            PICTURES[i] = new PictureChoice();
+            PICTURES[i].wide = (i & 1) != 0;
+            PICTURES[i].stretched = (i & 2) != 0;
+        }
     }
 
     // The player has to read the counters in every picture that the settings offer: the normal and the wide one between
@@ -155,19 +164,16 @@ final class TouchTest {
         for (Screen screen : SCREENS) {
             Touch touch = screen.touch();
             touch.down(0, (screen.left() + screen.right()) / 2 - 1, 1, 0);
-            float stretched = (float)screen.width / screen.height;
-            for (float shape : new float[]{NORMAL, WIDE, stretched}) {
-                float width = Math.min(screen.width, screen.height * shape);
-                float height = Math.min(screen.height, screen.width / shape);
-                float left = (screen.width - width) / 2, top = (screen.height - height) / 2;
-                for (float[] box : COUNTERS) {
-                    float[] shown = {left + box[0] * width / 640, top + box[1] * height / 480,
-                            left + box[2] * width / 640, top + box[3] * height / 480};
+            for (PictureChoice picture : PICTURES) {
+                float[] place = picture.place(screen.width, screen.height);
+                for (float[] box : PictureChoice.COUNTERS) {
+                    float[] shown = {place[0] + box[0] * place[2], place[1] + box[1] * place[3],
+                            place[0] + box[2] * place[2], place[1] + box[3] * place[3]};
                     for (int i = 0; i < touch.places.length; i++) {
                         Place p = touch.places[i];
                         boolean stick = i == MOVE;
                         assert !covers(stick ? touch.circleX : p.x, stick ? touch.circleY : p.y, p.radius, shown) :
-                                "control " + i + " covers a counter of the picture of shape " + shape + " on " + screen;
+                                "control " + i + " covers a counter of the picture, " + picture.words() + ", on " + screen;
                     }
                 }
             }
@@ -339,9 +345,9 @@ final class TouchTest {
 
         // The thumb comes down on a control: LOOK, FIRE or GRENADE.
         Thumb(Screen screen, float speed, int control) {
-            touch = new Touch(speed);
+            touch = new Touch(speed, new TouchLayout());
             pixelsPerMm = screen.pixelsPerMm();
-            screen.layOut(touch);
+            touch.layOut(screen.area());
             down(control);
         }
 
@@ -351,7 +357,8 @@ final class TouchTest {
             touch.down(id, x, y, 0);
         }
 
-        // Moves the thumb by so many millimeters along each axis until the next read, and returns that.
+        // Move the thumb by mm millimeters along each axis and return the next stick reading.
+        // The reading runs from -1 to 1 after the game's dead zone comes off.
         double drag(float mm) {
             x += mm * pixelsPerMm;
             y -= mm * pixelsPerMm;

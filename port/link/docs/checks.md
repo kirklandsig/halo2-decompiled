@@ -1,13 +1,14 @@
 # What the link checks
 
 These checks help you find disagreements between source files, bad addresses in saves and unintended
-changes to game objects. For the full set of link checks, run from the repository's root:
+changes to compiled game files. To run the checks that `link.py` makes on Linux, run from the repository's root:
 
     python3 port/link.py --tag work --reach --loops
 
 Read `build/port/work/summary.txt` and the [lists beside it](program.md#how-the-link-program-is-laid-out).
-Where a check has a `*_known.tsv` file, each row explains a finding someone has reviewed.
-Use an unoptimised build for the checks of function bodies and addresses in object files.
+The command leaves the game unoptimised so that both function bodies and addresses in object files
+can be checked. See [how to read `loops.tsv`](program.md#an-optimised-game-build) for the `--loops` check.
+The `*_known.tsv` files in `port/link/` explain findings someone has reviewed.
 
 ## Variables shorter than their use
 
@@ -36,13 +37,14 @@ A linker joins two files by a name alone. Two disagreements pass it without a wo
 - **An inline function or a class table written differently in two files.** The linker keeps the first
   strong definition, or the first weak one if there is no strong one. An unoptimised link with the port's
   compiler lists the differing definitions in `bodies.tsv`.
-- **A function whose arguments or result a caller passes another way than the definition does**, as where two files
-  define a structure of one name with two sizes. A caller may then leave too little room for a result, or look for it
-  in another place. `signatures.tsv` lists them, with `--reach`. It also lists a global that one file declares larger
-  than it is.
+- **A caller and a function that disagree on how to pass an argument or return a result.** For example, two files
+  may give the same structure different sizes. The caller may then leave too little room for the result or look for
+  it in the wrong place. With `--reach`, `signatures.tsv` lists these disagreements and globals that a file
+  declares larger than their definitions.
 
-`names_known.tsv` holds the ones that are known, each with why it is no fault. The summary names a new one: read both
-files, then correct the source or add the row. It also names a row that no longer finds anything: delete it.
+`names_known.tsv` explains each reviewed disagreement. The summary marks a name as new if it has no row
+or has more forms than its row says. Read the files listed for each form, then correct the source or
+update the row. A full build also reports names that have gone. Check why before deleting their rows.
 
 The link stops and names both port files if they give the same symbol strong definitions or would
 produce the same object file, as `x.c` and `x.cpp` in one folder would.
@@ -70,18 +72,23 @@ Run this check by hand after a change that stores a new program address in the s
 
     python3 port/link/saved_state.py SAVE PROGRAM
 
-Give `SAVE` a real campaign save (`auxilary.bin`) or a folder containing saves. The newest is taken.
-Give `PROGRAM` the program that wrote it, either `image-run.elf` or a Windows executable with its
-`.map` file beside it.
+Give `SAVE` a campaign save (`auxilary.bin`) from the [saves folder](../../docs/saves.md), or a folder
+to search. The script takes the newest `auxilary.bin` below that folder, even if it holds no campaign.
+In that case give the file you want by name.
+Give `PROGRAM` the program that wrote the save. Look in `build/port/TAG/` for `image-run.elf`
+or in `windows/` below it for the Windows executable and its `.map` file. Keep those two together.
 
-The report names the addresses and the tables that hold them. `saved_known.tsv` explains seven
+The report lists words in the save that match the start address of a function, variable or class
+table. It gives each name and where it occurs. `saved_known.tsv` explains seven
 names. The game sets five again after each load and never uses the other two old addresses.
 Status 0 means all names are known. Status 1 lists a new name under `NOT KNOWN`. Check who reads
 it after a load. On Windows a small number can look like an address. Status 2 means the input
 could not be read or the program does not match the save.
 
-`game_state_header_fits_build` checks the game version, the state's base address and the checksum
-of the allocation sizes in order. It also checks the stored path and session options.
+When the game loads a save, `game_state_header_fits_build` checks the game version, the state's base
+address and a checksum of the allocation sizes in the order they were made. It checks that the stored
+path contains a backslash and the session options are valid. The [load itself](../../../src/saves/README.md)
+also checks that the saved game matches the running one.
 Changing an allocation size can make an earlier checkpoint unusable. If the last checkpoint does not fit,
 the level starts from its beginning, and the game does not say why.
 
@@ -104,16 +111,19 @@ difference is reported and fails the test only with `--game-too`. A file that is
 not compile in one of the trees alone is a failure in either build. Look for `ok` or `FAIL` for each build.
 Differing objects are kept in `build/port/same-objects-test/differ/`.
 
-The compiler is the port's, and the proof is the console's (`tools/check.py`). "The same" is a good sign. A difference
-is a fault in a change of the kind above, and only a question in one that writes the code another way (a helper split).
+This test uses the port's compiler. Even a rewrite that gives the same bytes on the console can
+give different code here. Use `tools/check.py` to settle whether the changed functions still match
+the console's program.
 
 ## The compiler's own checkers
 
-[`port/checks`](../../checks/README.md) builds such a game, plays it and sorts the findings with one command. To build
+[`port/checks`](../../checks/README.md) builds the game with the compiler's run-time checks, plays it
+and sorts the findings with one command. To build
 one by hand, note that `link.py` takes one compiler option at a time. Repeat `--flag=FLAG` for the game's files and the
-port's C++ files. Repeat `--port-flag=FLAG` for the port's C files in the Linux build. `--source PORTFILE=FILE`
-substitutes a file for that build. Give `PORTFILE` from the repository's root and use the same file extension for
-`FILE`.
+port's C++ files. Repeat `--port-flag=FLAG` for the port's C files in the Linux build.
+To try a replacement for a port file, use `--source PORTFILE=FILE` for Linux or
+`--windows-source PORTFILE=FILE` for Windows. Give `PORTFILE` from the repository's root and
+use the same file extension for `FILE`.
 
 These options change compilation. The Linux link command in `port/linker/host_link.py` does not
 pass the sanitizer flags to the linker. A checked build also needs the handlers for the checks

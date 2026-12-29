@@ -59,7 +59,8 @@ def build(online, out):
     """Build the test in out and return its path. Take the networking
     sources from online and the changing_network test files from here."""
     probe = build_test.load_probe(ROOT)
-    like = argparse.Namespace(compiler="clang", target="msvc-elf", std="gnu++11", cc="fastcall", host_headers=False)
+    compile_options = argparse.Namespace(compiler="clang", target="msvc-elf", std="gnu++11",
+                                         cc="fastcall", host_headers=False)
     os.makedirs(out, exist_ok=True)
 
     def source(name):
@@ -67,7 +68,7 @@ def build(online, out):
 
     jobs = []
     for name in ("online_offline.cpp",) + build_test.NATIVE_GAME_SIDE + ("changing_network_test.cpp",):
-        command = build_test.compile_command(probe, like, source(name))
+        command = build_test.compile_command(probe, compile_options, source(name))
         jobs.append((name, command[:-1] + ["-I" + online, build_test.NATIVE_FLAG, command[-1]]))
     for name in HOST_SIDE:
         jobs.append((name, build_test.RUNTIME_CC + [build_test.NATIVE_FLAG, "-I" + online, "-c", source(name)]))

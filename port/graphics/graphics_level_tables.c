@@ -320,9 +320,10 @@ int port_level_own(int mode, int way, DWORD *header, DWORD *size)
 	case PORT_LEVEL_DEPTH_LOOKUP_SECOND:
 		return port_level_global(0x14, 1, header, size);
 	case PORT_LEVEL_LIGHT: case PORT_LEVEL_LIGHT_BITMAP: case PORT_LEVEL_CROSSHAIR:
-			/* A compressed texture with six levels stands in for the
-			   light's texture or the crosshair. Those seen in the game
-			   are of this kind. */
+			/* Build a representative header for the light or crosshair.
+			   The textures seen in the game are compressed and have six
+			   levels. For shader selection, port_level_header_swizzled
+			   represents DXT1 as A8R8G8B8 and several levels as four. */
 		port_level_header_swizzled(PORT_DEVICE_DXT1, 0, 6, header, size);
 		return 1;
 	case PORT_LEVEL_LIGHTMAP:

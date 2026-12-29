@@ -18,6 +18,7 @@ STUCK = 0.2                 # a step that moved the unit less than this met a wa
 THROWN = 2.0
 EDGE, GAIN = 0.8, 0.3       # nearer to a fall than this it steps in, where that brings it so much farther from one
 AWAY = (0.0, 90.0, -90.0, 135.0, -135.0)    # where such a step may go, in degrees from straight back, the best first
+BLOCKED_TURNS = (0.0, 90.0, -90.0, 0.0)     # first direction to try after each failed step back, in degrees
 ALL_ROUND = tuple(math.radians(t) for t in range(0, 360, 45))       # the ways looked along for a fall near a place
 STICK_EVERY, TURNED = 2, 5.0                # while the view turns by more than so many degrees the stick is set anew so often
 Move = collections.namedtuple("Move", "second vx vy")       # what the feet do from a second on, for the aim
@@ -50,8 +51,8 @@ class Steps:
     """One step at a time, in f["step"]: the tick and the place it began at, its way in the world, and what it is
     for. f is the fight's state (fight.py).
     f["side"] is the way of a dodge, 1 to the left of the enemy's direction and -1 to the right. f["aside"] is the way
-    of a step past a friend, 1 to the right of the view and -1 to the left. f["blocked"] counts the steps back in a row
-    that met a wall, from 0 to 3 and round again, and picks the turn of the next one."""
+    of a step past a friend, 1 to the right of the view and -1 to the left. f["blocked"] indexes BLOCKED_TURNS.
+    A blocked step back or a blocked step in from an edge advances it, wrapping around after the last turn."""
 
     def begin_step(self, f, tick, pos, way, **what):
         f["step"] = dict(t0=tick, way=way, **what)
@@ -59,9 +60,10 @@ class Steps:
 
     @staticmethod
     def step_over(f, pos, tick):
-        """Forget the last step once it is over. After a step back or a step past a friend that met a wall, the next one
-        takes another way. After a dodge that met a wall the next dodge goes the same way again: f["side"] is turned
-        round here and once more in dodge."""
+        """Forget the last step once it is over. After a blocked step past a friend, prefer the opposite
+        of the side tried. A blocked step toward an enemy for a blow reverses the preferred side for
+        passing a friend. A blocked dodge flips f["side"] here so that the
+        next dodge near the starting line flips it back and tries the same direction again."""
         st = f.get("step")
         if not st or tick < st["t0"] + (DODGE if st.get("dodge") else STEP):
             return
@@ -71,7 +73,7 @@ class Steps:
         elif st.get("aside"):
             f["aside"] = -st["aside"] if stuck else st["aside"]
         else:
-            f["blocked"] = (f.get("blocked", 0) + 1) % 4 if stuck else 0
+            f["blocked"] = (f.get("blocked", 0) + 1) % len(BLOCKED_TURNS) if stuck else 0
         f.pop("step")
 
     @staticmethod
@@ -121,7 +123,7 @@ class Steps:
         footing. Near an edge it goes along it or round the enemy, to where a blow does not throw the unit off. On a car the
         step back to its middle line, wherever the enemy is: they push."""
         away = heading(pos, self.back_to_middle(pos)) if self.middle_line() else heading(place, pos)
-        turn = (0.0, 90.0, -90.0, 0.0)[f.get("blocked", 0)]
+        turn = BLOCKED_TURNS[f.get("blocked", 0)]
         ways = [way for way in (away + math.radians(t) for t in (turn, *AWAY)) if self.footing(pos, way)]
         if ways:
             # (max takes the first of the best, so that on open floor it stays with the first way)

@@ -88,8 +88,10 @@ final class Pads implements InputManager.InputDeviceListener {
                 connect(i, devices[i]);
     }
 
-    // Let a controller play that the player has just used. The first one plays for the first player, in the place of the
-    // touch controls, and each further one for the next player. One that plays already goes on.
+    // Let the controller that the player just used play in its slot. A controller that already plays keeps its slot.
+    // Slots gives a controller without a slot the first player's place if it is free, then the first free place
+    // whose last controller has the same descriptor, then the first other free place.
+    // A controller in the first player's place takes over from the touch controls.
     private void use(InputDevice device) {
         int id = device.getId(), i = slots.find(id);
         if (i >= 0 && plays(i))

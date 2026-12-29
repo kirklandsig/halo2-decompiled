@@ -1,7 +1,8 @@
 /* Test the Vulkan backend's tables and draw settings without opening a device.
    Start with main for the checks on device setup, fences, queries, deadlines, texture limits,
    image storage, pixel differences, allocation, drawing and shader preparation.
-   The Python runner also checks which pixel the stencil report names and when the reports stop.
+   The Python runner checks that the eighth and ninth stencil differences together
+   produce exactly one report naming the expected pixel.
    It sets HALO2_PORT_VULKAN_TEXTURE_ROOM to "5,4099". main checks what the
    backend makes of that.
 
@@ -859,7 +860,8 @@ static void test_shader_slots(void)
 	test_check("the last pipeline releases the slot", shaders[1].gone && port_vk_shaders_gone == 2);
 	port_vk_own_done = 1;
 	record.shape.fixed[0] = PORT_FIXED_SET;
-	/* Each search for a key that is not there skips the slot of its hint and then both slots. */
+	/* A search for a missing key checks the hinted slot first, then both slots.
+	   That makes three failed hash comparisons per search. */
 	test_check("looking for an open shape allocates nothing and counts one lookup",
 		port_vk_pipeline_open(&record) < 0 && port_vk_shaders_gone == 2 &&
 		port_vk_lookups[0] == 1 && port_vk_lookups[1] == 3 && port_vk_lookups[2] == 0);
@@ -1167,7 +1169,13 @@ static void test_mapping(void)
 		port_vk_bind_and_map(1, 1, VK_WHOLE_SIZE, &mapped) && mapped == &maps);
 }
 
-/* The open hash filters the list. Only a full match counts, and the original hash distinguishes settled forms. */
+/* Check how the backend finds saved shapes that match an open shape.
+   A settled shape fixes how the shader selects and filters mip levels.
+   An open shape takes those settings from the draw. The magnification and
+   minification filters stay fixed.
+   The hash of the open form narrows the search. The full records must still match
+   after opening a copy. The original hash distinguishes a settled form from one
+   that is already open. */
 static void test_open_records(void)
 {
 	struct port_vk_shape_record saved = { 0 }, open;

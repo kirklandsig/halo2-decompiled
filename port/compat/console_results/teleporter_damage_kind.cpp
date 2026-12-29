@@ -1,5 +1,5 @@
 // Check that reading a teleporter's damage category preserves the whole byte. A blocked teleporter writes
-// _damage_unannounced, which is 0x29.
+// _damage_blocked_teleporter, which is 0x29.
 // The console declares the field as bool, which can make clang retain only the low bit.
 
 #include "../../../src/players/player_lifecycle.cpp"

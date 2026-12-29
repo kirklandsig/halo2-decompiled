@@ -2,7 +2,7 @@
 import math
 
 from measures.game import (
-    CARRIED_POSITION, HILL_HIDES, Level, check_camouflage, has_teams, in_hill, player_at, read_game, settings_of)
+    HILL_HIDES, Level, check_camouflage, has_teams, in_hill, player_at, read_game, settings_of)
 from measures.layout import PROBE_MOST, TICKS
 from measures.walking import Walker
 
@@ -40,7 +40,7 @@ def walk_into_hill(probe, most):
         if mine is None:
             yield probe.ticks(10)
             continue
-        position = mine[CARRIED_POSITION]
+        position = mine.position
         middle = got["middle"]
         if in_hill(got, me) and math.dist(position[:2], middle[:2]) < 0.6 * middle[3]:
             break
@@ -96,7 +96,10 @@ def judge_points(first, last, inside, seconds):
 
 
 def judge_hiding(got, body):
-    """Whether who stands in the hill is hidden (BODY, of Level.carried): by the type's setting, or for everybody."""
+    """Return a verdict on the camouflage of the player in the hill.
+    BODY is the reading from Level.carried. The player should be hidden if either
+    the hill setting or the setting for all players calls for camouflage.
+    The check passes if the measured camouflage matches that expectation."""
     values, _ = settings_of(got)
     hides = bool(values[HILL_HIDES] or values[0x15])
     return ("camouflage in the hill", "setting 0x%x %s" % (HILL_HIDES, "on" if values[HILL_HIDES] else "off"),

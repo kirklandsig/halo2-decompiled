@@ -234,11 +234,13 @@ static unsigned long long port_raster_list_bands(struct port_raster_corners *lis
 }
 
 /* Check each triangle's band mask when HALO2_PORT_RASTER_BAND=check.
+   Use the box that remains after setup trims empty rows. This check
+   cannot detect a covered row that setup removes from either end.
    For a box wider or taller than 64 pixels, require the mask of all
    bands in the box. Otherwise test the pixels one at a time. The mask
-   must include every band with a covered pixel and no band outside
-   the box. Where setup tests coverage, require an exact match, including
-   the bit for texture counts when no pixel is covered. */
+   must include every band with a covered pixel in the recorded box
+   and no band outside it. Where setup tests coverage, require an exact
+   match, including the bit for texture counts when no pixel is covered. */
 static void port_corners_covered_check(struct port_raster_corners const *list, unsigned count, unsigned bands,
 	struct port_pixel_state const *pixel)
 {

@@ -1,7 +1,8 @@
 """Read the game's actors, identify enemies and pursue those a script waits for.
 Start with actors for each reading, foes for the list of enemies and hunt for the walk toward one.
 
-Each Actor has a record number in the game's list. sight measures how well it sees the unit.
+For an ordinary Actor, record is its index in the game's actor list. For a swarm creature, record is its
+object handle. The game keeps one actor for the whole swarm. sight measures how well the actor sees the unit.
 A value of 0 means it cannot see the unit. A value of -1 means it knows nothing about the unit.
 left is its remaining body and shield combined. sight and left are None when unread.
 rides is True for one in a vehicle or at a mounted gun. The unit fires at it, but the hunt does not go to it on foot:
@@ -105,9 +106,11 @@ class Enemies:
         return got
 
     def hit(self, tick, pos):
-        """Record a hit on the unit since the last reading, in s["hit_at"] and s["hit_by"]. Return True if it took more
-        than 0.02 of the shield. A loss of more than 0.002 of shield or body is a hit, taken for the nearest enemy's
-        that sees the unit. One left alone is an enemy again by it, if near."""
+        """Record the tick of a hit in s["hit_at"]. Measure losses since the previous available vitality reading.
+        Return True if the unit loses more than 0.02 of its shield.
+        A loss of more than 0.002 of shield or body counts as a hit. Blame the nearest enemy that sees the unit
+        and save its position in s["hit_by"]. If no enemy sees the unit, leave that position unchanged.
+        If the attacker is close enough, stop leaving it alone."""
         s, now = self.s, self.s.get("vitality")
         was = s.get("vitality_before")
         if now is None:
@@ -181,9 +184,10 @@ class Enemies:
         return a.left is not None and 0.0 < a.left <= VITALITY_FLOOR
 
     def hidden(self, a, d, tick):
-        """Whether the enemy a, d away, is one the fight passes over: it has not seen the unit for UNSEEN ticks, for a
-        wall between them most often, and is not within step_away; one that near too, once that has been so for 150
-        ticks and nothing has hit the unit. Never one that the script waits for (ONLY) and the unit has gone up to."""
+        """Return True if the fight should skip enemy a at distance d because it cannot see the unit.
+        A wall often blocks its view. Beyond step_away, skip it after UNSEEN ticks without sight of the unit.
+        At closer range, require at least 150 ticks without sight and more than 150 ticks since the last hit.
+        Never skip an enemy whose sight is unread or one within melee range whose squad the script requires (ONLY)."""
         blind = self.s.setdefault("blind", {})
         if a.sight is None or a.sight > 0 or d <= self.o["melee"] and a.squad in levels.ONLY.get(self.goal, ()):
             blind.pop(a.record, None)

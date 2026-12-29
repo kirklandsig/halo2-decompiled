@@ -217,7 +217,9 @@ static void resize_f11(void)
 		compare_fitted(100, 90, 100 * 4) == 0);
 }
 
-/* Alt+Enter, by the system's messages for keys with Alt held */
+/* Check that Alt+Enter switches to full screen without sending Enter
+   to the game as A. A second press restores the window's size.
+   Send the system's key messages for keys pressed with Alt held. */
 static void resize_alt_enter(void)
 {
 	struct port_window_status status;
@@ -251,8 +253,10 @@ static void resize_alt_enter(void)
 		client_is(500, 360));
 }
 
-/* Alt pressed and let go alone: the system's default would enter its
-   menu's own loop, which holds every message until the menu is left */
+/* Check that the next key reaches the game after the player presses
+   and releases Alt alone. By default the system enters a menu loop
+   that can consume the next key and block the window's normal
+   message pump until the player leaves the menu. */
 static void resize_alt_alone(void)
 {
 	struct port_window_status status;

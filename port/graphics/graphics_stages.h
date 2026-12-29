@@ -378,14 +378,21 @@ void port_pixel_plan_span_wait(unsigned band, unsigned lane, float const diffuse
 void port_pixel_plan_span_lods(struct port_pixel_plan *plan, unsigned band, unsigned lanes,
 	struct port_pixel_state *state, struct port_lod_planes const *planes, long const columns[], long row);
 
-/* what can tell that a pass leaves pixels as they are (port_pixel_plan_dark_by): the parts of the
-   first color that must be 0, those of the second from bit 4 on, and whether a stage's texels can */
+/* port_pixel_plan_dark_by returns a mask of inputs that can prove a pass
+   leaves the pixel's color unchanged. Bits 0 through 3 select components
+   of the first color. Bits 4 through 7 select components of the second.
+   For either color, all selected components must be zero. A color with
+   no bits set cannot prove this. PORT_DARK_TEXELS means the texels of
+   a single stage can prove it. Return 0 if none of these tests apply. */
 #define PORT_DARK_SECOND 4
 #define PORT_DARK_TEXELS 256u
 unsigned port_pixel_plan_dark_by(struct port_pixel_plan const *plan);
-/* port_pixel_plan_dark_texels returns 1 if the first texels that are read can tell it: some test for zeros is there, and
-   no stage has to be read in every case. port_wide_dark_stages returns the stages whose texels told it of the band's last
-   group, a bit each. */
+/* port_pixel_plan_dark_texels returns 1 if the plan has a zero test
+   and no stage that must always be read. The zero test can use a vertex
+   color alone.
+   port_wide_dark_stages returns a mask for one stage or a pair whose
+   texels proved that every lane in the band's last group kept its color.
+   It returns 0 if the band keeps no such test for reuse. */
 int port_pixel_plan_dark_texels(struct port_pixel_plan const *plan);
 unsigned port_wide_dark_stages(unsigned band);
 
@@ -428,8 +435,21 @@ void port_wide_triangle_begin(struct port_pixel_plan const *plan, unsigned band,
    and 3 ask for the coordinates of stages 1 and 2 in INPUTS, and a group may start at
    the columns from *LEAST to *MOST.
 
-   _even_unchanged returns how many of COUNT adjacent groups, from COLUMN on, stay as
-   they are by their texels alone.
+   _even_unchanged counts consecutive groups of eight pixels whose texels
+   alone prove that their colors stay unchanged. Start at COLUMN on ROW.
+   Stop at the first group that fails the test or after COUNT groups.
+   The colors and fog must be finite.
+
+   _dark_way returns the fraction of the distance in texels from LEFT
+   to RIGHT on ROW over which the pixels keep their colors. It returns
+   1 for the whole distance and 0 if it cannot prove any of it.
+   Perspective can make this fraction differ from the fraction of pixels.
+   FIRST and LAST hold the groups' inputs at the two ends. The texels at
+   LEFT must already prove that the first group keeps its colors.
+   Both ends must lie in the triangle. For each stage whose coordinates
+   the rasterizer interpolates, q must equal 1 at every corner.
+   The absolute values of u and v at those corners must not exceed REACH.
+
    _even_shade shades the group at COLUMN. TEXELS_TELL lets the texels say that the
    group stays as it is, for a draw that writes nothing but color. */
 #define PORT_PIXEL_FORM_OF_EIGHT(form) \

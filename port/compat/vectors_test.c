@@ -2,8 +2,9 @@
    Start at every_call for the groups of operations and at compare for the comparison rules.
    Each input runs in one rounding mode. Cycle through the four modes in groups of 1,024 inputs.
    The Python driver compares checksums across processors.
-   Checks of float and double results accept any two NaNs because processors can propagate different operands.
-   The ordered operations also check which NaN the instruction returns. */
+   The four_floats and two_doubles comparisons accept any two NaNs because processors can propagate different operands.
+   The exact_bits comparison checks every bit, even for floating-point results.
+   The ordered operations use it to check which NaN the instruction returns. */
 
 #include <fenv.h>
 #include <stdint.h>

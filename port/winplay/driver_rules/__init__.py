@@ -33,7 +33,8 @@ KEYS = {
     "loose": ("arms, stretches", "the Weapon to go to, None for none"),
     "loose_way": ("arms", "(its handle, the tick the way to it began)"),
     "loose_went": ("arms", "{a weapon's handle: the tick it was gone to or given up}"),
-    "loose_tried": ("arms", "{a weapon's handle: the tick it was chosen}, with nothing left in hand"),
+    "loose_tried": ("arms", "{a weapon's handle: the first tick it was chosen in the current record}. A search with ammunition "
+                            "starts a new record. A search without it keeps recent choices."),
     "loose_said": ("arms", "the weapon that the log was last told of"),
     "looked_round": ("arms", "the tick weapons were last looked for"),
     # ---- the car of the ninth level's last fight

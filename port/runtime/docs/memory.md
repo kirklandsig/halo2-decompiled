@@ -1,11 +1,12 @@
 # Memory
 
-Where the game's memory has to lie, and how the runtime gets it there.
+Where the game's memory has to lie on Linux and Windows, and how the runtime gets it there.
 
 ## The fixed places
 
 The port needs three ranges at addresses it cannot choose, since the game's own code has them (`host_memory.h`).
-Everything else goes where the host puts it.
+The addresses at the right of each range are the first bytes beyond it. Linux uses 4 KB pages here.
+The runtime also [looks for low addresses](#memory-the-game-asks-for-without-an-address) for the game's other allocations.
 
 | What | Linux | Windows (64 KB units) |
 | --- | --- | --- |
@@ -18,20 +19,23 @@ If a library already occupies a range, **the program starts again by itself**, u
 
 - **Linux** (`places_linux.c`). The same process runs the program again. It first tries to turn off address
   randomisation. If the system refuses or the range is still taken, it tries other layouts. The retries are silent.
-- **Windows** (`places_windows.c`): a new process of the same program is made stopped, its places are reserved from
-  outside, and only then it goes on. The first process waits and ends with the second one's status; to Ctrl+C, the
-  text window's close and whoever started them the two are one program. One line says what sat there.
+- **Windows** (`places_windows.c`). The first process starts a suspended copy of the program, reserves the ranges
+  in that copy and lets it run. It waits for the copy and returns its exit status. The two processes act as one
+  when the player presses Ctrl+C or closes the text window. The log names what occupied the range.
 
-**When no start helps** the program goes on, since a test may not need the place; the game's first call for its memory
-then says what sits there and ends with status 2.
-A 32-bit Windows has no such addresses, and the runtime says so. `check-pc.exe` makes ten of these starts.
+**When no start helps** the program continues because a test may never use the missing range.
+The runtime reports a conflict in the graphics ranges when it tries to map them. If either view is still missing
+or the game's own range is unavailable, the first `XPhysicalAlloc` ends the program with status 2.
+The runtime also reports when 32-bit Windows cannot supply the addresses. `check-pc.exe` tests the ranges
+over ten starts.
 
 ## Memory the game asks for without an address
 
 `VirtualAlloc` with no address gives memory below 0x80000000 while there is room. The game counts on it: the allocator
 of its caches (`src/memory/physical_memory.cpp`) compares addresses as signed numbers, and with a higher one it loads no
-animation ahead. Windows gives low addresses by itself. On Linux `port_pages_low` picks the place, from the top down to
-0x10000000 and then from the top again.
+animation ahead. Windows gives low addresses by itself. On Linux `port_pages_low` starts at 0x80000000 and
+searches down to 0x10000000. Each allocation continues below the last one. If the search runs out of room it
+tries again from the top. On x86, if both searches fail, the kernel chooses the address.
 
 ## One block at two addresses (the graphics memory)
 
@@ -58,7 +62,11 @@ memory for them, at an address the host picks, 32 blocks at most:
   The change covers every page the range touches. Stop all threads running code on those pages before making
   them writable.
 - `port_host_code_memory` allows reads, writes and execution at once. The software renderer uses it for code
-  it writes anew for each draw. Some systems refuse these permissions.
+  it writes anew for each draw. No thread may run the bytes another thread is writing.
+  Some systems refuse these permissions.
+
+Free either kind of block with `port_host_code_memory_free(address)`. Pass the address the allocation returned,
+and first stop all threads running code in the block.
 
 Both allocation calls return NULL and set `errno` on failure. Their callers can go on without the block.
 The Windows crash report names the block containing the fault address. On Linux the port's C code calls with the stack

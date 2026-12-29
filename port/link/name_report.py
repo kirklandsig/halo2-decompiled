@@ -76,6 +76,10 @@ Place = collections.namedtuple("Place", "said at stack base frames", defaults=[(
 # One crash, or a standstill with the main thread's place. known: the return addresses that the player's program itself
 # found; others: the other threads' Places.
 Crash = collections.namedtuple("Crash", "place known others")
+# Linux can report the same crash twice. Keep the runtime's callers and the signal handler's frames
+# separate until we know which list is longer. A missing address gives at=None. The library caller,
+# when known, is a one-element list to put before either chain.
+LinuxCrash = collections.namedtuple("LinuxCrash", "said at callers frames library_caller")
 
 
 def numbers(text):
@@ -108,21 +112,24 @@ def linux_crashes(text):
     """Read crashes from either the runtime or the link's signal handler.
     Merge a signal line with the preceding crash at the same address.
     Keep the longer of the two caller lists, behind the runtime's word on who called the library that a crash is in."""
-    # Each crash has its line, its address, the runtime's callers, the signal handler's frames and the caller of the
-    # library it is in. All but the line are lists, empty where the report has nothing.
     crashes = []
     for line in LINUX_LINE_RE.finditer(text):
         fault, frame = FAULT_RE.match(line.group()), FRAME_RE.match(line.group())
         if line.group("crash"):
-            crashes.append([line.group("crash"), numbers(line.group("at"))[:1], numbers(line.group("callers")), [],
-                            numbers(line.group("library_caller"))])
-        elif fault and not (crashes and crashes[-1][1] == numbers(fault.group(2))):
-            crashes.append([line.group(), numbers(fault.group(2)), [], [], []])
+            at = int(line.group("at"), 16) if line.group("at") else None
+            crashes.append(LinuxCrash(line.group("crash"), at, numbers(line.group("callers")), [],
+                                      numbers(line.group("library_caller"))))
+        elif fault:
+            at = int(fault.group(2), 16)
+            if not crashes or crashes[-1].at != at:
+                crashes.append(LinuxCrash(line.group(), at, [], [], []))
         elif frame and crashes:
-            crashes[-1][3] += numbers(frame.group(1))
-    chains = [library_caller + max(callers, frames, key=len) for _, _, callers, frames, library_caller in crashes]
-    return [Crash(Place(said, at[0] if at else None, chain, None), chain, [])
-            for (said, at, *_), chain in zip(crashes, chains)]
+            crashes[-1].frames.append(int(frame.group(1), 16))
+    result = []
+    for crash in crashes:
+        chain = crash.library_caller + max(crash.callers, crash.frames, key=len)
+        result.append(Crash(Place(crash.said, crash.at, chain, None), chain, []))
+    return result
 
 
 def standstills(text, system):

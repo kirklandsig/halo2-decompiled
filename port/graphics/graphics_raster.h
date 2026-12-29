@@ -291,8 +291,12 @@ unsigned long port_raster_queued_pixels(void);
    On 0 the device waits for queued draws and clears the rectangle itself. */
 int port_raster_clear(struct port_target const *target, DWORD x, DWORD y, DWORD width, DWORD height, DWORD mask,
 	D3DCOLOR color);
-/* a copy of a target's pixels, queued (the present's frame for the window or
-   the frame file), and the wait until the copy of that ticket is whole */
+/* Queues a copy of the presented frame for the window or the frame file.
+   OUT must have room for all the target's pixels at four bytes per pixel.
+   Returns 1 and sets TICKET on success. The queue owns OUT until
+   port_raster_copy_wait returns for that ticket.
+   Returns 0 if the copy cannot be queued. The caller must then wait for
+   queued draws before reading the target itself. */
 int port_raster_copy(struct port_target const *target, void *out, unsigned long *ticket);
 void port_raster_copy_wait(unsigned long ticket);
 /* a visibility test's draws, queued with their counts to come.

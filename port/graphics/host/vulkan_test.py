@@ -33,7 +33,8 @@ def main():
     requested_megabytes = 4096 + 3  # The backend keeps the low twelve bits, which give 3 MB.
     env = test_settings.fresh(HALO2_PORT_VULKAN_TEXTURE_ROOM=f"{requested_slots},{requested_megabytes}")
     result = subprocess.run([program], env=env, stderr=subprocess.PIPE, text=True)
-    # The test reports the same stencil difference for the eighth and ninth time.
+    # The test submits the same stencil difference twice. Only the eighth difference
+    # should produce a report. The ninth should produce none.
     stencil = "most apart (0 depth steps) at 4, 2: 00123400 against 00123401"
     if result.returncode or result.stderr.count(stencil) != 1:
         sys.stderr.write(result.stderr)

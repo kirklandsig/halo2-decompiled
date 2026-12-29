@@ -21,11 +21,13 @@ static uint64_t bytes_hash(uint64_t mark, void const *bytes, size_t count)
 	return mark;
 }
 
-/* The pipeline cache that the watch plays when WATCH_CODE is set. The VkPipelineCache handle is then a
-   pointer to a struct codes. vkGetPipelineCacheData gives the cache out as bytes, and vkCreatePipelineCache
-   checks such bytes when they come back. They are a 32-byte device header followed by a 256-byte record
-   per cached graphics pipeline hash.
-   Each record contains the pipeline hash, its bitwise complement and padding derived from the hash. */
+/* The watch simulates a pipeline cache when WATCH_CODE is set. The VkPipelineCache handle then
+   points to a struct codes. vkGetPipelineCacheData returns the cache as bytes. vkCreatePipelineCache
+   checks those bytes when the caller supplies them again.
+   The 32-byte header starts with four 32-bit words. They give the header size, header version 1,
+   vendor ID and device ID. The 16-byte pipeline cache UUID follows.
+   Each cached graphics pipeline has a 256-byte record after the header. It contains the pipeline
+   hash, its bitwise complement and padding derived from the hash. */
 enum { CODE_HEAD = 32, CODE_BYTES = 256, CODES = 4096 };
 struct codes { int count; uint64_t marks[CODES]; };
 
@@ -365,7 +367,8 @@ static void shader_instruction(struct shader_read *s, uint32_t const *word, uint
 	}
 }
 
-/* WATCH_SHADERS: every shader as a file of its own in that folder */
+/* Save each original shader in a numbered .spv file in the folder named by WATCH_SHADERS.
+   This runs before half_shader can change the code sent to the driver. */
 static void shader_keep(const VkShaderModuleCreateInfo *i)
 {
 	static int number;

@@ -12,8 +12,8 @@ File names often start with the subsystem, such as `actor_...`, `sound_...`,
 `network_...`, `object_...` or `simulation_...`. `physlib_...` covers both the physics
 library, in `src/physics_library/`, and the game code that uses it, in `src/physics/`.
 
-No two files share a name, and an `#include` gives the name without a folder.
-This finds a file:
+No two source files or headers share a name, so an `#include` gives the name
+without a folder. From the repository root, this prints `include/weapons/weapons.h`:
 
 ```
 git ls-files '*/weapons.h'
@@ -34,8 +34,8 @@ description of a record.
 headers changes the order in which the compiler sees some functions. With whole-program
 optimization, that changes the machine code of 23 network session functions.
 
-Most functions have a comment above them that says what they do. Two indexes help
-you find functions and global variables in the original console executable (retail).
+Most functions have a comment above them that says what they do. These indexes
+describe the original console executable, called retail here.
 
 | File | What it lists |
 | --- | --- |
@@ -46,11 +46,12 @@ you find functions and global variables in the original console executable (reta
 The `calls` column in `config/functions.csv` lists the targets of direct calls
 and jumps that pass control to another function instead of returning.
 
-To find a function by a word, search for the word in front of a bracket. This lists the functions
-that have "grenade" in their names, with file and line:
+To find a function by part of its name, search for the name before the opening
+parenthesis. This lists declarations and definitions with `grenade` in the
+name, with file and line:
 
 ```
-grep -rnE '^\S.*grenade\w*\(' src
+rg -n '^\S.*grenade\w*\(' src/
 ```
 
 The [index by word](README.md#where-do-i-find-) has the most common questions.
@@ -67,15 +68,15 @@ hex. These globals need no row in `config/globals.csv`.
 To look up an old name such as `function_163ba0`, see
 [RENAMES.tsv](RENAMES.tsv). Its last column gives the new name.
 
-A link to a file directly in `src/` or `include/`, from the time when neither had folders,
-leads nowhere now. [FOLDERS.tsv](FOLDERS.tsv) has the old path of every file and the new one.
-A file that had another name before that time is in `RENAMES.tsv`. Both tables show the names
-of the physics library as they begin today, with `physlib_`. They had another prefix before.
+For an old link such as `src/weapons/projectiles.cpp`, look up the path in the first
+column of [FOLDERS.tsv](FOLDERS.tsv). The second gives the current path,
+`src/weapons/projectiles.cpp`. If the file itself changed name, look up
+the name in `RENAMES.tsv` first. Both tables use the current `physlib_`
+prefix for the physics library.
 
-These names were chosen here, from what the code does. They are not the original
-developers' names. Those with `physlib_` belong to the physics library, which a third
-party made, or to the game's code that uses it. [PROVENANCE.md](../PROVENANCE.md) has the
-rules.
+The names in the source were chosen here from what the code does. They are
+not the original developers' names. [PROVENANCE.md](../PROVENANCE.md) has
+the rules.
 
 ## What the names say
 
@@ -116,20 +117,25 @@ is measured and what the compiler does.
 | `// @stub 0x3e2330` | the empty function below stands in for the library function at this address, which is not part of this source (`src/stubs/`) |
 | `// @flags /O2 ...` | compiler options for this file, read from the first 30 lines |
 
-The build adds these options after its defaults. If the file has no such line
-in the first 30 lines, the build takes the options from `config/files.json`.
+The build starts with `/GL /Gr` and adds the options from the first `@flags`
+line it finds in the first 30 lines. If there is none, it uses the file's
+entry in `config/files.json`, or that file's `default` if there is no entry.
 
 `GAME_BUILD` is defined for the whole-game build and the native port. The checker
-leaves it undefined when it compares functions with retail. Most differences are one
-line of the source, by a name of `include/base/port_differences.h`: `PORT_RETURN_IF(...)`
-stands for nothing in the checker's build, and `CONSOLE_ONLY(...)` for nothing in the
-port. `include/base/math/float_rounding.h` has the names for where a number is rounded.
+leaves it undefined when it compares functions with retail.
 
-To read the game as it is on the disc, pass over each name that begins with `PORT_` and what
-is in its brackets. Three names hold something of the console's: `PORT_OR_CONSOLE(a, b)`, where
-`b` is the console's form, and `PORT_ROUNDED(x)` and `PORT_UNROUNDED(x)`, which are plain `x` there.
+Most differences fit on one line. To read the console version, apply these
+rules from [port_differences.h](../include/base/port_differences.h) and
+[float_rounding.h](../include/base/math/float_rounding.h):
 
-Longer code of the port's stands in a header of its own under `#if GAME_BUILD`.
+- Keep the code inside `CONSOLE_ONLY(...)`. The port leaves it out.
+- Read `PORT_OR_CONSOLE(a, b)` as `b`. The port uses `a`.
+- Read `PORT_ROUNDED(x)` and `PORT_UNROUNDED(x)` as `x`.
+- Skip the other `PORT_` macros in these headers, including their arguments.
+  For example, `PORT_RETURN_IF(condition, result)` adds an early return
+  only when `GAME_BUILD` is defined.
+
+Some longer changes have their own header with a `#if GAME_BUILD` branch.
 For example, `include/rendering/render_depth_state.h` makes `g_render_state_depth_function`
 and `g_render_state_depth_write_enabled` entries in `g_render_state_cache` at
 indices 57 and 64. The first selects the depth comparison. The second controls

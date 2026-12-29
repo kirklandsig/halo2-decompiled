@@ -4,7 +4,7 @@ import math
 
 from measures.carrying import goals, nearest_goal, set_out, step_aside
 from measures.game import (
-    ASSAULT, CARRIED_POSITION, CTF, FLAG_AWAY, NEUTRAL, NEUTRAL_MODE, ONE_SIDED, Level, carries_something, held_by,
+    ASSAULT, CTF, FLAG_AWAY, NEUTRAL, NEUTRAL_MODE, ONE_SIDED, Level, carries_something, held_by,
     player_at, read_game, settings_of, slot_state)
 from measures.layout import TICKS, WALK_MOST
 from measures.walking import Walker
@@ -29,7 +29,7 @@ def walk_home(probe, walker, me, team, seconds):
         if not mine or not places:
             yield probe.ticks(10)
             continue
-        position = mine[CARRIED_POSITION]
+        position = mine.position
         place = nearest_goal(places, position)[0]
         far, now = math.dist(place, position), got["flags"][team][0]
         near = min(near, far)
@@ -123,10 +123,10 @@ def send_home(probe, seconds):
         if not away:
             break
         last = now
-        at, unit = level.place(thing), got["players"][me]["unit"]
+        at, unit = level.position_of(thing), got["players"][me]["unit"]
         mine = level.carried(unit) if unit != -1 else None
         if at and mine:
-            position = mine[CARRIED_POSITION]
+            position = mine.position
             if there is None and math.dist(at, position) < 0.7:
                 there, left = probe.tick, now
             if there is not None and probe.tick - there > seconds * TICKS:
@@ -151,7 +151,11 @@ def send_home(probe, seconds):
 
 
 def wait_for_way_home(probe, side, away, seconds):
-    """Waits until a flag or a bomb of SIDE that is AWAY goes home by itself, SECONDS from now; the verdict."""
+    """Wait for SIDE's flag or bomb to go home by itself and return the verdict.
+    AWAY says whether it is still away from home. SECONDS is the expected time left.
+    Allow up to 15 extra seconds to observe the return. Treat a failed game reading
+    as a return home. The check passes if the object is no longer marked as away
+    and the elapsed time is within 2.5 seconds of SECONDS."""
     start, left = probe.tick, seconds
     while away and probe.tick < start + (max(seconds, 0) + 15) * TICKS:
         yield probe.ticks(5)

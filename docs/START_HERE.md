@@ -1,9 +1,11 @@
 # Start here
 
-For a fork, you can [build and check the native port](../port/README.md#first-steps-for-work)
-on Linux without the Xbox development kit (SDK) or game files. To compare
-the compiled source with the original Xbox executable (retail), follow the
-steps below.
+This guide is for a first contribution. To work on the port, start with
+[First steps for work](../port/README.md#first-steps-for-work). You can build
+and check the port on Linux without the Xbox development kit (SDK) or game files.
+
+Follow the steps below to change the game's source and check that it still
+compiles to the same bytes as the original Xbox executable (retail).
 
 You can improve the source while keeping its compiled bytes the same,
 work on the [whole-game build](RECOMPILING.md#what-is-needed-now) or
@@ -22,10 +24,14 @@ README's [community list](../README.md#the-community).
 
 ## 1. Set up (once)
 
-Follow [Build and check](../README.md#build-and-check) from the repository root.
+Read [What you need](../CONTRIBUTING.md#what-you-need) and the
+[contribution rules](../CONTRIBUTING.md#contribution-provenance).
+Then follow [Build and check](../README.md#build-and-check) from the repository root.
 The full check should match all 11,326 game functions and all 1,436
 functions in the physics library. It exits 1 because a separate
-library function at `0x2cb510` differs.
+library function at `0x2cb510` differs. Check that the run ends with
+`address targets in ...` and writes a fresh `build/report.json`.
+Exit 1 alone does not tell you whether the check finished.
 
 `orig/`, `sdk/` and `build/` are git-ignored. Never commit anything from them.
 
@@ -38,8 +44,9 @@ where to look, and [Reading the source](READING_THE_SOURCE.md) how to find a fil
    requests](https://github.com/kirklandsig/halo2-decompiled/pulls), so that
    you don't start on a file someone is changing.
 2. Open a **draft pull request** that says which files you are taking and what
-   you want to do, for example "replace raw offsets with named fields in
-   `src/maps/scenario_structure_change.cpp`". The maintainer's automated lanes
+   you want to do, for example "see whether `sound_play_nonspatial` in
+   `src/sound/sound_play_requests.cpp` still matches without the `volatile`
+   read of `tag_index`". The maintainer's automated lanes
    leave those files alone. A draft with no new work for five days is
    closed. Its work and credit stay.
 
@@ -62,9 +69,9 @@ Their credit stays.
 ## 3. Improve a function
 
 For work by hand, follow [DECOMPILING.md](DECOMPILING.md). For an AI agent,
-paste this prompt in your clone. Replace "none yet" with a task such as
-"Name the fields in src/maps/scenario_structure_change.cpp and keep every
-match". Without a task the agent looks for one with you first.
+paste this prompt in your clone. Replace "none yet" with the task from
+your draft pull request. If you have not chosen a task, leave "none yet"
+in place and let the agent help you with step 2 first.
 
 ```text
 You are helping with a matching decompilation of Halo 2 for the original Xbox. A function counts as done when `python tools/check.py` records `matched` in `config/functions.csv`. It compares the linked code with the retail executable. It checks relocated addresses by their targets. A differing target costs a match. An unverified target does not.
@@ -83,7 +90,7 @@ Setup check. Stop and tell me if any step fails:
 Finding work, if my task above is "none yet":
 1. List the open pull requests with `gh pr list -R kirklandsig/halo2-decompiled`, or ask me to look at them on GitHub, and leave the files they name alone.
 2. Look through `src/` for inline assembly or a `volatile` that a source note calls a workaround, a pragma around one function, or many raw offsets such as `*(long *)(reference + 0x14)`. Show me the three best options, small ones first, and say briefly why each is a good start.
-3. When I pick one, give me one line that says which files we take and what we do. I'll open a draft pull request with that line, or you open it with `gh pr create --draft` if I ask you to.
+3. When I pick one, give me one line that says which files we take and what we do. I'll open a draft pull request with that line, or you open it with `gh pr create --draft` if I ask you to. Wait until the draft is open before editing.
 
 
 Work loop:
@@ -105,7 +112,7 @@ Rules:
 Finish:
 1. Move any existing `build/report.json` to an unused backup name and run the full `python tools/check.py` again. Confirm this run printed its final `address targets in ...` summary and created a new `build/report.json` before comparing it.
 2. Compare `config/functions.csv` with `build/baseline.csv`. List every function that went from `matched` to anything else (there must be none) and every new match.
-   Immediately after the unfiltered full check, run `python tools/check.py --compare-reports build/baseline-report.json build/report.json --exit-on-loss` for the per-address changes.
+   Before running any more checks, run `python tools/check.py --compare-reports build/baseline-report.json build/report.json --exit-on-loss` for the per-address changes. Expect `Lost matches: 0` and exit 0. Exit 1 means at least one match was lost.
 3. Write a summary for my pull request: what matches, what is near, and every change outside my task.
 ```
 
@@ -113,9 +120,14 @@ Read what the agent did before you push. The checker compares the compiled
 code. You need to check that the source makes sense and follows the rules
 on where contributions come from.
 
-Only compare fresh reports from full checks. An addressed check can mix
-old and new rows. [Build and check](../README.md#build-and-check) gives
-the command and exit codes.
+If you work by hand, run `python tools/check.py` without addresses again
+before you push. Check that both match counts are unchanged and that the
+run finished as in [step 1](#1-set-up-once).
+
+Only compare fresh reports from full checks. A plain check with addresses
+updates only those rows in `build/report.json` and leaves the others as
+they were. [Build and check](../README.md#build-and-check) gives the
+comparison command and exit codes.
 
 ## 4. Finish the pull request
 

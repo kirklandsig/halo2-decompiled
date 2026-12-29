@@ -397,8 +397,9 @@ PORT_VK_WIDE int port_vk_wide_past(struct port_vk_recording const *draw, struct 
 	return is_past;
 }
 
-/* the three corners: the place on the rasteriser's step times w, then what they carry, then the fog factor, one over
-   w and the place in steps */
+/* Writes the three corners to the buffer. For the card, convert x and y from rasterizer steps to window
+   coordinates, divide by half the viewport size and multiply by w. Multiply the corner depth by w too.
+   Each corner also carries its colors, texture coordinates, fog factor, 1/w and position in steps. */
 PORT_VK_WIDE void port_vk_wide_corners(struct port_vk_corners const *from, struct port_vk_wide const *t, float *out)
 {
 	__m128 const half = _mm_set1_ps(0.5f), step = _mm_set1_ps(1.0f / (float)PORT_RASTER_STEP), w = from->w;

@@ -243,7 +243,7 @@ def read_plain_image(link):
         link.image_defines.difference_update(name for name, kind, size in symbols if kind not in UNDEF_TYPES)
 
 
-def read_symbols_of(link):
+def index_symbols(link):
     """Set link.symbols, which tells who defines and who refers to each name, from link.tables.
     When thread creation is wrapped, count references to __real_pthread_create as references to pthread_create."""
     link.symbols = Symbols(link.tables, {THREAD_REAL: THREAD_WRAP} if thread_wrap_on(link.tables) else {})

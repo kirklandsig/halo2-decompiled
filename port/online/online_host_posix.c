@@ -57,7 +57,7 @@ void port_net_host_error_text(int detail, char *text, int size)
 }
 
 /* records the reason for the host's error number and returns -1 */
-static int port_net_failed(void)
+static int port_net_fail_with_errno(void)
 {
 	int detail = errno;
 	switch (detail)
@@ -155,12 +155,12 @@ int PORT_NET_CALL port_net_socket(int family, int kind)
 	else
 		return port_net_fail(PORT_NET_ERROR_OTHER);
 	s = socket(host_family, host_type | SOCK_CLOEXEC, 0);
-	return s < 0 ? port_net_failed() : s;
+	return s < 0 ? port_net_fail_with_errno() : s;
 }
 
 int port_net_host_close(int s)
 {
-	return close(s) ? port_net_failed() : 0;
+	return close(s) ? port_net_fail_with_errno() : 0;
 }
 
 int port_net_host_bind(int s, const struct port_net_address *address, int choosing)
@@ -170,7 +170,7 @@ int port_net_host_bind(int s, const struct port_net_address *address, int choosi
 	(void)choosing; /* a fresh socket already asks for the port to itself */
 	if (!length)
 		return port_net_fail(PORT_NET_ERROR_OTHER);
-	return bind(s, &host.any, length) ? port_net_failed() : 0;
+	return bind(s, &host.any, length) ? port_net_fail_with_errno() : 0;
 }
 
 int PORT_NET_CALL port_net_connect(int s, const struct port_net_address *address)
@@ -179,7 +179,7 @@ int PORT_NET_CALL port_net_connect(int s, const struct port_net_address *address
 	socklen_t length = port_net_to_host(address, &host);
 	if (!length)
 		return port_net_fail(PORT_NET_ERROR_OTHER);
-	return connect(s, &host.any, length) ? port_net_failed() : 0;
+	return connect(s, &host.any, length) ? port_net_fail_with_errno() : 0;
 }
 
 int PORT_NET_CALL port_net_send(int s, const void *buffer, int length)
@@ -188,7 +188,7 @@ int PORT_NET_CALL port_net_send(int s, const void *buffer, int length)
 	if (length < 0)
 		return port_net_fail(PORT_NET_ERROR_OTHER);
 	sent = send(s, buffer, (size_t)length, MSG_NOSIGNAL);
-	return sent < 0 ? port_net_failed() : (int)sent;
+	return sent < 0 ? port_net_fail_with_errno() : (int)sent;
 }
 
 int PORT_NET_CALL port_net_receive(int s, void *buffer, int length)
@@ -197,7 +197,7 @@ int PORT_NET_CALL port_net_receive(int s, void *buffer, int length)
 	if (length < 0)
 		return port_net_fail(PORT_NET_ERROR_OTHER);
 	read = recv(s, buffer, (size_t)length, 0);
-	return read < 0 ? port_net_failed() : (int)read;
+	return read < 0 ? port_net_fail_with_errno() : (int)read;
 }
 
 /* Describe a datagram without copying its header or payload. Send uses
@@ -230,7 +230,7 @@ int port_net_host_send_frame(int s, const struct port_net_frame *frame, const vo
 	port_net_frame_message(&message, parts, &host, host_length, frame, buffer, length);
 	sent = sendmsg(s, &message, MSG_NOSIGNAL);
 	if (sent < 0)
-		return port_net_failed();
+		return port_net_fail_with_errno();
 	return sent < PORT_NET_FRAME_SIZE ? 0 : (int)(sent - PORT_NET_FRAME_SIZE);
 }
 
@@ -245,7 +245,7 @@ int port_net_host_read_frame(int s, struct port_net_frame *frame, void *buffer,
 	port_net_frame_message(&message, parts, &host, sizeof(host), frame, buffer, length);
 	read = recvmsg(s, &message, no_wait ? MSG_DONTWAIT : 0);
 	if (read < 0)
-		return port_net_failed();
+		return port_net_fail_with_errno();
 	if (from && port_net_from_host(&host, from))
 		return port_net_fail(PORT_NET_ERROR_OTHER);
 	if (read < PORT_NET_FRAME_SIZE)
@@ -253,8 +253,8 @@ int port_net_host_read_frame(int s, struct port_net_frame *frame, void *buffer,
 		memset(frame, 0, PORT_NET_FRAME_SIZE);
 		return 0;
 	}
-	read -= PORT_NET_FRAME_SIZE;
-	return read > length ? length : (int)read;
+	/* Without MSG_TRUNC, recvmsg counts only the bytes that fit in the two buffers. */
+	return (int)(read - PORT_NET_FRAME_SIZE);
 }
 
 static int port_net_host_option(int option)
@@ -274,7 +274,7 @@ int PORT_NET_CALL port_net_set_option(int s, int option, int value)
 	int name = port_net_host_option(option);
 	if (name < 0)
 		return port_net_fail(PORT_NET_ERROR_OTHER);
-	return setsockopt(s, SOL_SOCKET, name, &value, sizeof(value)) ? port_net_failed() : 0;
+	return setsockopt(s, SOL_SOCKET, name, &value, sizeof(value)) ? port_net_fail_with_errno() : 0;
 }
 
 int PORT_NET_CALL port_net_get_option(int s, int option, int *value)
@@ -284,21 +284,21 @@ int PORT_NET_CALL port_net_get_option(int s, int option, int *value)
 	if (name < 0 || !value)
 		return port_net_fail(PORT_NET_ERROR_OTHER);
 	*value = 0;
-	return getsockopt(s, SOL_SOCKET, name, value, &length) ? port_net_failed() : 0;
+	return getsockopt(s, SOL_SOCKET, name, value, &length) ? port_net_fail_with_errno() : 0;
 }
 
 int PORT_NET_CALL port_net_shutdown(int s)
 {
-	return shutdown(s, SHUT_RDWR) ? port_net_failed() : 0;
+	return shutdown(s, SHUT_RDWR) ? port_net_fail_with_errno() : 0;
 }
 
 int PORT_NET_CALL port_net_set_nonblocking(int s, int on)
 {
 	int flags = fcntl(s, F_GETFL, 0);
 	if (flags < 0)
-		return port_net_failed();
+		return port_net_fail_with_errno();
 	flags = on ? (flags | O_NONBLOCK) : (flags & ~O_NONBLOCK);
-	return fcntl(s, F_SETFL, flags) ? port_net_failed() : 0;
+	return fcntl(s, F_SETFL, flags) ? port_net_fail_with_errno() : 0;
 }
 
 int port_net_host_is_nonblocking(int s)
@@ -309,9 +309,6 @@ int port_net_host_is_nonblocking(int s)
 }
 
 /* ---- waiting ---- */
-
-/* the most sockets one wait takes: three sets of 64 (xtl_net.h) */
-#define PORT_NET_WAIT_MAX (3 * 64)
 
 int port_net_host_wait(int count, const int *sockets, const unsigned char *wanted,
 	unsigned char *ready, int milliseconds)
@@ -340,7 +337,7 @@ int port_net_host_wait(int count, const int *sockets, const unsigned char *wante
 		}
 	}
 	if (result < 0)
-		return port_net_failed();
+		return port_net_fail_with_errno();
 	for (i = 0; i < count; i++)
 	{
 		short events = polls[i].revents;
@@ -403,7 +400,7 @@ int port_net_host_way_to(const unsigned char *to, unsigned char *from)
 
 /* an interface's IPv4 address when it is up and running and is not the
    loopback one, or NULL */
-static const unsigned char *port_net_interface(const struct ifaddrs *entry)
+static const unsigned char *port_net_usable_address(const struct ifaddrs *entry)
 {
 	const unsigned int wanted = IFF_UP | IFF_RUNNING;
 	if (!entry->ifa_addr || entry->ifa_addr->sa_family != AF_INET ||
@@ -451,7 +448,7 @@ int port_net_host_cards(struct port_net_card *cards, int room)
 		return -1;
 	for (entry = list; entry && count < room; entry = entry->ifa_next)
 	{
-		const unsigned char *own = port_net_interface(entry);
+		const unsigned char *own = port_net_usable_address(entry);
 		if (!own)
 			continue;
 		memset(&cards[count], 0, sizeof(cards[count]));
@@ -478,7 +475,7 @@ int port_net_host_hardware(unsigned char *addresses, int room)
 			continue;
 		for (other = list; other; other = other->ifa_next)
 		{
-			if (port_net_interface(other) && !strcmp(other->ifa_name, entry->ifa_name))
+			if (port_net_usable_address(other) && !strcmp(other->ifa_name, entry->ifa_name))
 				break;
 		}
 		if (other)

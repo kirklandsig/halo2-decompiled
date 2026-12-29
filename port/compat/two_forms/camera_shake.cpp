@@ -29,7 +29,9 @@ int __fastcall matrix4x3_concatenate(transform4x3f const *, transform4x3f const 
 	return 0;
 }
 
-/* The console uses the third draw of each group for all three components. */
+/* Advance the seed three times and return the bits of the third draw
+   scaled to the range from -1 to 1. The console uses this draw for
+   all three components of the group. */
 static long port_shake_draw(void)
 {
 	port_step();

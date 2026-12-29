@@ -517,10 +517,11 @@ static void port_system_back_density(void)
 	port_system.set_placement(port_system_window, &port_system_full.placement);
 }
 
-/* Centers the window rectangle in a display's work area if any part of it lies outside.
-   Keeps its size. A side longer than the area starts at the left or top edge, so the
-   title bar stays in reach. Returns 1 if the rectangle changed, or 0 if all of it was
-   inside already. */
+/* Center the window in the display's work area if any part lies outside.
+   Keep its size. Align an oversized dimension with the left or top edge
+   so the title bar stays in reach. Return 0 if the window already fits
+   entirely inside the work area. Otherwise return 1, even if an oversized
+   window is already in the resulting position. */
 static int port_system_bring_in(struct port_system_rect *at, const struct port_system_rect *work)
 {
 	const int32_t width = at->right - at->left, height = at->bottom - at->top;

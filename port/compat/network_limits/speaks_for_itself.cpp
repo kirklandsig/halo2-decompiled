@@ -87,7 +87,8 @@ static bool host_takes_request_for(byte identity_byte)
 	return listener.requests == 1;
 }
 
-/* Whether a member whose host is silent begins an election when the sender proposes one, and why it refuses the proposal. */
+/* Returns true if a member whose host is silent begins an election on the sender's proposal.
+   Stores the reason for refusal in *refusal, or NONE if the member gives no reason. */
 static bool member_begins_election(long *refusal)
 {
 	c_network_game_session *session = session_of_three(_network_session_state_established, OWN_PLACE);

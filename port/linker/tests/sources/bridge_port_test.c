@@ -44,10 +44,9 @@ unsigned long port_test_bridge_release_array(void *block) { bridge_ms_delete_arr
    the bridge leaves that alone, and it is never written */
 extern long bridge_level __asm__("?port_test_bridge_level@@3JA");
 extern float bridge_wide __asm__("?port_test_bridge_wide@@3MA");
-unsigned long port_test_bridge_fill(int both)
+void port_test_bridge_fill(int both)
 {
 	bridge_level = 0x29;
 	if (both)
 		bridge_wide = 2.0f;
-	return 1;
 }

@@ -155,8 +155,8 @@ class Shooting:
 
     def pull_ticks(self):
         """Return (ticks between pulls, ticks held down per pull) for a weapon that fires once per pull.
-        Keep the trigger down until the weapon can fire again. An early pull waits until then.
-        Releasing the trigger before then loses the shot."""
+        Leave the trigger up for PULL_UP ticks before the next scheduled pull.
+        An early pull waits until the weapon can fire. Releasing it before then loses the shot."""
         pull = self.s["in_hand"].pull
         return pull, pull - PULL_UP
 
@@ -323,7 +323,9 @@ class Shooting:
                                         a)) if foes else None
 
     def moving_at(self, tick, g, a):
-        """The target taken note of, and what it lost."""
+        """Record the passing target and track its combined body and shield.
+        Add a decrease to the running total only if it exceeds 0.004 between successive readings.
+        When the target changes, start measuring the new target's losses and keep the total so far."""
         s, left = self.s, self.left_of(a)
         if g.get("since") is None or g.get("last", tick) > tick:
             g.update(since=tick, n=0, harm=0.0, down=tick)
@@ -336,8 +338,11 @@ class Shooting:
         self.forget(WALK_VIEW)
 
     def moving_over(self, tick, g):
-        """Nobody to fire at: the trigger let go, and the look stick, or the view would turn on under the walk's next
-        push. After more than ten ticks what it did is forgotten, and told for five samples or more."""
+        """End fire on the move when there is no passing target.
+        Release the trigger unless a fight is active. Stop an unfinished aiming turn so the view
+        does not keep turning during the next push. Leave the view alone during a fight or when
+        the walk controls it. After more than ten ticks without a target, log runs of at least
+        five samples and clear the record except for "slow"."""
         fights = (self.s.get("fight") or {}).get("on")
         if self.s.get("trigger") and not fights:
             self.send(["+0 " + line for _, line in self.let_go()])

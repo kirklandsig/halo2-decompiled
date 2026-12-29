@@ -152,10 +152,12 @@ static void evaluate_seat_marker(const s_unit_seat_definition *seat, long seat_i
 	}
 }
 
-/* whether an entry marker of one of the vehicle's seats passes, for eyes at a
-   point and a facing: of the seats that the unit may have, or with open_only of
-   those that are open while nobody rides the vehicle. best gets that marker's
-   test, or that of the one nearest to passing */
+/* Returns true if an entry marker passes all three tests for the given eye
+   position and facing. It checks seats the unit may use. With open_only it
+   also requires the seat to be open when nobody rides the vehicle.
+   best gets the first passing marker's results. If none passes, it gets the
+   results with the fewest failed tests. A tie goes to the smaller sum of
+   the amounts over the limits. If no marker is tested, best->seat is NONE. */
 static bool seat_markers_test(long vehicle, const byte *unit_object, const real *eye, const real *facing,
 	s_seat_marker_test *best, bool open_only = false)
 {
@@ -187,7 +189,8 @@ static bool seat_markers_test(long vehicle, const byte *unit_object, const real 
 	return passes;
 }
 
-/* Append the marker result after the optional facing description in a seat_reason_text. */
+/* Writes the marker result starting at text. To keep a facing description
+   already in a seat_reason_text, pass a pointer to its terminating zero. */
 static void seat_marker_text(char *text, const s_seat_marker_test *test)
 {
 	if (test->seat == NONE)
@@ -334,7 +337,11 @@ static void reset_seat_check(void)
 	seat_check.offer.index = seat_check.offer.vehicle_seat_index = NONE;
 }
 
-/* the try is over: a line on it, and it is counted */
+/* Finishes the current try and clears its record. Only tries with a recorded
+   frame of X held at a vehicle count. It reports every try without a seat
+   and the first three with a seat for comparison. It counts tries without
+   a seat separately according to whether the game's reach and entry tests
+   ever allowed the player into a seat. */
 static void seat_check_end(void)
 {
 	const s_seat_check &attempt = seat_check;

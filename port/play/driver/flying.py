@@ -31,9 +31,9 @@ class Flying:
 
     @staticmethod
     def along(line, i, pos, ahead):
-        """Return the point ahead units along the flight path from the nearest point on segment i - 1 to i.
-        For i equal to zero, start at the first point. Continue onto later segments as needed
-        and stop at the end of the path."""
+        """Return a point ahead of the nearest point on the segment from i - 1 to i.
+        Follow the path for ahead units and stop at its end. A segment with identical endpoints
+        counts as one unit of distance. At i equal to zero, the first unit stays at the first point."""
         a, b = line[max(0, i - 1)], line[i]
         long = math.dist(a, b) or 1.0
         at = max(0.0, min(long, sum((p - q) * (e - q) for p, q, e in zip(pos, a, b)) / long)) + ahead
@@ -145,8 +145,10 @@ class Flying:
             seconds, tick, self.where(pos), tick - r["t0"]))
 
     def fly_places(self, tick, pos, r, ticks, moved):
-        """The sixth level's flight, from place to place, slower toward the last one: into the hall from 20 before its last
-        bend on, but to the landing only on the last 12 of the way, for some twenty fire at it there."""
+        """Fly from point to point on level six. Slow down only on the approach to the last two points.
+        On the return to the hall, slow down within 20 units of the current point.
+        On the flight to the landing, slow down only in the last 12 units of the route
+        because about twenty enemies fire at the vehicle there."""
         line, last = r["line"], len(r["line"]) - 1
         while r["i"] < last and math.dist(pos, line[r["i"]]) < (6.0 if r["i"] < last - 1 else 4.0):
             r["i"] += 1

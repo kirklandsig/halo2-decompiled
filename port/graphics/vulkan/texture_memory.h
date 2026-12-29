@@ -32,13 +32,14 @@ static int port_vk_texture_unread(struct port_vulkan_texture const *texture)
 	return 0;
 }
 
-/* The wait before a texture goes, for the draws that read it. Mostly there is
-   nothing to wait for, as no draw has read it for many frames. A draw's
-   commands may go into two submissions (a ring's turn between them), so what
-   tells is how many draws had begun when a submission was given
-   (port_vk_draws_given): a draw before that count was over by then. The draw at
-   hand, or one that is still being recorded, needs everything given and
-   finished */
+/* Waits for the card to finish reading a texture before it is destroyed.
+   Usually the last read was many frames ago and there is no need to wait.
+   A full ring buffer can split a draw across two submissions.
+   port_vk_draws_given counts the draws that have begun at submission time.
+   Only draws with smaller numbers are sure to be fully submitted.
+   If necessary, wait for the earliest pending submission whose count exceeds
+   the texture's last draw number. If that wait fails or the last read may
+   still be in the commands being recorded, submit and wait for all work. */
 static void port_vk_texture_settle(struct port_vulkan_texture const *texture)
 {
 	int k, earliest = -1;

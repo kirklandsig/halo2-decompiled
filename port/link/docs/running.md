@@ -1,20 +1,26 @@
 # Running the program from link.py
 
 For a test on Linux, `--run SECONDS` builds the program and runs it for up to that many seconds.
-`--run` alone gives it 30 seconds. From the repository's root, with `copy` the folder that contains `maps`:
+`--run` alone gives it 30 seconds. Install [the Linux tools and libraries](../../docs/building.md#the-tools).
+From the repository's root, with `copy` the folder containing `maps` and `default.xbe`:
 
     HALO2_PORT_DRIVE_D="$PWD/copy" python3 port/link.py --tag try --run 60 --frame 200
 
-Look in `build/port/try/run.txt` for how the run ended and whether it reached frame 200.
+In `build/port/try/run.txt`, look for `ended` and the line for `frame 200`. It gives the picture's
+size and colours or says `none written`. The run normally ends with `time limit` and the game with
+status 5. [The exit status of `link.py`](../README.md#exit-status) is separate.
 
-- **The drives.** By default the run makes its drives in `run/root/` and deletes them afterwards.
+- **The drives.** Each Linux run replaces `build/port/TAG/run/` and everything in it. By default
+  the run makes its drives in `run/root/` and deletes them afterwards.
   To carry saves from one run to the next, give both runs the same `--port-root DIR` outside `run/` and
   give the first `--keep-run-files`. This works across Linux and Windows too. The cleanup leaves existing
   drive folders and folders named by `HALO2_PORT_DRIVE_X` alone. Replace `X` with the drive letter.
   Use one folder per simultaneous run.
 - **A gamepad.** `--press start-button@20,a-button@40/3` presses Start 20 seconds after the game's input
   starts and A at 40 seconds. Start stays down for the default half second and A for three seconds.
-  `--pad-script FILE` uses a script in place of `--press`. See [the button names, sticks and
+  Give the run more than 40 seconds to see both presses. `--pad-script FILE` uses a script in place
+  of `--press`. Either turns off the PC's gamepads unless you set `HALO2_PORT_GAMEPADS`.
+  See [the button names, sticks and
   conditions](../../runtime/docs/gamepad_script.md).
 - **Pictures.** `--frame N` writes frame N to `run/frame.bmp`, counting from 1. `--frame` alone writes the
   first frame and then updates the picture at most once a second by default. `run.txt` gives the number of
@@ -23,8 +29,8 @@ Look in `build/port/try/run.txt` for how the run ended and whether it reached fr
 - **Samples.** Every `--sample SECONDS`, `link.py` reads each thread's place and callers, the game's script
   threads, the game time and the values named by `--watch` and `--watch-file`. On Linux the brief stops
   to take samples can cause [sound underruns or dropped frames](../../sound/docs/output.md). Try the same
-  run without sampling before drawing a conclusion. A Windows run is never stopped as a whole: the program holds
-  each thread still for a moment to read its place.
+  run without sampling before drawing a conclusion. Under `strace` the Linux sampler skips the stop,
+  so it can miss a running thread's place. On Windows the program holds each thread still in turn.
 - **Files opened.** On Linux `--trace-files` uses `strace` to list attempts to open files on each drive,
   including failures. If `strace` is missing the run goes ahead without the list.
 - **The network.** To keep tests from competing for ports, `link.py` sets `PORT_ONLINE_ADDRESS=off` unless
@@ -43,9 +49,10 @@ Use `view.say(text)` to write to `sample-module.log`. An exception in a callback
 
 ## The end of a run, and one link.py at a time
 
-The run ends at its time limit through `exit`, as at Ctrl+C: the sound and the graphics are closed, then `run.txt` and
-the lists are written. A second Ctrl+C ends the program at once. The limit goes by a clock nobody sets, so a PC whose
-time is put right while the game plays goes on. When link.py itself is killed, a game with no window ends with it.
+At the time limit or Ctrl+C, `link.py` asks the Linux game to end through `exit` so sound and graphics
+can close. It kills the game if it is still running ten seconds later or you press Ctrl+C again during
+that wait. It then writes `run.txt` and the lists. The limit uses a steady clock, so changing the PC's
+time leaves the run alone. When `link.py` itself is killed, a Linux game with no window ends with it.
 
 One link.py at a time works in a tag's folder. A second one is told so and stops with status 1, until the first and the
 game it started have ended; another `--tag` has a folder of its own.
@@ -88,8 +95,8 @@ A fault's report names the place, what it read or wrote, and the callers.
 
 ## Reading a player's report
 
-A crash stands in the `report.txt` that a player sends as addresses. `name_report.py` names the functions, with the
-program that the player has:
+A player's `report.txt` or `log.txt` gives the addresses of a crash. To turn them into function names,
+give `name_report.py` the same build that crashed. For Linux, `FOLDER` is the player's program folder.
 
     python3 port/link/name_report.py report.txt FOLDER/halo2-port                                    # Linux
     python3 port/link/name_report.py report.txt build/port/player-folder/windows/image-msvcrt.exe     # Windows
@@ -98,8 +105,9 @@ The names of the Windows program are in the `.map` beside it, on the PC that mad
 commit that the report names, the command in the folder's `built-from.txt` and the same tools make the same program
 again. "perhaps" stands before a caller that cannot be told from what older calls left on the stack.
 
-When the crash was in a library ("outside the program"), the first caller is the function that gave the library something
-bad. The other threads of a Windows report come last, and those that stood in the same place share a line.
+If the crash was in a library ("outside the program"), start with the first caller in the game.
+The address alone cannot tell you what caused the crash. The other threads of a Windows report come last.
+Threads with the same place and callers share a line.
 
 A game whose pictures stopped has its threads in the report too, on both systems
 ([more](../../runtime/docs/crashes.md#a-game-that-shows-no-new-picture)). They come behind the crashes, the main thread
@@ -107,19 +115,21 @@ first. Where a line says "and then a new picture again" the game went on by itse
 
 ## Running under Wine
 
-`--windows-run SECONDS` and tests with `--wine` want a prefix of their own. On Debian or Ubuntu with i386 enabled:
+For `--windows-run SECONDS` and tests with `--wine`, give Wine a folder of its own, called a prefix.
+Install [the Windows build tools](../../docs/building.md#the-tools) first. On Debian or Ubuntu with i386 enabled:
 
     sudo apt install wine wine32:i386
     export WINEPREFIX="$HOME/.wine-halo2"
     wineboot --init
 
-In the same terminal, from the repository's root, try
+In the same terminal, from the repository's root, with `copy` the folder containing `maps` and `default.xbe`, try
 
     HALO2_PORT_DRIVE_D="$PWD/copy" python3 port/link.py --tag try --windows --windows-run 60 --windows-desktop
 
 `--windows-run` goes with `--windows`, and `link.py` refuses it alone. The first C library selected supplies the
 program for the run. `--windows-desktop` gives it a Wine desktop with no display. Host paths reach it on drive Z:.
-Look for the `ended` row in `build/port/try/windows/run.txt`. If you also give `--run`, the Linux run comes second.
+Look for `ended` with `time limit` in `build/port/try/windows/run.txt`. The Windows run uses
+`build/port/try/windows/run/` for its drives and picture. If you also give `--run`, the Linux run comes second.
 
 The program ends itself at the time limit. `link.py` never stops a Wine process. After a Wine update,
 run `wineboot --update` with the same `WINEPREFIX` before trying again.

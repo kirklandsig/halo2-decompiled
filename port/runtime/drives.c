@@ -27,8 +27,10 @@
    - port_drive_fault, as a call on a file fails: a full disk, a folder the
      game may not write in, a file held by another program, a folder that
      has gone (a drive unplugged, a network down), a disk that fails. Each
-     reason is said once for the game's data, for the copies of the maps
-     and for the saved games;
+     group gets one report per reason. The groups are the game's data,
+     the copies of the maps and the saved games. When a drive returns,
+     its group can get another report of a folder that disappears after
+     startup or a failing disk.
    - port_pack_file_fault, the same for a map pack's file. A pack in a folder of
      the player's own counts with the game's data;
    - port_drive_back, when a folder that had gone is there again
@@ -598,8 +600,10 @@ void port_drives_want_room(char drive, unsigned long blocks)
 
 /* ---- the folders' locks ---- */
 
-/* runtime.h says what these three calls do. For Windows they are in
-   host_windows_folders.c. */
+/* These calls take and release a folder lock, get the process ID and
+   identify a folder. See runtime.h for their contracts. On Windows,
+   host_windows_folders.c handles locks and folder identity.
+   host_windows.c supplies the process ID. */
 #ifndef _WIN32
 int port_host_folder_take(const char *folder, intptr_t *lock)
 {
@@ -645,7 +649,7 @@ static const char port_drives_own[] = {'z', 'n', 'u'};
 static struct
 {
 	intptr_t lock; /* -1: none */
-	uint32_t number; /* the folder, by its name and by what it is */
+	uint32_t number; /* Hash of the folder name. Use it if either folder's identity is unknown. */
 	int identified;
 	uint64_t identity[2];
 } port_drives_locks[PORT_DRIVES_OWN] = {{.lock = -1}, {.lock = -1}, {.lock = -1}};

@@ -709,9 +709,12 @@ static inline __attribute__((always_inline)) int PORT_W(even_texels_dark)(struct
 	return dark;
 }
 
-/* Return how many groups of eight pixels from COLUMN of ROW on stay as they are by their texels
-   alone. Stop at the first group that does not, or after COUNT groups. The colors and the fog
-   must be numbers there, neither infinite nor NaN. */
+/* Return the number of consecutive groups of eight pixels whose texels
+   alone prove that the pixels stay unchanged. Start at COLUMN on ROW.
+   Stop at the first group that fails this test or after COUNT groups.
+   The row cache tests whole groups of columns, so a texel outside the
+   requested eight pixels can stop the count. The colors and fog must
+   be finite throughout the requested groups. */
 unsigned PORT_W(even_unchanged)(unsigned band, long column, long row, unsigned count)
 {
 	struct port_wide_even *e = &port_wide_evens[band];

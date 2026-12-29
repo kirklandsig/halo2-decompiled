@@ -79,7 +79,10 @@ int port_resume(void)
 	return 0;
 }
 
-/* Asks for the end, which comes some looks at the status later (port_status). */
+/* Request a close while the game is running. Return 0 on success or -1 otherwise.
+   Each successful request restarts the count. The third call to port_status after the latest request
+   puts the game in PORT_STOPPING.
+   port_stop puts it in PORT_ENDED. */
 static int looks_until_end;
 int port_close(void)
 {

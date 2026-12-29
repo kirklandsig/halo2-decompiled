@@ -116,8 +116,11 @@ int __cdecl port_program_code_choose(int mode);
 void __cdecl port_program_code_counts(unsigned long counts[6]);
 /* the runs of four lanes, and the vertices they ran */
 void __cdecl port_program_four_counts(unsigned long *runs, unsigned long *lanes);
-/* the four-lane runs' scalar steps planned for all four lanes at
-   once (operations 1 to 4 and some powers and logarithms) and lane by lane */
+/* Reports how many scalar steps the plan assigns to all four lanes at once
+   and how many it assigns to one lane at a time. The first group includes
+   moves, reciprocals, clamped reciprocals and reciprocal square roots.
+   It also includes powers and logarithms when the result's z component
+   is not needed. */
 void __cdecl port_program_wide_counts(unsigned long *wide, unsigned long *lane_steps);
 /* of a draw's vertices through indices, those taken from the
    draw's own earlier run of the same index; with the vertex plan's check,
@@ -204,7 +207,7 @@ void __cdecl port_swizzled_shape_counts(DWORD width, DWORD height, unsigned long
    With the check, the backend's images of them at a presented frame:
    [4] Images compared with the memory.
    [5] Those more than one step apart in a byte.
-   [6] Those one step apart at most. */
+   [6] Images that differ in at least one byte, with no byte more than one step apart. */
 void __cdecl port_swizzled_counts(unsigned long counts[7]);
 /* for the tests: the copies of a swizzled target into rows that
    went into the software path's queue, the frame file's frames copied in
@@ -251,10 +254,14 @@ void __cdecl port_backend_depth_counts(unsigned long counts[5]);
    [8] Push words read.
    [9] Push words passed over. */
 void __cdecl port_backend_draw_counts(unsigned long counts[10]);
-/* the draws made from their triangles' places, their triangles,
-   the draws whose places the backend did not take (written out for the
-   software path); with HALO2_PORT_PLACES=check the draws held against
-   the written out triangles, and those that differed */
+/* Reports five counts for draws that identify each triangle by the indices
+   of its three vertices.
+   [0] Draws made from these indices.
+   [1] Triangles in those draws.
+   [2] Draws the backend declines. The software path gets the same triangle list.
+   With HALO2_PORT_PLACES=check, the device also counts
+   [3] Draws compared with the same draws made from written-out triangles.
+   [4] Draws whose triangles or clipping and culling counts differ. */
 void __cdecl port_target_places_counts(unsigned long counts[5]);
 /* the frames neither the window nor the frame file got because a
    device was lost in them (graphics_present.c) */
@@ -475,7 +482,9 @@ struct port_vulkan_level_counts
 	unsigned long told;          /* different shapes put on the list */
 	unsigned long over;          /* passes left out: the list full */
 	unsigned long made, in_time; /* made ahead, and of them before the game went on */
-	unsigned long walk, waited;  /* microseconds: the materials gone through, all of it */
+	unsigned long walk, waited;  /* Both times start when level preparation begins, in microseconds.
+	                                walk ends after the device builds the list of shapes.
+	                                waited includes the wait for priority pipelines. */
 	unsigned long met, taken;    /* the shapes a draw then wanted that were on the list, and found made */
 	unsigned long own;           /* attempts to build pipelines at draws in this level, including failures */
 	unsigned long stood;         /* shapes drawn with an open one until their own was made */

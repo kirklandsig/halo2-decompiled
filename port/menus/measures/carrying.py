@@ -10,7 +10,7 @@ import math
 import struct
 
 from measures.game import (
-    ASSAULT, BASES, BOUNDS_APART, CARRIED_POSITION, CARRIERS, CHARGE_AT, CLOCK_SLACK, CTF, FLAG_AWAY, GOALS_AT,
+    ASSAULT, BASES, BOUNDS_APART, CARRIERS, CHARGE_AT, CLOCK_SLACK, CTF, FLAG_AWAY, GOALS_AT,
     GOAL_BOUNDS, JUGGERNAUT, NEAR_RULES, NEUTRAL, ODDBALL, OWN_AT, Level, carries_something, check_camouflage, held_by,
     player_at, read_game, settings_of, slot_state, unit_of)
 from measures.layout import ENGINE, SCENARIO, TICKS, WALK_MOST
@@ -67,13 +67,13 @@ def walk_and_take(probe):
             yield probe.ticks(10)
             continue
         engine = engine_of(got["variant"])
-        places = [level.place(thing) for thing, side, who in got["objectives"]
+        places = [level.position_of(thing) for thing, side, who in got["objectives"]
                   if who == -1 and may_take(engine, side, got["players"][me]["team"])]
         places = [p for p in places if p]
         if not places:
             yield probe.ticks(10)
             continue
-        position = mine[CARRIED_POSITION]
+        position = mine.position
         there = min(places, key=lambda p: math.dist(p, position))
         distance = math.dist(there, position)
         near = min(near, distance)
@@ -102,11 +102,12 @@ def pick_up(probe, seconds):
         yield probe.ticks(int(seconds * TICKS))
         got, level = read_game(probe.mem, probe.at), Level(probe)
         values, engine = settings_of(got)
-        body, hides = level.carried(got["players"][me]["unit"]), bool(values[CARRIERS[engine][1]])
+        setting = CARRIERS[engine].camouflage
+        body, hides = level.carried(got["players"][me]["unit"]), bool(values[setting])
         kept = carries_something(got, me) and body is not None
         out.append(("the carrier", "has it after %d s" % seconds, "so" if kept else "no", kept))
         if kept:
-            out.append(("the carrier's camouflage", "setting 0x%x %s" % (CARRIERS[engine][1], "on" if hides else "off"),
+            out.append(("the carrier's camouflage", "setting 0x%x %s" % (setting, "on" if hides else "off"),
                         *check_camouflage(body, hides)))
     probe.said(out)
 
@@ -168,18 +169,18 @@ def let_fall(probe, walker, me, thing, side, units, look=lambda: False, back=Non
         if state & FLAG_AWAY and spare["seconds"] is None and left >= 0:
             spare["seconds"] = left
         unit = now["players"][me]["unit"]
-        at, mine = level.place(thing), level.carried(unit) if unit != -1 else None
+        at, mine = level.position_of(thing), level.carried(unit) if unit != -1 else None
         if at and mine:
-            spare["off"] = math.dist(at, mine[CARRIED_POSITION])
+            spare["off"] = math.dist(at, mine.position)
         return not state & FLAG_AWAY or spare["off"] >= units
     # The player has to walk away: the seconds until the thing goes home stand still while somebody who may take it is
     # near it (ctf_has_eligible_player_nearby).
     end = probe.now + 30
     while fell and back and probe.now < end and not gone():
         mine = level.carried(unit_of(probe, me))
-        if not mine or not walker.ground.route(mine[CARRIED_POSITION], back):
+        if not mine or not walker.ground.route(mine.position, back):
             break
-        walker.step(mine[CARRIED_POSITION], walker.via(mine[CARRIED_POSITION], back), 0.5)
+        walker.step(mine.position, walker.via(mine.position, back), 0.5)
         yield probe.ticks(3)
     if fell and not gone():
         yield from explore(probe, gone, probe.now + 60)
@@ -204,7 +205,7 @@ def walk_out(probe, me, start):
         mine = (level.carried(now["players"][me]["unit"])
                 if now and me in now["players"] and now["players"][me]["unit"] != -1 else None)
         return (mine is None or not carries_something(now, me)
-                or math.dist(mine[CARRIED_POSITION][:2], start[:2]) >= IN_THE_OPEN)
+                or math.dist(mine.position[:2], start[:2]) >= IN_THE_OPEN)
     yield from explore(probe, out, probe.now + 70)
 
 
@@ -215,7 +216,7 @@ def set_out(probe, me, places):
     got, level = read_game(probe.mem, probe.at), Level(probe)
     mine = level.carried(got["players"][me]["unit"]) if got and me in got["players"] else None
     if mine and places:
-        position = mine[CARRIED_POSITION]
+        position = mine.position
         there = nearest_goal(places, position)[0]
         ground = ground_of(probe)
         if math.dist(there, position) > 2 * IN_THE_OPEN and not ground.route(position, there):
@@ -235,7 +236,7 @@ def drop_thing(probe, units):
     (thing, side), start = held_by(got, me), level.carried(got["players"][me]["unit"])
     fell, seconds, off = False, None, 0.0
     if thing != -1 and start:       # (no wall is between it and who comes for it then)
-        yield from walk_out(probe, me, start[CARRIED_POSITION])
+        yield from walk_out(probe, me, start.position)
         fell, seconds, off = yield from let_fall(probe, walker, me, thing, side, units)
     what = "flag" if engine == CTF else "bomb"
     probe.said([("the " + what, "it falls", "it lies there" if fell else "no " + what if thing == -1
@@ -253,7 +254,7 @@ def step_aside(probe, got, me, place, walkers):
         theirs = level.carried(p["unit"]) if i != me and 0 <= p["local"] < PADS and p["unit"] != -1 else None
         if not theirs:
             continue
-        position = theirs[CARRIED_POSITION]
+        position = theirs.position
         if p["local"] not in walkers and math.dist(position, place) < 2:
             walkers[p["local"]] = Walker(probe, p["local"])
         if p["local"] in walkers:
@@ -285,16 +286,18 @@ class HeldRound:
         or if any player stands within reach of this one and may take it."""
         if carries_something(got, player_at(self.probe)):
             return True
-        at = self.level.place(self.thing)
+        at = self.level.position_of(self.thing)
         for player in got["players"].values() if at else ():
             unit = self.level.carried(player["unit"]) if player["unit"] != -1 else None
             if (unit and may_take(self.engine, self.side, player["team"])
-                    and math.dist(unit[CARRIED_POSITION], at) < self.reach):
+                    and math.dist(unit.position, at) < self.reach):
                 return True
         return False
 
     def over(self):
-        """One look at the round: whether it is over."""
+        """Record the first tick when the round appears to be over and return True from then on.
+        While the round continues, record the latest tick that counts as holding the object.
+        Also collect clock readings while it is held more than a second past the time limit."""
         got, tick = read_game(self.probe.mem, self.probe.at), self.probe.tick
         if self.ended is None and (not got or got["finish"] or got["going"] != 1 or got["round"] != self.number):
             self.ended = tick
@@ -310,7 +313,8 @@ class HeldRound:
         """Return the verdicts on the round and the expected extra time in seconds.
         SECONDS is how long the player tries to hold the flag or bomb past the time limit.
         With extra time enabled, the round should end five seconds after the last observation
-        that counts as holding it. Otherwise the round should end at the time limit."""
+        that counts as holding it, but never before the time limit. Without extra time or
+        without an observed hold, the expected end is the time limit."""
         due, last, ended, on = self.due, self.last, self.ended, bool(self.values[EXTRA_SETTING[self.engine]])
         more = max(0, last + EXTRA_SECONDS * TICKS - due) / TICKS if on and last is not None else 0.0
         past = None if ended is None else (ended - due) / TICKS
@@ -368,7 +372,7 @@ def run_ahead(probe, seconds):
     values, engine = settings_of(got)
     quick = JUGGERNAUT_SPEEDS[values[0x60]] if engine == JUGGERNAUT and got["juggernauts"] >> me & 1 else 1.0
     if carries_something(got, me):
-        quick = CARRIER_SPEEDS[values[CARRIERS[engine][0]]]
+        quick = CARRIER_SPEEDS[values[CARRIERS[engine].speed]]
     probe.pad_line("stick %s 0 1" % axes["ahead"][0])
     turning, each = False, []
     while probe.tick < end:
@@ -377,7 +381,7 @@ def run_ahead(probe, seconds):
         then, after = read_in_one_tick(probe, unit)
         if not before or not after or then <= tick:
             break
-        speed = math.dist(before[CARRIED_POSITION][:2], after[CARRIED_POSITION][:2]) * TICKS / (then - tick)
+        speed = math.dist(before.position[:2], after.position[:2]) * TICKS / (then - tick)
         each.append(speed)
         best = max(best, speed)
         if (speed < 0.5 * best or speed < 0.5) != turning:

@@ -8,7 +8,8 @@
    The library counts operations in the saves folder. It counts opening a file
    for writing, writing bytes, setting the length, reserving space, syncing and
    closing the file. It also counts creating a folder, removing a file or folder
-   and renaming a file. A counted operation can fail or leave the file unchanged.
+   and renaming a file. On a full disk, a write can fail without changing
+   the file or write only the bytes that fit in space already allocated.
    The steps come in the same order in every run of one script on one set of
    saves, so a step has a number.
 
@@ -27,8 +28,9 @@
 
    A length set to more than a file has takes no room on most of a PC's file
    systems, so it succeeds on a full disk here too. The room that the runtime
-   then asks for (fallocate) is what fails. Nothing is written outside the
-   folders named. */
+   then asks for (fallocate) is what fails. The library writes its copies
+   and log only to the destinations named above. It passes other writes
+   outside the saves folder through to the C library. */
 
 #define _GNU_SOURCE
 #include <dirent.h>

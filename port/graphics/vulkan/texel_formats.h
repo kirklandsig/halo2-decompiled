@@ -7,9 +7,9 @@
    fragment shaders divide the k they read by d (port_shader_texel_of_bytes), so the value is
    the software path's, bit for bit. HALO2_PORT_VULKAN_TEXTURE_BYTES: 1, images of bytes; 0,
    of fours, or four floats where those are off too; unset, 1 on a card and 0 where the
-   processor draws (port_vk_texture_bytes_mode in draw_rings.h). The lighter way has them always: a
-   card filters no fours. ../docs/vulkan.md, "The texels of an image", has which format
-   becomes what, and why each driver has its own default */
+   processor draws (port_vk_texture_bytes_mode in draw_rings.h). The lighter path ignores this setting and
+   prefers bytes because the card cannot filter fours. Raw shadow depths and some other formats still use floats.
+   ../docs/vulkan.md, "The texels of an image", has which format becomes what, and why each driver has its own default */
 static unsigned char port_vk_bytes_refused[256];     /* formats whose byte encoding failed */
 /* the counts (port_vulkan_texture_byte_counts): images made of bytes, of
    four floats (not a render target's own), fillings of bytes, failed
@@ -87,7 +87,7 @@ PORT_VK_INLINE int port_vk_texture_divisors(DWORD format, float d[4])
 	case 0x19: case 0x1f: case 0x1a: case 0x20:
 	case 0x0b: case 0x0c: case 0x0e: case 0x0f:
 		break;
-	default:                                      /* the shadow compare's raw depths, a format not read */
+	default:                                      /* Raw shadow depths, two-byte pairs and unrecognized formats have no byte divisors here. */
 		return 0;
 	}
 	return 1;
@@ -186,12 +186,13 @@ static int port_vk_texels_to_bytes(struct port_sampler const *s, DWORD level, DW
 	return 1;
 }
 
-/* The lighter way: one level's face (a volume's slice) as the bytes nearest to
-   its values, k over 255. A signed part, twice a signed byte over 255, is held
-   as that byte and 128 more, so that the card's filter meets no jump from 127
-   to -128 (vulkan/light_reads.h takes it back). s->signs has a bit for each
-   channel: the alpha's is the lowest, then the red's, the green's and the
-   blue's. 0 with no memory */
+/* Writes one face of a mip level or one volume slice as rounded bytes for the lighter path.
+   Returns 1 on success and 0 if the decode buffer cannot grow.
+   Each unsigned channel gets the nearest byte k whose value is k divided by 255.
+   A signed channel represents twice a signed byte divided by 255. Adding 128 to that byte
+   keeps the card's filter from crossing a jump from 127 to -128. vulkan/light_reads.h
+   removes the offset. The low four bits of s->signs mark alpha, red, green and blue,
+   starting with alpha in the lowest bit. */
 static int port_vk_texels_rounded(struct port_sampler const *s, DWORD level, DWORD face, unsigned char *out)
 {
 	size_t const values = 4 * (size_t)(level ? s->mips[level].width : s->width) * (level ? s->mips[level].height : s->height);

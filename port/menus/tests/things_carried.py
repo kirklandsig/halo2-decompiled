@@ -17,7 +17,7 @@ from measures.flags import bring_home, lying_about, send_home
 from measures.game import (
     ARMED, ASSAULT, BASES, BOUNDS_APART, CARRIERS, CHARGE_AT, CLOCK, CTF, FLAG_AWAY, FLAG_SECONDS, FLAG_STATE,
     GOALS_AT, GOAL_BOUNDS, NEAR_RULES, NEUTRAL, ODDBALL, OWN_AT, PLANTED, REQUESTED_ROUND_STATE, SCORES, SCORE_SIZE,
-    THINGS, THING_SIZE, UNIT_CAMOUFLAGE, UNIT_PLACE, read_game, slot_state)
+    THINGS, THING_SIZE, UNIT_CAMOUFLAGE, UNIT_PLACE, Carried, read_game, slot_state)
 from measures.layout import MAP_GLOBALS, SCENARIO, TICKS
 from measures.markers import (
     DRAWS_FOR, DRAWS_MOST, MARKS, MARK_HEIGHT, STACK_READ, marker_due, stack_ends, watch_markers)
@@ -53,9 +53,9 @@ def a_flag_that_lies_about_goes_home_by_its_settings():
             pass
 
         def carried(self, unit):
-            return (1.0, 0.0, [0, 0], [], (where["me"], 0.0, 0.0))
+            return Carried(1.0, 0.0, [0, 0], [], (where["me"], 0.0, 0.0))
 
-        def place(self, index):
+        def position_of(self, index):
             return (where["flag"], 0.0, 0.0)
 
         def object(self, index):
@@ -68,7 +68,11 @@ def a_flag_that_lies_about_goes_home_by_its_settings():
         where["tap"] = where["tap"] or words[0] == "tap" and words[1] == BUTTONS[7]
 
     def play(steps, probe, game, touch, seconds, carried, holds=False):
-        """The step's results, in a game in which a TOUCH sends the flag home or not and it lies so many SECONDS."""
+        """Run the step and return the names of failed measurements and the full results.
+        TOUCH lets a player on the flag's side send it home by touching it. The countdown starts
+        at SECONDS and falls by one at each whole second of game time while the flag lies away
+        from home. The flag goes home at zero. CARRIED starts the player with the flag.
+        If HOLDS is true, the player keeps the flag even when told to drop it."""
         wait, left, away = lambda: True, seconds, True
         for tick in range(6000):
             probe.tick = game.tick = tick
@@ -188,9 +192,9 @@ class MadeUpField:
 
     def carried(self, unit):
         x, y = self.at[unit - self.game.FIRST_UNIT]
-        return (1.0, 0.0, [0, 0], [], (x, y, 0.0))
+        return Carried(1.0, 0.0, [0, 0], [], (x, y, 0.0))
 
-    def place(self, index):
+    def position_of(self, index):
         x, y = self.things[index - 0x100][0]
         return x, y, 0.0
 
@@ -562,8 +566,9 @@ def check_marker_rules():
 
 def check_marker_readings():
     """Check {game marks N} on simulated stacks, including markers for a different player or object.
-    A run that has found none yet proves nothing by finding none. A busy PC, where the game goes on for
-    four seconds from one look to the next, takes as many looks."""
+    A missing marker counts as evidence only after the runner finds the drawing thread.
+    Check that the runner still takes enough samples when four seconds of game time pass
+    between samples on a busy PC."""
     def record(thing, height, first=b"\1\0", pad=0):
         return first + bytes(2) + struct.pack("<i3f3fi", 1, 4.0, 5.0, 6.0, height, 0.1, 0.0, thing) + struct.pack(
             "<4I", 3, 0x8001000 + DRAWS_MOST, 0x8001033, pad)

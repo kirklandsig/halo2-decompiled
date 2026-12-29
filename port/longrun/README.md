@@ -1,7 +1,9 @@
 # port/longrun: long sessions, and what a player and a PC do to the game
 
 Use these tests on Linux to check long sessions, saves, controls and what happens when a player closes
-the window or the PC sleeps. The first two tests need no game data. The others run the game.
+the window or the PC sleeps. The first two tests need [the Linux build tools](../docs/building.md#the-tools)
+and no game data. The others run the game. `campaign.py` builds it through `port/play/run.py`.
+For `evening.py`, `trouble.py` and `keys.py`, [build the program first](docs/trouble.md).
 
 | Script | What it does | Needs |
 | --- | --- | --- |
@@ -13,9 +15,10 @@ the window or the PC sleeps. The first two tests need no game data. The others r
 | `keys.py` | presses every key and button of the window's default map in a real game, and checks what the game did | the same |
 
 The runs need no visible window. A made-up player reads the game's memory and waits for the right screen
-before each press. A failed check gives a script status 1.
-Where there is no Vulkan `test.py` leaves out four of its six counters and, if nothing else fails, [ends with
-status 3](docs/counters.md#counters-that-come-round).
+before each press. `trouble.py` simulates sleep, lost devices and signing out of Windows
+([how](docs/trouble.md)). A failed check gives a script status 1.
+If the selected Vulkan device cannot start, `test.py` skips four counters and, if nothing else fails,
+[ends with status 3](docs/counters.md#counters-that-come-round).
 
 ## The files
 
@@ -35,6 +38,9 @@ status 3](docs/counters.md#counters-that-come-round).
   [one large enough free block](docs/addresses.md).
 
 ## The tests
+
+Run from the repository's root. Look for `0 edges failed, 0 not run` from `test.py` and `0 failed`
+from `evening_test.py`.
 
 | Command | What it tests |
 | --- | --- |

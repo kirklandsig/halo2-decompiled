@@ -62,9 +62,10 @@ static bool starts_with(const char *text, const char *prefix)
 	return true;
 }
 
-/* with no variable that names a language: on Windows, which sets none, the
-   language its own windows are in (test.py has one run on a German
-   Windows); on Linux English */
+/* Checks the language the game gets when no environment variable names one.
+   Linux defaults to English. Windows normally sets no language variable,
+   so the game uses the user's Windows display language if it supports it.
+   Otherwise it uses English. test.py includes a run on German Windows. */
 static void host_language_check()
 {
 #ifdef __ELF__
@@ -351,10 +352,12 @@ static long count_saves(XGAME_FIND_DATA *data)
 	return visit_saves("v:\\", data, [](const XGAME_FIND_DATA &, long) {});
 }
 
-/* another copy of the game in the middle of a save call on v:, for so many
-   milliseconds: the folder's lock, taken as the runtime takes it (Linux: a
-   lock on the folder itself; Windows: a file in it that nobody else may
-   open) */
+/* Simulate another copy of the game working on a save on v: by taking
+   the same lock the runtime takes. Linux locks the folder itself.
+   Windows opens a file in it that nobody else may open.
+   other_copy_begins returns true if it gets the lock. other_copy_ends
+   releases it, either directly or after a thread sleeps for the requested
+   number of milliseconds. */
 #ifdef __ELF__
 extern "C" int __cdecl open(const char *path, int flags, ...);
 extern "C" int __cdecl flock(int file, int how);
@@ -609,8 +612,10 @@ static void longest_name()
 	XDeleteSaveGame("v:\\", first_name);
 }
 
-/* Linux's list of languages, LANGUAGE: a player whose desktop speaks one
-   language may have another country's dates and numbers */
+/* Checks that Linux uses the first supported language in LANGUAGE
+   and falls back to the locale if none match. The C locale ignores
+   the list. A player may use one language on the desktop and another
+   country's formats for dates and numbers. */
 static void language_list_check()
 {
 #ifdef __ELF__
@@ -688,7 +693,10 @@ static void test_campaign_players()
 	setenv("HALO2_PORT_CAMPAIGN_PLAYERS", "", 1);
 }
 
-/* what the game asks before its first picture of a level (include/rendering/split_screen_detail.h) */
+/* Checks that split screen uses the console's level of detail by default
+   and can use the single-player scale for material and shader detail.
+   The game asks before it draws the first picture of a level
+   (include/rendering/split_screen_detail.h). */
 static void test_split_screen_detail()
 {
 	TEST_CHECK("port_split_screen_full_detail", "a split screen has the console's detail by default", !port_split_screen_full_detail());
@@ -707,7 +715,9 @@ static void test_game_notes()
 	port_game_note(first);
 }
 
-/* launch data (launch_data_check_demo) */
+/* Checks that XGetLaunchInfo fails without launch data and returns
+   "XDEMOS" as a title launch when HALO2_PORT_LAUNCH_DATA is "XDEMOS".
+   The game reads it in launch_data_check_demo. */
 static void test_launch_data()
 {
 	DWORD type = 99;
@@ -889,7 +899,9 @@ static void test_saves_order()
 			XDeleteSaveGame("u:\\", g_names[i]);
 }
 
-/* save signatures */
+/* Checks that signing the same bytes in pieces gives the same signature.
+   Dropping the final zero or changing the non-roamable flag changes it.
+   Ending a calculation with NULL abandons it. Further updates must fail. */
 static void test_signatures()
 {
 	XCALCSIG_SIGNATURE whole, split, without_terminator, roamable;

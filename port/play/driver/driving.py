@@ -15,7 +15,8 @@ from driver.look import LET_GO, move_stick
 # within six ticks at the current rate. About half the vehicles below TIP_LOST hit the ground
 # some 10 ticks later. Release the stick for at most TIP_LONG ticks because a slope can keep the axis low.
 TIP, TIP_LOST, TIP_LONG = 0.7, 0.4, 45
-# a way a tick under which it stands, and for so long that something holds it
+# Below STANDS world units per tick the vehicle counts as stationary.
+# After STANDS_FOR ticks at that speed with the stick pushed, the driver treats it as stuck.
 STANDS, STANDS_FOR = 0.02, 45
 ROADS = {4: level4.ROAD, 5: level5.ROAD}    # the levels whose road a vehicle is driven along
 BACK_TICKS = (30, 40, 50, 60)  # Reverse for 40 ticks on the first hold, cycling through these durations.
@@ -125,8 +126,9 @@ class Driving:
             self.press_seat_action()
 
     def drive_and_aim(self, tick, pos, r, stick, want, view, ticks):
-        """Push both sticks and the trigger for one sample: want is the way to drive, in degrees round. Return how many
-        degrees the view is off its aim, and whether the gun is to fire."""
+        """Send the steering, aiming and trigger commands for one sample. want is the driving direction in degrees.
+        Return the horizontal aiming error in degrees and whether the aim and range allow a shot.
+        On level five, gun_lines also checks the trigger and the time since the last shot."""
         (yaw, pitch), foe = view, self.gun_target(tick, r, pos)
         err = half_turn((bearing(pos, foe.place) if foe else want) - yaw)
         up, fire = self.gun(pos, yaw, pitch, foe)
@@ -310,8 +312,11 @@ class Driving:
         r["bumps"].append({"at": q, "n": 1, "side": 1 if to[1] * math.cos(way) - to[0] * math.sin(way) >= 0.0 else -1})
 
     def tips(self, r, tick, up, stick, speed):
-        """Whether the vehicle is tipping over, its upward axis at up, so that the stick is let go. A fresh fall below
-        TIP_LOST can start another tip. One that rode slowly forward onto something then backs up for 30 ticks."""
+        """Return True while the driver should release the stick because the vehicle is tipping.
+        up is the vertical component of the vehicle's upward axis. A fresh fall below TIP_LOST can start another tip.
+        If the stick points forward and horizontal speed is below 1.5 when the tip starts, schedule 30 ticks
+        in reverse when the vehicle starts to recover or the release time runs out.
+        If up reaches 0.8 first, clear the tip without scheduling reverse."""
         was, r["up"] = r.get("up"), (tick, up)
         if up < 0.9:
             self.s["tips_at"] = tick

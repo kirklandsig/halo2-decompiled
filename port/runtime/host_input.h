@@ -97,12 +97,12 @@ void PORT_HOST_CALL port_gamepad_rumble(int port, unsigned short *left, unsigned
    Set these calls before plugging a gamepad in. */
 void PORT_HOST_CALL port_gamepad_backend_calls(void (PORT_HOST_CALL *before_read)(int port),
 	void (PORT_HOST_CALL *send_rumble)(void));
-/* A call before a read kept for one port (NULL takes it away), for a
-   source of input that owns that port alone (the window's keyboard and
-   mouse) beside a backend that holds the calls above: the game's
-   XInputGetState of that port makes this call first, then the backend's
-   before_read. port_gamepad_disconnect of the port takes the call away,
-   so a source sets it after plugging its gamepad in. */
+/* Register a function to update one port before the game reads it.
+   Pass NULL to remove it. This lets a source with its own port, such
+   as the window's keyboard and mouse, work alongside the backend.
+   XInputGetState calls this function first, then the backend's
+   before_read. Register it after connecting the gamepad because
+   port_gamepad_disconnect removes it. */
 void PORT_HOST_CALL port_gamepad_port_calls(int port, void (PORT_HOST_CALL *before_read)(int port));
 /* A keyboard and mouse that play in PORT beside its gamepad, for a player
    who has both and is one player: the port is plugged in while either is
@@ -117,16 +117,18 @@ void PORT_HOST_CALL port_gamepad_port_calls(int port, void (PORT_HOST_CALL *befo
 void PORT_HOST_CALL port_gamepad_beside(int port, unsigned short buttons, const unsigned char analog[8],
 	short left_x, short left_y, short right_x, short right_y);
 int PORT_HOST_CALL port_gamepad_beside_there(int port);
-/* The ports (a bit each, port 0's the lowest) whose gamepad the player is
-   away from: another program is in front of the game's window, and what the
-   gamepad does is meant for that one. The game reads such a gamepad as
-   plugged in with nothing held, and its motors stand still. Told again with
-   0 every gamepad is the game's once more; a button still held then counts
-   when it is next pressed, as a key held on the way back does, and a motor
-   runs as the game asks. A gamepad that comes meanwhile is away too. The
-   scripted gamepads are nobody's to be away from and stay as they are, and
-   so does a keyboard beside a gamepad (port_gamepad_beside), whose source
-   sees to it itself. */
+/* Suspend gamepad input and rumble on the selected ports while another
+   program is in front of the game window and receives the player's input.
+   Each bit selects one port, with port 0 in the lowest bit.
+   The game sees each selected gamepad as connected with nothing held.
+   This also applies to a gamepad that connects while the player is away.
+
+   Pass 0 to resume all gamepads. The motors run as the game requests.
+   A button the runtime sees as held on return counts again only
+   after it sees a release and another press.
+
+   Scripted gamepads keep running. A keyboard that shares a gamepad's
+   port (port_gamepad_beside) handles the change itself. */
 void PORT_HOST_CALL port_gamepad_away(unsigned ports);
 /* Set the state of a keyboard and mouse that have PORT to themselves, as
    port_gamepad_set_state does, and lend the port: while every port is taken,

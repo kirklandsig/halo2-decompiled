@@ -48,12 +48,15 @@ typedef char check_stream_size[sizeof(struct s_inflate_stream) == 0x38 ? 1 : -1]
    This one has none: everything lies in the tables' space. */
 enum { block_fresh = 0, block_started = 1 };
 
+/* Size the tables for all fixed codes, including the reserved symbols (see fixed_trees). */
+enum { fixed_literal_codes = 288, fixed_distance_codes = 32, max_code_bits = 15 };
+
 /* Codes of equal width have consecutive values in symbol order.
    count gives the number of codes of each width. symbol lists their symbols
    from shortest code to longest. depth is the longest code's width. */
 struct tree {
-	unsigned short count[16];
-	unsigned short symbol[288];
+	unsigned short count[max_code_bits + 1];
+	unsigned short symbol[fixed_literal_codes];
 	unsigned depth;
 };
 
@@ -69,7 +72,7 @@ struct reader {
 	unsigned history; /* how many bytes of the window are written */
 	unsigned literal_count, distance_count, width_count, index;
 	unsigned length, distance, extra, value;
-	byte widths[288 + 32];
+	byte widths[fixed_literal_codes + fixed_distance_codes];
 	struct tree literals, distances, width_codes;
 };
 
@@ -105,7 +108,7 @@ static unsigned take_bits(struct s_block_state *block, unsigned width)
    With allow_single, an empty tree or a single one-bit code also passes. */
 static int make_tree(struct tree *tree, const byte *width, unsigned count, int allow_single)
 {
-	unsigned next[16] = {0};
+	unsigned next[max_code_bits + 1] = {0};
 	int unused = 1;
 	memset(tree->count, 0, sizeof(tree->count));
 	tree->depth = 0;
@@ -159,9 +162,9 @@ static void fixed_trees(struct reader *reader)
 	memset(reader->widths + 144, 9, 112);
 	memset(reader->widths + 256, 7, 24);
 	memset(reader->widths + 280, 8, 8);
-	make_tree(&reader->literals, reader->widths, 288, 0);
-	memset(reader->widths, 5, 32);
-	make_tree(&reader->distances, reader->widths, 32, 0);
+	make_tree(&reader->literals, reader->widths, fixed_literal_codes, 0);
+	memset(reader->widths, 5, fixed_distance_codes);
+	make_tree(&reader->distances, reader->widths, fixed_distance_codes, 0);
 }
 
 /* Account for bytes just written to the output and window, at most up to the window's end. */

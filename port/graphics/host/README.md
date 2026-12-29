@@ -5,13 +5,17 @@
 
 The tests in `port/graphics` are written as the game calls the device: C++ in the game's own calling
 conventions. The files here are plain C for the host. They call the port's own functions, or stand
-between the port and the host's Vulkan loader. `python3 port/graphics/test.py` runs them all.
+between the port and the host's Vulkan loader. From the repository's root run
+`python3 port/graphics/test.py`. See [the graphics tests](../README.md#the-tests) for the tools,
+the report and which tests can be skipped when there is no Vulkan device.
 
 Six of them need no driver. Five include the file they check, to reach what is private in it:
 [vulkan_test.c](vulkan_test.c), [threads_test.c](threads_test.c), [storage_test.c](storage_test.c),
 [pixel_checks_test.c](pixel_checks_test.c) and [texture_cache_test.c](texture_cache_test.c). The sixth,
 [watch_limits_test.c](watch_limits_test.c), is linked with the stand-in's files and checks those.
-`python3 -B port/graphics/alone_tests.py` runs these six alone, and says how each is built.
+Leave the `WATCH_` variables unset for these tests. From the repository's root run
+`python3 -B port/graphics/alone_tests.py`. Look for six lines with `0 fail` and none with
+`stopped early`. A failed run prints the commands and their output too.
 
 `port/link.py` looks for C and C++ files one folder below `port/` and skips names containing
 `_test.` or `_test_`. Keeping the other helpers here keeps them out of the game too.
@@ -34,6 +38,8 @@ Six of them need no driver. Five include the file they check, to reach what is p
 | `slow_test.c` | the log's lines about slow frames |
 | `blank_test.c` | the wait for a vertical blank ends at the requested count and the thread sleeps meanwhile |
 | `vulkan_test.c` | the backend's tables, its device setup and its settings for a draw, with made-up answers from the driver |
+| `vulkan_test.py` | builds the rest of the device and runs `vulkan_test.c` on 64-bit Linux. Also checks the report of a difference in the stencil byte |
+| `watch_limits_test.c` | checks the stand-in's limits and reports with driver calls supplied by the test |
 | `threads_test.c` | which sleeping thread the drawing queue wakes for a piece of work, and when it wakes the thread of the device |
 | `threads_end_test.c` | the drawing threads end one after the other, as when an app stops the game, and the last ones read nothing of those that are gone |
 | `storage_test.c` | what the software path keeps between draws, also when two entries want the same place, and what goes into a file of the window's picture |
@@ -63,16 +69,19 @@ as a library of that name in a folder of its own and puts the folder first in th
 path. The stand-in checks calls and normally passes them to the host's loader.
 It can also answer a call itself, delay it or make it fail.
 
-It ends as a layer or a driver does: a part of its data is made at the first pipeline, and a function
-registered there destroys it, before every exit-time function registered earlier. A call after that is
-reported, and so is a device still open when the program ends.
+The stand-in simulates a driver that frees its data at exit. At the first request for a graphics
+pipeline it registers a function that marks the data as gone. That function runs before any exit
+function registered earlier. The stand-in reports calls after that point and a device still open
+when the program ends.
 
-`WATCH_LOG` names the report: a line `REPORT` for each kind of fault, with how many times and what it
-is, and a line of totals.
+`WATCH_LOG` names the report file. Each `REPORT` line gives a fault and its count. The stand-in
+keeps the first 256 different messages. The `TOTAL` line counts different messages, so
+`TOTAL reports 0` means the stand-in found no fault.
 
 ## The rules it holds
 
-Most are the public specification's, a few are narrower, one is the port's own and says so, and each is reported once a kind:
+Most checks follow the public Vulkan specification. Some are stricter. The rule about a clear
+inside a pass and the four rules at the end are the port's own.
 
 - **order**: reads and writes between commands by stages, accesses, layouts and the passes' own
   dependencies, the processor's reads of what a copy brought included; work of the command buffer

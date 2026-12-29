@@ -227,7 +227,7 @@ enum list_change
 	LONGER_ENTRIES,
 	NUMBERS_CHANGED_OVER,
 	CUT_SHORT,
-	NAME_AT_THE_END, /* nothing but 3 and zeros, and the second map's name as the last letters of the file */
+	NAME_AT_THE_END, /* Keep the file header and the first 3 after it. Fill the rest with zeros up to the second map's name at the end. */
 	NAME_WITHOUT_END
 };
 
@@ -406,7 +406,10 @@ static const char *directory_of(DWORD number)
 	return directory;
 }
 
-/* returns true if the game gets the map with the record that it has to have */
+/* Returns true if the game can open the map and read the expected record.
+   For 'm' the expected record comes from the map's own data. For 'p' and
+   'e' the same record is expected from patch.lvl and the list entry,
+   respectively. For '-' the test returns true if the map cannot be opened. */
 static bool map_is_right(char made_of, int pack, int map)
 {
 	const DWORD number = map_number(pack, map);
@@ -458,7 +461,11 @@ static bool reads_in_parts(const char *directory)
 	return same;
 }
 
-/* Makes a group's packs and checks each map of them. REFUSED: so many packs the game is to call damaged. */
+/* Makes the packs in a group and checks each map. REFUSED counts the
+   extra packages the game must reject. In left_out, the cut and damaged
+   lists each count once even though patch.lvl supplies the first map.
+   The silent and other kind packs each count once because neither
+   supplies a record. */
 static void test_group(const pack_case *packs, int count, long refused)
 {
 	long maps = 0;

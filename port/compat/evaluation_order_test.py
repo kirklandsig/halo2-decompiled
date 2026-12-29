@@ -17,8 +17,9 @@ Memory is told apart by a global's name, a field's name or the type read through
 one: those are in KNOWN, each with its reason. The search is first tried on PLANTED, a small file with known answers, and
 on the two game files of ANSWERED.
 
-The exit status is 0 when clang reads all files, the known answers come out and every conflict is in KNOWN. A scan of the
-whole source must also find every function of KNOWN."""
+The exit status is 0 when clang reads all files, the known answers come out and every conflict is in a function listed
+in KNOWN. The check accepts every conflict in a listed function, even a new one. A scan of the whole source must also
+find at least one conflict in each listed function."""
 
 import argparse
 import collections

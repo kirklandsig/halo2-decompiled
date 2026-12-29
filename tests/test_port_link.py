@@ -61,6 +61,27 @@ def test_comparisons_require_a_symbol_table(tmp_path):
         two_programs_test.elf_functions(path)
 
 
+def test_player_folder_test_lists_its_parts(monkeypatch, capsys):
+    """Help and the error for an unknown part must list the same parts, in order, with game last."""
+    import player_folder_test
+
+    monkeypatch.setattr(player_folder_test, "PARTS", ("first", "second"))
+    monkeypatch.setattr(player_folder_test, "LACKS", {"missing library": None})
+    monkeypatch.setattr(player_folder_test, "OTHERS", {"another system, desktop": None})
+    for option, status in (("--help", 0), ("missing", 2)):
+        monkeypatch.setattr(sys, "argv", ["player_folder_test.py", option])
+        with pytest.raises(SystemExit) as end:
+            player_folder_test.main()
+        assert end.value.code == status
+        output = capsys.readouterr()
+        if option == "--help":
+            help_text = " ".join(output.out.split())
+            assert "first, second or game (default: all but game)" in help_text
+            assert "for game: these of missing library; another system, desktop" in help_text
+        else:
+            assert "the parts are first, second and game" in output.err
+
+
 def test_player_folder_checks_both_scripts_before_build(monkeypatch, capsys):
     """Even a Windows-only build must stop when the second start script cannot be made."""
     import player_folder as maker
@@ -386,6 +407,46 @@ def test_copy_advice_spelling():
         results = []
         damaged.check_given_up(lambda name, good, *seen: results.append(good), "test", lambda name: reports.get(name, []))
         assert results == [expected] * len(reports) + [True]
+
+
+def test_linux_crash_addresses():
+    """Only a reported zero address matches a signal at zero. The runtime's callers win a tie."""
+    import name_report
+    import name_report_test
+
+    zero = "0x00000000"
+    runtime = name_report_test.linux_crash_line(zero, "0x00000001")
+    signal = "port link: signal 0x0000000b at 0x00000000, address 0x00000010\nport link: frame 0x00000002\n"
+    merged = name_report.linux_crashes(runtime + signal)
+    assert [(crash.place.at, crash.known) for crash in merged] == [(0, [1])]
+    no_address = "port runtime: the game crashed: it stopped itself (signal 6); callers 0x00000001\n"
+    separate = name_report.linux_crashes(no_address + signal)
+    assert [(crash.place.at, crash.known) for crash in separate] == [(None, [1]), (0, [2])]
+
+
+def test_partial_register_writes():
+    """A second write to the same byte replaces the first, while a write to the other byte keeps it."""
+    import loops
+
+    state = loops.State()
+    before = state.reg("eax")
+    first, second = state.reg("bl"), state.reg("cl")
+    state.set_reg("al", first)
+    assert state.reg("al") == first
+    state.set_reg("al", second)
+    assert state.reg("eax") == loops.make("part", "low", second, before)
+    low = state.reg("eax")
+    state.set_reg("ah", first)
+    assert state.reg("ah") == first
+    assert state.reg("eax") == loops.make("part", "high", first, low)
+
+
+def test_instruction_successors():
+    """Follow both branches in order, stop at calls and indirect jumps, and keep a jump back to entry."""
+    import loops
+
+    code = [(0, "nop", []), (1, "je", ["a"]), (3, "call", ["a"]), (8, "jmp", ["%eax"]), (10, "jmp", ["0"])]
+    assert loops.find_successors(code) == [[1], [4, 2], [], [], [0]]
 
 
 def test_loop_findings():

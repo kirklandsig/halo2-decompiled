@@ -524,7 +524,8 @@ def run_water_test(objs, log, report):
     """Run water_test.cpp in all three modes at once. Skip unavailable Vulkan modes.
     Return 0 if the remaining runs pass their checks and match the headless pictures.
     The checked Vulkan run must compare WATER_FRAMES frames and find no differences.
-    Only that run may copy images back to the CPU."""
+    Only that run may report copies back to the CPU when reading render targets
+    as textures. The count excludes copies made to calculate checksums."""
     status, pictures = 0, {}
     exe = build_test(WATER_TEST, objs, log)
     if exe is None:

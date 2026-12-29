@@ -188,7 +188,10 @@ def replaced_before_the_answer(s):
 
 
 def write_held_up(s, then_plays=True):
-    """The thread is still in the library, so a device made meanwhile is silent, and one made after it came back plays"""
+    """Check that a device opened while the previous write is stuck stays silent.
+    The output thread is still in the host library. If THEN_PLAYS is true, check that a third
+    device plays every frame after the write returns. Otherwise the program exits after the write returns.
+    """
     s.expect("said", s.said, [left_behind(s.kind), UNANSWERED])
     expected_opens = (True, False, True) if then_plays else (True, False)
     s.expect_opens(*expected_opens)

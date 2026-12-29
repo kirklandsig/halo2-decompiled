@@ -195,7 +195,7 @@ class Goals:
     def waits_for_others(self, seconds, tick, reads, pos, fw):
         """Stand in a volume whose script waits for all players, until they have stayed in it long enough or the wait
         runs out. Return True while the unit stands there."""
-        if not self.both(seconds, tick, reads, pos):
+        if not self.waits_in_shared_volume(seconds, tick, reads, pos):
             return False
         if self.s.get("later"):
             self.later_stop()

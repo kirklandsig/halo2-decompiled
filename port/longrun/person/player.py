@@ -35,7 +35,7 @@ MENU_KEYS = {"a-button": "enter", "b-button": "backspace", "start-button": "esca
 
 class Player(Games, Menus, Hands, Notes):
     """The player of one start of the game, RUN (starts/)."""
-    at_keyboard = False             # whether the player uses the window's keyboard and no gamepad
+    at_keyboard = False             # When true, say() sends keys to the window. A gamepad can still send input separately.
 
     def __init__(self, game, run):
         Notes.__init__(self, game, str(run.folder), run.frame)

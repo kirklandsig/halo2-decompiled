@@ -11,8 +11,8 @@ It is bit 0 (value 1) of the console's video flags. In the port `HALO2_PORT_WIDE
 `video_settings_read` copies bit 0 into `g_video_widescreen_enabled` at start-up. (Value 8 is the progressive
 picture, `g_video_480p_enabled` and `g_video_progressive_enabled`; value 0x10 goes into `g_video_letterbox_enabled`,
 which nothing reads; value 0x40 makes the 50 Hz standard 60 Hz.) The game goes on drawing 640 by 480 dots and expects
-the television to stretch them to 16:9. **These six places are all it changes**, and in the menus' scenario only the
-first of them:
+the television to stretch them to 16:9. The wide setting affects six places in the game.
+While the main menu is active and its scenery is loaded, only the first uses the setting.
 
 | Function | File | With the wide setting |
 |---|---|---|
@@ -25,8 +25,7 @@ first of them:
 
 The game uses the same projection to decide what lies outside the view (`view_compute_projection_matrices`,
 `planar_camera_from_view`, `frustum_build_from_camera`). With three players the first gets the left half
-of the wide picture. The HUD size change above applies only to widgets anchored at the bottom right
-of a half screen.
+of the wide picture.
 
 **The HUD, menus, text, screen effects and films** still use the 640 by 480 grid. Stretching the picture
 makes them a third wider than before, at the same height.
@@ -41,14 +40,15 @@ window for one to four players.
 
 **For a wide picture with square dots**, `render_camera_get_projection_terms` already gets the wider
 shape from the window. Applying the wide setting as well would multiply the width by another 4/3.
-Keep the changes to the bars, split screen and cutscene tangent. Leave out the extra width factors
-of 4/3 in the projection and 1.5 in `water_update_transform`.
+Keep the changes to the bars and split screen. In the projection, leave out the 4/3 factor on
+the aspect ratio. Keep the 4/3 factor inside the cutscene calculation, where 0.5625 times 4/3
+gives the required 3/4. Leave out the 1.5 factor in `water_update_transform`.
 
 ## How to read the rows
 
 The last columns describe three separate changes to what the game draws.
 
-- *16:9* adds dots across the picture, say 854 by 480.
+- *16:9* adds dots across the picture, say 854 by 480, with square dots and the game's wide setting off.
 - *Three times* triples both dimensions to 1920 by 1440.
 - *Wider view* increases the angle of view at the same picture size.
 

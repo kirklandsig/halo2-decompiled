@@ -1,7 +1,7 @@
 // Check that the game loads the same saved campaign it checks and makes a checkpoint of it.
 // The profile's file can change between reads. If the read fails or the signature does not match,
-// the running level must stay intact. If the save is of another state of the level's file, the level
-// must start again, since the game has left the part that it starts in by then.
+// the running level must stay intact. If the save no longer fits the level's file, restart the level
+// only if the game has left its starting part. This includes a failed switch that leaves no part loaded.
 // @with src/saves/game_state_profile_file.cpp
 
 #include "../../../src/saves/game_state_memory.cpp"

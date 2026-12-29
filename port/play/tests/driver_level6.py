@@ -122,8 +122,9 @@ def steps_on_narrow_floors():
 
 @check
 def strong_ones_of_the_lower_room():
-    """On the room's middle the unit fires at an enemy 6 away that has not seen it, and does not walk up to its blade. From
-    the floor beside it, where the middle's edge may be between, it does not."""
+    """Check whether the unit starts a fight with an enemy 6 units away that has not seen it.
+    In the middle of the room it starts the fight to avoid walking up to the enemy's blade.
+    On the floor beside the middle it holds off because the edge may be in the way."""
     for at, fights in (((140.0, 0.0, 40.8), True), ((140.0, 5.0, 40.0), False)):
         foe = Actor(3, 50, 6, (146.0, at[1], at[2]), 0, 2.0)
         d = Waits("arena6", actors=[foe]).d
@@ -303,7 +304,7 @@ class Flight:
         d, lines_sent = self.d, self.w.lines_sent
         pos, yaw, pitch, seen = (115.5, 3.0, 27.2), 180.0, 0.0, []
         d.s.update(goal=level6.GOALS.index("board6"), view=(yaw, pitch), facing=(-1.0, 0.0, 0.0))
-        assert d.by_road(pos)
+        assert d.ride_allowed(pos)
         lines_sent.clear()
         for k in range(1400):
             self.tick += 4
@@ -340,7 +341,7 @@ def flight_of_the_sixth_level():
         if first_flight:
             d.s.update(seat=None, goal=level6.GOALS.index("board6"))
             # (no vehicle until then)
-            assert not d.fly(1.0, sky.tick + 4, out) and d.peeked() and not d.by_road(out)
+            assert not d.fly(1.0, sky.tick + 4, out) and d.peeked() and not d.ride_allowed(out)
             d.s["globals"][27] = 1
     d.s["seat"] = None
     assert not d.fly(1.0, sky.tick + 4, out) and "fly" not in d.s

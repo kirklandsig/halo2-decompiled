@@ -35,7 +35,7 @@ class Things:
             if raw:
                 yield identifier << 16 | i, address, raw
 
-    def about(self, wanted, rule=lambda address, raw: True, max_height_difference=2.5):
+    def nearby(self, wanted, rule=lambda address, raw: True, max_height_difference=2.5):
         """Return uncarried objects of kind WANTED as (distance, handle, position), nearest first.
         Keep objects less than max_height_difference above or below the player for which RULE(address, raw) is true."""
         at, got = Reading(self.game), []
@@ -47,7 +47,7 @@ class Things:
         return sorted(got)
 
     def lying(self, flag=0, exclude_carried_kinds=False):
-        """Return nearby weapons with all FLAG bits set, nearest first, in about() order.
+        """Return nearby weapons with all FLAG bits set, nearest first, in nearby() order.
         Exclude the kind in the right hand. With exclude_carried_kinds, exclude every kind the player carries,
         since the game can take just the ammunition. Also exclude weapons still ignoring this player after a drop
         (player_interaction_consider_weapon in src/players/player_interaction.cpp)."""
@@ -60,7 +60,7 @@ class Things:
             return struct.unpack_from("<I", raw, 0)[0] not in mine and \
                 m.word(address + IGNORED_BODY, "<i") != at.unit and \
                 (m.word(definition(m, raw) + KIND_FLAGS) or 0) & flag == flag
-        return self.about(WEAPON, other)
+        return self.nearby(WEAPON, other)
 
     def approach_weapon(self, tried, limit, **filters):
         """Return the first weapon reached as (handle, position), or None after LIMIT tries or no more candidates.
@@ -78,12 +78,13 @@ class Things:
     def second_weapon(self):
         """Try to pick up a weapon that the player can hold in the left hand.
         Return True when the left hand holds a weapon. Otherwise report a fault and return False."""
+        inputs, lines, _ = TAKES[0]
         tried = set()
         while (yield from self.approach_weapon(tried, limit=8, flag=EITHER_HAND)):
-            self.say(*TAKES[0][1])
+            self.say(*lines)
             yield from self.wait(3.5)
             if Reading(self.game).left >= 0:
-                self.judged(TAKES[0][0], None)
+                self.judged(inputs, None)
                 return True
         self.fault("no weapon near by came into the left hand (%d tried)" % len(tried))
         return False

@@ -1,9 +1,12 @@
-/* port: a stand-in for the client library of a desktop's sound server, for
-   headset_server_test.c: the server is not there at first, comes, goes away,
-   comes back, stands still and goes on, each when both of the headset's threads have done with
-   what was before, so a busy PC changes nothing. The microphone hears a room that hums and nobody who
-   speaks, so nothing is ever to be sent. It gives what it hears in pieces that are
-   no multiple of the headset's blocks, now and then with a hole between them. */
+/* port: Simulates the desktop sound server's client library for headset_server_test.c.
+   Start at pa_mainloop_iterate for connection changes, count for outages
+   and pa_stream_peek for microphone input.
+
+   The server starts late, goes away, comes back, stops answering and resumes.
+   The test uses the headset threads' progress to time these changes so it
+   can run on a busy PC. The microphone picks up a hum and no speech, so
+   the headset should send nothing. Each piece of sound spans a fractional
+   number of headset blocks. Some pieces contain no samples. */
 #define _GNU_SOURCE
 #include <pthread.h>
 #include <stddef.h>
@@ -22,11 +25,12 @@ static double now(void)
 }
 
 /* The server changes state as the microphone and earpiece threads make progress.
-   It appears after both threads fail to connect. It goes away after each stream
-   handles at least a second of sound. It returns after both threads notice
-   that it is gone. After another second it stands still: it keeps its connections and
-   answers nothing. It goes on once both threads have let go of their streams.
-   The threads can reach each point at different times. */
+   It appears after two failed connection attempts. It goes away after each
+   stream handles at least a second of sound. It returns after both threads
+   notice that it is gone. After each stream handles another second of sound,
+   the server keeps its connections but stops answering. It resumes once both
+   threads release their streams. The threads can reach each point at different
+   times. */
 static pthread_mutex_t server_lock = PTHREAD_MUTEX_INITIALIZER;
 int stand_in_server;                 /* headset_server_test.c lets it stand still once more */
 static int in_vain, found_gone, let_go;      /* of the two threads */
@@ -150,8 +154,10 @@ int pa_context_connect(struct stand_in *s, const char *server, int flags, const 
 	return 0;
 }
 
-/* A turn with a server that is well: it has a word of new sound or of room every 5 ms. Without WAIT a turn
-   between two of them finds nothing to do. */
+/* Returns 1 to simulate a server event. The caller checks separately
+   for microphone input or room for playback.
+   If wait is set, the call sleeps for 5 ms first. Otherwise it returns
+   0 if less than 5 ms has passed since the last event. */
 static int turn_with_server(struct stand_in *s, int wait)
 {
 	static const double word_every = 0.005;

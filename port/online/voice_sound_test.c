@@ -49,16 +49,16 @@ static int earpiece_drops_oldest(void)
 	short samples[BLOCK];
 	port_voice_decoder_start(&ear->decoder);
 	ear->used = ear->playing = 1;
-	ear->count = EAR_ROOM;
-	ear->first = EAR_ROOM - 1;
+	ear->count = EAR_QUEUE_BLOCKS;
+	ear->first = EAR_QUEUE_BLOCKS - 1;
 	ear->lead = port_voice_lead_least;
 	ear->block[0][0] = 1;
-	ear_block(ear, frame);
-	if (ear->first != 0 || ear->count != EAR_ROOM)
+	ear_add_frame(ear, frame);
+	if (ear->first != 0 || ear->count != EAR_QUEUE_BLOCKS)
 		return 0;
 	earpiece_block(samples);
 	int kept = ear->lead + port_voice_extra_blocks;
-	return samples[0] == 1 && ear->count == kept && ear->first == EAR_ROOM - kept;
+	return samples[0] == 1 && ear->count == kept && ear->first == EAR_QUEUE_BLOCKS - kept;
 }
 
 /* Return 1 if the speakers get nothing for a frame lost before any speech, and one block each for the first frame
@@ -81,11 +81,11 @@ static int file_ends_mid_block(void)
 	static const unsigned char input[] = { 0x00, 0x80, 0xff, 0x7f };
 	int i;
 	microphone_start();
-	port_voice_file_samples = input;
-	port_voice_file_count = 2;
+	port_voice_in_file_samples = input;
+	port_voice_in_file_count = 2;
 	file_microphone_run(1, 0);
 	file_microphone_run(1, BLOCK_MILLISECONDS);
-	if (port_voice_file_at != 2 || port_voice_microphone.block[0][0] != -32768 ||
+	if (port_voice_in_file_at != 2 || port_voice_microphone.block[0][0] != -32768 ||
 		port_voice_microphone.block[0][1] != 32767)
 		return 0;
 	for (i = 2; i < BLOCK; i++)

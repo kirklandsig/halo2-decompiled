@@ -1,7 +1,8 @@
 # Counters of a long session
 
 Use `test.py` to check what happens when the graphics counters pass 2^32 without waiting days for a game
-to get there. The test needs clang and no game data.
+to get there. It builds 32-bit programs with [the Linux build tools](../../docs/building.md#the-tools).
+It needs no game data. Run from the repository's root.
 
 ## Counters that come round
 
@@ -13,17 +14,21 @@ the queue and the display use `(long)(a - b) >= 0`. That works while the two cou
 2^31 steps apart. A circular table indexed by the count modulo its size needs a power-of-two size
 to keep its place across zero.
 
-The Vulkan counters `draws`, `images` and `given` already have 64 bits. For those rows the table gives
-the time to pass 2^32, well before the counter itself comes round.
+The Vulkan counters `draws`, `images` and `given` have 64 bits. For those rows the table gives
+the time to pass 2^32, well before the counter itself comes round. The 32-bit `epoch` skips zero
+and starts again at 1.
 
 The test works on a copy of `port/` in `build/port/longrun/`. It starts each counter just below 2^32. Each run
-says at its end whether its count went past the edge, and one that did not fails. For `merge_test` it compares
-the checks and picture sums with a run from zero. For `pace_test` it checks that no hand-over takes more than
-four blanks. A run that times out fails.
+that starts near the edge must report that it crossed it. For `merge_test` the exit status, checks
+and picture sums must match a run from zero. For `pace_test` no call to `D3DDevice_Swap` may take
+more than four vertical blanks, the intervals between display refreshes. The test subtracts time
+the calling thread or the display thread spent waiting for a processor. A run that times out fails.
 
-Look for `holds` beside each counter and `0 edges failed, 0 not run` at the end. If the Vulkan run cannot
-start its backend, `draws`, `images`, `given` and `epoch` say `NOT RUN`, and the test ends with status 3
-when nothing else fails. The test asks for `llvmpipe` unless you set `HALO2_PORT_VULKAN_DEVICE`.
+Look for `holds` beside each counter's description and `0 edges failed, 0 not run` at the end.
+The test asks for `llvmpipe` unless you set `HALO2_PORT_VULKAN_DEVICE`. If the run from zero
+does not report `backend vulkan`, the four Vulkan checks (`draws`, `images`, `given` and `epoch`)
+say `NOT RUN`. The test ends with status 3 if nothing failed, 1 if a check failed. If the programs
+did not build, look in `build/port/longrun/build.log`.
 
 The estimates assume continuous play at about 570 draws a frame and 30 frames a second.
 The figure for `blanks` assumes a 60 Hz display.
@@ -37,8 +42,8 @@ The figure for `blanks` assumes a 60 Hz display.
 | `images` | the uses of the card's images | about 1.5 days in a level | a draw loses its image to its own depth buffer, and the processor draws it |
 | `epoch` | the changes seen in the game's memory | 35 days at least | a texture that has changed is drawn as it was |
 
-One more run stops the program for some seconds, as a PC's sleep does: the blanks missed meanwhile are
-left out, neither given to the game at once nor counted.
+One more run stops the program for about 12 seconds, as a PC's sleep does. The display should skip
+the missed blanks. The test fails if more than 60 arrive in the first 0.2 seconds after the program resumes.
 
 ## Counters that need no care
 

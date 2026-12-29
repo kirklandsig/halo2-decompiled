@@ -42,9 +42,10 @@ static int next_pointer(struct function const *f, int *at)
 	return 0;
 }
 
-/* Give each candidate new blocks in turn, enough to reach the failed address. Keep the first change
-   that lets the call finish or moves the fault to another address, and return 1.
-   Return 0 after a timeout or if no change works. */
+/* Try giving each candidate enough new blocks to reach the failed address.
+   Return 0 if the original call timed out or no change works.
+   Keep the first change that lets the call finish or changes fault_at and return 1.
+   A timeout on a retry also changes fault_at. */
 static int learn_pointer(struct function const *f, unsigned number)
 {
 	const unsigned was = fault_at;
@@ -148,8 +149,9 @@ static int learn_index(struct function const *f, unsigned number)
 	return 0;
 }
 
-/* If the fault lies just beyond the trial, add enough blocks to cover the overrun.
-   The trial grows backward from room_end. Return 0 if there is too little room. */
+/* Add enough blocks to cover a fault just beyond the trial and return 1.
+   The trial grows backward from room_end. Return 0 if the fault is outside
+   the range the extra blocks can cover. */
 static int learn_length(void)
 {
 	const unsigned past = fault_at - (unsigned)room_end;

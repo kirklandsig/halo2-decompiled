@@ -31,8 +31,8 @@
 struct part { unsigned address, offset, size, writable; };
 #include "functions.h"
 
-/* how many processes work at once, and the seconds each has for a function */
-enum { AT_ONCE = 6, SECONDS = 5 };
+/* How many processes work at once, and the seconds that each has for a function: of the processor's time, and by the clock. */
+enum { AT_ONCE = 6, SECONDS = 5, SECONDS_BY_THE_CLOCK = 120 };
 /* With details asked for: the inputs with a difference that are told of, and the numbers that are told for each. */
 enum { INPUTS_SHOWN = 3, NUMBERS_SHOWN = 12 };
 /* how often a function's differences may be searched for a word that is a bool */
@@ -104,11 +104,11 @@ static int is_doubtful(void)
 	return best.next == best.score || (best.far && best.next * 100 >= best.score * DOUBTFUL_RUNNER_UP_PERCENT);
 }
 
-/* Counts fresh inputs on which the port and console functions differ after learning the layout and calling convention.
-   Leaves in *tried how many there were time for.
-   Returns a negative reason code if learning fails, no calling convention scores above zero, the search for one leaves
-   no time for a fresh input, or the functions differ and the convention is doubtful. Prints details when told is set
-   and a convention scores above zero. */
+/* Count fresh inputs on which the port and console functions differ after learning the layout and calling convention.
+   If learning fails or no calling convention scores above zero, return a negative reason code and leave *tried unchanged.
+   Otherwise, set *tried to the number of fresh inputs tried. Print details when told is set.
+   Return a negative reason code if there is no time for a fresh input or if the functions differ and the convention
+   is doubtful. */
 static int differences(struct function const *f, unsigned many, int told, unsigned *tried)
 {
 	static struct trial input;
@@ -159,6 +159,8 @@ static void __attribute__((noreturn)) test_one(struct function const *f, unsigne
 	broken = COMPARISON_BROKEN;
 	if (setrlimit(RLIMIT_CPU, &limit) || setitimer(ITIMER_VIRTUAL, &clock, NULL))
 		give_up("the time limits of a comparison");
+	/* A function that wrote over a lock may then wait for it for ever, which takes no time of the processor. */
+	alarm(SECONDS_BY_THE_CLOCK);
 	unsigned tried = 0;
 	const int differ = differences(f, many, told, &tried);
 	printf("%s\t%d\t%d\t%u\n", f->name, best.variety, differ, tried);

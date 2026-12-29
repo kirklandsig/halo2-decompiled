@@ -94,8 +94,11 @@ enum
 #define PORT_SWITCH_TRIES 3       /* attempts before skipping a step or slowing down */
 #define PORT_SWITCH_SILENT_MS 1000 /* retry interval for a required step after those attempts */
 
-/* Each reply identifies the command it answers. Cable commands include
-   the 0x80 report byte to distinguish them from ordinary commands. */
+/* This table identifies the command for each startup step. For a cable
+   command, the high byte is the outgoing report number 0x80. The command
+   0x8004 has no reply. Other cable commands get a reply that starts
+   with 0x81. port_switch_read adds 0x8000 to its command byte
+   so it matches this table and stays distinct from ordinary commands. */
 static const unsigned short port_switch_commands[PORT_SWITCH_OVER] = {
 	[PORT_SWITCH_GREET] = 0x8002,
 	[PORT_SWITCH_LINE] = 0x8003,
@@ -351,8 +354,12 @@ static void port_switch_pair(const unsigned char *from, int pair[2])
 	pair[1] = from[1] >> 4 | from[2] << 4;
 }
 
-/* Finds each stick axis's minimum, center and maximum from the player's marked calibration
-   or, if absent, the maker's. It uses defaults for missing or invalid measurements.
+/* Find each stick axis's minimum, center and maximum. Use the player's
+   calibration if marked, otherwise the maker's. Use defaults for missing
+   or invalid measurements.
+   The maker stores 9 bytes per stick, three pairs of 12-bit values.
+   The player record takes 11 bytes per stick. Its first two bytes must
+   be 0xb2 and 0xa1, in that order, for the calibration to count.
    The left stick stores positive travel, center and negative travel.
    The right stores center, negative travel and positive travel. */
 static void port_switch_measure(struct port_switch_pad *begun)
@@ -491,8 +498,9 @@ static int port_switch_read(struct port_report_pad *pad, const unsigned char *re
 		return PORT_REPORT_UNREADABLE;
 	port_switch_hear(pad, report, got);
 
-	/* Skip full reports until start-up is over, since the sticks have no calibration
-	   before. If writes are disabled, use whatever calibration is available. */
+	/* Process startup replies above, but wait until startup ends to use
+	   the controls in full reports. Stick calibration may still be
+	   incomplete. If writes are disabled, use whatever calibration is available. */
 	if (__atomic_load_n(&pad->begun.step, __ATOMIC_ACQUIRE) < PORT_SWITCH_OVER &&
 		__atomic_load_n(&pad->refused, __ATOMIC_RELAXED) < PORT_REPORT_REFUSED_MOST)
 		return PORT_REPORT_NOTHING;

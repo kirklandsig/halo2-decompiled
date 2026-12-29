@@ -173,7 +173,8 @@ def parse_sample(row):
 
 def read_samples(path):
     """Return the samples saved by write_samples in file order.
-    Keep the available fields of a short row and give extra fields names starting with extra0.
+    Keep the available fields of a short row. Name each extra field "extra" followed by
+    its column number, counting from zero across the whole row.
     Return an empty list if the file cannot be read or any number cannot be parsed."""
     try:
         with open(path) as f:

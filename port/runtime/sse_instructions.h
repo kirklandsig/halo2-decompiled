@@ -172,9 +172,12 @@ static int port_sse_kind(unsigned int prefix, unsigned int second, struct port_s
 }
 
 /* Return the memory operand's 32-bit address and advance *at past its
-   encoding. The first byte (ModRM) selects the addressing mode and the
-   base register or a second byte (SIB). That byte gives the scale, index
-   and base. A displacement follows when the mode or base requires one. */
+   encoding. The first byte (ModRM) gives the addressing mode and the
+   base register. An rm value of 4 introduces a second byte (SIB) that
+   gives the scale, index and base. An index of 4 means no index.
+   In mode 0, a base of 5 in either byte means no base register and a
+   four-byte displacement. Mode 1 adds a signed one-byte displacement.
+   Mode 2 adds a four-byte displacement. */
 static uint32_t port_sse_operand(const unsigned char **at, const uint32_t registers[8])
 {
 	const unsigned char *next = *at;

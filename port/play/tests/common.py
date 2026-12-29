@@ -1,5 +1,9 @@
-"""Shared test helpers for running run.py, loading the driver and simulating game state.
-Importing this module clears the drive and executable settings."""
+"""Provides helpers for running run.py, loading the driver and simulating game state.
+Importing this module clears the drive and executable settings.
+
+Start with check to register a test, scratch for its files and capture to run run.py.
+Use load_drive to load a fresh driver module or a_driver to get a driver with its
+commands and log. Waits tests how the driver handles goals in levels 6 and 7."""
 import contextlib
 import importlib.util
 import io
@@ -199,7 +203,7 @@ def framed(d):
 
 
 def in_world(d, q):
-    """A place of the driver's start frame in the world."""
+    """Convert a position relative to the driver's starting position and facing to world coordinates."""
     return d.unframe(q) + (q[2] + d.s["origin"][2],)
 
 
@@ -270,7 +274,8 @@ class Waits:
         return self.wait(goal, pos, tick) and not self.stood and bool(self.passed) and self.passed.pop()
 
     def matches_wait(self, goal, pos, tick, done):
-        """Check that the driver passes a completed goal or stands at a pending one."""
+        """Return the driver's note if it passes a completed goal, or False if it fails that check.
+        For a pending goal, return True if the driver stands at the goal and False otherwise."""
         return self.passes(goal, pos, tick) if done else self.stands(goal, pos, tick)
 
     def slow_look(self, looks=3):

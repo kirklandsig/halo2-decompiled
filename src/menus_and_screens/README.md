@@ -1,7 +1,7 @@
 # Menus and screens
 
 A menu screen, such as the main menu or a lobby, is a tree of widgets: the screen itself, its lists and rows, its buttons, texts and
-pictures. A window shows one screen and closes the old one behind the next. Each of the four controllers has windows of its own for
+pictures. A window draws the new screen in front of the old one while the old one closes. Each of the four controllers has windows of its own for
 menus and dialogs, and a shared set serves everybody. The map file supplies the look of each screen as a definition, and the code here
 supplies what it does.
 
@@ -16,9 +16,11 @@ Two subjects have folders of their own:
    [`window_manager_update`](window_manager.cpp). It advances the menus' clock, has
    [`player_slots_update`](../players/player_slots_update.cpp) read the controllers and updates every window.
 2. **A button.** [`window_manager_dispatch_controller_event`](window_manager.cpp) offers the press to the first shared window with
-   a screen, then to the first of the player's own. In the window, [`channel_window_dispatch_event`](window_channels.cpp) gives it to
-   the widget with the focus or the nearest parent that listens to this controller. A press that nobody takes goes to
-   [`window_manager_handle_event`](window_manager_events.cpp), which can open the pause menu for Start and the online menu for Y.
+   a current or queued screen. Only if that window leaves it unhandled does the player's own set get a turn.
+   [`channel_window_dispatch_event`](window_channels.cpp) gives the press to the focused widget or the nearest parent that accepts
+   this controller. A window that is still opening or closing consumes the press without passing it on.
+   Unhandled presses and all presses during a movie go to [`window_manager_handle_event`](window_manager_events.cpp),
+   which can open the pause menu for Start and the online menu for Y.
 3. **A choice.** In a list, [`c_ui_item_list::on_event`](ui_list_navigation.cpp) moves the selection. For A or Start it calls the
    handlers that the screen has attached. In the main menu that is [`c_main_menu_list::handle_item`](main_menu.cpp), which sends each
    row to its next screen.
@@ -26,12 +28,14 @@ Two subjects have folders of their own:
    screen to [`screen_queue_in_window`](window_manager.cpp). On its next update the window loads it
    ([window_channels.cpp](window_channels.cpp)), and [`c_ui_screen::build`](screen_widget_builder.cpp) joins the definition's texts and
    pictures with the buttons and lists that the code supplies. The old screen plays its closing animation behind the new one and is
-   then removed. Back brings the earlier screen again ([`window_manager_go_back`](window_manager.cpp)).
-5. **Drawing.** Once a player's view and display are drawn, [`window_manager_render`](window_manager.cpp) draws that player's
+   then removed. To go back, [`window_manager_go_back`](window_manager.cpp) asks the window to load the earlier screen
+   from its saved request. The window tries to restore the focus too.
+5. **The lobby.** After the windows update, [`session_lobby_update_screen`](session_lobby.cpp) keeps the menus in step with
+   the party of players, called a squad in the menus, and with the match. When the session ends, the last game mode and the
+   screen with focus determine which menu or disconnect dialog opens.
+6. **Drawing.** Once a player's view and display are drawn, [`window_manager_render`](window_manager.cpp) draws that player's
    windows from back to front. A last pass over the whole picture draws the shared windows.
    [`widget_text_draw`](ui_widgets.cpp) draws the texts.
-6. **Online play.** [`session_lobby_update_screen`](session_lobby.cpp) keeps the menus in step with the party of players, called a
-   squad in the menus, and with the match. When one ends, players come back to the right screen.
 
 ## Where to start
 

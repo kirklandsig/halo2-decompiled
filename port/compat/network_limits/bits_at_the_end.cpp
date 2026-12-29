@@ -8,7 +8,7 @@
 
 enum { BYTES = 8 };
 
-/* A message of ones that has been read up to this bit. */
+/* Returns a stream of ones in the given mode. The next bit to read is at position. */
 static s_bitstream *message_read_to(long position, long mode)
 {
 	static s_bitstream stream;

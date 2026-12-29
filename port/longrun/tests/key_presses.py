@@ -11,7 +11,7 @@ from person.keyboard import AtTheKeyboard
 from rules import keys as rules
 from rules import presses
 from tests.checks import ROOT, check
-from tests.made_up import Asked, Opening
+from tests.made_up import MadeUpRun, Opening
 
 
 class Read:
@@ -128,7 +128,7 @@ def made(folder):
 
     def said(*words):
         return ["port window: " + form % words]
-    run, lines, seen = Asked(folder), [], []
+    run, lines, seen = MadeUpRun(folder), [], []
     player = AtTheKeyboard(Opening(), run)
     run.lines = lambda: lines
     player.say("+0 press a-button 0.3", "+1 tap w")
@@ -145,7 +145,7 @@ def made(folder):
 def by_the_pad(folder):
     """Check that a button counts as read even when the game sees it on another port.
     This lets pads.py delay the release so a slow frame does not lose the press."""
-    game, run, asked = Opening(), Asked(folder), []
+    game, run, asked = Opening(), MadeUpRun(folder), []
     game.held = lambda port, button: port == 2
     run.pads = SimpleNamespace(was_read=None, do=lambda *lines: asked.append((lines, run.pads.was_read(1, "a-button"))))
     next(AtTheKeyboard(game, run).watched((), presses.BY_PAD[0][1]))
@@ -154,7 +154,7 @@ def by_the_pad(folder):
 
 def watched_at_once(folder):
     """What the key does in the first second and a half after it is up again is seen too, as the top of a jump is."""
-    player = AtTheKeyboard(Opening(), Asked(folder))
+    player = AtTheKeyboard(Opening(), MadeUpRun(folder))
     player.now, player.say, player.made = 0, mock.Mock(), lambda line: True
     top, seen = 0.7, None               # the jump's height, and the readings once the watching is over
     with mock.patch("person.keyboard.Reading", lambda game: Read(there=True, place=(0, 0, top if 0.5 < player.now < 1 else 0))):

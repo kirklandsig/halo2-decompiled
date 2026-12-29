@@ -419,10 +419,15 @@ static uint32_t port_wide_bits_of(unsigned parts)
 	return (parts & 1 ? 0xff0000u : 0) | (parts & 2 ? 0xff00u : 0) | (parts & 4 ? 0xffu : 0) | (parts & 8 ? 0xff000000u : 0);
 }
 
-/* Sets a band up for a draw: what the readers of each stage need, and no stage known to leave the pixels as they are. Each
-   block that the band has decoded is compared with the texture's bytes and format before it is used again, since these may
-   have changed. A stage of one color has it in the registers of eight pixels from here on, as no program for eight writes
-   them. */
+/* Sets up each texture reader for a band's draw.
+   zero_tests marks the flat stages available for testing texels before
+   filtering. The test can use one or two stages to show that a group's
+   colors stay unchanged. dark_stages starts empty because the band
+   has no result from a previous group in this draw.
+   Before reusing a decoded block, the reader checks the texture's bytes
+   and format because either may change between draws.
+   A stage with one color keeps it in the eight-pixel registers for the
+   whole draw. The eight-pixel programs leave those registers alone. */
 void port_wide_band_begin(struct port_pixel_plan const *plan, unsigned band, struct port_pixel_state const *state)
 {
 	struct port_wide_band *b = &port_wide_bands[band];

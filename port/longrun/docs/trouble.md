@@ -3,10 +3,12 @@
 `trouble.py` checks what survives a closed window, sleep, a lost sound card or a failed save.
 It starts an existing program with no visible window. `evening.py` and `keys.py` use the same start.
 
-1. From the repository's root, [build the program](../../docs/building.md#what-each-command-makes).
-   `TAG` is the name you gave `--tag`. For Windows keep the `.map` beside the `.exe` and use
+1. On Linux, from the repository's root, [build the program with `port/link.py`](../../docs/building.md#what-each-command-makes).
+   `TAG` is the name you gave `--tag` (`play` in the example). For Windows add `--windows`,
+   keep the `.map` beside the `.exe` and use
    [a Wine prefix you have started](../../link/docs/running.md#running-under-wine) for `WINEFOLDER`.
-2. `FOLDER` is the folder containing your `maps` folder. `FILE` is your `default.xbe`.
+2. `FOLDER` is the folder containing your `maps` folder. `FILE` is the path to your `default.xbe`.
+   If you have a disc image, [extract it first](../../docs/building.md#what-each-command-makes).
 3. Use the first command for Linux or the second for Windows under Wine. The third lists the cases.
 
        python3 port/longrun/trouble.py --image build/port/TAG/image-run.elf --data FOLDER --xbe FILE
@@ -14,8 +16,10 @@ It starts an existing program with no visible window. `evening.py` and `keys.py`
            --wine-prefix WINEFOLDER --data FOLDER --xbe FILE
        python3 port/longrun/trouble.py --list
 
-`--only` takes case names from the tables below. `--place` selects a place within a `closes` case or `signed-out`, for example
-`--only closes-menus --place title`, or who begins in `gamepads`. `--list` prints the exact spellings, which are in `rules/places.py`.
+`--only` takes case names from the tables below. To close the window at just one place, add
+`--only closes-menus --place title`, for example. `--place` also selects a start in `signed-out`
+or who begins in `gamepads`. Quote names with spaces, as in `--only gamepads --place "keyboard first"`.
+`--list` prints the exact spellings from `rules/places.py`.
 `--jobs` sets how many copies can run at once, two by default.
 
 `--out DIR` gives each start a folder with the program's output and the player's `events.tsv`.
@@ -32,8 +36,10 @@ the campaign as the start before left them, goes on to the next place and closes
 | `closes-together` | a level; in the next start a level that two play on one screen, which the game never saves; and once more the first player's own | the second close ends the program at once, and the player's own campaign goes on where it was left before |
 | `closes-shared` | a split screen game's loading screen, the game, its pause screen, the statistics | as in the menus |
 
-A software Vulkan driver can hold up the end by some seconds: the program lets it finish the shaders in hand.
-The window is hidden by then. After 15 seconds the program cuts its end off and says so in the log. That is a fault here.
+The test allows 45 seconds from the close request when the game must leave a solo level first,
+20 seconds elsewhere. Once the window is hidden, the program gives its exit functions 15 seconds
+to finish. A software Vulkan driver can spend some of that time finishing shaders. If the program
+cuts short the exit functions, the log says so and the test reports a fault.
 
 **The PC.**
 
@@ -41,13 +47,13 @@ The window is hidden by then. After 15 seconds the program cuts its end off and 
 | --- | --- | --- |
 | `gamepads`, `gamepad first` | the keyboard is there, and a gamepad is switched on at the title. Gamepads go and come back in the main menu, the settings, the sign-in, the lobby, a split screen game, a level, its opening scene and its pause screen; two are out at once; new ones come in the middle of a game, and a fourth beside the keyboard | whoever presses first is player one; the game asks for a player's gamepad as the [table below](#what-the-game-asks-for-when-a-gamepad-goes) says, and for nobody else's; A closes the question; the sticks are read afterwards; the fourth plays for the keyboard's player, and when it goes a key answers for it |
 | `gamepads`, `keyboard first` | somebody begins with the keyboard, and a friend comes with a gamepad and plays along on one screen; that gamepad goes and comes back in the game | the gamepad is player two and moves nothing in player one's menu; the rest as above |
-| `sleep-stop` | the program stopped for 40 seconds and let go again, as a laptop's lid does it: in the main menu, a loading screen, the opening scene, a level with the stick held, its pause screen, a split screen game | the game is where it was, at 30 ticks a second at the most: it neither goes on in its sleep nor makes up for it; the pause screen still stands |
+| `sleep-stop` | the script stops the program for 40 seconds and lets it run again in the main menu, a loading screen, the opening scene, a level with the stick held, its pause screen and a split screen game | the game stays where it was and resumes at its usual pace, with some allowance for timing. A paused level stays still. On the loading screen the test skips the checks of state and pace after waking |
 | `sleep-night` | the steady clock eight hours further on in the same places, the program not stopped (Windows counts a sleep that way) | the same |
 | `card` | the sound card gone in a level for 8 seconds and back; gone for 3 and back with six speakers; and back with two | the game goes on meanwhile, one line says that the card is gone and one that a card plays again (the first time; all are counted at the end), sounds play after it |
 
-**The saves.** In the folder cases a level is left with room for its save, gone on with, and left again with
-the folder as the table says; then a setting is changed. After that the folder is as before, and the
-campaign goes on.
+**The saves.** In each folder case the player saves a level with room on the disk and resumes it.
+The script then restricts the folder as the table says. The player tries to save again and change
+the look speed. The script restores the folder and checks where the campaign resumes.
 
 | Case | What is done | What must come of it |
 | --- | --- | --- |
@@ -69,10 +75,10 @@ what can still be lost if the program ends during that write.
 - The opening scene in `closes-campaign` is the game's own. For the scene in the middle of the level,
   the player sets nine of the ten flags that `cutscene_begin` sets. The camera stays where it is, but the game
   sees a scene playing.
-- The scene in `closes-own-scene` is the level's: its camera, its figures, its words. A level is chosen from
-  the campaign's list (the profile is given the levels it needs for that), and its first script's thread is
-  given the level's own script for beginning at that part, which nothing in the game calls. The volume that
-  begins the scene when a player steps into it is made as large as the level. All else the level does itself.
+- `closes-own-scene` uses the level's own camera, figures and words. The test unlocks the level
+  in the profile and chooses it from the campaign list. On the first script's thread it runs a
+  script that sets up the middle of the level. It then enlarges the area that starts the scene
+  when a player enters it. The level does the rest.
 - `host/stand_in_clock.c` is loaded before the C library and adds the seconds in a file to the steady clock,
   for its readers and its waits.
 - The gamepads of `gamepads` and `keys-own` are made by `pads.py`, and the port finds, reads and loses them by itself.
@@ -82,8 +88,8 @@ what can still be lost if the program ends during that write.
   reads the gamepads' states from a file.
 - The small disk of `folder-full` and the read-only folder of `folder-closed` are mounts that the program alone sees
   (`unshare`, `nsenter`). They need a system that lets a user make such mounts.
-- A press stays down until the game has read it, or for five seconds past its time. The game reads a gamepad once a frame
-  and can miss a shorter press on a busy machine.
+- The game reads a gamepad once a frame. If it has yet to read a button when the press should end,
+  `pads.py` holds the button down for up to five seconds more.
 - `host/stand_in_card.c` is the sound test's stand-in for the sound server's library, or for Windows's wave
   output, with a card that is taken away when a file asks for it. The same file can ask it to end the
   program in the middle of a save. So the program ends itself, and nothing has to be ended from outside.

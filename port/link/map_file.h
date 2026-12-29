@@ -25,7 +25,8 @@ enum
 extern const char port_map_game_build[];
 
 /* Tells what a map file is by its header of PORT_MAP_HEADER bytes.
-   PORT_MAP_LOADS: this program loads it, and its file has *length bytes.
+   PORT_MAP_LOADS: the header passes this build's checks. *length is the
+   file size in bytes that the header gives. The file may still be short.
    PORT_MAP_OF_OTHER_BUILD: it is of another build of the game, whose name
    goes to build (PORT_MAP_BUILD bytes). *length is not set.
    PORT_MAP_DAMAGED: it has the marks of a header, but another field is wrong.

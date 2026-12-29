@@ -390,7 +390,8 @@ int port_window_close_waits(double now)
 	return 1;
 }
 
-/* the close on its way, a frame at a time: 1 while there is one */
+/* Advances the player's close by one frame. Returns 1 if it handles a pending
+   close, even when it ends the run on this frame. Returns 0 if no close is pending. */
 static int port_close_step(double now)
 {
 	const int asked = port_window_closing(), level = port_room_state() == PORT_ROOM_CAMPAIGN;
@@ -501,9 +502,9 @@ void port_window_room_step(double now)
 		port_room_leave_campaign(now);
 	else if (state == PORT_ROOM_SHARED)
 		port_room_watch_shared(now, refused);
-	/* Neither of the two: the menus. The game ends at once if no campaign level was left
-	   for this. After one the menus stand for PORT_ROOM_SAVED seconds, as the save is
-	   written behind them. */
+	/* In the menus, start shutdown at once unless the game leaves a solo campaign
+	   to save it. In that case, wait PORT_ROOM_SAVED seconds in the menus before
+	   shutdown. The menu map loads after the save finishes. */
 	else if (!port_room.campaign)
 		port_room_end(now);
 	else if (port_room.menu_since == 0)

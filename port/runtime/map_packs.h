@@ -100,10 +100,11 @@ struct port_package
 {
 	char name[16];               /* its folder's name for the game */
 	char folder[PORT_PATH_SIZE]; /* the pack's folder on the host */
-	char patch[PORT_PATH_SIZE];  /* the file there with its record; empty for a package that the game is to refuse */
-	long start;                  /* where the record begins in that file */
-	unsigned char *made;         /* a record of PATCH_BYTES that the port has made, which the game gets in the place of the
-	                                file's bytes; NULL without */
+	char patch[PORT_PATH_SIZE];  /* the host file the game opens as patch.lvl. Empty if the game is to refuse the package.
+	                                A made record uses the path of patch_v3.lvl because the game needs a path. */
+	long start;                  /* the record's byte offset in the file, or zero for a made record */
+	unsigned char *made;         /* PATCH_BYTES that the port makes and gives the game in place of the file's bytes.
+	                                NULL if the record comes from the file. */
 	int pack;                    /* the number of its pack in the log */
 	int has_map;                 /* the map's file is there */
 	int hidden, placed, no_place; /* what it was counted as in port_packs */
@@ -209,8 +210,9 @@ int port_entries_find(struct port_packs *found, const struct port_pack_list *lis
 /* How many bytes of a map's entry in the list are those of the map's own RECORD, from the names on up to the first that
    differs. A whole record has PATCH_BYTES - PATCH_NAMES of them. -1 without an entry. For the log. */
 long port_entry_same(const struct port_pack_list *list, const struct port_pack_map *map, const unsigned char *record);
-/* Makes the record of maps[NUMBER] of its entry in the list, after port_entries_find. RECORD has room for PATCH_BYTES. Returns
-   NULL, or for the log the check that failed. */
+/* Makes a record from the list entry for the map at the given array index.
+   Call port_entries_find first. RECORD has room for PATCH_BYTES.
+   Returns NULL on success or the failed check for the log. */
 const char *port_record_of_entry(const struct port_pack_list *list, const struct port_pack_map *maps, int count, int number,
 	unsigned char *record);
 

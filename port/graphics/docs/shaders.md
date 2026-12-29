@@ -1,6 +1,7 @@
 # Shaders and pipelines
 
-A **shape** is everything that settles a draw's shader and pipeline: the
+The Vulkan backend builds shaders from the states the game sets for a draw.
+The states that determine the shader and pipeline make up the draw's **shape**: the
 texture modes and kinds, the combiner words, the alpha test, the blend, the
 depth and stencil tests, the write mask. `graphics_shader_*.c` write the Vulkan
 shaders as SPIR-V instructions. There are two ways of shading, the exact one and
@@ -34,15 +35,17 @@ a uniform slot of 1,024 bytes.
   a known constant with two products and a sum. The triangle carries the
   reciprocal of its area. A polynomial gives the logarithm used to choose a
   texture level.
-- **No remainder of a number below 0.** A wrap or a mirror takes the remainder of a
-  place by the size, and texels lie on both sides of 0 (the noise of the characters'
-  shields does). Vulkan leaves a signed remainder's answer open there, and a phone's
-  driver need not give a PC's. Where the sides are powers of two the place's low bits
-  are kept; for others the number divided is never below 0 (`port_shader_remainder`).
-- **A draw needs no vertex inputs.** In the exact way a triangle is 160 floats in the corners'
-  buffer: three corners of 32, then 64 of its own numbers. The vertex shader
-  finds its corner by the vertex's number; the pixel shader reads them again.
-- **Hidden pixels are left out before their shader runs.** The shader writes each
+- **Wrapping and mirroring negative texture coordinates.** Both need the remainder
+  of a coordinate divided by the texture's width or height. Vulkan leaves the
+  result of a signed remainder open for negative numbers. For a size that is a
+  power of two the shader keeps the low bits of the coordinate. For other sizes
+  `port_shader_remainder` turns -1 into 0, -2 into 1 and so on, then counts the
+  remainder back from the last texel.
+- **The exact shader reads the corners from a buffer.** Each triangle takes
+  160 floats, 32 for each corner followed by 64 shared by all three.
+  The vertex shader finds its corner by the vertex's number. The pixel shader
+  reads all three corners to interpolate their values.
+- **The card can skip some hidden pixels before their shader runs.** The shader writes each
   pixel's depth, which a card sees only at the shader's end. So with the depth on w
   the corners' z is the nearest depth that any pixel of the triangle can have
   (`port_vk_nearest`), and the shader says that it never writes a nearer one. The
@@ -53,11 +56,11 @@ a uniform slot of 1,024 bytes.
   after the first is made only if the pixel needs it. Keep the branches in
   `port_shader_sample_spread`. With loops on two texture stages, `llvmpipe`
   can read the wrong texels (`spread_test.cpp`).
-- **Texture reads: open and settled shapes.** How a stage's levels are read
-  hangs on the bitmap's state: the game draws with a small copy, one level alone,
-  until it has read the whole. A *settled* shape has it written into the shader,
-  which is cheaper to draw with; an *open* one takes it from the uniforms and
-  serves every state of those levels. A card gets both. The open form can
+- **Texture reads: open and settled shapes.** Until the game has read a whole
+  bitmap it draws with a small copy that has only one [level of detail](words.md).
+  A *settled* shape has the texture level settings built into the shader,
+  which makes drawing cheaper. An *open* shape reads those settings from
+  each draw's uniform buffer. A card gets both by default. The open form can
   stand in until the settled one is ready. A Vulkan driver on the processor
   gets open forms alone, as each pipeline takes megabytes of address space.
   `HALO2_PORT_VULKAN_OPEN_SHAPES=1` selects open forms alone on either device,
@@ -65,24 +68,25 @@ a uniform slot of 1,024 bytes.
 
 ## The lighter way
 
-A phone draws the lighter way if its graphics chip is one of Qualcomm's, works on fewer than
-64 pixels at once or its driver does not say on how many. Other phones and all PCs draw the exact one
-([why](#which-way-is-taken)). `HALO2_PORT_VULKAN_LIGHT=1` selects the lighter shaders on
-any of them, `0` the exact ones. The lighter way lets the card interpolate colors and
+The backend [chooses between the two ways](#which-way-is-taken) unless you set
+`HALO2_PORT_VULKAN_LIGHT` to `1` for the lighter shaders or `0` for the exact ones.
+The lighter way lets the card interpolate colors and
 coordinates, blend pixels and usually filter textures. Both ways use the same code for the
 game's color program. The card's rounding can change the picture
-([what the tests allow](tests.md)). A draw into the depth buffer's stencil bytes
-([why there is one](vulkan.md#targets-that-share-memory)) filters its targets by hand as
-the exact way does, so the fog behind a camouflaged figure keeps its edge.
+([what the tests allow](tests.md)). When a draw writes into the
+[depth buffer's stencil bytes](vulkan.md#targets-that-share-memory), the shader
+filters flat textures in rows itself if it reads unbiased bytes from level 0 alone
+(`port_vk_light_by_hand`). This keeps the edge of the fog behind a camouflaged figure.
 
-A vertex that several triangles share is written once. A triangle is then three numbers in an
-index buffer, and the card runs the vertex shader once for each vertex
-(`port_vk_light_share_triangle`). The exact way cannot share them: its pixel shader needs the record
-of the whole triangle. A triangle that the depth range may cut, and one with the depth on z,
-gets three corners of its own.
+Where triangles share a vertex, `port_vk_light_share_triangle` can write it once
+and put its number in each triangle's three places in the index buffer.
+It keeps separate copies for triangles whose three values of w are equal and
+those whose values differ. A triangle that the depth range may cut or that tests
+z gets three corners of its own. The exact way needs a separate record for
+every triangle because its pixel shader reads all three corners.
 
-A value halfway between two steps of a color goes down, as in the exact way: the shader
-takes a small part of a step away from its result (`PORT_RASTER_NUDGE`).
+To round a color halfway between two steps down, the shader subtracts
+1/1,024 of a step from its result (`PORT_RASTER_NUDGE`), as in the exact way.
 
 A phone's chip may work out colors in half precision (16-bit floats), all of them or
 some. That is off by up to a sixteenth of a step, 64 times what is taken away. Most
@@ -98,13 +102,15 @@ programs can bear it. Two kinds are worked out in full (`graphics_shader_light.c
   rounded to half precision, a thin bright line would stand at the fog's start, always at
   the same distance from the eye.
 
-The first rule costs little: 12 of the game's own 220 passes, and in a level's list 4 to 6 of
-some 500 different shaders.
+The first rule costs little: 12 of the game's own 220 passes, and in a level's
+list 4 to 6 of some 500 different shaders.
 
-A single value halfway between two steps may go either way in the other programs. Nothing
-adds up there. A PC's driver works out every program in full, so its pictures cannot show
-such a fault. `host/half_test.c` reads the shaders' marks, and the stand-in for the loader
-plays a chip that rounds what is marked ([`WATCH_HALF`](../host/README.md#its-settings)).
+In other programs a value halfway between two steps may go either way; nothing
+adds up there. A PC's driver works out every program in full, so its pictures
+cannot show such a fault. `host/half_test.c` checks which results the shader
+marks for half precision and counts the game's own passes that need full
+precision. To test the rounding on a PC, the stand-in for the Vulkan loader
+rounds the marked results to 16-bit floats ([`WATCH_HALF`](../host/README.md#its-settings)).
 
 When the shader writes the depth, the card must wait for it to finish before
 testing the pixel. For depth on w, the lighter way can store the reciprocal in
@@ -135,17 +141,17 @@ pixels it works on at once (its subgroup size). The first row that fits counts:
 | lazily allocated memory | the chip draws in tiles. The chips of Apple's PCs do too, and they are strong |
 | the limits, the maker, the name | the limits are mostly the same for a maker's small and large chips. A list of names is out of date with the next phone |
 
-**Why Qualcomm's chips take the lighter way.** The weak ones answer 64 as the strong ones do,
-so the size says nothing about them. The strongest that players have reported, an Adreno 740,
-takes 34 ms for a picture on average with the exact way, and 60 to 77 ms in the heaviest
-places. At 30 pictures a second there are 33 ms for each. A player with that chip then chose
-the lighter way: the pictures came steadily where some had been dropped, the device was 20
-degrees cooler, and the picture looked right. What is too much for that chip is too much for
-the weaker ones.
+**Why Qualcomm's chips take the lighter way.** Both slow and fast chips answer
+64, so the subgroup size says nothing about them. The strongest that players
+have reported, an Adreno 740, takes 34 ms per picture on average with the exact
+shaders and 60 to 77 ms in the heaviest places, past the 33 ms available at
+30 pictures a second. With the lighter shaders it ran steadily where frames had
+been dropped, ran 20 degrees cooler and looked right. What is too much for that
+chip is too much for weaker ones.
 
-**The size decides for the other makers.** The small chips that players have reported are
-ARM's, whose designs work on 16 pixels at most. One took half a second for each picture, and
-about 40 ms with the lighter way.
+**The size decides for the other makers.** The small chips that players have
+reported are ARM's, whose designs work on 16 pixels at most. One took half a
+second per picture with the exact shaders and about 40 ms with the lighter ones.
 
 **The automatic choice is wrong for some phones.** A slow chip of another maker that answers 64 gets the exact
 way until its player chooses **Faster** on

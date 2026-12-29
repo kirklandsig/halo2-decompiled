@@ -252,7 +252,8 @@ class DriverTests(unittest.TestCase):
 
     @staticmethod
     def two_part_stream(first, second):
-        """What a test with the parts a and b prints: for each its letter, a count of 1 and its two numbers."""
+        """Return the records for parts a and b. Each holds the letter, 1 for a known console result,
+        the console result and the result of this build."""
         return struct.pack("8I", ord("a"), 1, *first, ord("b"), 1, *second)
 
     def run_two_forms(self, run, parts, status):

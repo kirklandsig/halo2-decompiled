@@ -103,7 +103,9 @@ def collapse_braces(s):
 
 
 # One definition. kind is "function" or "variable". linkage is one of
-#   "internal"  its file's own: static, or a const global
+#   "internal"  static, or a const global without extern or volatile
+#               If the declarator contains '*', only qualifiers after its last '*' count.
+#               Otherwise the scanner checks the shared type and the declarator together.
 #   "weak"      an inline function
 #   "header"    external, but written in a header; a function with a scope in its name stays "external"
 #   "external"  every other

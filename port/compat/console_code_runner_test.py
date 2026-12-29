@@ -26,7 +26,15 @@ FUNCTIONS = r"""
 #define CONSOLE_SIZE 4096u
 static struct part const parts[] = {{CONSOLE_BASE, 0, 1, 1}};
 
-static int __attribute__((stdcall, used)) identity(int x) { return x; }
+/* Return the argument unchanged. With STANDS_STILL set, wait forever without using CPU time,
+   as a function waiting for a lock might do. */
+static int __attribute__((stdcall, used)) identity(int x)
+{
+	while (getenv("STANDS_STILL"))
+		pause();
+	return x;
+}
+
 /* Both pixels look like NaNs if the comparison mistakes a packed color for a float. */
 static unsigned __attribute__((stdcall, used)) pixel(unsigned red, unsigned green, unsigned blue)
 {
@@ -116,6 +124,7 @@ static pid_t wait_once_interrupted(int *status)
 #define fflush(stream) (getenv("FAIL_OUTPUT") ? (errno = EIO, EOF) : fflush(stream))
 #define sigaltstack(...) (getenv("FAIL_STACK") ? (errno = ENOMEM, -1) : sigaltstack(__VA_ARGS__))
 #define setrlimit(...) (getenv("FAIL_LIMIT") ? (errno = EPERM, -1) : setrlimit(__VA_ARGS__))
+#define alarm(seconds) alarm(getenv("STANDS_STILL") ? 1 : seconds)
 #define setitimer(...) (getenv("FAIL_TIMER") ? (errno = EINVAL, -1) : setitimer(__VA_ARGS__))
 """
 
@@ -143,13 +152,18 @@ def compares_nothing(result):
     return rows_match(result, dict.fromkeys(DIFFERENCES, NO_TIME), "0")
 
 
+def leaves_one_out(result):
+    """The function that waits for ever has no row, and the others have theirs."""
+    return rows_match(result, {name: count for name, count in DIFFERENCES.items() if name != "identity"}, INPUTS)
+
+
 def refuses(result):
     return result.returncode == 2 and bool(result.stderr)
 
 
 # The count of inputs that the program is given, the variable that brings about a fault (FAULTS), and what has to come of it.
 # The count (1 << 32) + 1 would be a valid 1 if it were cut to 32 bits.
-RUNS = ((INPUTS, "", compares), (INPUTS, "NO_TIME", compares_nothing),
+RUNS = ((INPUTS, "", compares), (INPUTS, "NO_TIME", compares_nothing), (INPUTS, "STANDS_STILL", leaves_one_out),
         ("0", "", refuses), (str((1 << 32) + 1), "", refuses), ("-1", "", refuses), (None, "", refuses),
         (INPUTS, "FAIL_FORK", refuses), (INPUTS, "FAIL_STACK", refuses), (INPUTS, "FAIL_LIMIT", refuses),
         (INPUTS, "FAIL_TIMER", refuses), (INPUTS, "FAIL_OUTPUT", refuses))

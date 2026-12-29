@@ -1,8 +1,10 @@
 # A slow frame in the log
 
-If the game stutters, look for `graphics: a slow frame` in the log. The line
-lists the causes, longest first. A frame must take more than 60 ms and more
-than 1.5 times the running average. `HALO2_PORT_SLOW_FRAMES` sets the first
+If the game stutters, look for `graphics: a slow frame` in
+[the log](../../docs/trouble.md). The line lists causes that took at least
+1.5 ms each, longest first. The first frame sets the running average.
+A later frame must take more than 60 ms and more than 1.5 times the
+running average to count as slow. `HALO2_PORT_SLOW_FRAMES` sets the first
 limit in milliseconds. Zero turns off both kinds of report on this page.
 
     graphics: a slow frame, 1:05 into the run: 200 ms, those before it 33. 120 ms the card's driver made 2 shaders that nothing had drawn with before; 40 ms 30 textures were made ready for the card (12.4 MB); ...
@@ -12,9 +14,9 @@ The words tell work from waiting:
 | Words | What it was |
 | --- | --- |
 | the game worked and drew | the processor time of the game's thread: its own code, vertices, triangles. A loop that waits is not in it |
-| the game waited for (its checkpoint, a level's data, a map's copy on its way to the disk, a save, a file) | a loop of the game that asks for the end of some file work, named by the file the file thread had in hand. "Memory or another thread": it had none |
+| the game waited for (its checkpoint, a level's data, a map's copy on its way to the disk, a save, a file) | the game kept checking whether the work was done. The log names the job the file thread was doing. If it had none, the log says "memory or another thread" |
 | the game held 2 pictures back | after a return to a checkpoint, a cut or a new part of a level, the game can give textures and geometry three frames to load and show only the last. At 30 pictures a second that takes at least 100 ms |
-| waited for the display | the frame did little else: the one before it was late, or the PC was |
+| waited for the display | the wait for the display took more than half the frame's time: the frame did little else because the previous frame or the PC was late |
 | the game's thread stood still | it had no processor, or it read a file itself |
 | the game waited for the second thread, which drew | with [that thread](device.md#a-second-thread-for-the-drawing) alone: its vertices and draws took longer than the game's own work beside them |
 

@@ -140,7 +140,9 @@ class LaterPlay:
     # ---- one goal
 
     def later_walk(self, seconds, tick, reads, pos, fw, goal):
-        """One sample's work toward a goal of these levels, once no fight and no low shield keeps the unit."""
+        """Advance the current goal by one sample on levels eight through fifteen.
+        On foot, the driver checks for a fight or a low shield first. For take, fly and land,
+        later_air calls this method before those checks if the unit is in the pilot's seat."""
         if str(goal).startswith("over"):
             self.level_over(seconds, tick, goal)
         elif goal == SHIP_GOAL and (device_value(reads, SHIP) or 0.0) > 0.5:

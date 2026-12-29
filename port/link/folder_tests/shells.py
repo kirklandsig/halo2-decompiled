@@ -1,4 +1,4 @@
-"""play.sh in each shell that is here, with a script in the game's place."""
+"""Test play.sh in each installed shell listed in SHELLS. A script takes the game's place."""
 
 import concurrent.futures
 import os

@@ -237,7 +237,8 @@ struct sound_glide {
     struct sound_pair to[glide_paths], from[glide_paths]; /* where it goes, and where it set out */
     unsigned frames[glide_paths], done[glide_paths];      /* the glide's length, and what is rendered of it */
     DWORD bin[glide_routes];
-    uint32_t known;     /* the paths that the last block used, a bit for each */
+    uint32_t known;     /* one bit per path with a gain to start a glide from,
+                           including zero for a silent route or a new talker route */
     uint64_t at;        /* the device's frame after that block */
     uint64_t moved_at;  /* the device's frame at the voice's last move, or at its first block after a gap */
 };

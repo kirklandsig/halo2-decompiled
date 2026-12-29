@@ -1,7 +1,9 @@
 # Contact impacts
 
-The contact speed limiter tests each swept shape if the world's pair filter allows
-the pair. It tests the first shape before the second. Both tests use the same closing speed,
+A swept shape can extend over the distance its body travels in one physics step.
+At a new contact, the speed limiter tests each swept shape if the world's filter selects
+the pair for a search for the time of first contact. It tests the first shape before
+the second. Both tests use the same closing speed along the contact normal,
 but the second sees any change to the first body's velocity.
 
 `physlib_contact_try_record_impact` starts with the moving body's speed. Against a body whose
@@ -26,12 +28,13 @@ computed normal into the world as if it were a point. For a surface with a trans
 own, such as one in scenery, this adds the position to the normal and spoils the comparison.
 
 A successful test passes `speed - target_speed` to `physlib_component_record_impact_speed`.
-The target speed is the shape's `speed_limit` minus its `speed_margin`. The limiter then
+The target speed is the shape's `speed_threshold` minus its `speed_reduction`. The limiter then
 sets the body's speed to that target and clears the contact's restitution.
 
 The recorder multiplies the excess speed by the geometric mean of the two sides'
-restitution values. A shape without a material on a biped or creature uses the value of the
-body itself. The game makes its bodies with 0, so such an impact is recorded without speed.
+restitution values, which measure bounce. On a biped or creature, a shape without a
+material uses the body's restitution. The game creates these bodies with zero restitution,
+so the new impact speed is zero.
 
 The recorder rounds 0.35 seconds to game ticks. If fewer ticks have passed since the last
 impact, it keeps the larger speed. Otherwise it stores the new speed. Either way it updates

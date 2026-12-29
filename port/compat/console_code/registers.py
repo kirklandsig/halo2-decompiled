@@ -63,8 +63,10 @@ def reads_and_writes(word, operands):
 
 
 def pushes_for_itself(code):
-    """The places of the pushes that hand nothing over: those that save a register which a pop puts back, and those of ecx at
-    the start, by which the console's compiler makes room for a variable."""
+    """Return the indices of pushes that appear to save registers or make room for local variables.
+    Treat a push of a register in KEPT as a save if a pop names it anywhere in the function.
+    The console's compiler also pushes ecx at the start to make room for a variable.
+    """
     restored = KEPT & {operands for _, word, operands in code if word == "pop"}
     found, opening = set(), True
     for i, (_, word, operands) in enumerate(code):

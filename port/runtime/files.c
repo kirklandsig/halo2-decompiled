@@ -376,9 +376,10 @@ static int port_open_host(const struct port_file *file, const char *host_path, i
 	return descriptor;
 }
 
-/* Opens a file in the disc's image. Returns 0, or -1 with errno set. A disc
-   is only read: EROFS for an open that would write, empty the file or make a
-   new one. EEXIST if the file has to be new and is there. */
+/* Opens a file in the disc image. Returns 0 on success or -1 with errno set.
+   The disc is read-only. Write access or truncation gives EROFS before
+   the file is looked up. Otherwise, creating a missing file gives EROFS
+   and requiring a new file when one exists gives EEXIST. */
 static int port_open_in_image(struct port_file *file, const char *host_path, int open_flags)
 {
 	const int there = (open_flags & (O_WRONLY | O_RDWR | O_TRUNC)) ? -1 : port_disc_open(host_path, &file->disc);
@@ -512,10 +513,13 @@ static void port_file_fault(const struct port_file *file, int e, enum port_drive
 		port_drive_fault(file->drive, e, use);
 }
 
-/* Opens a file for the game. Returns INVALID_HANDLE_VALUE if that fails, with the error set, but for one case.
-   One of the player's own maps, or a save, may be on a disk that was away together with the copies of the maps. If it is
-   back after a wait, the call sets *WAITED to 1 and fails without a word and without an error, and the caller has to try
-   once more. NULL for WAITED: there is no such second try, and every failure counts. */
+/* Opens a file for the game. Returns its handle on success or INVALID_HANDLE_VALUE on failure.
+   A map or save may be on a disk that goes away along with the map copies.
+   If the open can be tried again, the call sets *WAITED to 1 and returns
+   INVALID_HANDLE_VALUE. The disk may already be back. The wait can report
+   a missing drive, but the call skips the separate report of the failed open.
+   Ignore the last error in this case and try once more with WAITED set to NULL.
+   With WAITED set to NULL, every failure counts. Other failures set the last error. */
 static HANDLE port_open_file(const char *path, DWORD access, DWORD creation_disposition, DWORD flags, int *waited)
 {
 	char host_path[PORT_PATH_SIZE];
@@ -605,7 +609,8 @@ static ssize_t port_read_on(struct port_file *file, void *buffer, size_t size)
 	return got;
 }
 
-/* Moves the place from which the next read goes on, as lseek does. */
+/* Sets the position in a host file or a file in the disc image, as lseek does.
+   A map record made by the port has its own read position, which stays unchanged. */
 static off_t port_move(struct port_file *file, off_t offset, int whence)
 {
 	off_t position;
@@ -943,8 +948,9 @@ static int port_path_to_change(const char *path, char *host_path)
 }
 
 /* Deletes a file for the game. Returns FALSE with the last error set if that
-   fails. Replacements that wait beside a save are removed first, or the
-   deleted save would return. They are gone even if deleting the save fails. */
+   fails. First try to remove any waiting replacements so the deleted save
+   does not return. Ignore errors from those attempts. Any replacements
+   removed stay gone even if deleting the save fails. */
 PORT_EXPORT(DeleteFileA, "_DeleteFileA@4");
 BOOL WINAPI port_DeleteFileA(const char *path)
 {
@@ -1104,9 +1110,10 @@ DWORD WINAPI port_XGetDiskClusterSize(const char *root)
 	return 0x4000;
 }
 
-/* drives are host folders: nothing to mount. The game calls it once,
-   before its first file (program_lifecycle.cpp), so the folders are
-   made and checked here (drives.c) */
+/* Starts counting the game thread's waits and creates and checks the drive
+   folders (drives.c). The drives are host folders, so there is nothing to
+   mount. The game calls this once before opening its first file
+   (program_lifecycle.cpp). */
 PORT_EXPORT(XMountSecondaryUtilityDrive, "_XMountSecondaryUtilityDrive@0");
 void WINAPI port_XMountSecondaryUtilityDrive(void)
 {

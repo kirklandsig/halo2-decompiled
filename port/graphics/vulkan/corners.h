@@ -195,8 +195,9 @@ struct port_vk_recording
 
 /* Returns the nearest depth that any pixel of a triangle can have with the depth on w, as a depth buffer's fraction. All
    three corners get it as their z on the card. The shader writes each pixel's own depth, which the card sees only at the
-   shader's end. But the shader says that it never writes one nearer than the corners' (graphics_shader_fragment.c,
-   DepthGreater), so the card may test theirs first and leave out a pixel that is hidden even there.
+   shader's end. With depth based on w and early depth tests enabled, the shader tells the card that it never writes
+   a depth nearer than the corners' (DepthGreater in graphics_shader_fragment.c). The card may then test the corners'
+   depth first and skip a pixel that is hidden even there. HALO2_PORT_VULKAN_DEPTH_READ=0 turns this off.
 
    The result must never be too far: the card would leave out pixels it should draw. A little too near only shades a
    hidden pixel now and then. OVER is the plane of 1/w that the shader evaluates at each pixel, largest at a corner of the

@@ -373,7 +373,9 @@ static int test_fast_ones(void)
 		port_raster_fast_ones(two, 8) == 2 && port_raster_fast_ones(near, 4) == 4;
 }
 
-/* Hold the program to COUNT of the processors it may use, or to all of them if they are fewer, with a thread for each. */
+/* Try to limit the program to COUNT of its allowed processors, or all
+   of them if there are fewer. Remove the thread count setting so the
+   drawing chooses how many threads to start. */
 static void test_hold_to(unsigned count)
 {
 	cpu_set_t allowed, held;

@@ -1,8 +1,11 @@
 /* port/runtime/gamepad_windows_known.h: the port's own maps of buttons and
    axes, for gamepad_windows_maps.c, which includes it. They are used for a pad
    that has no line of the player's or a launcher's. port_joy_known gives them
-   by model. The two PlayStation orders also serve as the guess for an unknown
-   pad with as many buttons and sticks.
+   by model. For an unknown model, port_joy_own_map can also try the two
+   PlayStation layouts. Both require 13 or 14 buttons and a direction pad.
+   The PlayStation 3 layout requires four centered axes, X, Y, Z and R.
+   The PlayStation 4 layout requires six axes. Of the last three in map
+   order, two must read near their minimum and one near its center.
 
    A map is written as the fields of a player's line are: b0 is a button, a0 an
    axis and h0.1 a direction (gamepad_windows_maps.c, "Maps").

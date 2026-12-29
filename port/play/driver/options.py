@@ -1,7 +1,7 @@
 """The driver's options (run.py's --drive-opt NAME=VALUE), and the file of ways that one of them names."""
 from driver import levels
 from driver.levels import later
-from driver.menus import MENU_LEVELS, MENU_WAYS
+from driver.menus import MENU_DIFFICULTIES, MENU_WAYS
 
 DEFAULTS = {
     # ---- where the run begins
@@ -76,8 +76,8 @@ def read_option(name, value):
     if name == "save_at":
         return ",".join(str(read_goal(x.strip())) for x in value.split(",") if x.strip())
     if name == "menus":
-        way, _, level = value.partition(":")
-        if value and (way not in MENU_WAYS or level not in ("",) + MENU_LEVELS):
+        way, _, difficulty = value.partition(":")
+        if value and (way not in MENU_WAYS or difficulty not in ("",) + MENU_DIFFICULTIES):
             raise ValueError("menus takes %s, and a difficulty after a colon" % ", ".join(MENU_WAYS))
         return value
     if name == "players" and value not in ("2", "3", "4"):

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Test how the game handles interruptions and trouble with its devices and saves.
-Close the window on each screen, unplug and reconnect gamepads, put the PC to sleep and replace the sound card.
-Try a full save folder and one that blocks writes. End the game during a save, or sign the user out of Windows, and check which
-save survives.
+Close the window on selected screens and disconnect and reconnect simulated gamepads.
+Simulate sleep by stopping the game for a time or advancing its clock. Make a simulated sound card disappear and return.
+Try a full save folder and one that blocks writes. End the game during a save or send its windows the messages that Windows
+sends when a user signs out. Check which save survives.
 
     python3 port/longrun/trouble.py --image build/port/TAG/image-run.elf --data FOLDER --xbe FILE [--only NAME ...] [--out FOLDER]
     python3 port/longrun/trouble.py --image build/port/TAG/windows/image-ucrtbase.exe --wine-prefix FOLDER --data FOLDER --xbe FILE
@@ -98,7 +99,9 @@ class Trouble(command.Case):
         self.tell_all(run, "%-18s " % name)
 
     def sign_out(self, place):
-        """One start in which the user signs out of Windows at PLACE, or the one after them, which must find the last save."""
+        """Run one start of the Windows sign-out test.
+        Simulate a sign-out at PLACE, or for the final start, check that the game finds the last save
+        and then save and close as usual."""
         if not self.args.windows:
             return self.tell("%-18s not tried: only the Windows program is told of a sign-out" % place)
         if place == SIGN_OUTS[-1]:

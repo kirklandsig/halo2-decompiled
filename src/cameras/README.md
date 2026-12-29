@@ -1,10 +1,11 @@
 # The view of a player: cameras, arms and weapons
 
-Each of the four local users, the players on this machine, has a camera. It shows the world through the eyes of the player's *unit*, a
-character or vehicle, or follows the unit from outside. Without a unit it watches somebody else, and in a cutscene a script moves it.
+Each of the four [local user slots](../players/README.md) on this machine has a camera. It can look through the eyes of the player's
+*unit*, a biped or vehicle, or follow the unit from outside. After a death it can watch the player's old unit or another player.
+In a cutscene a script moves it.
 The camera code has two parts. A camera *mode* decides each frame what the view should be and writes that into a command. The
 *observer* moves the view there, smoothly or at once. In first person the game also draws the player's arms, the weapon in each hand
-and, seen from above, the body.
+and, on some models, the body only when the player looks down far enough.
 
 ## How it works
 
@@ -13,18 +14,21 @@ and, seen from above, the body.
    only while the unit gets in or out. A player whose unit is gone gets the spectator camera. In the campaign, this does not happen
    before the first spawn. [`camera_scripting_set_enabled`](camera_modes.cpp) gives all cameras to a level script.
 2. **First person.** [`camera_apply_player_look`](unit_cameras.cpp) takes the player's view angles from
-   [player_control_view.cpp](../players/player_control_view.cpp) and looks from the unit's eyes. Zoom narrows the field of view.
+   [player_control_view.cpp](../players/player_control_view.cpp) and looks from the unit's eyes. A vehicle seat can instead use
+   the position and direction of a named point on the vehicle, the camera marker. Zoom narrows the field of view.
 3. **Following.** [`camera_follow_update`](unit_cameras.cpp) moves the camera along a *track*, a list of places around the unit
    or its vehicle, as the player looks up or down.
-4. **Spectator.** [`camera_spectator_on_update`](camera_director_and_spectator.cpp) looks at a target from a random side. After a
-   while, or when the player presses A, it takes another.
+4. **Spectator.** [`camera_spectator_initialize`](camera_director_and_spectator.cpp) picks a random angle and distance.
+   It tries the player's current unit, then the previous one, then another player. Outside multiplayer the camera can also watch scenery.
+   [`camera_spectator_on_update`](camera_director_and_spectator.cpp) normally looks for another target after 3 seconds,
+   or 15 in multiplayer. Once more than a second has passed, a new press of A can start the search early.
 5. **The observer.** [`camera_observer_submit_command`](../maps/resource_requests.cpp) stores the command, and
-   [`camera_observer_update_all`](../maps/resource_requests.cpp), which stands in maps, advances the blend toward it.
+   [`camera_observer_update_all`](../maps/resource_requests.cpp) moves the view toward the position and orientation in the command.
    [`camera_observer_build_view`](camera_observer_motion.cpp) places the camera and pulls it closer if a wall is in the way. In first
    person and in scripted views, the kicks and shakes of [camera_effects.cpp](../effects/camera_effects.cpp) come on top.
 6. **Arms and weapons.** Each tick, [`first_person_users_tick_all`](first_person_users.cpp) compares both hands with the unit's
-   weapons and rebuilds a slot that has changed. [`first_person_user_animate_weapons`](first_person_users.cpp) then moves sway and
-   recoil and advances the clips. When the weapon fires, reloads or is drawn,
+   weapons and rebuilds the slot for each hand whose weapon has changed. [`first_person_user_animate_weapons`](first_person_users.cpp)
+   then updates sway and recoil and advances the animations. When the weapon fires, reloads or is drawn,
    [`first_person_weapon_play_state`](first_person_users.cpp) starts the animation.
    The renderer asks [`first_person_weapons_get_models`](first_person_users.cpp) for the models to draw.
 
@@ -72,7 +76,7 @@ and, seen from above, the body.
 | [first_person_weapon_slot.cpp](first_person_weapon_slot.cpp) [.h](../../include/cameras/first_person_weapon_slot.h) | Searches both hands for a weapon or an empty slot, including hidden weapons |
 | [first_person_weapon_lookup.cpp](first_person_weapon_lookup.cpp) [.h](../../include/cameras/first_person_weapon_lookup.h) | Finds the last local user who holds a weapon, and the places of the weapon's parts |
 | [first_person_memory.cpp](first_person_memory.cpp) [.h](../../include/cameras/first_person_memory.h) | Reserves each local player's weapon records and two poses per hand for blending |
-| [first_person_limits.h](../../include/cameras/first_person_limits.h) | Lets bones beyond the 64 that the game keeps hang on their parents (PC version only) |
+| [first_person_limits.h](../../include/cameras/first_person_limits.h) | Lets a model bone follow its parent if the 64-bone limit left it out of the animation (PC version only) |
 
 ### Records and declarations
 

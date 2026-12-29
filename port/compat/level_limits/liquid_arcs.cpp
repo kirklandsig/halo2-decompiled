@@ -21,7 +21,8 @@ real __fastcall random_real_between(dword *, char const *, long, real, real) { r
 static s_liquid_arc arcs[ARCS];
 static s_liquid_definition definition;
 
-/* One liquid, and behind it what the next one in the pool would have. */
+/* The words after the liquid stand in for the next record in the pool.
+   The test checks them for writes past the end of the liquid. */
 static struct { s_liquid_instance liquid; long behind[ARCS * k_liquid_arc_noise_size / sizeof(long)]; } pool_data;
 
 /* Returns the number of arcs whose opacity clock advances by one second, or NONE if

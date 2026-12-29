@@ -84,8 +84,9 @@ static void indexed_drawn(float left, bool turned)
 	D3DDevice_DrawIndexedVertices(D3DPT_TRIANGLELIST, VERTICES_PER_WINDING, indices);
 }
 
-/* one shape in the half of the window from left on: turning clockwise, or
-   turned over */
+/* Draw one shape in the half of the window that starts at x = left.
+   The visible triangles wind clockwise unless turned is true. In that case, reflect
+   the shape across its vertical midline to reverse the winding. */
 static void shape_drawn(int kind, float left, bool turned)
 {
 	static int const orders[SHAPES][4] = { { 0, 1, 2, -1 }, { 0, 1, 3, 2 }, { 0, 1, 2, 3 }, { 0, 1, 2, 3 },

@@ -125,7 +125,7 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
         self.leave_move = None     # its move in the dialog under way: [time, taps, focus before, button]
         self.review = None         # a "review" step under way: [phase, time, taps]
         self.starting = None       # a "start-if-leader" step: [time, taps] of the leader's A, False for any other copy
-        self.read_house = None     # () -> the session's players and the machine's own, as Session.read_session_details reads them
+        self.read_session_details = None  # () -> the session and local players from Session.read_session_details
         self.guest = None          # a "guests" or "make-guests" step under way: [the guest, phase, time, presses]
         self.guest_outcomes = []   # (time, guest, how its sign-in ended)
 
@@ -430,8 +430,9 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
         dpad once towards the item, or presses A when the item is in focus.
         "chosen" waits for the screen that follows A and finds in
         MENU_RESULTS which item it belongs to. After a wrong item or a
-        message, "back" waits for the main menu alone, and "wait" begins
-        again."""
+        message, "back" waits for the screens to change and settle with
+        none of the screens in MENU_RESULTS showing. Then "wait" checks
+        for the main menu again."""
         others = [name for name, _ in MENU_RESULTS]
         if self.menu is None:
             self.menu = ["wait", None, 0]

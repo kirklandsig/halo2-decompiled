@@ -130,7 +130,8 @@ def check_films(check, decoder, windows, linux):
 
 
 def check_names(check, unnamed):
-    """The name of a build, and the names of what changed since the commit. unnamed: the files of a Linux folder without one"""
+    """Check the build name and the list of files that differ from the commit.
+    unnamed contains the files of a Linux build with no build name."""
     text = lambda files, name: files[name][0].decode().replace("\r\n", "\n")
     build = [maker.windows_files(windows_program(1), windows_program(2), b"list\r\n", COMMIT, "a command", None, "test build 7 (a)"),
              maker.linux_files(linux_program(), {}, COMMIT, "a command", "test build 7 (a)")]

@@ -87,7 +87,7 @@ class Memory:
         self.pid, self.addresses, self.slide, self.sound = pid, addresses, slide, sound
         self.file = open("/proc/%d/mem" % pid, "rb", buffering=0)
 
-    def again(self):
+    def reopen(self):
         """Reopen /proc/PID/mem after the game restarts itself to obtain a required address.
         The old file still refers to the discarded address space."""
         try:
@@ -168,7 +168,7 @@ class Game:
         m = self.memory
         self.state = m.pointed(OPTIONS, OPTIONS_STATE)
         if self.state is None:
-            m.again()
+            m.reopen()
         self.tick = m.pointed(TIME, TIME_TICK, "<i")
         self.paused = m.pointed(TIME, TIME_PAUSED, "<B")
         self.scene = m.pointed(SCENE, SCENE_PLAYS, "<B")

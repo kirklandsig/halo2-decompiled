@@ -223,8 +223,9 @@ def turned(q, v):
 
 
 def level_file(copy, volumes):
-    """The map file with that many trigger volumes (the first by name order) in the player's copy of the game, and what
-    drive.py reads of them."""
+    """Return the first map in name order with the requested number of trigger volumes.
+    The result is a pair of the open MapFile and a dictionary of box fields that geometry.box
+    can read. Raise SystemExit if no map in the player's copy matches."""
     for _, place in sorted(item for item in game_copy.files_one_folder_deep(copy).items() if item[0].lower().startswith("maps/")):
         try:
             got = MapFile(place)

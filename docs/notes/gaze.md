@@ -4,13 +4,15 @@
 or just lost, the actor looks at a player-controlled unit's eyes or another target's sight
 point. It aims at a marker on the target's root object or, failing that, the torso.
 
-An explicit request to look at a unit uses its eyes if a player controls it and its head
-otherwise. A direct object request bypasses the actor's observations. A request through a
-prop reference, the actor's record of an object, uses this rule only for a recent sighting.
+A direct request to look at an object bypasses the actor's observations. For a unit it
+uses the eyes if a player controls it and the head otherwise. A request through a prop
+reference, the actor's record of an object, uses the same rule while the unit is in sight
+or just lost.
 
-For an older observation, aim uses the last recorded path position if a sample exists. Gaze
-predicts the head position for a unit and uses the present center of the bounds for another
-object. An explicit prop reference also needs a state of at least `_prop_perceived`.
+For an older observation, both aim and gaze need a recorded sample. An explicit prop
+reference also needs a state of at least `_prop_perceived`. Aim uses the last recorded
+path position. Gaze predicts the head position for a unit and uses the present center
+of the bounds for another object.
 
 To aim at a point, the actor tries the active weapon's first barrel. If that fails, it aims
 straight from the origin supplied by `actor_get_aim_origin`. This can be the muzzle, the
@@ -22,15 +24,17 @@ forward.
 
 In cover, the actor takes its horizontal aim from the head marker and looks along its aim.
 Otherwise a burst at a target takes priority unless the actor ignores the firing direction.
-Next comes a temporary override below activity mode 4, then the aiming mode.
+Below alert activity (`_activity_alert`, mode 4), a temporary override comes next.
+Otherwise the actor uses its aiming mode.
 
-An override needs time left on its timer. In aiming mode 4 or higher it also needs priority
+An override needs time left on its timer. In aiming mode 4 (`_actor_aim_to_fire`) or higher it also needs priority
 1 or higher. Outside cover it can direct gaze even during a burst or at activity mode 4
 and above.
 
 The aiming cone limits the angle from the actor's forward direction. Only flying actors
 include pitch in this test. Free turns, resolved aim overrides and default path aim bypass
-it. A missing or rejected aim falls back to `reference_facing`, the facing reference.
+it. A missing or rejected aim falls back to `reference_facing`, the direction the body
+should face.
 A peeking actor with a resolved aim in modes 2 through 4 keeps it even outside the 45° cone.
 It then requests an exit from the pose if the animation allows a new action.
 
@@ -54,17 +58,23 @@ or higher. The aim must request the current target (direction type 2) or its pro
 (type 1 with `aiming_prop_ref_index` equal to `current_target_prop_ref_index`).
 
 In requested looking mode (2), the gaze test checks the request directly. It accepts type 2
-or type 1 with `looking_prop_ref_index` equal to `current_target_prop_ref_index`. All other cases return
-false.
+or type 1 with `looking_prop_ref_index` equal to `current_target_prop_ref_index`.
+All other cases return false. Neither test requires a current target or compares the
+final direction with the direction to the target.
 
 When looking settings exist but neither direction uses an idle choice,
 `actor_reset_idle_directions` gives both timers one second in ticks and sets both idle
 directions to forward with type 4 (a vector).
 
 A driver can take the aiming limit from the character's vehicle settings. A passenger
-with a seat index uses the wider side of the seat's yaw range. A new idle aim keeps to the
-character's aiming yaw and pitch. A glance uses the alert yaw limits in activity mode 4 and
-the idle ones in all others.
+with a seat index uses the wider side of the seat's yaw range.
+
+When choosing a random idle aim around the horizontal facing, the actor uses the
+character's aiming yaw and pitch limits. It also caps pitch at `g_actor_idle_look_pitch_limit`.
+A gaze update can instead choose a new idle aim around the current aim. It uses both
+yaw limits for that sweep. A glance around the idle aim uses the negative yaw limit
+on both sides. Both choices use the alert yaw settings in activity mode 4 and the
+idle settings in all others.
 
 The three mutable angular limits `g_actor_idle_look_pitch_limit`,
 `g_actor_idle_look_yaw_range`, and `g_actor_idle_look_pitch_range` start at 10°, 10° and 5°,

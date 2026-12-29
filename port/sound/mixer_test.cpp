@@ -23,9 +23,11 @@ extern "C" void __cdecl _Exit(int);
 static DWORD frame; /* where the test clock is */
 static LPDIRECTSOUND device;
 
-/* The clock goes on by COUNT frames, which are the span NAME. The device renders
-   them at its next call. Only a call that sets or asks one thing leaves them
-   waiting while fewer than sound_step_frames are due. */
+/* Prints the span NAME and advances the test clock by COUNT frames.
+   The frames wait for a call that mixes them. A pause mixes even a
+   partial step. A volume change mixes the pending frames first if at least
+   sound_step_frames are due or a flush is due. Otherwise the pending frames
+   use the new volume. Setting the same volume mixes nothing. */
 static void advance(const char *name, unsigned count)
 {
     printf("SPAN %s %lu %u\n", name, frame, count);
@@ -33,8 +35,8 @@ static void advance(const char *name, unsigned count)
     test_at_frame(frame);
 }
 
-/* The same with the game's work call, which renders them and tells the game of
-   the packets that ended. */
+/* Advances the clock by COUNT frames under the span NAME and calls
+   DirectSoundDoWork to render them and report completed packets to the game. */
 static void render(const char *name, unsigned count)
 {
     advance(name, count);

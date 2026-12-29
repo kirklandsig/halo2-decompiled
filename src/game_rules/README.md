@@ -1,20 +1,22 @@
 # The rules of a match and of the campaign
 
 A multiplayer match has one or more rounds. Its game type, such as Slayer or Capture the Flag, decides what earns a point. A class
-called a game engine holds the rules of one or two game types. All share the clock, the teams and the score table. A variant is the set
-of options for a match: the game type, the score to win, the number of rounds and lives. In a distributed network game the host decides
-what happens, and the clients take over the results. The campaign has rules of its own here: difficulty, alliances between teams, the
+called a game engine holds the rules of one game type. Capture the Flag and Assault share an engine. All engines share the clock,
+the teams and the score table. A variant is the set of options for a match, including the game type, the score to win and the limits
+on rounds and lives. In a [distributed network game](../network/simulation/README.md) the host decides what happens and sends
+changes to the clients. The campaign has rules of its own here: difficulty, alliances between teams, the
 hidden skulls (campaign modifiers) and progress from level to level.
 
 ## How it works
 
 ### How a match counts its score
 
-1. **A kill.** When damage kills a unit, a character or vehicle, [`damage_apply_aftermath`](../weapons/damage.cpp) calls
-   [`game_engine_score_unit_death`](multiplayer_score_tracking.cpp). It works out who gets the kill and who helped, and counts
-   kills, deaths and assists in the score table, `s_statborg`. Through [`game_engine_player_death`](game_engine_shared_rules.cpp)
-   it also calls the game type's `on_player_kill`. In Slayer,
-   [`c_kill_scoring_engine::on_player_kill`](game_engine_defaults.cpp) gives the killer a point and takes one for a betrayal.
+1. **A kill.** When a unit (a character or vehicle) dies, [`damage_apply_aftermath`](../weapons/damage.cpp) calls
+   [`game_engine_score_unit_death`](multiplayer_score_tracking.cpp) if the death counts for scoring. This function works out
+   who gets the kill and who helped, and counts kills, deaths and assists in the score table, `s_statborg`.
+   If the unit belonged to a player, [`game_engine_player_death`](game_engine_shared_rules.cpp) calls the game type's
+   `on_player_kill`. In Slayer, [`c_kill_scoring_engine::on_player_kill`](game_engine_defaults.cpp) gives a point for a
+   credited kill and takes one away for killing a teammate. The variant can add bonuses and penalties.
 2. **An objective.** Each tick, a step of the game's clock, [`game_engine_tick_gameplay`](multiplayer_match_transitions.cpp) calls
    the game type's `update_player` for every player and then its `update`. In Oddball,
    [`oddball_update_ball`](team_ball_scoring.cpp) gives the carrier a point for each second with the ball.
@@ -24,12 +26,14 @@ hidden skulls (campaign modifiers) and progress from level to level.
    player's round score. In team games [`game_engine_add_team_score`](game_engine_shared_rules.cpp) then adds the points to the
    team or, if the variant says so, raises the team to its lowest or highest player score.
    The host sends the changed rows of the table to the clients.
-4. **The end of a round.** At the score to win, both call [`game_engine_win_round`](game_engine_shared_rules.cpp).
-   [`game_engine_update_round_clock`](game_engine_shared_rules.cpp) calls it when time is up, for whoever leads alone. On a tie nobody
-   wins the round. [`game_engine_check_round_survivors`](game_engine_shared_rules.cpp) calls it when too few sides are left in play. It
-   credits the win and checks the limit on rounds. Then either the round ends or the whole match, with a countdown of seven seconds.
-5. **The totals.** After physics, [`game_engine_update_round_transitions`](multiplayer_match_transitions.cpp) moves the host on:
-   five seconds of results, one second of waiting, the next round.
+4. **The end of a round.** When a player or team reaches the score to win, the scoring function calls
+   [`game_engine_win_round`](game_engine_shared_rules.cpp). [`game_engine_update_round_clock`](game_engine_shared_rules.cpp)
+   calls it when time runs out. A sole leader wins. A tie ends in a draw.
+   [`game_engine_check_round_survivors`](game_engine_shared_rules.cpp) calls it when too few sides are left in play.
+   `game_engine_win_round` credits the winner, if any, and checks the limits on rounds played and rounds won.
+   If the match ends, a seven-second countdown starts.
+5. **The totals.** After physics, [`game_engine_update_round_transitions`](multiplayer_match_transitions.cpp) handles the
+   change of round on the host. If another round follows, the results show for five seconds. Play resumes after one more second.
    [`game_engine_accumulate_round_scores`](multiplayer_score_tracking.cpp) adds the round scores to the match totals before each round
    and at the end of the match. [`game_engine_record_final_scores`](multiplayer_match_transitions.cpp) copies the totals and places
    into the game results, and [`game_results_finish`](game_results_record_and_updates.cpp) closes them for the report after the game.
@@ -38,15 +42,20 @@ hidden skulls (campaign modifiers) and progress from level to level.
 
 [`game_engine_set_up_for_map`](game_engine_shared_rules.cpp) selects the game engine for a new map and gives the teams their bases.
 [`game_engine_start_game`](game_engine_shared_rules.cpp) starts the first round. A death sets a respawn delay, which
-[`game_engine_update_player_respawn`](game_engine_shared_rules.cpp) counts down.
-[`player_respawn_is_queued`](game_engine_respawn_rules.cpp) can hold a player longer under a limit on living players. Then
-[players](../players/README.md#how-it-works) makes the new body.
+[`game_engine_update_player_respawn`](game_engine_shared_rules.cpp) counts down while the player is in play and the round is active.
+[`game_engine_update_respawn_holds`](game_engine_shared_rules.cpp) checks the limit on living players
+([`player_respawn_is_queued`](game_engine_respawn_rules.cpp)) and team balance. A hold stops the countdown.
+After the first four ticks of a round, each player slot gets one chance to respawn every 32 ticks.
+[players](../players/README.md#how-it-works) creates the new body.
 
 ### In the campaign
 
 [`game_get_campaign_modifier`](game_difficulty_table.cpp) looks up what a difficulty changes, and
 [`game_is_team_hostile`](game_allegiances.cpp) tells friend from enemy. When a script reports that the level
-is won, [`game_finish`](progress_on_game_finish.cpp) saves how far each profile has come and goes on to the next level.
+is won, [`game_finish`](progress_on_game_finish.cpp) raises each profile's furthest level reached on this difficulty
+and requests a profile save if the map has an ID. It then calls
+[`campaign_advance_to_next_map`](campaign_level_completion.cpp), which requests the next level, leaves the choice to the
+session leader or returns to the menu if there is no next level.
 
 ## Where to start
 
@@ -77,7 +86,7 @@ is won, [`game_finish`](progress_on_game_finish.cpp) saves how far each profile 
 
 | File | What it holds |
 | --- | --- |
-| [slayer_player_targets.cpp](slayer_player_targets.cpp) | Starts Slayer and keeps a target for each player, which nothing sets |
+| [slayer_player_targets.cpp](slayer_player_targets.cpp) | Starts Slayer and reserves a target for each player. Nothing assigns the targets |
 | [team_ball_scoring.cpp](team_ball_scoring.cpp) [.h](../../include/game_rules/team_ball_scoring.h) | Awards possession points, counts carrier kills and returns loose balls in Oddball |
 | [ctf_assault.cpp](ctf_assault.cpp) [.h](../../include/game_rules/ctf_assault.h) | Runs Capture the Flag and Assault: spawning, returning and detonating items, overtime and markers |
 | [ctf_carrier_scoring.cpp](ctf_carrier_scoring.cpp) | Checks flag captures, bomb arming and planting for each carrier |

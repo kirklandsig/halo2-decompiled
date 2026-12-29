@@ -1,4 +1,6 @@
-// Exercise the settings page's saved choices on a host with the Android SDK.
+// Test the settings page's saved choices on a host with the Android SDK.
+// Start at main. The tests share a map of saved choices and reopen the page to check what the game and the report get.
+// shadingOnThePage checks the order of the buttons in the layout. codes checks the controller buttons against Android's key codes.
 package io.github.kirklandsig.halo2port;
 
 import android.view.KeyEvent;
@@ -202,6 +204,24 @@ public class SettingsPageTest {
         values.remove("touch-speed");
     }
 
+    // Check that the touch buttons use the default layout when no layout is saved, as in older versions of the app.
+    // A saved layout goes to the game's process and into the report. It stays out of the game's settings.
+    // A broken layout and a reset with "All as at first" both restore the default layout and add no line to the report.
+    private static void touchLayout(Map<String, Object> values) {
+        String[] settings = forGame(values);
+        String words = reopened(values).forReport();
+        assert !values.containsKey("touch-layout") && reopened(values).touchLayout().isEmpty();
+        String text = "ALL=110 SCREEN=1389,535 START=100,-45,-60";
+        reopened(values).keep(TouchLayout.read(text));
+        assert values.get("touch-layout").equals(text) && reopened(values).touchLayout().equals(text);
+        assert Arrays.equals(forGame(values), settings);
+        assert reopened(values).forReport().equals(words + "\ntouch buttons: all at 110 %, START moved");
+        for (String none : new String[] {"START=100,-45,-60", ""}) {
+            values.put("touch-layout", none);
+            assert reopened(values).touchLayout().isEmpty() && reopened(values).forReport().equals(words);
+        }
+    }
+
     // The buttons go to the game's process and into the report, and not among the game's settings.
     // A saved text that gives one controller button to two of the console's is broken and counts as no choice.
     private static void buttons(Map<String, Object> values) {
@@ -237,6 +257,7 @@ public class SettingsPageTest {
         secondCore(values);
         controllerPictures(values);
         cameraSpeed(values);
+        touchLayout(values);
         buttons(values);
         codes();
         System.out.println("PASS tilting, wide and stretched picture and controller buttons: off at first, kept, for the game and in the report");
@@ -245,5 +266,6 @@ public class SettingsPageTest {
         System.out.println("PASS the way of drawing: the game's own choice at first, faster or exact kept, for the game and in the report");
         System.out.println("PASS a second processor core for the drawing: off at first, kept, for the game and in the report");
         System.out.println("PASS the camera's speed by touch: as usual at first, kept, for the touch controls and in the report");
+        System.out.println("PASS the touch buttons' layout: the usual one at first and for a broken text, a changed one kept, for play and in the report");
     }
 }

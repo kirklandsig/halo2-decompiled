@@ -15,8 +15,9 @@
 
      own RANK [few | turn]
 
-   Include passes up to RANK. Rank 0 covers passes seen on more than one
-   map. Rank 1 adds those seen on one map or known from the code alone.
+   Include passes up to RANK. Rank 0 covers the usual passes that most
+   levels or the menus draw. Rank 1 adds passes that few levels draw
+   or that are known from the code alone.
    The output gives these counts in order.
 
      pass   Pass number, picture checksum, pipelines made at this draw.
@@ -539,7 +540,8 @@ static void load_next_level(void)
 	quiet(16);
 }
 
-/* Compare the first pictures with those drawn after each level loads. */
+/* Compare the original pictures with the first pictures drawn after each level loads.
+   The extra draw in the first level measures pipeline creation. Its pictures are not checked. */
 static void every_redrawn_pass_keeps_its_picture(int rank)
 {
 	static DWORD sums[MOST], sums_again[MOST];

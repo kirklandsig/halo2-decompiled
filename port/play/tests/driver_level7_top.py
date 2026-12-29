@@ -129,8 +129,9 @@ def objects_are_found_by_number():
 
 @check
 def floor_that_swings():
-    """The walk over it from the south to the last part in the east, as it lies at first and after two cuts: in steps of
-    14 ticks at most, each to a place that is floor where the floor now is, and with no jump at what blocks one."""
+    """Check the walk from the south end to the last part in the east, before any cuts and after two cuts.
+    Each step takes at most 14 ticks. Its destination must lie on the floor in its current position
+    or within 0.3 units of a route point. The unit does not jump when something blocks its way."""
     for swings in (False, True):
         d, _, logs = driver_at_goal("cut7")
         if swings:

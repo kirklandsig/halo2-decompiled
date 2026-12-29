@@ -1,10 +1,11 @@
 /* Routes a block of samples to speakers, rooms and input buffers.
    Start at sound_route_paths for the source's level and position.
    Then follow route_one to the destination of each route. A route is one
-   entry in the voice's list, with a bin and a level. It has one path to
-   its speakers or input buffers and one to each room, and each path has a
-   gain of its own (struct sound_glide in state.h). A placed sound's
-   position sets its levels. Each changing level glides to its new value.
+   entry in the voice's list, with a bin and a level. The bin selects the
+   speakers, the input buffers or the rooms. Each route has space for a
+   gain for the speakers or buffers and a separate gain for each room
+   (struct sound_glide in state.h). A placed sound's position sets its
+   levels. Each changing level glides to its new value.
    See docs/mixing.md, "Levels and the way to the speakers" and "Placed sounds". */
 #include "routing.h"
 #include <float.h>
@@ -19,8 +20,9 @@ double sound_level(double volume)
     return pow(10, volume / 2000.0);
 }
 
-/* Direct and positional bins feed the same four corners. Return sound_output_most_channels
-   for a bin with no speaker of its own, such as the impulse bin. */
+/* Returns the number of the speaker that BIN feeds. Direct and positional
+   bins share the same four corners. A bin with no speaker of its own,
+   such as the impulse bin, gives sound_output_most_channels. */
 static inline __attribute__((always_inline)) unsigned speaker_for_bin(DWORD bin)
 {
     static const unsigned char speakers[] = {

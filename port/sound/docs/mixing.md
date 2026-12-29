@@ -7,7 +7,9 @@ the speakers.
 
 The mixer calls one playing sound a *voice*. A *bin* is a numbered destination
 for sound. A *send* gives a bin and the level at which a voice feeds it.
-A *room* adds the echoes of the player's surroundings.
+A *room* adds the echoes of the player's surroundings. A *return* carries
+the echo back to a speaker. An *input buffer* mixes the sounds sent to it
+and sends the result on through its own bins.
 
 There is no console recording here to compare with. The tests check the mix
 against the numbers the game gives the device. Where the game leaves a choice
@@ -54,16 +56,18 @@ what the hardware did:
 ## Samples and pitch
 
 - Whole samples are 8 bits unsigned or 16 bits signed, in one or two channels.
-- The game's compressed form is blocks of 64 frames in 36 bytes a channel
-  (`samples.c`): a first sample of 16 bits, a step index, and 63 steps of four
-  bits, the low half first, the channels in turn by four bytes
+- The game's compressed form (ADPCM) uses 36 bytes per channel for 64 frames
+  (`samples.c`). Each channel has a four-byte header with a 16-bit first
+  sample, a one-byte step index and one unused byte. The next 32 bytes per
+  channel hold 63 four-bit steps, low half first. The last high half is unused.
+  The channels take turns every four bytes
   ([public description of the steps](https://www.cs.columbia.edu/~hgs/audio/dvi/IMA_ADPCM.pdf#page=31),
   section 6.2).
 - A pitch counts from the mixer's 48,000 frames a second and not from the sound's
-  own rate: `48000 * 2^(pitch / 4096)`. The game's writer starts from -501 for a
-  sound of 44,100, -4597 for 22,050 and -2396 for 32,000
-  ([its limits](../../../src/sound/sound_driver_channel_properties.cpp)). A sound the game gives no pitch
-  plays at its own rate.
+  own rate. The playback rate is `48000 * 2^(pitch / 4096)` frames a second.
+  [The game](../../../src/sound/sound_driver_channel_properties.cpp) starts from
+  -501 for a sound recorded at 44,100 frames a second, -4597 for 22,050 and
+  -2396 for 32,000. A sound the game gives no pitch plays at its own rate.
 - Between two samples the mixer draws a straight line, also over the edge of a loop
   or of two packets.
 - Some of the game's recordings begin in the middle of a wave, so such a sound
@@ -74,8 +78,9 @@ what the hardware did:
 
 The game writes a level in hundredths of a decibel, `2000 * log10(gain)`
 ([conversion](../../../src/sound/sound_driver_voices_and_fades.cpp)). At -6400 and below it is silence, at
-0 full level. A voice's own level, each send's and each bin's headroom multiply;
-the sums are floating point and become 16 bits once, at the end.
+0 full level. The mixer multiplies the gains of the voice and the send,
+including the headroom of both the voice and the bin. It adds the samples
+in floating point and converts the sums to 16 bits at the end.
 
 | Bin | On two speakers |
 | --- | --- |
@@ -89,9 +94,10 @@ the sums are floating point and become 16 bits once, at the end.
 | 11, 12, 15 to 30 | what the inputs assigned to that bin make of it |
 | 31 | the voice a stream is given to, with that voice's level, place and room |
 
-A mono sound goes to every bin in its list. A stereo sound sends its left and
+A voice's list holds up to eight sends (`sound_set_bins` in `common.c`).
+A mono sound goes to every bin in the list. A stereo sound sends its left and
 right channels alternately, in the list's order. An empty list gives silence.
-With no list, a stream goes to its assigned input buffer if it has one.
+With a null list, a stream goes to its assigned input buffer if it has one.
 Otherwise the sound goes to the front pair.
 
 **Gliding.** The game moves its levels and places once a frame. A step there would
@@ -101,17 +107,22 @@ interval since the voice's last move. At a steady pace it ends as the next move
 begins. After more than three game frames at rest, or more than half a second, the
 glide takes one game frame. The limits are 256 output frames at least and half a
 second at most. A sound that starts, or starts again, has its own level from its
-first frame. That holds too when the game plays it into a buffer (bin 31) where the
-sound before still dies away. Another player's voice does the same. Near by in a map
-its list names four of five speakers and leaves the quietest out, so a speaker goes
-and another comes as the listener turns; each keeps its place in the talker's own
-list, silent while the game leaves it out, and falls and rises in a line too.
+first frame, even if the previous sound is still dying away in the same input
+buffer (bin 31).
+
+For [another player's voice](voices.md) nearby, the game names four of five
+speakers and leaves out the quietest. Which speaker it leaves out changes as
+the listener turns. `voice_source.c` keeps each speaker in the same place in
+the talker's list. Its level glides down to zero when the game leaves it out
+and back up when the game includes it again.
 
 ## Placed sounds
 
-Only a voice made for it is placed ([the game's set-up](../../../src/sound/sound_driver_voices_and_fades.cpp)).
-The game keeps each player's listener itself and gives every place as seen by the
-player who hears the sound, so the device's listener never moves. The game also
+The mixer places a sound by its position only when the buffer has the flag
+`DSBCAPS_CTRL3D` ([the game's set-up](../../../src/sound/sound_driver_voices_and_fades.cpp)).
+The game keeps track of each player's position and direction. It gives the
+device the sound's position relative to the player who hears it, so the
+device's listener never moves. The game also
 works out how a sound falls off with distance, its cone and its Doppler shift, and
 gives them as levels and pitches. It sets the device's own distance and Doppler
 rules so that they do nothing.
@@ -132,8 +143,11 @@ with it: it counts a sound at four speakers as the root of their squares
 move a sound from behind to the front as loud as it is
 ([its sends](../../../src/sound/sound_stream_codecs.cpp)).
 
-**The centre** goes to each side at 0.7071. The game has separate centre levels
-for stereo and surround. When the game sends another player's voice evenly to
+**The centre bin** goes to each side at 0.7071. The game has separate centre
+levels for stereo and surround. For a source with speaker mode `_sound_speakers_center`
+(which uses the centre and low-frequency bins on surround), `add_source_mixbins` in
+`sound_stream_codecs.cpp` sends half the gain to each front speaker on stereo (when four
+slots remain), bypassing the centre bin. When the game sends another player's voice evenly to
 the speakers, it gives the front pair and the centre the same sound at full
 level. On two speakers each side then gets 1 + 0.7071 times that level.
 
@@ -145,9 +159,9 @@ to ([their writers](../../../src/sound/sound_filter_coefficients.cpp),
 low - damping * band)`, then `low += step * band`. The step is `2 * sin(pi * corner /
 rate)`, written as a logarithm of 4,096 steps an octave, and the damping is the
 resonance's inverse. At the game's highest corner, 8,000 Hz, the step is 1.
-With no resonance every sample then comes out as it went in. The game sets
-this corner on every placed voice, so
-most sounds pass untouched. The other form is a
+With no resonance every sample then comes out as it went in. The default
+cutoff for placed voices is 8,000 Hz. The game can change it with the mix
+(`sound_driver_voices_and_fades.cpp`). The other form is a
 [peaking filter](https://www.w3.org/TR/audio-eq-cookbook/), and a sound of one
 channel can have both. A filter works after the resampling and before the sends.
 
@@ -186,10 +200,11 @@ The game programs two rooms, for the two places nearest to the player, and fades
 whichever way the listener looks. Each room comes back through four returns, two in front and two behind, whose levels
 the game sets.
 
-**What stands between.** The game gives each placed voice how much of it is blocked
-directly and through a wall. The highs are taken down by that much, with a low-pass
-whose level at 5,000 Hz is the one asked for, and behind a wall the lows by a quarter of
-it in decibels. A direct block leaves the lows and the room's answer whole. The low-pass
+**What stands between.** The game gives each placed voice two losses
+(`environment.c`). *Obstruction* reduces the highs on the direct path to
+the speakers alone. *Occlusion* reduces the highs on both the direct path
+and the path to the rooms. It reduces the lows on both paths by a quarter
+as many decibels. The low-pass uses 5,000 Hz as the reference for the highs. The low-pass
 [glides](#levels-and-the-way-to-the-speakers) to its new setting: a sound that is
 suddenly in the open would click.
 
@@ -203,14 +218,15 @@ fall by 60 dB. For the high frequencies it also sets a reference frequency and
 a ratio to multiply the decay time by. The four returns have different echoes.
 A room at -64 dB or less is emptied at once. Reloading the effects empties both.
 
-The console ran a program of the game's file for this. The port neither reads nor runs
-it: the echo is the port's own, and the state that the game reads and writes is a table
-of the port's.
+The console ran the game's sound processor program to make the echo.
+The port makes its own echo in `reverb.c`. It keeps the effect settings
+that the game reads and writes in a table (`effects.c`).
 
 ## What the mix costs
 
-In a fight with 25 voices at once the mix takes some 9 million instructions a picture on 64-bit ARM, or fewer: they were
-counted with a block at every change of a sound. By the lines of the source they go to:
+In a fight with 25 voices at once the mix takes some 9 million instructions a
+picture on 64-bit ARM, or fewer: they were counted with a block at every change
+of a sound. By the lines of the source they go to:
 
 | Part | Share |
 | --- | --- |
@@ -222,20 +238,29 @@ counted with a block at every change of a sound. By the lines of the source they
 | what stands between (`environment.c`) | 7 % |
 | filters, packets, the game's calls, the cut to 16 bits | 9 % |
 
-The mixer renders in blocks of 256 frames at most. **A block costs every sound its gains anew, however short it is**, and a
-call of the game that mixes ends one. In such a fight the game makes some 70 calls a picture, in bursts of a few
-milliseconds. So a call mixes only as much as it needs to:
+With an output open, the mixer renders at most 256 frames per block.
+**Every block, however short, costs every playing sound a fresh calculation
+of its gains.** A call that mixes ends a block. In such a fight the game makes
+some 70 calls a picture, in bursts of a few milliseconds, and more than half
+ask a stream's status, set what is set already, or give a deferred position.
+So the device limits which calls mix:
 
 - One that starts, stops or feeds a sound mixes everything that is due (`sound_lock_and_mix`).
-- One that sets or asks one thing about a sound mixes only when a step of 32 frames is due (`sound_lock_and_mix_if_step_due`).
-- More than half of the calls ask a stream's status, set what is set already, or give a place that counts from the next
-  commit on. They take the lock alone (`sound_lock_without_mixing`). One that sets a volume, a filter, an envelope or a
-  place mixes (`sound_mix_if_step_due`) only once it has seen that it changes what the mixer reads. A stream's status
-  mixes only where one of its packets may have ended in the frames that are due.
+- Calls such as setting the pitch or asking for a buffer's status mix when at least
+  32 frames are due or a flush is due (`sound_lock_and_mix_if_step_due`).
+- A call that sets the volume, filter or envelope takes the lock first
+  (`sound_lock_without_mixing`). Only a change calls `sound_mix_if_step_due`.
+  A deferred position waits for `CommitDeferredSettings`.
+- A stream's status mixes if a packet or a flush may have ended. With an
+  oscillator varying the pitch of a playing packet, it always mixes
+  (`may_have_ended` in `stream.c`).
 
-Where the blocks end is heard nowhere. A filter that rings out is stopped at the end of a block, once what it keeps is
-under a millionth of the smallest step of 16 bits. So the same play with other blocks can differ in a last bit: in seven
-minutes from four levels 18 samples of 43 million did, each by one such step.
+Where the blocks end is heard nowhere. The mixer checks at the end of each
+block whether a filter has finished ringing. It stops the filter when the sum
+of the absolute values it keeps falls to a millionth of one 16-bit sample step
+or less (`filter.c`). Changing where blocks end can therefore change the last
+bit of a sample: in seven minutes from four levels, 18 samples of 43 million
+differed, each by one such step.
 
 **The sums.** A placed sound goes to four corners with a gain each. On two speakers all four go into one sum, and one pass
 over the samples adds them. On six, the front pair and the rear pair have a sum each, and a pass adds only corners of one

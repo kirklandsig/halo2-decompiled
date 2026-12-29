@@ -132,8 +132,9 @@ enum port_download_why
 	PORT_DOWNLOAD_ROOM,     /* the same, the table full: the image unused for longest */
 	PORT_DOWNLOAD_REASONS
 };
-/* Give the finished frame in the back buffer to the window and the frame file. A skipped frame has no new picture, so
-   the call only delivers copies of an earlier frame that are still pending. D3DDevice_Swap calls it as a frame ends */
+/* Give the finished picture in the back buffer to the window and the frame file. D3DDevice_Swap calls this
+   as a frame ends. A skipped frame has no new picture. It still submits Vulkan work on targets the game
+   keeps, answers window events and can deliver pending copies of an earlier picture. */
 void port_target_present(void);
 /* the device is released: discard all the backend's target images and carried bytes */
 void port_target_forget_all(void);
@@ -153,7 +154,7 @@ struct port_target_counts
 	unsigned long uploads;           /* memory to the backend's image */
 	unsigned long downloads;         /* the backend's image to memory */
 	unsigned long downloads_by[PORT_DOWNLOAD_REASONS]; /* of them, by what asked */
-	unsigned long frames_written;    /* frame files written, or handed to the thread that writes them */
+	unsigned long frames_written;    /* Frame captures, including notes alone and captures waiting for pixels or the writer. */
 	unsigned long frames_checked;    /* the check: frames whose image was compared with the memory */
 	unsigned long frames_different;  /* and how many of them differed by more than one step in a byte */
 	unsigned long frames_one_step_off;       /* Frames with differences of at most one step per byte in at most
@@ -166,7 +167,9 @@ struct port_target_counts
 	unsigned long depth_checked;           /* the check: depth images compared with the memory */
 	unsigned long depth_different;         /* and how many differed by more than one depth step or in the stencil */
 	/* drawing */
-	unsigned long software_draws;          /* primitives drawn in the device's memory */
+	unsigned long software_draws;          /* Software draws, including checks of backend draws and
+                                           failed swizzled allocations. Excludes checks of draws
+                                           dropped outside the rectangle. */
 	unsigned long backend_draws;           /* drawn by the drawing backend on its image */
 	unsigned long undrawn;                 /* no program, no memory, no target the device works on, or a kind not drawn */
 	unsigned long triangles;               /* triangles after culling, before the guard and viewport cuts */

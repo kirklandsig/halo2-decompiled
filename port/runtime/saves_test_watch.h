@@ -36,7 +36,10 @@ static bool g_hold_names;                 /* another program is in the way of ea
 static int g_let_renames = -1;            /* save rename attempts this limit still lets through to the host (-1 means no limit) */
 static bool g_break_in_place;             /* each write into a save's own file fails in the middle */
 static double g_scanned_until;            /* block read-only opens and renames of .port-new files until this time */
-static bool g_fail_flush, g_server;       /* flushes report a disk error; a server's know no flush and forbid renames */
+static bool g_fail_flush, g_server;       /* g_fail_flush makes flushes report a disk error.
+   g_server makes save file flushes report HOST_NO_CALL. Renames refused
+   by g_refuse_name or g_refuse_whole then report HOST_NOT_ALLOWED.
+   Other simulated rename refusals still report HOST_REFUSED. */
 static long g_room;                       /* bytes the disk still has for second files, -1 for enough */
 static int g_fill_at;                     /* the call from which on the disk is full (0: none) */
 static bool g_filled;
@@ -386,7 +389,8 @@ int __cdecl HOST_REMOVE_FOLDER(__wrap_)(const char *path)
 	return result;
 }
 
-/* the disk's free room, where the test names it */
+/* Report the disk's free space. If the host call succeeds and g_disk_named
+   is set, use g_disk_room bytes in the host's units. */
 int __cdecl HOST_DISK(__real_)(const char *path, s_host_disk *disk);
 int __cdecl HOST_DISK(__wrap_)(const char *path, s_host_disk *disk)
 {
@@ -475,7 +479,9 @@ int __cdecl HOST_LINK_STATUS(__wrap_)(const char *path, void *status)
 }
 
 int __cdecl __real_port_host_folder_identity(const char *folder, unsigned long long identity[2]);
-/* Tells which folder a path names. A whole disk is told only by a path with its last separator, as "/" is on Linux. */
+/* Look up the folder's identity. For the folder that represents a whole
+   disk, fail if the path lacks its final separator. This simulates a disk
+   root that needs the separator, such as "/" on Linux. */
 int __cdecl __wrap_port_host_folder_identity(const char *folder, unsigned long long identity[2])
 {
 	return g_whole_disk && test_same(folder, g_whole_disk) ? -1 : __real_port_host_folder_identity(folder, identity);

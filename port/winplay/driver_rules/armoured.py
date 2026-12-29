@@ -145,7 +145,8 @@ class Armoured(Rule):
         # Otherwise call the driver's fight with some of its inputs changed for this one call.
         # With nothing to fire, the armored enemies are left out of the actors.
         # With something to fire and an armored enemy nearest, the unit steps back from farther off and strikes no blows.
-        # Its squad is taken out of the driver's table, which would have it fired at only at arm's length.
+        # Temporarily remove all squads the rule considers armored from the table for this goal.
+        # The driver otherwise fires at members of those squads only at arm's length.
         # Afterwards put the options, the actors and the table back, and count a blow that was struck.
         s, around = self.s, self.s.get("actors")
         if not s.get("later"):
@@ -178,7 +179,8 @@ class Armoured(Rule):
     def runs_past(self, seconds, tick, pos, around, hard):
         """Start a run past a nearby armored enemy toward a trigger volume and return True if the run starts.
         Run only if there are no other nearby enemies or the unit has nothing to fire.
-        Fetch a weapon first if needed. Allow RUN_PAUSE ticks between runs."""
+        Fetch a weapon first if needed. Wait RUN_TICKS + RUN_PAUSE ticks from the start of the previous run,
+        even if that run ends early. Skip this wait if the clock goes back before that start."""
         s, dry = self.s, self.dry()
         one = any(a.squad in hard and math.dist(a.place, pos) <= RUN_NEAR for a in around)
         others = any(self.enemy(a.team) and a.squad not in hard and math.dist(a.place, pos) <= NEAR for a in around)

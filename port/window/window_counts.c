@@ -284,9 +284,9 @@ unsigned long port_window_reads(void)
 
 /* how much a time grew since the last lines, for each of COUNT frames or reads, in parts of
    a second (1e3: milliseconds, 1e6: microseconds) */
-static double port_window_each(double now, double last, unsigned long count, double parts)
+static double port_window_each(double now, double last, unsigned long count, double units_per_second)
 {
-	return count ? (now - last) * parts / count : 0.0;
+	return count ? (now - last) * units_per_second / count : 0.0;
 }
 
 /* The line of the frames and of the window's own time. PORT: the gamepad port that the keyboard and mouse stand for, from
@@ -450,9 +450,9 @@ void port_window_counts_lines(const struct port_window_frame *frame, const struc
 
 /* ---- the status ---- */
 
-unsigned long port_window_whole(double seconds, double parts)
+unsigned long port_window_whole(double seconds, double units_per_second)
 {
-	return (unsigned long)(unsigned long long)(seconds * parts);
+	return (unsigned long)(unsigned long long)(seconds * units_per_second);
 }
 
 static unsigned long port_window_microseconds(double seconds)

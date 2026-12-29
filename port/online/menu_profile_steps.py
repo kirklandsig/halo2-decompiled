@@ -236,7 +236,9 @@ class ProfileSteps:
             self.index += 1
 
     def after_name_cancel(self, t, screens):
-        """B on the name screen: the title again, or the list."""
+        """Try the second profile item if B brings back the list.
+        If the name screen closes without the list, press START to reopen it
+        from the title."""
         if PROFILE_LIST in screens:
             self.profile_down(t, screens)
         elif PROFILE_NAME not in screens:
@@ -255,7 +257,10 @@ class ProfileSteps:
             self.profile_retaken, self.profile = True, None
 
     def after_signin_cancel(self, t, screens):
-        """Cancel on the automatic sign-in's dialog: the title again, or the list."""
+        """Resume profile selection after canceling automatic sign-in.
+        Wait for the dialog to close. If the list returns, choose again.
+        If the title returns, press START to reopen the list. Stop the plan
+        if neither returns."""
         if any(n in screens for n in PROFILE_DIALOGS):
             return
         if PROFILE_LIST in screens:
@@ -279,19 +284,26 @@ class ProfileSteps:
         self.profile = ["chosen", screens, t, 1]
 
     def accounts_step(self, t, screens, settled, want, history):
-        """("accounts", WANT, "a-button", HOLD): the list of
-        accounts (c_gamertag_select_screen), read from the copy's memory
-        (AccountList); the focus moved onto the item wanted a checked dpad
-        tap at a time, then A, and the plan goes on when the screens
-        change, as after a press. WANT None is "Don't sign in", a number N
-        the Nth account shown. The list's focus starts on the account
-        the profile taken remembers (focus_signed_in_gamertag), so a
-        profile that remembers one of the machine's accounts does not start
-        on "Don't sign in". When the list cannot be read: A for "Don't
-        sign in", a tap of dpad-down and A for the first account. A copy
-        without a network or a free network port can show the main menu
-        without the list. Only a request for "Don't sign in" can advance
-        there, once the main menu has been up for MENU_SETTLE seconds."""
+        """Choose "Don't sign in" if WANT is None or the Nth account shown
+        if WANT is N. Read the list (c_gamertag_select_screen) from the
+        copy's memory with AccountList. Check the focus after each dpad
+        tap, then press A on the requested item. The plan advances when
+        the screens change and settle. In ("accounts", WANT, "a-button",
+        HOLD), HOLD gives the retry button's hold time in seconds.
+        With --taps, the planner ignores HOLD and taps the button.
+
+        The focus starts on the account the profile remembers, if it is
+        on this machine (focus_signed_in_gamertag). Otherwise the focus
+        stays on the first item, "Don't sign in" when offered.
+        If the list cannot be read, assume the focus
+        is on "Don't sign in" unless a move is in progress. During a move,
+        wait for a readable change in focus and retry the move as needed.
+        Otherwise press A for that choice or tap down and A to try the
+        first account for any numbered request.
+
+        A copy without a network or a free network port can show the main
+        menu without the list. Only a request for "Don't sign in" can
+        advance there, once the menu has been up for MENU_SETTLE seconds."""
         what, where = "\"Don't sign in\"" if want is None else "account %d" % want, "the list of accounts"
         if self.accounts is not None:
             if PROFILE_ACCOUNTS not in screens:

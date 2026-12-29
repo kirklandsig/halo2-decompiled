@@ -2,48 +2,52 @@
 
 When the bounding boxes of two bodies overlap, the physics looks for the places where the shapes inside them meet. This
 folder holds the tests for simple shapes (spheres, capsules, boxes, triangles and other *convex* shapes, which have no
-dents) and the table that chooses the test for a pair. A *contact* is a point, a normal, which is the direction in which
-the surface faces, and a signed gap, negative when the shapes overlap. A *collision agent* is the object that keeps the
-contacts of one pair from step to step.
+dents) and the table that chooses the test for a pair. A *contact* records a point, a direction called the *normal*
+and a signed gap. The gap is negative when the shapes overlap. A small positive gap can still count as a contact.
+A *collision agent* tests one pair of shapes and keeps its contacts from step to step.
 
 ## How it works
 
 ### How does the physics find a contact?
 
-1. **The step.** [`physlib_world_step`](../../physics/physlib_world_step.cpp) calls
-   [`physlib_world_simulate_step`](../dynamics/physlib_world_step_sequence.cpp). Its first half,
-   [`physlib_world_detect_collisions`](../dynamics/physlib_world_simulation_step.cpp), runs
-   [`physlib_island_detect_collisions`](../dynamics/physlib_island_narrow_phase.cpp) for each active island, a
-   group of bodies that wake and sleep together.
-2. **The pairs.** The [broad phase](../overlaps/README.md) finds the pairs whose bounding boxes overlap. For a
-   new pair [`physlib_island_add_pair`](../dynamics/physlib_overlap_pair_merge.cpp) looks in the table twice: the
-   response types of the bodies give the contact manager, the types of the shapes give the agent.
-3. **The question.** [`physlib_narrow_phase_search_pairs`](../dynamics/physlib_contact_time_search.cpp) asks each
-   agent for the contacts where the bodies are now. If the shapes overlap too deeply, it can try earlier
-   moments of the same step.
+1. **The step.** The [broad phase](../overlaps/README.md#how-does-the-physics-find-a-contact) finds pairs of
+   bodies whose bounding boxes overlap. The collision filter decides which new pairs go on to the exact tests,
+   the *narrow phase*.
+2. **The pairs.** For a new pair [`physlib_island_add_pair`](../dynamics/physlib_overlap_pair_merge.cpp) looks
+   up two things. The bodies' [response types](../../../include/physics_library/constraints/physlib_contact_response.h)
+   choose a manager that keeps the bodies apart, only reports contacts or ignores them. The shape types choose the agent.
+3. **The question.** [`physlib_island_detect_collisions`](../dynamics/physlib_island_narrow_phase.cpp) can test
+   the bodies at their current positions alone. By default the game uses
+   [`physlib_narrow_phase_search_pairs`](../dynamics/physlib_contact_time_search.cpp), which can also try earlier
+   moments of the step if the overlap is too deep or the contact threshold listener rejects a point.
 4. **The answer.** The agent for two spheres is the simplest.
-   [`process_contacts`](physlib_sphere_sphere_contacts.cpp) takes both radii from the distance between the
-   centers. If the gap is below the tolerance, it places a contact halfway between the surfaces. It asks the
-   manager for an ID and keeps that ID until the gap grows too large.
+   [`process_contacts`](physlib_sphere_sphere_contacts.cpp) subtracts the sum of the radii from the distance
+   between the centers. The normal points from the second center to the first, or along the positive x axis
+   if they coincide. If the gap is below the contact tolerance, the agent places a point halfway between the
+   surfaces. It asks the manager for an ID for a new point. It discards the point if the manager refuses it.
+   Otherwise it keeps the ID until the gap reaches the tolerance.
 5. **The stored contact.** For bodies that push each other apart,
    [`add`](../constraints/physlib_constraint_contact_insertion.cpp) stores the point in the pair's contact
-   constraint and tells the listeners, which can reject it. In later steps
-   [`processed`](../dynamics/physlib_persistent_contact_refresh.cpp) writes the new position and normal under
-   the same ID. For bodies that only report their contacts, the manager tells the listeners and stores no point.
+   constraint and tells the listeners, which can reject the point. After the agent finishes its tests,
+   [`processed`](../dynamics/physlib_persistent_contact_refresh.cpp) uses each ID to update the point's position,
+   signed gap and normal. The [report-only manager](../dynamics/physlib_simple_contact_addition.cpp) tells the
+   listeners and returns ID zero even if a listener rejects the point. It stores no point.
 
 ### The table of tests
 
 [`physlib_register_collision_agents`](../../physics/physlib_collision_dispatch.cpp) fills the table when the world is
 created. For each ordered pair of shape types it has four functions: create an agent, test for overlap, find the closest
 points, and a *linear cast*, which moves one shape along a straight path until it hits. A later registration replaces an
-earlier one. [`physlib_register_default_alternate_types`](physlib_dispatcher_type_hierarchy.cpp) lets a sphere or a box
-also use the tests for convex shapes, so a box and a capsule need no test of their own.
+earlier one. [`physlib_register_default_alternate_types`](physlib_dispatcher_type_hierarchy.cpp) lets spheres, boxes
+and capsules use the tests for convex shapes. A box and a capsule therefore need no test of their own.
 
 ### The general test for convex shapes
 
-[`physlib_convex_find_closest_features`](physlib_convex_feature_search.cpp) starts from the vertices that were
-nearest last time and replaces them until none lies nearer. If the shapes overlap,
-[`physlib_shapes_compute_penetration`](physlib_shape_penetration_test.cpp) measures how deep.
+[`physlib_convex_find_closest_features`](physlib_convex_feature_search.cpp) looks for the nearest vertices, edges
+or faces of the two shapes. An agent saves the vertex IDs for the next search. Queries without an agent
+[start afresh](physlib_convex_search_initialization.cpp). If the search finds no separating direction or the gap
+is too small, [`physlib_shapes_compute_penetration`](physlib_shape_penetration_test.cpp) measures the depth of
+overlap. Queries that only ask whether the shapes overlap skip that measurement.
 
 ## Where to start
 
@@ -51,8 +55,9 @@ nearest last time and replaces them until none lies nearer. If the shapes overla
 - [physlib_agent_table.h](../../../include/physics_library/contacts/physlib_agent_table.h) explains the table and the
   alternate types.
 - [physlib_convex_pair_queries.cpp](physlib_convex_pair_queries.cpp) serves any two convex shapes.
-- [physlib_box_pair_collision.cpp](physlib_box_pair_collision.cpp) tests the fifteen directions that can separate two
-  boxes. Then [physlib_box_contact_generation.cpp](physlib_box_contact_generation.cpp) adds the points.
+- [physlib_box_pair_collision.cpp](physlib_box_pair_collision.cpp) tests up to fifteen directions that can separate
+  two boxes. [physlib_box_contact_generation.cpp](physlib_box_contact_generation.cpp) finds a corner against a face
+  or two edges that meet. [physlib_box_contact_insertion.cpp](physlib_box_contact_insertion.cpp) adds the point.
 - [physlib_pair_linear_cast.cpp](physlib_pair_linear_cast.cpp) turns a closest point test into a cast.
 - [Shapes made of parts](../compound_contacts/README.md) use these tests for each part.
 - [The world and its islands](../dynamics/README.md) comes before the tests, [the solver](../constraints/README.md)
@@ -84,7 +89,7 @@ nearest last time and replaces them until none lies nearer. If the shapes overla
 | --- | --- |
 | [shape_pair_queries.h](../../../include/physics_library/contacts/shape_pair_queries.h) | Agent calls for overlaps, closest points, sweeps and contacts |
 | [pair_agent_base.h](../../../include/physics_library/contacts/pair_agent_base.h) | Base classes for shape pair contacts and sweeps |
-| [physlib_collidable_body.h](../../../include/physics_library/contacts/physlib_collidable_body.h) | One side of a collision: shape, placement, parent and its key as a part of that |
+| [physlib_collidable_body.h](../../../include/physics_library/contacts/physlib_collidable_body.h) | One side of a collision: shape, placement, parent body and the shape's key in the parent collection |
 | [physlib_pair_order.cpp](physlib_pair_order.cpp) [.h](../../../include/physics_library/contacts/physlib_pair_order.h) | Reports that a collision agent reverses the two bodies |
 | [physlib_pair_agent_free.cpp](physlib_pair_agent_free.cpp) | Releases collision agents and supplies an empty filter update callback |
 | [pair_agent_allocation.h](../../../include/physics_library/contacts/pair_agent_allocation.h) | Call to release memory used by a pair agent |
@@ -111,7 +116,7 @@ nearest last time and replaces them until none lies nearer. If the shapes overla
 | [physlib_contact_reversal.cpp](physlib_contact_reversal.cpp) | Restores body order, contact positions and normals after reversed queries |
 | [physlib_body_pair_reversal.cpp](physlib_body_pair_reversal.cpp) | Restores the caller's body order when reporting overlapping pairs |
 | [physlib_flip_collectors.h](../../../include/physics_library/contacts/physlib_flip_collectors.h) | Collectors that restore body order in overlap and contact results |
-| [physlib_flip_forwarding.h](../../../include/physics_library/contacts/physlib_flip_forwarding.h) | Macros with which other collectors restore the body order, for the PC version |
+| [physlib_flip_forwarding.h](../../../include/physics_library/contacts/physlib_flip_forwarding.h) | Macros that restore the caller's body order when `GAME_BUILD` is set |
 
 ### Contacts kept from step to step
 

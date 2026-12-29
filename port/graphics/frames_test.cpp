@@ -637,8 +637,9 @@ static void neither_setting(void)
 		counts().left_out == before.left_out);
 }
 
-/* the same index again and again with no time to finish: the counts of tests whose index is gone still go to the
-   slot */
+/* Check that a visibility slot keeps the latest completed count even when later tests reuse the
+   same index before earlier tests finish. The sixth test counts 250 pixels. While the next test
+   is still running, the two indices read from the slot must both return 250. */
 static void reads_of_later_tests(void)
 {
 	DWORD const index = visibility_index(SLOT, 1);

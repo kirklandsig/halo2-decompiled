@@ -23,8 +23,9 @@ static void film_buttons_down(char *text, size_t size)
 /* ---- the app's report ---- */
 
 #ifdef PORT_APP
-/* The game has three films. The fourth place is for a line on all of them together. */
-enum { film_noted_most = 4 };
+/* The game has three films. The fourth place is for a line on all of them together.
+   All four lines must fit in PORT_KEPT_FILMS_BYTES (compat/not_x86/app_internal.h). */
+enum { film_noted_most = 4, film_noted_line_bytes = 640 };
 static struct film_noted {
     char name[40];       /* the file's own, without its folder: the report shows no paths */
     char facts[120];     /* its size, length and sound track */
@@ -54,7 +55,7 @@ static struct film_noted *film_noted_place(const char *name)
 /* Hands all films' lines to the report in the place of the ones before. The caller holds the lock. */
 static void film_noted_keep(void)
 {
-    char text[film_noted_most * 640];
+    char text[film_noted_most * film_noted_line_bytes];
     size_t used = 0;
     unsigned i;
     text[0] = 0;
@@ -140,7 +141,7 @@ static void film_note_closed(const char *name, unsigned number, double seconds, 
    The list of what was said keeps each name as its 32-bit FNV-1a hash. */
 static void film_report_once(const char *name, const char *why)
 {
-    static struct { uint32_t name; const char *why; } said[32];
+    static struct { uint32_t name_hash; const char *why; } said[32];
     static unsigned count;
     static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
     uint32_t hash = 2166136261u;
@@ -152,10 +153,10 @@ static void film_report_once(const char *name, const char *why)
         hash = (hash ^ (uint8_t)*p) * 16777619u;
     pthread_mutex_lock(&lock);
     for (i = 0; i < count; ++i)
-        if (said[i].name == hash && said[i].why == why)
+        if (said[i].name_hash == hash && said[i].why == why)
             fresh = 0;
     if (fresh && count < sizeof(said) / sizeof(said[0])) {
-        said[count].name = hash;
+        said[count].name_hash = hash;
         said[count].why = why;
         ++count;
     } else {

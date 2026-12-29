@@ -7,8 +7,8 @@ It omits the object's own scale and mirroring.
 `object_build_root_matrix` includes the object's scale and mirroring. Parent scale changes
 the local offset. The child keeps its own scale and mirroring.
 
-- `object_get_root_location` copies the location of the root, the topmost parent or the
-  object itself if it has no parent.
+- `object_get_root_location` copies the root's [leaf, cluster and map section indices](../../include/objects/object_queries.h).
+  The root is the topmost parent or the object itself if it has no parent.
 - `object_or_parent_hidden` tests whether the object or any ancestor is hidden or marked for deletion.
 - `object_root_read_velocities` reads linear and angular velocity from the root's main
   rigid body. If the body index is valid and the root is marked at rest, both are zero.
@@ -20,14 +20,15 @@ the local offset. The child keeps its own scale and mirroring.
 
 ## Searching the map
 
-`objects_search_by_radius` searches the map's spatial divisions, called clusters. Without
-a starting cluster it returns zero. A positive radius extends the search to clusters the
+`objects_search_by_radius` searches the map's spatial divisions, called clusters. Pass an
+`s_location` as `location`. If its `cluster_index` is `NONE`, the function returns zero.
+A positive radius extends the search to clusters the
 sphere reaches from the starting cluster. Otherwise it searches only the starting cluster.
 
 The search lists each object once if its recorded sphere touches or overlaps the search
-sphere. Bits 0 and 1 select the collidable and noncollidable partitions respectively.
-The other mask selects object types. Zero means all in either mask. A further hit beyond the
-output capacity ends the search.
+sphere. Bits 0 and 1 of `partition_mask` select the collidable and noncollidable partitions
+respectively. `type_mask` has one bit per object type. Zero means all in either mask.
+The function writes up to `maximum_count` object indices and returns the number written.
 
 `object_update_bounding_sphere` takes the bounds of a crate from physics when its physics
 component is active and can supply them. Otherwise it transforms the definition's center
@@ -45,8 +46,9 @@ outside the clusters update without joining.
 ## Regions and appearance
 
 A model consists of regions. Each region can show one of several versions, called
-permutations. `object_get_region_arrays` returns the region count and optionally the
-addresses of three arrays. The first two hold one byte per region for the current
+permutations. [`object_get_region_arrays`](../../src/objects/object_regions.cpp) writes the
+count through `region_count`, which is required. Each of the three array outputs can be null.
+The arrays [move with the object](object_memory.md). The first two hold one byte per region for the current
 permutation and the one saved at creation. The third holds an eight-byte variant choice
 per region, including its damage state, flags and effect index.
 
@@ -58,7 +60,8 @@ choice, damage state, flags and effect index.
 
 In `object_region_change_damage_state`, `region_index` of `NONE` selects all regions.
 A `state` of `NONE` keeps each region's current damage state. Lowering the state requires
-`force`. A change also needs a matching choice in the model variant. If no choice matches
+`force`. The game looks for a match in the last chosen entry of the model variant.
+If none was chosen, it considers all entries for that region. If no choice matches
 the requested damage state and the region's present flags, the game tries the same state
 with the flags clear.
 

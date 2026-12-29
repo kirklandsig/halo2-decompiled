@@ -51,11 +51,15 @@ struct port_voice_device;
    server lists the stream under that name. Windows ignores it.
    A test may name another library in PORT_ONLINE_HEADSET_LIBRARY. */
 struct port_voice_device *port_voice_device_open(int record, const char *what);
-/* the next count samples of the microphone (a block: 160); waits for
-   them. 0 even when the device goes away, -1 on Windows for a wrong direction or count */
+/* Reads one block of 160 samples into samples. Pass a recording device
+   and a count of 160. Waits for the block. If the device is unavailable,
+   supplies quiet room sound. Returns 0 even if the device goes away.
+   On Windows, returns -1 for the wrong direction or count. */
 int port_voice_device_read(struct port_voice_device *device, short *samples, int count);
-/* count samples to play (a block); waits while the device still has
-   about 60 ms to play. 0 even when the device goes away, -1 on Windows for a wrong direction or count */
+/* Queues one block of 160 samples for playback. Pass an output device
+   and a count of 160. Waits for room while the device has about 60 ms
+   left to play. Returns 0 even if the device goes away and the block
+   is discarded. On Windows, returns -1 for the wrong direction or count. */
 int port_voice_device_write(struct port_voice_device *device, const short *samples, int count);
 void port_voice_device_close(struct port_voice_device *device);
 

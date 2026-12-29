@@ -56,8 +56,8 @@ DWORD WINAPI XCalculateSignatureEnd(HANDLE, XCALCSIG_SIGNATURE *signature)
 	return ERROR_SUCCESS;
 }
 
-/* Writes a save, or makes room for one, in as many turns as it takes. Returns their number, or MOST_TURNS + 1
-   for a write that never ends. */
+/* Writes a save or reserves space for one. Returns the number of turns it takes.
+   If the task is still pending after MOST_TURNS, returns MOST_TURNS + 1. */
 static long turns_of(bool only_room)
 {
 	static byte start[START], body[BODY], buffer[256];

@@ -25,8 +25,9 @@ SUMS_INLINE void lanes_to(struct sound_pair *pair, lanes value)
     *(lanes_in_memory *)pair = value;
 }
 
-/* One pass's gain for both sides. TO_GO counts the frames until each side
-   arrives, WAY is the whole of its glide and UNIT one frame's share of it.
+/* Holds one pass's gain for both sides. TO_GO counts the frames until
+   each side reaches its target. WAY is the target gain minus the
+   starting gain. UNIT is the fraction of the glide that one frame takes.
    A side that does not glide has a WAY of zero. */
 struct lane_gain { lanes to, way, to_go, unit; };
 
@@ -58,8 +59,8 @@ SUMS_INLINE lanes gliding_gain(struct lane_gain *gain)
 /* Adds IN to SUM once for each pass, times that pass's gain. All sums but
    sound_sum_add_middle's go through this loop. The callers give PASSES, GLIDES
    and CH as constants, so that each gets a loop without their tests.
-   GLIDES may be 1 for a gain that stays: its WAY is zero, so the result is the
-   same. With 0 every gain is its TO from the first frame on. */
+   GLIDES may be 1 for a gain that stays. Its WAY is zero, so the result
+   is the same. With 0 every gain is its TO from the first frame on. */
 SUMS_INLINE void add_lanes(struct sound_pair *restrict sum, const struct sound_pair *restrict in, unsigned frames,
                            struct side_gain pass[][2], unsigned passes, int glides, enum output_side ch)
 {

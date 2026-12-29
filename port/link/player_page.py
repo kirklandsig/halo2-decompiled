@@ -321,8 +321,11 @@ This folder has no decoder for the game's films, so the game passes them over.""
 
 
 def page(words, source, demo):
-    """The page for one system. words: WINDOWS_PAGE or LINUX_PAGE; source: where the project is; demo: port/window/demo.py, which
-    has the first steps of the game and the table of the keys."""
+    """Return the player's page for one system.
+    For Linux, pass LINUX_PAGE as words. For Windows, pass a copy of WINDOWS_PAGE
+    with @FILMS@ in MUSIC replaced by the entry in FILMS for this build.
+    source is the project's address. demo is port/window/demo.py, which supplies
+    the first steps of the game and the table of keys."""
     text = PAGE_TEXT
     for name, value in dict(
             words, SOURCE=source,

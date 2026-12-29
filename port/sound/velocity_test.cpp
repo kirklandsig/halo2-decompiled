@@ -29,8 +29,10 @@ void program_pitch(LPDIRECTSOUNDSTREAM stream, long format, real cents)
     g_sound_driver_globals = saved_driver;
 }
 
-/* The pitch of a source 10 units in front of the listener, both moving along
-   the line between them. SCALE multiplies the shift. */
+/* Sets the stream's pitch using the game's Doppler shift for a source
+   10 units in front of the listener. Both move along the line between them.
+   Positive speeds point from the listener toward the source.
+   SCALE multiplies the shift. */
 void program_velocity(LPDIRECTSOUNDSTREAM stream, real source_speed, real listener_speed, real scale)
 {
     s_sound_system_view system = {};

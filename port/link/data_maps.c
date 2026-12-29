@@ -36,8 +36,11 @@ const struct port_data_needed_map port_data_needed[PORT_DATA_NEEDED] = {
 	{"single_player_shared.map", "the campaign's levels need it"}
 };
 
-/* the header of a map file: whether it is one of this game. *LENGTH gets the bytes that a whole one has.
-   mend: what to do about one that is not whole */
+/* Checks a map header and returns the map's state. PORT_DATA_MAP_WHOLE
+   means the header passes and *length holds the expected file size in
+   bytes. The caller still checks the end of the file. PORT_DATA_MAP_OTHER_BUILD
+   puts the build name in build. On PORT_DATA_MAP_FAULTY, say controls
+   whether the player sees the problem and the advice in mend. */
 static enum port_data_map look_at_header(const unsigned char *header, const char *name, const char *mend, int say,
 	unsigned long *length, char *build)
 {
@@ -108,11 +111,14 @@ enum port_data_map port_data_look_at_map(const char *folder, const char *name, c
 	return state;
 }
 
-/* Whether a whole map was made for other shared files than the ones in the maps
-   folder. Returns 1 when it was, with the first such file's name in OTHER_NAME,
-   and the caller has the line. The map's header names the time each shared file
-   was made, and theirs name their own (s_copy_header_view,
-   include/maps/cache_copy_globals.h; cache_copy_advance compares the two). */
+/* Checks whether a whole map requires different shared files from those
+   in the maps folder. Returns 1 on the first mismatch and puts the shared
+   file's name in *other_name. The caller reports the mismatch.
+   Returns 0 if no mismatch is found. An unreadable map header ends the
+   check. An unreadable shared file header skips that file.
+   The map's header records when each required shared file was made.
+   Each shared file's header records its own time. See s_copy_header_view
+   in include/maps/cache_copy_globals.h and the comparison in cache_copy_advance. */
 int port_data_shared_map_mismatch(const char *folder, const char *name, const char *maps, const char **other_name)
 {
 	unsigned char header[PORT_MAP_HEADER], other[PORT_MAP_HEADER];

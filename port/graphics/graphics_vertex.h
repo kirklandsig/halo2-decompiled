@@ -83,9 +83,12 @@ int port_program_block_lanes(void);
    the two write what the whole program writes, bit for bit. PORT_PROGRAM_WHOLE asks for both at once.
    PORT_PROGRAM_PARTS is how many choices there are */
 enum port_program_part { PORT_PROGRAM_WHOLE, PORT_PROGRAM_PLACE, PORT_PROGRAM_REST, PORT_PROGRAM_PARTS };
-/* Returns 1 if two parts take less work than the whole program for a draw whose triangles left name two in five of its
-   vertices, as a level's do. Both parts work out what they both need, a figure's bones for one: a program that has much
-   of it runs whole. port_program_four_ready and port_program_rows_ready must have returned 1 first */
+/* Returns 1 if machine code is available for the whole program and both
+   parts and running the two parts costs less. The estimate assumes that
+   the surviving triangles use two in five vertices, as in a level.
+   Both parts repeat any work they share, such as computing a figure's
+   bone positions. Enough repeated work makes the whole program cheaper.
+   port_program_four_ready and port_program_rows_ready must both return 1 first. */
 int port_program_parts_pay(void);
 /* Writes a block's inputs directly into the rows of the vertex program, for port_program_run_part. It gets the caller's
    WHAT, how many lanes to fill, a mask with a bit for each input register that is read, and the rows. Component i of

@@ -21,10 +21,11 @@ struct port_system_calls port_system;
 /* the libraries that the four newer calls and Wine's own are looked up in */
 static void *port_system_user, *port_system_ntdll;
 
-/* Each table member and its Windows name, in three lists. The program imports
-   the FIXED and REPLACEABLE calls and looks up the OPTIONAL ones at run time.
-   port_window_system_stand_in can replace the REPLACEABLE and OPTIONAL calls,
-   but not the FIXED ones.
+/* These three lists pair the Windows calls with their table members.
+   The program imports the FIXED and REPLACEABLE calls and looks up the
+   OPTIONAL ones at run time. It looks up wine_version separately in ntdll.dll.
+   port_window_system_stand_in can replace the REPLACEABLE and OPTIONAL
+   calls and wine_version. The FIXED calls stay in place.
    Tests on other systems define PORT_SYSTEM_OWN to supply their own calls.
    Use GetTickCount64 because the game's runtime defines GetTickCount. */
 #define PORT_SYSTEM_FIXED_IMPORTS(CALL) \
@@ -93,7 +94,9 @@ static void *port_system_replacement(void *stand_in)
 	return stand_in == PORT_WINDOW_SYSTEM_LACKS ? NULL : stand_in;
 }
 
-/* Fills the table of Windows calls and substitutes any stand-ins supplied by a test. */
+/* Fill the table of Windows calls and install any stand-ins supplied
+   by a test. Return 0 if user32.dll fails to load. Otherwise return 1,
+   even if the optional display density calls or Wine's call are absent. */
 int port_system_take_calls(void)
 {
 	size_t i;
@@ -162,8 +165,11 @@ void port_system_wait(uint32_t milliseconds)
 	struct port_system_message message;
 	do
 	{
-		/* A look for any message would find one that waits in the queue. Wine answers that at once, without a word to
-		   the desktop, and what the window has asked for stays unasked. */
+		/* Check for a message nobody sends so Wine has to contact the
+		   desktop. A check for any message can return immediately if
+		   one is already waiting. The desktop then misses the window's
+		   requests. The check also lets this thread answer requests
+		   from other threads without removing queued messages. */
 		port_system.peek(&message, NULL, PORT_SYSTEM_NOBODYS, PORT_SYSTEM_NOBODYS, PORT_SYSTEM_LEAVE);
 		nanosleep(&step, NULL);
 	} while (port_system_now() - from < milliseconds);

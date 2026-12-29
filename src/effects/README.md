@@ -1,6 +1,6 @@
 # Particles, decals, trails and other effects
 
-An effect is a timed sequence of events at markers, named points on a model or in the world.
+An effect is a timed sequence of events at markers. Each marker gives a position and direction on a model or in the world.
 Its events can play a sound, light the scene, leave a decal (a mark on a surface), throw out particles or do damage.
 The folder also holds what objects trail or carry (contrails, antennas, cloth, arcs of liquid), the wind,
 and what happens to a player's view, such as flashes and shakes.
@@ -8,25 +8,26 @@ The settings of each effect come from a tag, a record in the map file.
 
 ## How it works
 
-1. **Start.** [`effect_new_from_parameters`](effect_instances.cpp) creates an effect, unless its source is out of range,
-   and starts the first event at its markers. For a footstep, an item that lands or a particle that hits something,
+1. **Start.** [`effect_new_from_parameters`](effect_instances.cpp) checks the source's range unless the caller forces
+   creation. It starts the first event at the effect's markers. For a footstep, an item that lands or a particle that hits something,
    [`material_effects_play`](material_impact_response.cpp) chooses the effects and sounds by the material of the surface.
 
 2. **Events.** In each game tick [`game_loop_tick_update`](../main/game_loop.cpp) calls
    [`effects_advance_tick`](effect_instances.cpp). An event waits for its delay, then lasts for its duration. When the
-   delay ends, `effect_create_event_parts` makes its sounds, lights, decals, objects and damage at the markers. Outside
-   cutscenes, an effect that no player can see makes nothing. It ends, unless its caller sustains it or values of its
-   object drive it.
+   delay ends, `effect_create_event_parts` makes its sounds, lights, decals, objects and damage at the markers.
+   `effect_hide_or_end_unseen` hides an effect that has no cluster, or whose cluster no player can see outside cutscenes
+   and sky attachments. A hidden effect creates no parts and emits no particles.
+   It ends unless its caller renews it each update or named values on its object control it.
 
 3. **Particles.** During the event, `effect_emit_event_particles` feeds the event's particle systems.
    A system has locations, a location has emitters and an emitter has particles.
-   [`particle_emitter_update_emission`](particle_emitter_update.cpp) adds up the emission rate over time and
-   tries to create one particle for each whole number.
+   [`particle_emitter_update_emission`](particle_emitter_update.cpp) adds the emission rate times the elapsed time
+   to a running count. It tries to create each whole particle and carries the fraction into the next update.
    Once a frame, [`particle_systems_advance_roots`](particle_simulation_and_rendering.cpp) moves the particles and removes
    the dead ones. An effect that has finished stays until its last particle system is gone.
 
-4. **Everything else that moves.** [`game_loop_frame_update`](../main/game_loop.cpp) also advances contrails, decals,
-   the wind and object widgets, which are antennas, cloth and liquids.
+4. **Everything else that moves.** When game time advances, [`game_loop_frame_update`](../main/game_loop.cpp)
+   also advances contrails, decals, the wind and object widgets, which are antennas, cloth and liquids.
 
 5. **Drawing.** For each view, [`render_queues_build`](../rendering/render_device.cpp) queues the lens flares, beams and
    particles of effects. [`contrails_queue_all_ribbons`](contrail_rendering.cpp) queues contrails with the transparent
@@ -38,7 +39,7 @@ The settings of each effect come from a tag, a record in the map file.
 ## Where to start
 
 - [effect_instances.cpp](effect_instances.cpp) shows the life of an effect. Follow `effect_new_from_parameters` into
-  `effect_advance_events`.
+  `effect_advance_single`, then `effect_advance_events`.
 - [particle_simulation_and_rendering.cpp](particle_simulation_and_rendering.cpp) shows how systems and their children
   live. A child system can outlive the particle that it follows.
 - [particle_motion_rules.cpp](particle_motion_rules.cpp) shows gravity, wind, flocking and collisions of particles.
@@ -155,8 +156,8 @@ The notes cover [contact impacts](../../docs/notes/impacts.md), [decals](../../d
 | --- | --- |
 | [camera_effects.cpp](camera_effects.cpp) [.h](../../include/effects/camera_effects.h) | Applies screen fades, flashes, camera motion and rumble from scripts and damage |
 | [camera_effects_memory.cpp](camera_effects_memory.cpp) [.h](../../include/effects/camera_effects_memory.h) | Reserves space for screen fades and each player's flashes, kicks and shakes |
-| [timed_effects.cpp](timed_effects.cpp) [.h](../../include/effects/timed_effects.h) | Updates depth blur and a fade from a saved picture, and others that nothing uses |
+| [timed_effects.cpp](timed_effects.cpp) [.h](../../include/effects/timed_effects.h) | Updates depth blur, a fade from a saved picture and unused fades and color scales |
 | [timed_effect.h](../../include/effects/timed_effect.h) | Frame settings and transitions for fades, blur, colors and screen images |
-| [timed_effect_values.cpp](timed_effect_values.cpp) [.h](../../include/effects/timed_effect_values.h) | Starts a change of a value toward a script's target. Nothing reads the values |
+| [timed_effect_values.cpp](timed_effect_values.cpp) [.h](../../include/effects/timed_effect_values.h) | Changes a value toward a script's target. Only the next timed change reads the value |
 | [bloom_overrides.h](../../include/effects/bloom_overrides.h) | Cutscene settings for the brightness, spread and blending of screen glow |
 | [screen_flash.h](../../include/effects/screen_flash.h) | Color, strength, fade and priority of a flash over a player's view |

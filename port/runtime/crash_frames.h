@@ -68,7 +68,9 @@ static inline int port_jumps_to_library(const struct port_program_code *program,
 	return program->read(function, code, sizeof(code)) && code[0] == 0xff && code[1] == 0x25;
 }
 
-/* the frame above FRAME: its first word, WORD, where that can be the address of one; else 0 */
+/* Return WORD, the first word of FRAME, if it could point to the next frame.
+   It must be a multiple of four and lie above FRAME by at most PORT_FRAME_SPAN
+   bytes. Otherwise return 0. This test does not check the return address. */
 static inline uint32_t port_frame_above(uint32_t frame, uint32_t word)
 {
 	return word > frame && word - frame <= PORT_FRAME_SPAN && !(word & 3) ? word : 0;

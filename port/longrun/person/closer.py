@@ -15,8 +15,9 @@ class Closer:
         yield from self.close_the_window()
 
     def signed_out_at(self, place, kept):
-        """Play a level and sign out of Windows in it, or in the main menu once it is saved and left. In the level nothing is
-        saved: what was played since the last save on leaving is lost, and KEPT stays as it is."""
+        """Play a level and simulate a Windows sign-out there or at the main menu after saving and leaving.
+        Signing out in the level loses all play since the last save on leaving.
+        In that case, kept.place still gives the same expected resume point."""
         yield from self.from_title_to_level(kept)
         if place == "main menu":
             yield from self.leave_level(kept)

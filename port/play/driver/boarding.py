@@ -10,12 +10,17 @@ from driver.walk import push_ticks
 
 # a vehicle this far off is gone to, and one that the unit was just thrown from is still its own
 NEAR, OWN_NEAR = 16.0, 3.0
+FETCHED_NEAR = 2.2          # horizontal search radius for boarding while walking back for a vehicle
 MAX_BOARD_DISTANCE = 30.0
 VEHICLE_SEARCH_TICKS, ROLLING_SEARCH_TICKS = 30, 6
 MOVES = 0.05                # its speed a second at or above which it is allowed to stop first
 AGAIN = 6000                # ticks one that could not be entered is left alone, or one that was fetched
+EXIT_RETRY_TICKS = 75       # wait between presses to leave an unwanted seat
+BOARDING_TICKS = 900        # time limit for a boarding attempt, reset while waiting for the wingman
+PRESS_WAIT_TICKS = 45       # give the game time to act on a press before trying again
 ACTION = "+0 press x-button 35t"            # the action button, held as long as getting in or out asks
 WALKS, TRIES = 25, 6        # pushes toward one, and presses beside it, at most
+SEAT_PITCH = -15.0          # look down toward the seat, in degrees
 # the seat is within reach from so near; pushes made there that did not bring the unit to its place, after which it
 # presses from where it is: something wedges it in
 IN_REACH, PUSHES = 1.25, 4
@@ -92,19 +97,19 @@ class Boarding:
             s.setdefault("seat_bad", []).append(tuple(seat["place"]))
             self.log("t%d in seat %d of something at %s that is not to be driven: out of it" % (
                 tick, seat["seat"], self.where(seat["place"])))
-        if tick - u["asked"] >= 75:
+        if tick - u["asked"] >= EXIT_RETRY_TICKS:
             u["asked"] = tick
             self.press_seat_action()
         return True
 
     def to_drive(self, reads, pos, seat):
         """Whether the driver's seat it sits in is one of a vehicle that the level has a road for."""
-        return self.level > 3 and self.by_road(pos) and any(v.handle == seat["handle"] and v.kind in self.rides()
-                                                            for v in self.vehicles(reads, True))
+        return self.level > 3 and self.ride_allowed(pos) and any(
+            v.handle == seat["handle"] and v.kind in self.rides() for v in self.vehicles(reads, True))
 
     # ---- into one
 
-    def by_road(self, pos):
+    def ride_allowed(self, pos):
         """Return whether the level and the unit's progress allow a ride here.
         The fourth level always allows one. The fifth allows one through goal 2073 while x is below RIDE_TO.
         Levels six and seven require the goal board6. Once the unit visits volume 80 on level six,
@@ -121,7 +126,7 @@ class Boarding:
         Otherwise choose the nearest eligible vehicle at rest.
         Return True while the attempt takes this sample, including waits between moves and presses."""
         s = self.s
-        if not self.o["ride"] or self.level == 3 or s.get("later") or not self.by_road(pos):
+        if not self.o["ride"] or self.level == 3 or s.get("later") or not self.ride_allowed(pos):
             s.pop("board", None)
             return False
         if not 0 <= tick - s.get("free_look", -1000) < 600 and not s.get("board"):
@@ -144,12 +149,13 @@ class Boarding:
         if not b:
             return False
         v = next((v for v in self.vehicles(reads) if v.handle == b["handle"]), None)
-        if not v or tick - b["t0"] > 900 or b["tries"] >= TRIES or b["walks"] >= WALKS or \
+        if not v or tick - b["t0"] > BOARDING_TICKS or b["tries"] >= TRIES or b["walks"] >= WALKS or \
                 flat(v.place, pos) > MAX_BOARD_DISTANCE:
             self.not_boarded(tick, pos, b, v)
             return False
         pend = s.get("pending")
-        if pend and tick < pend["t0"] + pend["n"] + 4 or b["held"] is not None and tick < b["held"] + 45:
+        if (pend and tick < pend["t0"] + pend["n"] + 4
+                or b["held"] is not None and tick < b["held"] + PRESS_WAIT_TICKS):
             return True
         s.pop("pending", None)
         self.to_seat(tick, pos, fw, b, v)
@@ -183,7 +189,7 @@ class Boarding:
             s.pop("board_bad", None)
         s["board_tick"] = tick
         bad = s["board_bad"] = {k: at for k, at in s.get("board_bad", {}).items() if tick - AGAIN <= at <= tick}
-        reach = 2.2 if s.get("fetching") and s.get("return") else NEAR
+        reach = FETCHED_NEAR if s.get("fetching") and s.get("return") else NEAR
         near = [v for v in self.vehicles(reads) if v.handle not in bad and v.handle not in s.get("refused", ()) and
                 flat(v.place, pos) <= reach and
                 abs(v.place[2] - pos[2]) <= 1.8 and not self.friends_take(v) and
@@ -257,9 +263,9 @@ class Boarding:
         if self.view_turning(tick, yaw, pitch):
             return
         err = half_turn(bearing(pos, seat) - yaw)
-        if (abs(err) > 20.0 or abs(pitch + 15.0) > 25.0) and b["faced"] < 4:
+        if (abs(err) > 20.0 or abs(pitch - SEAT_PITCH) > 25.0) and b["faced"] < 4:
             b["faced"] += 1
-            self.turn_view(err, -15.0 - pitch, tick, yaw, pitch)
+            self.turn_view(err, SEAT_PITCH - pitch, tick, yaw, pitch)
             return
         self.send([ACTION])
         b.update(held=tick, tries=b["tries"] + 1, walked=0, faced=0, beside=0, turned=over)
@@ -342,7 +348,7 @@ class Boarding:
         The index identifies the road point nearest the vehicle."""
         s, road = self.s, level4.ROAD
         there, new = self.on_road(self.frame(v.place), 4.0), v.handle not in s.get("ridden", ())
-        if there is None or there > here or flat(v.place, pos) <= 2.2 or v.up <= 0.5 or v.speed >= MOVES or \
+        if there is None or there > here or flat(v.place, pos) <= FETCHED_NEAR or v.up <= 0.5 or v.speed >= MOVES or \
                 v.handle in s.get("refused", ()) or \
                 tick - AGAIN <= s.setdefault("fetched", {}).get(v.handle, -10000) <= tick or new and \
                 v.handle in s.get("board_bad", {}):

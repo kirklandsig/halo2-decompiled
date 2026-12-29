@@ -48,7 +48,8 @@ static struct port_vulkan_image *port_vk_depth_under(struct port_target const *t
 		image->width == target->width && image->height == target->height && image->pitch == target->pitch ? image : NULL;
 }
 
-/* the image of a depth buffer's stencil bytes goes with all that was made for it. The caller has waited for the card */
+/* Destroys the separate stencil image, its framebuffer, its view and its memory.
+   The caller must wait for any commands that still use the image. */
 static void port_vk_stencils_forget(struct port_vulkan_image *depth)
 {
 	struct port_vulkan_image *bytes = depth->stencils;
@@ -76,7 +77,8 @@ static int port_vk_stencils_make(struct port_vulkan_image *depth)
 	bytes->physical = depth->physical;
 	bytes->width = depth->width;
 	bytes->height = depth->height;
-	bytes->pitch = depth->width * 4;     /* (in texels of four bytes, as port_vk_copy_region has it) */
+	bytes->pitch = depth->width * 4;     /* port_vk_copy_region divides pitch by 4 to get the row length in texels.
+                                        The stencil image itself uses one byte per texel. */
 	bytes->layout = VK_IMAGE_LAYOUT_UNDEFINED;
 	if (port_vk_image_with_memory(bytes, VK_FORMAT_R8_UNORM))
 	{

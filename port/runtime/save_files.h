@@ -8,9 +8,11 @@
 #define PORT_PATH_SIZE 1024
 #define PORT_SAVE_PATH_SIZE (PORT_PATH_SIZE + 32)
 
-/* what a save's folder holds beside the game's files: its display name, and
-   while a file is written its new form (this and a number behind the file's
-   name), then the same one, whole (saves.c) */
+/* savename.port holds the save's display name. When the runtime writes
+   a replacement to a side file, it adds .port-new- and a number to the
+   game's file name.
+   The suffix .port-whole marks a complete replacement that still waits
+   to take the game's file name (saves.c). */
 #define PORT_SAVE_NAME_FILE "savename.port"
 #define PORT_SAVE_SIDE ".port-new-"
 #define PORT_SAVE_WHOLE ".port-whole"
@@ -127,9 +129,10 @@ void port_save_say(const char *folder, const char *what);
 /* ---- what files.c asks the files about the saves ---- */
 
 int port_file_of_save(const char *host_path);
-/* For a file on u: that the game is about to write, or that could not take its
-   place. If it belongs to a save that the game has, and the save's name or own
-   file is gone, makes these anew: 1. Else 0 (save_known.c) */
+/* Restore a missing display name or main file from the copy in memory
+   for a save the game knows. Return 1 if the restore succeeds, else 0.
+   Call this for a file on u: before the game writes it or when a
+   replacement cannot take its place (save_known.c). */
 int port_save_bring_back(const char *host_path);
 /* Return a side file descriptor for a write, or -1 for the caller to
    open the file directly. Provide PORT_SAVE_PATH_SIZE bytes in newest.
@@ -208,8 +211,11 @@ int port_save_sign_change(const unsigned char *before, unsigned char *after, siz
    UNTIL is a deadline in milliseconds on the monotonic clock.
    Return 0 on success or the error number from errno (saves.c). */
 int port_rename_until(const char *from, const char *to, int64_t until);
-/* a file of a save is on the disk: the old save goes once the main file
-   is whole. Takes port_save_lock itself (save_renames.c) */
+/* Record that a save file has reached disk. During a rename, remove
+   the old save once the new main file has a valid signature and the
+   campaign check allows removal. If the campaign still needs to move
+   and cannot, leave the old save for a later call.
+   Takes port_save_lock itself (save_renames.c). */
 void port_save_file_done(const char *host_path);
 
 #endif

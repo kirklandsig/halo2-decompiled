@@ -15,7 +15,7 @@ class Spiral:
         self.begin_spiral()
 
     def begin_spiral(self):
-        """At the start and after a set back."""
+        """Reset the walk count so the spiral starts with its first leg at startup and after a restore."""
         self.leg = 0                # the walks so far
 
     def spiral(self, pad, now, second, samples):

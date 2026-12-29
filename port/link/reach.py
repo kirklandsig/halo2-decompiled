@@ -146,7 +146,9 @@ class Types:
         return size, size if is_vector else alignment, ("array", element, stride)
 
     def info(self, t):
-        """Return None if the size is unknown, otherwise (size, alignment, form).
+        """Return (size, alignment, form) for type t, or None if its size is unknown.
+        Size and alignment are in bytes. Size includes padding, so it gives the
+        distance between successive elements of an array of this type.
         The form is ("array", element, stride) for arrays and vectors,
         ("struct", [(offset, type)]) for structs, and None for scalar types."""
         t = t.strip()
@@ -448,8 +450,10 @@ class File:
                 self.call(unquote(m.group(2)), split_args(m.group(3)), function.values, touch, function.calls, line)
 
     def any_of(self, operands, values):
-        """Return all distinct addresses the operands may give this pointer.
-        Return an empty tuple if there are more than MAX_POINTERS addresses."""
+        """Return the distinct addresses we can find for this pointer.
+        An operand whose address is unknown contributes nothing. Keep the
+        addresses from the other operands. Return an empty tuple if there
+        are more than MAX_POINTERS distinct addresses."""
         found = set().union(*[self.pointer(operand, values) for operand in operands])
         return tuple(found) if len(found) <= MAX_POINTERS else ()
 
@@ -632,8 +636,12 @@ def disagreements(files):
 
 
 def text_form(job):
-    """One file's two text forms, read: (source, the two, "", shared_names'
-    answer or None if names were not requested) or (source, None, an error, None)."""
+    """Compile one source file and analyze both versions of its LLVM text.
+    Return (source, forms, "", names). Each entry in forms holds the globals,
+    functions, starts and loose names of one File, in PASSES order.
+    names is the result of shared_names on the compiler's original text,
+    or None if the caller does not request names.
+    If the compiler or opt fails, return (source, None, an error, None)."""
     source, command, opt, names = job
     p = subprocess.run(command + IR_FLAGS + [source], capture_output=True)
     if p.returncode:

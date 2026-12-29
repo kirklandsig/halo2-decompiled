@@ -449,8 +449,10 @@ static inline __attribute__((always_inline)) void port_mix_write_results(struct 
 	}
 }
 
-/* Builds one combiner stage's products, sum or selection and updates the registers
-   it writes. Returns 0 if the draw needs the four-pixel combiners. */
+/* Build one combiner stage's products, sum or selection and update the
+   registers it writes. Return 1 if the stage passes the input and output
+   checks. Return 0 if the draw needs the four-pixel combiners.
+   The caller also checks m->failed for lack of space. */
 static int port_mix_stage(struct port_mix_program *p, struct port_plan_stage const *st)
 {
 	struct port_mix *m = p->m;
@@ -624,9 +626,11 @@ static void port_mix_let_go(struct port_mix *m, struct port_mix_step const *step
 #include "graphics_combiners_eight_code.h"
 #endif
 
-/* Build references to the initial register values that PORT_W(shade_of) in
-   graphics_pixel_lanes.h supplies. Their ranges tell port_mix_clamp which
-   bounds it can omit.
+/* Build references to the initial register values. Use constants where
+   the plan knows the values and inputs for the components that
+   PORT_W(shade_of) in graphics_pixel_lanes.h supplies at run time.
+   Start the other components at zero and take R0's alpha from texture
+   stage 0. The ranges tell port_mix_clamp which bounds it can omit.
    Texture components come from bytes or shadow comparisons with weights
    from 0 to 1, from coordinates limited to that range, or from zero
    outside a cube map. A pair's signed components can fall below zero. */

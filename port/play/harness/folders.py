@@ -235,7 +235,10 @@ def copy_saves(source, target):
 
 
 def clean(out_root=PLAY_OUT):
-    """Remove saved games, floor grids and unlocked caches. Skip live runs when removing frames and scratch roots.
+    """Remove saved games, floor grids, unlocked caches, frames and scratch roots.
+    Skip a run's frames and scratch roots if another live process holds its name lock.
+    Cleanup also uses the build tag in the run's settings without checking its lock.
+    Another run under a different name can be using that tag.
     Keep reports, traces and logs. Return the number of files and directories counted as removed."""
     if not os.path.isdir(out_root):
         return 0

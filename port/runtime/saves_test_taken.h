@@ -1,10 +1,13 @@
 /* port/runtime/saves_test_taken.h takes a save's files away while the game
    uses it, as a delete on another PC does in a folder kept the same on two
    PCs (save_known.c).
-   Start with taken(). In each case the game goes on with the save: it
-   writes the campaign as it leaves a level, or a setting. The save must be
-   there again at the next start, with its name, its profile and what the
-   game wrote. */
+   Start with taken(). The game tries to write a campaign as it leaves a
+   level or to change a setting. If another PC removes a save the game
+   knows, the write must restore it. a_save_goes() checks its name,
+   profile and new contents again at the next start.
+   Other tests check when the game must leave a missing save or name
+   alone. These cover deliberate deletion, a save the game has never
+   listed and a different folder in place of the original disk. */
 
 /* what goes from the save's folder */
 enum e_gone { GONE_ALL, GONE_NAME, GONE_PROFILE, GONE_ALL_BUT_THE_FOLDER, GONE_KINDS };
@@ -154,7 +157,8 @@ static void a_save_that_the_player_deletes()
 	empty_u();
 }
 
-/* A save that the game was never given stays as another program left it. */
+/* Check that the game can change a setting in a save it has never listed
+   without restoring the missing name. */
 static void a_save_that_the_game_does_not_have()
 {
 	copied_save(g_first, 1);

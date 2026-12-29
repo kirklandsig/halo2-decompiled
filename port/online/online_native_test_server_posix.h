@@ -121,9 +121,10 @@ static int has_kept_pace(void *asked)
 	return waits;
 }
 
-/* Counts samples that the stream has just read or written, and waits for its clock to catch up with them.
-   The device may hold up to ahead samples per channel in advance.
-   Recording passes zero because the samples must already be available. */
+/* Advances the stream's sample count and waits for its clock to catch up.
+   Playback calls this after writing. The device may hold up to ahead
+   samples per channel in advance. Recording calls this before reading
+   and passes zero because the samples must already be available. */
 static void keep_pace(struct stand_in *stream, unsigned long samples, unsigned long ahead)
 {
 	const struct timespec pause = { 0, 2000000 };

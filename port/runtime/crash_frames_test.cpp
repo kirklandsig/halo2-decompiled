@@ -173,7 +173,9 @@ static int quiet_read(uint32_t address, void *bytes, size_t length)
 	return 1;
 }
 
-/* The whole length is searched, and the thread waits for the system at each read. */
+/* Checks that a search of the full stack range reads many words at once.
+   The test counts reads because each real read makes the thread wait
+   for the system. */
 static void test_long_stack()
 {
 	const struct port_program_code quiet = {CODE, CODE + sizeof(code), quiet_read};

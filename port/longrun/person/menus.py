@@ -8,7 +8,7 @@ class Menus:
     def rest(self, seconds, place):
         """Do nothing for SECONDS, then measure at PLACE."""
         yield from self.wait(seconds)
-        self.stop(place)
+        self.measure_at(place)
 
     def title(self):
         """Wait for the title screen to accept input. It can ignore a press at tick 158 and accepts one by 215."""
@@ -63,7 +63,7 @@ class Menus:
             self.tap("dpad-down" if step > 0 else "dpad-up")
             yield from self.wait(2)
             if page == screens.LOOK_SPEED:
-                self.stop("look speed page")
+                self.measure_at("look speed page")
             yield from self.take()
             yield from self.wait(1.5)
 

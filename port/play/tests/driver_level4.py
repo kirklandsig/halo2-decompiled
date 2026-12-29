@@ -142,7 +142,8 @@ def waves_and_gate():
     d, sent, logs = at_goal("waves4", beside)
     d.waves4(2.0, 1010, beside, (0.0, 1.0, 0.0))
     assert moves(sent), sent
-    # Pursue enemies on the upper floor directly. Take the known route down to enemies in the yard.
+    # Pursue a nearby enemy directly if it is still on the starting floor.
+    # That floor ends at y = 8.0. At or beyond that boundary, take the known route to the yard first.
     unit = at4(6.1, 4.6, -0.33)
     for foe, want in (((18.0, 18.8, -1.5), "yard"), ((2.0, 5.0, 0.1), "hunt"), ((2.0, 8.0, 0.1), "yard")):
         d, sent, logs = at_goal("waves4", unit, origin=START, start_facing=0.0, team=1,

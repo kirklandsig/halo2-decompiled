@@ -30,9 +30,13 @@
 
 enum
 {
-	/* the most seconds for a whole map file, which the program's end may have
-	   to wait for: Windows's start-up gives everything there 15
-	   (PORT_EXIT_SECONDS, port/runtime/windows/start_exit.h) */
+	/* The checksum reader checks this time limit for the whole map,
+	   in seconds, before each block. A read already in progress can
+	   take longer. Shutdown may
+	   have to wait for the check. The usual Windows shutdown limit is
+	   15 seconds (PORT_EXIT_SECONDS, port/runtime/windows/start_exit.h).
+	   When a timed run reaches its limit, the exit handlers get only
+	   5 seconds (PORT_TIME_FALLBACK_SECONDS, windows/start_watch.h). */
 	SUM_SECONDS = 8,
 	/* the maps the game gave up that are kept in mind, each said once: its
 	   own table has 8 (include/maps/cache_file_table.h) */
@@ -69,7 +73,9 @@ struct given_up
 	int pack;          /* it is a map pack's */
 };
 
-/* the file behind the name that the game has for it; 0 where that names none */
+/* Builds the host path and the name to show the player from the game's
+   path. Returns 1 if both are ready, or 0 on failure. The file can
+   still be missing. On success the caller frees map->whole. */
 static int find_given_up(const char *path, struct given_up *map)
 {
 	char *at, *name = NULL;
@@ -166,8 +172,13 @@ static void diagnose_available_map(const struct given_up *map)
 	}
 }
 
-/* Says in a line what is wrong with a map file the game gave up. Returns 1, and says nothing, where the player's whole copy
-   is not there: its drive is unplugged, and the runtime has said so (port/runtime/drives.c). */
+/* Checks a map the game gives up and reports any fault it finds.
+   Returns 0 if it cannot build the map's path. Otherwise it returns
+   1 without a report if the map is outside a map pack and the
+   runtime cannot find the player's copy of the game. This lets
+   the caller retry when the copy is available again. The runtime
+   reports an unplugged drive itself (port/runtime/drives.c).
+   Returns 0 otherwise. */
 static int look_at_given_up(const char *path)
 {
 	struct given_up map;
@@ -248,8 +259,11 @@ static void *watch_maps(void *look)
 	return NULL;
 }
 
-/* calls LOOK, start.cpp's look at the game's table, once a second for as long
-   as the program runs */
+/* Starts a detached thread that calls look to check the game's map
+   table in start.cpp. It sleeps for a second before each call.
+   On a phone it waits for a paused game to resume or receive a stop
+   request. The thread can exit when the game session ends.
+   If the thread cannot start, the check at shutdown still runs. */
 void port_link_maps_watch(void (*look)(void));
 void port_link_maps_watch(void (*look)(void))
 {

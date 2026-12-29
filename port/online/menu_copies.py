@@ -17,7 +17,8 @@ import time
 import zlib
 from contextlib import contextmanager
 
-from menu_screens import MIN_POINTER, Names, image_symbols, mapped_base, read_gamertag, read_wide_text
+from menu_screens import ALL_DATA_KINDS, MIN_POINTER, WRITABLE_DATA_KINDS, Names, image_symbols, mapped_base, \
+    read_gamertag, read_wide_text
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
@@ -90,7 +91,7 @@ class Copy:
         self.lines = []           # (seconds, line) of the standard error
         self.proc = None
         self.lead_log = []        # (seconds, whether the copy leads its session), each change (Session)
-        self.house_log = []       # (seconds, the session's machines, players, type and map), each change (Session)
+        self.session_details_log = []  # (seconds, the session's machines, players, type and map), each change (Session)
         self.guests = 0           # --guests: the gamepads beside the first
         self.made_guests = 0      # --make-guests
         self.fighter = None       # menu_fight.py's Fighter, with a "fight" step in the plan
@@ -329,9 +330,6 @@ def snapshot(copy, start):
 # screens, once a second, and the summary gives the seconds a frame over the
 # whole run, each minute and each join (from the join's A to its end).
 READS_SYMBOL = "menu_pad_reads"
-# Symbol kinds from nm. The counter must be writable, while --watch also accepts read-only data.
-WRITABLE_DATA_KINDS = "bBdD"
-WATCH_DATA_KINDS = WRITABLE_DATA_KINDS + "rR"
 
 
 @contextmanager
@@ -430,7 +428,7 @@ class Watch:
     def __init__(self, image, specs):
         data = {}
         for address, kind, name in image_symbols(image)[0]:
-            if kind in WATCH_DATA_KINDS:
+            if kind in ALL_DATA_KINDS:
                 data.setdefault(Names.plain(name), address)
         self.items = []
         for spec in specs:

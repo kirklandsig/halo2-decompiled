@@ -230,7 +230,8 @@ static const struct routine
    table_words counts table calls where lane 0 differs from the CPU result. */
 static unsigned long long changed, table_words;
 
-/* what a routine gives for one real */
+/* Return the expected result bits for one float without calling the routine.
+   Use the table when table is set and the processor instruction otherwise. */
 static unsigned int word_for(const struct routine *routine, int table, unsigned int argument)
 {
 	if (!table)
@@ -281,8 +282,10 @@ static void fill(struct registers *in, unsigned int arguments[4], const struct r
 	}
 }
 
-/* Compare the general registers, stack pointer, flags, SSE control word
-   and x87 state with the empty call. test_routine checks xmm and the mark. */
+/* Return true if the general registers, stack pointer, flags, SSE control word
+   and x87 state except its pointers match the empty call.
+   The empty call must also preserve the stack mark, input flags and SSE control word.
+   test_routine checks the XMM registers and the real call's stack mark. */
 static int leaves_the_rest(const struct registers *in, const struct registers *none, const struct registers *real)
 {
 	return none->mark == UNUSED_STACK && none->flags == in->flags && none->control == in->control &&

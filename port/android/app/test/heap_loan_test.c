@@ -187,7 +187,8 @@ static void refuses_used_page_before_place(void)
 	refused("not lent, the Java heap uses it");
 }
 
-/* A runtime for finding faults closes free regions and hands out all of them in turn. */
+/* Checks that a runtime that blocks access to free regions cannot lend them.
+   It does this to catch faults and hands out all the regions in turn. */
 static void refuses_closed_regions(void)
 {
 	java_space(HEAP_START, HEAP_BYTES, MAIN_SPACE);

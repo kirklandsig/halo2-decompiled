@@ -53,7 +53,7 @@ extern "C" int __cdecl _close(int file);
 extern "C" int __cdecl chmod(const char *path, unsigned int mode);
 
 static char g_root[600];
-static bool g_last_line, g_watch_trials;
+static bool g_player_told, g_watch_trials;
 static char g_trial[1100];
 
 /* The linker's --wrap option sends the runtime's calls of
@@ -65,13 +65,13 @@ static char g_trial[1100];
 extern "C" void __cdecl __real_port_player_say_end(const char *prefix, const char *text);
 extern "C" void __cdecl __wrap_port_player_say_end(const char *prefix, const char *text)
 {
-	g_last_line = true;
+	g_player_told = true;
 	__real_port_player_say_end(prefix, text);
 }
 
 static void __cdecl second_ended()
 {
-	TEST_CHECK("XMountSecondaryUtilityDrive", "the warning reaches the player before exit", g_last_line);
+	TEST_CHECK("XMountSecondaryUtilityDrive", "the warning reaches the player before exit", g_player_told);
 }
 
 #ifdef __ELF__

@@ -25,10 +25,10 @@
 typedef struct port_memorystatus
 {
 	DWORD dwLength;
-	DWORD port_unknown04;
-	DWORD port_unknown08;
+	DWORD port_unused04;
+	DWORD port_unused08;
 	DWORD dwAvailPhys;
-	DWORD port_unknown10[4];
+	DWORD port_unused10[4];
 } MEMORYSTATUS;
 
 /* the attribute word passed to XMemAlloc and XMemFree: the object type in

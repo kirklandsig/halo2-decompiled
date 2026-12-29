@@ -31,10 +31,11 @@
 #define PORT_VK_TEXTURE_MB_MASK ((1u << 12) - 1)  /* the requested megabytes keep twelve bits, so that their
                                                     number of bytes fits in 32 (port_vk_texture_over) */
 #define PORT_VULKAN_TEXTURE_BYTES (768u << 20)   /* the limit used to make room for texture images */
-/* the same where the processor draws, whose memory is the program's own addresses: past this many
-   bytes those textures go that no draw has read for ten seconds. What a view reads stays, up to the
-   bound above: a level may read 700 MB, and with a lower bound for all they would be made again in
-   every frame */
+/* This is the default lower limit when the processor draws and texture images use the program's
+   address space. Above it, a texture can go if its last read is no later than both the next-to-last
+   present with draws and the first present of the tenth previous second with a present.
+   The higher limit above applies regardless of age. A level may read 700 MB of textures.
+   A lower limit for all textures would force the backend to make some again every frame. */
 #define PORT_VULKAN_TEXTURE_BYTES_PROCESSOR (384u << 20)
 #define PORT_VULKAN_STAGING_BYTES (32u << 20)    /* the ring the textures' texels pass through */
 #define PORT_VULKAN_UNIFORM_SLOTS 4096           /* one for each draw that is not joined to the one before (like_draws.h):
@@ -117,9 +118,11 @@ static int port_vk_texture_top;
 static unsigned long long port_vk_room_counts[2];
 
 static size_t port_vk_texture_megabytes;         /* HALO2_PORT_VULKAN_TEXTURE_ROOM's, after its comma */
-/* Returns how many textures the backend keeps. The first call reads HALO2_PORT_VULKAN_TEXTURE_ROOM:
-   that number (8 to 1,024; unset, 1,024) and, after a comma, the megabytes of images past which
-   those go that no draw has read lately (port_vk_texture_over).
+/* Returns the maximum number of textures the table can hold. The first call reads
+   HALO2_PORT_VULKAN_TEXTURE_ROOM. The first number sets the capacity, from 8 to 1,024.
+   The default is 1,024. The low 12 bits of a number after a comma set the limit in megabytes
+   above which the backend can discard images it has not read lately (port_vk_texture_over).
+   A value of zero after masking selects the default limit.
    The fourth level reads more than 512. With room for fewer than a view reads, some are let go and
    made again at every frame. On a software host device their images lie in the game's own address
    space (about 1 MB each: a texel of an image of fours is 16 bytes). Where that runs out the

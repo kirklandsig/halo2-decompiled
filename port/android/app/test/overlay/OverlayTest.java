@@ -22,7 +22,7 @@ public class OverlayTest {
     private static final float[] FREE = {LONG_SIDE / 2f, SHORT_SIDE / 2f};
 
     private final InputManager manager = new InputManager();
-    private final Overlay overlay = new Overlay(new Context(), 1);
+    private final Overlay overlay = new Overlay(new Context(), 1, new TouchLayout());
     private final Pads pads = new Pads(manager, overlay, new ButtonChoice());
 
     // Whether the player sees all buttons, each with its middle on the screen.
@@ -121,8 +121,8 @@ public class OverlayTest {
         System.out.println("PASS the finger that brings the buttons back presses nothing, and the next one does");
     }
 
-    // What else can keep the buttons away does so only as long as it lasts: a film, a window that has no size yet or is
-    // upright for a moment, and one without the focus, where they are seen and cannot be pressed.
+    // Check when the buttons disappear and when they work again. A film, a window with no size and a pause hide them.
+    // They stay visible in an upright window. When the window loses focus, they stay visible but cannot be pressed.
     private void comesBackAfterInterruptions() {
         Bridge.film = true;
         pads.poll();
@@ -160,9 +160,10 @@ public class OverlayTest {
         return smallest;
     }
 
-    // Some phones state far too few or far too many dots per inch. The smallest button stays at least 4.8 mm wide on this one,
-    // and at most a tenth wider than with the true number. With the least unit of Touch.wantedUnit it is 4.86 mm wide here.
-    // Where the phone states nothing, Android's own density counts.
+    // Check the smallest button's width when the phone reports far too few or far too many dots per inch.
+    // On this phone it stays at least 4.8 mm wide and at most a tenth wider than with the true number.
+    // At the minimum unit size from TouchLayout.wantedUnit it is 4.86 mm wide here.
+    // If the phone reports zero, Android's own density counts.
     private void wrongDots() {
         float real = smallestButton(DisplayMetrics.REAL_DPI);
         for (float stated : new float[]{1, 72, 160, 300, 700, 5000, 1e9f}) {
@@ -173,9 +174,9 @@ public class OverlayTest {
         System.out.println("PASS all 16 buttons large enough for a finger, however many dots an inch the phone states");
     }
 
-    // Check that the hints are seen only while the player can look around, and only until the first drag there. In a menu
-    // they would cover the words at its lower edge. The fingers of the checks before this one do not end the hints, since
-    // Bridge.mayLook was false in all of them.
+    // Check that the hints appear only while the player can look around. Touching a drag area then dismisses them
+    // even if the finger stays still. In a menu the hints would cover the words at its lower edge.
+    // Earlier touches do not dismiss them because Bridge.mayLook is false throughout the earlier checks.
     private void hintsInPlay() {
         assert !seesHintsWhen(false);
         down(FREE);

@@ -1,15 +1,16 @@
 # Contacts of shapes made of parts
 
-Many shapes are made of other shapes: a list of boxes, a tree over the surfaces of the level, a child placed by a
-transform, a set of spheres. The files here find the parts that lie near the other body and pass the question on, part
-by part. A *collision agent* is the object that keeps the contacts of one pair from step to step. A *shape key* is the
+Many shapes are made of other shapes: a list of boxes, a tree over the surfaces of the level, a child moved and turned
+by its parent, a set of spheres. The files here find which parts may touch the other body and test those parts for
+contact. A *collision agent* is the object that keeps the contacts of one pair from step to step. A *shape key* is the
 number that names a part within its parent. *Welding* drops contacts that a neighboring part hides.
 
 ## How it works
 
-1. **The agent for the whole.** The table in [contacts](../contacts/README.md) chooses an agent by the two shape types.
-   [`physlib_register_collision_agents`](../../physics/physlib_collision_dispatch.cpp) registers the agents of this folder
-   there. Trees, lists, transform shapes and wrappers are registered against every type of shape, in both orders.
+1. **The agent for the whole.** The [table of tests](../contacts/README.md#the-table-of-tests) chooses an agent by
+   the two shape types. [`physlib_register_collision_agents`](../../physics/physlib_collision_dispatch.cpp) registers
+   trees, lists, transform shapes and child wrappers against every shape type in both orders. Later registrations
+   replace these tests for particular pairs.
 
 2. **An agent for each part.** The agent for the whole describes a part as a small body of its own: the part's shape, its
    key, its placement and a link to the parent. [`physlib_create_pair_agent`](../contacts/physlib_agent_queries.cpp) and the
@@ -18,10 +19,11 @@ number that names a part within its parent. *Welding* drops contacts that a neig
    the contact IDs.
 
 3. **Trees ask only nearby parts.** [`physlib_tree_agent_collect_contacts`](physlib_tree_agent_contacts_and_cast.cpp)
-   first calls [`physlib_tree_agent_update_overlaps`](physlib_tree_agent.cpp). It takes the box of the other shape, with
-   a margin of 1.5 times the tolerance, and the tree returns the keys of the parts there. A part that was near before
-   keeps its agent, a new one gets one, and a part that is gone loses it. A part that the collision filter rejects gets
-   a shared agent that does nothing. Lists and other collections have no such search and ask every accepted part.
+   first calls [`physlib_tree_agent_update_overlaps`](physlib_tree_agent.cpp). This function finds the other shape's
+   bounding box in the tree's coordinates and adds a margin of 1.5 times the contact tolerance. The tree returns the
+   keys of parts that may overlap the box. The agent keeps child agents for keys still present, creates them for new
+   keys and releases them for missing keys. Rejected parts share an agent that does nothing. Lists and other
+   collections without a tree test every part the filter accepts.
 
 4. **One order for the work.** Most tests are written for one order of the two shapes. The files with `swapped`, `reverse`
    or `reversed` in their names serve the other order. They exchange the bodies, run the same test and turn the points
@@ -34,14 +36,16 @@ number that names a part within its parent. *Welding* drops contacts that a neig
    spheres.
 
 6. **Special pairs.** A set of up to eight spheres asks about each sphere, and has its own test against triangles.
-   A set of rays keeps one contact for each ray that hits a convex shape. A swept shape stretches along the motion of its
-   body while the body is fast enough, in [`process_contacts`](physlib_swept_pair_queries.cpp).
+   A set of rays keeps one contact for each ray that hits a convex shape. Above a speed threshold,
+   [`process_contacts`](physlib_swept_pair_queries.cpp) extends a swept shape by one step of its body's motion.
+   [`physlib_entity_can_sweep`](../../physics/physlib_collision_listeners.cpp) skips the sweep if a platform still
+   on the game's carrier list carried the object this tick or last tick.
 
 ## Where to start
 
 - [physlib_tree_agent.cpp](physlib_tree_agent.cpp) shows how a pair keeps agents for the parts nearby.
-- [physlib_multisphere_agent_contacts.cpp](physlib_multisphere_agent_contacts.cpp) is the shortest example. It asks the
-  agent of each part in turn.
+- [physlib_multisphere_agent_contacts.cpp](physlib_multisphere_agent_contacts.cpp) shows a short loop that asks each
+  sphere's agent for contacts in turn.
 - [physlib_transform_child_queries.cpp](physlib_transform_child_queries.cpp) shows how a child gets its place in the world
   from its parent.
 - [physlib_convex_contact_welding.cpp](physlib_convex_contact_welding.cpp) explains when one contact hides another.
@@ -92,7 +96,7 @@ number that names a part within its parent. *Welding* drops contacts that a neig
 | [physlib_tree_child_refresh.cpp](physlib_tree_child_refresh.cpp) | Updates child agents when the filter changes, and sorts child keys |
 | [physlib_tree_agent_cleanup.cpp](physlib_tree_agent_cleanup.cpp) | Releases the agents for a tree's overlapping children |
 | [physlib_reversed_agent_destruction.cpp](physlib_reversed_agent_destruction.cpp) | Only the address of the destructor for the tree agent with reversed body order |
-| [physlib_mopp_registration.cpp](physlib_mopp_registration.cpp) [.h](../../../include/physics_library/compound_contacts/physlib_mopp_registration.h) | Registers trees (MOPPs) against all shapes. Of two trees it searches the longer |
+| [physlib_mopp_registration.cpp](physlib_mopp_registration.cpp) [.h](../../../include/physics_library/compound_contacts/physlib_mopp_registration.h) | Registers trees stored as commands (MOPPs) against all shapes. For two trees the agent searches the one with more command bytes, the first on a tie. Queries without an agent search the second |
 | [physlib_mopp_cast.cpp](physlib_mopp_cast.cpp) [.h](../../../include/physics_library/compound_contacts/physlib_mopp_cast.h) | Finds closest points with reversed bodies and sweeps shapes through MOPP trees |
 | [physlib_mopp_swapped_overlap.cpp](physlib_mopp_swapped_overlap.cpp) [.h](../../../include/physics_library/compound_contacts/physlib_mopp_swapped_overlap.h) | Reverses body order for overlap tests of trees and for all tests of transformed children |
 | [physlib_mopp_swapped_queries.cpp](physlib_mopp_swapped_queries.cpp) [.h](../../../include/physics_library/compound_contacts/physlib_mopp_swapped_queries.h) | Restores body order and contact directions after reversed MOPP queries |

@@ -1,6 +1,7 @@
 # Multiplayer results
 
-[`g_game_results`](../../config/globals.csv) starts at `0x510ca0`. The first `0x10` bytes
+[`g_game_results`](../../config/globals.csv) holds the match results. In the console
+executable it starts at `0x510ca0`. The first `0x10` bytes
 track recording and events. The block used for server uploads starts at `valid`, address
 `0x510cb0`. The whole `s_game_results` structure takes `0xdce8` bytes. The part starting
 at `valid` takes `0xdcd8` bytes. The host compares two
@@ -23,8 +24,9 @@ One union holds the game rules as the byte array `options` and names two fields 
 `game_type` and `variant_flags`.
 Another exposes the map path, times and players together or as a path prefix followed by
 [`player_records`](../../include/main/globals.h). The map path extends into the first `0x20` bytes
-of `player_records`. Each of the 16 player views starts four bytes into its `entries` element.
-The last four bytes of each view hold the player's standing and score. They occupy the start
+of `player_records`. Each of the 16 player views starts at `active`, four bytes into
+its `entries` element. The last four bytes of each view hold the player's standing,
+one spare byte and the low 16 bits of the score. They occupy the start
 of the next entry or, for the last player, `last_player_result`.
 `game_results_get_player_view` adds that displacement in bytes before indexing by player.
 

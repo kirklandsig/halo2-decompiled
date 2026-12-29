@@ -170,10 +170,12 @@ static struct port_code_place port_code_work(unsigned index)
 	return place;
 }
 
-/* port_vclamp(xmm, low, high), through spare: high < v ? high : v is the
-   packed minimum with high first; low > kept ? low : kept the packed
-   maximum with low first (each takes its second operand on a not-a-number
-   or two equal values, as the choice does) */
+/* Emits code that clamps each value in xmm to [low, high] and leaves
+   the result in xmm. It uses spare as a temporary register.
+   The packed minimum takes high first, as in high < v ? high : v.
+   The packed maximum takes low first, as in low > kept ? low : kept.
+   Both instructions take the second operand when either value is a NaN
+   or the values are equal. This matches port_vclamp. */
 static void port_code_clamp(struct port_code *c, unsigned xmm, unsigned spare, void const *low, void const *high)
 {
 	port_code_memory_op(c, PORT_CODE_LOAD, spare, port_code_at(high));

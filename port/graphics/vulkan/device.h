@@ -303,8 +303,9 @@ static int port_vk_device_open(port_vk_physical_device_features const *has)
 	return 1;
 }
 
-/* Choose the card's shading and its depth format and open the device. The card is asked once for its features and once for
-   its kinds of memory, and then for each depth format that would do. Return 1 if the device is open and has its queue. */
+/* Chooses the shading and depth format and opens the device. Returns 1 if the device is open and has its queue.
+   First query the card's basic features and memory types, then check the candidate depth formats.
+   When opening the device, port_vk_ordered_ask may also query support for ordered color and depth reads. */
 static int port_vk_prepare_device(void)
 {
 	port_vk_physical_device_features has = { 0 };
@@ -426,8 +427,9 @@ static void port_vk_set_pass_dependencies(VkSubpassDependency order[3])
 	order[2].dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT;
 }
 
-/* Creates a render pass with each color or depth attachment absent, loaded or cleared at the start (state.h).
-   format is the color image's. Attachments the shader reads use the general layout during the subpass. */
+/* Creates a render pass and returns 1 on success. On failure, sets *pass to VK_NULL_HANDLE and returns 0.
+   Each color or depth attachment is absent, loaded or cleared at the start (state.h).
+   format gives the color image's format. Attachments the shader reads use the general layout during the subpass. */
 static int port_vk_pass_make(uint32_t format, int colour, int depth, VkRenderPass *pass)
 {
 	VkAttachmentDescription parts[2] = { 0 };
@@ -484,10 +486,11 @@ static int port_vk_passes_make(void)
 	return !port_vk_depth_format || port_vk_pass_make(VK_FORMAT_R8_UNORM, PORT_VK_KEPT, PORT_VK_KEPT, &port_vk_stencil_pass);
 }
 
-/* The backend's start on one card: the loader, an instance, the card, the device on it
-   and what every frame needs. 0, and the reason in port_vk_why, where that card cannot
-   be used: port_vulkan_start then lets what was made go and tries another card, if there
-   is one */
+/* Starts the backend on one card and returns 1 on success. Loads Vulkan, creates an instance,
+   selects a card, opens its device and creates the resources shared by all frames.
+   On failure, returns 0 and leaves the reason in port_vk_why. If a card was selected and another
+   eligible card remains, port_vulkan_start releases these resources and tries the next card.
+   Asking for a card by name limits the choice. */
 static int port_vulkan_start_one(void)
 {
 	VkResult made;

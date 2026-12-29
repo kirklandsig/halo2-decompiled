@@ -41,7 +41,7 @@ AWAIT = {9075: (377.3, -172.2, -9.9), 9018: (384.5, -172.9, -9.9),
 AWAIT_MOST, CLEAR_MOST = 1800, 5400     # ticks before pursuit begins and total ticks allowed for clearing
 NEAR, HIGH, QUIET = 14.0, 4.0, 90       # horizontal distance, height difference and ticks without a nearby enemy
 TAKEN = 7.0                             # a waiting place with an armoured enemy so near is not used
-AHEAD = 20.0                            # after a set back to a place no farther ahead of the waiting place it goes back there
+AHEAD = 20.0                            # outer distance from the waiting place for skipping the shield wait after a restore
 
 THERE = 1.0                     # so near its waiting place (AWAIT) the unit stands still
 BACK = 6.0                      # from farther than this it runs back to the place that a level's step tells it to keep to
@@ -161,8 +161,9 @@ class Stretches(Rule):
         return no_way_back(self) if runs(self, tick, pos) else super().shield(seconds, tick, pos, fw)
 
     def restored(self, seconds, tick, pos):
-        # After a set back the unit waits for its shield, but not far from where it is to hold out, nor ahead of its
-        # waiting place, where the next enemies are upon it.
+        # After a restore, skip the shield wait if the unit must run back to a place it has to hold.
+        # Also skip it more than THERE and at most AHEAD from the waiting place, in any direction.
+        # The next enemies can already be upon the unit there.
         ahead = self.s.get("later") and THERE < math.dist(AWAIT.get(goal_now(self), pos), pos) <= AHEAD
         if out_of_place(self, pos) or ahead:
             self.s.pop("restored", None)

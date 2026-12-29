@@ -18,8 +18,10 @@
    game has the names in its memory too, and would ask for a changed save by the
    name it had before. So a search changes only a save that the game does not
    have yet: a copy that came while the game runs. The save that the game has
-   keeps its name then, whichever folder comes first. A copy that cannot get
-   another name yet stays out of the game's list until it can. */
+   keeps its name then, whichever folder comes first. At startup, a duplicate
+   that cannot get a new name stays in the list until the next startup tries
+   again. If startup reads every save name, a later search leaves a new
+   duplicate out until it can rename it. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -109,7 +111,8 @@ int port_save_comes_first(const char *folder_a, const char *folder_b)
 	return a != b ? a < b : strcmp(folder_a, folder_b) < 0;
 }
 
-/* whether the save at INDEX has a name that stands for another one of these */
+/* Returns 1 if another save has the same display name and takes precedence
+   over the save at INDEX. Otherwise returns 0. */
 static int port_save_is_second(const XGAME_FIND_DATA *saves, size_t count, size_t index)
 {
 	size_t i;
@@ -272,12 +275,14 @@ static int port_save_put(const char *folder, const char *from, const char *to, i
 	return 0;
 }
 
-/* Update the display name from OLD to NAME and change the name inside
-   the save when possible. Return 1 for a change, 0 if neither file needs
-   a change or -1 on failure. If the display name cannot be replaced,
-   try to restore the original save file. If that fails or the program
-   stops between replacements, the old display name remains beside the
-   file. The next start tries both changes again. */
+/* Updates the display name from OLD to NAME and changes the name inside
+   the save when possible. Returns 1 for a change, 0 if neither file changes
+   or -1 on failure. After recovery of waiting files, the name change
+   leaves a damaged main file untouched.
+   If the display name cannot be replaced, the function tries to restore
+   the original save file. If that fails or the program stops between
+   replacements, the old display name remains beside the file.
+   The next startup tries both changes again. */
 static int port_save_name_change(const char *folder, const WCHAR *old, const WCHAR *name, int64_t until)
 {
 	struct port_save_own own;

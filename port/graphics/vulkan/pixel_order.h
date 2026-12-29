@@ -58,8 +58,10 @@ static void port_vk_order_run(struct port_vulkan_image const *image, int to_rows
 	port_vk_words_run(port_vk_order_pipeline, numbers, pixels / PORT_SHADER_WORDS_GROUP);
 }
 
-/* a swizzled target's image into the carry buffer: recorded, with no wait. 1
-   when it was, 0 where it has to go through the memory */
+/* Records a copy of a swizzled target's image into the carry buffer.
+   Growing the shared buffer can wait for earlier commands. This call does
+   not wait for the new copy to finish. Returns 1 if the copy is recorded
+   or 0 if the caller must copy through game memory. */
 static int port_vk_swizzled_carry(struct port_vulkan_image *image)
 {
 	VkBufferImageCopy region;

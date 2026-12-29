@@ -194,8 +194,9 @@ int device_silent(void)
 	return device_hangs && !(v && milliseconds() - device_hangs_from >= atof(v));
 }
 
-/* a wait of T nanoseconds on a device that hangs: a second of it at the most, as nothing will come. One of over a minute
-   is meant to have no end, and is reported */
+/* Simulate a wait of t nanoseconds on a device that does not answer.
+   Sleep for at most one second because no answer will come.
+   Treat a wait longer than a minute as unlimited. Report it and return without sleeping. */
 void wait_that_hangs(char const *name, uint64_t t)
 {
 	struct timespec const rest = { t < 1000000000u ? 0 : 1, t < 1000000000u ? (long)t : 0 };

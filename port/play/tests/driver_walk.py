@@ -71,7 +71,9 @@ def pushes_of_a_run():
 
 @check
 def run_up_is_come_to_exactly():
-    """A jump's run-up counts as reached within 0.15, after eight short pushes within 0.45 like any other place."""
+    """Check how close the unit must get to the start of a jump.
+    The driver requires a distance under 0.15 until it makes eight short pushes.
+    It then uses the usual distance of 0.45."""
     for i, aims, near in ((0, 0, 0.45), (1, 0, 0.15), (2, 0, 0.45), (3, 0, 0.45), (1, 8, 0.45)):
         assert on_way(JUMP_ROUTE, known_point=i, aims=aims)[0].near_enough(JUMP_ROUTE) == near, (i, aims)
 
@@ -199,8 +201,9 @@ def way_up_to_an_edge():
 
 @check
 def way_given_up():
-    """Check how the driver handles repeated pushes that bring the unit no closer to its waypoint.
-    After four such pushes it skips to the nearest later waypoint. Eventually it abandons the route and searches."""
+    """Check that the driver skips ahead when the unit moves back and forth without making enough progress.
+    Four pushes without getting more than 0.2 closer to the waypoint cause it to skip to the nearest later
+    waypoint on this route. In this test it skips twice before it abandons the route."""
     d, _, log = on_way([(5.0, 0.0), (9.0, 3.0), (1.0, 2.0), (4.0, 4.0)], known_point=0)
     for k in range(60):
         d.approach(9, FAR_BOX, (0.58 * (k % 2), 0.0, 0.0), AHEAD, 1000 + 100 * k, 1.0 * k)
@@ -396,7 +399,8 @@ def search_jumps_when_blocked():
 
 @check
 def way_jumps_when_blocked():
-    """A known way's push that moved nothing is made again with a jump, before any goal but those beside a drop."""
+    """Check that the driver retries a failed push on a known route with a jump.
+    It skips the jump if the unit is at an edge or the goal is in NO_HOP. This test varies the goal."""
     for goal, hops in ((9, True), (levels.NO_HOP[0], False)):
         d, sent, _ = on_way([(9.0, 0.0, 0.0), (12.0, 0.0, 0.0)], route_goal=goal)
         for k, x in enumerate((0.0, 1.0, 1.0)):
@@ -446,8 +450,11 @@ def options_of_other_folders():
 
 @check
 def options_and_ways_file():
-    """A file of ways in port/winplay's form: its ways replace the driver's, its avoid lines add to the option's. A
-    wrong option is refused."""
+    """Check how the driver reads a route file in the format that port/winplay uses.
+    The file replaces the routes for the goals it lists. Other goals keep their usual routes.
+    Its avoid lines add to the areas the driver already avoids.
+    The driver rejects missing files, malformed way or avoid lines and invalid options.
+    It ignores other kinds of lines in the route file."""
     work = scratch()
     ways_path = os.path.join(work, "ways.txt")
     with open(ways_path, "w") as f:

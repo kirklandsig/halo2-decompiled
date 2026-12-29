@@ -1,7 +1,8 @@
 /* port/runtime/test_clock.h: the host's steady clock, as a test moves it on.
 
    test_clock_take(THREADS) puts the test's thread in charge of the steady
-   clock. Its Sleep advances the clock in steps of up to 5 milliseconds.
+   clock. When that thread calls Sleep with a positive delay, it advances
+   the clock in steps of up to 5 milliseconds. Sleep(0) only yields.
    At each step it gives the runtime's THREADS time to finish any work
    due and go back to sleep. This keeps the clock readings independent
    of how busy the PC is. The test waits on the real clock for the threads

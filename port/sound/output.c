@@ -12,10 +12,12 @@
 
 /* The mixer's thread sets it, others may look whether there is one. */
 static const struct sound_sink *sink;
-/* The samples of a frame, 2 or 6. CHANNELS is what the setting says, and only
-   the mixer's thread sets it. 0 leaves it to the host, whose answer is in
-   DETECTED. The two are apart since a host that was given up on may still
-   answer later: that must not change a device or a file opened since. */
+/* CHANNELS fixes the number of samples per frame at 2 or 6, or leaves
+   the choice to the host when it is 0. Only the mixer's thread sets it.
+   With automatic detection, the mixer fixes it at 2 for a wave file,
+   for no output or when it stops waiting for the host.
+   DETECTED holds the host's answer separately. A late answer must
+   never change the channel count of a device or file opened since. */
 static unsigned channels = 2;
 static unsigned detected = 2;
 

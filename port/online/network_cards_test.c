@@ -202,19 +202,18 @@ static void card_in_the_menus(void)
 	put(&held, 0);
 }
 
-/* Waits, with the test's clock standing still, until the game has a list of exactly CARDS cards whose number (look in
-   port_net_card_list) is not BEFORE. Returns the number of the list it has then, also when it gives up after
-   MAX_WAIT_FRAMES pauses. */
+/* With the test clock stopped, wait for exactly CARDS cards and a check_number different from BEFORE.
+   Return the current check_number even on timeout after MAX_WAIT_FRAMES pauses. */
 static unsigned int list_after(unsigned int before, int cards)
 {
 	const struct port_net_card_list *list = port_net_newest_cards();
 	int i;
-	for (i = 0; i < MAX_WAIT_FRAMES && (list->look == before || list->count != cards); i++)
+	for (i = 0; i < MAX_WAIT_FRAMES && (list->check_number == before || list->count != cards); i++)
 	{
 		port_net_host_pause();
 		list = port_net_newest_cards();
 	}
-	return list->look;
+	return list->check_number;
 }
 
 /* Checks that the game sees the link down even when the next list is there before its next poll. A card comes in the
@@ -224,7 +223,7 @@ static unsigned int list_after(unsigned int before, int cards)
    when it starts its transport anew. */
 static void late_answer_within_a_frame(void)
 {
-	unsigned int look;
+	unsigned int check_number;
 	int up, given_up, i;
 	port_net_keep(0);
 	put(&held, 1);
@@ -233,9 +232,9 @@ static void late_answer_within_a_frame(void)
 	clock_now += 2000;
 	up = !port_net_link();
 	put(&held, 0);
-	look = list_after(0, 3);
+	check_number = list_after(0, 3);
 	given_up = port_net_title(NULL, NULL) != 0;
-	list_after(look, 3);
+	list_after(check_number, 3);
 	port_net_title(NULL, NULL);
 	check(up && given_up && port_net_link() != 0, "an address given up between two polls: the next poll says so, though the next list is there");
 	for (i = 0; i < MAX_WAIT_FRAMES && !frame_has(3); i++)

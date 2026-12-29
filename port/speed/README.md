@@ -1,23 +1,25 @@
 # The port's speed (`port/speed/`)
 
-Without a graphics card the port draws every pixel on the processor. This folder is about how fast that is: the tools
-that measure a run of the whole game, the tests that hold every shorter way of drawing against the plain one, and the
-account of how the drawing works. The drawing itself is in `port/graphics/`.
+This folder has the tools to measure the whole game and the tests for changes to the drawing on the processor
+(the *software path*). It also describes how that drawing works. The code is in `port/graphics/`.
+[The words used here](../graphics/docs/words.md) explains draw, band, plan, texel and the plain way.
 
-**One rule holds everywhere: a shorter way must give the same bytes as the longer one**, to the last bit of every
+**On the software path a shorter way must give the same bytes as the longer one**, to the last bit of every
 colour, depth and stencil word. So most shorter ways can be turned off by a setting, and many have a check that runs
 both and compares. The one exception is the setting that draws fewer pixels on purpose (`HALO2_PORT_RASTER_HALF`), which
 is off unless asked for.
 
 ## In short
 
-- **Drawing on the processor** keeps the game's 30 frames a second with eight processors free for it, in every
-  scene measured. With four it gives 26 to 30, with two 18 to 25. A PC with four or fewer gains by
-  [drawing fewer pixels](docs/how_a_frame_is_drawn.md#fewer-pixels-when-asked).
-- **With a stand-in graphics card** that takes no time to draw, the main thread took 12 to 21 ms per frame
-  in the first level. At 30 frames a second it has 33.3 ms.
-- [How fast it is today](docs/numbers.md) has the tables: frames a second by level and number of processors, work a
-  frame by setting, and the main thread's time with the stand-in card. Split screen, loading and memory follow.
+The runs used a server with 56 processors at about 3 GHz, with the game limited to fewer for some tests.
+
+- **Drawing on the processor** kept the game's 30 frames a second in all four runs with eight processors to
+  itself. With four it gave 26 to 30, with two 18 to 25. On four processors
+  [drawing fewer pixels](docs/how_a_frame_is_drawn.md#fewer-pixels-when-asked) brought the slowest run close to 30.
+- **With a stand-in graphics card** that accepts the commands and draws nothing, the main thread took
+  12 to 21 ms per frame in the first level. At 30 frames a second it has 33.3 ms.
+- [How fast it is today](docs/numbers.md) gives the figures by scene, number of processors and setting,
+  and the results for split screen, loading and memory.
 
 ## The files
 
@@ -60,13 +62,14 @@ The drawing's own files, in the order a draw goes through them:
 | `graphics_plan_colour.c`, `graphics_plan_levels.c`, `graphics_plan_unchanged.c` | from the plan: a pixel's color program, its levels of detail, and which pixels a draw leaves as they were |
 | `graphics_wide.c`, `graphics_wide_*.h`, `graphics_pixel_lanes*.h` | from the plan: four or eight pixels side by side, the way nearly every draw goes. `graphics_wide*` prepares a draw for that: what a band keeps of it, its texels as words, what a pass over the screen can use again. `graphics_pixel_lanes*` has the steps for the pixels themselves |
 | `graphics_combiners.c`, `graphics_combiners_eight.c` with `graphics_combiners_eight_*.h` | a draw's color program as machine code for four pixels; for eight, as code or as a list of steps |
-| `graphics_kept.c` | textures' levels kept worked out |
+| `graphics_kept.c` | caches texture levels as rows of 32-bit texels for other bands and draws to use again |
 | `graphics_texels.c` | a whole level as bytes, for the graphics card |
 | `graphics_census.c` | the draws counted by their shape, for measuring |
 
 ## The tests
 
-Run these from the repository's root on Linux. The speed tests need `clang`, `nm` and `addr2line`.
+Run these from the repository's root on Linux. Use the [Linux build tools](../docs/building.md#the-tools).
+The speed tests need `clang`, `nm` and `addr2line`. The PC tests build and run 32-bit x86 programs.
 For `--arm` you also need `ld.lld`, `qemu-aarch64`, `taskset` and the headers in `/usr/aarch64-linux-gnu/include`.
 
     python3 port/speed/test.py          # this folder's tests: no game data, no graphics device
@@ -74,15 +77,14 @@ For `--arm` you also need `ld.lld`, `qemu-aarch64`, `taskset` and the headers in
     python3 port/speed/test.py --arm    # the drawing's, as 64-bit ARM programs in the host's emulator
     python3 port/graphics/test.py       # the graphics tests: frames against known checksums
 
-The speed tests end with a count. Look for `0 fail`. The graphics tests write
-`build/port/graphics/summary.txt`. Without a Vulkan device the report marks
-the checks it could not run `NOT RUN`. Use `python3 port/graphics/test.py --require-vulkan`
-to make a missing Vulkan device fail the frame test. Both suites exit with 1
-when a check fails.
+The speed tests end with a count. Look for `0 fail`. The graphics tests should exit with 0.
+Check `build/port/graphics/summary.txt` for `NOT RUN`. The suite can pass without a Vulkan device.
+[The graphics tests](../graphics/README.md#the-tests) lists the drivers they need and which tests
+must run with `--require-vulkan`. Both suites exit with 1 when a check fails.
 
-After a change to the drawing, the frame checksums must stay the same by default and with each setting
-that turns a shorter way off or checks it. [The tests of the drawing](docs/tests.md) lists the main ones,
-says how to run the frames with one of them, and what each host test proves.
+After a change to the drawing, repeat the graphics tests with [each setting listed here](docs/tests.md).
+Use `python3 port/speed/test.py --graphics NAME=VALUE` for each run. The graphics suite clears settings
+passed through the environment. The frame checksums must stay the same in every run.
 
 ## Where the rest is
 
@@ -97,57 +99,63 @@ Every setting of the drawing is in [Settings](../docs/settings.md).
 
 ## What is left
 
-**Not done.** Known costs with no shorter way yet, the largest first:
+**Work left on the software path.** The times below are from the [test server](docs/numbers.md).
 
 - *Walls and floors.* The draw that gives a surface its colour reads up to
   four textures: 110 to 190 ns a pixel, and it is the largest item of most
   frames. Finding the texels, loading them and weighting them each take about
-  a third of a read. Only 2 to 3 in a hundred textures read once per pixel
-  use the same coordinates as an earlier texture in the draw. Adding a step
-  to the previous pixel's coordinates would change the rounding.
+  a third of a read. Of the textures read once per pixel, only 2 to 3 in a
+  hundred use the same coordinates as an earlier texture in the draw.
+  Adding a step to the previous pixel's coordinates would change the rounding.
 - *Light through fog and glass.* Draws that read several slanted textures cost
   80 to 170 ns a pixel, and the slowest places of the levels lay many of them
   over each other. Groups that add exactly nothing are left out, whole stretches of
-  a row at once. Where a slanted texture's level changes from pixel to pixel they
-  are still asked one by one. Groups that are only too faint to change a byte
-  (an eighth of the pass that lights walls, and half of a see-through layer over
-  the whole screen in the first level's opening scenes) are still worked out.
-  Asking first whether a group's alpha is near 0 costs more than it saves: few
-  have so small an alpha, and most are faint by color and alpha together.
-- *Draws that still go a pixel at a time.* `port_plan_begin_in` in
-  `graphics_plan.c` and `port_plan_wide_of` in `graphics_wide.c` list the cases.
-  One is a final color calculation that reads `V1 + R0` without limiting the
-  sum to 1. Another is a draw that reads other pixels of the picture it draws on.
-- *The game's main thread.* It makes the draws and writes their vertices into the
-  queue, 6 to 12 ms a frame in play with the game's own work, and nothing else can
-  share it. With a graphics card a second thread can take over the drawing
-  (`HALO2_PORT_SECOND_THREAD`, off by default). Draws past a side of the screen
-  hold an eighth of the vertices a level runs; a look at a draw's box finds them,
-  but costs nearly what it saves.
-- *Waits for a whole draw.* About three draws in a hundred read what an
-  earlier one wrote in a way that no table of rows covers, and their bands wait
-  for its last band. The threads' looking, sleeping and waking takes about 3 ms
-  a frame of all threads on four processors, and telling which draws meet
-  another 1 to 2.
-- *One picture that moves another.* 21 to 24 ns a pixel, 7 ms for the whole
-  screen; the two products and the moved read are what is left of it.
+  a row at once. Where pixels need different starting levels of a slanted texture,
+  the filter takes one sample at a time across the group (`graphics_pixel_lanes_levels.h`).
+  Groups too faint to change a byte (an eighth of the pass that lights walls,
+  and half of a see-through layer over the whole screen in the first level's
+  opening scenes) are still worked out. Testing for an alpha near 0 costs more
+  than it saves. Most of these groups are faint because of their colour and
+  alpha together.
+- *Draws that still go a pixel at a time.* Start at `port_plan_begin_in` in
+  `graphics_plan.c` and `port_plan_wide_of` in `graphics_wide.c`. One case is
+  a final colour calculation that reads `V1 + R0` without limiting the sum to 1.
+  For a draw that reads other pixels of the picture it draws on, `port_raster_own_read`
+  in `graphics_queue.c` first tries to copy the texture. If the read still overlaps
+  the target, `port_raster_plan_own` in `graphics_raster.c` turns off drawing
+  several pixels at once.
+- *The game's main thread.* Its [6 to 12 ms a frame in play](docs/numbers.md)
+  includes the game's own work, making the draws and writing their vertices
+  into the queue. More drawing threads cannot share that work. On the Vulkan
+  path a second thread can take over the graphics calls (`HALO2_PORT_SECOND_THREAD`,
+  off by default). An eighth of the vertices belong to draws outside the view.
+  Testing each draw's bounding box costs nearly what it saves.
+- *Waits for a whole draw.* For about three draws in a hundred the queue
+  cannot tell [which rows each band will read](docs/how_a_frame_is_drawn.md#the-bands).
+  Their bands wait for the earlier draw that wrote those rows to finish.
+  On four processors the threads together spend about 3 ms a frame looking
+  for work, sleeping and waking, and another 1 to 2 ms finding which draws
+  must wait for others.
+- *[One picture that moves another](docs/how_a_frame_is_drawn.md#passes-over-the-whole-screen).*
+  Using one texture to shift the coordinates of a read from another costs
+  21 to 24 ns a pixel, about 7 ms for the whole screen; the two products and
+  the moved read are what is left of it.
 
-**Tried, with no gain, and left out:** meshes that follow the bands of the draw
-before them; the processor's own instruction for eight reads at once (gather),
-slower than eight plain loads; the font's 16-bit texels read eight side by side,
-as most letters' groups of pixels lie on several rows; the form by halves in AVX's
-steps. A pass that draws the scene's depth alone first is not worth building either:
-the pixels still hidden behind others are 4 to 6% of the bands' walk, and of the
-pixels that recorded frames change, under 2% in most frames and 15% at the most are
-covered by a later draw.
+**What has not saved time.** Tried with no gain and left out: meshes that
+follow the bands of the draw before them; the gather instruction for eight
+reads at once, slower than eight plain loads on the test server; reading eight
+font texels together, since most groups of pixels in a letter span several
+rows; and the form by halves in AVX's steps. A pass to draw depth alone first
+is not worth building either: pixels still hidden behind others are 4 to 6% of
+the bands' walk, and a later draw covered fewer than 2% of the pixels changed
+in most recorded frames (15% at most).
 
-**Never tried:** a PC whose processor has eight threads in all (the runs with
-eight held the program to eight of a larger server's); a real processor
-without AVX2 (its form was drawn and timed on this one, and its tests ran on
-emulated models of six older ones); a real ARM processor (an emulator's time
-says nothing).
+**Still to measure:** software drawing on a PC with just eight hardware threads,
+on a processor without AVX2 (its tests ran on emulated models of six older
+ones, and the [times without AVX2](docs/numbers.md#which-setting-for-which-pc)
+are for the other forms on a processor that has AVX2), and on ARM hardware (an
+emulator's time says nothing).
 
-**Not known:** the console's own rules under
-[Choices](../graphics/docs/picture_rules.md#choices-the-games-code-does-not-settle), and whether the water
-looks as it does there. Its rule is tested against numbers worked out from the game's own. In a late level's frames it
-lies at the rocks with foam along them and no seam, but no picture of the console has been held beside them.
+**Still to check on a console:** the [choices the game's code does not settle](../graphics/docs/picture_rules.md#choices-the-games-code-does-not-settle).
+`host/water_test.c` checks the water calculation against the same rule in double precision.
+[These photographs](../graphics/docs/console_photos.md) would show whether the reflections agree with the console.

@@ -1,8 +1,12 @@
-/* port/runtime/host_windows_folders.c: the host layer's calls on folders on
-   Windows: the lock by which one copy of the game keeps a folder, the user's
-   and the program's own folder, making, removing and listing one, and the
-   room on its disk. host_windows_names.c turns the paths into the system's
-   own names. Built only for Windows. */
+/* port/runtime/host_windows_folders.c implements the host layer's folder
+   operations on Windows. Start at port_host_folder_take for the lock that
+   keeps two copies of the game from using the same folder.
+   port_host_user_folder starts the calls that find the user's folder and
+   the program's folder and check whether standard error goes to the log
+   beside the program. port_host_mkdir starts the calls that create, remove
+   and list folders and report disk space.
+   host_windows_names.c converts paths to Windows names.
+   Built only for Windows. */
 
 #ifdef _WIN32
 
@@ -31,9 +35,12 @@ int __cdecl _findclose(intptr_t handle);
 
 /* ---- a folder's lock and number ---- */
 
-/* The lock that port_host_folder_take takes on a folder is a hidden file.
-   Nobody else may open it while it is open, made new or not. The system
-   deletes it as its one handle closes. */
+/* port_host_folder_take tries to reserve the folder for this copy of the
+   game. It returns 1 with the handle in *lock, 0 if the lock appears to
+   be in use, or -1 if the folder cannot be locked.
+   A new lock file is hidden. An existing file keeps its hidden attribute
+   if it has one. Nobody else may open the file while this handle is open.
+   Windows deletes the file when the handle closes. */
 #define PORT_FILE_HIDDEN 0x2ul
 #define PORT_FILE_GOES_WITH_HANDLE 0x04000000ul /* FILE_FLAG_DELETE_ON_CLOSE */
 

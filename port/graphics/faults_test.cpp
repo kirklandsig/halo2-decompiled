@@ -22,7 +22,8 @@
    strips   a strip of quads is its quads, however its corners are given
    larger   blue drawn into a depth buffer's memory while a larger one there does the depth test
    border   the lighter way's draws into the stencil bytes have a texture's border color
-   counted  with the check on, each triangle that samples past texture level 0 counts once
+   counted  with the check on, each triangle counts once if any texture stage
+            has a calculated level of detail above 0.25
 
    Each check prints a line of test.h's; a line "note ..." has the counts. */
 

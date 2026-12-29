@@ -96,7 +96,7 @@ def third_and_fourth():
         assert "the %s player has a unit" % name in logs[0], logs
     for players in (2, 3, 4):
         d, _, _ = a_driver(["players=%d" % players])
-        assert [other.pad for other in d.beside_me()] == list(range(2, players + 1))
+        assert [other.pad for other in d.make_followers()] == list(range(2, players + 1))
     check_bad_options(("players=1", "players=5", "players=two"))
 
 
@@ -117,8 +117,9 @@ def second_goes_round_a_wall():
 
 @check
 def second_on_ramps():
-    """A ramp that turns back over its own foot: up by its far end, not straight at the place overhead. Fallen off a
-    ramp onto the floor below: on where the trail comes down to that floor, not after the places overhead."""
+    """Check which part of the trail the second player follows on a ramp.
+    When the ramp doubles back overhead, the player follows it to the turn.
+    After a fall to the floor below, the player resumes the trail where it reaches that floor."""
     sent = []
     two = other_player.OtherPlayer(sent.extend, lambda text: None, 2)
     for x, y in [(0.5 * k, 0.0) for k in range(17)] + [(8.0 - 0.5 * k, 0.4) for k in range(27)]:
@@ -306,9 +307,10 @@ def shared_driver():
 
 @check
 def second_comes_close_when():
-    """The driver keeps it off while the first one searches, needs room for a step or goes to a vehicle, but lets
-    it come close at goals and in volumes that wait for both. Volume 23 is left out of the first check: it waits for
-    both, but it is no goal."""
+    """Check when the driver lets the second player come close to the first.
+    The second player gives the first room to search, take a step or approach a vehicle.
+    A goal or volume that waits for both players overrides that rule.
+    The first check excludes volume 23 because it waits for both players but is not a goal."""
     assert set(g for g in levels.FOR_BOTH if g < 1000) - {23} <= set(level3.GOALS)
     asked = []
     d = shared_driver()
@@ -421,9 +423,9 @@ def second_goes_for_its_own():
     for first, begun, flight, goes in (((3.0, -3.0, 0.0), None, None, False), ((3.0, 1.0, 0.0), None, None, True),
                                        ((3.0, -3.0, 0.0), {"handle": CAR}, None, True),
                                        ((60.0, 0.0, 20.0), None, "on", True)):
-        two.car = begun
+        two.boarding = begun
         assert two.goes_for(own, at, first, flight) == goes, (first, begun, flight)
-    two.car, two.trail = None, [(3.0 + 0.6 * k, 6.0, 0.0) for k in range(12)]
+    two.boarding, two.trail = None, [(3.0 + 0.6 * k, 6.0, 0.0) for k in range(12)]
     assert not two.goes_for(own, at, (3.0, 4.0, 0.0), None), "the first one is behind a wall"
     two.trail = []
     assert not two.goes_for(own, (3.0, 14.0, 0.0), (3.0, 13.0, 0.0), None)
@@ -502,7 +504,8 @@ def second_stays_behind():
 
 @check
 def second_goes_into_the_volume():
-    """It goes into it beside the first one, not up to its back."""
+    """Check that the second player enters the volume beside the first player.
+    The first player blocks the direct path through the near end of the volume."""
     sent, stick, at = [], STILL, ORIGIN
     volume = geometry.level_box(LOW, SIZE)
     two = other_player.OtherPlayer(sent.extend, lambda text: None, 2)
@@ -519,12 +522,13 @@ def first_waits(d, comes):
     """Return how many ticks the first player waits in volume 27 of level 9.
     The second player enters after comes ticks. Check that the first player waits only once."""
     reads = box_reads({27: (LOW, SIZE)})
-    two = d.beside_me()[0]
-    assert not d.both(1.0, 1000, reads, ORIGIN), "outside the volume nobody is waited for"
+    two = d.make_followers()[0]
+    assert not d.waits_in_shared_volume(1.0, 1000, reads, ORIGIN), "outside the volume nobody is waited for"
     for t in range(0, 4000, 4):
         two.own = ORIGIN if t < comes else (5.2, 1.0, 0.0)
-        if not d.both(t / TICKS_PER_SECOND, 1000 + t, reads, NEAR_END):
-            assert not d.both(200.0, 9000, reads, NEAR_END) and d.s["both_now"] is None, "waited for once only"
+        if not d.waits_in_shared_volume(t / TICKS_PER_SECOND, 1000 + t, reads, NEAR_END):
+            assert not d.waits_in_shared_volume(200.0, 9000, reads, NEAR_END), "waited for once only"
+            assert d.s["both_now"] is None
             return t
         assert d.s["both_now"] is not None
     raise AssertionError("it waits for ever")

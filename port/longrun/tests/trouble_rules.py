@@ -1,6 +1,8 @@
 """Test how trouble.py reaches the opening screens and detects a missing profile or changed settings.
 Check its rules for closing the window, sleep, sound loss and interrupted saves with examples that pass and fail.
-Also check how it resumes a level and searches for a script thread."""
+Also check how it resumes a level and searches for a script thread.
+
+Start at trouble_rules() for the order of the checks. RULES lists the examples and their expected fault counts."""
 
 import copy
 import itertools
@@ -18,7 +20,7 @@ from rules.places import CASES, CLOSES, KILLS, PLACES
 from rules.troubles import CUT_OFF, judge_card, judge_cards, judge_close, judge_folder, judge_killed, judge_sign_out, judge_sleep
 from starts.wine import UnderWine
 from tests.checks import ROOT, check
-from tests.made_up import Asked, Opening, Screens, player_settings, troubled
+from tests.made_up import MadeUpRun, Opening, Screens, player_settings, troubled
 from trouble import Trouble
 
 CLOSED, LEFT_FIRST = ("port window: the window was closed; the game ends",
@@ -105,7 +107,8 @@ def closes(folder):
 
 
 def cut_off():
-    """The runtime of both systems still says it in the words that the rule looks for."""
+    """Check that the Linux and Windows runtime headers contain the words judge_close looks for
+    when the program runs out of time during shutdown."""
     runtime = ROOT / "port" / "runtime"
     lacking = [name for name in ("program_end_linux.h", "windows/start_exit.h") if CUT_OFF not in (runtime / name).read_text()]
     return check(not lacking, "the log's line about an end that is cut off", ", ".join(lacking))
@@ -120,16 +123,16 @@ def new_save():
 
 def unfinished(folder):
     """Check the wait before the next save can clear its own unfinished files.
-    left_too_young adds two seconds to the age limit, so a 20-second-old file leaves LEFT_SECONDS - 18."""
+    seconds_until_old_enough adds two seconds to the age limit, so a 20-second-old file leaves LEFT_SECONDS - 18."""
     left, now = folder / "left", 1000000.0
     (left / "u" / "1").mkdir(parents=True)
-    waits = [saves.left_too_young(left, now)]
+    waits = [saves.seconds_until_old_enough(left, now)]
     for name, age in (("a", 500), ("a.port-new-1", 90), ("a.port-new-2", 20), ("a.port-whole", 2)):
         (left / "u" / "1" / name).write_text(name)
         os.utime(left / "u" / "1" / name, (now - age, now - age))
         # The cleanup delay depends on timestamps alone, even when an installed save cannot be read.
         with mock.patch("pathlib.Path.read_bytes", side_effect=PermissionError):
-            waits.append(saves.left_too_young(left, now))
+            waits.append(saves.seconds_until_old_enough(left, now))
     said = re.search(r"#define PORT_SAVE_LEFT_SECONDS (\d+)", (ROOT / "port" / "runtime" / "saves.c").read_text())
     expected = [0, 0, 0, saves.LEFT_SECONDS - 18, saves.LEFT_SECONDS]
     return check(waits == expected and said and int(said.group(1)) == saves.LEFT_SECONDS,
@@ -147,7 +150,7 @@ def saved_map(folder):
     previous.look_at_play()
     kept.place = previous.map_key, 100
     game = reading.Game(memory)
-    player = Player(game, Asked(folder))
+    player = Player(game, MadeUpRun(folder))
     player.main_row = player.row = lambda *args: ()
     player.tap = mock.Mock()
     list(player.to_level(kept))
@@ -163,7 +166,7 @@ def saved_map(folder):
 def look_speed(folder):
     """An unreadable speed stays unknown. Changing speed keeps the other settings."""
     game = Screens()
-    player = Player(game, Asked(folder))
+    player = Player(game, MadeUpRun(folder))
     player.choose = player.wait = player.take = lambda *args: ()
     player.tap = mock.Mock()
     got = []
@@ -180,7 +183,7 @@ def sign_outs(folder):
     """The user signs out in the main menu once the level is left, or in the level, whose play since the last save is lost."""
     bad = 0
     for place, left in (("main menu", ("key", 200)), ("in the level", ("key", 100))):
-        run, kept = Asked(folder), Kept()
+        run, kept = MadeUpRun(folder), Kept()
         player, kept.place, run.sign_out = Troubled(Screens(), run), ("key", 100), mock.Mock()
         player.from_title_to_level = lambda kept: ["plays"]
 
@@ -221,7 +224,8 @@ class Listed(Trouble):
 
 
 def kinds_of_start():
-    """Every case makes the starts that are its own: a new kind of case must not fall to another one's."""
+    """Check that Trouble.play() calls the expected methods in order for each case.
+    This checks which methods start the case, but not which steps trouble() receives."""
     expected = {name: ["trouble"] for name in CASES}
     expected.update({name: ["close"] * len(places) for name, places in CLOSES.items()})
     expected.update({"gamepads": ["gamepads"] * len(PLACES["gamepads"]), "signed-out": ["sign_out"] * len(PLACES["signed-out"]),
@@ -237,7 +241,7 @@ def kinds_of_start():
 
 def level_entries(folder):
     """Both paths to a save wait for the level and skip scenes before walking without firing."""
-    player, kept = Troubled(Screens(), Asked(folder)), Kept()
+    player, kept = Troubled(Screens(), MadeUpRun(folder)), Kept()
     player.begin = lambda kept: ["begin"]
     player.to_level = lambda kept: ["new"]
     player.goes_on_at = lambda place: [place]
@@ -257,7 +261,7 @@ def thread_search(folder):
     """A negative record count searches nothing. A large one stops at the last possible thread."""
     memory = mock.Mock()
     game = reading.Game(memory)
-    player = Troubled(game, Asked(folder))
+    player = Troubled(game, MadeUpRun(folder))
     thread_limit, record_size = 320, 0x418
     count_offset, data_offset, script_offset = 0x38, 0x44, 4
     pool_pointer, pool, data = 4, 100, 200

@@ -97,8 +97,9 @@ static void textured_quad(D3DTexture *texture)
 	D3DDevice_SetPixelShaderProgram(NULL);
 }
 
-/* the presented frame's bytes through a lock of the front buffer (every
-   queued draw is drawn first) */
+/* Return a checksum of the presented frame, one byte at a time, skipping row padding.
+   Locking the front buffer waits for all queued draws that touch it.
+   Return zero if there is no front buffer. */
 static DWORD shown_checksum(void)
 {
 	D3DSurface *front = NULL;

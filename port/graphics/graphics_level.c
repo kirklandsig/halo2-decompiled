@@ -250,11 +250,15 @@ static struct port_level_range port_level_read_parts(unsigned char const *record
 	return port_level_range_of(record + 0xf6);
 }
 
-/* Keeps the pass once for each combination of its program's parts, up to 64. Each part has one or more blocks
-   of combiner stages, and a switch selects one of them (shader_external_index_get). The material sets switches
-   4 and 5. For the other switches every block is tried, from block 0 up. Each part that is not at its block 0
-   by such a try adds 2 to the rank. Keeps nothing if a part is missing or the material selects a block that the
-   part does not have. */
+/* Keeps the pass for up to 64 combinations of blocks from the first
+   eight program parts. Each block contains combiner stages. A switch
+   selects a block for each part (shader_external_index_get).
+   The material sets switches 4 and 5. A switch number of 0xffff or
+   an empty block range leaves the choice at 0. For other switches,
+   the search starts at block 0 and varies the first part fastest.
+   Each part for which the search chooses a block above 0 adds 2 to
+   the rank. Keeps nothing if a part is missing or the material
+   selects a block outside the part's nonempty range. */
 static void port_level_keep_parts(struct port_level_use const *use, unsigned char const *t, struct port_level_range range,
 	int rank, struct port_level_entry *e)
 {
@@ -709,7 +713,8 @@ void port_device_restore(struct port_device_saved const *saved)
 	port_graphics.has_pixel_shader_program = saved->has_program;
 }
 
-/* (for own_test.cpp) the program and the textures the device has now */
+/* Copies the device's current pixel program and texture pointers
+   for own_test.cpp. */
 void port_level_state_of(D3DPIXELSHADERDEF *program, struct D3DBaseTexture *textures[PORT_TEXTURE_STAGES])
 {
 	*program = port_graphics.pixel_shader_program;

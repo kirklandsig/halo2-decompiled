@@ -1,0 +1,347 @@
+// Where the touch controls lie and how large they are: the usual layout, and what the player has changed of it.
+// Touch takes the places from here in play, and the page "Arrange the touch buttons" (ArrangeView) shows and changes them.
+// Start at arrange() for the places on a screen, at moveTo(), resize() and resizeAll() for the player's changes, and at
+// text() and read() for how a layout is saved.
+package io.github.kirklandsig.halo2port;
+
+import java.util.Arrays;
+import java.util.List;
+
+import static io.github.kirklandsig.halo2port.Touch.*;
+
+final class TouchLayout {
+    // A control's place on the screen, in pixels.
+    static class Spot {
+        float x, y, radius;
+        float unit;     // The pixels per layout unit in this control, which grows with it. Its label is drawn in these.
+
+        boolean contains(float px, float py) {
+            float dx = px - x, dy = py - y;
+            return dx * dx + dy * dy <= radius * radius;
+        }
+    }
+
+    // The part of a screen that is free for the controls, in pixels.
+    static final class Area {
+        final float left, right, bottom;
+        final float top;            // The upper edge for the usual layout, below the game's counters (countersEnd).
+        final float highest;        // The upper edge for what the player moves. Black bars leave room beside the counters.
+        final float wantedUnit;     // the size of a layout unit where the layout has room enough (wantedUnit())
+        final float unit;           // the size that it has here
+        final float pixelsPerMm;    // What the phone says of its screen. It moves no control. Touch measures drags by it.
+
+        Area(float left, float highest, float top, float right, float bottom, float wantedUnit, float pixelsPerMm) {
+            this.left = left;
+            this.highest = highest;
+            this.top = top;
+            this.right = right;
+            this.bottom = bottom;
+            this.wantedUnit = wantedUnit;
+            this.pixelsPerMm = pixelsPerMm;
+            unit = Math.min(wantedUnit, Math.min((right - left) / WIDTH, (bottom - top) / HEIGHT));
+        }
+
+        float middle() { return (left + right) / 2; }
+
+        // The width and the height in tenths of a layout unit, for the places of the controls that the player has moved.
+        private int width() { return (int)((right - left) / unit * 10); }
+        private int height() { return (int)((bottom - highest) / unit * 10); }
+    }
+
+    // The room that the usual layout needs, in layout units.
+    private static final int WIDTH = 96, HEIGHT = 52;
+    // The usual layout, by the controls' numbers in Touch: the distance of each middle from the left and the upper edge,
+    // and the radius, in layout units. A distance below zero is one from the right or the lower edge. The arrows and what is
+    // above them hang from the top, since on a high screen the game's motion sensor is lower down.
+    private static final float[][] USUAL = {
+        {11, 12.5f, 4.5f}, {11, 26.5f, 4.5f}, {4.5f, 19.5f, 4.5f}, {17.5f, 19.5f, 4.5f},    // up, down, left, right
+        {-4.5f, -47.5f, 4.5f}, {5, 4.5f, 4.5f}, {5, -5, 5}, {-13.9f, -42.7f, 5},            // Start, Back, Crouch, Zoom
+        {-13.5f, -5, 5}, {-5, -12, 5}, {-22, -12, 5}, {-13.5f, -19, 5},                     // A, B, X, Y
+        {-23, -47.5f, 4.5f}, {17, 4.5f, 4.5f}, {-21, -32, 6}, {-7, -32, 7},                 // Next, Light, Grenade, Fire
+        {23, -18, 9}, {-39, -18, 9}                                                         // the stick, Look
+    };
+    // The words for the controls in a saved layout and in the report. Look cannot be changed and has none.
+    private static final List<String> NAMES = Arrays.asList("UP", "DOWN", "LEFT", "RIGHT", "START", "BACK", "CROUCH", "ZOOM",
+            "A", "B", "X", "Y", "NEXT", "LIGHT", "GRENADE", "FIRE", "STICK");
+    // The least radius for a finger, in layout units, so about 7 mm across. A button that is smaller in the usual layout,
+    // on a small screen, keeps its size.
+    private static final float LEAST_RADIUS = 3.5f;
+    // The sizes that the player can choose, in percent of the usual one: of one control and of all together.
+    static final int USUAL_SIZE = 100, SIZE_STEP = 10;
+    private static final int SMALLEST = 50, LARGEST = 200, SMALLEST_ALL = 80, LARGEST_ALL = 130;
+
+    private int all = USUAL_SIZE;
+    private final int[] sizes = new int[NAMES.size()];
+    // The places of the controls that the player has moved, in tenths of a layout unit and counted from the edges as in
+    // USUAL. Both are 0 for a control that has not been moved.
+    private final int[] across = new int[NAMES.size()], down = new int[NAMES.size()];
+    // The width and the height of the area in which they were moved, also in tenths of a layout unit, or 0.
+    private int madeWidth, madeHeight;
+
+    TouchLayout() { reset(); }
+
+    // Put every control back to its usual place and size.
+    void reset() {
+        all = USUAL_SIZE;
+        Arrays.fill(sizes, USUAL_SIZE);
+        Arrays.fill(across, 0);
+        Arrays.fill(down, 0);
+        madeWidth = madeHeight = 0;
+    }
+
+    // Return how far down the picture's counters reach, on a surface of this size, whichever picture the player chose.
+    // The game draws them in its two upper corners and ends them above the 80th of its 480 lines. A picture is
+    // as high as the surface, or the wide one lies in the middle of a surface that is narrower than 16:9.
+    static float countersEnd(float width, float height) {
+        float wide = Math.min(height, width * 9 / 16);
+        return Math.max(height / 6, (height - wide) / 2 + wide / 6);
+    }
+
+    // Return the size of a layout unit in pixels where there is room enough: a millimeter by what the phone says of its
+    // screen, but no less than a 120th and no more than a 50th of the picture's height. A phone may say something quite
+    // wrong. With too few dots per inch the buttons would be too small for a finger. With too many, the margin at the edges,
+    // which TouchPicture counts in these units, would leave them little or no room. The upper limit alone makes no button
+    // smaller, since the area fits 52 units into its height. On a tablet more than 120 mm high the buttons grow with the
+    // picture.
+    static float wantedUnit(float screenPixelsPerMm, float pictureHeight) {
+        return within(screenPixelsPerMm, pictureHeight / 120, pictureHeight / 50);
+    }
+
+    static float within(float value, float least, float most) {
+        return Math.max(least, Math.min(value, most));
+    }
+
+    // Return the place at a distance from the first edge, or from the second one if the distance is below zero.
+    private static float from(float first, float second, float distance) {
+        return (distance < 0 ? second : first) + distance;
+    }
+
+    // Return a distance from an edge in an area of this length, for one that was chosen in an area of the length made. In a
+    // shorter area the control keeps its share of the way between the two places where it touches an edge.
+    private static float shrunk(float distance, float radius, float made, float length) {
+        if (length >= made)
+            return distance;
+        float rest = (Math.abs(distance) - radius) * (length - 2 * radius) / (made - 2 * radius);
+        return Math.copySign(radius + rest, distance);
+    }
+
+    // Lay out the controls inside the area in the order given by Touch.
+    // When the player enlarges all controls, their usual distances grow as far as the area allows
+    // to keep the buttons apart. A moved control keeps its distance from each edge it uses
+    // unless the area shrinks or the control needs room to fit.
+    // In a smaller area, shrunk() scales each distance separately. The checks for buttons
+    // too close together run when the player edits the layout. They do not run here.
+    void arrange(Area area, Spot[] spots) {
+        float grown = all / 100f;
+        float unitAcross = Math.min(area.unit * grown, (area.right - area.left) / WIDTH);
+        float unitDown = Math.min(area.unit * grown, (area.bottom - area.top) / HEIGHT);
+        for (int i = 0; i < spots.length; i++) {
+            Spot spot = spots[i];
+            float[] usual = USUAL[i];
+            float size = i < sizes.length ? sizes[i] / 100f : 1;
+            spot.unit = Math.max(area.unit * grown * size, Math.min(area.unit, LEAST_RADIUS * area.wantedUnit / usual[2]));
+            spot.radius = usual[2] * spot.unit;
+            if (moved(i)) {
+                float radius = spot.radius / area.unit * 10;
+                spot.x = from(area.left, area.right, shrunk(across[i], radius, madeWidth, area.width()) / 10 * area.unit);
+                spot.y = from(area.highest, area.bottom, shrunk(down[i], radius, madeHeight, area.height()) / 10 * area.unit);
+                keepInside(i, spot, area, area.highest);
+            } else {
+                spot.x = from(area.left, area.right, usual[0] * unitAcross);
+                spot.y = from(area.top, area.bottom, usual[1] * unitDown);
+                keepInside(i, spot, area, area.top);
+            }
+        }
+    }
+
+    // Return whether the player has changed nothing.
+    boolean usual() { return text().isEmpty(); }
+
+    private boolean moved(int control) { return control < across.length && across[control] != 0; }
+
+    // Move a control inside the area below the upper edge top. The stick stays in the left half, where a drag moves the
+    // player. A drag in the right half looks around.
+    private static void keepInside(int control, Spot spot, Area area, float top) {
+        float right = control == MOVE ? area.middle() : area.right;
+        spot.x = within(spot.x, area.left + spot.radius, right - spot.radius);
+        spot.y = within(spot.y, top + spot.radius, area.bottom - spot.radius);
+    }
+
+    // Return new places for all controls, laid out in the area.
+    Spot[] spots(Area area) {
+        Spot[] spots = new Spot[USUAL.length];
+        for (int i = 0; i < spots.length; i++)
+            spots[i] = new Spot();
+        arrange(area, spots);
+        return spots;
+    }
+
+    // Return true if two button centers are so close that one button is hard to press.
+    // The layout editor uses this test to prevent such changes. The stick is exempt because
+    // a drag can start anywhere in the left half that a button leaves free.
+    private static boolean meetsAnother(int control, Spot[] spots, Area area) {
+        if (control == MOVE)
+            return false;
+        Spot spot = spots[control];
+        for (int i = 0; i < MOVE; i++)
+            if (i != control && Math.hypot(spots[i].x - spot.x, spots[i].y - spot.y) < LEAST_RADIUS * area.unit)
+                return true;
+        return false;
+    }
+
+    // Move the middle of a control to a point of the screen, or as near to it as the area allows. A button stays where it is
+    // if it would meet another one there.
+    // Controls that were moved on another screen are kept from now on as they lie on this one.
+    void moveTo(int control, float x, float y, Area area) {
+        Spot[] spots = spots(area);
+        Spot spot = spots[control];
+        spot.x = x;
+        spot.y = y;
+        keepInside(control, spot, area, area.highest);
+        if (meetsAnother(control, spots, area))
+            return;
+        for (int i = 0; i < across.length; i++) {
+            if (i != control && !moved(i))
+                continue;
+            boolean rightHalf = spots[i].x > area.middle();
+            boolean hangs = USUAL[i][1] > 0;
+            across[i] = Math.round((spots[i].x - (rightHalf ? area.right : area.left)) / area.unit * 10);
+            down[i] = Math.round((spots[i].y - (hangs ? area.highest : area.bottom)) / area.unit * 10);
+        }
+        madeWidth = area.width();
+        madeHeight = area.height();
+    }
+
+    // Make a control larger by so many steps, or smaller if that is below zero. At the ends its size stays as it is, also
+    // where a finger needs it that large, and where it would be pushed off the edge onto another button.
+    void resize(int control, int steps, Area area) {
+        int before = sizes[control];
+        float radius = spots(area)[control].radius;
+        sizes[control] = Math.max(SMALLEST, Math.min(before + steps * SIZE_STEP, LARGEST));
+        Spot[] spots = spots(area);
+        if (spots[control].radius == radius || meetsAnother(control, spots, area))
+            sizes[control] = before;
+    }
+
+    // Make all controls larger by so many steps, or smaller if that is below zero, unless two would meet at an edge.
+    void resizeAll(int steps, Area area) {
+        int before = all;
+        Spot[] old = spots(area);
+        all = Math.max(SMALLEST_ALL, Math.min(all + steps * SIZE_STEP, LARGEST_ALL));
+        Spot[] spots = spots(area);
+        for (int i = 0; i < MOVE; i++)
+            if (meetsAnother(i, spots, area) && !meetsAnother(i, old, area))
+                all = before;
+    }
+
+    int size(int control) { return sizes[control]; }
+
+    int sizeOfAll() { return all; }
+
+    // Return the button at a point, or -1. Where two lie over each other it is the one whose middle is nearer, so that each
+    // of them can be pressed.
+    static int buttonAt(Spot[] spots, float x, float y) {
+        int nearest = -1;
+        for (int i = 0; i < MOVE; i++)
+            if (spots[i].contains(x, y) && (nearest < 0 || Math.hypot(spots[i].x - x, spots[i].y - y)
+                    < Math.hypot(spots[nearest].x - x, spots[nearest].y - y)))
+                nearest = i;
+        return nearest;
+    }
+
+    // Return for each button and the stick whether it lies over another one. Two that touch, or reach over each other by no
+    // more than a layout unit, do not count.
+    static boolean[] covered(Spot[] spots, Area area) {
+        boolean[] covered = new boolean[MOVE + 1];
+        for (int i = 0; i <= MOVE; i++)
+            for (int j = 0; j < i; j++) {
+                double apart = Math.hypot(spots[i].x - spots[j].x, spots[i].y - spots[j].y);
+                if (apart < spots[i].radius + spots[j].radius - area.unit)
+                    covered[i] = covered[j] = true;
+            }
+        return covered;
+    }
+
+    // The layout as the app saves it, such as "ALL=110 SCREEN=1389,535 START=100,-45,60 FIRE=120". Empty for the usual one.
+    // A control has its size in percent and, if the player has moved it, its place. SCREEN is the size of the area in which
+    // controls were moved.
+    String text() {
+        StringBuilder text = new StringBuilder();
+        if (all != USUAL_SIZE)
+            text.append(" ALL=").append(all);
+        if (Arrays.stream(across).anyMatch(one -> one != 0))
+            text.append(" SCREEN=").append(madeWidth).append(',').append(madeHeight);
+        for (int i = 0; i < sizes.length; i++) {
+            if (moved(i))
+                text.append(' ').append(NAMES.get(i)).append('=').append(sizes[i]).append(',').append(across[i])
+                        .append(',').append(down[i]);
+            else if (sizes[i] != USUAL_SIZE)
+                text.append(' ').append(NAMES.get(i)).append('=').append(sizes[i]);
+        }
+        return text.toString().trim();
+    }
+
+    // Read what text() gave. Any other text, or none, gives the usual layout and never a part of another one.
+    static TouchLayout read(String text) {
+        TouchLayout layout = new TouchLayout();
+        if (text == null || text.isEmpty())
+            return layout;
+        try {
+            for (String word : text.split(" "))
+                layout.take(word);
+        } catch (IllegalArgumentException | ArrayIndexOutOfBoundsException broken) {
+            return new TouchLayout();
+        }
+        return layout.valid() && layout.text().equals(text) ? layout : new TouchLayout();
+    }
+
+    // Take one word of a saved layout.
+    private void take(String word) {
+        String[] sides = word.split("=");
+        String[] parts = sides[1].split(",");
+        int[] numbers = new int[parts.length];
+        for (int i = 0; i < parts.length; i++)
+            numbers[i] = Integer.parseInt(parts[i]);
+        if (sides[0].equals("ALL")) {
+            all = numbers[0];
+        } else if (sides[0].equals("SCREEN")) {
+            madeWidth = numbers[0];
+            madeHeight = numbers[1];
+        } else {
+            int control = NAMES.indexOf(sides[0]);
+            sizes[control] = numbers[0];
+            if (numbers.length > 1) {
+                across[control] = numbers[1];
+                down[control] = numbers[2];
+            }
+        }
+    }
+
+    private static boolean isSize(int size, int smallest, int largest) {
+        return size >= smallest && size <= largest && size % SIZE_STEP == 0;
+    }
+
+    // Return whether all sizes are among those that the player can choose, and all moved controls inside the area.
+    private boolean valid() {
+        boolean valid = isSize(all, SMALLEST_ALL, LARGEST_ALL) && (madeWidth == 0) == (madeHeight == 0)
+                && (madeWidth == 0 || madeWidth >= 10 * WIDTH - 1 && madeHeight >= 10 * HEIGHT - 1);
+        for (int i = 0; i < sizes.length; i++)
+            valid &= isSize(sizes[i], SMALLEST, LARGEST) && (across[i] == 0) == (down[i] == 0)
+                    && Math.abs((long)across[i]) <= madeWidth && Math.abs((long)down[i]) <= madeHeight;
+        return valid;
+    }
+
+    // The player's changes in words, for the report that a player shares. Empty for the usual layout.
+    String words() {
+        StringBuilder words = new StringBuilder();
+        if (all != USUAL_SIZE)
+            words.append(", all at ").append(all).append(" %");
+        for (int i = 0; i < sizes.length; i++) {
+            if (moved(i))
+                words.append(", ").append(NAMES.get(i)).append(" moved");
+            if (sizes[i] != USUAL_SIZE)
+                words.append(", ").append(NAMES.get(i)).append(" at ").append(sizes[i]).append(" %");
+        }
+        return words.length() == 0 ? "" : "touch buttons: " + words.toString().substring(2);
+    }
+}

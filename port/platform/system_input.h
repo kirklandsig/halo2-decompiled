@@ -80,7 +80,7 @@ typedef struct port_input_state
 struct port_input_feedback_header
 {
 	DWORD dwStatus;
-	BYTE port_unknown04[0x3e];
+	BYTE port_unused04[0x3e];
 };
 
 struct port_input_rumble

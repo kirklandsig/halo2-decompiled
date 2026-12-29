@@ -225,8 +225,10 @@ void port_shader_cube_place(struct port_spirv *s, uint32_t const direction[3], u
 	port_lods_cube_place(s, direction, &place[2], &place[0], &place[1], valid);
 }
 
-/* the level of detail of a read whose place is worked out at the pixel
-   (graphics_pixel.c's port_lookup_lod) */
+/* Return the ID of the level of detail for a cube map or a read at dot products,
+   as port_lookup_lod does in graphics_pixel.c. Use the coordinate changes in
+   f->point and the vectors used in the dot products to measure the change
+   in the lookup position. The light shader keeps the stage's existing level. */
 uint32_t port_shader_lookup_lod(struct port_fragment *f, DWORD stage, DWORD mode,
 	uint32_t const vectors[PORT_TEXTURE_STAGES][3])
 {

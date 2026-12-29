@@ -6,7 +6,7 @@ the pool of objects, and each is kept like an actor (enemies.py), with SWARM for
 import struct
 
 from driver.enemies import Actor, SWARM
-from driver.objects import NONE, PARENT, PLACE, valid_place
+from driver.objects import INDEX_MASK, PLACE, has_parent, valid_place
 
 CREATURE = 12               # its sort in the pool (include/objects/object_kinds.h)
 # its team, who leads it (0 a swarm, 1 a flock that harms nobody), where its record of the swarm begins, the ticks until
@@ -26,12 +26,12 @@ class Swarms:
         for handle, active, sort, at in self.pool(reads):
             raw = self.memory(at, SIZE) if active and sort == CREATURE and at else None
             if raw is None or struct.unpack_from("<i", raw, LEADER)[0] != 0 or \
-                    struct.unpack_from("<h", raw, GOING)[0] or struct.unpack_from("<I", raw, PARENT)[0] & NONE != NONE:
+                    struct.unpack_from("<h", raw, GOING)[0] or has_parent(raw):
                 continue
             place, left = struct.unpack_from("<3f", raw, PLACE), struct.unpack_from("<f", raw, LEFT)[0]
             if left <= 0.0 or not valid_place(place):
                 continue
             actor = self.memory(at + struct.unpack_from("<h", raw, RECORD)[0] + RECORD_ACTOR, 4)
-            sight = sights.get(struct.unpack("<I", actor)[0] & NONE) if actor else None
+            sight = sights.get(struct.unpack("<I", actor)[0] & INDEX_MASK) if actor else None
             got.append(Actor(handle, SWARM, struct.unpack_from("<h", raw, TEAM)[0], place, sight, left))
         return got

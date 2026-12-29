@@ -135,7 +135,7 @@ static void measure_frame_cost(frame_cost &cost)
 	port_window_status &before = cost.before, &after = cost.after;
 	start_input();
 	make_frame(640, 480, 640 * 4, 3);
-	int shown = port_window_present(g_frame, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+	int shown = port_window_present(g_frame, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 	port_window_read_status(&before);
 	TEST_CHECK("cost", "the first frame opens the window; the opening's time is counted apart from the frames'",
 		shown == 1 && before.frames == 1 && before.open_microseconds > 0);
@@ -146,7 +146,7 @@ static void measure_frame_cost(frame_cost &cost)
 	{
 		change_frame_pixel(i);
 		double wall_before = host_seconds(HOST_CLOCK_STEADY), cpu_before = host_seconds(HOST_CLOCK_THREAD_CPU);
-		port_window_present(g_frame, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+		port_window_present(g_frame, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 		double cpu_after = host_seconds(HOST_CLOCK_THREAD_CPU), wall_after = host_seconds(HOST_CLOCK_STEADY);
 		cost.took[i] = wall_after - wall_before;
 		cost.wall += cost.took[i];
@@ -474,7 +474,7 @@ static void mode_rate()
 	for (int i = 0; i < FRAMES; i++)
 	{
 		change_frame_pixel(i);
-		shown += port_window_present(g_frame, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+		shown += port_window_present(g_frame, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 		double now = host_seconds(HOST_CLOCK_STEADY);
 		if (i == 0)
 			mark = now;         /* the window's own first count starts when it has opened */
@@ -558,7 +558,7 @@ static void measure_title_updates(title_run &run)
 			run.hidden = true;
 		}
 		change_frame_pixel(i);
-		run.shown += port_window_present(g_frame, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+		run.shown += port_window_present(g_frame, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 		after[i] = host_seconds(HOST_CLOCK_STEADY);
 		port_window_read_status(&status);
 		/* the window's first rate counts from its opening, which comes
@@ -721,12 +721,12 @@ static void mode_summary()
 		unsigned char fourth, filler;
 		unsigned int format;
 	} frames[] = {
-		{64, 48, 0, 0, 0xff, 0xff, PORT_WINDOW_FORMAT_LINEAR_A},
-		{64, 48, 12, 1, 0x00, 0xee, PORT_WINDOW_FORMAT_LINEAR_A},
-		{64, 48, 12, 2, 0x5a, 0x11, PORT_WINDOW_FORMAT_LINEAR_A},
-		{64, 48, 0, 2, 0xa5, 0x00, PORT_WINDOW_FORMAT_LINEAR_B},
-		{32, 24, 4, 2, 0x01, 0x77, PORT_WINDOW_FORMAT_LINEAR_A},
-		{64, 48, 0, 3, 0x80, 0x00, PORT_WINDOW_FORMAT_LINEAR_B},
+		{64, 48, 0, 0, 0xff, 0xff, PORT_WINDOW_FORMAT_LINEAR_ARGB8888},
+		{64, 48, 12, 1, 0x00, 0xee, PORT_WINDOW_FORMAT_LINEAR_ARGB8888},
+		{64, 48, 12, 2, 0x5a, 0x11, PORT_WINDOW_FORMAT_LINEAR_ARGB8888},
+		{64, 48, 0, 2, 0xa5, 0x00, PORT_WINDOW_FORMAT_LINEAR_XRGB8888},
+		{32, 24, 4, 2, 0x01, 0x77, PORT_WINDOW_FORMAT_LINEAR_ARGB8888},
+		{64, 48, 0, 3, 0x80, 0x00, PORT_WINDOW_FORMAT_LINEAR_XRGB8888},
 	};
 	enum { FRAMES = sizeof(frames) / sizeof(frames[0]), PAUSE_US = 50000 };
 	start_input();

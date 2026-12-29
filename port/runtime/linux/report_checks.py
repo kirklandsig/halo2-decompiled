@@ -170,9 +170,10 @@ class ReportRun:
         total = subprocess.run(["cksum", str(program)], capture_output=True, text=True).stdout.split()[0]
         builds = {"another build": "NOT OF ONE BUILD: the program is %s, play.sh is %s\n" % (OLDER_BUILD, CURRENT_BUILD),
                   "a build with no name": "The build's name: none\n"}
-        # The stand-in prints settings even when it exits with 127. In that case the report
-        # must use settings.txt and omit private values. The program says the answer on images that
-        # check-pc.sh gave it, and the report the player's own.
+        # The report must show the player's HALO2_PORT_COPY_IMAGE value of 1
+        # from settings.txt. The stand-in prints the value of 0 that check-pc.sh
+        # supplies. It prints settings even when it exits with status 127.
+        # In that case the report must read settings.txt and omit private values.
         settings = "HALO2_PORT_LOG_MB = 20 (settings.txt)\nHALO2_PORT_WINDOW = 1 (a start file)\n" \
             "HALO2_PORT_COPY_IMAGE = 1 (settings.txt)\n" \
             if self.how != "no start" else \

@@ -22,7 +22,8 @@ void __fastcall object_hide_or_show(long, bool) {}
 bool __fastcall object_get_lightmap_models(long, long *, long *) { return false; }
 void __fastcall physlib_memory_relieve_pressure(void) {}
 
-/* Notes how much memory the bones get. The object is not made any further. */
+/* Records how many bone matrices the object asks for. Returns true for other requests so creation
+   can continue. Returns false at the request for bone matrices to stop creation there. */
 bool __fastcall object_memory_append(long, long block_offset, short size, long)
 {
 	if (block_offset != (long)offsetof(s_object_common_datum, node_matrices_size))

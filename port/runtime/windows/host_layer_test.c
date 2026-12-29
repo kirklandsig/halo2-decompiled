@@ -130,8 +130,10 @@ static volatile float g_halff = 0.5f, g_twof = 2.0f;
 /* the lock of whatever the threads of one check share */
 static pthread_mutex_t g_guard = PTHREAD_MUTEX_INITIALIZER;
 
-/* Runs COUNT threads at once, eight at most, the first, the third and so on with ROUTINE and the others with OTHER, and waits
-   until all have ended. Returns how many could be started. */
+/* Start count threads and wait for all the threads that start to finish.
+   The caller must request at most eight threads. The first, third and
+   subsequent odd-numbered attempts use routine. The others use other.
+   Return the number of threads that started. */
 static int run_threads(int count, void *(*routine)(void *), void *(*other)(void *))
 {
 	pthread_t threads[8];

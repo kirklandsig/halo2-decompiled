@@ -4,15 +4,18 @@ Which file answers which call, and the plain C calls that the port's other folde
 
 ## How the game's objects find the runtime
 
-On x86 the game's standard calls use Microsoft's `_Name@N` spelling, with N the argument bytes. The runtime takes that
-assembler name on x86 and plain `Name` on ARM (`compat/symbol_names.h`).
+On 32-bit x86 the game's `__stdcall` functions have names of the form `_Name@N`.
+`N` is the number of bytes of arguments. The runtime uses that assembler name on x86
+and plain `Name` on ARM (`port/compat/symbol_names.h`).
 
     PORT_EXPORT(GetTickCount, "_GetTickCount@0");
     DWORD WINAPI port_GetTickCount(void) { ... }
 
 `PORT_EXPORT` (`runtime.h`) declares `port_<Name>` with the type of the platform header's `<Name>`, so a definition
-that disagrees with the header does not compile. The calls the game declares itself are declared in `runtime.h` as the
-game writes them. Plain C names keep their spelling on both sides.
+that disagrees with the header does not compile. For calls declared in the game's own source,
+`runtime.h` repeats the declarations and the definitions use `PORT_SYMBOL` directly.
+See `QueryPerformanceCounter` in `clock_threads.c` and
+`src/physics_library/base/physlib_processor_clock.cpp`.
 
 ## The calls, by family
 
@@ -30,8 +33,9 @@ game writes them. Plain C names keep their spelling on both sides.
 
 ## C calls for the port's host code
 
-Plain C with the C calling convention marked on each call, and no platform type, so host code and game objects can
-include the headers alike. Each header's comments have the details.
+The `host_*.h` headers below use plain C types so both host code and game objects can include them.
+`PORT_HOST_CALL` in `host_paths.h` marks the C calling convention on calls between the two.
+`disc_files.h` is for host code alone. Each header's comments have the details.
 
 | Header | Call | For |
 | --- | --- | --- |
@@ -71,19 +75,24 @@ include the headers alike. Each header's comments have the details.
 | `host_settings.h` | `port_setting(name)`, `port_setting_off(name)`, `port_setting_on(name)`, `port_setting_number(name, usual)` | the value after `settings.c` has read the settings file, or null for an empty or missing value. `_off` tests for `0`, `_on` for `1`. `_number` reads a whole number or returns `usual` |
 | `host_wave.h` | `port_host_wave_calls(library)` | Windows: the system's calls for sound in and out, loaded once for the sound output and the voice headset |
 
-On Windows `port_host_fopen` opens a text stream unless the mode includes `b`. The game opens `d:\launch.txt`
-with `r` and ends the script name at the first carriage return, newline or tab (`src/main/game_loop.cpp`).
+On Windows the compiler layer's `fopen` calls `port_host_fopen` in `host_windows_files.c`.
+It opens a text stream unless the mode includes `b`. For example, the game opens `d:\launch.txt`
+with `r`, skips two words and reads the script name up to a carriage return, newline or tab
+(`game_launch_file_wake_script` in `src/main/game_loop.cpp`).
 
 ## Handles
 
-A handle is an index into one table of 4,096 entries, given as `0x1000 + 4 * index`, so it is never one of the two
-values the game takes for failure. Files, mutexes, semaphores, threads, signatures, input devices and the searches for
+A handle names one of 4,096 entries in the table in `handles.c`. Its value is `0x1000 + 4 * index`,
+so it can never be `NULL` or `INVALID_HANDLE_VALUE` (`-1`), the two values the game takes for failure.
+Files, mutexes, semaphores, threads, signatures, input devices and the searches for
 files, saved games and map packs share the table, because the game closes files and searches alike.
 
 - Two `CreateFileA` handles on one file have positions of their own. A write to a [saved game](saves.md#saved-games)
   can go to a separate file until the writer closes it.
-- A handle may be closed while another thread is in a call on it. It is no handle from then on, but its object stays
-  until that call ends. A call takes an object with `port_handle_hold` and gives it back with `port_handle_drop`.
+- Closing a handle stops new calls on it. Its object and table entry stay until the last call
+  already using it ends. Use `port_handle_hold` to take a reference and `port_handle_drop`
+  to release it. `port_handle_object` takes no reference. Use it only for objects that survive
+  a close, such as the gamepads in `input.c`.
 - The search for a free entry starts after the last one given out and wraps round. Once an entry is used again,
   a stale handle can reach the new object.
 - With the table full, or no place for another open file, an open fails and changes no file.
@@ -101,8 +110,10 @@ files, saved games and map packs share the table, because the game closes files 
   compares its font table's time exactly.
 - **The cluster size** is 0x4000, the unit the game counts saves in. **Free memory** is capped at 1 GB. Linux counts
   free RAM without reclaimable file cache.
-- The default heap aligns to 16 bytes. There are no memory units. Every nonempty section name gives the same
-  stand-in address, because the whole image stays in memory.
+- **The default heap** aligns allocations to 16 bytes.
+- **Memory units.** `XGetDeviceChanges` reports no removable memory units.
+- **Sections.** `XLoadSection` returns the same stand-in address for every nonempty name
+  because the whole program stays in memory.
 - **Floating-point state** is kept for each thread, up to 8 deep.
 - **Launching** a console program with `XLaunchNewImage` sets `ERROR_FILE_NOT_FOUND`. A null path asks for the
   [dashboard](saves.md#the-programs-end) and ends the program with status 0.

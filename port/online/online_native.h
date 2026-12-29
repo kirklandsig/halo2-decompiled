@@ -74,7 +74,9 @@ struct port_association
 	unsigned unanswered_to;                /* and when the last datagram of it went */
 };
 
-/* one that went with its key, and still takes what the game sends to it for a moment */
+/* Keeps a peer's address and key identifier briefly after the game
+   releases its last key. The game still needs to send its closing
+   message to that peer. */
 struct port_parting
 {
 	DWORD secure;                          /* 0 when there is none */
@@ -115,15 +117,16 @@ void port_read_anew(void);                 /* a new frame: every socket may be r
 
 /* Limits how often other machines can make this one send or play
    something. port_allowed returns true and spends one unit if any
-   remain. Otherwise it returns false. The allowance holds at most
-   most units and regains one every time milliseconds. */
+   remain. Otherwise it returns false. The parameter capacity sets the
+   capacity in units. The parameter refill_ms sets the number of milliseconds
+   it takes to regain one unit. */
 struct port_allowance
 {
 	unsigned used;
 	unsigned since;                        /* the host's clock when the last one came back */
 };
 
-bool port_allowed(port_allowance *allowance, unsigned most, unsigned time);
+bool port_allowed(port_allowance *allowance, unsigned capacity, unsigned refill_ms);
 const unsigned port_broadcast_most = 32;
 const unsigned port_broadcast_time = 50;
 

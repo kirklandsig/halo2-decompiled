@@ -107,7 +107,7 @@ class ScriptReader:
         if not s.script_addrs or watcher is None or watcher.mem is None or self.faults >= FAULTS_MOST:
             return
         if not self.base_set:
-            s.at(watcher.base)
+            s.move_base(watcher.base)
             self.base_set = True
         if self.requests:           # (the answer to the request that is out, before a new read)
             self.guarded(lambda: s.poll(watcher.pid))

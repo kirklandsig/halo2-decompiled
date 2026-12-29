@@ -16,20 +16,22 @@ smaller blocks. This folder has the stages and the allocators. What fills the me
 2. **Until shutdown.** The game state, all that a checkpoint has to bring back, gets its block at startup in
    [`game_state_allocate_storage`](../saves/game_state_memory.cpp). A small separate block, mainly for sound, gives out record pools
    through [`record_pool_new_in_static_memory`](static_memory_pool.cpp).
-3. **For a kind of game.** [`game_memory_switch_stage`](../maps/main_map_resources.cpp) divides memory among the subsystems. The
-   menus, multiplayer and a campaign whose host decides share one division. Other campaigns have their own, solo or cooperative,
-   online or offline. The code calls these stages too. When the division changes, the pairs of functions in
-   [`g_game_memory_stage_callback_table`](game_memory_stage_callbacks.cpp) release the memory of eight subsystems and set it up
-   again. For example, [`user_interface_memory_pool_create`](ui_heap_setup.cpp) gives the interface 1 MB for the menus and 96 KB for
-   an offline campaign.
+3. **For a kind of game.** The code also calls a division of memory among subsystems a stage.
+   [`game_memory_select_stage`](../maps/main_map_resources.cpp) chooses the shared stage for menus, multiplayer and distributed
+   campaigns, where the host decides and the other machines predict. For other campaigns it chooses among four stages by whether
+   play is solo or cooperative and whether the online service is connected.
+   Maps with the same stage keep the same allocations. When the stage changes, [`game_memory_switch_stage`](../maps/main_map_resources.cpp)
+   calls the release functions of eight subsystems in [`g_game_memory_stage_callback_table`](game_memory_stage_callbacks.cpp),
+   replaces their heap and calls their setup functions. For example, [`user_interface_memory_pool_create`](ui_heap_setup.cpp)
+   gives the interface 1 MB in the shared stage, 384 KB in the online campaign stages and 96 KB in the offline campaign stages.
 4. **For one map.** [`main_map_enter_loading_state`](../maps/main_map_resources.cpp) starts one more stage for the tags and caches
    of the map. It ends when the map is unloaded.
 
 ### The allocators
 
 - [`loop_allocate`](loop_allocator.cpp) keeps its blocks in address order. In the pool of the objects,
-  [`loop_compact`](loop_allocator.cpp) pushes the blocks together and corrects the pointer to each. The interface and voice pools
-  never move a block but fill gaps.
+  [`loop_compact`](loop_allocator.cpp) pushes the blocks together and corrects the pointer to each. The interface and voice chat
+  pools reuse gaps with compaction turned off. [`loop_reallocate`](loop_allocator.cpp) can still move a block that has no room to grow.
 - [`physical_memory_allocator_reserve`](physical_memory.cpp) serves the caches for textures, geometry, sound and animation. It looks
   for a run of pages and evicts old blocks that nobody uses.
 - [`c_page_heap::allocate_pages`](page_heap.cpp) gives whole pages to the network heap, which holds events, entities and parts of
@@ -63,7 +65,7 @@ smaller blocks. This folder has the stages and the allocators. What fills the me
 | --- | --- |
 | [loop_allocator.cpp](loop_allocator.cpp) [.h](../../include/memory/loop_allocator.h) | Allocates and resizes blocks, reuses gaps and packs movable blocks together |
 | [physical_memory.cpp](physical_memory.cpp) [.h](../../include/memory/physical_memory.h) | Reserves consecutive cache pages and frees eligible blocks to make room |
-| [physical_memory_candidates.cpp](physical_memory_candidates.cpp) [.h](../../include/memory/physical_memory_candidates.h) | Of two runs of pages to evict, prefers the older. If they are about as old, the shorter |
+| [physical_memory_candidates.cpp](physical_memory_candidates.cpp) [.h](../../include/memory/physical_memory_candidates.h) | Compares two runs of pages for eviction. Caps their ages at 300 ticks and prefers the older run if the ages differ by more than 150 ticks. Otherwise prefers the shorter run |
 | [page_heap.cpp](page_heap.cpp) [.h](../../include/memory/page_heap.h) | Hands out runs of 4 KiB pages from the network heap's memory and marks them in a bitmap |
 | [static_memory_pool.cpp](static_memory_pool.cpp) [.h](../../include/memory/static_memory_pool.h) | Cuts fixed-size record pools from startup memory and updates the allocation checksum |
 | [virtual_memory.cpp](virtual_memory.cpp) [.h](../../include/memory/virtual_memory.h) | Defines two allocators: one takes pages from the system, one is for pools that have their storage |

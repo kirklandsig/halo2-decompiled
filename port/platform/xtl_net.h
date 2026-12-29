@@ -295,10 +295,12 @@ typedef struct port_xnet_startup_params
    - The game takes only an address whose first byte is 0 as a peer's
      (transport_address_to_secure_xnet_ip 0x7aec0) and treats 127.0.0.1 as its own
      (network_session_join 0x59e50, network_observer_answer_connect_request). XNetXnAddrToInAddr needs a
-     registered key; for the machine's own console address it gives
-     127.0.0.1, and for any other with a host address a secure address
-     0.x.y.z of the port's own, one per peer (40 at most), now under that
-     key. XNetInAddrToXnAddr turns a secure address back into the peer's
+     registered key. It gives 127.0.0.1 for the machine's own console
+     address. For another machine, the first byte of its host address
+     must be between 1 and 223. The port gives each peer a secure
+     address of its own, 0.x.y.z, under the registered key. It can keep
+     up to 40 peers. The call fails if a new peer needs a slot and
+     none is available. XNetInAddrToXnAddr turns a secure address back into the peer's
      console address and key identifier, as transport_security_resolve_address 0x7ab60 needs,
      and fails (clearing both) for anything else. A peer the port has only
      received from is known from the header of its datagrams, when its key

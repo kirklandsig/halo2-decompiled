@@ -5,7 +5,7 @@ import math
 import struct
 
 from measures.game import (
-    ASSAULT, CARRIED_POSITION, CTF, NEAR_BY, NEAR_RULES, ODDBALL, Level, carries_something, player_at, read_game,
+    ASSAULT, CTF, NEAR_BY, NEAR_RULES, ODDBALL, Level, carries_something, player_at, read_game,
     settings_of, unit_of)
 from measures.layout import CONTROL, CONTROL_FIRST, CONTROL_SIZE, ENGINE, PROBE_MOST, SCENARIO, TICKS
 from measures.level_things import VEHICLE, header_offset
@@ -147,22 +147,22 @@ class Boarding:
         walker.patient = True
         while probe.now < late and not self.drives() and not (self.total and self.tries >= self.total):
             mine = self.level.carried(self.unit())
-            if mine and self.vehicle is None and not self.choose(mine[CARRIED_POSITION]):
+            if mine and self.vehicle is None and not self.choose(mine.position):
                 if not self.refused and probe.now - self.waits_since > 15:
                     break
                 # (a game's first moments have none yet; and once each was tried, they are tried again)
                 self.refused.clear()
                 yield probe.ticks(10)
                 continue
-            there = (self.level.place(self.vehicle.first) if self.vehicle and is_there(self.level, self.vehicle.first)
-                     else None)
+            there = (self.level.position_of(self.vehicle.first)
+                     if self.vehicle and is_there(self.level, self.vehicle.first) else None)
             if not mine or there is None:
                 self.vehicle = self.vehicle if there else None
                 yield probe.ticks(10)
                 continue
             if look:
                 look(self.vehicle)
-            yield from self.come_nearer(mine[CARRIED_POSITION], there)
+            yield from self.come_nearer(mine.position, there)
             yield probe.ticks(3)
         walker.stop()
         walker.patient = False
@@ -173,7 +173,7 @@ class Boarding:
         Otherwise set self.vehicle to None and return False."""
         places = [Vehicle(self.level, p.index) for p in self.level.places(CHOICES)
                   if p.stands is not None and p.index not in self.refused]
-        places = [v for v in places if v.is_vehicle() and math.dist(self.level.place(v.first), v.home) < 1]
+        places = [v for v in places if v.is_vehicle() and math.dist(self.level.position_of(v.first), v.home) < 1]
         self.vehicle = min(places, key=lambda v: math.dist(v.home, mine) + FLOORS_APART * abs(v.home[2] - mine[2]),
                            default=None)
         if self.vehicle:
@@ -309,7 +309,7 @@ class DrivenAway:
         """Track the spawn point and return the original vehicle's current position, or None once it is gone."""
         one, level, tick = vehicle or self.vehicle, self.level, self.probe.tick
         current_index, wait, _ = one.now()
-        original_position = level.place(one.first) if is_there(level, one.first) else None
+        original_position = level.position_of(one.first) if is_there(level, one.first) else None
         mine = level.carried(self.unit())
         if current_index != one.first:
             self.first_change = self.first_change or (tick, current_index)
@@ -318,7 +318,7 @@ class DrivenAway:
         if original_position:
             self.far = max(self.far, math.dist(original_position, one.home))
             if (sits_in(level, self.unit()) == one.first or
-                    mine and math.dist(original_position, mine[CARRIED_POSITION]) < self.near_by):
+                    mine and math.dist(original_position, mine.position) < self.near_by):
                 self.free_since = tick
         return original_position
 
@@ -350,10 +350,10 @@ class DrivenAway:
         late = probe.tick + 45 * TICKS
         while probe.tick < late and self.first_change is None:
             at, mine = self.observe_vehicle(), level.carried(self.unit())
-            if at is None or mine and math.dist(at, mine[CARRIED_POSITION]) > self.near_by + 3:
+            if at is None or mine and math.dist(at, mine.position) > self.near_by + 3:
                 break
             if mine:
-                position = mine[CARRIED_POSITION]
+                position = mine.position
                 way = [m - a for m, a in zip(position[:2], at[:2])]
                 size = math.hypot(*way) or 1.0
                 goal = tuple(m + 8 * w / size for m, w in zip(position[:2], way)) + (position[2],)
@@ -420,7 +420,7 @@ class DrivenAway:
     def place_verdict(self):
         """Where the next one stands, and whether the old one is still there."""
         one = self.vehicle
-        new, kept = Level(self.probe).place(self.first_change[1]), is_there(self.level, one.first)
+        new, kept = Level(self.probe).position_of(self.first_change[1]), is_there(self.level, one.first)
         expected = "gone" if one.remove_old_vehicle else "where it was left"
         distance = math.dist(new, one.home) if new is not None else None
         seen = "%.1f units from it" % distance if new else "nothing there"

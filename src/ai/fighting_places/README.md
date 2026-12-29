@@ -1,23 +1,26 @@
 # Firing positions: where an actor fights, hides and searches from
 
 A firing position is a place from which an actor, the mind of a character, can fight. Most are placed in the level. A
-zone holds areas, an area holds positions, and a squad's order names the areas for its members. The game makes others
-during play around an object, in rings or at its cover markers. An actor claims one position at a time, and no two
+zone holds areas, and each area groups positions. A squad uses its target's areas, the areas of its order or, without
+either, its starting zone. During play the game also makes sets of positions around objects, in rings or at cover markers. An actor claims one position at a time, and no two
 actors own the same one.
 
 ## How it works
 
 1. A behavior fills in a request that says what the place is for, such as combat, retreat, cover, a lost target or a
    hazard to avoid. It calls [`actor_find_firing_position`](actor_firing_position_request.cpp).
-2. [`firing_position_search_prepare`](firing_position_search.cpp) adds the target and the limits. Unless the request
-   says otherwise, the way may be 15 world units long on foot, 30 in flight and 80 at the wheel.
+2. [`firing_position_search_prepare`](firing_position_search.cpp) fills in the target and the travel limit. A limit of
+   zero selects the default. The route must be shorter than 80 world units for a driver, 30 for other flyers and
+   15 otherwise.
 3. [`firing_position_collect_candidates`](firing_position_search.cpp) lists up to 512 positions: first those of the
-   squad's areas, then those of the set that the actor uses. A teammate's position counts only if the teammate is still
-   at least one unit away and twice as far from it as the actor.
-4. [`firing_position_select_best_candidate`](firing_position_selection.cpp) measures the way to each of them, for ground
-   troops with a single path search. [`firing_position_score_candidates`](firing_position_scoring.cpp) gives points for
-   all that needs no view. In the order of their points the best are then tested for sight
-   ([`firing_position_classify_visibility`](firing_position_scoring.cpp)) and rated by it. The highest total wins.
+   squad's areas, then any positions from the actor's set around an object. A teammate's position counts only if the
+   teammate is at least one unit from it and at least twice as far from it as the actor.
+4. [`firing_position_select_best_candidate`](firing_position_selection.cpp) measures routes to positions within the
+   straight-line limit. One search from the actor serves all ground routes.
+   [`firing_position_score_candidates`](firing_position_scoring.cpp) applies the rules that need no sight test.
+   Valid positions come first, then those without a warning flag. Higher scores break ties. In that order the search
+   checks the view ([`firing_position_classify_visibility`](firing_position_scoring.cpp)) and flight access where
+   needed. The highest positive total wins.
 5. [`actor_adopt_firing_position`](firing_position_ownership.cpp) claims the winner and can set it as the actor's goal.
    The actor remembers its last four positions, and most searches pass over them.
 
@@ -26,17 +29,19 @@ actors own the same one.
 Two tables near the end of [firing_position_scoring.cpp](firing_position_scoring.cpp) say which rules serve which
 search. For cover these matter most:
 
-- **Hidden** ([`firing_position_score_concealment`](firing_position_scoring.cpp)): 12 points if something near the place
-  blocks the view of the target, 4 if it stands near the target and 10 if it stands elsewhere. A place in plain view is
-  out, except a perch for a flyer.
+- **Hidden** ([`firing_position_score_concealment`](firing_position_scoring.cpp)): a blocked view earns 12 points if
+  the obstacle is near the position, 4 near the target and 10 elsewhere. A clear view rules the position out. A partial
+  view needs the cover flag. Perches have their own scores and earn 6 points even in plain view.
 - **Near** ([`firing_position_score_squad_spacing`](firing_position_scoring.cpp)): up to 12 points for a short way. The
   rule also favors places close to allies and out of their lines of fire.
-- **A safe way** ([`firing_position_score_threat_clearance`](firing_position_scoring.cpp)): up to 8 points if the way
-  keeps its distance from the target. A way that leads too close to it rules the place out.
+- **A safe way** ([`firing_position_score_threat_clearance`](firing_position_scoring.cpp)): 8 points if the route
+  stays at least 80 percent of the actor's present distance from the target, fewer as it comes closer. Below 40 percent
+  the search rejects the position. See also [how the game can misjudge that distance](../../../docs/notes/original_faults.md#characters-controlled-by-the-game).
 - **An edge to lean on** ([`firing_position_score_cover_edges`](firing_position_scoring.cpp)): 4 points for cover with a
   corner or a cover marker on the side of the target.
 
-If no place is within reach, the search can try one at random, which still has to pass the rules.
+If there are candidates but none within the travel limit, the cover search clears the actor's position history and
+tries one candidate at random. It can win beyond the limit or with a score of zero or less. The other rules still apply.
 
 ## Where to start
 

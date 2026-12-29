@@ -584,9 +584,11 @@ def build_phone_test(test, objs, log):
 
 
 def run_light_test(objs, log, report):
-    """Run LIGHT_TESTS in each of LIGHT_RUNS and HALF_TEST in HALF_RUNS the lighter way, and check which way the backend
-    takes with and without the setting (LIGHT_CHOICES). Return 0 when the requested runs pass without watch reports
-    and the choices hold. Skip with 0 without Vulkan."""
+    """Test lighter shading and the backend's choice of shading with and without the player's setting.
+    Run LIGHT_TESTS on each card in LIGHT_RUNS and HALF_TEST on each in HALF_RUNS.
+    These runs must use lighter shading, pass their checks and produce no watch reports.
+    For LIGHT_CHOICES, check only the shading message and the exit status.
+    Return 0 if all checks pass. Skip with 0 without Vulkan."""
     title = "the lighter way of shading"
     folder = build_watch("light", log, report)
     lacking = build_watch("light-lacking", log, report, LIGHT_LACKS)

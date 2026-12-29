@@ -147,10 +147,11 @@ static inline int port_address(DWORD mode, long i, DWORD size, DWORD *out)
 	return 1;
 }
 
-/* a float's whole number as a long; for one a long cannot hold (NaN or
-   an infinity, which a vertex program's coordinate can be) the lowest long,
-   as the processor's own conversion gives it: the address mode then brings
-   it into the level or to the border */
+/* Return the whole part of a texel coordinate as a long.
+   Use the processor's signed 32-bit conversion rule. A value outside
+   that range, a NaN or an infinity gives -2147483648. A vertex program
+   can produce such coordinates. The address mode then brings the
+   coordinate into the level or sends it to the border. */
 static inline __attribute__((always_inline)) long port_texel_whole(float value)
 {
 	return value >= -2147483648.0f && value < 2147483648.0f ? (long)value : -2147483647L - 1;
@@ -342,8 +343,9 @@ struct port_plan_stage
 	struct port_plan_write write[8];
 	struct port_plan_input input[4];
 	int need_ab, need_cd, need_sum, ab_dot, cd_dot, muxes, writes;
-	/* a write takes the stage's AB (or its blue), its CD: the products are
-	   scaled for the writes only when one does */
+	/* keep_ab is set if a write takes AB or copies its blue to alpha.
+	   keep_cd means the same for CD. Only products used by these
+	   writes need their own scaling. */
 	int keep_ab, keep_cd;
 	/* the inputs that read constants alone (the zero register, the stage's
 	   constants) as they come out of their mappings, and the products of
@@ -582,9 +584,11 @@ struct __attribute__((aligned(64))) port_wide_register
 };
 #define PORT_WIDE_REGISTERS 64   /* the vectors of S */
 
-/* how a draw's spans are shaded (port_plan_wide_of): a pixel at a time, side by
-   side, or side by side with stages that use an earlier one's texel (the
-   water's, the dot products) */
+/* port_plan_wide_of chooses how a draw runs its texture stages.
+   NONE runs them one pixel at a time. The color combiners can still
+   run on four pixels together. PLAIN runs the stages side by side.
+   FED also runs them side by side and lets a stage use an earlier
+   stage's texel for water or a dot product. */
 enum { PORT_WIDE_NONE, PORT_WIDE_PLAIN, PORT_WIDE_FED };
 
 struct port_pixel_plan

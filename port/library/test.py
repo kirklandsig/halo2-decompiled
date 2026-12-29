@@ -193,7 +193,10 @@ def measure_films(drive, base, log):
     run(RUNTIME_CC + ["-Wall", "-Wextra", "-Werror", "-shared", "-fPIC", LIBRARY / "movie_loader_test.c", "-o", shim],
         log)
     cases = runpy.run_path(str(LIBRARY / "movie_test.py"))
-    return cases["measure"](binary, mac, shim, OUT, drive, log)
+    result = cases["measure"](binary, mac, shim, OUT, drive, log)
+    # Check the test's own frame index reader even when no game films are available.
+    run([sys.executable, "-B", LIBRARY / "movie_index_test.py", binary], log)
+    return result
 
 
 def main():

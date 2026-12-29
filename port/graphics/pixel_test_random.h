@@ -33,7 +33,8 @@ static void begin_plain_frame(void)
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
 }
 
-/* Keep the pixels read back as the test's copy so test.py can compare the checksum across runs. */
+/* Save the pixels read back and present the frame. present prints the saved copy's checksum
+   so frame_tests.py can check the frame file. */
 static void keep_frame_and_present(void)
 {
 	memcpy(g_expected, g_read, g_width * g_height * 4);

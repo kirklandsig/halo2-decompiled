@@ -199,8 +199,9 @@ def past_places(built, path, jobs):
 def inside_join(rows, keys, paths, outdir, spell, load=None):
     """Join globals to their records in copies of the object files and return the updated paths in input order.
     Delete outdir even if nothing needs joining. Each key identifies its path in the join plan.
-    spell maps a symbol to its name in the copy. load reads an object's bytes. It is inside.Elf by default and
-    inside.Coff for Windows. Raise ValueError if a planned join cannot be applied."""
+    spell maps a symbol to its name in the copy. load parses the object's bytes.
+    It defaults to object_files.Elf. The Windows link passes object_files.Coff.
+    Raise ValueError if a planned join cannot be applied."""
     if outdir.exists():
         shutil.rmtree(outdir)
     if not inside.to_join(rows):

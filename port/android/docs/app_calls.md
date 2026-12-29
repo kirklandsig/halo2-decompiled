@@ -20,7 +20,10 @@ the game finds its memory.
   the game's counters. Its two hints, **Drag to move** and **Drag to look**, are there [while the player can look
   around](#whether-the-player-can-look-around), until the first drag in a level. The controls are laid out in millimeters
   by the dots per inch that the phone states. As some state a wrong number, a millimeter there is no less than a 120th and
-  no more than a 50th of the picture's height.
+  no more than a 50th of the picture's height. [TouchLayout](../app/java/TouchLayout.java) has their places and sizes and
+  the changes that the player [made to them](playing.md#arrange-the-touch-buttons).
+  [ArrangeView](../app/java/ArrangeView.java) shows and changes the same layout, and both draw it by
+  [TouchPicture](../app/java/TouchPicture.java).
 - [Touch](../app/java/Touch.java) keeps each finger on the control it touched first. A drag that looks around is added
   up for about 33 ms and becomes the right stick's place. It counts in millimeters, so the screen's size and density do
   not matter. At the usual camera speed 80 mm a second is the whole way, at twice [the speed](playing.md#look-around-by-touch)

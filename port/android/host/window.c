@@ -34,7 +34,7 @@ static int start(char *why, size_t room)
 	unsigned width, height;
 	(void)why;
 	(void)room;
-	/* Initialise the common window scale. Android chooses the actual size. */
+
 	port_window_first_size(0, 0, &width, &height);
 	return 1;
 }

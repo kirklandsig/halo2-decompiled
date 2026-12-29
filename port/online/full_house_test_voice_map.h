@@ -107,7 +107,7 @@ static real house_in_reach(long talker, unsigned int now, bool *sure, bool *mayb
 	*sure = *maybe = false;
 	for (long i = 0; i < PLAYERS; i++)
 	{
-		if (!(house.own_mask >> i & 1) || muted_pair(i, talker))
+		if (!(house_samples.own_mask >> i & 1) || muted_pair(i, talker))
 			continue;
 		bool lives = voice_player_is_alive(i);
 		if (!known || !voice_position(i, here) || (!lives && !talker_lives))
@@ -146,7 +146,7 @@ static void house_reach_adds_up(int t, unsigned int now, unsigned int passed, bo
 	   (voice_observer_update_talk_button 0x57620,
 	   voice_observer_update_local_talkers 0x57360) */
 	for (long i = 0; house_turn.radio && i < PLAYERS; i++)
-		if ((house.own_mask >> i & 1) && !muted_pair(i, talker) && voice_players_on_same_side(i, talker))
+		if ((house_samples.own_mask >> i & 1) && !muted_pair(i, talker) && voice_players_on_same_side(i, talker))
 		{
 			house_turn.mate[t] = true;
 			house_allow_late_speech(talker, now);

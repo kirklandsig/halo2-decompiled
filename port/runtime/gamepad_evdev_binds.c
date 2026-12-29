@@ -282,7 +282,8 @@ void port_map_key(struct port_evdev_pad *pad, int code, int value)
 	}
 }
 
-/* a hat gives what the bindings of the directions it is pushed to say */
+/* Update every binding for this hat. A binding is active if the hat
+   points in any of the directions in its mask. */
 void port_map_hat(struct port_evdev_pad *pad, int hat, int axis, int value)
 {
 	const signed char *axes = pad->hat_axes[hat];

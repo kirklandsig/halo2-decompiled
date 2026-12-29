@@ -50,9 +50,11 @@ static inline __attribute__((always_inline)) void port_plan_lods_check(unsigned 
 	}
 }
 
-/* Packs the triangle's planes once for port_pixel_plan_lods_at to use
-   at each pixel. The u and v vectors hold one stage per lane, and
-   need_p holds one coordinate per lane. */
+/* Pack the triangle's planes for the band's pixel and span calculations.
+   The u and v vectors hold one stage per lane. Each vector in need_p
+   holds one coordinate per lane. The plain rasterizer packs the planes
+   once per triangle in the band. port_wide_alone packs them for each
+   group of pixels it handles when it has planes. */
 void port_pixel_plan_lods_triangle(struct port_pixel_plan *plan, unsigned band, struct port_lod_planes const *planes)
 {
 	struct port_plan_band *b = &port_plan_bands[band];

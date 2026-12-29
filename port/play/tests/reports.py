@@ -301,8 +301,10 @@ def map_letters_side_by_side():
 def readme_is_a_document():
     """Check the length of the README and of its pages in docs/, their line widths, and that they name each file and script.
     (tests/test_links.py looks for the headings that a script names.)
-    Also check that these pages and the folder's Python and text files speak of no numbered round or lane and of no
-    lettered run: the words "round" or "lane" with a number, or "run" with a single letter."""
+    Also check for numbered rounds and lanes and runs named by a single letter.
+    The pages and the Python and text files use different patterns below.
+    In Python and text files, look for round numbers with at least three digits and lane numbers with one or two.
+    Both must start with a nonzero digit. Allow matches in reports.py."""
     readme = open(os.path.join(HERE, "README.md")).read()
     pages = {name: open(os.path.join(HERE, "docs", name)).read() for name in os.listdir(os.path.join(HERE, "docs"))}
     assert len(readme.split("\n")) <= 200, "README.md: %d lines" % len(readme.split("\n"))

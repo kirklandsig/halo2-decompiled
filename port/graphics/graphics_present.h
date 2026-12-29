@@ -44,7 +44,8 @@ void port_frame_copy(unsigned char const *pixels, DWORD width, DWORD height, uns
 void port_frame_queued_hand(void);
 /* whether the notes are written with no picture (HALO2_PORT_FRAME_NOTES=1) */
 int port_frame_notes_alone(void);
-/* At shutdown, wait up to five seconds for the writer's current frame. */
+/* Wait up to five seconds for the writer to finish its current frame.
+   The app calls this before it pauses. The same wait runs at shutdown. */
 void port_frame_file_finish(void);
 /* the frame the window was handed, written to a file of its own (HALO2_PORT_WINDOW_FRAME_FILE, the frame numbered
    HALO2_PORT_FRAME_NUMBER alone), so a test can compare it with the frame file's */

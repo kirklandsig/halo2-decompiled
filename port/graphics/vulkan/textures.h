@@ -165,7 +165,9 @@ struct port_vk_texture_upload
 enum { PORT_VK_SPANS_COUNT, PORT_VK_SPANS_COMPARE, PORT_VK_SPANS_COPY };
 enum { PORT_VK_PALETTE_BYTES = PORT_PALETTE_ENTRIES * sizeof(DWORD) };
 
-/* Process one range and advance the offset in the packed copy. Return 1 at the first difference. */
+/* Counts, copies or compares one range of source bytes.
+   A difference returns 1 and leaves the offset unchanged.
+   Otherwise the offset advances by the size of the range and the function returns 0. */
 PORT_VK_INLINE int port_vk_texture_range(int op, unsigned char *kept, size_t *at,
 	void const *from, size_t size)
 {
@@ -275,10 +277,12 @@ static struct port_vulkan_texture *port_vk_texture_find(struct port_sampler cons
 /* Indices in port_vk_compare_count, reported in this order by port_vulkan_texture_compare_counts. */
 enum { PORT_VK_TEXTURES_COMPARED, PORT_VK_TEXTURES_CHANGED, PORT_VK_TEXTURES_CURRENT };
 
-/* whether a filled texture's image still holds what the memory has: the bytes
-   are compared with the copy it keeps, once in each of the memory's epochs
-   (graphics_target.h's port_memory_epoch), and once more after a busy test of
-   that memory, as the game may write there then (port_vulkan_memory_marked) */
+/* Returns 1 if the image still matches the texture in game memory.
+   Returns 0 if the saved copy is missing or differs from the source.
+   A match lasts for the current memory epoch (port_memory_epoch in graphics_target.h).
+   The game may write to memory after checking whether it is busy.
+   port_vulkan_memory_marked clears the comparison epoch for overlapping
+   textures so the next draw checks their bytes again. */
 static int port_vk_texture_unchanged(struct port_vulkan_texture *texture, struct port_sampler const *s, DWORD levels,
 	DWORD runs)
 {
@@ -426,12 +430,13 @@ static int port_vk_texture_staged(struct port_vulkan_texture *texture, struct po
 		*offset = PORT_VK_PART * PORT_VULKAN_STAGING_BYTES + ((port_vk_texture_staging_used + mask) & ~mask);
 		if (port_vk_texture_to_staging(texture, s, upload->faces, upload->levels, *offset, regions))
 			return 1;
-		/* A channel is no whole number over its divisor, or scratch space ran out. The exact way
-		   takes floats for its format from here on */
+		/* A channel cannot be represented exactly with its divisor, or the decoder
+		   runs out of scratch space. The exact path uses floats for this format
+		   until the port releases the Vulkan device. */
 		if (s->format < sizeof(port_vk_bytes_refused))
 			port_vk_bytes_refused[s->format] = 1;
-		/* (the lighter way takes the nearest bytes then, as a small chip
-		   filters no four floats) */
+		/* The lighter path tries rounded bytes first because small chips cannot
+		   filter four floats. If rounded bytes also fail, retry with floats. */
 		if (port_vk_light && !rounded)
 		{
 			rounded = 1;

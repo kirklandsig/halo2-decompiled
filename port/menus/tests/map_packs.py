@@ -120,7 +120,9 @@ def map_pack_sum():
 
 @check
 def map_pack_number():
-    """A map that gets another number and another place in the list: its sum stays that of its words, and nothing else changes."""
+    """Check that renumber changes only the map number, menu order and checksum.
+    The checksum is the exclusive OR of all 32-bit words after the header.
+    The scenario index 0xe1740001 selects entry 1 in the tag list. The reader must ignore the high 16 bits."""
     first, second, memory = 0x100, 0x1100, 0x3000
     list_at = 0x20                                              # in the first block
     scenario_at, menu_at, entry_at = 0x10, 0x3c0, 0x3e0         # in the second
@@ -160,7 +162,7 @@ def map_pack_number():
 
 @check
 def map_pack_reported_lengths():
-    """The lengths that a player told of: two maps and five."""
+    """Check that patch_v3.lvl and patch.lvl have the lengths a player reports for packs of two and five maps."""
     for count, length in ((2, 370696), (5, 926728)):
         with tempfile.TemporaryDirectory() as folder:
             made.write_reported(folder, [made.patch(70001 + i, "made_up_%d" % i, "Made up", 5) for i in range(count)])

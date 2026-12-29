@@ -61,7 +61,9 @@ static inline int port_separator(unsigned short c)
 	return c == '/' || c == '\\';
 }
 
-/* where a path's last letter begins (host_windows_names.c) */
+/* Returns the byte offset to test for a trailing separator, or 0 for
+   an empty path. The scan skips the second byte of a double-byte
+   character and visits every byte of UTF-8 (host_windows_names.c). */
 size_t port_last_letter(const char *path);
 
 /* Takes the separators off a path's end, but for the one that names a whole disk (host_windows_names.c). */

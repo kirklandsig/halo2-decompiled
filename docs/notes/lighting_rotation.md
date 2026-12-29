@@ -2,7 +2,8 @@
 
 `spherical_harmonics_rotate` takes the result first, then the rotation, coefficients and order.
 The renderer calls it separately for red, green and blue. Each coefficient weights a
-function of direction. Functions of the same degree form a band. The constant coefficient
+function of direction. Functions of the same degree form a band. The order counts
+the bands, including the constant band of degree 0. The constant coefficient
 at index 0 survives unchanged. The remaining coefficients mix only within their band.
 
 | Band | Indices | Matrix | When applied |

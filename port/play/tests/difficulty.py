@@ -66,7 +66,9 @@ def difficulty_from_the_one_chosen_last():
 
 @check
 def difficulty_refused():
-    """No such difficulty, a script that never comes to its screen, and no script at all."""
+    """Check that with_difficulty rejects an unknown difficulty and a request to change the difficulty
+    in a script with no difficulty screen.
+    Check that run.py rejects a difficulty request without a script."""
     bad = (("1 press a-button 8  # the title\n", "easy"), ("180 press a-button  # choose difficulty\n", "hard"))
     check_rejected(lambda pair: script_copy.with_difficulty(*pair), bad)
     refused(["--name", "none", "--out", os.path.join(scratch(), "difficulty"), "--dry-run", "--difficulty", "easy"])

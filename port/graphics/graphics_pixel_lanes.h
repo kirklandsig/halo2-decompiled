@@ -204,9 +204,10 @@ PORT_W_INLINE void PORT_W(weigh)(struct port_plan_texture const *t, wide_vec con
 	}
 }
 
-/* the whole number below each lane's value and what is left of it
-   (port_floorf's, within 2^31 of 0; with eight lanes at any number, the
-   whole number as port_texel_whole's) */
+/* Return each lane's floor as an integer and put the value minus its
+   floor in REST. Within 2^31 of zero the floor agrees with port_floorf.
+   With eight lanes the integer agrees with port_texel_whole(port_floorf(v))
+   for any input v. */
 PORT_W_INLINE wide_ivec PORT_W(floor)(wide_vec v, wide_vec *rest)
 {
 #if PORT_WIDE_LANES == 8

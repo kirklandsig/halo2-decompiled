@@ -24,7 +24,8 @@ PUSH, PUSH_LEVEL = 60, 14
 # Where a push would otherwise cap at PUSH_LEVEL, it lasts RUN_PUSH ticks at most in a run or on a goal of HURRY.
 # In a run the next push follows after RUN_NEXT ticks, while the stick is still held.
 RUN_PUSH, RUN_NEXT = 20, 12
-# A blocked waypoint allows two detours on ordinary ground and six over the shaft.
+# Allow two detour attempts on ordinary ground and six over the shaft.
+# Moving to the next waypoint does not reset the count.
 FAILURE_LIMIT, DETOUR_LIMIT, SHAFT_DETOUR_LIMIT = 3, 2, 6
 STRAIGHT_FAILURE_LIMIT = 2
 RUN_UP_AIM_LIMIT = 8                        # short pushes to line up a jump
@@ -350,7 +351,8 @@ class Walk:
         return self.push_on(goal, way, pos, fw, tick)
 
     def push_on(self, goal, way, pos, fw, tick):
-        """Move toward the next waypoint. Jump up to marked landings. After a failed push, try a hop
+        """Move toward the next waypoint. Return True if the unit waits for the view to turn or starts a push.
+        Return False if neither happens. Jump up to marked landings. After a failed push, try a hop
         unless the unit is at an edge or the goal is in NO_HOP."""
         s, w = self.s, way[self.s["known_point"]]
         spot, away, up = self.unframe(w), self.away_from(way, pos), len(w) > 3

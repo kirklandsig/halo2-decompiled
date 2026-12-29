@@ -169,9 +169,10 @@ static void test_triangle(struct port_triangle *triangle, struct port_pixel_stat
 		break;
 	case 6: case 7: case 8:
 	{
-		/* a right triangle whose stages change by about as many texels a
-		   pixel as takes some stage past level 0: a half of log2(rho)
-		   and the bias at 0, 0.25 or 0.5, give or take a few last bits */
+		/* Make a right triangle with texture changes near the thresholds for reading past level 0.
+		   For each stage, choose the texels per pixel so that log2(texels per pixel) plus the
+		   stage's bias is 0, 0.25 or 0.5. Then vary the texture change by a few bits in the
+		   last place to try values on both sides. */
 		static float const levels[] = { 0.0f, 0.25f, 0.5f };
 		float side = (float)(1 + test_next() % 64);
 		triangle->x[0] = triangle->x[2] = floorf(cx) + 0.5f;
@@ -491,8 +492,10 @@ static void test_record_both_ways(struct test_draw const *draw, size_t first, te
 	}
 }
 
-/* Compares the lighter path's shared corners of a draw with the full rule's, triangle by triangle. Adds the triangles that
-   shared theirs to *shared and a draw with a difference to *different. Returns how many corners were written. */
+/* Compare the lighter path's corners with the full calculation for each triangle that can share vertices.
+   On success, add the number of such triangles to *shared and return the number of corners written.
+   A triangle counts even if no other triangle uses its vertices.
+   If the results differ or the vertex list cannot be allocated, increment *different and return 0. */
 static unsigned long test_light_draw(struct test_draw const *draw, unsigned const (*places)[3], unsigned long *shared,
 	unsigned long *different)
 {

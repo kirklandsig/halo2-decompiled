@@ -28,8 +28,10 @@
      first vertices only. A draw that needs more is refused, and the next must not
      take the numbers it gave for its own.
 
-   Argument 1: how many draws; 2: which of the test's random sequences they come
-   from (0, 1, ...). Prints "queued_corners: <draws> draws, <joined>
+   Argument 1 gives the number of attempts to start a place with a draw.
+   The printed draw count includes refused attempts. It excludes the extra
+   draws that try to join a place. Argument 2 selects the random sequence
+   (0, 1, ...). Prints "queued_corners: <draws> draws, <joined>
    joined, <triangles> triangles, <corners> corners by <vertices> vertices, <restarts>
    times counted from the start, <emptied> times given back, <refused> without
    memory, <wrong> wrong". The corners and the vertices are those of the draws

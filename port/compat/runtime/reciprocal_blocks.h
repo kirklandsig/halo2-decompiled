@@ -2,8 +2,9 @@
    game's x86 assembly blocks. The macros in msvc.h that begin with PORT_RSQRT
    and PORT_RCP call them. With HALO2_PORT_RECIPROCAL=table a routine takes the
    result from the tables in reciprocal.h, which is the same on every PC.
-   Otherwise it executes the instruction directly. The vector calls in
-   xmmintrin.h read the same setting. Start at PORT_RECIPROCAL_ROUTINE.
+   Otherwise it executes the instruction directly. On x86 the vector
+   calls in xmmintrin.h use the same setting. On other processors they
+   always use the table. Start at PORT_RECIPROCAL_ROUTINE.
    Part of msvc_runtime.c. */
 int port_reciprocal_by_table;
 

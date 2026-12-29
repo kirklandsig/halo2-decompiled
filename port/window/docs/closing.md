@@ -9,8 +9,10 @@ it is leaving, and what it does if it runs short of memory addresses.
 
 In a solo campaign the game keeps checkpoints in files on its drive `n`,
 [a folder on the PC](../../docs/saves.md), not in the player's profile.
-Leaving the level writes the last one to the profile
-(`main_perform_quit` in `src/main/main_quit_and_bsp_switch.cpp`).
+On "save and quit", `main_perform_quit` in `src/main/main_quit_and_bsp_switch.cpp`
+calls `game_state_save_to_profile` in `src/saves/game_state_memory.cpp`.
+It tries to restore the last checkpoint and writes the resulting game state
+to the profile.
 
 The title bar's cross, Alt+F4 and the desktop's close command all ask for
 the same quit as the pause screen's "save and quit". The title says
@@ -32,8 +34,8 @@ the first close.
 | a solo campaign level, including a scene in one | leaves the level first to save the last checkpoint |
 | an active system link session with other machines | leaves the session first, even in a lobby |
 | anywhere else, including a local split screen game or a [cooperative campaign](../../docs/saves.md) | ends at once. A cooperative campaign keeps no checkpoint in the profile |
-| a second close before a frame has handled the first | ignored for 30 seconds after the first close. After that it ends the game at once |
-| a second close while the game waits for a disk that is away, with the [folder of your saves](../../docs/saves.md) on it | ignored for the first half second after the first close. After that it ends the game at once: no frame may ever come. If the disk comes back before the second close, the first one goes on and leaves the level or the session, as in the first two rows |
+| a second close before a frame has handled the first, unless the game is waiting for a missing disk | ignored for 30 seconds after the first close. After that it ends the game at once |
+| a second close while the game waits for the disk with the [folder of your saves](../../docs/saves.md) | ignored for the first half second after the first close. After that it ends the game at once. Without the disk the game may never draw another frame. If the disk comes back, the next frame can handle the first close |
 | a second close after a frame has handled the first | ignored for the first half second after the first close. After that it ends the game at once, even during a save |
 | the level has not ended after 30 seconds or the session after 12 seconds | ends anyway. The log says whether the save was missed or the other machines may not have been told |
 | the user signs out of Windows or Windows shuts down | skips the save and session waits. The program's exit functions get up to 4 seconds before the window answers Windows |
@@ -41,8 +43,9 @@ the first close.
 | Ctrl+C where the game was started | ends at once |
 | `HALO2_PORT_WINDOW_CLOSE=now` | ends at once everywhere |
 
-The waits for a level, the menus or a session count at most one second
-between frames. A PC that sleeps for an hour cannot use up the wait
+For a player's close, the wait for the level or session to end starts
+when a frame handles the first close. The waits for a level, the menus
+or a session count at most one second between frames. A PC that sleeps for an hour cannot use up the wait
 in its sleep. The time between two close requests uses the clock
 directly.
 
@@ -69,9 +72,11 @@ The check is off in a 64-bit program.
 3. If either check fails or the port reports a failed allocation, the
    window releases the reserves. What happens next depends on the game.
 
-These are the defaults. `HALO2_PORT_WINDOW_ROOM=FITS,HELD` sets the
-sizes in MB of the block tested and the block reserved, in that order.
-`HALO2_PORT_WINDOW_ROOM=0` turns off the address checks.
+`HALO2_PORT_WINDOW_ROOM=FITS,HELD` sets the sizes in MB of the block
+tested and the block reserved, in that order. Both default to 48.
+Give `FITS` alone to keep the usual reserve. Each size can be 0 to
+2,048. A zero `HELD` leaves no reserve. `HALO2_PORT_WINDOW_ROOM=0`
+turns off the address checks.
 
 | What is played | What happens |
 | --- | --- |

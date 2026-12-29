@@ -5,7 +5,11 @@
    how often the sound's device went and came back. If the lines taken out
    have one of the two once more than the other, its last line stays too
    (port_log_sound_left_out). Before reporting a crash, the program prevents
-   new cuts and waits up to two seconds for a cut already in progress. */
+   new cuts and waits up to two seconds for a cut already in progress.
+
+   Start at port_log_watch. It reads the limit. If the program owns the log
+   and the limit is nonzero, it tries once to start port_log_look,
+   the thread that checks the file size. port_log_cut trims the file. */
 #ifdef _WIN32
 #include "host_windows.h"
 #else
@@ -239,9 +243,11 @@ void port_log_settle(void)
 		port_log_give();
 }
 
-/* one of the log's first lines: which folder has the game's files. The file
-   for a helper leaves that name out wherever it stands (windows/report.c,
-   linux/check-pc.sh). The settings come next (port_player_settings) */
+/* Logs the path to the player's copy of the game once at startup if the path is set.
+   Keep this line near the start of the log. The Windows report looks for it only in the first part.
+   The programs that prepare a report for a helper use this line to remove the
+   path wherever it appears (windows/report.c, linux/check-pc.sh).
+   The settings come next (port_player_settings). */
 static void port_log_say_folder(void)
 {
 	static int written;

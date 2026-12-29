@@ -5,9 +5,9 @@ requires `object_model_bind_transforms` to succeed. The physics model needs at l
 body.
 
 `crate_create` clears `crate_flags`. Mask 1 in the definition's `creation_flags` sets
-mask 2 in `crate_flags`. The rigid body scan also sets this mask if every body's `level`
-is 1 or 2. Collision queries that use `k_collision_damage_mask` skip crates with this
-mask set.
+mask 2 in `crate_flags`. The rigid body scan also sets mask 2 if every body's `level`
+is 1 or 2. Collision queries that use `k_collision_damage_mask` skip crates with
+mask 2 set in `crate_flags`.
 
 Phantom forces act on bodies that overlap a phantom shape in the crate's physics model.
 `crate_update` calls `physlib_component_apply_phantom_forces` with a scale of 1 when

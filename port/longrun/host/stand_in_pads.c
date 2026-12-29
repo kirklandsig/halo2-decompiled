@@ -133,14 +133,14 @@ static int answer(const char *who, unsigned long request, void *out)
 typedef int (*ioctl_call)(int fd, unsigned long request, ...);
 
 /* Answers an event device's question that is asked of a terminal, with -1 if the terminal is not one of pads.py's.
-   Every other call goes on to the C library's function NAME. */
-static int asked(const char *name, int fd, unsigned long request, void *argument)
+   Every other call goes on to the C library's function named by own_call_name. */
+static int answer_or_pass_on(const char *own_call_name, int fd, unsigned long request, void *argument)
 {
 	struct stat status;
 	char who[64] = "";
 	if (_IOC_TYPE(request) == INPUT_REQUEST_TYPE && terminal(fd, &status))
 		return read_address(&status, who, sizeof(who)) ? answer(who, request, argument) : -1;
-	return ((ioctl_call)dlsym(RTLD_NEXT, name))(fd, request, argument);
+	return ((ioctl_call)dlsym(RTLD_NEXT, own_call_name))(fd, request, argument);
 }
 
 int ioctl(int fd, unsigned long request, ...)
@@ -150,7 +150,7 @@ int ioctl(int fd, unsigned long request, ...)
 	va_start(list, request);
 	argument = va_arg(list, void *);
 	va_end(list);
-	return asked("ioctl", fd, request, argument);
+	return answer_or_pass_on("ioctl", fd, request, argument);
 }
 
 /* the name the C library's header gives the call with 64-bit times */
@@ -161,7 +161,7 @@ int __ioctl_time64(int fd, unsigned long request, ...)
 	va_start(list, request);
 	argument = va_arg(list, void *);
 	va_end(list);
-	return asked("__ioctl_time64", fd, request, argument);
+	return answer_or_pass_on("__ioctl_time64", fd, request, argument);
 }
 
 /* Ignore SIGHUP so unplugging a gamepad does not end the program.

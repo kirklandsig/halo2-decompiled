@@ -2,7 +2,7 @@
 
 import re
 
-from .common import MISSING_FLAG, MISSING_STATUS
+from .common import MISSING_FLAG, MISSING_STATUS, plural
 from .missing_code import asm_string
 from .run_endings import STOP_EXIT
 
@@ -87,7 +87,7 @@ def windows_missing_line(names, allowed):
     return "%s: %d name%s the port's own files refer to missing from the Windows image (each on a line " \
            "above): %s%s" % (
                "windows link: names missing (%s lets the step go on)" % MISSING_FLAG if allowed else
-               "windows link: failed, names missing", len(names), "" if len(names) == 1 else "s",
+               "windows link: failed, names missing", len(names), plural(len(names)),
                ", ".join(names[:10]) + (", ..." if len(names) > 10 else ""),
                "" if allowed else "; the Windows run is not made and link.py exits with %d (%s lets the step "
                "go on)" % (MISSING_STATUS, MISSING_FLAG))

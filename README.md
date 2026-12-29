@@ -746,6 +746,8 @@ People who took part without a merged pull request of their own:
 - [mikedreambooth](https://github.com/mikedreambooth): found black blocks in the
   picture on an Intel Arc chip (#2536), with a video and a log, and tries
   switches with us to find the cause.
+- [polyzitas](https://github.com/polyzitas): asked for touch buttons that a player
+  can move and resize (#2548). The app has a page for that now.
 
 If you took part and are not named here, or your entry leaves something out,
 open an issue and it will be put right.

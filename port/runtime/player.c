@@ -203,8 +203,12 @@ static int port_player_copy(int memory, int file, off_t *at)
 	return n == 0;
 }
 
-/* the lines so far into the log, and the standard error to it; 0 when that
-   fails, and then the standard error is unchanged */
+/* Copy the buffered lines to the log and redirect standard error to it.
+   Return 1 if the first copy reaches the end of its input and the
+   redirection succeeds. Otherwise return 0 and leave standard error
+   unchanged. A write error can lose lines even on success. The final
+   copy picks up lines written during the move and does not affect
+   the result. */
 static int port_player_move(void)
 {
 	const int memory = fcntl(2, F_DUPFD_CLOEXEC, 3);

@@ -2,8 +2,10 @@
    both drawing paths. Each triangle holds three vertex numbers.
 
    Start at port_assemble_named. It returns 1 with the list after clipping,
-   culling and rounding to the raster step. If it returns 0, the original
-   vertices and counts are intact and the caller uses port_assemble.
+   culling and rounding to the raster step. On 0, the original vertex
+   positions and triangle counts are intact. Some unfinished vertices
+   may now have their other results. The caller calls port_vertices_finish_all
+   before using port_assemble if the vertices came unfinished.
 
    A triangle written out has 348 bytes, its three corners' numbers 12. The long
    way (graphics_target_draw.c) writes every triangle of a draw out, copies the
@@ -194,8 +196,9 @@ static unsigned port_corner_look(struct port_corner_draw *draw)
 	return any;
 }
 
-/* Puts back x and y of the draw's own vertices, the first `own` in the array, as
-   port_corner_look saved them. Nothing else of a vertex was changed. */
+/* Restores the x and y coordinates that port_corner_look saved for the
+   first own vertices in the array. Any results that port_corner_finish
+   fills in stay in place. */
 static void port_corner_put_back(struct port_corner_draw const *draw, unsigned own)
 {
 	unsigned i;
@@ -656,7 +659,8 @@ static void port_corner_in_order(struct port_corner_draw const *draw)
 	}
 }
 
-/* what the draw's state and its rectangle say, before any vertex */
+/* Sets up the culling, depth, rectangle and texture tests for the draw.
+   Clears the triangle counts before the first vertex is examined. */
 static void port_corner_begin(struct port_corner_draw *draw, struct port_pixel_state const *pixel, int pixel_on,
 	DWORD const rectangle[4])
 {

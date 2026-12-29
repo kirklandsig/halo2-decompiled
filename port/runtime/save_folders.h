@@ -1,9 +1,12 @@
 /* port/runtime/save_folders.h: what the files about the folders of the saves
    share. Include after the host file and thread declarations and runtime.h.
 
-   A saved game is a folder in the root's drive, named by 8 hex digits (the
-   port's choice), holding the game's files and one more, savename.port, with
-   the display name (the game's 16-bit text, as given).
+   A saved game is a folder under the save root. The port gives new
+   folders names of eight uppercase hex digits. A copied folder can
+   have a different name if its console path fits the game's limit
+   (PORT_SAVE_DIRECTORY_KEPT). Each folder holds the game's files and
+   savename.port, which stores the display name as the game supplies
+   it in 16-bit text.
 
      save_folders.c     the game's calls that make, find and delete a save
      save_search.c      the game's search for saves

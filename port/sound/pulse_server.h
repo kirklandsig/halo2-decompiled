@@ -89,7 +89,9 @@ static inline int pulse_look_up_common(void *library)
     return pulse_look_up(library, common, sizeof(common) / sizeof(common[0]));
 }
 
-/* The pointers are NULL without a connection. */
+/* Each pointer is NULL until its object exists. A failed connection
+   attempt can leave the loop and context here until pulse_leave
+   releases them and clears all three pointers. */
 struct pulse_server {
     struct pa_mainloop *loop;
     struct pa_context *connection;
@@ -130,7 +132,9 @@ static inline int pulse_wait(struct pulse_server *server)
     return did ? did : -1;
 }
 
-/* Starts to connect to the user's server; 0 when that fails at once. */
+/* Starts a connection to the user's server. Returns 1 if the attempt
+   starts and 0 if it fails at once. In either case the caller must
+   call pulse_leave when it finishes with the server. */
 static inline int pulse_seek(struct pulse_server *server, int flags)
 {
     server->loop = pulse.loop_new();
@@ -183,7 +187,9 @@ static inline int pulse_write(struct pulse_server *server, const void *samples, 
     return 1;
 }
 
-/* Turns the loop until it has nothing left to do; 0 when the stream is over. */
+/* Runs the loop without waiting until it has no more work.
+   Returns 1 when the loop is idle and 0 if the loop fails or
+   the connection or stream ends. */
 static inline int pulse_send(struct pulse_server *server)
 {
     int did;

@@ -246,7 +246,8 @@ static DWORD checksum(D3DSurface *surface, int *drawn)
 	return sum;
 }
 
-/* Return an opaque texel of a random color. No channel is above 0x7f, so adding ADDED cannot saturate one. */
+/* Return an opaque texel of a random color. Red, green and blue are at most 0x7f each,
+   so adding ADDED cannot saturate any of them. */
 static inline __attribute__((always_inline)) DWORD random_texel(void)
 {
 	return 0xff000000u | (next() & 0x7f7f7f);

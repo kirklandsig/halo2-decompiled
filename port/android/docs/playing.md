@@ -13,19 +13,20 @@ disc, or the disc's files. After that come [map packs](#add-map-packs), [playing
 2. Open the app, tap **Choose disc image** and choose the file.
 3. The page says whether the image is whole and whether it has the films. Then tap **Play**.
 
-The game plays straight from the image. Nothing is copied, so leave the image on the phone where it is. Working maps
-and saves need 2 GiB beside it. If you move or delete the image, the app says so and you choose it again.
+The game plays straight from the image, even if you copied the disc's files into the app earlier. Leave the image
+where it is. Working maps and saves need another 2 GiB. If you move or delete the image, the app says so and uses
+the earlier copy if it is still there. Otherwise choose the image again.
 
 An image in a cloud cannot be played from: copy it into the phone's own storage first. The app also says when a file is
 no image of this game, is packed (ZIP, 7z, CSO, CHD) or is not whole.
 
-The menu shows a film when nobody touches it for 75 seconds. If a small black square stands there for a moment instead,
+After 75 seconds without a press, the title screen or the main menu can show a film. If a small black square appears instead,
 the image probably has a short black film in that film's place, as some that were made smaller do. The report
 ([Share a report](#share-a-report)) says how long each film is that the game opened.
 
 **Copy the files out of the disc image** makes a copy instead, for example when the image is on a slow card. It takes
-about 4.5 GB and some minutes, and can be stopped and carried on like the copy of a folder. After it you can delete the
-image.
+about 4.5 GB and some minutes. You can tap **Stop copying** and later **Continue copying**. Once the app says
+your copy is ready, you can delete the image.
 
 ## Put the files on the phone
 
@@ -48,10 +49,13 @@ Without an image, choose one way to put the disc's files on the phone.
   If the computer cannot see that folder, use the picker. A device without
   a picker, such as some television boxes, can only be filled this way.
 
+When the app says your copy is ready, tap **Play**.
+
 Two buttons on the first page change the copy that the app has:
 
 * **Replace game files** puts another copy in its place, also in the place
   of a cable install. It needs space for both until it finishes.
+  Your map packs stay unless the new copy brings packs of its own.
 * **Delete the app's copy of the game** deletes the app's own copy alone,
   with its map packs and what you put there by cable. Your disc image, the
   folder you copied from, your saves and your settings stay. Uninstalling
@@ -73,7 +77,8 @@ holds](../../docs/map_packs.md).
   several packs, include all the ones you want to keep.
 * **Add map packs** works the same when you play from a disc image.
 * By cable, put the folder `content` into
-  `Android/data/io.github.kirklandsig.halo2port/files/game/`, beside `maps`.
+  `Android/data/io.github.kirklandsig.halo2port/files/game/`.
+  If you play from an image, there need be no `maps` folder there.
 
 A pack may lie up to four folders deep, as in the game on a PC. The app
 copies each pack's own files and nothing else. The first page shows how
@@ -112,7 +117,8 @@ To skip a film, tap anywhere or press **A** on a gamepad. The opening film
 can only be skipped once the menu has loaded, and the credits not at all.
 
 * Press **Start** at the title or to pause in a level. Use the arrows in
-  menus, **A** to choose and **B** to go back. For a profile name, use
+  menus, **A** to choose and **B** to go back. On the first start, press
+  **A** to make a profile. For a profile name, use
   the arrows and **A** on the game's keyboard. **X** erases, **Light**
   inserts a space and **Start** finishes. To take the suggested name,
   press **Start** straight away.
@@ -121,7 +127,7 @@ can only be skipped once the menu has loaded, and the credits not at all.
   **Fire** or **Grenade** with the same finger. **Next grenade** changes
   the type. With two weapons, **Grenade** fires the left one.
   In a level the labels **Drag to move** and **Drag to look** show the two
-  places. Both go at your first drag in either place. You see them only
+  places. Both disappear when you first touch either place. You see them only
   while you can look around, and never in a menu.
 * **A** jumps, **B** strikes and **Y** switches weapons. Tap **X** to reload
   or hold it to use something or get in a vehicle. Hold **Crouch** or tap
@@ -148,10 +154,9 @@ the scores.
 If another app takes over the sound or you unplug headphones, check the
 volume and tap **Resume** when asked.
 
-The app's first page has a button **Settings** with nine choices: the wide picture, the picture stretched over the whole
-screen, the game's language, how the game draws, a second processor core for the drawing, the buttons of a controller (your gamepad), the
-controller that the game shows in its pictures, how fast you look around by touch, and aiming by tilting the phone. All
-are off or as usual until you change them, and a change counts from the next start of the game.
+On the app's first page, tap **Settings** for the choices below. Tap **OK** to keep your changes.
+**Controller buttons** and **Arrange the touch buttons** save their own changes. All changes take effect
+the next time you start the game. A controller here means a gamepad.
 
 ### The wide picture
 
@@ -162,7 +167,8 @@ the console.
 
 The picture is always whole. On a phone that is longer than 16:9 narrow bars stay at the sides, since the game never
 drew anything wider, unless you also stretch the picture (below). The touch buttons lie over the edges of the wide
-picture. They leave its middle free, and the counters of ammunition and grenades in its two upper corners.
+picture. The usual layout leaves the middle free and keeps the buttons clear of the ammunition and grenade counters
+in the upper corners. You can [move the buttons](#arrange-the-touch-buttons).
 
 ### Stretch over the whole screen
 
@@ -190,21 +196,22 @@ The game can work out its colors in two ways. Under **How the game draws** on th
 | --- | --- |
 | Automatic | the game chooses by the phone's graphics chip: the faster way on Qualcomm's chips (Adreno) and on any that works on fewer than 64 pixels at once or does not say, else the exact one |
 | Faster | the graphics chip mixes the colors itself. Some may be a hair lighter or darker than on the console, which is hard to see |
-| Exact | every dot is worked out as the console did it. That is many times the work for the chip. A small one needs half a second for a picture, and even a strong one gets slow in places |
+| Exact | every dot is worked out as the console did it. That is many times the work for the chip. Even a fast phone can slow down in places |
 
 **If the game is jerky everywhere, choose Faster.** The game cannot find out how fast a chip is. A slow chip of another
-maker may work on 64 pixels at once as a strong one does, and **Automatic** takes the exact way on it. On an Adreno 740 a
-player saw steady play and a cooler phone with the faster way, where the exact one had dropped pictures. If you want the
+maker may work on 64 pixels at once as a strong one does, and **Automatic** takes the exact way on it. If you want the
 console's colors to the last step and your phone is strong enough, choose **Exact**.
 
 After a change the first start takes longer again, because the phone prepares the graphics anew for the other way.
 
 ### A second processor core for the drawing
 
-This is a try-out for slow phones. Usually one processor core works out the game and then prepares each picture for the
-graphics chip. Tick **Second processor core for drawing (a try-out)** and tap **OK**, and the two have a core each. The
-picture stays the same. Nobody has tried yet whether a phone gets faster by it. If you try it, please play the same place
-of a level once with it and once without, and [send the report](#share-a-report) of both.
+This is a try-out for slow phones. Usually one thread runs the game and prepares each picture for the graphics chip.
+Tick **Second processor core for drawing (a try-out)** and tap **OK** to let a second thread prepare the picture
+while the game goes on. The picture stays the same.
+
+To see whether it helps, play the same part of a level once with the setting on and once with it off.
+[Share a report](#share-a-report) after each run, before changing the setting or starting the game again.
 
 ### The controller's buttons
 
@@ -229,6 +236,28 @@ twelve here.
 The console came with a big controller first and with a slimmer one later. The sign-in screen and two pages of the
 game's settings show the big one. Tick **Show the slim controller** and tap **OK** to see the slim one there. Nothing
 else changes.
+
+### Arrange the touch buttons
+
+**Arrange the touch buttons** on the page Settings shows the buttons and the stick on the whole screen, where they are in
+play. Behind them you see the shape of your picture, with its black bars if it has any, and the places of its two counters.
+
+1. Drag a button or the stick to another place. The one that you touched last has a white ring.
+2. Tap **-** or **+** in the first row to make the marked button or stick smaller or larger.
+   The second row changes the size of all the controls together.
+3. Tap **Done** to keep the layout. **All as at first** brings the usual one back.
+
+Tap beside the buttons to hide the keys, for example when a button lies under them, and once more to show them.
+
+| What | How far it goes |
+| --- | --- |
+| Size | one control from 50 to 200 percent, all together from 80 to 130. A button stops shrinking at about 7 mm across, or at its usual size if that is smaller. A control that you have moved keeps its place when you change the size of all |
+| Place | anywhere on the screen but for its rim, also over the black bars beside the counters |
+| Two buttons over each other | they may touch or overlap a little. A larger overlap gives both a red ring and the page names them. A finger presses the one whose middle is nearer. The app stops you from moving their centers too close together |
+| The stick | it stays in the left half, and in play it still starts wherever your thumb comes down there. The larger its circle, the farther your thumb goes for a full run. A drag on the right half still looks around |
+| Another screen | on the other screen of a folding phone each button that you moved keeps its distance from the edge, or comes closer to it where there is less room |
+
+If you leave the page with the phone's own Back, it asks whether to keep your changes.
 
 ### Look around by touch
 
@@ -267,18 +296,19 @@ gyroscope the page says so.
 
 ## Share a report
 
-On the first page, tap **Share report** before starting another game.
+On the first page, tap **Share report** before changing any settings or starting another game.
+The app adds your current settings to the report of the last run.
 The app opens Android's share sheet with the build, phone model, Android
 version, page size, graphics details and filtered diagnostics from the
-last run. It says what lay on the two places in memory that the game
-needs, which way of shading the game used and why, where the sound goes,
-and of each film that the game opened its size, its length, its sound and
-how far it was played, or why it did not open. "Lighter" there is the
-way that the page Settings calls faster. One line names the gamepads that
+last run. It says what occupied the two places in memory that the game
+needs, how the game drew the picture and why, and where the sound went.
+"Lighter" in the report means **Faster** in **Settings**. For each film that
+the game opened it gives the size, length, sound and how far it played,
+or why it did not open. One line names the gamepads that
 Android lists, by their names and the numbers of maker and product, and says
 which of them were used. Some phones list a part of the phone itself as a
-gamepad, so the line can name one that you do not have. A name that may be a
-person's is left out.
+gamepad, so the line can name one that you do not have. The app leaves out
+names containing an apostrophe or `@`. Check the other names before sharing.
 After a start without room for the game it lists the ranges in use below
 4 GB. File names of yours are left out. Please send the whole text: some
 programs cut a long one. Nothing is sent automatically.
@@ -303,8 +333,9 @@ the last complete snapshot says the run was cut off. The report includes
 * what the game waited for, as part of its time: its checkpoint, a level's
   data, a map's copy on its way to storage, saves and other files. "Memory"
   counts every wait without file work, also one for another thread.
-  "Processor" is the time in which the game, vertex and drawing parts had
-  none. "Pictures held" counts those the game makes and does not show. After
+  "Processor" counts the time the thread had no processor while running the
+  game, working out vertices or drawing. "Pictures held" counts pictures
+  the game makes and does not show. After
   a return to a checkpoint, a cut or a new place it makes three and shows
   only the last, as on the console.
 * active time from launch to the first visible menu or level picture and

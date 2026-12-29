@@ -754,9 +754,12 @@ void port_voice_decoder_start(struct port_voice_decoder *decoder)
    times the loudest sample all through. Full-scale speech stays far below */
 static const float loudest = 8.0e16f;
 
-/* the sound of a half's excitation. The peaks of its spectrum are drawn out a
-   little, since the coder's noise is heard between them. 0 when the sound is
-   past any speech, or NaN: the decoder has to start again */
+/* Turns half a frame of excitation into speech samples and returns 1
+   on success. It brings out the peaks of the spectrum a little because
+   the coder's noise is audible between them.
+   It returns 0 if the energy of the excitation, the unfiltered speech
+   or the filtered speech reaches the limit or is NaN. The caller must
+   then reset the decoder. */
 static int sound_of(struct port_voice_decoder *decoder, const float *a, const float *excitation, short *samples)
 {
 	float plain[PART], drawn[PART], near_peaks[ORDER], far_peaks[ORDER], before, after, level;

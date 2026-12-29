@@ -1,7 +1,7 @@
 """The clock of the stand-in games: the runner's watch moves it on, and nothing else does.
 
 Each look advances the clock by LOOK_EVERY seconds (runner/watch.py), however long the PC takes. The watch waits for
-the game to finish the work due by then, up to STANDS_STILL seconds of real time. This keeps checks that measure
+the game to finish the work due by then, up to CATCH_UP_LIMIT_SECONDS in real time. This keeps checks that measure
 seconds independent of the PC's speed while the game keeps up. In stand_ins.py, CLOCK_C defines
 g_watch_clock. It holds the current time and the time the game waits for, both in milliseconds.
 
@@ -20,7 +20,7 @@ from runner.processes import end_run as pc_end_run  # noqa: E402
 
 CLOCK = "g_watch_clock"
 # The watch waits at most this many real seconds for the game to catch up each time it advances the clock.
-STANDS_STILL = 120.0
+CATCH_UP_LIMIT_SECONDS = 120.0
 NEVER = 1 << 30
 
 
@@ -44,7 +44,7 @@ class GameClock:
 
     def go_on(self, seconds):
         """Advance the clock by SECONDS and wait for the game to request a later time.
-        Stop waiting after STANDS_STILL real seconds. If the game's clock can no longer
+        Stop waiting after CATCH_UP_LIMIT_SECONDS on the PC clock. If the game's clock can no longer
         be read, sleep for SECONDS in real time so its harness has time to finish."""
         self.now += round(seconds * 1000)
         try:
@@ -52,7 +52,7 @@ class GameClock:
             self.memory.write(struct.pack("<i", self.now))
         except OSError:
             pass
-        until = pc_time.time() + STANDS_STILL
+        until = pc_time.time() + CATCH_UP_LIMIT_SECONDS
         while self.waits_for() <= self.now and pc_time.time() < until:
             pc_time.sleep(0.0003)
         if self.waits_for() == NEVER:

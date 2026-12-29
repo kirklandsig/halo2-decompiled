@@ -57,7 +57,7 @@ static struct { unsigned int clock; long player; long whose; real step; real fro
 static long jump_count;
 static struct { long others_on_foot, own_on_foot, others_driving, own_driving; } jump_comparisons;
 static struct { long vehicle; bool has_way; real at[3]; real way[2]; } jump_drives[PLAYERS];
-static real jump_way_own, jump_way_others;	/* total distances driven by local and remote players */
+static real jump_way_own, jump_way_others;	/* distances driven by local and remote players over the intervals compared */
 static real jump_fastest;			/* greatest distance per tick without a jump */
 static real jump_last[PLAYERS][3];
 static long jump_unit[PLAYERS];
@@ -110,15 +110,16 @@ static real jump_horizontal_step(const real *now, const real *last)
 	return sqrtf(x * x + y * y);
 }
 
-/* Look at the vehicle that a player drives, if any, passed ticks after the last
-   look. Note a jump if its motion per tick changed by JUMP_VEHICLE or more. Also
-   add up how far the vehicles went, and keep the fastest way in a tick
-   that was not a jump (jump_fastest). */
+/* Checks the vehicle this player drives, if any, passed ticks after the
+   last look. A change in motion per tick of JUMP_VEHICLE or more counts
+   as a jump. The first interval supplies the motion for the next comparison.
+   Only intervals with a comparison count toward the distance driven and
+   the greatest speed without a jump (jump_fastest). */
 static void jumps_of_a_drive(long player, long passed)
 {
 	long vehicle = driven_by(player);
 	auto &drive = jump_drives[player];
-	bool own = (house.own_mask >> player & 1) != 0;
+	bool own = (house_samples.own_mask >> player & 1) != 0;
 	bool looked = vehicle != NONE && drive.vehicle == vehicle && passed > 0 && passed <= JUMP_TICKS;
 	drive.vehicle = vehicle;
 	if (vehicle == NONE)
@@ -173,7 +174,7 @@ static void jumps_frame(void)
 			jump_unit[i] = NONE;
 			continue;
 		}
-		bool own = (house.own_mask >> i & 1) != 0;
+		bool own = (house_samples.own_mask >> i & 1) != 0;
 		/* a copy that did several ticks at once drew only the last */
 		if (jump_unit[i] == unit && passed > 0 && passed <= JUMP_TICKS)
 		{

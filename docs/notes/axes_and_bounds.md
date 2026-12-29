@@ -7,8 +7,10 @@ before up.
 `camera_tumbling_axes_update` rotates an existing basis. Each second contributes 0.5 radians
 about the camera's forward axis followed by 0.3 about its up axis. Both rotations act on all
 three vectors of `g_camera_tumbling_axes`. Reversing the rotations generally gives a different
-result. The game calls the function before it draws. The camera is then still that of the last
-frame's interface, which looks along the world's own axes. Nothing reads the result.
+result. [`game_loop_frame_update`](../../src/main/game_loop.cpp) calls the function before
+drawing if game time has advanced. The camera still has the previous frame's interface
+view, whose forward and up vectors are the world's forward and up vectors. Nothing else
+reads `g_camera_tumbling_axes`.
 
 `box3f_include_points` extends the supplied bounds. Existing extrema survive if the new points
 lie inside. In the corner numbers, bits 0, 1 and 2 select the high x, y and z bounds. Each edge

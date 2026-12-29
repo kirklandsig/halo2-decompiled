@@ -15,6 +15,7 @@
 #include "base_definitions.h"
 #include <xtl.h>
 #include "globals.h"
+#include "data_array.h"
 #include "network_session_records.h"
 #include "equipment.h"
 #include "items.h"
@@ -28,6 +29,7 @@
 #include "object_markers.h"
 #include "online_host.h"
 #include "player_queries.h"
+#include "player_slot_state.h"
 #include "system_link_test_host.h"
 #include "test_checks.h"
 #include "unit_record.h"
@@ -46,16 +48,15 @@ extern "C" void *__cdecl port_memcpy(void *to, const void *from, size_t size) { 
 
 enum
 {
-	PLAYERS = 16,
+	PLAYERS = k_variant_player_limit,
 	TICKS_A_SECOND = 30,
 	LEFT_STICK_IN = 0x40,
 	SEAT_ENTRY_MARKERS = 4,
 	RIGHT_STICK_IN = 0x80,
 	TEST_PLAYER_COUNT = 3,
 	CARS = 4,
-	/* The numbers of the objects. UNITS and VEHICLES are the first of a row: add the
-	   player's or the vehicle's index. WEAPON is the one weapon that all players hold. */
-	UNITS = 1,
+	/* Add the player's index to FIRST_UNIT. All players hold the same weapon. */
+	FIRST_UNIT = 1,
 	WEAPON = 50,
 	/* the crate of the ground checks, which is in no table */
 	TEST_CRATE = 7,
@@ -70,7 +71,8 @@ enum
 	THINGS = 4,
 	THING_IDENTIFIER = 1,
 	/* Vehicles follow the pickups in the object table. */
-	VEHICLES = (THING_IDENTIFIER << 16) + THINGS,
+	FIRST_PICKUP = THING_IDENTIFIER << k_record_pool_salt_shift,
+	FIRST_VEHICLE = FIRST_PICKUP + THINGS,
 	CAR_TAG = 2
 };
 static const real SEAT_UPRIGHT = 0.5f, FIRE_AIM = 0.5f;
@@ -92,10 +94,10 @@ struct s_seat_marker_test
 	int failed;
 };
 
-enum { FRAME = 33 };	/* milliseconds that the made-up clock moves on for each frame */
+enum { WORLD_FRAME_MS = 33 };	/* milliseconds that the made-up clock moves on for each frame */
 static unsigned int world_clock = 1000000;	/* milliseconds */
 static byte unit_bytes[TEST_PLAYER_COUNT][OBJECT_SIZE], weapon_bytes[OBJECT_SIZE], car_bytes[CARS][OBJECT_SIZE];
-static long rides_in[TEST_PLAYER_COUNT];			/* the vehicle a player drives, or NONE */
+static long rides_in[TEST_PLAYER_COUNT];			/* the vehicle a player rides in, or NONE */
 static bool on_roof[CARS];
 static unsigned int laid_at[CARS];
 static long laid[CARS];				/* how often each was laid on its roof */
@@ -115,10 +117,10 @@ s_tag_instance *g_tag_instances = tag_instances;
 /* Look up a simulated object by its table reference or its fixed test number. */
 static byte *object_data(long object)
 {
-	if (object >= (THING_IDENTIFIER << 16) && object < VEHICLES + CARS)
-		return (byte *)thing_headers[object & 0xffff].object;
-	if (object >= UNITS && object < UNITS + TEST_PLAYER_COUNT)
-		return unit_bytes[object - UNITS];
+	if (object >= FIRST_PICKUP && object < FIRST_VEHICLE + CARS)
+		return (byte *)thing_headers[object & k_record_pool_index_mask].object;
+	if (object >= FIRST_UNIT && object < FIRST_UNIT + TEST_PLAYER_COUNT)
+		return unit_bytes[object - FIRST_UNIT];
 	if (object == WEAPON)
 		return weapon_bytes;
 	return NULL;
@@ -156,7 +158,7 @@ static void lay_things_about(void)
 		thing->definition_index = i == THING_GRENADE;
 		thing_headers[i].identifier = THING_IDENTIFIER;
 		thing_headers[i].object = thing;
-		put_object(THING_IDENTIFIER << 16 | i, thing_place(i), 0.0f, 0.1f);
+		put_object(FIRST_PICKUP + i, thing_place(i), 0.0f, 0.1f);
 	}
 	((s_weapon_firing_view *)thing_bytes[THING_CARRIED])->item_flags = k_item_carried_flag;
 	((s_pickup_equipment_tag *)thing_tags[0])->kind = _equipment_camouflage;
@@ -173,7 +175,7 @@ static void make_the_world(void)
 	static const vector3f forward = {{1.0f, 0.0f, 0.0f}}, up = {{0.0f, 0.0f, 1.0f}};
 	for (long i = 0; i < TEST_PLAYER_COUNT; i++)
 	{
-		put_object(UNITS + i, 100.0f + 3.0f * (real)i, 0.0f, 0.5f);
+		put_object(FIRST_UNIT + i, 100.0f + 3.0f * (real)i, 0.0f, 0.5f);
 		unit_bytes_of(i)->weapon_object_indices[0] = WEAPON;
 		unit_bytes_of(i)->secondary_weapon_slot = NONE;
 		rides_in[i] = NONE;
@@ -193,8 +195,8 @@ static void make_the_world(void)
 		car->object_type = _object_kind_vehicle;
 		car->definition_index = CAR_TAG;
 		car->parent_index = NONE;
-		car->driver_index = UNITS;
-		put_object(VEHICLES + k, 20.0f * (real)k, 50.0f, 1.0f);
+		car->driver_index = FIRST_UNIT;
+		put_object(FIRST_VEHICLE + k, 20.0f * (real)k, 50.0f, 1.0f);
 		car->forward = forward;
 		car->up = up;
 		car->replication_entity_index = k;
@@ -223,9 +225,10 @@ static point3f *object_get_world_position(long object, point3f *place)
 }
 static void object_set_position_and_axes(long object, point3f const *, vector3f const *, vector3f const *up, void const *, bool)
 {
-	on_roof[object - VEHICLES] = up->k < 0.0f;
-	laid_at[object - VEHICLES] = world_clock;
-	laid[object - VEHICLES]++;
+	long car = object - FIRST_VEHICLE;
+	on_roof[car] = up->k < 0.0f;
+	laid_at[car] = world_clock;
+	laid[car]++;
 }
 void __stdcall object_change_velocities_and_wake(long, vector3f const *, vector3f const *) {}
 static void object_root_read_velocities(long, vector3f *linear, vector3f *angular)
@@ -233,7 +236,7 @@ static void object_root_read_velocities(long, vector3f *linear, vector3f *angula
 	memset(linear, 0, sizeof(*linear));		/* every vehicle stands against something */
 	memset(angular, 0, sizeof(*angular));
 }
-bool vehicle_is_overturned(long object) { return on_roof[object - VEHICLES]; }
+bool vehicle_is_overturned(long object) { return on_roof[object - FIRST_VEHICLE]; }
 static s_object_marker entry_markers[SEAT_ENTRY_MARKERS];
 static short marker_count;
 static vector3f view;
@@ -255,12 +258,12 @@ static real separation(const real *a, const real *b)
 {
 	return sqrtf((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]));
 }
-/* returns the player's unit and, if asked, the vehicle it drives, or NONE for an unused player slot */
+/* returns the player's unit and, if asked, the vehicle it rides in, or NONE for an unused player slot */
 static long player_unit(long player, long *parent)
 {
 	if (parent)
 		*parent = player < TEST_PLAYER_COUNT ? rides_in[player] : NONE;
-	return player < TEST_PLAYER_COUNT ? UNITS + player : NONE;
+	return player < TEST_PLAYER_COUNT ? FIRST_UNIT + player : NONE;
 }
 static bool player_unit_position(long player, real *place)
 {
@@ -286,7 +289,7 @@ static bool objective_put(long player, const real *place)
 {
 	if (player >= TEST_PLAYER_COUNT)
 		return false;
-	put_object(UNITS + player, place[0], place[1], 0.5f);
+	put_object(FIRST_UNIT + player, place[0], place[1], 0.5f);
 	return true;
 }
 /* always finds a place the requested distance along the x axis from the given point */
@@ -310,17 +313,18 @@ static const char *house_file(const char *what)
 }
 static void path(char *out, const char *, const char *name) { strcpy(out, name); }
 
-/* The folder that all copies share: up to four files, each with what was last written to it. A read ignores the size given it. */
-static struct { char name[64]; int size; byte bytes[256]; } shared_files[4];
+/* The copies share an in-memory folder. Each file holds its most recent write. */
+enum { SHARED_FILES = 4 };
+static struct { char name[64]; int size; byte bytes[256]; } shared_files[SHARED_FILES];
 
 unsigned int PORT_LINK_TEST_CALL port_link_test_milliseconds(void) { return world_clock; }
 unsigned int PORT_LINK_TEST_CALL port_link_test_shared_milliseconds(void) { return world_clock; }
 /* Creates or replaces a file in memory. Returns 0 on success or -1 if a new
-   file needs a slot and all four are in use. The caller must supply a name
+   file needs a slot and all slots are in use. The caller must supply a name
    of at most 63 characters and no more than 256 bytes of data. */
 int PORT_LINK_TEST_CALL port_link_test_write(const char *name, const void *data, int size)
 {
-	for (long i = 0; i < 4; i++)
+	for (long i = 0; i < SHARED_FILES; i++)
 		if (!shared_files[i].name[0] || strcmp(shared_files[i].name, name) == 0)
 		{
 			strcpy(shared_files[i].name, name);
@@ -333,7 +337,7 @@ int PORT_LINK_TEST_CALL port_link_test_write(const char *name, const void *data,
 /* reads the whole file from memory regardless of the size given and returns its size, or -1 if missing */
 int PORT_LINK_TEST_CALL port_link_test_read(const char *name, void *data, int)
 {
-	for (long i = 0; i < 4; i++)
+	for (long i = 0; i < SHARED_FILES; i++)
 		if (strcmp(shared_files[i].name, name) == 0)
 		{
 			memcpy(data, shared_files[i].bytes, (size_t)shared_files[i].size);
@@ -345,12 +349,12 @@ int PORT_LINK_TEST_CALL port_link_test_read(const char *name, void *data, int)
 /* ---- voice: every player has a headset, and only what a check says comes from it ---- */
 
 static const real VOICE_REACH = 9.5f;
-static struct { long own_mask; } house = {1};		/* this copy has the first player */
+static const struct { long own_mask; } house_samples = {1};		/* this copy has the first player */
 static bool objective_teams;
 static unsigned int frames_came[TEST_PLAYER_COUNT];
 
 static long voice_get_player_mask(void) { return (1 << TEST_PLAYER_COUNT) - 1; }
-dword voice_get_local_player_mask(void) { return house.own_mask; }
+dword voice_get_local_player_mask(void) { return house_samples.own_mask; }
 static long voice_get_connected_members(void) { return (1 << TEST_PLAYER_COUNT) - 1; }
 long voice_read_enabled_mask(void) { return (1 << TEST_PLAYER_COUNT) - 1; }
 static bool voice_position(long player, real *place) { return player_unit_position(player, place); }
@@ -368,7 +372,7 @@ int PORT_NET_CALL port_voice_heard_from(unsigned int talker, port_voice_heard *h
 }
 static void step(const char *) {}
 static void frame(void) {}
-static void pace(void) { world_clock += FRAME; }
+static void pace(void) { world_clock += WORLD_FRAME_MS; }
 static void tell(const char *, const char *) {}
 static const char *client_file(const char *name) { return name; }
 static void wait_for_files(const char *, const char *, long, long, unsigned int) {}
@@ -414,7 +418,6 @@ static bool menu_is_loaded(void) { return true; }
 static void session_status(const char *) {}
 static void status(const char *) {}
 static void frames(unsigned int, bool (*)(void)) {}
-void player_slot_sign_out(long);
 void session_search_menu_open(bool);
 void session_search_menu_close(void);
 long session_search_menu_next(long);
@@ -431,7 +434,7 @@ static void every_vehicle_is_laid_on_its_roof(bool nothing_else, const char *wha
 	board_asked = this_copy_leads = true;
 	board_roofs_only = nothing_else;
 	memset(laid, 0, sizeof(laid));
-	for (unsigned int end = world_clock + 60000; world_clock < end; world_clock += FRAME)
+	for (unsigned int end = world_clock + 60000; world_clock < end; world_clock += WORLD_FRAME_MS)
 	{
 		board_frame();
 		for (long k = 0; k < CARS; k++)
@@ -448,14 +451,14 @@ static void every_vehicle_is_laid_on_its_roof(bool nothing_else, const char *wha
 /* Only an empty vehicle on its wheels is available for driving or a roof trial. */
 static void check_free_vehicle(void)
 {
-	const byte *car = object_data(VEHICLES);
-	check(board_vehicle_is_free(VEHICLES, car), "an empty vehicle on its wheels is free");
-	rides_in[0] = VEHICLES;
+	const byte *car = object_data(FIRST_VEHICLE);
+	check(board_vehicle_is_free(FIRST_VEHICLE, car), "an empty vehicle on its wheels is free");
+	rides_in[0] = FIRST_VEHICLE;
 	unit_bytes_of(0)->parent_seat_index = 0;
-	check(!board_vehicle_is_free(VEHICLES, car), "a vehicle with a driver is taken");
+	check(!board_vehicle_is_free(FIRST_VEHICLE, car), "a vehicle with a driver is taken");
 	rides_in[0] = NONE;
 	on_roof[0] = true;
-	check(!board_vehicle_is_free(VEHICLES, car), "an empty vehicle on its roof is unavailable");
+	check(!board_vehicle_is_free(FIRST_VEHICLE, car), "an empty vehicle on its roof is unavailable");
 	on_roof[0] = false;
 }
 
@@ -464,15 +467,15 @@ static void check_drive_slots(void)
 {
 	long filled[MAXIMUM_VEHICLES] = {0};
 	unsigned int filled_at[MAXIMUM_VEHICLES] = {0};
-	check(drive_vehicle_slot(VEHICLES, filled, filled_at) == 0, "the first driver uses the first empty slot");
+	check(drive_vehicle_slot(FIRST_VEHICLE, filled, filled_at) == 0, "the first driver uses the first empty slot");
 	for (long i = 0; i < MAXIMUM_VEHICLES; i++)
 	{
-		filled[i] = VEHICLES + i;
+		filled[i] = FIRST_VEHICLE + i;
 		filled_at[i] = 10;
 	}
 	filled_at[1] = filled_at[3] = 5;
-	check(drive_vehicle_slot(VEHICLES + 2, filled, filled_at) == 2, "a known vehicle keeps its slot");
-	check(drive_vehicle_slot(VEHICLES + MAXIMUM_VEHICLES, filled, filled_at) == 1, "a new vehicle takes the first of the oldest slots");
+	check(drive_vehicle_slot(FIRST_VEHICLE + 2, filled, filled_at) == 2, "a known vehicle keeps its slot");
+	check(drive_vehicle_slot(FIRST_VEHICLE + MAXIMUM_VEHICLES, filled, filled_at) == 1, "a new vehicle takes the first of the oldest slots");
 }
 
 /* --drive: whether a driver whose vehicle does not move backs off within some seconds */
@@ -484,8 +487,8 @@ static bool backs_off(void)
 	rides_in[0] = NONE;
 	memset(&pad, 0, sizeof(pad));
 	drive_pad(0, &pad);
-	rides_in[0] = VEHICLES;
-	for (unsigned int end = world_clock + DRIVE_STUCK + 1000; world_clock < end; world_clock += FRAME)
+	rides_in[0] = FIRST_VEHICLE;
+	for (unsigned int end = world_clock + DRIVE_STUCK + 1000; world_clock < end; world_clock += WORLD_FRAME_MS)
 	{
 		drive_pad(0, &pad);
 		backs = backs || pad.left_y < 0;
@@ -497,12 +500,12 @@ static bool backs_off(void)
 
 static void a_driver_backs_off(void)
 {
-	put_object(UNITS, 0.0f, 0.0f, 0.5f);
-	put_object(UNITS + 1, 30.0f, 0.0f, 0.5f);
-	put_object(UNITS + 2, 40.0f, 0.0f, 0.5f);
+	put_object(FIRST_UNIT, 0.0f, 0.0f, 0.5f);
+	put_object(FIRST_UNIT + 1, 30.0f, 0.0f, 0.5f);
+	put_object(FIRST_UNIT + 2, 40.0f, 0.0f, 0.5f);
 	check(backs_off(), "a driver that heads for somebody and stands against something backs off");
-	put_object(UNITS + 1, 3.0f, 0.0f, 0.5f);
-	put_object(UNITS + 2, 4.0f, 0.0f, 0.5f);
+	put_object(FIRST_UNIT + 1, 3.0f, 0.0f, 0.5f);
+	put_object(FIRST_UNIT + 2, 4.0f, 0.0f, 0.5f);
 	check(backs_off(), "and so does one with nobody to head for");
 }
 
@@ -511,7 +514,7 @@ static void a_driver_backs_off(void)
    first shot. */
 static long meetings_of_a_play(void)
 {
-	for (unsigned int end = world_clock + 5000; world_clock < end; world_clock += FRAME)
+	for (unsigned int end = world_clock + 5000; world_clock < end; world_clock += WORLD_FRAME_MS)
 		hits_frame();
 	return hits_count;
 }
@@ -549,12 +552,11 @@ static void players_find_things(void)
 	long at_weapon[TEST_PLAYER_COUNT] = {0}, at_power_up[TEST_PLAYER_COUNT] = {0};
 	long at_carried_weapon_or_grenade = 0;
 	unit_bytes_of(1)->secondary_weapon_slot = 0;		/* the second player holds two already, */
-	rides_in[2] = NONE;
-	for (unsigned int end = world_clock + 60000; world_clock < end; world_clock += FRAME)
+	for (unsigned int end = world_clock + 60000; world_clock < end; world_clock += WORLD_FRAME_MS)
 	{
 		real at[3];
 		for (long i = 0; i < TEST_PLAYER_COUNT; i++)
-			put_object(UNITS + i, 0.0f, 0.0f, 0.5f);
+			put_object(FIRST_UNIT + i, 0.0f, 0.0f, 0.5f);
 		finds_host_frame(FIND_WEAPON | FIND_POWER_UP, 1 << 2);		/* and the third is busy */
 		for (long i = 0; i < TEST_PLAYER_COUNT; i++)
 		{
@@ -585,13 +587,13 @@ static unsigned int far_talk_of_a_minute(unsigned int parted, unsigned int lasts
 	memset(house_maybe_until, 0, sizeof(house_maybe_until));
 	house_clock = world_clock;
 	house_play_from = world_clock - HOUSE_MAP_FROM;
-	put_object(UNITS, 0.0f, 0.0f, 0.5f);
+	put_object(FIRST_UNIT, 0.0f, 0.0f, 0.5f);
 	for (unsigned int passed = 0; passed < 60000; passed += PORT_VOICE_FRAME_MILLISECONDS)
 	{
 		unsigned int into = passed % HOUSE_MAP_TURN;
 		long talker = (long)(passed / HOUSE_MAP_TURN) % TEST_PLAYER_COUNT, next = (talker + 1) % TEST_PLAYER_COUNT;
 		for (long i = 1; i < TEST_PLAYER_COUNT; i++)
-			put_object(UNITS + i, i == talker || (i == next && into >= HOUSE_MAP_TURN - parted) ? 60.0f : 3.0f * (real)i, 0.0f, 0.5f);
+			put_object(FIRST_UNIT + i, i == talker || (i == next && into >= HOUSE_MAP_TURN - parted) ? 60.0f : 3.0f * (real)i, 0.0f, 0.5f);
 		frames_came[talker] += into >= HOUSE_MAP_QUIET && into + parted < lasts;
 		house_voice_frame();
 		world_clock += PORT_VOICE_FRAME_MILLISECONDS;
@@ -614,13 +616,13 @@ static void check_lobby_voice(void)
 	unsigned int start = world_clock;
 	unsigned int begin = house_agree_when("", true, TEST_PLAYER_COUNT);
 	check(begin == start + HOUSE_START_LEAD_MS && world_clock == start, "the host announces the start without waiting for a frame");
-	check(house_agree_when("", false, TEST_PLAYER_COUNT) == begin && world_clock == start + FRAME,
+	check(house_agree_when("", false, TEST_PLAYER_COUNT) == begin && world_clock == start + WORLD_FRAME_MS,
 		"the client runs a frame before reading the host's time");
 
 	/* A nonzero byte is not a start time. Run through the clock wrap while waiting. */
 	port_link_test_write("voice-from", "x", 1);
 	start = world_clock = ~0u;
-	check(!house_wait_for_start("voice-from", 0, start, 2 * FRAME) && world_clock == start + 2 * FRAME,
+	check(!house_wait_for_start("voice-from", 0, start, 2 * WORLD_FRAME_MS) && world_clock == start + 2 * WORLD_FRAME_MS,
 		"a short start file is ignored until the timeout");
 
 	port_voice_heard mark = {};
@@ -671,11 +673,11 @@ static void check_seat_aim(void)
 	entry_markers[2].matrix.position.y = 5;
 	entry_markers[3].matrix.position.x = 5;
 	marker_count = SEAT_ENTRY_MARKERS;
-	board_takes_seat(0, 0, UNITS, VEHICLES, car_seats, 100, &pad, &distance);
+	board_takes_seat(0, 0, FIRST_UNIT, FIRST_VEHICLE, car_seats, 100, &pad, &distance);
 	check(distance == 5 && view.i == 0 && view.j == 1 && pad.analog[PAD_USE] == 255, "aim at the first nearest usable marker and press X");
 	marker_count = 1;
 	pad.analog[PAD_USE] = 0;
-	board_takes_seat(0, 0, UNITS, VEHICLES, car_seats, 700, &pad, &distance);
+	board_takes_seat(0, 0, FIRST_UNIT, FIRST_VEHICLE, car_seats, 700, &pad, &distance);
 	check(distance == 100 && view.j == 1 && !pad.analog[PAD_USE], "without a usable marker the view stays put");
 	marker_count = 0;
 	check(!board_presses(99) && board_presses(100) && board_presses(699) && !board_presses(700) &&
@@ -699,7 +701,7 @@ static void check_boarding_pair(void)
 		session()->players[i].member_index = i;
 	board_seats_a_driver();
 	check(board_plan.step == PLAN_SEATS && board_plan.driver == 1 && board_plan.attacker_or_flipper == 2 &&
-		board_plan.vehicle == VEHICLES + 1, "the next turn pairs a driver and attacker on different machines");
+		board_plan.vehicle == FIRST_VEHICLE + 1, "the next turn pairs a driver and attacker on different machines");
 	car_definition.unit.seats.count = 1;
 	marker_count = 0;
 }
@@ -710,7 +712,7 @@ static void check_drive_controls(void)
 	s_pad_state pad = {};
 	drive_asked = true;
 	on_roof[0] = false;
-	rides_in[1] = VEHICLES;
+	rides_in[1] = FIRST_VEHICLE;
 	own_players.players_by_user[1] = 1;
 	drive_pad(1, &pad);
 	check(!pad.analog[PAD_USE], "a passenger waits before trying to leave");
@@ -718,9 +720,9 @@ static void check_drive_controls(void)
 	drive_pad(1, &pad);
 	check(pad.analog[PAD_USE] == 255, "a passenger tries to get out with X");
 	rides_in[1] = NONE;
-	put_object(UNITS + 1, 3, 50, 0.5f);
+	put_object(FIRST_UNIT + 1, 3, 50, 0.5f);
 	drive_pad(1, &pad);
-	put_object(UNITS + 1, 0, 50, 0.5f);
+	put_object(FIRST_UNIT + 1, 0, 50, 0.5f);
 	drive_pad(1, &pad);
 	world_clock += 200;
 	drive_pad(1, &pad);
@@ -760,14 +762,13 @@ static void check_last_meeting(void)
 /* A change in height alone affects neither the player's step nor the vehicle's change of speed. */
 static void check_jumps(void)
 {
-	house.own_mask = 1;
-	rides_in[0] = VEHICLES;
+	rides_in[0] = FIRST_VEHICLE;
 	jumps_anew();
 	for (long tick = 0; tick < 3; tick++)
 	{
 		world_time.game_time++;
-		put_object(VEHICLES, tick == 2 ? 3 : 0, tick == 2 ? 4 : 0, 1);
-		put_object(UNITS + 1, tick == 2 ? 3 : 0, tick == 2 ? 4 : 0, 0.5f);
+		put_object(FIRST_VEHICLE, tick == 2 ? 3 : 0, tick == 2 ? 4 : 0, 1);
+		put_object(FIRST_UNIT + 1, tick == 2 ? 3 : 0, tick == 2 ? 4 : 0, 0.5f);
 		unit_bytes_of(1)->position.z = (real)tick;
 		((s_unit_record *)car_bytes[0])->position.z = (real)tick;
 		jumps_frame();
@@ -785,9 +786,9 @@ static void check_session_wait(void)
 	unsigned int start = world_clock;
 	session()->state = _network_session_state_none;
 	g_session_lifecycle_state.state = _session_manager_state_in_game;
-	check(!on_its_own(3 * FRAME) && world_clock == start + 3 * FRAME, "the wait for the session ends at the time limit");
+	check(!on_its_own(3 * WORLD_FRAME_MS) && world_clock == start + 3 * WORLD_FRAME_MS, "the wait for the session ends at the time limit");
 	g_session_lifecycle_state.state = _session_manager_state_none;
-	check(on_its_own(0) && on_its_own(3 * FRAME) && world_clock == start + 3 * FRAME, "an idle session needs no frames even at the deadline");
+	check(on_its_own(0) && on_its_own(3 * WORLD_FRAME_MS) && world_clock == start + 3 * WORLD_FRAME_MS, "an idle session needs no frames even at the deadline");
 }
 
 /* The first rider drives and presses X to leave. The next starts out stationary. */
@@ -795,7 +796,7 @@ static void check_seated_controls(void)
 {
 	s_pad_state pad = {};
 	board_asked = true;
-	rides_in[0] = VEHICLES;
+	rides_in[0] = FIRST_VEHICLE;
 	board_pad(0, &pad);
 	check(pad.left_y > 0 && !pad.analog[PAD_USE], "the first rider drives on");
 	world_clock += 12000;
@@ -803,7 +804,7 @@ static void check_seated_controls(void)
 	check(!pad.left_y && pad.analog[PAD_USE] == 255, "the rider stops and presses X after the boarding window");
 	rides_in[0] = NONE;
 	board_pad(0, &pad);
-	rides_in[0] = VEHICLES;
+	rides_in[0] = FIRST_VEHICLE;
 	board_pad(0, &pad);
 	check(!pad.left_y && !pad.analog[PAD_USE], "the next rider starts a fresh wait without driving");
 	rides_in[0] = NONE;
@@ -855,8 +856,8 @@ static void check_boot_placement(void)
 {
 	this_copy_leads = true;
 	scene = SCENE_BOOT;
-	put_object(UNITS + 1, 10, 0, 0.5f);
-	put_object(UNITS + 2, 20, 0, 0.5f);
+	put_object(FIRST_UNIT + 1, 10, 0, 0.5f);
+	put_object(FIRST_UNIT + 2, 20, 0, 0.5f);
 	boot_host_frame();
 	check(unit_bytes_of(1)->position.x == 22.5f && unit_bytes_of(2)->position.x == 20,
 		"the host puts the victim beside the betrayer");

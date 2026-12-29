@@ -2,7 +2,8 @@
 
 Each folder has a page like this one, which GitHub shows below its files: what the subject is, how its parts work
 together, where to begin, and a line for every file. The headers lie under the same folder names in
-[include/](../include/README.md).
+[include/](../include/README.md). For names beginning with `physlib_`, look in both
+[physics_library](physics_library/README.md) and [physics](physics/README.md), the game's code that uses it.
 
 ## You want to know how ...
 

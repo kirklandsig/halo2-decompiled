@@ -10,13 +10,14 @@ All behaviors are listed in `g_actor_behavior_handler_table` in
 [actor_behavior.cpp](../../src/ai/behaviors/actor_behavior.cpp). There are three kinds.
 
 - A group has a list of children and picks one of them.
-- A behavior without children does something.
+- An action has no children. It tells the actor what to do.
 - A trigger is a question. It names the behavior that should start, or none. Some triggers do their
   work by themselves and always answer "none". The ones that throw grenades are like that.
 
 ## One tick
 
 [`actor_run_behavior_tick`](../../src/ai/actor_lifecycle.cpp) runs for each active actor.
+It skips the steps below if `can_update` is false.
 
 1. The actor looks around, [remembers](actor_memory.md) and rates its enemies.
 2. Its orders from the last tick are cleared, but not the place it walks to.
@@ -40,17 +41,20 @@ its own.
 - At the end of a branch it asks the behavior whether it can work now. If not, that one is barred for
   this tick, and the parent chooses again.
 
-So a choice that fails costs no time. In the same tick the actor takes the next best thing.
+The actor can try another choice in the same tick. The walk ends when an action accepts
+or the root runs out of choices.
 
 ### How a group picks
 
 Nearly all groups use `actor_behavior_choose_prioritized`.
 
-1. The running child speaks first. Its `evaluate` says "go on" or "I am done", or it names the
-   behavior that takes its place.
-2. An interrupt: the children before it in the list are asked for their priority, if their entry lets
-   them interrupt. The first above 1 takes over. The place in the list decides, not the number.
-3. If the child is done, all children are asked. The first above 1 wins, or else the first with 1.
+1. The running child's `evaluate` can continue, stop, name a replacement or end the whole
+   group. Without `evaluate` the child continues.
+2. If the child continues or names a replacement, earlier children allowed to interrupt
+   get a chance to take over. The first with priority above 1 wins.
+3. If there is no running child or it stops without a replacement, the group searches
+   from the start of the list. It stops at the first priority above 1. If none is above 1,
+   the first child with 1 wins.
 
 A trigger that names something counts as 3. The joint search goes through its children one after
 another instead (`actor_behavior_choose_sequential`), and the search of a single actor starts over at
@@ -59,8 +63,10 @@ the end (`actor_behavior_choose_looping`).
 A child is asked only if it may run at all (`actor_behavior_get_child_priority`):
 
 - Its mask fits: how alert the actor is, and whether it is on foot, drives or rides along.
-- The style allows it. A style is a set of allowed behaviors. It comes from the command script, the
-  squad, the vehicle or the character (`actor_behavior_get_allowed_types`).
+- The style allows it. `actor_behavior_get_allowed_types` starts with the command script's
+  override, the squad's allowed behaviors or all behaviors, in that order. A vehicle's style
+  narrows the set unless the actor is in a boarding seat. Without an applicable vehicle
+  style, the character's own style can narrow the set.
 - Its clock has run out. Some children are asked only every second or so, and some just in the tick
   in which their group starts.
 
@@ -80,8 +86,9 @@ Some kinds of actor have extra children (`g_actor_behavior_overrides_table`). Th
 join an assault, for example.
 
 The groups for cover and for retreat give themselves no priority. Only a trigger starts them. The
-trigger may stand deep in combat, but the group then goes in right below the root, or below a command
-script that runs (`wanted_type`), and combat is stopped.
+trigger can run deep in combat. Both groups name the root as their required parent
+(`wanted_type`). `actor_behavior_get_insert_level` puts the group just below the root,
+or below a running command script if it finds one first on the way up. This stops combat.
 
 ## What the functions of a behavior do
 
@@ -101,8 +108,9 @@ Each running behavior has 52 bytes for its own state in the actor (`s_slot`).
 
 ## Requests from outside
 
-An event can offer a child to a group for some ticks, first in the list, last, or beside a named child
-(`actor_behavior_queue_request`). The child still needs its priority. An actor holds three requests.
+`actor_behavior_queue_request` can offer a group an extra child first or last in the list,
+or before, after or in place of a named child. The child still needs its own priority.
+An actor holds up to three requests. Their timers count down only when an action accepts.
 
 | Event | Offered behavior | Function |
 | --- | --- | --- |
@@ -119,23 +127,29 @@ Some behaviors are for several actors: `stalk`, `joint_search`, `share_sightings
 `joint_rally`, `vehicle_enter`, `vehicle_flip`, `hold_formation` and `provoke_ally`.
 [ai_joint_behaviors.cpp](../../src/ai/behaviors/ai_joint_behaviors.cpp) brings the actors together.
 
-1. The actor that starts one leads it. `joint_initiate` lists candidates and invites them for a set
-   time. If there are too few candidates, the behavior does not start.
-2. Nobody is forced. The priority of the behavior looks at the invitation, and the actor's own walk
-   down the tree takes it or does not. An actor holds four invitations.
+1. The actor that starts the behavior leads it. `joint_initiate` for an action or
+   `joint_group_initiate` for a group gathers candidates and invites them for a set time.
+   If there are too few candidates, the behavior does not start.
+2. Each invited actor chooses through its own tree. Some behaviors check invitations
+   when setting their priority. Others, such as `joint_rally`, have a fixed priority
+   and check invitations when they start. An actor holds up to four invitations.
 3. When all have answered or the time is over, those who came begin. If they are too few, it ends.
 
 ## An example: throwing a grenade
 
 1. `actor_behavior_infantry_grenade_trigger` or `actor_behavior_vehicle_grenade_trigger` decides. Both are
    triggers of the combat group, in [actor_behavior_rally.cpp](../../src/ai/behaviors/actor_behavior_rally.cpp). The
-   actor must see its target or have just lost it, and its last throw must be long enough ago. Then
-   chance decides each tick. The difficulty scales the odds.
+   actor must see its target or have just lost it. The target's vehicle determines which
+   trigger can plan the throw. Difficulty scales both the wait between throws and the chance
+   of a throw each tick. The `_campaign_modifier_grenades_without_pause` modifier skips the
+   wait and sets the chance to 0.5 for a target on foot or 1 for a target in a vehicle.
 2. `actor_plan_grenade_throw` in
    [actor_grenade_preparation.cpp](../../src/ai/actor_grenade_preparation.cpp) wants an animation for the
    throw, a point in range and not behind the actor, and no friend near that point.
 3. `actor_prepare_grenade_throw`, in the same file, works out the arc and tests it.
-4. [`actor_update_weapon_fire`](../../src/ai/actor_firing_update.cpp) plans again and asks the unit to throw.
+4. [`actor_update_weapon_fire`](../../src/ai/actor_firing_update.cpp) calls `actor_refresh_grenade_throw`
+   to plan the throw again. If that succeeds, it asks the unit to throw. A pending attempt
+   takes priority over [gunfire](firing.md) even if the attempt fails.
 
 ## Which file holds what
 

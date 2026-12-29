@@ -25,7 +25,7 @@ def windows_port_c_commands(args, probe, runtime, layer_object):
     The other two have no source or object yet. "runtime" is for the Windows runtime and start-up, "port" for the
     port's other C files. The parameter runtime is the port/runtime/test.py module."""
     layer = list(probe.windows_runtime_command(link_options_for_probe(args), layer_object))
-    own = [flag for flag in runtime.WINDOWS_CC if not flag.startswith("-W")] + ["-w"]
+    runtime_command = [flag for flag in runtime.WINDOWS_CC if not flag.startswith("-W")] + ["-w"]
     return {"layer": with_host_fp(layer, args.host_fp),
-            "runtime": with_host_fp(own, args.host_fp) + WINDOWS_C_FLAGS,
+            "runtime": with_host_fp(runtime_command, args.host_fp) + WINDOWS_C_FLAGS,
             "port": with_host_fp(list(probe.WINDOWS_PORT_CC), args.host_fp) + WINDOWS_C_FLAGS}

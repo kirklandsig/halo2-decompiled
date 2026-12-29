@@ -109,7 +109,8 @@ def checks(command_prefix, programs, table_arguments):
 
 
 def linux(folder, table_arguments):
-    """the three programs as Linux programs: the exit status"""
+    """Build and run the three Linux programs.
+    Return 0 if all checks pass or 1 if a build or check fails."""
     compiler = ["clang", "--target=i686-linux-gnu", "-msse2", "-mfpmath=sse", "-mstackrealign"]
     objects = built(folder, compiler, [], lambda made_object: compiler + [
         "-std=c99", "-O1", "-c", COMPAT / "msvc_runtime.c", "-o", made_object])
@@ -124,7 +125,10 @@ def linux(folder, table_arguments):
 
 
 def windows(folder, table_arguments):
-    """the three programs as Windows programs, with each C library: the exit status"""
+    """Build the three Windows programs with each C library and run them under Wine.
+    Return 0 if all checks pass. Return 2 if the required link tools, Wine or the DLL folder are unavailable,
+    or if a Windows C library is missing from the import libraries built.
+    Return 1 for other build or check failures."""
     sys.path.insert(0, str(ROOT / "port"))
     import probe
 

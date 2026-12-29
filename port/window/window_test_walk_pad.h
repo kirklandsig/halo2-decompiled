@@ -10,7 +10,9 @@
 #define PAD_START 0x10      /* bits of the others */
 #define PAD_LEFT_STICK 0x40 /* the left stick pressed */
 
-/* Return 1 if all six controls match, or report the first difference and return 0.
+/* Return 1 if the gamepad matches the expected input, or report the first
+   difference and return 0. Check the walk key only when the game should
+   see forward movement.
    expected has 1 for each key the game should see, by its index. fire is 1 if the
    game should see the left mouse button. speed_error is the text to report when
    the stick's travel does not fit the walk key. */

@@ -8,7 +8,7 @@ import re
 import struct
 import types
 
-from measures.game import ASSAULT, CTF, NEAR_BY, NEAR_RULES, ODDBALL, SLAYER, Level
+from measures.game import ASSAULT, CTF, NEAR_BY, NEAR_RULES, ODDBALL, SLAYER, Carried, Level
 from measures.layout import CONTROL, CONTROL_FIRST, CONTROL_SIZE, HEADER_SIZE, OBJECTS, PROBE_MOST, TICKS
 from measures.places import MapPlace
 from measures.probe import Probe
@@ -54,7 +54,7 @@ class MadeUpRoad:
         self.respawn_on_destruction, self.index = int(left > 0), 3
         self.game.put(0x200 + NEAR_RULES, "<I", 0xa00)
         self.game.put(0xa00 + NEAR_BY, "<f", self.near)
-        probe.mem, probe.pad_line, probe.control = self.game, self.line, lambda pad=None: (1, 0.0, 0.0)
+        probe.mem, probe.pad_line, probe.control = self.game, self.handle_input, lambda pad=None: (1, 0.0, 0.0)
 
     def within_boarding_distance(self):
         """Return whether the player is close enough for a seat offer or a boarding attempt."""
@@ -66,7 +66,8 @@ class MadeUpRoad:
             return None
         return FIRST_VEHICLE, not self.bars
 
-    def line(self, text, pad=None):
+    def handle_input(self, text, pad=None):
+        """Read the left stick and handle boarding and dismounting on button release."""
         words = text.split()
         if words[0] == "stick" and words[1] == "left":
             self.ahead = float(words[3])
@@ -113,9 +114,9 @@ class MadeUpRoad:
 
     # Stand-ins for the methods of measures.game.Level and measures.vehicles.Vehicle.
     def carried(self, unit):
-        return (1.0, 0.0, [0, 0], [], (self.me[0], self.me[1], 0.0))
+        return Carried(1.0, 0.0, [0, 0], [], (self.me[0], self.me[1], 0.0))
 
-    def place(self, index):
+    def position_of(self, index):
         return tuple(self.objects[index]) + (0.0,) if index in self.objects else None
 
     def places(self, kinds):
@@ -133,14 +134,14 @@ class MadeUpRoad:
         Return the probe results and the final tick number."""
         wait = lambda: True
 
-        class Stood:
+        class SeenVehicle:
             """The vehicle as it stood when the step first looked."""
             def __init__(this, level, index):
                 this.first, this.home = self.vehicle_now, self.home
                 for name in ("remove_old_vehicle", "abandonment_seconds", "respawn_on_destruction",
                              "index", "is_vehicle", "now"):
                     setattr(this, name, getattr(self, name))
-        with replaced(Level=lambda probe: self, Vehicle=Stood, is_there=lambda level, index: index in self.objects,
+        with replaced(Level=lambda probe: self, Vehicle=SeenVehicle, is_there=lambda level, index: index in self.objects,
                       sits_in=lambda level, unit: FIRST_VEHICLE if self.sits else -1,
                       seat_of=lambda level, unit: "driver" if self.sits else None, feet=walking_sticks,
                       player_at=lambda probe, pad=None: 0, carries_something=lambda got, player: True,
@@ -176,9 +177,9 @@ class BoardingTrial:
 
     def carried(self, unit):
         """Return the player position with empty weapon slots."""
-        return (1.0, 0.0, [0, 0], [], (self.x, self.y, 0.0))
+        return Carried(1.0, 0.0, [0, 0], [], (self.x, self.y, 0.0))
 
-    def place(self, index):
+    def position_of(self, index):
         """Locate the vehicle on this floor or the one below."""
         return self.BELOW if index == LOWER_VEHICLE else (0.0, 0.0, 0.0)
 
@@ -189,7 +190,7 @@ class BoardingTrial:
     def vehicle_at(self, index):
         """Return the vehicle at this map location, parked at its starting point."""
         first = LOWER_VEHICLE if index == 4 else FIRST_VEHICLE
-        return types.SimpleNamespace(first=first, home=self.place(first), index=index, is_vehicle=lambda: True)
+        return types.SimpleNamespace(first=first, home=self.position_of(first), index=index, is_vehicle=lambda: True)
 
     def offered_seat(self):
         """Return the seat within reach, giving the passenger seat priority when both are near."""
@@ -381,7 +382,7 @@ def the_vehicle_steps_judge_a_made_up_level():
             expected = [] if right else ["the driver's seat"]
             assert results and failed_measurement_names(results) == expected, (engine, on, bars, results)
     # (a carrier that never comes to a vehicle has not been kept out of one)
-    road = MadeUpRoad(ODDBALL, {0x2e: 0}, bars=True, wall=True)
+    road = MadeUpRoad(ODDBALL, {RIDES[ODDBALL]: 0}, bars=True, wall=True)
     results, ticks = road.play(board_vehicle(road.probe, 4))
     assert (failed_measurement_names(results) == ["the driver's seat"]
             and "0 tries" in str(results)), (ticks, results)

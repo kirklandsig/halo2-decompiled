@@ -308,7 +308,7 @@ def later_step_away_from_an_edge():
 def later_step_in_from_an_edge():
     """A unit with a fall close by steps in from it, also from the very rim, and dodges to no place at an edge. In the open it
     does neither, but dodges as ever. On a lift beside a floor it stays."""
-    # (the floor goes on for 3, for 0.4 and not at all; and it ends 0.6 before the unit)
+    # The floor ends 3.0 and 0.4 units ahead of the unit, then 0.2 and 0.6 units behind it.
     for column, steps_in in ((30, False), (17, True), (14, True), (12, False)):
         with made_up_level(UP):
             one, f = OneWay(), {"steps": 0}
@@ -355,9 +355,9 @@ def later_fallen_off_the_way():
 
 @check
 def later_no_return_over_a_pit():
-    """A fight can lead the unit off the way it comes forward by after a retreat. Where a pit lies between, that way is given
-    up and a new one planned; the unit once walked into a pit at the fourteenth level's start. On a lift or a car, which the
-    map of the floor does not have, it says nothing."""
+    """Check that the driver abandons the return route after a retreat if a pit blocks the next step.
+    A fight can push the unit off the route, as at the start of level 14. The driver keeps walking
+    on open ground and when the map shows no floor under the unit, as on a lift or a car."""
     for floor, goes in ((ground("." * 30), True), (ground("." * 12 + "o" * 6 + "." * 12), False), (ground("o" * 30), True)):
         with made_up_level(UP):
             one = OneWay(pushes_only=True)
@@ -422,8 +422,9 @@ def later_floors_end():
 
 
 class AtWait:
-    """A driver at a made-up level's only wait, its pushes kept: (tick, where to, jump).
-    step gives the index of the wait's step that it is at, and the tick at which that step began."""
+    """Run the driver at a made-up level's only wait and record each push as (tick, target, jump).
+    The constructor's step argument gives the initial step index and the tick when that step begins.
+    The step method returns the index after one sample, or None when the wait ends."""
 
     def __init__(self, name, step=(0, 1000)):
         self.name, self.pushes, self.logs = name, [], []

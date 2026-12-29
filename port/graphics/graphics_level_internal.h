@@ -62,11 +62,13 @@ void port_level_header_linear(DWORD format, int powers, DWORD *header, DWORD *si
    Return 0 if unavailable, 1 on success or 2 if reducing the bitmap
    can leave a single mip level and require another shape. */
 int port_level_bitmap(DWORD tag, DWORD index, DWORD *header, DWORD *size);
-/* Returns the index of the first bitmap in the tag whose channel precision
-   differs from that of the bitmap at index. Returns PORT_LEVEL_NONE if there
-   is none or index is not in the tag. Looks at the first 256 bitmaps.
-   The formats 5-6-5, 1-5-5-5 and 4-4-4-4 count as one precision each, and
-   all other formats together as one more. */
+/* Searches the first 256 bitmaps in the tag and returns the index of
+   the first one whose channel precision differs from that of the
+   bitmap at index. The reference bitmap can be anywhere in the tag.
+   Returns PORT_LEVEL_NONE if the search finds no match or the
+   reference bitmap is unavailable. The formats 5-6-5, 1-5-5-5 and
+   4-4-4-4 each form a separate precision group. All other formats
+   share one group. */
 DWORD port_level_other(DWORD tag, DWORD index);
 /* Builds a texture header for bitmap index using the handle at byte
    offset at in the render globals. Returns 1 if the header is available

@@ -127,15 +127,15 @@ def the_speed_of_a_run_is_in_the_table():
         with open(progress, "w") as f:
             f.write("seconds\tframes presented\tclears\n")
             count = 0
-            for i in range(0, 3000):
-                second = i / 10.0
-                if second >= 90 and i % 12 == 0:
+            for tenth in range(3000):
+                second = tenth / 10.0
+                if second >= 90 and tenth % 12 == 0:
                     count += 1
                 f.write("%.2f\t%d\t0\n" % (second, count))
         rows = frames_presented(progress)
         assert frame_at(rows, 95.0) == 5, frame_at(rows, 95.0)
-        looks = [(second / 10.0, second * 3 if second < 1500 else 4500 + max(0, second - 1550) * 3)
-                 for second in range(1000, 2001)]           # (30 frames a second, and none for five seconds)
+        looks = [(tenth / 10.0, tenth * 3 if tenth < 1500 else 4500 + max(0, tenth - 1550) * 3)
+                 for tenth in range(1000, 2001)]           # (30 frames a second, and none for five seconds)
         often, seldom = frame_rate([(0.0, 0)] + looks, 100.0), frame_rate(looks[::10], 100.0)
         assert often == {"frames": 2850, "seconds": 100.0, "longest": 5.1}, often
         assert dict(seldom, longest=0) == dict(often, longest=0) and seldom["longest"] == 6.0, seldom
@@ -488,7 +488,7 @@ def a_stopped_runs_presses_have_the_runners_times():
     buttons = ["start-button", "a-button", "start-button", "dpad-up", "dpad-up", "dpad-up", "a-button"]
     reads = [{"second": t + 0.06, "button": b, "gamepad": 0, "most": 1, "top": None, "before": t + 0.05, "up": t + 0.1}
              for t, b in zip((18.0, 25.0, 32.0, 39.7, 40.1, 40.5, 42.0), buttons)]
-    focus = [[0.0, "", 9, 1, 1], [18.1, "", 10, 1, 2], [25.1, "", 167, 41, 47], [32.1, "", 6, 3, 5],
+    focus = [[0.0, "", 9, 1, 1], [18.1, "", 0xa, 1, 2], [25.1, "", 0xa7, 41, 47], [32.1, "", 6, 3, 5],
              [39.77, "", 6, 2, 5], [40.17, "", 6, 1, 5], [40.57, "", 6, 5, 5]]
     watch = [[f[0], {"5.4": f[2]}, {}] for f in focus]
     rows = press_rows({}, watch, {}, steps, reads, focus=focus, made=seconds, moves=moves)

@@ -3,8 +3,9 @@
    layer's <xtl.h>), so the game's calls go through its own declarations
    and symbols. Each check prints one line, "PASS <call> <what>" or
    "FAIL <call> <what> (line <number>)", which port/runtime/test.py uses to report passing and failing calls.
-   A test also prints a last line that begins with "done ". Without that line test.py
-   reports that the test stopped early. */
+   A test normally prints a last line that begins with "done ". On Linux,
+   test.py reports an early stop if run_once sees no such line. The player
+   and save tests check for themselves how each run ends. */
 #ifndef PORT_RUNTIME_TEST_H
 #define PORT_RUNTIME_TEST_H
 

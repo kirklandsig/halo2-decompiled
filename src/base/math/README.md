@@ -8,21 +8,24 @@ A transform places one coordinate system in another: a scale, three axes (forwar
 ## How it works
 
 - **Transforms.** [`transform4x3f_apply_point`](matrix4x3.cpp) takes a point from an object's own coordinates into the world.
-  [`matrix4x3_concatenate`](matrix_products.cpp) joins two transforms, which is how a hand follows an arm and the arm a body.
+  [`matrix4x3_concatenate`](matrix_products.cpp) joins two transforms. It takes the parent's transform first and the child's second,
+  but applies the child's first. This is how a hand follows an arm and the arm a body.
 - **Rotations.** Besides the three axes there are yaw, pitch and roll, and quaternions, four numbers for one rotation.
   [`matrix4x3_from_euler_angles`](matrix4x3.cpp) builds the axes from angles. [`quaternion_blend_linear`](quaternion_and_segment_math.cpp)
   finds a rotation between two others.
 - **Smooth movement.** [`real_approach_with_acceleration`](motion_smoothing.cpp) moves a number toward its target with limits on speed and
-  acceleration, for devices, weapon sway and aim. [`curve_evaluate_transition`](curve_tables.cpp) and
+  acceleration, for devices and weapon sway. [`vector3f_turn_with_acceleration`](motion_smoothing.cpp) turns the aim.
+  [`curve_evaluate_transition`](curve_tables.cpp) and
   [`curve_evaluate_periodic`](curve_tables.cpp) read ready-made curves, such as fades and waves, from tables of 1024 samples.
-- **Random numbers.** There are two seeds, which [`random_initialize`](random_numbers.cpp) sets up. Machines in a network game share the
-  first and must draw the same numbers from it at every tick. The second is local, for what other machines need not match.
-  [`random_vector_in_cone`](random_numbers.cpp) spreads a direction.
+- **Random numbers.** [`random_initialize`](random_numbers.cpp) sets up two seeds. In a
+  [synchronous game](../../network/simulation/README.md), each client must match the host's `deterministic_seed` at every tick.
+  `local_seed` is for choices that can differ between machines, such as the spectator camera's angle.
+  [`random_vector_in_cone`](random_numbers.cpp) picks a random direction within a cone around a given direction.
 - **Directions in 17 bits.** For network messages, [`direction_pack_unit_vector`](direction_quantization.cpp) finds which of the 20 faces
   of an icosahedron a direction crosses and stores the face with a point on a grid of 64 by 64.
   [`direction_unpack_unit_vector`](direction_dequantization.cpp) turns that back into a direction.
-- **Checks.** What comes from another machine has to pass tests such as [`motion_state_is_valid`](real_math_validity.cpp), which refuses
-  numbers that are not finite and axes that are not at right angles and one unit long.
+- **Checks.** [`motion_state_is_valid`](real_math_validity.cpp) checks a player's motion received over the network.
+  It requires an entity identifier, finite position and velocities, and two perpendicular unit vectors for forward and up.
 
 The console rounds at certain steps of a calculation, and another processor can round elsewhere. Headers such as
 [float_rounding.h](../../../include/base/math/float_rounding.h) mark these places, so that things move alike in the version for the PC.
@@ -35,7 +38,8 @@ The console rounds at certain steps of a calculation, and another processor can 
 - [quaternion_and_segment_math.cpp](quaternion_and_segment_math.cpp) shows distances to segments and whether a segment or ray meets a
   sphere.
 - [polygon2d_geometry.cpp](polygon2d_geometry.cpp) shows hulls, clipping and points inside a polygon.
-- [two_bone_chain.cpp](two_bone_chain.cpp) shows how an arm bends to reach a target.
+- [two_bone_chain.cpp](two_bone_chain.cpp) shows how an arm bends to reach a target. The function pulls the target itself
+  in to at most 98% of the combined length of the two bones.
 - Packed numbers travel in the bit streams of [base](../README.md). The shapes for collisions between bodies are in [physics_library/shapes](../../physics_library/shapes/README.md).
 
 ## The files

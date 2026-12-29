@@ -31,7 +31,9 @@ BACKEND_TEST = "vulkan_test.py"     # builds and runs vulkan_test.c, which links
 
 
 def alone_program(test, log):
-    """the command that runs a test, built first; None when it does not build"""
+    """Return the command that runs the test. Build a C test first and return None if the build fails.
+    The Vulkan script builds its own test when it runs.
+    """
     if test == BACKEND_TEST:
         return [sys.executable, "-B", HOST / test]
     files, words = ALONE_TESTS[test]

@@ -57,9 +57,10 @@ def names_for_others():
 
 @check
 def program_threads():
-    """--new-threads: the run is given the setting, the start-up's thread lines are counted apart from the layers' other
-    lines (the main thread, the stacks' sizes, the threads still running), and a run without it has neither; the lines'
-    pattern reads what port/runtime/windows/start_watch.h writes."""
+    """Check that --new-threads sets the environment variable and gives thread messages their own report section.
+    Check the thread counts, the main thread, stack sizes and which threads still run at the end.
+    Without the option, the run has no such variable or section. Check the message fragments against
+    the Windows startup source, which includes port/runtime/windows/start_watch.h."""
     with Stage() as stage:
         status, o, err = capture(stage.argv("--no-data", "--new-threads", "--name", "threads"), stage.env())
         assert status == 0, err + o
@@ -140,8 +141,11 @@ def dry_run_ways():
 
 @check
 def frame_requests():
-    """--frames, --every and --at each count as a request for frames, and an empty one does not. The default interval of the
-    answers, the run's frame file and two lines of the report go by that."""
+    """Check how a request for frames affects the capture interval, the frame file and the progress report.
+    A nonempty --frames or --at list or a nonzero --every interval requests frames.
+    Only when there is no request does --answer-view supply the default interval.
+    A run with a request gets a frame file and reports the frame number.
+    With a script and data but no title timing, the report also says the frame notes show no pause."""
     def parsed(*words, **more):
         args = options.parser("").parse_args(words)
         vars(args).update(more)

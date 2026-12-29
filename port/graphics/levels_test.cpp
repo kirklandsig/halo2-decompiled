@@ -323,9 +323,10 @@ static void order_part(void)
 	printf("order %lu %lu\n", counts.in_time > own[1] ? counts.in_time - own[1] : 0, own[1]);
 }
 
-/* Run "refused" with again set and "place" without it. Load level 0 while the driver refuses some pipelines.
-   Then load level 0 again, or level 1 for "place". Report how many draws of a frame the card draws before and after.
-   Only the return to level 0 has a picture to compare. */
+/* Count how many draws the card handles in one frame before and after a level change
+   when the driver refuses some pipelines in level 0.
+   With again set, "refused" reloads level 0 and compares the pictures.
+   With again clear, "place" loads level 1, so there is no picture to compare. */
 static void refused_part(int again)
 {
 	unsigned long before, after;

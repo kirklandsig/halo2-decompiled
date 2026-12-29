@@ -10,9 +10,12 @@
    - its blurs take the mean of two texels, again and again. The mean of two neighboring bytes lies halfway
      between them and has to go down each time, or the picture grows brighter.
 
-   Here both sums are made for every byte, in full and in half precision, which goes wrong. Then the words of
-   the shaders are read: a program of either kind has no mark at all, and a plain one has marks. The last part
-   goes through all the passes that the game draws with no material (graphics_own.c) and counts them. */
+   Start at main. The first two checks compare full and half precision for every possible fog start byte
+   and every pair of neighboring bytes. They show where half precision gives the wrong result.
+   The next three checks read the generated shader instructions. Fog ramps and averages must have no
+   half-precision marks. A plain shader on the lighter path must have marks.
+   Finally, check_own_passes counts the passes that the game draws without a material (graphics_own.c)
+   and checks which ones have no marks. */
 
 #define _GNU_SOURCE
 #include <math.h>

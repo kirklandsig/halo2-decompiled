@@ -21,8 +21,10 @@
    pages made read-only, as the movie player's are. A texture that was made from
    the memory stays, as its kept copy can be compared with the memory on a later read. */
 
-/* the images over LENGTH bytes from PHYSICAL on, and what is carried for that
-   memory, go; returns how many images held pixels */
+/* Discards images that overlap the length bytes starting at physical while the backend is on.
+   If the backend is still on, it also drops any newer bytes the carry buffer holds for that
+   range without writing them back to game memory. Returns the number of discarded images
+   that held pixels. Parked images hold none and do not count. */
 unsigned port_vulkan_handed_on(DWORD physical, DWORD length)
 {
 	uint64_t end = (uint64_t)physical + length;

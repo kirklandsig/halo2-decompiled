@@ -1,9 +1,11 @@
 # Weapons, projectiles and damage
 
-A *weapon* is an object that a unit, a character or vehicle, carries in one of its slots. Its *triggers* read the pull, its
+A *unit* is a character or a vehicle. It carries a *weapon* in one of its slots. The weapon's *triggers* read the pull, its
 *barrels* decide when a shot leaves, and its *magazines* hold the rounds. Every bullet, rocket or thrown grenade is a
-*projectile*, an object of its own with a place and a speed. *Items* are what a unit can carry or drop: weapons and equipment,
-such as unused grenades. Debris uses the same code. A *tick* is one step of the game's clock. In a distributed network game the
+*projectile*, an object of its own with a place and a speed. Weapons, equipment and debris are all *items*.
+A grenade on the ground is equipment. [Picking it up](../characters/unit_object_type.cpp) adds one to the unit's count.
+[Starting a throw](../characters/unit_actions.cpp) creates a projectile in the unit's hand.
+A *tick* is one step of the game's clock. In a distributed network game the
 host decides about damage, and the clients show it.
 
 ## How it works
@@ -15,7 +17,8 @@ host decides about damage, and the clients show it.
    or a weapon switch blocks it.
 2. **Shot.** [`weapon_tick`](weapons.cpp) reads the triggers. What a pull does depends on the kind: fire while held, fire once,
    charge or lock on to a target. [`weapon_barrel_shot_is_due`](weapon_holder.cpp) keeps to the rate of fire, and
-   [`weapon_barrel_take_shot`](weapons.cpp) takes a player's rounds from the magazine and marks the shot as pending.
+   [`weapon_barrel_take_shot`](weapons.cpp) takes a player's rounds from the magazine. If the battery then fails,
+   the rounds are lost. Otherwise the barrel marks the shot as pending.
 3. **Muzzle.** After physics, [`weapons_fire_pending_shots`](weapons.cpp) leads to
    [`weapon_barrel_create_projectiles`](weapons.cpp). It works out start and direction from the muzzle and the
    unit's aim, lets [`player_adjust_shot_direction`](../players/aim_assist.cpp) help a player, adds spread and creates the
@@ -24,20 +27,22 @@ host decides about damage, and the clients show it.
    runs the fuse, which can wait for a bounce. Some kinds fly their first tick as they are fired, in
    [`projectile_run_launch_tick`](projectiles.cpp).
 5. **Collision.** [`projectile_path_has_collision`](projectiles.cpp) traces a line from the old place to the new one through
-   level and objects, so a fast bullet cannot skip a thin wall. If a player's shot has a width and that line hits nothing, two
-   more lines beside it look for objects.
-6. **Hit.** [`projectile_resolve_collision`](projectiles.cpp) sends an `s_damage_event` to an object that was hit. Then the
-   material decides what becomes of the shot ([`projectile_get_material_response`](projectiles.cpp)): it detonates, vanishes,
-   passes through, sticks or bounces. It also selects effects and sounds. After a bounce, the flight goes on with the time left
-   in the tick.
+   level and objects, so a fast bullet cannot skip a thin wall. If the line misses and a player fired the shot with a
+   `collision_radius` of at least 0.0001, the game tests for objects one radius to either side. It stops at the first hit.
+6. **Hit.** If the shot deals damage on impact, [`projectile_resolve_collision`](projectiles.cpp) applies an
+   [`s_damage_event`](../../include/weapons/damage_event.h) to the object it hit. Distributed clients skip this step.
+   [`projectile_get_material_response`](projectiles.cpp) looks up the rules for the material hit. The shot can detonate,
+   vanish, pass through, stick or bounce. The response also selects effects and sounds. After a bounce, the flight goes on
+   with the time left in the tick.
 7. **Damage.** [`damage_apply_to_object`](damage.cpp) begins with the outermost object that carries the target, such as its
    vehicle, because that can protect it. The shield takes its share first, in [`damage_apply_to_shield`](damage.cpp), and
    [`damage_apply_to_body`](damage.cpp) gets the rest.
 8. **Aftermath.** [`damage_apply_aftermath`](damage.cpp) pushes the target, reports a unit's death to the
    [score](../game_rules/README.md) and lets the unit react.
 
-A detonation, in [`projectile_trigger_explosion`](projectiles.cpp), calls [`damage_apply_in_radius`](damage.cpp). It finds the
-objects around the point. Distance and angle weaken the blast, and cover can stop it.
+On detonation, [`projectile_trigger_explosion`](projectiles.cpp) first applies any direct damage to the object the shot
+is stuck to. For area damage it calls [`damage_apply_in_radius`](damage.cpp), which finds the objects around the blast.
+Distance and angle can weaken the blast, and cover can stop it.
 
 ### Other ways to do damage, and items
 

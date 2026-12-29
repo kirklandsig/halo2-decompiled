@@ -288,7 +288,10 @@ PORT_W_INLINE void PORT_W(write_depth_stencil)(struct port_pixel_state const *pi
 }
 
 /* Round and saturate one channel as in port_word_nearest, then shift
-   its bytes into position in the color words. */
+   its bytes into position in the color words.
+   For values between 0 and 1 after the nudge, adding 2^23 to the
+   scaled value rounds it to a whole number in single precision.
+   The low byte of the sum's bits holds that number. */
 PORT_W_INLINE wide_ivec PORT_W(channel_bytes)(wide_vec value, int shift)
 {
 	wide_vec v = value - port_w_splat(PORT_RASTER_NUDGE);

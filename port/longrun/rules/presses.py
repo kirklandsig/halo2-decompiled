@@ -2,7 +2,7 @@
 or None to skip the check. BY_PAD uses gamepad lines. BOTH_HANDS gives keyboard and gamepad lines
 separately before the rule.
 For TAKES, Things.second_weapon sends the press and checks the left hand itself after each attempt.
-It does not call the rule in the entry.
+It skips the rule stored in the entry.
 port/window/docs/scripts_and_counts.md describes the lines for the keyboard and the mouse.
 port/longrun/pads.py describes those for the gamepad."""
 

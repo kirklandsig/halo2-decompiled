@@ -212,7 +212,7 @@ static void part_size_while_minimised(void)
 {
 	static unsigned char large[2 * WIDTH * 2 * HEIGHT * 4];
 	int width, height, i;
-	port_window_present(large, 2 * WIDTH, 2 * HEIGHT, 2 * WIDTH * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+	port_window_present(large, 2 * WIDTH, 2 * HEIGHT, 2 * WIDTH * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 	width = library.width;
 	height = library.height;
 	library.width = library.height = 0;
@@ -390,25 +390,34 @@ static void part_no_wayland(void)
 	check("wayland", "on another desktop nothing is asked for", present() && strcmp(library.drivers, "[]") == 0);
 }
 
-/* Ask for the wait for the display's refresh on a display with this rate. The
-   opening line must have these words. */
-static void refresh(int rate, const char *words, const char *what)
+/* Check that the renderer waits and the window reports the expected rate
+   in its status and opening line. An unknown rate has no number in the log. */
+static void refresh(int rate, int expected_rate, const char *words, const char *what)
 {
 	struct port_window_status status;
 	setenv("HALO2_PORT_WINDOW_VSYNC", "1", 1);
 	library.rate = rate;
 	present();
 	port_window_read_status(&status);
-	check("refresh", what, status.refresh_wait && status.refresh_hertz == rate && said(words) == 1);
+	check("refresh", what, library.waits && status.refresh_wait && status.refresh_hertz == expected_rate &&
+		said(words) == 1);
 }
 static void part_refresh(void)
 {
-	refresh(144, "waiting for the display's refresh (144 Hz)",
+	refresh(144, 144, "waiting for the display's refresh (144 Hz)",
 		"with the wait for the refresh the rate is the one the window's display has now");
+}
+static void part_refresh_highest(void)
+{
+	refresh(999, 999, "waiting for the display's refresh (999 Hz)", "999 Hz is the highest rate reported");
+}
+static void part_refresh_limit(void)
+{
+	refresh(1000, 0, "waiting for the display's refresh;", "at 1000 Hz the rate is unknown and the renderer still waits");
 }
 static void part_refresh_unknown(void)
 {
-	refresh(0, "waiting for the display's refresh;", "and none is named where the library knows none");
+	refresh(0, 0, "waiting for the display's refresh;", "and none is named where the library knows none");
 }
 
 /* Give the window the focus (1) or take it away (0) under this driver, and

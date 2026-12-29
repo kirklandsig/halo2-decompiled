@@ -243,17 +243,19 @@ struct XHVEngine
      A headset can play several talkers at once. SetCallbackInterface
      keeps the callbacks.
    - SetPlaybackPriority turns a talker on or off separately for each
-     headset (ports 0 to 3) and the speakers (port 4). The game passes
-     0 for on and -1 for off. These are the only values it uses.
+     headset (ports 0 to 3) and the speakers (port 4). The game uses
+     only 0 for on and -1 for off. The headset
+     setting for the first port with a headset controls playback
+     through the one sound earpiece.
      SetMixBinMapping supplies the talker's speaker mix. The game passes
      a count and a pointer to pairs of a sound destination, called a mix
      bin, and a volume. Both calls succeed
      (voice_talker_apply_routes 0x57eb0, voice_talker_set_speaker_mix 0x58590,
-     voice_talker_set_headset_listeners). The engine passes both on to the sound device's
-     voice source, and every frame of the talker's that carries speech
-     goes there too, decoded; the voice source plays it only while the
-     talker is on. Voice mail the game forces onto the speakers goes the
-     same way. When the game turns a talker on there (measured
+     voice_talker_set_headset_listeners). The sound device's voice source
+     receives the speaker mix and each decoded speech frame. The speaker
+     priority tells it whether to play the talker. Voice mail the game
+     forces onto the speakers goes the same way.
+     When the game turns a talker on there (measured
      in the game test): in the lobby, for a listener with no headset
      (voice_player_settings_update_passive 0x57960, route 2, bins 0 to 2); in a game, for any
      listener the talker is in reach of (voice_talker_update_active_routes 0x56df0, route

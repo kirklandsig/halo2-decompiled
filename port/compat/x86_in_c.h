@@ -115,10 +115,11 @@ X86_BODY void x86_rsqrtss(float *result, float value) { *result = port_reciproca
 
 /* ---- colours: floats from 0 to 1 packed in four bytes ---- */
 
-/* Packs alpha, red, green and blue, in this order in color, into four bytes with blue lowest.
-   Each is multiplied by scale and rounded. A result outside 0 to 255 also sets bits in the
-   bytes above its own, as in the block. x86_pack_color3f takes red, green and blue and keeps
-   the low 8 bits of each. x86_pack_alpha gives the alpha byte alone. */
+/* Pack alpha, red, green and blue from color in that order, with blue in the low byte.
+   Multiply each component by scale and round it. Like the assembly block, x86_pack_color4f
+   lets excess bits spill into higher bytes. Bits above the alpha byte fall outside the result.
+   x86_pack_color3f keeps only the low 8 bits of each red, green and blue component.
+   x86_pack_alpha returns the alpha byte in the high byte position. */
 X86_BODY unsigned long x86_pack_color4f(float const *color, float scale)
 {
 	const unsigned long alpha = (unsigned long)x87_rounded((double)color[0] * scale);

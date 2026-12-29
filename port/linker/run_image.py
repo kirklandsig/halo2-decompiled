@@ -187,8 +187,9 @@ class Run(object):
                     raise KeyboardInterrupt
 
     def watch_to_the_end(self):
-        """The run from its start to its end: its streams, counters and samples read beside the wait.
-        The file of --sample-module gets its begin call before the reader starts and its end call after the run."""
+        """Collect the program's output, counters and samples while waiting for it to finish.
+        The stream readers start before the optional begin call to the module named by --sample-module.
+        The counter reader starts next. The optional end call comes after the run."""
         self.began = self.early.t0 if self.early is not None else time.monotonic()
         self.streams = self.early.streams if self.early is not None else stream_readers(self.proc, self.began)
         module = self.sampler is not None and self.sampler.module

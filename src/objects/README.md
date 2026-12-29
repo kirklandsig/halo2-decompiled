@@ -1,9 +1,9 @@
 # Objects: what all things in a level have in common, doors and scenery
 
-Everything that can appear, move or disappear in a level is an *object*: characters, vehicles, weapons, projectiles, doors,
-switches, crates and scenery. An object's *types* build on each other. A door is a machine, a machine is a device, a device is an
-object. Each type has a table of callbacks for creation, updates and removal.
-The model of an object has *nodes*, moving parts with a place of their own.
+Characters, vehicles, weapons, projectiles, doors, switches, crates and scenery are all *objects*.
+An object's *types* build on each other. A door is a machine, a machine is a device, and a device is an object.
+Each type has a table of callbacks for creation, updates and removal.
+A model's *nodes* are its joints. Their positions and orientations make up its *pose*.
 A level consists of *clusters*, regions joined by *portals*. The game normally updates only objects in clusters that are active.
 This folder has the common part and the simple types. [Characters](../characters/README.md),
 [vehicles](../vehicles/README.md) and [weapons](../weapons/README.md) have folders of their own.
@@ -12,10 +12,11 @@ This folder has the common part and the simple types. [Characters](../characters
 
 1. **Creation.** The scenario, the level's main record, lists the objects that are placed in it, and
    [`object_create_from_scenario`](object_attachment.cpp) creates one of them. [`object_new_from_placement`](object_creation.cpp)
-   makes every object, also bullets: it allocates memory, calls the types with the base type first, builds the pose and enters the
-   object in the clusters and the physics.
+   also creates objects that appear during play, such as bullets. It allocates memory, calls the creation callbacks
+   starting with the base type, builds the pose and adds the object to the clusters and the physics world.
 2. **Storage.** An object index leads to a header in `g_object_headers`, which points to an `s_object_common_datum`.
-   The data can move when it grows. [object_datum.h](../../include/objects/object_datum.h) has the macro that looks it up.
+   The data can move when it grows. Look it up again with [`OBJECT_DATUM_AT`](../../include/objects/object_datum.h)
+   before using a newly added block.
 3. **The tick.** A tick is one step of the simulation. [`objects_run_tick_updates`](object_lifecycle.cpp) updates the objects that
    are active and awake, platforms first. After physics, [`objects_update_after_physics`](object_lifecycle.cpp) reads back where
    the bodies went. [`objects_finish_tick`](object_lifecycle.cpp) runs the updates that had to wait and frees deleted objects.
@@ -25,19 +26,24 @@ This folder has the common part and the simple types. [Characters](../characters
 
 ### How does a door open?
 
-1. A door and the switch for it share a *device group*. The group holds a target value, 0 for closed and 1 for open.
+1. A door and its switch share a *position group*. This device group holds the target position, 0 for closed and 1 for open.
 2. When a character or vehicle uses the switch, [`control_activate`](device_control.cpp) asks
-   [`device_group_request_value`](devices.cpp) for a new target. An automatic door asks for itself: every fourth tick,
-   [`machine_tick`](machine_object_type.cpp) looks for units nearby.
-3. [`device_advance_tick`](devices.cpp) moves the door toward the target, as fast as its power allows.
-4. `machine_tick` moves the door's physics bodies along. It opens the door's portal as soon as the door is to open, so that the game
-   draws what lies behind. The door's position sets how much sound the portal blocks.
+   [`device_group_request_value`](devices.cpp) for a new target.
+3. [`device_advance_tick`](devices.cpp) moves the door toward the target after any opening delay.
+   The door's power sets its speed and acceleration.
+4. [`machine_tick`](machine_object_type.cpp) checks an automatic door every fourth tick for nearby characters and vehicles
+   that can open it. In a distributed game the host makes this check. A request to open takes effect on the next device update.
+5. `machine_tick` also moves the door's physics bodies. If the door can move and its target is above zero,
+   the game can see through its portals even before it moves. They stay open until the door closes.
+   The door's position sets how much sound the portals block.
 
 ### How does a lift carry somebody?
 
 [`platform_mark_carried_objects`](moving_platforms.cpp) finds the riders before physics, and
 [`platform_update_motion`](moving_platforms.cpp) records the platform's motion after it. Items and projectiles follow through
-[`object_move_with_platform`](moving_platforms.cpp). Characters add the platform's velocity to their own as they walk.
+[`object_move_with_platform`](moving_platforms.cpp) when their turn comes in `objects_finish_tick`.
+For a walking character, [`character_physics_step_walker`](../characters/character_physics_walking.cpp)
+works out the step relative to the platform, then adds the platform's velocity back.
 
 ## Where to start
 

@@ -65,7 +65,9 @@ class View:
         self.send([line, "+%dt stick right 0 0" % ticks])
 
     def view_turning(self, tick, yaw, pitch):
-        """Whether the push made last goes on still; once it is over the log tells what it turned."""
+        """Return True during the last push and the two ticks allowed for the view to settle.
+        Then clear the turn and log how far the view turned. If the game has gone back to a tick
+        before the push began, clear the turn without logging it."""
         turn = self.s.get("turn")
         if turn and turn["t0"] <= tick < turn["t0"] + turn["n"] + TURN_SETTLE_TICKS:
             return True

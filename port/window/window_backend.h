@@ -4,7 +4,9 @@
    window_system.c by Windows's own calls, port/android/host/window.c in the
    window that Android gives the app. It fills in the calls of struct
    port_window_backend, and turns the system's events into calls of
-   port_window_on_key and those after it.
+   port_window_on_key and those after it. The Windows section also declares
+   the message queue options and rectangle comparison shared by the Windows
+   backend and its tests.
 
    Keys are numbered by the USB HID keyboard usage table (a public standard: 4 is the
    letter A, 44 the space bar, 224 the left control key), which the window library

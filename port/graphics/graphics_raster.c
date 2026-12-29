@@ -48,12 +48,13 @@
    (D3DRS_COLORWRITEENABLE: one bit per byte of the word, 0x1010101 the
    four, 0x10101 the three colours without the alpha at the top).
 
-   A target's rows are dealt round to bands, a block of
-   PORT_RASTER_BAND_ROWS rows each. port_raster_band draws one band's part of
-   a draw: every triangle in order, on the band's own rows, with a pixel state
-   and counts of its own. So each pixel is worked exactly as by one thread
-   that draws everything, whichever threads take the bands. Which thread draws
-   what, and when, is the queue's matter (graphics_queue.h names its files).
+   The target's rows are divided into blocks of PORT_RASTER_BAND_ROWS rows.
+   The bands take blocks in turn. With three bands, for example, band 0
+   takes blocks 0, 3, 6 and so on. port_raster_band draws the triangles
+   assigned to one band in order, with its own pixel state and counts.
+   Each pixel gets the same result as if one thread drew everything.
+   The queue decides which thread draws each band and when
+   (graphics_queue.h names its files).
 
    This file takes a band through a draw's triangles, and through their rows
    several columns at a time. Start at port_raster_band near the end, which
@@ -358,16 +359,19 @@ static inline __attribute__((always_inline)) void port_raster_input_slopes(struc
 	port_raster_part_planes(triangle, s.dx01, s.dy01, s.dx20, s.dy20, s.inverse, dpdx, dpdy);
 }
 
-/* 1 when a draw whose stage reads its own target reads at each pixel that
-   pixel's own texel alone: the texture is the target (the same first byte,
-   pitch and 32-bit words in rows, as large, one level), and every triangle
-   is flat with a texture coordinate that is the window's place itself (its
-   planes, worked out as the band works them out, are exactly 1 and 0 a
-   pixel, with q 1). Every step is then a whole number or a half, held
-   exactly: the coordinate is the pixel's place and its weights are 0
-   (PORT_W(none) in graphics_pixel_lanes.h), whatever the filter. The game copies
-   the whole screen onto itself this way through its pixel program once a
-   frame */
+/* Returns 1 if this test proves that only each pixel's own target texel
+   contributes to the sample at this stage. Returns 0 if it cannot prove that.
+   The texture must start at the same byte as the target and have the same
+   pitch. It must have one level, hold 32-bit words in rows and be at least
+   as large as the target.
+   Each triangle must use flat interpolation. Its texture coordinates must
+   match its window coordinates, with q equal to 1. The band must compute
+   changes of exactly 1 along each coordinate's axis and 0 across it.
+   Every step is then a whole number or a half, both held exactly.
+   The texture coordinates select the pixel's own texel with zero filter
+   weights (PORT_W(none) in graphics_pixel_lanes.h), whatever the filter.
+   The game copies the whole screen onto itself this way through its
+   pixel program once per frame. */
 int port_raster_own_texel(struct port_target const *target, struct port_pixel_state const *pixel, unsigned stage,
 	struct port_triangle const *triangles, unsigned count)
 {
@@ -1249,7 +1253,9 @@ static inline __attribute__((always_inline)) void port_wide_report_band(struct p
 	}
 }
 
-/* Draw the band both ways from the same bytes and counters. */
+/* Compares the two walks from the same initial bytes and counters.
+   Leaves the plain walk's pixels in place and returns its pixel count.
+   If the saved rows cannot be allocated, only the plain walk runs. */
 static inline __attribute__((always_inline)) unsigned long port_wide_check_band(struct port_band_draw const *draw,
 	unsigned reads)
 {

@@ -22,7 +22,8 @@ struct clock_follow {
     double queued, held;    /* this window's levels, added up */
     unsigned long samples;  /* how many */
     unsigned long frames;   /* the frames handed on in this window */
-    int strikes;            /* windows in a row far from the level to keep: + above it, - below it */
+    int strikes;            /* consecutive checks beyond the threshold before correction starts:
+                               positive above the target, negative below it. A suspected jump skips a check. */
     int active;             /* the sound follows the card's clock now */
     double rate;            /* frames left out (+) or repeated (-) for each frame handed on */
     double owed;            /* left out (+) or repeated (-) still to come */

@@ -107,7 +107,7 @@ class KeyCases(AtTheKeyboard):
         """A switch of the map, reached over the floors and turned."""
         yield from self.from_title_to_lobby()
         yield from self.shared_with(SWITCH_MAP)
-        for _, handle, place in self.about(body.SWITCH, max_height_difference=50):
+        for _, handle, place in self.nearby(body.SWITCH, max_height_difference=50):
             if (yield from self.by_the_floors(place)):
                 self.game.watched = struct.unpack("<i", struct.pack("<I", handle))[0]
                 yield from self.face(place, level=False, near=4)
@@ -119,7 +119,7 @@ class KeyCases(AtTheKeyboard):
         yield from self.close_the_window()
 
     def ride_keys(self):
-        """The seats and the gun of a vehicle, and one on its back."""
+        """Test the vehicle seats and mounted gun. Then overturn a vehicle and test whether the player can set it upright."""
         yield from self.from_title_to_lobby()
         yield from self.shared_with(RIDE_MAP)
         yield from self.ride()

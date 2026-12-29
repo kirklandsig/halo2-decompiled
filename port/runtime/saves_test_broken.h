@@ -190,7 +190,9 @@ static void make_signed_profile(const char *path, DWORD number)
 	make_file(path, g_data, PROFILE + MARK);
 }
 
-/* A first profile whose signed file never got its final name. */
+/* Check that startup cleanup preserves a first profile while another program
+   holds its signed replacement. Once the program lets go, a search must
+   recover the signed profile in place of the empty file. */
 static void waiting_profile()
 {
 	char host[1100];

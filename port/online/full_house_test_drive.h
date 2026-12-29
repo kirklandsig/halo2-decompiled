@@ -59,7 +59,7 @@ struct s_drive_local
 };
 static s_drive_local drive_local[4];
 static long drive_frames;		/* frames of a player here with a wheel in its hands */
-static long drive_fires;		/* frames of these in which the vehicle's gun fired */
+static long drive_fires;		/* driving frames in which either barrel is in the firing state */
 static long drive_flights;		/* and in which it was one that does tricks */
 static long drive_puts;			/* how often the host put somebody beside a vehicle */
 

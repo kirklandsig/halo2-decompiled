@@ -106,9 +106,12 @@ class LaterSteps:
 
     @staticmethod
     def side_of_control(pos, place, front, side, on_plate):
-        """Where to stand for a try at a control. side counts the tries that are over. With a known front it is before
-        that, nearer or farther by turns. Without one it is None at first, when any side will do, and then one side
-        after the other, SIDES apart: once round from 0.8 away, then from 1.25."""
+        """Return where to stand to use the control. use_so_far advances side after three unsuccessful
+        presses or a blocked route. With a known front, scale its offset by 1.0, 0.8 and 1.25 in turn.
+        On a lift, always use 0.8 for a known front.
+        Without a known front, return None at first because any side will do. Then try directions
+        SIDES degrees apart. In each cycle of 16 positions, use a distance of 0.8 for positions
+        1 through 8 and 16, and 1.25 for positions 9 through 15."""
         if front:
             far = 0.8 if on_plate else (1.0, 0.8, 1.25)[side % 3]
             return place[0] + far * front[0], place[1] + far * front[1], pos[2]

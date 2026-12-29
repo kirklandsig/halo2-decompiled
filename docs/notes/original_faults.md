@@ -1,13 +1,13 @@
 # Faults of the original game
 
-What the shipped game does wrong, system by system, each entry read from the code. A player finds
-the reason for some odd things here. Whoever forks the game finds a list of what to mend.
+This page lists faults of the shipped game by system. Each entry describes what a player
+can notice and points to the code that causes it.
 
-The source keeps every one of these faults, because it compiles to the console's own bytes.
-[The port](../../port/README.md) mends a few of them, most in one line of the file that the entry
-names, by a name of `port_differences.h`. Most of these can stop the game or come out differently with another
-compiler. Such an entry says "mended in the port". The port keeps the others, because it should play
-as the game did.
+The build that matches the console keeps these faults. [The port](../../port/README.md)
+mends a few, mostly because they can stop the game or give different results with another
+compiler, and keeps the others so it plays as the original game did. Look for "mended
+in the port" or the section on another compiler below. Most fixes use a macro from
+[port_differences.h](../../include/base/port_differences.h) in the file named in the entry.
 
 In each table the entries with the largest effect come first. A tick is one step of the game's
 world: 30 a second, or 25 on a 50 Hz television. Where an entry depends on a setting of a weapon, a
@@ -19,11 +19,11 @@ character or a level, the code shows what the setting does, not which of the shi
 | --- | --- | --- |
 | A charged weapon with a release delay never fires | Letting go starts the delay (`release_time`), and nothing happens when it is over (`_trigger_timed_release`). The trigger stays dead until the player reloads, strikes or puts the weapon away | `weapon_tick`, `weapon_trigger_fire_charged_shot` in [weapons.cpp](../../src/weapons/weapons.cpp) |
 | A weapon that should explode when its charge is held too long also explodes when the player lets go in time | Without a release delay, letting go of a full charge sets the trigger's timer to zero. The next line takes zero for "held too long" | `weapon_tick` in [weapons.cpp](../../src/weapons/weapons.cpp) |
-| A weapon that is set to more than one shot per tick fires one shot too many in every tick | Such a weapon saves up the shots of a tick and fires the whole ones among them. The shot that is due anyway comes on top, although it is among the saved ones | `weapon_barrel_shot_is_due` in [weapon_holder.cpp](../../src/weapons/weapon_holder.cpp), `weapon_barrel_take_shot` in [weapons.cpp](../../src/weapons/weapons.cpp) |
+| A weapon set to more than one shot per tick can fire one extra shot per firing tick | The barrel counts the full rate as extra shots, then adds the shot already due. See [how the barrel spends ammunition](weapons.md#paying-for-the-shot) | `weapon_barrel_shot_is_due` in [weapon_holder.cpp](../../src/weapons/weapon_holder.cpp), `weapon_barrel_take_shot` in [weapons.cpp](../../src/weapons/weapons.cpp) |
 | In a crash the riders and the breakable parts of the struck vehicle can take the wrong share of the damage | The damage that one moving object does to another leaves the place of the hit at zero. How far a rider sits from the hit, and which breakable parts face it, is then measured from the zero point of the level | `physlib_collision_apply_transferred_damage` in [impact_damage_events.cpp](../../src/weapons/impact_damage_events.cpp), `damage_propagate_to_riders` in [damage.cpp](../../src/weapons/damage.cpp) |
 | A lunge at a flying enemy goes too high or too low | The game takes a height above the ground from a height above the zero point of the level. The aim is right only where the attacker stands at height zero | `biped_build_movement_input` in [bipeds.cpp](../../src/characters/bipeds.cpp) |
 | A grenade is gone although nothing was thrown | The count goes down before the grenade is made. When the game cannot make another object, or finds no room for the grenade as it leaves the hand, nobody gives it back | `unit_action_create_held_grenade`, `unit_action_release_grenade` in [unit_actions.cpp](../../src/characters/unit_actions.cpp) |
-| A lunge can almost stop just before it arrives | While it brakes, a body that moves sideways or backward goes through a branch of its own. That gives the speed per tick where the speed per second is wanted: a thirtieth of it | `biped_lunge_step` in [biped_lunge_and_ragdoll.cpp](../../src/characters/biped_lunge_and_ragdoll.cpp) |
+| A lunge can almost stop just before it arrives | When the body moves sideways, backward or hardly at all, the braking code leaves the velocity in units per tick. The caller expects units per second. At 30 ticks per second the speed is a thirtieth of what it should be | `biped_lunge_step` in [biped_lunge_and_ragdoll.cpp](../../src/characters/biped_lunge_and_ragdoll.cpp) |
 
 ## Players and vehicles
 
@@ -33,7 +33,7 @@ character or a level, the code shows what the setting does, not which of the shi
 | With look centering on, the view pulls itself level while the player looks down on the move. Looking up stops the pull | The test for "the player is not moving the stick" has no lower limit, so any movement downward passes it. The pull also stops while the game helps with the aim | `player_control_build_action` in [player_control_action_builder.cpp](../../src/players/player_control_action_builder.cpp) |
 | A limp body that gets up is not moved to where there is room for it | The code that looks for a clear spot and turns the body asks whether it was limp just after clearing that mark, so it never runs | `biped_exit_ragdoll` in [bipeds.cpp](../../src/characters/bipeds.cpp) |
 | A limp body caught in a wall can be pulled out with its limbs in the wrong places | Each limb is placed by its joint. The joint's place on one of the two bodies is used for both, until the physics pulls the joint together | `physlib_constraint_pivots_get` in [physlib_components.cpp](../../src/physics/physlib_components.cpp), `biped_ragdoll_place_body` in [bipeds.cpp](../../src/characters/bipeds.cpp) |
-| A body that should lie stunned for long can get up almost at once | The time is kept as a number up to 255 ticks. A body of a kind that falls when stunned gets a random bonus on top, and beyond 255 the count starts again at zero. It takes a stun of about six seconds or more | `biped_start_stun` in [bipeds.cpp](../../src/characters/bipeds.cpp) |
+| A body that should stay stunned for several seconds can get up almost at once | The game caps the stun at 255 ticks. If the stun makes the body fall, the game then adds up to nearly half the stun time at random. The count wraps to zero at 256 ticks | `biped_start_stun` in [bipeds.cpp](../../src/characters/bipeds.cpp) |
 | When a script shakes the view, it moves to and fro along one line, not freely | The three angles of the shake share one random number, and so do the three offsets. The compiled code draws three and uses the last for all. The shake of an ordinary hit is free | `camera_effects_apply_motion` in [camera_effects.cpp](../../src/effects/camera_effects.cpp) |
 | On the way downhill the pace changes all at once where the ground gets steep | Uphill the wanted speed changes little by little between two slopes. Downhill the first slope is compared twice, so the full change comes at once | `character_physics_compute_walking_velocity` in [character_physics_walking.cpp](../../src/characters/character_physics_walking.cpp) |
 | A weapon that lies on a lift can jump a long way when another lift is removed | The last lift of the list takes the free place and finds the removed lift's last position there. What lies on it is moved by the distance between the two | `object_carrier_list_erase` in [object_carrier_list.cpp](../../src/objects/object_carrier_list.cpp), `platform_update_motion` in [moving_platforms.cpp](../../src/objects/moving_platforms.cpp) |
@@ -47,7 +47,7 @@ character or a level, the code shows what the setting does, not which of the shi
 | Characters never dive away from somebody who has just died or strikes beside them, as they do from a grenade | The danger is noted without saying who it comes from. The dive needs that, and the next update drops the danger | `actor_consider_unit_hazard` in [prop_tracking_and_hazards.cpp](../../src/ai/prop_tracking_and_hazards.cpp) |
 | A character that dives backward out of danger goes the wrong way | For a dive to the left or right the body first turns so that the dive leads to the safe side. For a dive backward it turns its face there, not its back | `actor_try_dive_animation` in [actor_behavior_evasion.cpp](../../src/ai/behaviors/actor_behavior_evasion.cpp) |
 | Characters misjudge which places near a grenade that lies still are safe | The distance to a danger that does not move is compared with the square of its radius. Above a radius of 1 unit too many places count as unsafe: with 3 units, all up to 5.5 units away. Below 1 unit too few do | `firing_position_apply_common_scores` in [firing_position_scoring.cpp](../../src/ai/fighting_places/firing_position_scoring.cpp) |
-| A character that should keep away from an enemy or a danger can choose a way right past it | The game measures how close each leg of a way comes to the danger. In the sum for the closest point one sign is wrong, so a leg that passes close by is measured at its far end. On a lift or another moving object it also turns that end from the level's into the object's own coordinates, which it has already | `path_repeller_sample_segment`, `path_segment_cost_modifier` in [path.cpp](../../src/ai/movement/path.cpp) |
+| A character that should avoid an enemy or a danger can choose a route right past it | The game can measure distance to the danger at the end of a segment instead of at the closest point. On moving objects it can also convert the coordinates twice. See [cost near a repeller](paths.md#cost-near-a-repeller) | `path_repeller_sample_segment`, `path_segment_cost_modifier` in [path.cpp](../../src/ai/movement/path.cpp) |
 | Friends who follow a leader can choose places far away from the leader | A place loses points between the near and the far distance. Beyond the far one it gets the full points of a near one again | `firing_position_score_squad_spacing` in [firing_position_scoring.cpp](../../src/ai/fighting_places/firing_position_scoring.cpp) |
 | A formation on a scripted route gathers in the wrong place | The starting point of the route is looked up and never used as the gathering place. What stands there instead is the difference between the two ends of the route | `actor_behavior_formation_move` in [actor_behavior_formation.cpp](../../src/ai/behaviors/actor_behavior_formation.cpp) |
 | In four of the six formations the followers go to places that nobody worked out | The function says that it found a place and leaves the coordinates as they were | `actor_formation_place_member` in [actor_behavior_formation.cpp](../../src/ai/behaviors/actor_behavior_formation.cpp) |
@@ -64,7 +64,7 @@ character or a level, the code shows what the setting does, not which of the shi
 
 | What goes wrong | When, and why | Where |
 | --- | --- | --- |
-| A planted bomb goes off sooner than the rules say | The fuse is longer than the time after which a dropped bomb returns. After its first second the fuse is cut to that return time, or to 5 seconds if that is longer | `ctf_objective_update` in [ctf_assault.cpp](../../src/game_rules/ctf_assault.cpp) |
+| A planted bomb can go off sooner than the rules say | After subtracting the first second, the game caps the remaining fuse at the return time of a dropped bomb or 5 seconds, whichever is longer | `ctf_objective_update` in [ctf_assault.cpp](../../src/game_rules/ctf_assault.cpp) |
 | The announcer uses only the first of a line's variations, and a rare one often | The game compares the random number the wrong way round. A first variation meant for one time in ten is chosen nine times in ten, the later ones never. Otherwise the ordinary line plays | `game_engine_event_play_sound` in [game_engine_event_responses.cpp](../../src/game_rules/game_engine_event_responses.cpp) |
 | A player who arrives on a teleporter that leads on, and stays there, keeps everybody else from using it | Only the nearest player is looked at, even if that one may not go yet | `teleporter_update` in [teleporters.cpp](../../src/game_rules/teleporters.cpp) |
 | In the first six seconds of a game, nobody gets the kill for an enemy who falls to death or dies by a grenade of their own | Later the kill goes to whoever did the most damage in the last six seconds. Here the game takes six seconds from a clock that has just started and reads the time before zero as a very late one. No hit is later, so nobody who hurt the enemy counts | `game_engine_score_unit_death` in [multiplayer_score_tracking.cpp](../../src/game_rules/multiplayer_score_tracking.cpp) |
@@ -77,11 +77,11 @@ character or a level, the code shows what the setting does, not which of the shi
 | What goes wrong | When, and why | Where |
 | --- | --- | --- |
 | A shot that passes close sounds closer than it is, and one that passes farther sounds much too far away | The direction to the shot keeps its length and is multiplied by the distance, which gives the distance squared. At a distance of one unit it is right | `sound_play_projectile_flyby` in [sound_play_requests.cpp](../../src/sound/sound_play_requests.cpp) |
-| A mono sound can skip ahead after a pause | The numbers of channels and of the packing are handed over in the wrong order. In stereo both numbers are the same. Mended in the port | `sound_voice_restart_stream` in [sound_playback.cpp](../../src/sound/sound_playback.cpp) |
+| A mono sound can skip ahead after a pause | To find the byte at which to resume, the game swaps the channel type and the sample format. For packed stereo sound both codes are 1. Mended in the port | `sound_voice_restart_stream` in [sound_playback.cpp](../../src/sound/sound_playback.cpp) |
 | The sound of an overheating weapon can fade out too early | Some animations fade the sound of the one before. This sound should be spared by its animation's name, but the name is kept in half its size and never compares as equal | `first_person_weapon_set_animation` in [first_person_users.cpp](../../src/cameras/first_person_users.cpp) |
 | A sound that should be heard along the whole height of a shaft starts only near the foot of it | Such a sound has a height, and its loudness counts only the distance to the side. Whether it may start is decided by the straight distance to its foot | `object_looping_sound_update` in [object_looping_sound_playback.cpp](../../src/sound/object_looping_sound_playback.cpp), `sound_has_listener_in_range` in [sound_spatialization.cpp](../../src/sound/sound_spatialization.cpp) |
 | The sounds for entering and leaving a place with its own acoustics never play | The list of places to compare with is cleared and never filled | `sound_listener_update_environments` in [sound_looping_paths.cpp](../../src/sound/sound_looping_paths.cpp) |
-| A sound with 32 variations repeats itself early | The mask of used ones is `(1 << 32) - 1`, which is 0 on this processor. The game takes all as used and forgets them at every pick | `sound_choose_unused_permutation` in [sound_permutation_selection.cpp](../../src/sound/sound_permutation_selection.cpp) |
+| A sound with 32 variations can repeat early | On the console `(1 << 32) - 1` gives 0. The game treats all variations as used and resets the mask on every draw. On the first reset it remembers only the previous choice, if there was one | `sound_choose_unused_permutation` in [sound_permutation_selection.cpp](../../src/sound/sound_permutation_selection.cpp) |
 | A looping sound never varies its pitch by chance | The random part of the pitch is drawn between the lower limit and the lower limit | `looping_sound_track_start_sound` in [looping_sounds.cpp](../../src/sound/looping_sounds.cpp) |
 | A script that plays a sound with two volumes changes nothing with them | The function takes both and uses neither | `sound_impulse_slot_play_permutation` in [sound_impulse_playback.cpp](../../src/sound/sound_impulse_playback.cpp) |
 
@@ -89,7 +89,7 @@ character or a level, the code shows what the setting does, not which of the shi
 
 | What goes wrong | When, and why | Where |
 | --- | --- | --- |
-| In the second window of a split screen an object can lose its light and stand there as a flat shape | Its light is worked out for the first window at one level of detail and does not fit another. The game sees that it has the light and leaves it. [A setting](../../port/docs/settings.md) of the port, off by default, works it out anew | `light_transfer_light_object` in [fullscreen_passes.cpp](../../src/rendering/fullscreen_passes.cpp) |
+| In the second window of a split screen an object can lose its light and appear flat | The game reuses lighting from the first window even when the second draws the object at a different level of detail. The port's [`HALO2_PORT_SPLIT_SCREEN_DETAIL`](../../port/docs/settings.md) setting, off by default, makes the game calculate the lighting again | `light_transfer_light_object` in [fullscreen_passes.cpp](../../src/rendering/fullscreen_passes.cpp) |
 | Walls and models of the next room can come late | The game asks for the rooms next to those in view. After the first find it goes on in the found room's list of doors and misses the rest | `cluster_predict_adjacent_resources` in [render_visibility_lists.cpp](../../src/rendering/render_visibility_lists.cpp) |
 | Some particles fall through vehicles and bodies | Particles set to hit only these ask for no test at all. The early way out looks at the other four kinds | `particle_resolve_collisions` in [particle_motion_rules.cpp](../../src/effects/particle_motion_rules.cpp) |
 | Some particles slide along a surface where they should bounce | Bounce and friction that differ from particle to particle are never worked out and stay at zero | `particle_resolve_collisions` in [particle_motion_rules.cpp](../../src/effects/particle_motion_rules.cpp) |
@@ -135,7 +135,7 @@ character or a level, the code shows what the setting does, not which of the shi
 | A countdown on the display jumps when a script stops it twice | Each call to stop takes the elapsed time off, also when the countdown stands already. Each call to go on adds it, also when it runs | `hud_timer_set_paused` in [hud_message_display.cpp](../../src/menus_and_screens/hud/hud_message_display.cpp) |
 | A script that asks whether a gradual change of some value exists always hears "no" | The function looks for its name, finds it and gives back "no" in every case | `interpolator_select_for_toggle` in [scenario_value_interpolation.cpp](../../src/scripts/scenario_value_interpolation.cpp) |
 | A script that counts the objects in a list can get too high a number | The count goes up even when there is no room for the object | `object_list_prepend` in [object_list_creation.cpp](../../src/scripts/object_list_creation.cpp) |
-| A stored copy of a level stays in use although a file that it needs has changed | The check compares their times only for one file, and inside for all but that file, so it never runs | `cache_files_open_slots` in [cache_file_reads.cpp](../../src/maps/cache_file_reads.cpp) |
+| A stored copy of a level can stay in use after a file it needs has changed | Only the shared campaign file reaches the code that checks the times of its dependencies. The next test excludes that very file, so the comparison never runs | `cache_files_open_slots` in [cache_file_reads.cpp](../../src/maps/cache_file_reads.cpp) |
 | A clock shows one o'clock in the first hour after midnight | Hour 0 is raised to 1 before the game takes the hour on a face of twelve | `clock_hour_get_function_value` in [object_base_type.cpp](../../src/objects/object_base_type.cpp) |
 
 ## Saving
@@ -158,7 +158,7 @@ character or a level, the code shows what the setting does, not which of the shi
 
 ## When you build something else from it
 
-These show when a fork leaves the console's compiler, its rate or its rules.
+These faults can appear if you change the compiler, the frame rate, the weapons or the game types.
 
 **Another compiler.** The code uses values that it never set, or writes where it has no room. What
 then happens depends on what the compiler keeps in that place. Each is mended in the port, in the

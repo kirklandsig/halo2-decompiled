@@ -173,7 +173,8 @@ def c_name(name):
 
 
 def c_convention(name):
-    """The calling convention a Microsoft-target C name records, __cdecl for a plain one. A C++ name gives ""."""
+    """Return the calling convention recorded in a Microsoft C name, or __cdecl for a plain C name.
+    A Microsoft C++ name beginning with '?' gives an empty string. Use this only for Microsoft names."""
     decorated = decorated_c_name(name)
     if decorated:
         return decorated[1]

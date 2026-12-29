@@ -12,7 +12,8 @@ StepKey = collections.namedtuple("StepKey", "goal number")     # a step of a wai
 
 
 def device_value(reads, n):
-    """How far the device with script object number n has come, 0 to 1, or None."""
+    """Return the position of the device with script object number n, or None if no finite float is available.
+    The normal range is 0 to 1. The reading can fall outside that range."""
     v = reads.get(watches.device_specs(n).position)
     if isinstance(v, (bytes, bytearray)) and len(v) == 4:
         v = struct.unpack("<f", v)[0]

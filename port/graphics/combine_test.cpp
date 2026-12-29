@@ -58,7 +58,9 @@ static DWORD inputs(void)
    The low three groups of four bits name the registers for C*D, A*B and their sum, in
    that order, and 0 discards a result. 0x4000 selects one product instead of adding the
    two. For RGB, 0x2000 makes A*B a dot product, and the test discards the sum. Bits 15
-   to 17 select the scale and bias. */
+   to 17 select the scale and bias. Codes 0, 2, 4 and 6 multiply the result
+   by 1, 2, 4 and 0.5, respectively. Codes 1 and 3 subtract 0.5 before
+   multiplying by 1 and 2, respectively. Codes 5 and 7 repeat code 0. */
 static DWORD outputs(bool color)
 {
 	/* Choose R0 twice as often as either other destination. */

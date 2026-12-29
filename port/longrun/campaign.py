@@ -10,12 +10,17 @@ starts port/play/run.py with those words (they need --drive) and puts this file 
 (game_state_memory.cpp) beside the game's time and writes a line for each thing that touches the progress, with the
 word FAULT where the game did not do what its code says:
 
-- a save (game_state_write_next_copy) keeps the game time it is made at;
-- a death, or "go back to the last save" (main_perform_revert, game_state_restore_selected_save), puts the game back to
-  exactly that time, on the same map;
-- save and leave (game_state_save_to_profile) keeps the last save's time, or the current time if there is no save;
-- going on (game_state_load_from_profile) comes back to the time the profile has, on the same map, and makes a save of
-  its own there;
+- A save (game_state_write_next_copy) keeps the game time when the game makes it.
+- A death or "go back to the last save" (main_perform_revert, game_state_restore_selected_save) restores the
+  selected checkpoint's time on the same map. Five quick reverts in a row can select the older checkpoint.
+  The script can report a fault for that return.
+- Save and leave (game_state_save_to_profile) tries to restore the selected checkpoint and saves the resulting
+  state. With no checkpoint or a failed restore, it saves the current state.
+- Going on (game_state_load_from_profile) returns to the time and map in the profile and makes a save there.
+  The script checks the map on return. It checks the time only if the expected tick is nonzero.
+  It does not check that the game makes this new save.
+
+The script samples the game at intervals. Its time checks allow for ticks between samples (rules/progress.py).
 - a new level (its game time begins again) has no save of the level before. This one is only told as NEW LEVEL and not
   checked. (As its opening scene ends, the game goes
   back to the save made at its first tick: that is told as SET BACK too.)
@@ -24,8 +29,9 @@ DIED marks a change from a player unit to no unit in the campaign after tick 60.
 It helps distinguish a return after a death from one the game script requests.
 
 --leave takes control from the level driver at the given second. Zero disables it.
-In the campaign the player asks to save and leave. Outside the campaign it waits for the profile write
-before asking the game to close. kept.tsv records what the profile must hold. Use --kept to give that
+In the campaign the player asks to save and leave. The first sample outside the campaign starts a timer.
+To give the game time to write the profile, the script asks it to close at the first sample outside the campaign
+more than 15 seconds later. kept.tsv records what the profile must hold. Use --kept to give that
 file to a later run that starts from those saves (run.py --keep-saves, --saves-from).
 
 --out (default: build/port/longrun/campaign) gets progress.tsv, begun anew by each run. Maps get letters in order seen, with A

@@ -55,7 +55,7 @@
    copies play them and what each writes down. In a game of teams the talkers
    of every second turn in the map hold the white button: while alive they
    reach their living teammates, however far. PORT_TEST_VARIANT2 and so on are the kinds of
-   the games that follow the first (and_another), and PORT_TEST_PRESET
+   the games that follow the first (play_the_later_games), and PORT_TEST_PRESET
    takes one of the ready-made variants of the kind (choose_the_variant).
 
    PORT_TEST_SWITCH, PORT_TEST_BOARD, PORT_TEST_DRIVE, PORT_TEST_HITS and
@@ -107,24 +107,26 @@
 #include "system_link_game_test_mute.h"
 #include "system_link_game_test_voice_map.h"
 
-void session_lobby_leave_both(bool close);
-void player_slot_sign_out(long index);
-bool window_manager_window_has_dialog(long channel, long index, long dialog_id);
+#include "game_variant_fields.h"
+#include "game_variant_presets.h"
+#include "player_slot_state.h"
+#include "session_lobby.h"	/* what the lobby's line says: e_lobby_status */
+#include "session_lobby_hosting.h"
+#include "screen_widgets.h"
+#include "ui_definition.h"
+#include "window_manager_events.h"
 
 /* what the results screen shows (postgame_statistics_build_rows 0x232d77 makes
    it as the game ends; the record it comes from goes when the main menu's map
    loads) */
+#include "postgame_statistics.h"
 #include "postgame_statistics_storage.h"
-#include "game_variant_presets.h"
-#include "session_lobby.h"	/* what the lobby's line says: e_lobby_status */
-#include "screen_widgets.h"
-extern long g_postgame_player_count;	/* the players on it */
-extern long g_postgame_team_count;	/* and the teams */
 extern long g_postgame_statistics_game_type;	/* the game's type */
 
 enum
 {
-	PLAYERS = 16,
+	PLAYERS = k_variant_player_limit,
+	LAST_MAP_ID_TO_TRY = 4096,	/* Map IDs can have gaps. Stop the search even if the name never matches. */
 	HOUSE_SAMPLES = 6000,	/* one in three frames: ten minutes */
 	WHOLE_GAME = 900000,	/* milliseconds: the longest play of a game that has to end by itself */
 	SECOND_PLAY = 32000,	/* milliseconds, after somebody left or came back: room for three turns of talk that a copy sees whole */
@@ -154,7 +156,7 @@ static struct
 	long own_mask;
 	long unused[3];
 	s_house_sample samples[HOUSE_SAMPLES];
-} house;
+} house_samples;
 
 static long scene;
 static long original_machine;		/* 0 for the original host, unchanged when another copy takes over */
@@ -163,13 +165,13 @@ static long house_frames;		/* of all plays: every third is a sample */
 static long house_play_frames;		/* the frames of this play */
 static long frame_sleep_milliseconds;		/* PORT_TEST_SLOW: milliseconds to sleep each frame of play_the_house, as on a PC that draws slowly */
 static real house_path[PLAYERS];	/* how far each player went here, in steps of less than 2 */
-static real house_last[PLAYERS][3];
+static real house_last_position[PLAYERS][3];
 static long house_seen[PLAYERS];	/* the frames it had a unit */
-static long house_units[PLAYERS];	/* how many units it had, one after another */
-static long house_unit[PLAYERS];
+static long house_unit_count[PLAYERS];	/* how many units it had, one after another */
+static long house_last_unit[PLAYERS];
 static long house_most;			/* the most players with a unit in one frame */
 
-/* the number of this game, from 1: others can follow the first (and_another) */
+/* the number of this game, from 1: others can follow the first (play_the_later_games) */
 static long house_game = 1;
 
 /* the name of a copy's file about this game: a later one's ends with its number.
@@ -191,7 +193,7 @@ static bool leads(void)
 /* the controllers from first to last - 1 sign in, each with a new profile */
 static void sign_in_controllers(long first, long last)
 {
-	static s_player_profile profiles[4];
+	static s_player_profile profiles[k_local_player_limit];
 	printf("%sstep: sign-in: a new profile for controllers %ld to %ld\n", who, first, last - 1);
 	for (long i = first; i < last; i++)
 	{
@@ -199,7 +201,7 @@ static void sign_in_controllers(long first, long last)
 		player_slot_set_profile(i, (s_player_profile_settings *)&profiles[i], NONE);
 	}
 	long users = 0;
-	for (long i = 0; i < 4; i++)
+	for (long i = 0; i < k_local_player_limit; i++)
 	{
 		XUID xuid;
 		users += network_session_interface_get_user_xuid(i, &xuid);
@@ -240,21 +242,21 @@ static void house_pads(unsigned int now)
 {
 	for (long i = 0; i < locals; i++)
 	{
-		unsigned int t = now + (unsigned int)(original_machine * 4 + i) * 1700;
+		unsigned int pad_time = now + (unsigned int)(original_machine * k_local_player_limit + i) * 1700;
 		s_pad_state pad;
 		memset(&pad, 0, sizeof(pad));
-		host_stick(1000 + t, &pad);
-		pad.right_x = (t / 3000) % 2 ? 9000 : -7000;
+		host_stick(1000 + pad_time, &pad);
+		pad.right_x = (pad_time / 3000) % 2 ? 9000 : -7000;
 		if (now >= 10000)
 		{
-			unsigned int c = t % 8000;
-			if (c < 300)
+			unsigned int in_cycle = pad_time % 8000;
+			if (in_cycle < 300)
 				pad.analog[PAD_JUMP] = 255;
-			if (c >= 1000 && c < 4000)
+			if (in_cycle >= 1000 && in_cycle < 4000)
 				pad.analog[PAD_FIRE] = 255;
-			if (c >= 5000 && c < 5300)
+			if (in_cycle >= 5000 && in_cycle < 5300)
 				pad.analog[PAD_GRENADE] = 255;
-			if (c >= 6000 && c < 6300)
+			if (in_cycle >= 6000 && in_cycle < 6300)
 				pad.analog[PAD_BLOW] = 255;
 		}
 		objective_pad(i, now, &pad);
@@ -281,7 +283,7 @@ static void house_pads_still(void)
 /* a frame of the play: how far each player went, and in every third frame where all are */
 static void house_sample(void)
 {
-	bool keep = house_frames++ % 3 == 0 && house.count < HOUSE_SAMPLES;
+	bool keep = house_frames++ % 3 == 0 && house_samples.count < HOUSE_SAMPLES;
 	long mask = 0, count = 0;
 	real places[PLAYERS][3];
 	memset(places, 0, sizeof(places));
@@ -292,33 +294,33 @@ static void house_sample(void)
 		mask |= 1 << i;
 		count++;
 		long unit = player_unit(i, NULL);
-		if (house_seen[i]++ && unit == house_unit[i])
+		if (house_seen[i]++ && unit == house_last_unit[i])
 		{
-			real d = separation(places[i], house_last[i]);
+			real d = separation(places[i], house_last_position[i]);
 			if (d < 2.0f)
 				house_path[i] += d;
 		}
 		else
-			house_units[i]++;
-		house_unit[i] = unit;
-		memcpy(house_last[i], places[i], sizeof(places[i]));
+			house_unit_count[i]++;
+		house_last_unit[i] = unit;
+		memcpy(house_last_position[i], places[i], sizeof(places[i]));
 	}
 	if (count > house_most)
 		house_most = count;
-	for (long i = 0; i < 4; i++)
+	for (long i = 0; i < k_local_player_limit; i++)
 	{
 		long player = house_local_player(i);
 		if (player != NONE)
-			house.own_mask |= 1 << player;
+			house_samples.own_mask |= 1 << player;
 	}
 	if (!keep)
 		return;
-	s_house_sample *sample = &house.samples[house.count];
+	s_house_sample *sample = &house_samples.samples[house_samples.count];
 	sample->game_time = game_ticks();
 	sample->clock = port_link_test_shared_milliseconds();
 	sample->unit_mask = mask;
 	memcpy(sample->position, places, sizeof(places));
-	house.count++;
+	house_samples.count++;
 }
 
 #include "full_house_test_meet.h"
@@ -409,11 +411,11 @@ static void reset_play_records(void)
 	hits_anew();
 	looks_anew();
 	words_anew();
-	house.count = house.own_mask = 0;
+	house_samples.count = house_samples.own_mask = 0;
 	house_most = 0;
 	memset(house_path, 0, sizeof(house_path));
 	memset(house_seen, 0, sizeof(house_seen));
-	memset(house_units, 0, sizeof(house_units));
+	memset(house_unit_count, 0, sizeof(house_unit_count));
 }
 
 static s_game_variant house_variant;	/* of this game (choose_the_variant) */
@@ -429,7 +431,7 @@ static void finish_play_report(const char *directory, long players)
 		{
 			there++;
 			walked_ones += house_path[i] > 1.0f;
-			printf(" %ld%s: %ld, %.0f;", i, house.own_mask >> i & 1 ? " (own)" : "", house_units[i], house_path[i]);
+			printf(" %ld%s: %ld, %.0f;", i, house_samples.own_mask >> i & 1 ? " (own)" : "", house_unit_count[i], house_path[i]);
 		}
 	printf(" %ld at once at most\n", house_most);
 	long living = house_variant.living_player_limit > 0 && house_variant.living_player_limit < players ? house_variant.living_player_limit : players;
@@ -440,8 +442,9 @@ static void finish_play_report(const char *directory, long players)
 	check(walked_ones >= (living < players ? there : players) * (duels ? 3 : 4) / 4, duels ? "and three in four of them walk here" : "and every one of them walks here");
 	char file[1024];
 	path(file, directory, house_file("samples"));
-	check(port_link_test_write(file, &house, (int)(sizeof(house) - sizeof(house.samples) + house.count * sizeof(house.samples[0]))) == 0,
-		"this copy's samples are written");
+	size_t header_bytes = sizeof(house_samples) - sizeof(house_samples.samples);
+	size_t bytes = header_bytes + house_samples.count * sizeof(house_samples.samples[0]);
+	check(port_link_test_write(file, &house_samples, (int)bytes) == 0, "this copy's samples are written");
 	world_ends(directory);
 	switch_ends();
 	board_ends(directory);
@@ -519,11 +522,6 @@ static void write_results(const char *directory)
 	check(port_link_test_write(file, text, at) == 0, "and they are written");
 }
 
-long game_variant_get_file_type(long index);
-void ui_game_variant_build_default(s_game_variant *variant, long type);
-void game_variant_set_setting(long index, void *base, long value);
-bool game_variant_validate_or_reset(s_game_variant *variant);
-
 /* Builds the variant of this game (house_variant) and notes whether it is
    played by teams, in rounds, and ready-made (objective_teams,
    objective_in_rounds, objective_ready_made). It also reads what the meetings
@@ -548,8 +546,9 @@ static void choose_the_variant(void)
 	long weapon = hits_manner().weapon;
 	if (hits_asked && weapon)
 	{
-		house_variant.primary_starting_weapon = (char)weapon;	/* as the menu's "starting weapon" sets it, */
-		house_variant.secondary_starting_weapon = 1;		/* and none beside it */
+		/* Use the menu's starting weapon setting. */
+		house_variant.primary_starting_weapon = (char)weapon;
+		house_variant.secondary_starting_weapon = _starting_weapon_none;
 	}
 	if (preset <= 0)
 		return;
@@ -606,8 +605,13 @@ static bool choose_the_map(long map_id, const char *map_path)
 		const char *name = map_path[6] ? map_of_this_game(map_path + 7) : NULL;
 		map_id = name ? 0 : level_first_multiplayer_map();	/* the first */
 		map_path = level_get_scenario_path(NONE, map_id);
-		while (name && map_id < 4096 && !(map_path && strrchr(map_path, '\\') && strcmp(strrchr(map_path, '\\') + 1, name) == 0))
+		while (name && map_id < LAST_MAP_ID_TO_TRY)
+		{
+			const char *slash = map_path ? strrchr(map_path, '\\') : NULL;
+			if (slash && strcmp(slash + 1, name) == 0)
+				break;
 			map_path = level_get_scenario_path(NONE, ++map_id);
+		}
 	}
 	check(map_path != NULL, "the map has a path");
 	return map_path && network_session_interface_set_map_selection(NONE, map_id, map_path);
@@ -622,8 +626,9 @@ static void start_the_game(long map_id, const char *map_path)
 	long limit = port_link_test_setting_number("PORT_TEST_TIME_LIMIT", -1);
 	if (limit >= 0)
 		variant.round_time_limit = limit;
-	if (variant.round_limit >= 5)
-		variant.round_limit = 2;	/* four rounds instead of playing to three or four wins: with rounds so short many are drawn */
+	/* Short rounds often end in draws, so three or four wins can take too long. */
+	if (variant.round_limit >= _first_to_three_rounds)
+		variant.round_limit = _play_four_rounds;
 	if (objective_kind != KIND_SLAYER && (scene != SCENE_WHOLE || house_talks))
 		variant.score_limit = 0;	/* no score to win: three flags could end it before anybody leaves, or had their talk */
 	printf("%sthe game's time limit: %ld s\n", who, (long)variant.round_time_limit);
@@ -675,9 +680,15 @@ static void one_lacks_the_map(long map_id, const char *map_path, bool lacks)
 	house_maps_passed++;
 }
 
+/* True when the session is in the pre-game state. */
+static bool back_in_the_lobby(void)
+{
+	return g_session_lifecycle_state.state == _session_manager_state_pre_game;
+}
+
 /* the game's end: the leader asks for it, unless it is over by itself;
    then everybody goes back to the lobby together */
-static void end_the_house(const char *directory, long members, long players, bool by_itself)
+static void end_the_game(const char *directory, long members, long players, bool by_itself)
 {
 	if (by_itself)
 		check(g_session_lifecycle_state.state != _session_manager_state_in_game, "the game ends by itself, at its time limit");
@@ -706,19 +717,14 @@ static void end_the_house(const char *directory, long members, long players, boo
 		step("the leader: back to the lobby (session_party_return_to_lobby 0x19a942)");
 		session_party_return_to_lobby();
 	}
-	start = port_link_test_milliseconds();
-	while (g_session_lifecycle_state.state != _session_manager_state_pre_game && port_link_test_milliseconds() - start < 30000)
-	{
-		frame();
-		pace();
-	}
-	check(g_session_lifecycle_state.state == _session_manager_state_pre_game, "the session is back in the lobby");
+	wait_for_session_change(port_link_test_milliseconds(), 30000, back_in_the_lobby);
+	check(back_in_the_lobby(), "the session is back in the lobby");
 	check(wait_for_house_size(members, players), "with its members and players");
 }
 
 #include "full_house_test_scenes.h"
 
-static void and_another(const char *directory, long members, long players, long map_id, const char *map_path);
+static void play_the_later_games(const char *directory, long members, long players, long map_id, const char *map_path);
 
 /* a copy's whole run, from its start-up to its end */
 static void full_house(const char *directory, bool hosting, long map_id, const char *map_path)
@@ -771,9 +777,9 @@ static void full_house(const char *directory, bool hosting, long map_id, const c
 		tell(directory, client_file("played"));
 		wait_for_files(directory, "played", machines - size.members, machines, 60000);
 	}
-	end_the_house(directory, size.members, size.players, whole);
+	end_the_game(directory, size.members, size.players, whole);
 	if (whole)
-		and_another(directory, size.members, size.players, map_id, map_path);
+		play_the_later_games(directory, size.members, size.players, map_id, map_path);
 	tell(directory, client_file("done"));
 	if (leads())
 		wait_for_files(directory, "done", machines - size.members, machines, 60000);
@@ -782,7 +788,7 @@ static void full_house(const char *directory, bool hosting, long map_id, const c
 /* the games after the first, of the kinds PORT_TEST_VARIANT2, PORT_TEST_VARIANT3
    and so on give, until one is not there. The same people, as they are back in
    the lobby; what one kind of game leaves behind, the next must not find */
-static void and_another(const char *directory, long members, long players, long map_id, const char *map_path)
+static void play_the_later_games(const char *directory, long members, long players, long map_id, const char *map_path)
 {
 	char name[32];
 	for (;;)
@@ -800,13 +806,14 @@ static void and_another(const char *directory, long members, long players, long 
 			start_the_game(map_id, map_path);
 		if (!into_the_map(60000))
 			return;
+		/* The same members start a new game. play_again checks connections after someone leaves or rejoins. */
 		reset_play_records();
 		objective_anew(false);
 		play_the_house(WHOLE_GAME);
 		house_voice_report();
 		finish_play_report(directory, players);
 		objective_ends(directory);
-		end_the_house(directory, members, players, true);
+		end_the_game(directory, members, players, true);
 	}
 }
 
@@ -837,7 +844,8 @@ extern "C" int __cdecl full_house_test_main(int argc, char **argv)
 	house_mutes = house_talks && locals > 1 && port_link_test_setting_number("PORT_TEST_MUTE", 0) != 0;
 	house_loss_allowance = (unsigned int)port_link_test_setting_number("PORT_TEST_VOICE_LOST", 0);
 	objective_kind = port_link_test_setting_number("PORT_TEST_VARIANT", KIND_SLAYER);
-	if (objective_kind < 0 || objective_kind >= KINDS || members_expected < 2 || locals < 1 || locals > 4 || members_expected * locals > PLAYERS)
+	if (objective_kind < 0 || objective_kind >= KINDS || members_expected < 2 ||
+		locals < 1 || locals > k_local_player_limit || members_expected * locals > PLAYERS)
 		return 2;
 	original_machine = hosting ? 0 : port_link_test_setting_number("PORT_TEST_CLIENT", 1);
 	if (hosting)

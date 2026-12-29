@@ -1,10 +1,12 @@
-/* port/runtime/windows/host_layer_test_windows.h: part of the host layer's test
-   (host_layer_test.c): the form a path is given to Windows in, a thread's id, the end
-   of a joined thread, and the system's own message window.
+/* This part of host_layer_test.c checks Windows paths, reads at a file offset,
+   thread IDs, the end of a joined thread, clocks for threads created detached,
+   and the system's own message window.
 
-   Only Windows builds include it. Begin at test_wide_names, test_thread_ids and
-   test_joined_threads, which main calls in this order. test_message is a run of its
-   own: with HALO2_PORT_TEST_MODE set to "message" main calls nothing else. */
+   Only Windows builds include this file. Start at test_wide_names for paths.
+   test_files calls test_host_read_at for reads. For threads, main calls
+   test_thread_ids, test_joined_threads and test_no_clock_without_thread in order.
+   In builds without PORT_STRICT_SYSTEM, main runs only test_message when
+   HALO2_PORT_TEST_MODE is set to "message". */
 
 #include "../host_windows_calls.h"
 /* a thread by its id, and a look at whether it has ended (a wait of no

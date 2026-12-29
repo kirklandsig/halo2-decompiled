@@ -49,10 +49,11 @@ static void half_note_ids(uint32_t const *words, size_t count, unsigned char *id
 	}
 }
 
-/* Return 1 if this instruction of a function gives floats that the chip keeps in half precision, and 0 otherwise.
-   These are a marked result, or what is read from a marked variable. With texels_alone set, only texture reads count.
-   word[1] is the result's type and word[2] is its ID. Variables, phis, functions and instructions of fewer than four
-   words are skipped. */
+/* Return 1 if the chip rounds this instruction's floating-point result to half precision, and 0 otherwise.
+   The caller starts checking instructions at the first OpFunction.
+   The result must be marked or come from a load of a marked variable. With texels_alone set, only texture reads count.
+   word[1] is the result's type and word[2] is its ID. Skip variable and function declarations and instructions
+   of fewer than four words. Also skip OpPhi, which selects a value based on which path reaches it. */
 static int half_result(uint32_t const *word, unsigned char const *id_notes, uint32_t id_bound, int texels_alone)
 {
 	uint32_t const op = word[0] & 0xffff, length = word[0] >> 16;

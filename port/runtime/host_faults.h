@@ -70,8 +70,12 @@ unsigned long PORT_HOST_CALL port_sse_fixup_count(unsigned long *places);
    Update that build if the x86 Linux definition moves. */
 int PORT_HOST_CALL port_host_fault_stack(void);
 
-/* Request the same shutdown as Ctrl+C. The window calls this on close.
-   The runtime writes a line to standard error.
+/* Request shutdown when the player closes the game window.
+   On Linux and Windows the runtime writes a line to standard error
+   and starts the same shutdown as Ctrl+C.
+
+   On the Mac, wait for pending saves, flush the output and end the
+   process with status 0 without running exit handlers.
 
    On Linux, send SIGINT to this process. Restore the default action
    first if SIGINT is ignored. With the default action, port_files_finish

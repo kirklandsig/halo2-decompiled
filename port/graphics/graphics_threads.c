@@ -138,12 +138,14 @@ static unsigned port_pipe_stacks;
    put to work. Over PORT_PIPE_FOLLOW_SHRINK parts, as many fewer as waited on
    average, two at least. Nothing changes where they slept nearly all the time.
 
-   With PORT_PIPE_THREADS_FLOOR processors or fewer none is parked for that. But
-   a drawing thread on each processor leaves none for the device's thread, which
-   makes the draws: it waits for its turn, and the others soon have nothing to
-   do. So the last of the threads is at work only while the device's thread
-   sleeps (port_raster_device_sleeps). When that one waits for the queue, it
-   draws itself.
+   In automatic mode with PORT_PIPE_THREADS_FLOOR workers or fewer,
+   all start active. A worker on every processor can make the device
+   thread wait for a turn to issue draws. The workers soon run out of
+   work. So in this range, if at least two workers start,
+   port_raster_device_sleeps lets the last worker run while the device
+   thread sleeps and parks it when the device thread wakes.
+   A lone worker stays active.
+   The device thread helps draw while it waits for the queue.
 
    No pixel hangs on which threads draw: the bands are the same whatever the
    count at work.
@@ -463,11 +465,13 @@ void port_pipe_device_told(void)
 		pthread_cond_signal(&port_pipe_workers[PORT_PIPE_DEVICE].more);
 }
 
-/* Draws on the device's thread until all draws before FIRST are done, and
-   sleeps while there is no work for it. port_pipe_work may leave a draw's
-   rounding, fog color, texture mode 6 values and stipple pattern on the
-   thread. So the thread's own rounding, fog color and mode 6 values are saved
-   first and put back at the end. No stipple pattern is held afterwards. */
+/* Draws on the device thread until all draws before FIRST are done.
+   It sleeps when there is no work for it. If those draws are already
+   done on entry, it returns without changing the thread's state.
+   Otherwise, port_pipe_work may leave a draw's rounding, fog color,
+   texture mode 6 values and stipple pattern on the thread. The wait
+   saves and restores the thread's rounding, fog color and mode 6 values.
+   It clears the stipple pattern before returning. */
 void port_pipe_wait(unsigned long first)
 {
 	/* Start the search one band further on each time. The device thread draws

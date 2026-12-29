@@ -53,9 +53,10 @@ static void begin_picture()
 	g_render_memory_arena.workspace.size = 0;
 }
 
-/* Shows the object at the requested level of detail. Returns true if the part finds light to draw with.
+/* Requests lighting for the object at the given level of detail and looks up the part's vertex stream.
+   Returns true if the part finds a stream to draw with.
    If light is supplied and the object has a cache entry, copies the cached light even when the part
-   finds none. Without an entry, the output stays unchanged. */
+   finds no stream. Without an entry, the output stays unchanged. */
 static bool window_shows(long object, long level, real *light = NULL)
 {
 	static s_render_model_matrix_set const nodes = {

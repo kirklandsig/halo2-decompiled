@@ -58,7 +58,7 @@ struct port_time_totals
 {
 	uint64_t ns[PORT_TIME_PARTS];      /* each part's own time */
 	uint64_t beside_ns[PORT_TIME_PARTS]; /* of it, on the second thread, beside the game */
-	uint64_t wait_ns[PORT_TIME_PARTS]; /* the waits for the host device, by the part that asked */
+	uint64_t wait_ns[PORT_TIME_PARTS]; /* waits for the host device, by the innermost timed part around the wait, or GAME if none */
 	unsigned long waits[PORT_TIME_PARTS];
 	unsigned long frames;              /* frames ended */
 	uint64_t frame_ns, slowest_ns;     /* their time, and the longest one's */

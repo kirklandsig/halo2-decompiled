@@ -64,7 +64,7 @@ class Progress:
             self.goes_on(was, now)
 
     @staticmethod
-    def room(was, now):
+    def most_ticks_between(was, now):
         """The ticks that can have passed since the last look, at the most."""
         return (now.seconds - was.seconds) * ALLOWED_TICKS_PER_SECOND + TICK_MARGIN
 
@@ -97,7 +97,7 @@ class Progress:
             self.tell("BEGAN", "map %s at tick %s" % (now.where, now.tick),
                       None if now.where == place else "the profile had map %s at tick %s" % (place, kept))
             return
-        latest = kept + self.room(was, now)
+        latest = kept + self.most_ticks_between(was, now)
         if not had_checkpoint:
             latest += EXTRA_TICKS_WITHOUT_CHECKPOINT
         self.tell("WENT ON", "map %s at tick %s, the profile had %s" % (now.where, now.tick, kept),
@@ -110,7 +110,8 @@ class Progress:
             if not now.saved:               # (a level read anew has no save: g_game_state_globals's has_selected_save)
                 self.tell("BEGUN AGAIN", "map %s from tick %s to %s, with no save" % (now.where, was.tick, now.tick))
                 return
-            wrong = None if was.at <= now.tick <= was.at + self.room(was, now) else "the save is of tick %s" % was.at
+            latest = was.at + self.most_ticks_between(was, now)
+            wrong = None if was.at <= now.tick <= latest else "the save is of tick %s" % was.at
             self.pending_setback = "map %s from tick %s to %s, the save at %s: %d ticks lost" % (
                 now.where, was.tick, now.tick, was.at, was.tick - now.tick), wrong, now.where, was.tick
             earliest_save = min(was.at, now.tick)

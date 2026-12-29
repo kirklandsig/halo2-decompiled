@@ -2,25 +2,26 @@
 
 Menus, the display during play, subtitles and the scoreboard all draw their words with the code in this folder. It answers four
 questions: which language, which words, which letters and where each letter goes. A font file stores each letter as a small compressed
-picture with its measurements, and the game loads only the letters that it needs. Texts to show are wide strings (two bytes a character)
-in memory and UTF-8 in a map file.
+picture with its measurements. The game can load letters before it needs them. The string tables in a map file hold UTF-8 text.
+The game copies a translation into a wide string of 16-bit values for display.
 
 ## How it works
 
 1. **The language.** [`language_get_current`](cached_language.cpp) asks the console once and remembers the answer.
    [`language_from_console_setting`](console_language.cpp) turns the setting into one of the game's languages, with English for
    Portuguese and for anything unknown.
-2. **The words.** Code names a text by a number, its string identifier. [`string_table_load`](localized_string_tables.cpp) loads the
-   table of one language from the map file, and [`localized_text_copy`](localized_string_tables.cpp) looks up a text in the current one.
+2. **The words.** [`string_table_load`](localized_string_tables.cpp) loads one language's table from the map file.
+   Each string list covers a range of that table. Give [`localized_text_copy`](localized_string_tables.cpp) a list and a numeric
+   string identifier to look up a translation in the current language.
 3. **Live values.** A text can hold special characters that stand for a player's name, the time left or the button for an action.
    [`parse_text_substitutions`](user_interface_text_parser.cpp) replaces them and turns typed faces into icons. The pictures of buttons
    are letters of the font.
 4. **The fonts.** At startup, [`fonts_initialize`](font_table_startup.cpp) copies the fonts from the disc to the hard disk if needed.
    A text file, the font table, names the font of each text style.
-5. **The letters.** Before it draws a text, a menu asks [`text_string_is_ready`](text_layout.cpp). This requests each missing letter
-   through [`font_cache_predict_character`](font_character_loading.cpp), and the menu leaves the text out until all are there. The reads run in
-   the background, and [`font_cache_update`](font_character_loading.cpp) moves them on each frame. Letters not used for a while make
-   room for new ones.
+5. **The letters.** Before drawing a string, a menu calls [`text_string_is_ready`](text_layout.cpp). It checks up to 2047 decoded
+   characters and requests missing letters through [`font_cache_predict_character`](font_character_loading.cpp). The menu skips
+   the string if the check returns false. The reads run in the background. Each frame [`font_cache_update`](font_character_loading.cpp)
+   retries requests still waiting for data. Letters not used for a while make room for new ones.
 6. **The layout.** [`text_layout_lines`](text_layout.cpp) breaks the text into lines and columns, aligns each line and calls a function
    for each visible letter. One such function draws and another measures. [`text_draw_string`](../../rendering/render_device.cpp) in
    the rendering folder does the drawing.
@@ -28,7 +29,8 @@ in memory and UTF-8 in a map file.
 ## Where to start
 
 - [text_layout.cpp](text_layout.cpp) shows how a style is set, where a line breaks and how to measure a string.
-- [user_interface_text_parser.cpp](user_interface_text_parser.cpp) shows every special character and the value it stands for.
+- In [user_interface_text_parser.cpp](user_interface_text_parser.cpp), `g_ui_text_substitutions_table` lists the special characters
+  for icons and live values. For commands beginning with `|`, see `unicode_string_to_characters` in [text_layout.cpp](text_layout.cpp).
 - [font_character_loading.cpp](font_character_loading.cpp) shows the way of one letter from the font file to memory.
 - [localized_string_tables.cpp](localized_string_tables.cpp) shows how a text is found by its identifier.
 - The widgets that hold texts are in [menus_and_screens](../README.md) and [menus_and_screens/hud](../hud/README.md). Plain string functions, such as copying and formatting, are in [base](../../base/README.md).

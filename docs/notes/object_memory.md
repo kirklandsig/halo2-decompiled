@@ -1,8 +1,9 @@
 # Object storage and debris
 
-`object_memory_append` adds a cleared block and records its size and offset in the object. The
-object itself can move. A zero size consumes no storage and gives offset -1. Look up the object
-again before using the new offset.
+`object_memory_append` adds a cleared block to an object. It records the size in bytes and
+the offset from the start of the object. A zero size consumes no storage and gives offset -1.
+If allocation fails, the function returns false. On success, look up the object again before
+using the offset. The object may have moved.
 
 ## Building an object
 
@@ -13,7 +14,8 @@ radians per second.
 
 The object's type supplies the initial allocation size. The table gives the requested block
 sizes. The game reserves space for at least one model node and one region, even without a
-model. Each nonempty orientation block also reserves 15 bytes for 16-byte alignment.
+model. If the render model has more nodes, [the port](../../include/objects/drawn_node_count.h)
+uses the larger count. Each nonempty orientation block also reserves 15 bytes for 16-byte alignment.
 
 | Size and offset pair in the object | Bytes requested |
 | --- | --- |
@@ -37,7 +39,7 @@ On success the game selects the model variant, the visible version of each regio
 tint colors. It updates the nodes and bounds. If a map structure is loaded, it adds the
 object to clusters, the spatial divisions of the map. The first valid cluster can trigger
 physics attachment. The game then adds any physics component to the world, creates widgets
-except for projectiles and starts attachments.
+(antennas, cloth and liquids) except for projectiles and starts attachments.
 
 Failure returns `NONE`. The game frees any object it allocated. If a creation callback fails,
 the removal callbacks run first. A successful creation can return an index even if the game
@@ -54,8 +56,8 @@ a cluster.
 ## Updates and cleanup
 
 `object_tick_before_physics` skips the ordinary work and returns true for an awake object
-with the [header flag](object_tick.md) `0x20` set. This flag marks an attachment made during
-the tick. `objects_finish_tick` clears it on each object before that object's deferred update.
+attached to a parent this tick ([header flag](object_tick.md#reading-the-header-flags) `0x20`).
+A child that returns true keeps its parent awake.
 
 For other awake objects the tick first clears the request for an update after physics.
 If a request is pending again at the end, the object stays awake even when the tick
@@ -65,15 +67,16 @@ returns false.
 
 `garbage_create` requests garbage list membership and sets the delete-on-deactivation flag
 (`0x20000`). It takes a deterministic random sample between 0 and 1 inclusive. It converts
-`(sample + 1) * 10` seconds to whole ticks, rounds the result and adds it to the current
+`(sample + 1) * 10` seconds to ticks, rounds to the nearest whole tick and adds it to the current
 tick to set `expiration_tick`. It then disables shadows (`0x10000`).
 
 The collector checks a separate deadline, `garbage_time`, even when a script asks for the collection.
 The list request adds no delay. It sets the deadline to the current tick or keeps an
-existing later deadline. While debris moves, each tick puts the deadline off to at least
-15 seconds ahead.
+existing later deadline. If the debris starts an [item update](../../src/weapons/items.cpp)
+moving and is on the garbage list, the update puts the deadline at least 15 seconds ahead.
 
-Forced and ordinary script requests select levels 0 and 1 respectively. Otherwise level 3
+Forced and ordinary script requests select levels 0 and 1 respectively. Only a forced
+request lets the collector delete objects a player might see. Otherwise level 3
 starts with at most `0xcccc` bytes beyond the last allocation or at most `0x66` free object
 headers. The header count includes gaps. If neither limit applies, 50 or more active
 objects on the garbage list trigger level 2.
@@ -81,6 +84,8 @@ objects on the garbage list trigger level 2.
 `garbage_collection_must_go_on` returns true at levels 0 and 1. Level 2 continues while
 the active count exceeds 30. Level 3 checks the space beyond the last allocation and the
 unused header slots above the highest occupied slot. Either shortage suffices.
+At level 3 the collector can move surviving objects to close gaps in memory.
+Only a critical shortage lets it remove swarms and other characters.
 
 | Test | Remaining bytes below | Remaining headers below |
 | --- | --- | --- |

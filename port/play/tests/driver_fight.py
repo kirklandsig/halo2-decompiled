@@ -33,10 +33,12 @@ def feet(sent):
 
 @check
 def fight_begins_and_ends():
-    """Play a whole fight with one enemy, and what can follow it. No fight begins without a hit or an enemy very near.
-    The walk's steps are dropped, the view goes to the enemy, and the trigger is held once the view is on it and no
-    friend stands in the line. The fight ends when no enemy is near. Then come the rest after it, a return to an
-    earlier tick and the stand at the end of a retreat."""
+    """Play a whole fight with one enemy and check what follows it.
+    With one enemy in range, a recent hit or a very close enemy can start the fight.
+    The rest after a fight can delay the next one.
+    The driver cancels the walk and turns toward the enemy. It holds the trigger once it aims at the
+    enemy and no friend blocks the shot. The fight ends when no enemy is near.
+    Then check the rest after the fight, a return to an earlier tick and the stand at the end of a retreat."""
     d, sent, log = fighter([Actor(0, 60, 3, (0.0, 6.0, 0.25)), Actor(1, 61, 2, (3.0, 0.0, 0.0))])
     assert not d.fight(1.0, 100, ORIGIN, AHEAD) and not sent
     assert d.enemy(3) and not d.enemy(2) and not d.enemy(1)
@@ -109,6 +111,19 @@ def fight_steps():
     for tick, step in ((1000, None), (1016, None), (1031, (1.0, 0.0)), (1042, None), (1048, (-1.0, 0.0))):
         del sent[:]
         assert d.fight(1.0, tick, ORIGIN, AHEAD) and feet(sent) == ([step] if step else []), (tick, sent)
+
+
+@check
+def step_back_turns():
+    """A blocked retreat tries both sides and cycles back to the first turn. A clear step resets the cycle."""
+    d, _, _ = fighter([])
+    f = {"steps": 0}
+    for attempt, degrees in enumerate((0, 90, -90, 0, 0, 90)):
+        tick = 10 * attempt
+        d.step_back(f, (-1.0, 0.0, 0.0), ORIGIN, tick)
+        assert math.degrees(f["step"]["way"]) == degrees, f
+        d.step_over(f, ORIGIN if attempt < 5 else AHEAD, tick + 10)
+    assert f["blocked"] == 0, f
 
 
 @check
@@ -186,9 +201,11 @@ def fight_steps_on_known_floor():
 def fight_blows():
     """Check when the driver strikes an enemy and when it moves closer for a blow.
     It strikes an enemy in front and in reach once every 25 ticks and fires bursts between blows.
-    It moves closer if the enemy survives the full bursts. It goes at once if both weapons are
-    empty, unless it just picked up a weapon that may still fire. If three enemies see the unit,
-    it moves in only when both weapons are empty."""
+    It moves closer if the enemy survives the full bursts. With both weapons empty it normally
+    goes at once. It waits if a weapon it just picked up may still fire. With empty guns and prior
+    damage in the fight, it waits for two bursts without further damage.
+    If three enemies see the unit, it moves in only with empty weapons or a blade worth keeping.
+    With that blade it can also move in without waiting for the two bursts."""
     d, sent, _ = fighter([Actor(0, 60, 3, (1.0, 0.0, 0.25))], step_away=0)
     for tick, blow in ((1000, True), (1010, False), (1026, True)):
         del sent[:]
@@ -523,8 +540,10 @@ def fight_changes_weapon():
 
 @check
 def feet_relative_to_yaw():
-    """A step and a walking shot point the stick the same way and let go at their own times. While the view turns the stick is
-    set anew every other tick, or the unit would walk a bend: it once stepped off a bridge so."""
+    """Check that a step and a walking shot push the stick the same way and release it at their own times.
+    When the view turns more than 5 degrees horizontally, the driver adjusts the stick every other tick
+    to keep the unit walking straight.
+    Without these adjustments the unit can follow a curve and walk off a bridge."""
     d, _, _ = fighter([])
     d.s["pending"] = {"t0": 100, "n": 7, "target": AHEAD}
     f = {"step": {"t0": 100, "way": 0.0}}

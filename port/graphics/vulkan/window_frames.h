@@ -147,7 +147,8 @@ static int port_vk_window_record(struct port_vulkan_image *image, struct port_ta
    Returns 1 if both succeed, or 0 if they fail or there is no image.
    With copy_frame set it also tries to record a copy of the image for the window or the
    frame file, under the number frame. *copied is 1 if that copy was recorded, else 0.
-   It does not wait for the card unless the check is on (image->shadow) or making room for the copy needs it. */
+   Submission waits for the card only when the frame check is on (image->shadow).
+   Preparing the image or making room for the copy can also require a wait. */
 int port_vulkan_present(struct port_target const *target, int copy_frame, unsigned long frame, int *copied)
 {
 	struct port_vulkan_image *image;

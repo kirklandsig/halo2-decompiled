@@ -97,7 +97,7 @@ class Scenes:
         yield from self.wait(seconds)
         if not self.game.scene:
             self.fault("the scene was over before the close")
-        self.stop("a scene of the level's own")
+        self.measure_at("a scene of the level's own")
 
     def past_own_scene(self, kept, seconds):
         """Resume from the save made at the start of the cutscene.
@@ -111,7 +111,7 @@ class Scenes:
         yield from self.wait(seconds)
         if self.game.scene or (self.game.tick or 0) <= tick:
             self.fault("the level does not go on after its scene")
-        self.stop("past the scene")
+        self.measure_at("past the scene")
 
     def scene(self, plays):
         """Set or clear the cutscene flags according to PLAYS. Check the scene state and advancing ticks."""

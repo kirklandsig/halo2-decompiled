@@ -145,8 +145,10 @@ static inline __attribute__((always_inline)) void port_wide_block_at(BYTE const 
 		port_wide_block_fill_in_form(p, place, block, kind);
 }
 
-/* The first texel of the block at BLOCK, which has the texel at X, Y of its level, decoded. Its rows lie PORT_WIDE_TILE_ROW
-   words apart. They stay only until a block that shares its place is asked for. */
+/* Returns a pointer to the first texel of the decoded block at BLOCK.
+   X and Y locate a texel in that block within its level and select the block's slot in the tile.
+   The rows lie PORT_WIDE_TILE_ROW words apart. The pointer stays valid only until another
+   block takes the same slot. */
 static inline __attribute__((always_inline)) uint32_t const *port_wide_block_of(BYTE const *block, int kind, DWORD x,
 	DWORD y, struct port_wide_tile *p)
 {
@@ -357,8 +359,10 @@ static inline __attribute__((always_inline)) void port_wide_fetch_swizzled(
 	}
 }
 
-/* a swizzled volume: each coordinate's bits from the texture's tables
-   (port_wide_volume_of) */
+/* Reads each lane's texels from a swizzled volume.
+   The four corners at z0 go in t[lane] and those at z1 in t[PORT_WIDE_MOST_LANES + lane].
+   If POINT is set, only the texel at x0, y0, z0 goes in t[lane][0].
+   The texture's tables supply each coordinate's address bits (port_wide_volume_of). */
 static inline __attribute__((always_inline)) void port_wide_fetch_slices(struct port_plan_texture const *texture,
 	struct port_plan_level const *const levels[], struct port_wide_places const *at, int point,
 	uint32_t t[][4], unsigned lanes, int kind)
@@ -389,9 +393,10 @@ static inline __attribute__((always_inline)) void port_wide_fetch_slices(struct 
 	}
 }
 
-/* HOW has two bits: 1, each lane reads one texel; 2, every lane reads the same level.
-   Each reader below calls its fetch once with POINT 1 and once with 0, as constants, so
-   that the compiler can build a copy for each. */
+/* The readers below choose between reading one texel per lane and reading all the corners.
+   In HOW, bit 0 selects one texel per lane and bit 1 says all lanes read the same level.
+   Each reader calls its fetch once. The two branches pass 1 or 0 as a constant for POINT
+   so the compiler can build a copy for each case. */
 #define PORT_WIDE_TAKES struct port_plan_level const *const levels[], struct port_wide_places const *at, int how, \
 	struct port_wide_tile *tiles, uint32_t t[][4], unsigned lanes
 #define PORT_WIDE_BLOCKS(name, kind) \

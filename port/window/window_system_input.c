@@ -390,7 +390,9 @@ static void port_system_absolute(const struct port_system_raw_input *input)
 
 static int port_system_motion_counts(const struct port_system_raw_input *input);
 
-/* the mouse's motion as raw input */
+/* Read a raw mouse report and pass its motion to the game. Ignore other
+   devices, reports during a Windows loop and motion that fails the Wine
+   check. Convert absolute positions to motion before passing them on. */
 static void port_system_motion_came(void *handle)
 {
 	struct port_system_raw_input input;
@@ -445,7 +447,7 @@ static void port_system_wheel_came(int turned)
 {
 	int steps;
 	if (port_system_input.looping)
-		return; /* the window is held by its title bar: no key or button is the game's then either */
+		return; /* Ignore wheel turns during a Windows loop, just as we ignore key and button presses. */
 	if ((turned > 0) != (port_system_input.wheel_part > 0))
 		port_system_input.wheel_part = 0;
 	port_system_input.wheel_part += turned;
@@ -591,9 +593,10 @@ void port_system_change_ends(void)
 	port_system_input.changed_at = port_system_now();
 }
 
-/* The end of what a hold waits for: a press on the window's frame that made
-   it active, the system's own loop, a change of the window under Wine. The
-   pointer is held now, if it was asked for meanwhile. */
+/* Resume pointer confinement if the game requested it and the wait is over.
+   Wait for the press that activated the window's frame, the Windows loop
+   and any window change under Wine to end. Both the left and right mouse
+   buttons must be up. */
 static void port_system_end_hold_waits(void)
 {
 	if (port_system_input.changing && port_system_input.changed_at &&
@@ -607,15 +610,20 @@ static void port_system_end_hold_waits(void)
 		port_system_hold(1);
 }
 
-/* Whether a motion of the mouse turns the view. Under Wine on a Wayland desktop some do not, since the pointer is taken
-   again there. Such a desktop holds the pointer for a program of its X server only if it has been over the window by
-   then, and only for a mouse that is there as it is taken. It can lose the pointer as the window changes its place or
-   size. Nothing says so. The pointer then leaves the window, and the view stands still. So the pointer is let go and
-   taken again as the hand first moves after the window opened, after it moved or changed its size, and after an input
-   device came or went.
-   As the pointer comes into the window, its way there is told as one motion, hundreds of pixels long. Wine makes up
-   another as the window gets the focus. So it is the second motion in a row that shows the hand, a long one after a
-   rest does not count, and none does until the pointer has been held for a moment. */
+/* Return 1 if the caller should process this mouse report. Only Wine on
+   Wayland needs this filter.
+   Wayland confines the pointer for an X window only if the pointer has
+   been over that window and the mouse is present when confinement starts.
+   Moving or resizing the window can silently release the pointer. It can
+   then leave the window and the view stops turning.
+   Renew confinement when the player starts moving the mouse after the
+   window opens, moves or changes size, or an input device comes or goes.
+   Wait for two mouse reports less than 100 ms apart before renewing
+   it. A report can count even if the mouse does not move. Entering the
+   window can produce a single motion of hundreds of pixels, and Wine
+   generates a motion when the window gains focus.
+   Discard a large relative motion after a pause. Ignore all motion for
+   a short time after renewing confinement. */
 #define PORT_SYSTEM_DEVICES "\\\\?\\unix/dev/input" /* Linux's folder of input devices, by Wine's name for it */
 #define PORT_SYSTEM_PAUSE_MS 100u /* without a motion: the next one is the first of a row, and a mouse may be new */
 #define PORT_SYSTEM_RETAKEN_MS 100u
@@ -657,7 +665,8 @@ static void port_system_clear_input(void)
 	port_system_input.place_known = 0;
 }
 
-/* the focus gone: what was under way with it is over */
+/* Release mouse capture on focus loss if a button is held. Clear the
+   saved input state and forget any press on the window's frame. */
 static void port_system_let_input_go(void)
 {
 	if (port_system_input.buttons && port_system.leave_mouse)

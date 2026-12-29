@@ -1,5 +1,5 @@
 """Check the app's Java calls and constants against its minimum Android API.
-Also check that Play.java and Overlay.java refer to displayCutout()
+Also check that Play.java and TouchPicture.java refer to displayCutout()
 and that Play.java refers to setMargins().
 
 Run it in port/android/app as test/api.py OUT. It builds the app's resources into the folder OUT
@@ -45,8 +45,8 @@ subprocess.run([tools / "aapt2", "link", "-I", jar, "--manifest", "AndroidManife
 boot = os.pathsep.join(map(str, [jar, tools / "core-lambda-stubs.jar"]))
 uses = subprocess.check_output([Path(os.environ["JAVA_HOME"]) / "bin/java", "test/Api.java",
                                 boot, *Path("java").glob("*.java"), *out.rglob("R.java")], text=True).splitlines()
-# The overlay and the game surface must each account for a cutout.
-for file in ("Play.java", "Overlay.java"):
+# The touch controls and the game surface must each account for a cutout.
+for file in ("Play.java", "TouchPicture.java"):
     assert any("WindowInsets$Type displayCutout()" in line and file in line for line in uses), file
 assert any(" setMargins(IIII)" in line and "Play.java" in line for line in uses)
 print("PASS cutout insets for touch and game surface margins")

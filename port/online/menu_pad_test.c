@@ -130,7 +130,7 @@ static int reads_and_releases(void)
 	if (calls != 2 || sequence[1] != A_PRESSED)
 		return 0;
 	menu_pad_before_read(0);
-	if (calls != 2)  /* the second read still sees A */
+	if (calls != 2)  /* The third read sees A down for the second time. */
 		return 0;
 	menu_pad_before_read(0);
 	menu_pad_before_read(0);

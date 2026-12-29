@@ -10,15 +10,18 @@ sixth original markers therefore follow the first original marker.
 
 Placement fails if the object lacks the named marker. Otherwise `cloth_place_on_object`
 places the rest shape at the center of the object's bounds. It calls `cloth_solve_links`
-five times to settle the grid. Each link holds two vertices a fixed distance apart.
+five times to settle the grid. Each link has a target distance between two vertices.
+The solver moves the free vertices toward that distance.
 
 During play `cloths_update` takes one step per frame with positive elapsed game time.
 It solves the links, moves the vertices, updates their normals and checks whether to
 delete the cloth. The step size does not depend on the elapsed time.
 
 `cloth_follow_object` runs before the first pass over the links and after each pass.
-If the center of the object's bounds moves more than 0.4 world units, the whole grid
-moves with it and loses its own motion. The function reads the linear speed of the root
+If the center of the object's bounds moves more than 0.4 world units from its stored
+position, the whole grid moves with it and loses its own motion. The stored position
+starts at zero. On the first call this can add the center to the vertices a second time.
+The function reads the linear speed of the root
 object at the top of the parent chain and pins the attached vertices to their markers.
 
 At a root speed of 1.5 world units per second or higher, `cloth_move_vertices` sets every

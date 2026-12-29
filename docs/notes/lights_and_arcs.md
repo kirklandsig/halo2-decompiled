@@ -39,7 +39,9 @@ A liquid draws its arcs as strips of sprites. `liquid_create_or_retarget` needs 
 nonzero marker name to create an instance. The liquid definition selects its behavior.
 
 - Kind 0 starts invisible. An effect sets its opacity, clamped to 0 through 1.
-- Kind 1 draws towards a target point. Its fade starts at game time zero.
+- Kind 1 draws towards a target point, initially the origin. Its fade starts at game
+  time zero. After the first third of a second of the game, a new instance is invisible
+  until a projectile restarts its fade.
 - Kind 2 always returns `NONE`. On a projectile with a valid owner, it searches the
   attachment tree from the owner's topmost parent. It sets each kind 1 liquid in that
   tree to end at the projectile's current position and restarts its fade.
@@ -48,13 +50,15 @@ nonzero marker name to create an instance. The liquid definition selects its beh
 for deletion. An item held in hand is exempt from this check.
 
 `liquid_submit_for_draw` queues active instances only on pass zero. It needs an object,
-a marker and positive opacity. In first person it asks the weapon for the marker.
+a marker and positive opacity. In first person it looks for the marker on the weapon
+or arms model.
 Otherwise it looks on the object. Kind 0 keeps its assigned opacity and uses time -1
 to skip the age test. Other instances fade from full opacity to zero over a third of
 a second of game time.
 
-`object_submit_attachments` can also queue a liquid directly on pass zero, without
-an instance. It uses the object's marker and full opacity.
+[`object_submit_attachments`](../../src/rendering/render_lights_shadows_sky.cpp) can
+also queue a liquid directly on pass zero, without an instance. It queues one draw
+at full opacity for each matching marker it finds on the object, up to 65.
 
 `liquid_draw` draws up to eight copies per arc. With a nonzero cone angle it calculates
 endpoints at equal angular intervals around the marker's forward axis. A nonzero period

@@ -387,7 +387,8 @@ static void test_program_mappings(void)
    shader_submit_changed_pixel_constants sets C0 and C1 through states 10 + stage and 18 + stage.
    Stage 0 adds C0 (red) and C1 (green). Stage 1 multiplies the sum by stage 0's alpha and adds its own C0 (blue).
    States 10, 18 and 11 each change one channel. State 25 sets an unused constant. State 26 falls past both arrays
-   and must leave PSAlphaOutputs[0] intact, or stage 0 loses its alpha. */
+   and must leave PSAlphaOutputs[0] intact. If 0xc overwrites that word, stage 0 sends C*D (zero) to R0
+   instead of A*B. The next stage then loses the red and green channels. */
 static void test_stage_constants(void)
 {
 	static struct { DWORD state, value, color; } const steps[5] = {
@@ -423,12 +424,14 @@ static void test_stage_constants(void)
 		drawn_as_expected("constants as states"));
 }
 
-/* A color halfway between two bytes becomes the lower one, for each of the 255 halves: a quad of 2 x 4 pixels each. The
-   game's glow averages a picture several times, and with halves rounded up each pass would make it brighter. The lighter
-   way has to do the same, so its pixels are compared here without the steps that it is allowed elsewhere.
-   WATCH_HALF=1 simulates a chip that rounds the shader results marked for half precision to 16-bit floats
-   (host/vulkan_watch_half.c). Only such a chip may give either of the two bytes, as nothing adds up here:
-   test_picture_averaged_often has the program that averages. */
+/* Checks that all 255 colors halfway between adjacent byte values round down. Each fills a 2 x 4 pixel quad.
+   The game's glow averages a picture several times. Rounding halves up would brighten it on each pass.
+   The lighter Vulkan shading path normally allows small differences in the frame comparison. A second check
+   here requires every pixel in these quads to match exactly.
+   WATCH_HALF=1 simulates a chip that rounds shader results marked for half precision to 16-bit floats
+   (host/vulkan_watch_half.c). The second check accepts either adjacent byte value when WATCH_HALF
+   starts with 1.
+   This test draws each color directly. test_picture_averaged_often checks the program that averages colors. */
 static void test_halves_go_down(void)
 {
 	char const *half_chip = getenv("WATCH_HALF");

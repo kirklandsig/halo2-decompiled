@@ -189,8 +189,9 @@ struct port_pipe_draw
 	/* DONE means all bands have finished. BLOCKED counts earlier draws
 	   this draw must wait for in full. FOLLOWERS has one bit per slot
 	   holding a later draw that waits for this one.
-	   The queue lock protects updates to all three. port_pipe_next
-	   also reads BLOCKED without the lock. */
+	   Setup clears all three while it owns the slot. Once setup makes
+	   the draw available, the queue lock protects changes to all three.
+	   port_pipe_next also reads BLOCKED without the lock. */
 	int done, blocked;
 	unsigned long long followers[PORT_PIPE_DRAWS / 64];
 	struct port_pipe_range writes[2], reads[2 * PORT_TEXTURE_STAGES];

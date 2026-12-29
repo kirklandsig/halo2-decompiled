@@ -18,10 +18,13 @@ extern "C" {
 #endif
 /* ---- the clock and the device, from outside (observe_test.c) ---- */
 
-/* test_at_frame sets the clock to the first moment at which FRAME frames are due, and test_mix_frame
-   gives the frames that the device has mixed. test_pulse_attempts counts the tries to load PulseAudio's
-   library. test_sink_open says whether the mix goes to an output. test_cursor gives a buffer's place
-   in bytes. */
+/* test_at_frame sets the test clock to the first instant at which FRAME frames
+   are due from time zero. Start the mixer with test_clock(0) already in effect
+   for those frame numbers to match the device's clock.
+   test_mix_frame returns the device's frame count, including frames that pass without output.
+   test_pulse_attempts counts attempts to load PulseAudio's library by the name "libpulse.so.0".
+   test_sink_open says whether the mix goes to an output.
+   test_cursor returns a buffer's position in bytes. */
 
 void __cdecl test_clock(DWORD ms); /* from here on the test moves the time */
 void __cdecl test_advance(DWORD ms);

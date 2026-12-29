@@ -157,10 +157,12 @@ DWORD volatile *__stdcall port_MakeRequestedSpace(DWORD fallback_size, DWORD req
 	return port_push_request((bytes + 3) / 4, __builtin_return_address(0));
 }
 
-/* D3DDevice_BeginPush(count): push_buffer_draw_vertices asks for count words (fewer
-   than 2048: the begin, the primitive, the inline array's method word,
-   its words and the end), writes them at the pointer it returns and hands
-   back the pointer past them with D3DDevice_EndPush. */
+/* D3DDevice_BeginPush returns room for count words in the push buffer.
+   It returns NULL if the device or buffer is absent or allocation fails.
+   push_buffer_draw_vertices asks for fewer than 2048 words. These hold
+   the begin command, the primitive, the inline array's method word,
+   its values and the end command. The caller writes the words there
+   and passes the pointer just past them to D3DDevice_EndPush. */
 PORT_GFX_EXPORT(D3DDevice_BeginPush, "_D3DDevice_BeginPush@4");
 DWORD *WINAPI port_D3DDevice_BeginPush(DWORD count)
 {
@@ -197,8 +199,9 @@ void __thiscall port_LazySetStateVB(void *device, DWORD value)
 	(void)value;
 }
 
-/* D3DDevice_KickPushBuffer(): 13 game files call it before D3DDevice_IsBusy
-   to start pending work. This device needs no kick. */
+/* D3DDevice_KickPushBuffer does nothing because this device needs no
+   kick to start pending work. The game calls it in 13 files before
+   D3DDevice_IsBusy. */
 PORT_GFX_EXPORT(D3DDevice_KickPushBuffer, "_D3DDevice_KickPushBuffer@0");
 void WINAPI port_D3DDevice_KickPushBuffer(void)
 {
@@ -215,8 +218,9 @@ void WINAPI port_D3DDevice_IsBusy(void)
 	port_memory_changes();
 }
 
-/* D3DDevice_FlushVertexCache(): decal_vertex_cache_get_vertices calls it before it hands
-   out vertex memory it will overwrite; nothing to flush. */
+/* D3DDevice_FlushVertexCache does nothing because this device has no
+   vertex cache to flush. decal_vertex_cache_get_vertices calls it
+   before handing out vertex memory that its caller will overwrite. */
 PORT_GFX_CALL(D3DDevice_FlushVertexCache);
 void WINAPI port_D3DDevice_FlushVertexCache(void)
 {

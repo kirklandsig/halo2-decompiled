@@ -3,12 +3,15 @@
 
    The vertex stage (graphics_program.c) gives each vertex its window
    position and the values it carries. Start with port_assemble to see
-   how each kind of primitive becomes triangles. Each line or point
-   becomes two triangles.
+   how each kind of primitive becomes triangles. A line or point makes
+   two triangles unless the line's ends coincide after rounding down
+   to sixteenths of a pixel or the point's size is zero, negative or NaN.
 
-   The device (graphics_target_draw.c) first clips triangles that reach
-   behind the eye or outside the depth range. For triangle and quad
-   primitives, port_cull then drops triangles that turn in the direction
+   The depth settings tell the device (graphics_target_draw.c) which
+   cut to make first. It clips at the near plane, at the eye's plane,
+   or at the eye's plane and both ends of the depth range. With the
+   depth test on z and depth clipping off, it skips these cuts.
+   For triangle and quad primitives, port_cull then drops triangles that turn in the direction
    the cull mode selects. It also removes triangles with two corners at
    the same position. Lines and points skip this step.
 

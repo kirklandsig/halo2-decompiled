@@ -13,8 +13,10 @@
    The made-up system does what Windows's public documentation says of the few
    things the checks are about: a maximised window and the place it had before,
    the switch to full screen, a window cut to its frame, the room the pointer
-   has, the keyboard's shortcuts, and messages between threads. What the backend
-   tells the window's common part (window.c) is only noted here.
+   has, the keyboard's shortcuts, and messages between threads. The stand-ins
+   for window.c record or ignore most notifications. A focus change also
+   changes pointer capture. At session end, a separate window thread waits
+   for the game thread to ask it to hide the window.
 
        window_test_system all|no-placement|refused|wine|busy 0|1
 
@@ -22,7 +24,8 @@
                  calls to read and set the window's placement (how it is
                  shown, and its size and place when it is not maximised)
    no-placement  the system does not say a window's placement
-   refused       the system does not set one
+   refused       the system refuses to set a placement starting when the
+                 maximized window returns from full screen
        wine          full screen and back, and the hold on the pointer, as if
                      under Wine: the call that only Wine has is there, and the
                      desktop does what GNOME does to its X server
@@ -332,7 +335,9 @@ static int PORT_SYSTEM_CALL my_show(void *window, int how)
 	my_send(window, SHOWN_OR_HIDDEN, how != PORT_SYSTEM_HIDE, 0, 0, 20000, &answer);
 	return 1;
 }
-/* As the Wine of the tests does it, this changes only what Wine itself takes for the window in front. */
+/* Brings WINDOW to the front in Wine and returns 1. Returns 0 without a
+   change if another program is in front. As in the Wine used for these
+   tests, this leaves the desktop's keyboard focus alone. */
 static int PORT_SYSTEM_CALL my_to_front(void *window)
 {
 	if (made_up.front == ANOTHER_PROGRAM)
@@ -1287,9 +1292,12 @@ static void hand_moves(int dx, int after_rest)
 	tell(PORT_SYSTEM_INPUT, 0, 0);
 }
 
-/* What GNOME does when it comes to a frame that it was asked for: it hides the window until the frame is there, gives the
-   focus to the window that was used last before it, and forgets that the window was maximised. Wine takes the hidden
-   window for minimised, and for the one in front once it is shown again. */
+/* Simulates GNOME adding a frame to the game window. GNOME hides the window
+   while it adds the frame and forgets that the window was maximized. Wine
+   treats the hidden window as minimized.
+   The desktop gives keyboard focus to the previously used window. Here that
+   is the focus keeper if it is visible, unless another program already has
+   focus. If another program gets or keeps focus, Wine puts it in front too. */
 static void desktop_makes_frame(void)
 {
 	if (!made_up.frame_due)

@@ -5,12 +5,20 @@ a path that visits the menu you are working on. To try `settings.txt` from the p
 
     python3 port/menus/run.py settings --data copy --ready 90
 
-Replace `copy` with [your data folder](../../README.md#run-it). Look in `build/menus/settings.txt`
+Replace `copy` with [your disc image or game folder](../../README.md#run-it).
+For the commands below that omit `--data`, set `HALO2_PORT_DRIVE_D` to the absolute
+path of the folder containing `maps` and `default.xbe`. The Windows runner needs
+a folder. Look in `build/menus/settings.txt`
 for `as the script is written: yes`. For a NO, see [what the runner checks](#when-a-path-is-called-good).
 To add a script, see [Writing a path](writing_a_path.md).
 
 ## The whole set
 
+    python3 port/menus/suite.py
+    python3 port/menus/suite.py --part menus
+
+The first command plays the whole set. The second plays just the
+[paths for one copy without a game](#one-copy-no-game---part-menus).
 `suite.py` runs up to three copies of the game at once. The copies in one system link game
 run together as a group. The largest groups go first and smaller ones fill the free places.
 Only one set can run at a time for each program.
@@ -40,26 +48,33 @@ all of this is true:
 - The run left a report and the guard did not stop it. It reached its time limit or the runner
   ended it after the last step. A script can also ask for a particular dashboard exit with
   `--ends dashboard:REASON` or stop the program itself with `{program stops}`.
-- The game read every press on the screen named in the comment. Where the comment gives a row
-  or a list length, each must agree with the game.
-- No d-pad press lasted enough reads for the runner to count more than one move.
+- The game read every press. The screen, focused row and list length must agree with
+  the numbers in the comment. `[any]` accepts any screen and `?` leaves a number unchecked.
+- No d-pad press lasted three or more consecutive reads
+  ([how the runner counts moves](writing_a_path.md#one-tap-one-move)).
 - Where a picture was kept, at least one pixel in 300 is lit in the last picture before the
   next press. If the last menu screen went away, the runner also accepts a black picture
   followed by a lit one after the next press.
-- The game found its fonts. Without them it shows its screens with no text.
+- If the runner could read the font count, the last count was above zero.
+  Without fonts the game shows its screens with no text.
 - The last screen agrees with `--ends`, by default the main menu (0x6). `--ends any`,
   `--ends dashboard:REASON` and `{program stops}` skip this check.
 - Every measurement finished and passed.
 
 The tables are in `build/menus/` (`build/menus/windows/` for the Windows program): `NAME.txt` to
-read, `NAME.tsv` and `NAME.json` for programs, and `summary.txt` with a few lines for each path. A
-table has the run's settings, its frames a second (those that `--draw-frames` leaves out count
-too), each press (the second it came, the second the game read it, the screens before and after,
-the row, the frames the game counted it down), the screens in order, the saves counted on the
-drives, the session's states, the teams, and where the run stopped. With `--ready` the runner uses
-the runtime's press times on the runner's clock when it can match at least three times between the
-two. When the game asks for the console's dashboard, which the port does not have, the program
-ends with status 0 and the table names the reason.
+read, `NAME.tsv` for the presses and `NAME.json` for the whole table. `summary.txt` covers
+every path with a table in that folder, including earlier runs. For this run alone,
+look for `this time` at the end of `run.py`'s output.
+
+The table gives the run's settings and frame rate, counting even the frames `--draw-frames`
+leaves out. Each press has its time, when the game read it, the screens before and after,
+the focused row and how many frames the button stayed down. With `--ready` the runner
+uses presses timed by both the runtime and the runner to put the two clocks in step.
+It needs at least three such presses.
+
+The table also lists the screens in order, the number of saves, the session's states,
+the teams and where the run stopped. A request for the console's dashboard ends the
+game with status 0. The table names the reason. The path still has to pass the checks above.
 
 ## The scripts
 
@@ -89,6 +104,13 @@ ends with status 0 and the table names the reason.
 | `gamepad-unplug`, `split-screen-unplug-two` | a gamepad out and in again in the menus, for one player and for a second |
 
 ### Two and three copies in a lobby (`--part lobbies`)
+
+With `run.py`, give all the scripts of one game together and use `--parallel`.
+For example, to have a guest join a lobby and leave again, run
+
+    python3 port/menus/run.py join-host join-guest --parallel --ready 90
+
+Look for `this time 2 of 2 paths went as their scripts are written`.
 
 | Scripts | What they play |
 | --- | --- |
@@ -149,6 +171,11 @@ ends with status 0 and the table names the reason.
 
 ### Two and three copies, a game (`--part link-games`)
 
+Run the copies [together](#two-and-three-copies-in-a-lobby---part-lobbies).
+A name beginning with `-` replaces the last part of the preceding name.
+For example, `three-quit-host`, `-guest`, `-third` stand for `game-link-three-quit-host`,
+`game-link-three-quit-guest` and `game-link-three-quit-third`.
+
 | Scripts (`game-link-` before each) | What they play |
 | --- | --- |
 | `host`, `guest` | the guest quits; the host's game ends by itself |
@@ -183,17 +210,19 @@ ends with status 0 and the table names the reason.
 ## The screens no path opens
 
 The source gives 77 screen ids a name; the scripts name 55 of them (`test.py` holds these counts
-and the list below to that). `runner/screen_names.py` finds the names in the source. A screen can
-appear in a run without a press aimed at it. The following screens have no press aimed at them.
+and the list below to that). `runner/screen_names.py` finds the names in the source. The scripts aim
+presses at these 55. Some of the other 22 still appear in the tables.
 
 - 0x5 is the empty screen behind every menu; 0xb6, 0xcc, 0xd1, 0xe7 and 0xee come and go by themselves
   (a task; the wait while a lobby is joined; a campaign level that loads; the joining screen; a save's
   progress) and are in the tables;
 - those that need an account of the online service, which the port answers as unreachable:
   0x15, 0x1b, 0x1f, 0x22, 0x24, 0xba, 0xc0, 0xd2, 0xd3, 0xd7, 0xd8, 0xd9, 0xe6, 0xec;
-- two that nothing in this build opens: 0xcb, the legal notice (its flag is only ever cleared), and
-  0x11, the maps from the second kind of variant list
-  (`variant_game_engine_type_screen_load_with_maps` has no caller).
+- two that nothing in this build opens. The legal notice (0xcb) needs
+  `g_window_manager.requires_online_play`, which the game only ever clears.
+  The map list (0x11) follows a variant list opened with `chooses_map_next` set.
+  Only `variant_game_engine_type_screen_load_with_maps` sets it, and nothing starts
+  that sequence.
 
 ## Map packs
 
@@ -225,6 +254,7 @@ keeps the logs.
     python3 port/menus/run.py settings --windows --ready 90 --draw-frames 1s --pace 0.1
     python3 port/menus/run.py settings --windows --ready 90 --relink   # link the image again after a change, and end
 
+Run these commands on Linux with [the Windows build tools and 32-bit Wine support](../../winplay/README.md#running-it).
 `--windows` needs `--ready SECONDS`. `port/winplay` starts the Windows program under Wine,
 in a Wine folder of its own and with no display. The scripts and checks are the same as on Linux.
 The network is off unless the script asks for it. Even a single copy can ask for loopback.
@@ -234,11 +264,12 @@ command above, then the first command to play the path. `suite.py --windows` lin
 Both programs can read the same kept map copies. The program handles the end of a run as it
 handles Ctrl+C.
 
-A player's copy has [the film decoder's two files](../../library/docs/movies.md#the-windows-decoder) beside
-the program, but every link empties the program's folder. `--film-decoder FOLDER` names a folder that
-holds the two files. Before each run the runner looks beside the program, and copies each file from
-FOLDER that is not there. Without a decoder the game skips its films: the table says so, and
-`idle-film` goes wrong.
+To run `idle-film`, you need the films in `bink` beside `maps` and
+[the Windows decoder](../../library/docs/movies.md#the-windows-decoder).
+Give `run.py` `--film-decoder FOLDER` with exactly one `avcodec-*.dll` and one
+`avutil-*.dll` in `FOLDER`. The runner copies each missing file beside the program.
+Every link empties that folder, so keep the originals elsewhere. Without a decoder
+the game skips its films, the table says so and `idle-film` fails.
 
 ## A picture of each screen
 
@@ -248,9 +279,13 @@ FOLDER that is not there. Without a decoder the game skips its films: the table 
 
 `--pictures` holds each press until a picture is there that was begun after its screen had settled, and
 keeps that one as `PATH-LINE-SCREEN.bmp`. `pictures.py` matches pictures by path, script line and screen.
-It compares the writing line by line, since the backdrop moves. It checks up to three pairs
-per screen. A press in a level with no menu open keeps a picture of the level as screen 0x0. Such pairs
-are on the sheets only. A missing, cut or moved line can give a high score.
+Since the backdrop moves, it compares the bright strokes of the writing in horizontal
+bands. `missing` is the largest fraction of those pixels in a band of the first picture
+with no writing nearby in the second. `extra` measures the reverse. By default either
+score reaching 0.5 marks the pair DIFFERENT.
+
+It checks up to three pairs per screen. A press in a level with no menu open keeps a
+picture of the level as screen 0x0. Such pairs are on the sheets only.
 
 The status is 1 if **any** pair is DIFFERENT. A screen with pictures on one side alone is
 reported separately and does not fail the check. Check that there were pairs to compare even on status 0.

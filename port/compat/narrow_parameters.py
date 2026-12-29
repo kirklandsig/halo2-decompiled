@@ -42,7 +42,8 @@ WIDE_PARAMETER = re.compile(r"^(?:const\s+)?((?:unsigned\s+)?(?:long|int)|dword|
 READ_AS = r"\*\s*\(\s*" + QUALIFIERS + r"(?:%s)\s*(?:(?:const|volatile)\s*)*\*\s*\)\s*&\s*(\w+)\b(?!\s*(?:\[|\.|->))"
 READ_AS_WIDE = re.compile(READ_AS % r"(?:unsigned\s+)?(?:long|int)|dword|real|float|\w+\s*\*")
 READ_AS_NARROW = re.compile(READ_AS % NARROW)
-# The end of a function's first line: its name and its parameters, which may have brackets of their own
+# Match the function name and parameters at the end of the declaration that functions_of joins into one line.
+# The parameters can contain parentheses of their own.
 SIGNATURE = re.compile(r"([~\w:]+)\s*\(([^()]*(?:\([^()]*\)[^()]*)*)\)\s*(?:const\s*)?$")
 # clang's warning of a cast: the file, the line, the old type and the new one, each with the type behind its name if it has one
 CAST = re.compile(r"^(\S+?):(\d+):\d+: warning: cast from '([^']*)'(?: \(aka '([^']*)'\))? to '([^']*)'"

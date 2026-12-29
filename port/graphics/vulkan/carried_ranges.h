@@ -103,9 +103,10 @@ static int port_vk_ranges_add(struct port_vk_ranges *set, DWORD start, DWORD end
 }
 
 /* Removes the nonempty range [start, end) from the set. A stored range that
-   reaches past both ends is split, which needs one free entry. Without one its
-   upper part is lost, so the caller makes room first (port_vk_carry_split_room
-   in shared_memory.h). */
+   extends past both ends splits in two. The upper part is lost if the table
+   has no free entry. In shared_memory.h, port_vk_carry_split_room tries to
+   make room first. If its wait fails, port_vk_copy_back stops, but
+   port_vk_carry_drop still removes the range. */
 static void port_vk_ranges_remove(struct port_vk_ranges *set, DWORD start, DWORD end)
 {
 	int i;

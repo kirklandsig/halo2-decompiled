@@ -31,8 +31,9 @@ EXPORT void vkCmdBindPipeline(VkCommandBuffer c, uint32_t point, VkPipeline p)
 	LEAVE;
 }
 
-/* Returns the buffer that a command binds for USAGE, or NULL if it is gone. Reports one that is gone or was not made for
-   that usage by WHAT it is bound as, and notes that the command uses it and its memory. The watch's lock is held. */
+/* Return the buffer the command binds, or NULL if it is gone. Use WHAT to report a missing buffer
+   or one that does not support USAGE. Mark the buffer as used and check that its memory still exists.
+   The caller holds the watch's lock. */
 static struct object *bound_buffer(VkBuffer b, VkFlags usage, char const *what)
 {
 	struct object *o = object_find(BUFFER, b);
@@ -456,7 +457,9 @@ EXPORT VkResult vkAllocateDescriptorSets(VkDevice d, const VkDescriptorSetAlloca
 	return r;
 }
 
-/* Check the image's use and layout and return 0 if the view, image or sampler is gone. */
+/* Check the image's use and layout. Return 0 if a required view or image is gone
+   or if a nonzero sampler handle names a missing sampler. Otherwise return 1.
+   Usage and layout errors alone do not change the result. */
 static int check_image_descriptor(uint32_t type, VkDescriptorImageInfo const *info)
 {
 	struct object *view = object_find(VIEW, info->imageView);
@@ -483,7 +486,8 @@ static int check_image_descriptor(uint32_t type, VkDescriptorImageInfo const *in
 	return !refused;
 }
 
-/* Check the buffer's use and byte range and return 0 if the buffer is gone. */
+/* Check the buffer's use and byte range. Return 1 if the buffer still exists and 0 if it is gone.
+   Usage and range errors alone do not change the result. */
 static int check_buffer_descriptor(uint32_t type, VkDescriptorBufferInfo const *info)
 {
 	struct object *buffer = object_find(BUFFER, info->buffer);

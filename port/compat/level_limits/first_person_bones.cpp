@@ -49,7 +49,8 @@ static void make_named_bones(long drawn_count, long animated_count)
 	}
 }
 
-/* Returns true if the level is loaded and each bone of the model finds one in the animations, in a list of 64. */
+/* Returns true if the level loads without a message to the player and every model bone gets an entry in the map of
+   up to 64 bones. When the animations fill all 64 places, a bone without a match can use its parent's entry. */
 static bool is_seen(void)
 {
 	long count;

@@ -232,8 +232,8 @@ static void set_voice(LPDIRECTSOUNDSTREAM s)
           !memcmp(&lfo1, test_lfo(s, 1), sizeof(lfo1)));
 }
 
-/* A buffer that a stream plays into goes on as long as the stream does. The
-   stream lets go of it when the buffer is given back. */
+/* Check that the buffer reports playing while the stream has packets and
+   is not paused. Releasing the buffer clears the stream's output buffer. */
 static void play_into_buffer(LPDIRECTSOUND sound, LPDIRECTSOUNDSTREAM s)
 {
     static BYTE samples[mono_packet_bytes];

@@ -4,7 +4,7 @@ Start with Calls for the three ways to link and run sources/calls_test.cpp.
 check_calls tests returning stand-ins. check_first_missing tests a stand-in that stops the program.
 check_fault starts the fault cases. check_time_limit tests a running thread and a waiting one.
 check_runtime_overflow and check_run_order use sample reports. check_stack_limit runs a shell.
-For ELF objects, start with check_elf_sections for section indexes, alignment and offsets.
+For ELF, the Linux object format, start with check_elf_sections for section indexes, alignment and offsets.
 check_rela_offsets tests offsets stored in relocation entries."""
 
 import functools
@@ -17,7 +17,9 @@ import subprocess
 import sys
 import types
 
-from .case import ROOT, failed, fresh, passed, rel, source, verdict
+import whole
+
+from .case import ROOT, failed, fresh, passed, read_test_symbols, rel, source, verdict
 
 # Link port_test_right::same separately from port_test_left::same in calls_test.cpp. The two must return different values.
 SECOND = """
@@ -43,7 +45,6 @@ CALL_ORDER = ["port_test_c", "port_test_std", "port_test_fast", "port_test_cpp_s
               "port_test_cpp_float", "member", "std_member", "fast_member", "port_test_wide", "port_test_small",
               "port_test_make", "port_test_cpp_make", "port_test_reg_make"]
 SAME_STATUS = 16            # the program's exit status when two classes' functions of one name were linked as one
-STACK_LINE_RE = re.compile(r"port link: stack 0x([0-9a-f]{8})")
 LAST_WORDS = "port test: last words\n"      # what calls_test.cpp writes in the runtime's place at a report's end
 
 
@@ -59,8 +60,11 @@ class Calls:
         self.objects = [case.compiled(self.folder, "calls.cpp", source("calls_test.cpp"), flags),
                         case.compiled(self.folder, "second.cpp", SECOND)]
         self.cdecl_default = link.cdecl_default_of(case.compile_cmd)
-        defined = set(name for name, kind, _ in link.read_symbols(self.objects[1]) if kind not in link.UNDEF_TYPES)
-        missing = sorted(name for name, kind, _ in link.read_symbols(self.objects[0]) if kind in link.UNDEF_TYPES and
+        keys = [rel(obj) for obj in self.objects]
+        tables = read_test_symbols(link, keys)
+        calls, second = keys
+        defined = {name for name, kind, _ in tables[second] if kind not in link.UNDEF_TYPES}
+        missing = sorted(name for name, kind, _ in tables[calls] if kind in link.UNDEF_TYPES and
                          name.startswith(("port_test", "_port_test", "@port_test", "?", "_Z")) and name not in defined)
         plain = link.demangle_all(missing)
         self.plain = dict((n, link.c_name(n) if case.ms_names and not n.startswith("?") else plain.get(n, n)) for n in missing)
@@ -69,8 +73,6 @@ class Calls:
                           for n in missing if n not in self.data]
         self.link_names, self.unlink, self.renamed = {}, {}, self.objects
         if case.ms_names:
-            keys = [rel(o) for o in self.objects]
-            tables = dict((key, link.read_symbols(ROOT / key)) for key in keys)
             self.link_names, self.unlink = link.link_name_map(tables)
             self.renamed, _ = link.rename_objects(self.objects, keys, tables, self.link_names,
                                                   self.folder / "link-objects", 1)
@@ -185,7 +187,7 @@ def check_fault(calls):
     read of a global must cause no fault.
     The number of arguments picks the case in calls_test.cpp: one reads the globals, three write."""
     link, faults = calls.link, []
-    for mode, words, access, address, said in (("stop", ["fault"], "read", range(0x1000), "missing global"),
+    for mode, words, access, address, said in (("stop", ["fault"], "read", range(link.PAGE_SIZE), "missing global"),
                                                ("globals", ["fault", "null", "write"], "write", (0x14,), "past a null pointer")):
         status, text = calls.run(mode, *words)
         report = calls.fault(text)
@@ -240,7 +242,8 @@ def check_chain(calls):
     link = calls.link
     status, text = calls.run("stop", "chain")
     names = link.RunNames(calls.program("stop"), calls.unlink)
-    words = [names.where(int(w, 16) - 1) for w in STACK_LINE_RE.findall(text) if names.in_code(int(w, 16) - 1)]
+    callers = (int(word, 16) - 1 for word in link.STACK_RE.findall(text))
+    words = [names.where(at) for at in callers if names.in_code(at)]
     chain, want = calls.callers("stop", text), ["port_test_chain_outer", "port_test_calls", "main"]
     good = status == link.STOP_EXIT and chain == want and not any("port_test_calls" in w for w in words)
     return verdict("chain", [] if good else ["exit %s, the chain %s, the stack's words %s" % (status, chain, words)],
@@ -262,10 +265,10 @@ def check_overflow(calls):
             faults.append("exit %s, %r" % (status, text[-300:]))
             break
         # Group 5 is ESP. At a page boundary the call pushes its return address into the page below.
-        edge = int(registers.group(5), 16) & 0xfff == 0
+        edge = int(registers.group(5), 16) % link.PAGE_SIZE == 0
         if runs > 1 and not edge:
             continue
-        note, words, chain = calls.described("stop", text)[1], len(STACK_LINE_RE.findall(text)), calls.callers("stop", text)
+        note, words, chain = calls.described("stop", text)[1], len(link.STACK_RE.findall(text)), calls.callers("stop", text)
         if "a stack overflow" not in note or edge and "a missing page just below the stack" not in note or \
                 words != link.STACK_WORDS or len(chain) < 8 or set(chain) != {"port_test_overflow"}:
             faults.append("run %d: %d stack words, the chain %s, read as %r" % (runs, words, chain[:4], note))
@@ -282,9 +285,12 @@ def check_alignment(calls):
     link, plain = calls.link, lambda name: calls.link.demangle_all([name]).get(name, name)
     rows, checked, _ = link.alignment_check(calls.program("stop"), list(zip(calls.objects, ("calls.cpp", "second.cpp"))),
                                             calls.unlink)
-    aligned = [r for r in rows if "port_test_aligned" in plain(r[0])]
-    asked = [a for name, a in link.object_alignments(calls.objects[0]).items() if "port_test_plain" in plain(name)]
-    good = aligned and aligned[0][3] == 16 and aligned[0][4] % 16 == 0 and all(r[5] for r in rows) and asked and asked[0][0] >= 4
+    aligned = [(align, at) for name, _, _, align, at, _ in rows if "port_test_aligned" in plain(name)]
+    asked = [request for name, request in link.object_alignments(calls.objects[0]).items() if "port_test_plain" in plain(name)]
+    # calls_test.cpp requests 16 bytes for one array and leaves the other at the natural alignment of a long.
+    alignment, address = aligned[0] if aligned else (None, None)
+    plain_alignment, _ = asked[0] if asked else (0, None)
+    good = alignment == 16 and address % alignment == 0 and all(kept for *_, kept in rows) and plain_alignment >= 4
     return verdict("alignment", [] if good else ["rows %s, port_test_plain %s" % (rows, asked)],
                    "%d globals, each at its object's alignment" % checked)
 
@@ -392,6 +398,7 @@ def check_stack_limit(link, out):
     limited, plain = ((run.status, run.out) for run in (link.Run(shell, sdir, 20, ["-c", "ulimit -s"], stack_limit=limit).go()
                                                         for limit in (200 * 1024, None)))
     own = "unlimited" if before[0] == resource.RLIM_INFINITY else str(before[0] // 1024)
+    # Keep both --check-tools replies in the diagnostic. refusals_missed reports only failures and requires a tag.
     script = str(ROOT / "port" / "link.py")
     said = []
     for opts, want in ((["--stack-limit", "100"], "--stack-limit goes with --run"),
@@ -411,16 +418,20 @@ def check_stack_limit(link, out):
 
 def check_fault_pages(link):
     """Check the push below a page boundary, the last accepted page and the page fault error bits."""
-    for signal in (7, 11):
-        access = [link.fault_access(signal, error, 14) for error in (0, 2, 18, None)]
+    write, trap = link.PAGE_WRITE, link.PAGE_FAULT_TRAP
+    # A push from 0x2000 lands on the page at 0x1000. The last accepted page starts one MiB above it.
+    boundaries = ((0xfff, write, False), (0x1000, write, True), (0x1fff, write | link.PAGE_PRESENT, False),
+                  (0x101fff, write, True), (0x102000, write, False))
+    for number in (link.BUS_ERROR, link.SEGMENTATION_FAULT):
+        access = [link.fault_access(number, error, trap) for error in (0, write, write | link.INSTRUCTION_FETCH, None)]
         if access != ["read", "write", "call", None]:
-            return failed("fault pages: signal %s gave %r" % (signal, access))
-        for address, error, want in ((0xfff, 2, False), (0x1000, 2, True), (0x1fff, 3, False),
-                                     (0x101fff, 2, True), (0x102000, 2, False)):
-            if link.stack_overflow_at(signal, address, error, 14, 0x2000) != want:
-                return failed("fault pages: signal %s at %#x, error %d" % (signal, address, error))
-    note = link.fault_note(11, 0, 0x1ffc, 2, 14, overflow=0x2000)
-    if "just below" not in note or "page past it, 0x2000" not in note or link.fault_access(4, 0, 14) is not None:
+            return failed("fault pages: signal %s gave %r" % (number, access))
+        for address, error, want in boundaries:
+            if link.stack_overflow_at(number, address, error, trap, 0x2000) != want:
+                return failed("fault pages: signal %s at %#x, error %d" % (number, address, error))
+    note = link.fault_note(link.SEGMENTATION_FAULT, 0, 0x1ffc, write, trap, overflow=0x2000)
+    if "just below" not in note or "page past it, 0x2000" not in note or \
+            link.fault_access(link.ILLEGAL_INSTRUCTION, 0, trap) is not None:
         return failed("fault pages: " + note)
     return passed("fault pages: read, write, instruction fetch and stack overflow boundaries")
 
@@ -431,18 +442,22 @@ def check_elf_sections(case, link, out):
     Section header 0 holds the real numbers. object_alignments follows them. elf_symbols returns None, which leaves the
     symbols to nm and readelf, and data_offsets finds nothing."""
     folder = fresh(out / "elf-sections")
-    source = folder / "offsets.s"
-    source.write_text(".data\n.balign 16\n.globl slot\n.type slot,@object\nslot:\n"
-                      ".long missing+4, missing+16777215, missing+16777216, missing-1\n")
-    obj = case.built(case.asm, folder / "offsets.o", source)
-    if link.data_offsets([obj], ["missing"]) != {"missing": 16777215}:
+    assembly = folder / "offsets.s"
+    limit = link.GLOBAL_OFFSET_LIMIT
+    assembly.write_text(".data\n.balign 16\n.globl slot\n.type slot,@object\nslot:\n"
+                        f".long missing+4, missing+{limit - 1}, missing+{limit}, missing-1\n")
+    obj = case.built(case.asm, folder / "offsets.o", assembly)
+    # Keep the expected 16 MiB cutoff and 16-byte access independent of the linker's size estimates.
+    if link.data_offsets([obj], ["missing"]) != {"missing": (1 << 24) - 1}:
         return failed("ELF sections: wrong highest offset")
-    if link.stand_in_size((None, None, None), 8192, [], 0)[0] != 8208:
+    if link.stand_in_size((None, None, None), 8192, [], 0)[0] != 8192 + 16:
         return failed("ELF sections: missing room for access at the last offset")
     data = bytearray(obj.read_bytes())
-    offset, = struct.unpack_from("<I", data, 32)
-    count, strings = struct.unpack_from("<HH", data, 48)
-    struct.pack_into("<HH", data, 48, 0, 0xffff)
+    offset, = struct.unpack_from("<I", data, whole.ELF_SECTION_TABLE_OFFSET)
+    count_offset = whole.ELF_SECTION_STRIDE_OFFSET + 2  # The count follows the two-byte entry size.
+    count, strings = struct.unpack_from("<HH", data, count_offset)
+    struct.pack_into("<HH", data, count_offset, 0, link.SHN_XINDEX)
+    # Section header zero stores the count in its size field at byte 20 and the name table index in the next field.
     struct.pack_into("<II", data, offset + 20, count, strings)
     obj.write_bytes(data)
     if link.elf_symbols(data) is not None or link.data_offsets([obj], ["missing"]) or \
@@ -455,14 +470,13 @@ def check_rela_offsets(link):
     """Only matching symbols need their RELA addends, which are signed and stored in the entry."""
     names = b"wanted\0other\0"
     symbols = b"".join(link.ELF_SYMBOL_ENTRY.pack(at, 0, 0, 0, 0, 0) for at in (0, names.index(b"other")))
-    rela = struct.Struct("<IIi")
-    entries = b"".join(rela.pack(0, link.R_386_32, add) for add in (-1, 17))
+    entries = b"".join(whole.ELF_RELA.pack(0, link.R_386_32, add) for add in (-1, 17))
     # The last reference names the other symbol and ends just before its addend.
-    entries += struct.pack("<II", 0, (1 << 8) | link.R_386_32)
+    entries += whole.ELF_REL.pack(0, (1 << 8) | link.R_386_32)
     data = names + symbols + entries
     section = types.SimpleNamespace
     sections = [section(kind=0, start=0), section(kind=link.SHT_SYMTAB, start=len(names), link=0),
-                section(kind=link.SHT_RELA, start=len(names + symbols), length=3 * rela.size, link=1, of=0)]
+                section(kind=link.SHT_RELA, start=len(names + symbols), length=3 * whole.ELF_RELA.size, link=1, of=0)]
     with link.replaced(read_elf_object=lambda path: data, elf_section_table=lambda data: (),
                        elf_sections=lambda data: sections):
         offsets = link.data_offsets(["object"], ["wanted"])

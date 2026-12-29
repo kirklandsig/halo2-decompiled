@@ -1,6 +1,8 @@
 // Checks the slot address a command script passes to its child behavior.
-// The original's callback type declares the address a bool, of which a PC compiler keeps only the low byte.
-// The console pushes all four bytes, and the evaluator needs the full address.
+// The console pushes all four bytes of the address, and the evaluator needs them all.
+// With GAME_BUILD off, the original callback type declares the argument as bool.
+// The cast in this test turns every nonzero address into true before the call.
+// With GAME_BUILD on, the argument is a long and keeps all four bytes.
 // @part a differ: the slot a script's behaviour hands on
 
 #include "../../../src/ai/behaviors/actor_behavior_command_script.cpp"

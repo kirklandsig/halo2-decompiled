@@ -106,7 +106,8 @@ def vehicle_idle_at_a_sharp_turn():
 
 @check
 def vehicle_chooses_the_right_height():
-    """When roads cross, start on the stretch closest in height even if the other is closer from above."""
+    """Check that the driver chooses the road at the vehicle's height where two roads cross.
+    The upper road has a point at the crossing. The lower road crosses halfway between two points."""
     road = ((0, 0, 5), (5, 0, 5), (10, 0, 5), (10, 5, 5), (5, 5, 2), (5, 1, 0), (5, -1, 0))
     r = {"i": None}
     assert driving.Driving.on_the_road(r, (5, 0, 0), road) == (0.0, 0.5)
@@ -335,7 +336,8 @@ def vehicle_past_one_beside_the_road():
 
 @check
 def vehicle_left_behind_on_the_road():
-    """One farther back on the road than the unit looks for one: back along the road for it, once."""
+    """Check that the unit goes back along the road once to fetch a vehicle.
+    The vehicle is beyond the usual search distance NEAR but within the road's RIDE_BACK limit."""
     far = sum(geometry.flat(ROAD[k - 1], ROAD[k]) for k in range(N + 1, N + 4))
     assert boarding.NEAR < far < level4.RIDE_BACK, far
     w = boards(ride(ROAD[N + 3], ROAD[N]), 60.0)

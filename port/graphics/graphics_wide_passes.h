@@ -124,8 +124,10 @@ static struct port_even_rows *port_even_rows_ready(void)
 	return port_even_rows_own;
 }
 
-/* The bits of a texel's word of STAGE that are all 0 where the draw leaves the pixel as it was
-   (port_pixel_plan_dark); 0 where the stage's texels alone do not say so. */
+/* Returns a mask of the bits to test in each texel of STAGE.
+   For a color-only draw that passes the color and fog checks, zero bits under the mask
+   in every contributing texel mean the pixel stays unchanged (port_pixel_plan_dark).
+   Returns 0 if this stage alone supplies no such test. */
 static uint32_t port_even_dark_bits(struct port_pixel_plan const *plan, DWORD stage)
 {
 	return port_wide_bits_of(plan->dark ? plan->dark_parts[stage] : 0);

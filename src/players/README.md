@@ -9,32 +9,38 @@ this machine. Each can have a player, a view and a gamepad. A *tick* is one step
 1. **Who plays.** At the start of a map, [`game_add_players_from_options`](game_players_setup.cpp) calls
    [`player_create`](player_creation.cpp) for each player in the game's options. New players have no unit yet.
 2. **Spawning.** Each tick, [`players_update_spawns_and_actions`](player_lifecycle.cpp) looks for players without a unit.
-   [`player_choose_spawn_location`](player_lifecycle.cpp) takes the starting place with the best
-   [`spawn_point_score`](player_spawn_influences.cpp) that has room. [`player_spawn_unit`](player_lifecycle.cpp) creates the unit there.
+   [`player_spawn_unit`](player_lifecycle.cpp) can restore a living campaign unit. When it needs a starting place, it calls
+   [`player_choose_spawn_location`](player_lifecycle.cpp). In a match this picks the place with the highest
+   [`spawn_point_score`](player_spawn_influences.cpp) that has room. In the campaign it picks the first place with room.
    **After a death** in a match, [game_rules](../game_rules/README.md#before-and-between-points) say who may return, and when. In a
-   campaign for two, [`players_update_respawn_countdown`](player_lifecycle.cpp) brings a player back beside the other. If all are dead,
-   or one of two on the hardest difficulty, the game [goes back to a checkpoint](../saves/README.md#how-a-revert-works).
+   cooperative campaign, [`players_update_respawn_countdown`](player_lifecycle.cpp) tries to bring a player back beside a teammate.
+   If everyone dies, the game [goes back to a checkpoint](../saves/README.md#how-a-revert-works). One death is enough on the
+   hardest difficulty or when a [campaign modifier disables cooperative respawns](../main/game_loop.cpp).
 3. **Input, once a frame.** [`input_update_all`](input_gamepads.cpp) reads the gamepads.
-   [`player_control_build_action`](player_control_action_builder.cpp) then fills one `s_player_action` for each local user:
+   [`player_control_submit_local_actions`](player_control_action_submission.cpp) calls
+   [`player_control_build_action`](player_control_action_builder.cpp) to fill one `s_player_action` for each local user with a player:
    movement, view angles, buttons, chosen weapons and the object in reach.
 4. **Actions, once a tick.** [`player_perform_action_requests`](player_lifecycle.cpp) carries out single requests, such as using
    something, a melee attack or a grenade. [`player_apply_unit_controls`](player_interaction.cpp) hands the rest to the unit.
-5. **Picking up.** A player who is not seated collects ammunition, grenades, power-ups and weapons by touch:
-   [`player_touch_nearby_items`](player_interaction.cpp) runs late in each tick. This can add a weapon but never swaps one. For that the
-   player holds the use button, or the switch button for the other hand ([`player_interaction_pick_up_weapon`](player_interaction.cpp)).
+5. **Picking up.** Late in each tick, [`players_late_update`](player_lifecycle.cpp) calls
+   [`player_touch_nearby_items`](player_interaction.cpp). A unit unattached to any other object can collect ammunition, grenades,
+   power-ups and weapons by touch. This can add a primary weapon but never swaps one. It can put away or drop the weapon in the
+   other hand. To swap, the player holds the use button for the primary hand or the switch button for the other hand
+   ([`player_interaction_pick_up_weapon`](player_interaction.cpp)).
 
 ### How does a player's jump work?
 
 1. [`input_apply_layouts`](input_gamepad_mapping.cpp) finds the button that the player's layout gives to `_gamepad_action_jump`.
    The defaults in [input_gamepad_preferences.cpp](input_gamepad_preferences.cpp) make that button A.
 2. While it is down, [`player_control_read_gamepad`](player_control_gamepad_input.cpp) sets `_input_jump_bit`.
-   A press that began during a cutscene does not count until the button is released.
+   If the button is down during a cutscene, the player must release it and press it again to jump.
 3. [`player_control_build_action`](player_control_action_builder.cpp) puts the bit into the action, and
    [`player_control_submit_local_actions`](player_control_action_submission.cpp) gives the action to the simulation.
 4. In the tick, [`players_update_spawns_and_actions`](player_lifecycle.cpp) passes it through
    [`player_apply_unit_controls`](player_interaction.cpp) to
    [`unit_apply_control_state`](../characters/unit_object_type.cpp), which copies it to the unit's `input_buttons`.
-5. After physics, [`biped_update_jump_control`](../characters/bipeds.cpp) finds the bit and starts the jump.
+5. After physics, [`biped_update_jump_control`](../characters/bipeds.cpp) checks the bit and decides whether the biped can jump.
+   In `bipeds.cpp` the same field is called `control_flags`.
    [Characters](../characters/README.md#how-does-a-players-jump-work) tells the rest, up to the landing.
 
 ## Where to start
@@ -59,7 +65,7 @@ The note on [player input and unit actions](../../docs/notes/actions.md) explain
 | [game_players_setup.cpp](game_players_setup.cpp) [.h](../../include/players/game_players_setup.h) | Creates players from map options and restores hint progress from local profiles |
 | [player_creation.cpp](player_creation.cpp) [.h](../../include/players/player_creation.h) | Creates and restores players and moves them to another section of the level |
 | [local_player_lookup.cpp](local_player_lookup.cpp) [.h](../../include/players/local_player_lookup.h) | Checks whether a local user has a player and returns the player index |
-| [player_queries.cpp](player_queries.cpp) [.h](../../include/players/player_queries.h) | Walks over the players, finds a carried flag or ball and announces that few points are left |
+| [player_queries.cpp](player_queries.cpp) [.h](../../include/players/player_queries.h) | Walks over the players, finds a carried flag, bomb or ball and announces how many points are left to win |
 | [player_configuration_checks.cpp](player_configuration_checks.cpp) [.h](../../include/players/player_configuration_checks.h) | Checks colors, models and emblems, formats player identities and resets session settings |
 | [player_team_colors.cpp](player_team_colors.cpp) [.h](../../include/players/player_team_colors.h) | Combines team and profile colors and chooses names that distinguish players |
 
@@ -83,7 +89,7 @@ The note on [player input and unit actions](../../docs/notes/actions.md) explain
 | [player_control_allocation.cpp](player_control_allocation.cpp) [.h](../../include/players/player_control_allocation.h) | Reserves game state memory for local controls before the first map loads |
 | [aim_assist.cpp](aim_assist.cpp) [.h](../../include/players/aim_assist.h) | Rates targets, helps the view to follow them and bends shots toward them |
 | [mouse_aim.h](../../include/players/mouse_aim.h) | Keeps aim assist off the shots of a player with a mouse (PC version only) |
-| [player_on_foot.cpp](player_on_foot.cpp) [.h](../../include/players/player_on_foot.h) | Tells whether a player goes on foot and the body has to turn that way |
+| [player_on_foot.cpp](player_on_foot.cpp) [.h](../../include/players/player_on_foot.h) | Tests whether the player's biped is on foot, in walking mode and counted as on the ground |
 
 ### Using objects and picking up items
 

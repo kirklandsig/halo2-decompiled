@@ -8,9 +8,9 @@
 
 typedef unsigned char byte;
 typedef unsigned long dword;
-typedef void *(__stdcall *block_allocate)(void *, long, long);
-typedef void (__stdcall *block_free)(void *, void *);
-typedef dword (__stdcall *block_checksum)(dword, const byte *, dword);
+typedef void *(__stdcall *block_allocate)(void *opaque, long count, long size);
+typedef void (__stdcall *block_free)(void *opaque, void *address);
+typedef dword (__stdcall *block_checksum)(dword checksum, const byte *buffer, dword size);
 
 dword __stdcall zlib_output_checksum_update(dword checksum, const byte *buffer, dword size)
 	__asm__("?zlib_output_checksum_update@@Y" PORT_CC("G") "KKPBEK@Z");

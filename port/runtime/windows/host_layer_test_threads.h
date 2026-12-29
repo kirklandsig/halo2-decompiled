@@ -261,8 +261,8 @@ static void test_thread_clocks(void)
 	pthread_mutex_unlock(&g_clock_guard);
 }
 
-/* A detached thread's clock, kept beyond its end: a look at it has to fail with EINVAL, also once another allocation has the
-   memory that the thread's record had. */
+/* Check that a detached thread's clock starts failing with EINVAL as the thread finishes.
+   Try to reuse the memory of the thread's record and check that the read still fails with EINVAL. */
 static void test_clock_of_a_gone_thread(void)
 {
 	pthread_t thread;

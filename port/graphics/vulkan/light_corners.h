@@ -1,8 +1,11 @@
-/* port/graphics/vulkan/light_corners.h: a draw's triangles for the lighter way: corners of 32 floats each in the
-   corners' buffer, and three of their numbers a triangle for the card's index buffer.
-   Start at port_vk_record_lights. Most triangles of a draw go through port_vk_light_share_triangle, which writes a
-   vertex once for all the triangles that name it. port_vk_light_alone has the full rule and gives a triangle corners
-   of its own.
+/* port/graphics/vulkan/light_corners.h writes a draw's triangles for the lighter way.
+   Each corner takes 32 floats in the corner buffer. Each triangle takes three corner
+   numbers in the card's index buffer.
+   Start at port_vk_record_lights. Most triangles go through port_vk_light_share_triangle.
+   Within one call to port_vk_record_lights, it writes a shared vertex once for each
+   form needed, with the vertex's own w or with w set to 1.
+   port_vk_light_alone applies the full rule and gives a triangle
+   corners of its own.
    Part of graphics_vulkan.c. */
 
 /* Where a triangle with the depth on w lies, by its three w (the fourth lane is

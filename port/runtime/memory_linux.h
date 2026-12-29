@@ -248,8 +248,9 @@ static int port_twin_view(int fd, uintptr_t address, size_t size, int held)
 	return port_unmap_misplaced(result, wanted, size) ? PORT_HOST_TWIN_TAKEN : 0;
 }
 
-/* a view taken away; in a held place the reservation replaces it in one
-   step (port_twin_place_close) */
+/* Unmaps a view outside a held place and returns 0 on success or -1 on failure.
+   In a held place, returns 0 and leaves the view mapped so that
+   port_twin_place_close can replace it with the reservation in one step. */
 static int port_twin_unmap_view(uintptr_t address, size_t size, int held)
 {
 	return held ? 0 : munmap((void *)address, size);

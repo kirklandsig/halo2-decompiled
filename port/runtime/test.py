@@ -470,7 +470,8 @@ def log_words_faults():
         words[script] = [word for pattern in patterns
                          for word in re.split(r"\.\*|\[0-9\]\*|\\+\||\$\w+|(?<=settings: )|(?<=drives: )|(?<=packs: )|(?<=window: )", pattern) if word]
     readers = ("launch_windows.c", "pc_check.c", "report.c")
-    # (a long line may be cut into pieces in its source; the headers are the parts of start.c and sse_fixup.c)
+    # Search the Windows startup headers and the Linux headers too.
+    # A source file may split a long log message across several lines.
     parts = [*(folder / "windows").glob("start_*.h"), *folder.glob("*_linux.h")]
     sources = [path for path in [*(tools.ROOT / "port").rglob("*.c"), *parts]
                if path.name not in readers and "_test" not in path.name]

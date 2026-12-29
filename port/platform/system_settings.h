@@ -52,7 +52,8 @@ extern "C" {
 
 /* The console's settings, as numbers.
    - XGetLanguage: 1 English, 2 Japanese, 3 German, 4 French, 5 Spanish,
-     6 Italian, 7 Korean, 8 Chinese, 9 Portuguese.
+     6 Italian, 7 Korean, 8 Chinese, 9 Portuguese. The game's
+     language_from_console_setting maps Portuguese and unknown values to English.
    - XGetVideoStandard: 3 is PAL. The game treats every other number alike.
    - XGetVideoFlags: 1 wide screen, 8 480p, 0x10 letterbox, 0x40 60 Hz on PAL.
    - XGetGameRegion: one of the XC_GAME_REGION_ values. */

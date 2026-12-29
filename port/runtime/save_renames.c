@@ -298,7 +298,7 @@ void port_save_file_done(const char *host_path)
 			port_save_remove(pair->old, mark, pair->next);
 		}
 		else if (*pair->old)
-			*port_save_all_right = 0; /* (its mark stays, and the next call for a save tries again) */
+			*port_save_all_right = 0; /* The next save call scans again. It can retry this move if the old save has a marker. */
 		*pair->next = *pair->old = 0;
 	}
 	pthread_mutex_unlock(&port_save_lock);

@@ -1,4 +1,5 @@
-"""Activity lifetime requirements for a running game and a long import, and the color of the game's window."""
+"""Activity lifetime requirements for a running game and a long import, the color of the game's window, and the page that
+shows the touch buttons as in play."""
 
 from xml.etree import ElementTree
 
@@ -6,7 +7,7 @@ android = "{http://schemas.android.com/apk/res/android}"
 activities = {a.get(android + "name"): a for a in ElementTree.parse("AndroidManifest.xml").iter("activity")}
 assert activities[".Play"].get(android + "process") == ":game"
 print("PASS game process separate from file import")
-for activity in (".Play", ".Main"):
+for activity in (".Play", ".Main", ".ArrangePage"):
     # With a change that is not in this list Android puts a new activity in the place of the old one. The player can make
     # some of these changes in the phone's settings while the game is paused.
     changes = set(activities[activity].get(android + "configChanges").split("|"))
@@ -14,8 +15,8 @@ for activity in (".Play", ".Main"):
                 "keyboard", "keyboardHidden", "navigation", "touchscreen", "locale", "layoutDirection", "colorMode",
                 "grammaticalGender", "fontWeightAdjustment"}
     assert required <= changes, (activity, required - changes)
-print("PASS display and input changes keep both activities")
-print("PASS another language, bold text and other colors of the phone keep both activities")
+print("PASS display and input changes keep all three activities")
+print("PASS another language, bold text and other colors of the phone keep all three activities")
 
 # The picture leaves out the strip beside the phone's camera (Play.java), and the background of the window shows there.
 styles = {s.get("name"): s for s in ElementTree.parse("res/values/styles.xml").iter("style")}
@@ -23,3 +24,10 @@ style = styles[activities[".Play"].get(android + "theme", "").removeprefix("@sty
 items = {item.get("name"): item.text for item in style.iter("item")}
 assert items["android:windowBackground"] == "@android:color/black", items
 print("PASS the game's window is black where no picture is")
+
+# The page that arranges the touch buttons shows them where they are in play only in a window like the game's. It belongs to
+# the first page's process, which has the settings.
+for name in ("theme", "screenOrientation"):
+    assert activities[".ArrangePage"].get(android + name) == activities[".Play"].get(android + name), name
+assert activities[".ArrangePage"].get(android + "process") is None
+print("PASS the page that arranges the touch buttons has the game's kind of window")

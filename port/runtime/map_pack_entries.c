@@ -50,9 +50,10 @@ static long port_number_behind(const struct port_pack_list *list, long start, un
 	return 0;
 }
 
-/* Returns where the path begins whose last part is the LETTERS bytes at AT, or -1 if they are not the whole last part of a
-   path. Behind them has to stand a zero or the dot of ".map", and in front of them a backslash or nothing that can be
-   printed. */
+/* Returns the start of a possible path whose file name begins with the LETTERS bytes at AT.
+   Returns -1 if those bytes do not start the file name or if the next byte is neither zero nor a dot.
+   The file name must follow a backslash or a nonprintable byte, or start the list.
+   The search for the start of the path goes back at most PATCH_MAP_PATH_BYTES bytes. */
 static long port_path_begin(const struct port_pack_list *list, long at, long letters)
 {
 	const unsigned char *bytes = list->bytes;

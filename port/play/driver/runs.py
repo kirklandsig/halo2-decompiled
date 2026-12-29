@@ -32,7 +32,7 @@ class Runs:
                 self.past_strong_ones(seconds, tick, pos, goal) or self.turned_back_often(seconds, tick, pos, goal)):
             return True
         if "rush" in s and s.get("retreat") is not None:
-            s["rush"] = tick                # (it rests in cover, and its time stands still)
+            s["rush"] = tick                # Reset the run's timer throughout the retreat, including the walk to cover.
             return False
         there = self.on_last_stretch(pos, goal, volume)
         if "rush" in s:

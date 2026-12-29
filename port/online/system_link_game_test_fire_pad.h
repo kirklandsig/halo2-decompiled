@@ -102,7 +102,7 @@ static bool shooter_tries_for_seat(long own, long local_index, bool seated, unsi
 static void note_the_start(s_fire_cycle *cycle, long shooter, long shooter_unit, long shooter_parent)
 {
 	cycle->vehicle = shooter_unit != NONE ? shooter_parent : NONE;
-	cycle->gunner = cycle->vehicle == NONE ? 0 :
+	cycle->gunner_flags = cycle->vehicle == NONE ? 0 :
 		(in_gunner_seat(shooter_unit) ? GUNNER_SEAT : 0) | (gunner_seat_occupant(cycle->vehicle) == shooter_unit ? GUNNER_OF_VEHICLE : 0);
 	cycle->objects_start = g_object_headers ? g_object_headers->actual_count : 0;
 	cycle->objects_most = cycle->objects_start;
@@ -127,8 +127,12 @@ static bool fire_hurt_anybody(const s_fire_cycle *cycle)
 	return false;
 }
 
-/* a frame of the fire, or of the second after it, in which shots are still
-   on their way: the shooter's weapon, and what the others lost */
+/* Records one frame of the firing period or the second that follows.
+   During firing it counts frames in a seat and frames with a barrel
+   firing. It records when this copy first sees a barrel in the firing
+   state. It keeps tracking the
+   object count, damage to other players and the time of the first
+   injury for another second because shots may still be on their way. */
 static void note_the_fire(s_fire_cycle *cycle, bool firing, bool sits)
 {
 	if (firing)
@@ -173,10 +177,10 @@ static void judge_the_fire(s_fire_cycle *cycle)
 {
 	cycle->judged = 1;
 	long armed[MAXIMUM_VEHICLES];
-	if (cycle->vehicle != NONE && (cycle->gunner & GUNNER_OF_VEHICLE) && cycle->sat_frames == cycle->fire_frames &&
-		!fire_hurt_anybody(cycle) && find_vehicles(armed, true) > 1 && silent_count < MAXIMUM_VEHICLES)
+	if (cycle->vehicle != NONE && (cycle->gunner_flags & GUNNER_OF_VEHICLE) && cycle->sat_frames == cycle->fire_frames &&
+		!fire_hurt_anybody(cycle) && find_vehicles(armed, true) > 1 && harmless_count < MAXIMUM_VEHICLES)
 	{
-		silent_vehicles[silent_count++] = cycle->vehicle;
+		harmless_vehicles[harmless_count++] = cycle->vehicle;
 		printf("%svehicle 0x%lx: its gunner held the trigger through the fire (a barrel firing in %ld of %ld frames) "
 			"and hurt nobody: left out of the later cycles\n", who, (unsigned long)cycle->vehicle,
 			cycle->shot_frames, cycle->fire_frames);
@@ -186,7 +190,6 @@ static void judge_the_fire(s_fire_cycle *cycle)
 enum
 {
 	FIRE_LIST_WINDOW_MS = 100,  /* list the vehicles only at the start of the first seat try */
-	LEAVE_SEAT_PRESS_MS = 700,
 	FIRE_JUDGE_DELAY_MS = 500   /* allow shots to arrive after the trigger goes up */
 };
 
@@ -272,8 +275,8 @@ static void fire_report(long k, const s_fire_cycle *cycle)
 		printf("had no seat when the fire began");
 	else
 		printf("sat in vehicle 0x%lx (%s gunner's seat, %s the vehicle's gunner) for %ld of %ld frames of the fire",
-			(unsigned long)cycle->vehicle, (cycle->gunner & GUNNER_SEAT) ? "a" : "not a",
-			(cycle->gunner & GUNNER_OF_VEHICLE) ? "and" : "not",
+			(unsigned long)cycle->vehicle, (cycle->gunner_flags & GUNNER_SEAT) ? "a" : "not a",
+			(cycle->gunner_flags & GUNNER_OF_VEHICLE) ? "and" : "not",
 			cycle->sat_frames, cycle->fire_frames);
 	printf("; objects %ld, at most %ld; a barrel firing in %ld frames", cycle->objects_start, cycle->objects_most,
 		cycle->shot_frames);

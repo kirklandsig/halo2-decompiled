@@ -1,14 +1,15 @@
 # The physics world and one step of it
 
 This folder holds the physics library's *world* and the *rigid bodies* in it, solid things that keep their shape, such as
-crates, vehicles, fallen characters and the level itself. Bodies that touch or are joined form an *island*, which is
-solved together and falls asleep together. A *constraint* limits how two bodies move relative to each other: a joint, or a
-contact that keeps them apart. A *motion* holds a body's place, speed and mass.
+crates, vehicles, fallen characters and the level itself. A *constraint* limits how two bodies move relative to each
+other. It can be a joint or a contact that keeps them apart. A *motion* holds a body's place, speed and mass.
+
+An *island* is a group of bodies that the world solves together and puts to sleep together. Constraints, actions
+that act on several bodies and overlapping bounding boxes link movable bodies into islands. Fixed bodies share a
+separate island.
 
 ## How it works
 
-A step goes through world, islands, [overlaps](../overlaps/README.md), [contacts](../contacts/README.md),
-[solver](../constraints/README.md), integration, which means moving the bodies.
 
 On each running tick, the game's [`physlib_world_step`](../../physics/physlib_world_step.cpp) calls
 [`physlib_world_simulate_step`](physlib_world_step_sequence.cpp), which makes two passes over the islands that are awake.
@@ -17,31 +18,41 @@ The first, [`physlib_world_detect_collisions`](physlib_world_simulation_step.cpp
 1. **Islands.** The world merges islands whose bodies became linked. Then each island in turn does steps 2 to 4 in
    [`physlib_island_detect_collisions`](physlib_island_narrow_phase.cpp).
 2. **Overlaps.** [`physlib_broad_phase_sweep_island`](physlib_island_broad_phase.cpp) hands the slightly enlarged bounding
-   boxes of the bodies to the [sweep](../overlaps/README.md), which reports pairs that begin or end an overlap. A pair
-   with a [query volume](../query_volumes/README.md), a region that only notices what enters it, goes to that volume. For
-   two bodies, [`physlib_island_add_pair`](physlib_overlap_pair_merge.cpp) creates a contact manager and a collision agent,
-   the routine that tests their two shapes. If both can move and their islands differ, it also asks for a merge. A
-   sleeping island is woken first.
+   boxes of the bodies to the [sweep](../overlaps/README.md), which reports overlaps that begin or end. New pairs must
+   pass the [collision filter](../overlaps/README.md#who-may-touch). A [query volume](../query_volumes/README.md)
+   keeps track of overlapping bodies without pushing them.
+   
+   For two bodies, [`physlib_island_add_pair`](physlib_overlap_pair_merge.cpp) wakes the other island if it is asleep.
+   If that island cannot yet take the pair, it gets the pair on its next sweep. Otherwise, if both bodies can move
+   and their islands differ, the world queues a merge. The bodies' response types choose a contact manager to handle
+   their contacts. Their shape types choose a collision agent to test the shapes.
 3. **Contacts.** The agents test each overlapping pair, simple shapes in [contacts](../contacts/README.md) and shapes with
-   several parts in [compound_contacts](../compound_contacts/README.md). If two bodies overlap too deeply,
-   [`physlib_pair_search_contact_time`](physlib_contact_time_search.cpp) can try earlier moments of their motion.
-4. **Response.** Unless one of the bodies ignores contacts, the pair's manager reports a new contact to listeners. If the
-   bodies are to be kept apart, the contact joins a [constraint](../constraints/README.md), which a listener can refuse.
+   several parts in [compound_contacts](../compound_contacts/README.md). If two bodies overlap too deeply or the contact
+   threshold listener rejects a contact, [`physlib_pair_search_contact_time`](physlib_contact_time_search.cpp) can try
+   earlier moments of their motion.
+4. **Response.** If either body ignores contacts, the manager discards them. Otherwise it reports new contacts to
+   listeners. For bodies that push each other apart, the manager [adds the point to a constraint](../constraints/physlib_constraint_contact_insertion.cpp)
+   before calling the listeners. If a listener rejects the point, the manager removes it.
 
 After the last island the world carries out waiting merges and removals. The second pass,
 [`physlib_world_integrate_islands`](physlib_world_simulation_step.cpp), moves the bodies:
 
-5. **Sleep.** [`physlib_island_can_deactivate`](physlib_island_deactivation_tests.cpp) asks every body of an island from
-   time to time whether it has kept still. If all have agreed often enough, the island goes to sleep instead of moving.
+5. **Sleep.** The world first carries out queued requests to put islands to sleep. For each remaining active island,
+   [`physlib_island_can_deactivate`](physlib_island_deactivation_tests.cpp) periodically asks every body whether it
+   has kept still. The island sleeps after six strict tests or one relaxed test in which all bodies agree. A failed
+   strict test leaves the count unchanged.
 6. **Solver.** [`physlib_island_integrate`](physlib_island_integration.cpp) first runs the island's actions, effects that
    repeat in every step. If the island has constraints, the [solver](../constraints/README.md) then changes the
    velocities of its bodies to fit them.
 7. **Integration.** Each body moves and turns by its velocity. An island without constraints skips the solver, and its
    bodies move one by one.
-8. **Cleanup.** [`physlib_world_split_disconnected_islands`](physlib_island_splitting.cpp) gives groups that nothing links
-   any longer islands of their own. Waiting removals run, and listeners hear that the step is over.
+8. **Cleanup.** After all the islands have had their turn,
+   [`physlib_world_split_disconnected_islands`](physlib_island_splitting.cpp) splits an island if its bodies now form
+   separate groups. The world carries out queued removals and tells listeners that the step is over.
 
-The game sets this world's gravity to zero and adds gravity to its bodies itself before the step.
+The game [sets the world's gravity to zero](../../physics/physlib_world_creation.cpp). Before the step,
+[`physlib_component_step_velocities`](../../physics/physlib_components.cpp) applies gravity to awake dynamic bodies
+unless the object ignores gravity.
 
 ## Where to start
 
@@ -272,7 +283,7 @@ The game sets this world's gravity to zero and adds gravity to its bodies itself
 | File | What it holds |
 | --- | --- |
 | [physlib_keyframed_motion.cpp](physlib_keyframed_motion.cpp) | Starts keyframed motion with zero inverse mass, zero inverse inertia and no saved motion |
-| [physlib_fixed_motion_init.cpp](physlib_fixed_motion_init.cpp) | Builds the motion of a fixed body, which passes over its result from the solver |
+| [physlib_fixed_motion_init.cpp](physlib_fixed_motion_init.cpp) | Sets up a stationary body and skips its solver result without moving it |
 | [physlib_fixed_motion_solver_state.cpp](physlib_fixed_motion_solver_state.cpp) | Supplies stationary solver records and copies sweeps into keyframed motion |
 | [physlib_fixed_motion_snapshot.cpp](physlib_fixed_motion_snapshot.cpp) | Copies a stationary body's pose and sweep with zero velocities |
 | [physlib_fixed_motion_destructor.cpp](physlib_fixed_motion_destructor.cpp) | Runs the base motion cleanup for a stationary body |

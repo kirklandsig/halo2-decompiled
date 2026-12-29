@@ -503,9 +503,11 @@ static void swizzled_level_as_target(void)
 		after.uncleared == before.uncleared + 1 && backend_holds_expected());
 }
 
-/* the game's colour view of the depth buffer as the target (frame_buffers_create's
-   g_frame_buffer_depth_color_surface: the back buffer's words over the depth buffer's data;
-   surface_select_with_viewport's case 3), and a render texture's level */
+/* Check that color clears through the game's view of the depth buffer change its words
+   and leave the back buffer intact. A later depth clear must preserve the stencil bytes.
+   frame_buffers_create makes g_frame_buffer_depth_color_surface from the back buffer's
+   description and the depth buffer's data. surface_select_with_viewport selects it in case 3.
+   Then test a texture level as a render target and present the unchanged back buffer. */
 static void other_targets(void)
 {
 	static D3DSurface view;

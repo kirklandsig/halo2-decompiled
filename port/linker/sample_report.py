@@ -16,8 +16,8 @@ from .watches import watch_text
 
 
 def watch_additions(sampler):
-    """Return (first sample time in seconds, number of new watches) for each addition after the first sample.
-    A time of None marks watches that no sample reads."""
+    """Return (time in seconds, number of new watches) when a recorded row first includes more watches.
+    Skip watches recorded at the first sample. A time of None marks watches that no row records."""
     first = sampler.samples[0][0] if sampler.samples else None
     counts, known = [], 0
     for seconds, vals in sampler.watched:
@@ -84,7 +84,7 @@ class SampleReport:
     def __init__(self, out, sampler, where, game_code):
         self.out, self.sampler, self.code, self.where, self.game_code = out, sampler, sampler.code, where, game_code
         self.requests = getattr(sampler, "requests", None)
-        self.has_thread_rows = getattr(sampler, "threads", True)
+        self.has_thread_rows = getattr(sampler, "has_threads", True)
         self.named, self.notes, self.rows = {}, [], []
 
     def tell(self, what, words, file):

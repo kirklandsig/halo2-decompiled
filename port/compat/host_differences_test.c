@@ -77,9 +77,11 @@ static int port_compare_equal_second(const void *a, const void *b)
 	return x > y ? -1 : 1;
 }
 
-/* a plain quicksort (middle pivot, the two halves swapped toward each
-   other), standing for any qsort that is not stable; it is no particular
-   library's */
+/* Sort the players with a quicksort that can change the order of ties.
+   It uses the middle element as the pivot and swaps elements from
+   opposite ends. It represents no particular library.
+   The comparison must return zero for equal keys so that the scans
+   stop at the pivot or an equal key. Neither AI comparison does this. */
 static void port_quicksort(struct port_player *players, int count,
                            int (*compare)(const void *, const void *))
 {

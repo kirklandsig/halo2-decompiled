@@ -126,10 +126,12 @@ struct port_net_frame
    lies below the ports that a host hands out by itself. A second copy on one
    PC takes the next base, PORT_NET_PORT_BASE_STEP higher, and so on up to
    PORT_NET_PORT_BASES of them */
+#define PORT_NET_PORT_FIRST 1000
+#define PORT_NET_PORT_LAST 1006
 #define PORT_NET_PORT_BASE_DEFAULT 30000
 #define PORT_NET_PORT_BASE_STEP 100
 #define PORT_NET_PORT_BASES 4
-#define PORT_NET_PORT_BASE_MOST (65535 - 1006)   /* the highest base: the game's last port, 1006, plus this is 65535 */
+#define PORT_NET_PORT_BASE_MOST (65535 - PORT_NET_PORT_LAST)   /* the game's last port plus this is 65535 */
 
 #ifdef __cplusplus
 extern "C" {
@@ -429,7 +431,7 @@ void PORT_NET_CALL port_net_trace(const char *name, const void *frame, unsigned 
 #define PORT_NET_TRACE_NO_PEER 8          /* sent to a secure address that is no peer's */
 #define PORT_NET_TRACE_DROP_OTHER 9       /* for another machine, by its mark */
 #define PORT_NET_TRACE_DROP_AGAIN 10      /* the same datagram came before, another way */
-void PORT_NET_CALL port_net_trace_packet(int what, int s, const struct port_net_frame *frame,
+void PORT_NET_CALL port_net_trace_packet(int event, int s, const struct port_net_frame *frame,
 	const void *buffer, int length, const struct port_net_address *peer, int result);
 
 /* ---- the headset (voice) ----

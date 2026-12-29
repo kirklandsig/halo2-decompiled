@@ -109,11 +109,21 @@ def test_crate_fall_begins_after_seventy_seconds():
     assert [cases.falls(t) for t in (69000, 70000, 70500, 71000)] == [0, 0, 1.25, 5]
 
 
-def test_build_reports_last_output_after_header_retry(online_path, monkeypatch, tmp_path, capsys):
-    import subprocess
-
+@pytest.fixture
+def windows_build(online_path, tmp_path):
+    """Make a Windows build with a private log and output folder, leaving the process environment alone."""
     import build_test as build
     import build_test_windows as windows
+
+    test = build.Build.__new__(build.Build)
+    test.tree, test.out, test.env, test.log = str(tmp_path), str(tmp_path), {}, []
+    test.probe = build.load_probe(Path(build.HERE).parents[1])
+    test.args = SimpleNamespace(windows_library="msvcrt")
+    return windows.WindowsBuild(test)
+
+
+def test_build_reports_last_output_after_header_retry(windows_build, monkeypatch, capsys):
+    import subprocess
 
     def completed(status, out="", err=""):
         return subprocess.CompletedProcess([], status, out, err)
@@ -131,11 +141,9 @@ def test_build_reports_last_output_after_header_retry(online_path, monkeypatch, 
         return next(results)
 
     monkeypatch.setattr(subprocess, "run", run)
-    test = build.Build.__new__(build.Build)
-    test.tree, test.out, test.env, test.log = str(tmp_path), str(tmp_path), {}, []
-    test.probe = SimpleNamespace(WINDOWS_PORT_CC=["clang"], WINDOWS_HOST_HEADERS="headers")
-    test.args = SimpleNamespace(windows_library="msvcrt")
-    host = windows.WindowsBuild(test)
+    host = windows_build
+    test = host.build
+    host.probe = SimpleNamespace(WINDOWS_PORT_CC=["clang"], WINDOWS_HOST_HEADERS="headers")
     assert test.step("empty", ["command"])
     assert not host.compile_host_file("first.c")
     assert not host.compile_host_file("second.c")
@@ -146,11 +154,43 @@ def test_build_reports_last_output_after_header_retry(online_path, monkeypatch, 
         "compile second.c (Windows host, the compiler's own headers): exit 1", "bad type"]
 
 
+@pytest.mark.parametrize("status", [0, 1])
+def test_windows_import_library_keeps_export_names(windows_build, tmp_path, monkeypatch, status):
+    """Decorate only the library names and keep the DLL names even when dlltool fails."""
+    import subprocess
+
+    host = windows_build
+    host.dll_dir = tmp_path
+    host.tools = {"readobj": "readobj", "dlltool": "dlltool"}
+    calls = []
+
+    def run(cmd, **kwargs):
+        calls.append(cmd)
+        if cmd[0] == "readobj":
+            return subprocess.CompletedProcess(cmd, 0, "  Name: Send\n  Name: Other\n  Name: Start\n", "")
+        return subprocess.CompletedProcess(cmd, status, "", "failed" if status else "")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    assert host.import_library("sample", {}) == (None, set())
+    assert not calls
+    dll = tmp_path / "sample.dll"
+    dll.touch()
+    definition = tmp_path / "windows" / "sample.def"
+    library = tmp_path / "windows" / "sample.lib"
+    path, names = host.import_library("sample", {"Start": 0, "Send": 8})
+    assert path == (None if status else str(library))
+    assert names == {"Send", "Other", "Start"}
+    assert definition.read_text() == "LIBRARY sample.dll\nEXPORTS\nSend@8\nOther\nStart@0\n"
+    assert calls == [["readobj", "--coff-exports", str(dll)],
+                     ["dlltool", "-m", "i386", "-k", "-d", str(definition), "-l", str(library), "-D", "sample.dll"]]
+    assert host.build.log == ["$ " + " ".join(calls[1]) + "\n" + ("failed" if status else "")]
+
+
 def test_name_rule_labels_clashes_and_lists_all_references(online_path, tmp_path, capsys):
     import build_test as build
 
     refs = {"host.c": ["__imp__shared@8", "other"]}
-    assert not build.name_rule(tmp_path, {"shared"}, refs, ("Windows host objects", "windows/host-names.txt"))
+    assert not build.name_rule(tmp_path, {"shared"}, refs, "Windows host objects", "windows/host-names.txt")
     assert (tmp_path / "host-names.txt").read_text() == "host.c: __imp__shared@8 other\n"
     assert capsys.readouterr().out.splitlines() == [
         "name rule: the game side defines 1 C names; the Windows host objects refer to 1 of them (windows/host-names.txt)",
@@ -186,3 +226,80 @@ def test_flag_displacement_starts_and_ends_at_the_third_stop():
     place = (3, 7, 1)
     assert [cases.displace_flag(t, place) for t in (39999, 40000, 59999, 60000)] == [
         place, (5, 7, 1), (5, 7, 1), place]
+
+
+def test_comparison_report_keeps_masks_and_failure_text():
+    from port.online import full_house_compare_test as cases
+
+    def check_files(folder, names):
+        assert compare.own_players(folder, names, "") == {"host": 5, "client": 0}
+        assert [(Path(folder) / (name + "-hits")).read_text() for name in names] == ["first", ""]
+        print("missing hit")
+        return False
+
+    assert cases.comparison_report("-hits", ("first", ""), check_files, masks=(5, 0)) == (False, "missing hit\n")
+
+
+def test_announcement_delays_include_only_matches(tmp_path, capsys):
+    names = ["host", "client"]
+    for name in names:
+        (tmp_path / (name + "-words")).write_text("0 10000\n")
+    assert compare.same_words(tmp_path, names)
+    assert capsys.readouterr().out == "  0 announcements of 0 kinds: all copies have them\n"
+
+    (tmp_path / "host-words").write_text("2000 1 2\n3000 1 3\n4000 1 4\n5000 1 5\n0 10000\n")
+    (tmp_path / "client-words").write_text("2400 1 2\n3100 1 3\n4300 1 4\n5200 1 5\n0 10000\n")
+    assert compare.same_words(tmp_path, names)
+    assert capsys.readouterr().out.endswith(", 0.30 s later in the middle and 0.40 at most\n")
+
+
+def test_fight_delays_keep_observation_order_and_missing_events(capsys):
+    fights = compare.Fights()
+    fights.counts = [40, 10, 30, 20]
+    fights.tell("host", "client", False)
+    assert "it counts after 30 ms (40 at most), who fired sees it after never" in capsys.readouterr().out
+    assert fights.counts == [40, 10, 30, 20]
+
+
+def test_machine_reports_current_difference_even_when_an_earlier_reading_matches():
+    machine = compare.MachineWay([(0, (0.0,)), (1000, (1.0,))], wheel=False)
+    turned = []
+    assert machine.off((750, (0.25,)), turned) == 0
+    assert turned == [0.5]
+
+
+@pytest.mark.parametrize("drives, limit", [(False, 1.5), (True, 6)])
+def test_jump_matches_require_both_time_and_distance(drives, limit):
+    jump = compare.Jump(3000, 1, 1, (0, 0, 0), drives)
+
+    def matches(clock, distance, step=1):
+        other = compare.Jump(clock, 1, step, (distance, 0, 0), drives)
+        return compare.really_moved(jump, {"host": ([other], [])}, ["host"])
+
+    assert matches(1501, limit - 0.1)
+    assert not matches(1500, 0)
+    assert not matches(3000, limit)
+    assert matches(1001, 0, step=0)
+    assert not matches(1000, 0, step=0)
+    assert matches(3199, 0, step=0)
+    assert not matches(3200, 0, step=0)
+
+
+@pytest.mark.parametrize("elapsed, agrees", [(2999, False), (3000, True), (5000, True), (5001, False)])
+def test_hit_near_end_of_meeting(elapsed, agrees, capsys):
+    host = dict(at=10000, shooter=0, victim=1, hurt=10000 + elapsed, dead=0)
+    client = dict(host, hurt=0)
+    assert compare.saw_the_same(1, "client", client, "host", host) == agrees
+    assert bool(capsys.readouterr().out) == (not agrees)
+
+
+def test_one_slip_keeps_each_players_largest_step_at_the_time_limit():
+    from port.online import full_house_compare_test as cases
+
+    counts = "0 -1 3600 3600 0 0 0 0 0 0\n"
+    jumps = [(0, 0, 0.3), (50, 2, 0.4), (150, 0, 0.7), (301, 0, 1.1)]
+    client = "".join("%d %d 0 %.1f 0 0 0 0 0 0\n" % row for row in jumps)
+    good, report = cases.jump_report(counts, client + counts)
+    assert good
+    assert ("client: others' players jumped on its screen 3 times in 2 minutes of players: "
+            "1 of less than 0.5, 1 of 0.5 to 1, 1 of more than 1; the farthest 1.1") in report

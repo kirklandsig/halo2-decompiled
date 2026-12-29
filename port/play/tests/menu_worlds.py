@@ -236,7 +236,9 @@ class SharedScreens:
         return None
 
     def memory(self, address, size):
-        """A list's row is an item of a kind of its own; the lobby's two entries are not."""
+        """Return the widget bytes the driver reads at this address.
+        A list item stores its row number, which is the address minus ROW_BASE.
+        The two lobby entries are buttons and carry no row number."""
         if address >= self.BUTTON_BASE:
             return widget({TYPE_WORD: BUTTON})
         return widget({TYPE_WORD: LIST_ROW, ROW_WORD: address - self.ROW_BASE})

@@ -9,7 +9,7 @@ import re
 import struct
 from pathlib import Path
 
-from whole import COFF_CODE
+from whole import COFF_CODE, COFF_HEADER, COFF_I386, COFF_SECTION_HEADER, PE_HEADER_OFFSET, PE_HEADER_POINTER, PE_SIGNATURE
 
 from .call_chains import ImageCode
 from .common import run
@@ -19,16 +19,11 @@ from .names import demangle_all
 WINDOWS_BASE = 0x400000            # the image base the linker gives a 32-bit program (the map's addresses)
 WINDOWS_GLOBAL_MIN_SIZE = 16       # least space reserved for a missing global
 WINDOWS_GLOBAL_DEFAULT_SIZE = 65536  # a missing global whose size no Linux object gives
-COFF_I386 = 0x14c                  # a COFF object's machine field for 32-bit x86
 
-PE_HEADER_OFFSET = 0x3c          # file offset of the pointer to the PE signature
-PE_SIGNATURE = b"PE\0\0"
 PE_CODE_FLAGS = COFF_CODE | 0x20000000    # contains code or may be executed
 MAX_SYMBOL_DISTANCE = 0x100000   # exclusive upper bound on an address's distance from a map symbol
 
 # The same COFF header starts an object file and follows the PE signature in an executable.
-COFF_HEADER_SIZE = 20
-COFF_SECTION_SIZE = 40
 COFF_SECTION_FLAGS_OFFSET = 36
 WindowsSection = collections.namedtuple("WindowsSection", "name address file_size file_offset flags_at")
 
@@ -94,9 +89,9 @@ def coff_sections(data, header):
     """Yield a WindowsSection for each section, in file order. header is the COFF header's offset in data.
     flags_at is the offset in data of the section's flags. Only a code search needs to read them."""
     _, count, optional_size = struct.unpack_from("<HH12xH", data, header)
-    first = header + COFF_HEADER_SIZE + optional_size
+    first = header + COFF_HEADER.size + optional_size
     for i in range(count):
-        at = first + i * COFF_SECTION_SIZE
+        at = first + i * COFF_SECTION_HEADER.size
         name, address, size, offset = struct.unpack_from("<8s4xIII", data, at)
         yield WindowsSection(name, address, size, offset, at + COFF_SECTION_FLAGS_OFFSET)
 
@@ -106,7 +101,7 @@ def pe_reader(path, code_only=False):
     The reader returns b"" outside the file-backed sections. With code_only it searches only code sections."""
     try:
         data = Path(path).read_bytes()
-        pe, = struct.unpack_from("<I", data, PE_HEADER_OFFSET)
+        pe, = PE_HEADER_POINTER.unpack_from(data, PE_HEADER_OFFSET)
         if data[:2] != b"MZ" or not data.startswith(PE_SIGNATURE, pe):
             return None
         sections = []
@@ -170,7 +165,7 @@ def windows_map(map_file):
 
 
 def coff_section(path, name):
-    """The bytes of a COFF object's section, or None."""
+    """Return the named section's bytes from a 32-bit x86 COFF object, or None."""
     try:
         data = Path(path).read_bytes()
         if struct.unpack_from("<H", data, 0)[0] != COFF_I386:

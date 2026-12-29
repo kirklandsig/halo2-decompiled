@@ -2,7 +2,7 @@
    its buffers and streams, mix bins, filters, envelopes, low-frequency
    oscillators, 3d and reverb parameters, the effects image, wave formats,
    media packets and the in-memory WMA decoder. Part of the platform
-   layer's xtl.h. The calls are made in port/sound.
+   layer's xtl.h. The calls are implemented in port/sound.
 
    Start at "the calls" for the C functions or "the objects" for their
    C++ member forms. The sections above them describe the records and
@@ -129,7 +129,7 @@ typedef struct port_dsstreamdesc
 	PORT_ADDRESS(LPWAVEFORMATEX) lpwfxFormat;
 	PORT_ADDRESS(port_dsstream_callback) lpfnCallback;
 	PORT_ADDRESS(LPVOID) lpvContext;
-	DWORD port_unknown14;
+	DWORD port_unused14;
 } DSSTREAMDESC;
 
 /* ---- device capabilities and voice properties ---- */
@@ -138,7 +138,7 @@ typedef struct port_dsstreamdesc
    object follows at +0x2ab0 (sound_driver_initialize); the game reads no field */
 typedef struct port_dscaps
 {
-	DWORD port_unknown00[4];
+	DWORD port_unused00[4];
 } DSCAPS;
 
 /* 0x5c bytes: sound_driver_channel_update keeps three of them side by side at 0x5c
@@ -194,14 +194,14 @@ typedef struct port_dsenvelopedesc
 {
 	DWORD dwEG;
 	DWORD dwMode;
-	DWORD port_unknown08;
+	DWORD port_unused08;
 	DWORD dwAttack;
-	DWORD port_unknown10;
-	DWORD port_unknown14;
+	DWORD port_unused10;
+	DWORD port_unused14;
 	DWORD dwRelease;
 	DWORD dwSustain;
-	DWORD port_unknown20;
-	DWORD port_unknown24;
+	DWORD port_unused20;
+	DWORD port_unused24;
 } DSENVELOPEDESC;
 
 #define DSEG_AMPLITUDE 1                        /* sound_stream_set_envelope: mov [esp], 1 */
@@ -279,10 +279,10 @@ typedef struct port_dseffectimageloc
    reads the state segment at +0xc and its size in dwords at +0x10 */
 typedef struct port_dseffectmap
 {
-	DWORD port_unknown00[3];
+	DWORD port_unused00[3];
 	PORT_ADDRESS(LPVOID) lpvStateSegment;
 	DWORD dwStateSize;
-	DWORD port_unknown14[3];
+	DWORD port_unused14[3];
 } port_dseffectmap;
 
 /* the effect count at +0 (sound_effects_create_input_voices compares it with 15) and the

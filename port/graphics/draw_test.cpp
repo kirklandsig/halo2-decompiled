@@ -327,8 +327,8 @@ static void quads_on_whole_pixels(void)
 		after.runs == before.runs + 4 && after.faults == 0 && after.triangles == before.triangles + 2 &&
 		after.backend == before.backend + (g_drawing ? 1 : 0) &&
 		after.software == before.software + (!g_drawing || g_checking ? 1 : 0));
-	/* a neighbour sharing the right edge, and one sharing the bottom
-	   edge: no pixel drawn twice, none left out */
+	/* Draw neighbors along the right and bottom edges. The final colors
+	   reveal gaps and wrong colors. A later write can hide an earlier one. */
 	quad(200, 50, 260, 150, 0xffaa0000);
 	quad(100, 150, 260, 170, 0xff00aa00);
 	expect_rectangle(200, 50, 260, 150, 0xffffffffu, 0xffaa0000);
@@ -542,7 +542,8 @@ static void load_point_size_program(void)
 	load_and_select_program(sized);
 }
 
-/* a point of that program */
+/* Send one point to the point size program. Give its position in window
+   coordinates and its size in pixels. Pixel centers lie at half integers. */
 static void sized_point(float x, float y, float size, DWORD color)
 {
 	D3DDevice_SetVertexDataColor(9, color);

@@ -213,10 +213,10 @@ unsigned long port_window_reads(void);
 void port_window_counts_lines(const struct port_window_frame *frame, const struct port_window_picture *picture,
 	int fullscreen);
 void port_window_counts_status(struct port_window_status *status);
-/* a sum of seconds for the status, as a whole number of microseconds (parts: 1e6) or
+/* a sum of seconds for the status, as a whole number of microseconds (1e6) or
    nanoseconds (1e9). Where a long has 32 bits it goes round at 2 to the 32nd, for
    microseconds after 71 minutes, so the difference of two readings stays right. (The
    compiler's own conversion of so large a sum gives the same number at every reading) */
-unsigned long port_window_whole(double seconds, double parts);
+unsigned long port_window_whole(double seconds, double units_per_second);
 
 #endif

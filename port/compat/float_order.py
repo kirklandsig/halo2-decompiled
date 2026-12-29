@@ -226,7 +226,9 @@ class Body:
         return bool(m and self.where(m.group(2))[0][0] == "read")
 
     def ranks_last(self, steps):
-        """Whether the last of these products ranks above the first, and in a longer sum each above the one before it."""
+        """Return whether the products meet the ranking rule for reordering.
+        For three products, the third must rank above the first.
+        For a longer sum, each product after the first must rank above its predecessor."""
         if len(steps) > 3:
             return all(self.above(b, a) for a, b in zip(steps, steps[1:]))
         return self.above(steps[2], steps[0])

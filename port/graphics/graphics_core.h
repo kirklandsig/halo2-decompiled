@@ -130,9 +130,13 @@ struct port_level
 	DWORD offset;     /* from the container's data */
 	DWORD size;       /* bytes of the level */
 };
-/* the level's place and size; 0 when the header does not describe it */
+/* Find a level's dimensions, size and byte offset in the device's layout.
+   Return 0 if the header does not describe the requested face and level.
+   The game packs levels together in its map textures. See graphics_samplers.c
+   for their offsets. */
 int port_container_level(struct D3DPixelContainer const *container, DWORD face, UINT level, struct port_level *out);
-/* the bytes of a whole container, every face and level */
+/* Return the bytes for all faces and levels in the device's layout,
+   including any padding after the last level. */
 DWORD port_container_bytes(struct D3DPixelContainer const *container);
 /* the size word of a linear container */
 DWORD port_linear_size_word(DWORD width, DWORD height, DWORD pitch);

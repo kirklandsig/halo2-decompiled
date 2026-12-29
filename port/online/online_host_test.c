@@ -21,7 +21,7 @@
 static int take_ports(unsigned int base)
 {
 	enum { probe_port = 1002 };
-	static const unsigned int ports[] = { probe_port, 1000, 1001, 1005, 1006 };
+	static const unsigned int ports[] = { probe_port, PORT_NET_PORT_FIRST, 1001, 1005, PORT_NET_PORT_LAST };
 	enum { port_count = sizeof(ports) / sizeof(ports[0]) };
 	int sockets[port_count], failed = 0;
 	unsigned int i, count = 0;
@@ -74,10 +74,12 @@ static int again(void)
 /* online_native_test_host.c's */
 int port_test_free_base(unsigned int *base);
 
+/* Print one base per line for free_bases() in online_host_test.py. */
 static int bases(void)
 {
+	enum { BASE_SAMPLE_COUNT = 40 }; /* Must match BASE_SAMPLE_COUNT in online_host_test.py. */
 	unsigned int base, i;
-	for (i = 0; i < 40; i++)
+	for (i = 0; i < BASE_SAMPLE_COUNT; i++)
 	{
 		if (port_test_free_base(&base))
 			return 1;

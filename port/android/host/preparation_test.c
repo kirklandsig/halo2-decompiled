@@ -135,7 +135,8 @@ static void check_saved_cache(void)
 	free(saved);
 }
 
-/* A pause ends in time when the driver does not answer. A second one does not wait at all. */
+/* Check that a pause can finish while the driver still fails to answer.
+   The first pause waits at least PORT_APP_PAUSE_MS. A second pause skips the wait for the driver. */
 static void stuck_driver(void)
 {
 	const uint64_t pause_ns = PORT_APP_PAUSE_MS * 1000000ull;

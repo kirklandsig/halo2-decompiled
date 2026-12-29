@@ -258,7 +258,7 @@ def compare_starts(inner, record, off, size):
     """Compare size bytes of inner's initial value with the record at offset off.
     Both values are (bytes, references). Compare up to four bytes at a time.
     Keep the record's value where inner has only zeros and no references.
-    Copy nonzero data into empty words of the record.
+    List the nonzero data to write into empty words of the record.
     Return (writes, notes, faults), with each write given as (offset in record, bytes).
     """
     carry, notes, faults = [], [], []

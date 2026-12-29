@@ -278,8 +278,10 @@ static void only_joins(const char *directory, bool hosting, long machines, unsig
 	tell(directory, client_file("done"));
 }
 
-/* from the lobby with everybody in it to the game: the talk, who leaves there,
-   and the map. False on a copy that is done */
+/* Runs the enabled lobby voice and mute tests, handles a departing host
+   and starts the game on the current host. Returns true when this copy
+   enters the game and loads the map. Returns false if this copy leaves
+   the lobby as host or the game and map are not ready within a minute. */
 static bool lobby_to_the_map(const char *directory, bool hosting, bool last, s_house_size *size, long map_id, const char *map_path)
 {
 	house_voice_in_the_lobby(directory, hosting, size->members);

@@ -145,8 +145,11 @@ static int port_region_overlaps(uintptr_t address, size_t size)
 
 /* ---- virtual memory ---- */
 
-/* The game's cache allocator compares a pointer as a signed number.
-   Prefer addresses below 0x80000000 for allocations without a requested address. */
+/* VirtualAlloc maps whole host pages and returns their address or NULL on failure.
+   The caller must include MEM_COMMIT. If the caller gives an address, the
+   mapping must start there. Otherwise Windows chooses the address.
+   The Linux page allocator tries addresses below 0x80000000 first
+   because the game's cache allocator compares pointers as signed numbers. */
 
 PORT_EXPORT(VirtualAlloc, "_VirtualAlloc@16");
 LPVOID WINAPI port_VirtualAlloc(LPVOID address, SIZE_T size, DWORD allocation_type, DWORD protection)
@@ -381,8 +384,12 @@ __attribute__((constructor(101))) static void port_physical_reserve(void)
 	port_places_start();
 }
 #elif defined(PORT_APP)
-/* an app is a part of a program that is there already: it cannot start again
-   for a place that is taken, and keeps its log in the app's session */
+/* Reserves the app's fixed memory ranges. When available, the settings functions
+   run first to load settings and report problems. They list the settings only
+   when HALO2_PORT_DATA_CHECK is set to "settings".
+   If a range is unavailable, reports the first missing range and ends the program.
+   The app runs inside an existing program, so it cannot restart to get a
+   different memory layout. It keeps its log in the app's session. */
 __attribute__((constructor(101))) static void port_app_start(void)
 {
 	int i = 0;
@@ -485,8 +492,9 @@ static int port_reservation_commit(uintptr_t address, size_t length, int protect
 }
 
 /* Returns the pages to each part of the reservation. Returns 1 if every
-   part succeeds and 0 otherwise. Pages in the twin block stay there until
-   the next commit. They lose access except on a shared 16 KB page. */
+   part succeeds and 0 otherwise. Pages in the twin block stay mapped.
+   They lose access except on a shared 16 KB page. The next commit clears
+   the requested bytes in place. */
 static int port_reservation_decommit(uintptr_t address, size_t length)
 {
 	uintptr_t end = address + length, split = port_tail_split(address, end);

@@ -21,10 +21,13 @@ enum port_answer port_ask_for_copy(const char *text, char *name, size_t size);
    no copy. -1 where nobody can be asked. */
 int port_ask_to_copy(const char *text);
 
-/* Takes the marks off a name that a player gave, in place: white space and one
-   pair of quotation marks around it. Except on Windows it also takes off the
-   backslashes a terminal puts in for a file that is dropped into it, and
-   "file://" at the start. */
+/* Cleans up a file name in place. Removes spaces and tabs from both ends
+   and carriage returns and newlines from the end. Then it removes
+   one matching pair of quotation marks.
+   Outside Windows, a terminal can add marks when the player drops a file
+   into it. The function removes backslash escapes from unquoted names
+   and restores apostrophes in single-quoted names. It also removes a
+   leading "file://" when a name follows it. */
 void port_bare_name(char *name);
 
 /* The window that shows how far a copy is, where the desktop has one. say

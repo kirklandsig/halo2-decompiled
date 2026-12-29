@@ -312,9 +312,10 @@ def changed_files(tree, sources):
 
 
 def by_code(side, single):
-    """Return SIDE, {name: its contents}, with references to the names in SINGLE replaced by what those names stand for.
-    SINGLE contains the names that occur on this side only. First give them all the same name when they refer to one
-    another. Then replace references to them from shared names with their bytes, sizes and references."""
+    """Return a new map from names to contents so the two builds can be compared across renames.
+    SINGLE contains the names found only in this build. Within their contents, replace every reference
+    to a name in SINGLE with the same placeholder. In the contents of shared names, replace each reference
+    to a name in SINGLE with that target's bytes, size and references from the first step."""
     def replaced(name, stands_for):
         return frozenset((code, size, tuple((at, how, stands_for.get(target, target), added)
                                             for at, how, target, added in places)) for code, size, places in side[name])

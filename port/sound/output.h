@@ -22,10 +22,10 @@ unsigned sound_output_channels(void); /* 2 or 6, set by sound_output_open */
 int sound_output_active(void);        /* the frames go somewhere */
 int sound_output_live(void);          /* 1 when the frames go to a sound card, at its own pace, or to one
                                          that is waited for. 0 for silence and for a wave file, which has no pace */
-/* How many frames behind the mixer the host plays: the sound mixed now is
-   heard so much later (0 for a wave file and for silence, where nobody waits
-   for a host). For what has to be seen as its sound is heard, a film's
-   pictures (port/library/movie.c). Any thread may ask. */
+/* Returns the estimated delay from mixing to playback, in frames.
+   A film uses it to show each picture when its sound is heard
+   (port/library/movie.c). A queue waiting for a device still has a delay.
+   A wave file or no output gives 0. Any thread may ask. */
 unsigned sound_output_behind(void);
 /* Writes COUNT frames. If the write fails, reports the failure and closes the output. */
 void sound_output_write(const int16_t *frames, unsigned count);

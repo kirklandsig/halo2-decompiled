@@ -188,7 +188,10 @@ def form_line_checks(output, errors, mode):
     """Hold the log's lines on map packs in one run to what the packs of that run are."""
     said = pack_lines_said(errors)
     said = [re.sub(r"( The folder: ).*[/\\]d[/\\]content[/\\]", r"\1{root}/d/content/", line) for line in said]
-    # (the first entry's sum stands among the first numbers, and it hangs on every byte of the record)
+    # Replace the first four values with one marker if they fit an expected form.
+    # They can include the first entry's checksum, which varies with the record.
+    # The sum covers the record with its four checksum bytes set to zero. Some forms put another
+    # number or four printable bytes in the fourth position.
     said = [re.sub(r"(its first numbers are )(?:2, \d+, 1, letters|%s(?:\d+|letters))\.$" % FIRST_NUMBERS, r"\1{first}.", line)
             for line in said]
     wanted = wrong_map_lines() if mode == "wrong maps" else group_lines(

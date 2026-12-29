@@ -243,7 +243,8 @@ def script_object_specs(n):
 
 
 def device_specs(n):
-    """The handle of a device, its place, its power and its position (devices.cpp): how far it has gone, 0 to 1."""
+    """Return watches for the device's handle, place, power and position (devices.cpp).
+    Position measures progress through the device's position animation, normally from 0 to 1."""
     handle, obj = script_object_specs(n)
     return DeviceSpecs(handle, obj + "0x64:float3", obj + "0x134:float", obj + "0x140:float")
 
@@ -252,13 +253,14 @@ MiddleSpecs = collections.namedtuple("MiddleSpecs", "handle middle")
 
 
 def middle_specs(n):
-    """The handle of a script's object and its middle in the world: its own place is counted from what it hangs on."""
+    """Return watches for the script object's handle and its center in world coordinates.
+    The object's own position is relative to what it hangs on."""
     handle, obj = script_object_specs(n)
     return MiddleSpecs(handle, obj + "0x30:float3")
 
 
 def parked_specs(n):
-    """The handle of a script's vehicle, its place and the way it stands."""
+    """Return watches for the script vehicle's handle, position and forward direction."""
     handle, obj = script_object_specs(n)
     return handle, obj + "0x64:float3", obj + "0x70:float3"
 
@@ -290,7 +292,8 @@ ActorSpecs = collections.namedtuple("ActorSpecs", "used unit squad place team vi
 
 
 def actor_specs(i):
-    """Whether the record is in use, its unit, its squad, and that unit's place, team and vitality."""
+    """Return watches for actor record i and its unit.
+    They tell whether the record is in use, which unit and squad it names, and the unit's place, team and vitality."""
     obj = object_spec("ac%d" % i)
     offset = ACTOR_SIZE * i
     return ActorSpecs("g_actors->0x44->0x%x:2" % offset, "ac%d=g_actors->0x44->0x%x" % (i, offset + 0x18),
@@ -299,7 +302,8 @@ def actor_specs(i):
 
 
 def first_known(i):
-    """The first of what actor i knows of, the newest."""
+    """Return the watch for the first record in the list of objects actor i knows about.
+    The newest record comes first."""
     return "g_actors->0x44->0x%x" % (ACTOR_SIZE * i + 0x58)
 
 

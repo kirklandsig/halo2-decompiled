@@ -52,6 +52,7 @@ LEAST = 40  # pictures of a sort that make its mean worth reading
 EXTRA_CODE_BYTES = 4096
 
 SMALL = r"""
+/* The counter reads the game mode at byte 8. Set it to 1 for a campaign. */
 int options[4] = {0, 0, 1, 0}, *game = options, turn, changed;
 short rate = 60;
 #define KEEP __attribute__((noinline)) void

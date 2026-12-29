@@ -91,7 +91,8 @@ struct s_level_memory
 		return tag && has(tag->address, 1, sizeof(t_record)) ? (t_record *)tag->address : NULL;
 	}
 
-	/* Returns true if the list has a tag with this index. The game looks it up by the low half, as a signed number. */
+	/* Returns true if the index selects a slot in the list. The game uses the low half as a signed number.
+	   The slot can be empty. */
 	bool has_tag(long tag_index) const
 	{
 		return (short)tag_index >= 0 && (short)tag_index < instance_count;

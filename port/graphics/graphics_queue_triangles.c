@@ -26,9 +26,11 @@
    until the queue is drawn to its end and the memory of every other place in
    the queue is given back. A small draw that would is not put behind another.
 
-   A draw that the host refuses memory for is made at once and in pieces
-   (port_raster_alone in graphics_queue.c). port_triangles_piece has the memory
-   for one, which cannot be refused, so no draw is missing from the picture. */
+   If the queue cannot get memory for a draw, the device draws it at once
+   (port_raster_alone in graphics_queue.c). It first tries to fit the whole
+   draw in its own buffer. If that fails, it draws the triangles in pieces.
+   port_triangles_piece has fixed storage for one piece, so no draw is
+   missing from the picture. */
 
 #define _GNU_SOURCE
 
@@ -46,7 +48,8 @@
 
 unsigned long port_queued_bytes, port_queued_bytes_most;
 
-/* ---- the vertices a list's triangles have, numbered from 0 ---- */
+/* ---- Number the vertices from 0 for a new draw or from the next free
+   vertex number when adding to a draw. ---- */
 
 /* The list at hand, as port_number_vertices leaves it. CORNERS has its
    triangles by the new numbers, and USED is how many vertices they have.

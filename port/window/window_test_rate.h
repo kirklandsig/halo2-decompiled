@@ -2,10 +2,11 @@
    window_test.cpp and window_test_windows.c. */
 #include <string.h>
 
-/* Read the rate from a title such as
-   "Halo 2 (native port), 59.9 frames a second". Return 1 if the title has
-   exactly this form. Return 0 for any other title or a null pointer.
-   Accept exactly one decimal place. Leave the rate alone on failure. */
+/* Read the frame rate from the window title and store it in *rate.
+   The caller must supply a valid rate pointer. Return 1 if the title has
+   exactly the form "Halo 2 (native port), 59.9 frames a second", with
+   one decimal place. Return 0 if title is null or has any other form.
+   Leave *rate unchanged on failure. */
 static int title_rate(const char *title, double *rate)
 {
 	static const char head[] = "Halo 2 (native port), ";

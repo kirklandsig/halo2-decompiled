@@ -3,9 +3,11 @@ and the start of another."""
 from driver import levels
 from driver.geometry import flat
 from driver.levels import level3, level4, level5, level6, level7
+from driver.levels.level4 import RESET_DROP
 
 # seconds without a scene after the button that skips the third level's opening one: the play is on
 SCENE_OVER = 4.0
+LEVEL5_OPENING_END = 2400    # last tick that can still belong to the opening scene (Level5.opening5)
 MIN_PREVIOUS_TICK, MAX_TICK_GAP = 200, 300  # exclusive bounds after a load
 FIRST_SCENE, OPENING, CLOSING = "first level's scene", "third level's opening scene", "closing scene"
 # what is kept as a new level begins: the run's own state, not the last level's. The exception is "l2", the second
@@ -13,7 +15,8 @@ FIRST_SCENE, OPENING, CLOSING = "first level's scene", "third level's opening sc
 KEPT = ("difficulty", "last_log", "newest_tick", "least_interval", "level_seen_at", "level_seen_tick", "no_level_looks",
         "l2", "pace_samples", "menus_done", "clock_offsets", "clock_offset", "made")
 # what is forgotten as the third level's play begins: the walk, the search and the trail so far
-WALK = ("pending", "search", "inside_since", "straight_fail", "no_way_said", "trail", "trail_healed")
+# Starting level three clears the trail but leaves the route and climb keys that walk.WALK_STATE also resets.
+FORGOTTEN_WALK = ("pending", "search", "inside_since", "straight_fail", "no_way_said", "trail", "trail_healed")
 
 
 def ready_after_load(pos, prev_tick, tick):
@@ -63,7 +66,7 @@ class LevelChanges:
         s, level = self.s, levels.BY_NUMBER[self.level]
         last, over = s.get("after"), self.passed_at()
         last_count, last_tick = last or (None, None)
-        if last is None or last_count != count or None not in (tick, last_tick) and tick < last_tick - 50:
+        if last is None or last_count != count or None not in (tick, last_tick) and tick < last_tick - RESET_DROP:
             self.log("%.1f s: after the %s level: volumes %s, tick %s (%s before)%s" % (
                 seconds, level.NAME, count, tick, "-" if last is None else "volumes %s, tick %s" % tuple(last),
                 "; the unit at (world %.2f %.2f %.2f)" % pos if pos else ""))
@@ -109,7 +112,7 @@ class LevelChanges:
         the scene leaves a tick that has gone back by too little to tell; the play is on then once the A button was
         pressed and no scene has played for SCENE_OVER seconds."""
         s = self.s
-        if prev_tick is not None and tick < prev_tick - 50 and (s.get("level_seen_tick") or 0) > 1000:
+        if prev_tick is not None and tick < prev_tick - RESET_DROP and (s.get("level_seen_tick") or 0) > 1000:
             # (the new level's volumes were read while the tick was still the level before's: this drop is
             # the opening scene's start)
             self.log("%.1f s: the tick goes from %d to %d as the opening scene begins" % (seconds, prev_tick, tick))
@@ -121,8 +124,8 @@ class LevelChanges:
         else:
             s["scene_looks"] += 1
         over = seconds - s["scene_seen"] >= SCENE_OVER and s["scene_looks"] >= 3
-        if prev_tick is not None and (tick < prev_tick - 50 and seconds > s["level_seen_at"] + 1 or over):
-            for k in WALK + ("origin", "moved_once"):
+        if prev_tick is not None and (tick < prev_tick - RESET_DROP and seconds > s["level_seen_at"] + 1 or over):
+            for k in FORGOTTEN_WALK + ("origin", "moved_once"):
                 s.pop(k, None)
             s.update(play=seconds, max_tick=tick, goal=0, passed=[], fixed=level3.level5_ticks(self.script()))
             self.log("%.1f s: the play begins (tick %d, was %d)%s" % (
@@ -141,7 +144,7 @@ class LevelChanges:
                 return
         if not ready_after_load(pos, prev_tick, tick):
             return
-        if goal == level5.GOALS[0] and tick <= 2400 and \
+        if goal == level5.GOALS[0] and tick <= LEVEL5_OPENING_END and \
                 flat(pos, [a + b for a, b in zip(level4.START, level5.SCENE_PLACE)]) < 1.5:
             return                          # (the opening scene: its end would be taken for a set back)
         if any(goal in level.GOALS and count == level.VOLUMES for level in (level4, level5, level6, level7)):
@@ -151,7 +154,7 @@ class LevelChanges:
         if frame is None or goal not in level3.GOALS:
             return
         i = level3.GOALS.index(goal)
-        for k in WALK:
+        for k in FORGOTTEN_WALK:
             s.pop(k, None)
         self.start_at_goal(seconds, tick, level3.GOALS, i, frame)
         self.log("%.1f s: the play begins (tick %d) from a kept save, at goal %s; the start's frame from two boxes; "

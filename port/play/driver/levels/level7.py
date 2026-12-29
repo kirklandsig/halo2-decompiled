@@ -356,8 +356,10 @@ class Level7:
             self.stand_in_tower("yard7", YARD, seconds, tick, pos, fw, 2.0)
 
     def between_doors(self, seconds, tick, pos, fw):
-        """Waits at the south door for a nearly full shield and a fighting head start for the squads beyond.
-        Script 208 wakes 233 as it frees the door. The squads fight one another and the unit's friends meanwhile."""
+        """Wait at the south door until the shield is nearly full and the squads have a head start.
+        Script 208 wakes 233 as it frees the door. Give the squads 300 ticks to fight one
+        another and the unit's friends. If the unit is already past the door at y below 36.6,
+        complete the goal immediately."""
         s = self.s
         known = 0 <= tick - s.get("free7", tick + 1) < 3000
         if not (self.thread(233) or (self.device(356) or 0.0) >= 0.3 or known):
@@ -390,7 +392,8 @@ class Level7:
                 self.press_scene(seconds, tick)
 
     def on_core_lift(self, seconds, tick, pos, fw):
-        """Beside the core's lift until it is down, onto it, and its control."""
+        """Wait beside the core's lift until it comes down, then board it and use its control to go up.
+        The goal is complete once the unit rises above world height 36."""
         s, lift = self.s, self.device(372)
         since = tick - s.get("pressed7", -1000)
         if self.frame(pos)[2] + START[2] > 36.0:
@@ -521,8 +524,9 @@ class Level7:
         s["floor7"] = low
 
     def in_shaft(self, pos):
-        """Whether the unit is on the shaft's lift or on the bridge from its foot, with nothing beside them, or on
-        another such floor (brink)."""
+        """Return True on a level 7 floor where a step can carry the unit over an edge.
+        NARROW covers the shaft's lift, its gangway and the bridge at its foot.
+        brink covers the floor at the top of the core's lift and the landing under the core."""
         x, y, z = self.frame(pos)
         return self.brink(pos) or self.level == 7 and any(
             x0 <= x <= x1 and y0 <= y <= y1 and z + START[2] >= low for (x0, x1, y0, y1, low), _ in NARROW)

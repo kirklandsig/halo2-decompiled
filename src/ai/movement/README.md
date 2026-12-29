@@ -2,13 +2,13 @@
 
 This folder takes an actor, the mind of a character, from where it stands to its goal. The surface of a level is divided
 into sectors, patches that paths cross. A link leads from one sector to the next, over an edge or by a special move such
-as a jump or a climb. An actor on foot steers its body, a driver steers the vehicle. Flying actors need no sectors and
-go around walls by flight points, places in the air that the level gives.
+as a jump or a climb. An actor on foot steers its body. A driver steers the vehicle. Flight routes need no sectors.
+For some destinations a flyer can go around walls through flight points, places marked in the air in the level.
 
 ## How it works
 
 1. **The goal.** A behavior sets it through [actor_movement_goals.cpp](actor_movement_goals.cpp): a point, a firing
-   position, a perch or a prop, which is an object or swarm that the actor knows.
+   position, a perch or a prop, the [shared record of an object or swarm](../README.md).
 2. **The plan.** [`actor_plan_path`](actor_path_planning.cpp) makes a route for the ground or for the air.
    [`actor_build_path_settings`](actor_path_settings.cpp) says which links, jumps and obstacles the actor may cross.
 3. **On the ground.** [`path_search_run`](path.cpp) explores sector after sector from the start, the lowest estimated
@@ -19,12 +19,15 @@ go around walls by flight points, places in the air that the level gives.
 4. **In the air.** [`path_build_flight_route`](actor_flight_paths.cpp) tries the straight line first. For a firing
    position in the level it can go around through flight points.
 5. **Following.** Each tick [`actor_update_path_following`](actor_path_following.cpp) checks for arrival and points the
-   actor at its next step.
+   actor at its next step. At the last step of a partial route, `actor_path_advance` stops the actor and marks the
+   route incomplete. Only a complete route counts as arrival there.
 6. **Steering.** [`actor_update_movement`](actor_movement.cpp) picks the steering for the body: on foot, up a wall, in
    flight, in a vehicle that turns or in one that slides sideways. An actor that gets stuck tries another route.
 
-Routes are planned again only now and then. [`actor_schedule_periodic_updates`](../actor_lifecycle.cpp) gives at most
-one actor its turn in a tick. On moving ground, as on a lift, the points of a path move with it
+A new goal can start a path search at once. For a periodic retry,
+[`actor_schedule_periodic_updates`](../actor_lifecycle.cpp) gives at most one actor a turn per tick. Its wait must
+exceed half a second and the longest wait among eligible actors passed over last tick.
+On moving ground, as on a lift, the points of a path move with it
 ([path_node_bindings.cpp](path_node_bindings.cpp)).
 
 ## Where to start
@@ -80,7 +83,7 @@ one actor its turn in a tick. On moving ground, as on a lift, the points of a pa
 | [actor_movement.cpp](actor_movement.cpp) [.h](../../../include/ai/movement/actor_movement.h) | Steers actors along routes, detects when they get stuck and chooses crouching |
 | [actor_biped_steering.cpp](actor_biped_steering.cpp) [.h](../../../include/ai/movement/actor_biped_steering.h) | Chooses how actors walk, turn, jump, climb and vault along their paths |
 | [actor_path_maneuvers.cpp](actor_path_maneuvers.cpp) [.h](../../../include/ai/movement/actor_path_maneuvers.h) | Chooses evasive moves, jumps, climbs and vaults and adjusts vehicle speed and turns |
-| [vehicle_approach.cpp](vehicle_approach.cpp) [.h](../../../include/ai/movement/vehicle_approach.h) | Finds an actor's next point on the way around or above a vehicle, as to a seat |
+| [vehicle_approach.cpp](vehicle_approach.cpp) [.h](../../../include/ai/movement/vehicle_approach.h) | Finds the next point on a route around or over a vehicle, for example on the way to a seat |
 
 ### Flying
 

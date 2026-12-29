@@ -62,7 +62,7 @@ int main(int count, char **words)
 	char over[4096];
 	snprintf(over, sizeof(over), "%s.over", words[0]);
 	fprintf(stderr, "it runs\n");
-	while (count == 1 && access(over, F_OK) != 0)
+	while (access(over, F_OK) != 0)
 		usleep(10000);
 	return 7;
 }
@@ -205,11 +205,12 @@ def session_changes_are_logged_once(d):
     symbols = [(0, "D", menu_screens.SESSION_MANAGER), (256, "D", menu_screens.SLOTS)]
     with mock.patch.object(menu_screens, "image_symbols", return_value=(symbols, 0)):
         session = menu_screens.Session("test")
-    copy = types.SimpleNamespace(name="a", folder=d, memory=lambda: (0, 0), lead_log=[], state_log=[], house_log=[])
-    address = 0x10000
+    copy = menu_copies.Copy("a", None, d)
+    copy.memory = lambda: (0, 0)
+    address = menu_screens.MIN_POINTER
     data = bytearray(address + menu_screens.SESSION_LIVE + 4)
-    data[0] = 1
-    data[menu_screens.SESSION_STATE] = 1
+    data[menu_screens.SESSION_INITIALIZED] = 1
+    data[menu_screens.SESSION_STATE] = menu_screens.SESSION_PRE_GAME
     struct.pack_into("<I", data, menu_screens.SESSION_OBJECT, address)
     data[address + menu_screens.SESSION_MEMBERS] = 1
     data[address + menu_screens.SESSION_PLAYERS] = 2
@@ -224,11 +225,11 @@ def session_changes_are_logged_once(d):
             data[address + menu_screens.SESSION_LIVE] = state
             session.look(copy, t, history)
             session.log_session_details(copy, t)
-        assert menu_screens.session_state(history[copy.name]) == 1
+        assert menu_screens.session_state(history[copy.name]) == menu_screens.SESSION_PRE_GAME
         data[menu_screens.SESSION_STATE] = menu_screens.SESSION_IN_GAME
         session.look(copy, 4, history)
         assert menu_screens.session_state(history[copy.name]) == menu_screens.SESSION_IN_GAME
-        data[0] = 0
+        data[menu_screens.SESSION_INITIALIZED] = 0
         session.look(copy, 5, history)
         assert menu_screens.session_state(history[copy.name]) is None
     with open(os.path.join(d, "session.txt")) as log:

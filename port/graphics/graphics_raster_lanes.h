@@ -117,11 +117,14 @@ static __attribute__((noinline)) unsigned PORT_W(covered)(struct port_raster_cor
    step is a part of rows_of's loop, so each form has them all in one
    function. */
 
-/* the triangle's three edges, in the order the walk takes them (w->order):
-   an edge's value at the box's first pixel, what it loses a column and what
-   it gains a row. edges_of sets START, STEP and DOWN only where it has to
-   work in 64 bits. Read them only where FITS is 0, and the NARROW fields
-   only where it is 1 */
+/* These fields describe the triangle's three edges in w->order.
+   START is the edge value at the box's first pixel. Each column to the
+   right subtracts STEP. Each row down adds DOWN.
+   If PORT_W(near) guarantees that 32 bits suffice, edges_of sets the
+   NARROW fields directly. Otherwise it computes START, STEP and DOWN
+   in 64 bits and checks whether the values fit in 32 bits.
+   Read START, STEP and DOWN only when FITS is 0. Read the NARROW
+   fields only when FITS is 1. */
 struct PORT_W(edges)
 {
 	long long start[3], step[3], down[3];
@@ -271,8 +274,11 @@ PORT_W_INLINE int PORT_W(row_near)(struct port_raster_wide const *w, struct PORT
 	return 1;
 }
 
-/* the lanes' values of a row whose edges' do not fit, for the shares: in 32
-   bits where the row's own do, else in doubles */
+/* Prepare the first group's edge values and the steps to the next
+   group for perspective interpolation. The triangle needs 64-bit edge
+   calculations, but the trimmed row may fit in 32 bits. Use 32-bit
+   integers if every edge fits at both ends of the row. Otherwise use
+   doubles. */
 PORT_W_INLINE void PORT_W(row_far_lanes)(struct PORT_W(edges) *e, struct PORT_W(row) *r, long long const edge[3],
 	wide_ivec columns, int apart)
 {
@@ -620,9 +626,13 @@ static __attribute__((noinline)) long PORT_W(dark_end)(struct port_raster_wide c
 	return left + (long)(way * (float)pixels) - (PORT_WIDE_LANES - 1) + 1;
 }
 
-/* Draw the whole group P as PORT_W(out) does, in a draw whose texels can leave it as it is, and return the number of pixels
-   written. If the texels do, *UNTIL gets the column where the groups that keep their colors end (PORT_W(dark_end)), at
-   most END. */
+/* Draw the whole group P as PORT_W(out) does and return the number
+   of pixels that count toward visibility. If its texels leave its
+   colors unchanged and
+   at least PORT_DARK_GROUPS_LEAST whole groups remain, including P,
+   set *UNTIL to the limit from PORT_W(dark_end), at most END.
+   Following groups that start before *UNTIL keep their colors.
+   Otherwise leave *UNTIL unchanged. */
 static __attribute__((noinline)) unsigned long PORT_W(out_dark)(struct port_raster_wide const *w,
 	struct PORT_W(edges) const *e, struct PORT_W(row) const *r, struct PORT_W(waiting) const *p, long end, long *until)
 {
@@ -1058,7 +1068,10 @@ PORT_W_INLINE int PORT_W(takes_dark)(struct port_raster_wide const *w)
 	return PORT_WIDE_LANES == 8 && w->dark_texels && w->right - w->left >= PORT_DARK_GROUPS_LEAST * PORT_WIDE_LANES - 1;
 }
 
-/* a draw whose texels can leave whole stretches of a row as they are, and most draws' own form of it */
+/* Draw the triangle's rows and return the pixel count from PORT_W(rows_of).
+   Here the texels can show that whole stretches of a row keep their colors.
+   Most such draws use rows_dark_w, which tests depth on w and skips the
+   stencil test. rows_dark selects that loop or the general one. */
 static __attribute__((noinline)) unsigned long PORT_W(rows_dark_w)(struct port_raster_wide const *w, unsigned test)
 {
 	return PORT_W(rows_of)(w, D3DZB_USEW, test, 0, 0, 1, 1);

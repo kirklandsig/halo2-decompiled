@@ -13,8 +13,9 @@
    to return several megabytes. It normally waits a few seconds after a pipeline
    is made. At device close it tries to save pending changes immediately unless
    the device is lost or hung.
-   After each of the first PORT_VK_CODE_TRIES pipelines, the backend checks whether
-   the cache holds more than its header. The first such result starts the thread.
+   The backend checks for data beyond the cache header after each of the first
+   PORT_VK_CODE_TRIES graphics pipelines it successfully creates with the cache,
+   until it finds some. It then tries once to start the writer, even if the attempt fails.
    The driver that draws on the processor keeps its code in a folder of its own
    and puts nothing in the cache (port_code_folder). In that case the backend
    starts no writer and writes no file. */

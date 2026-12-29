@@ -1,7 +1,8 @@
 # The object tick
 
 `objects_system_create` reserves 2048 object headers, a megabyte for object data and an
-array of object indices for 640 scenario names. The map divides space into clusters.
+array of object indices for 640 scenario names. A tick is one step of the simulation.
+The map divides space into clusters.
 Each cluster has separate lists for objects that collide and those that do not. At map
 start the game clears the object headers, the index array and both sets of lists.
 
@@ -18,15 +19,18 @@ start the game clears the object headers, the index array and both sets of lists
 | `0x40` | Entered in the map clusters |
 | `0x80` | Attached to a parent |
 
-`objects_run_tick_updates` visits active, awake objects before physics, skipping those
-with mask 8. Moving platforms go first. If a platform has mask 4 and lacks mask 8
+Before physics, `objects_run_tick_updates` visits active, awake objects, skipping those
+with mask 8. Each [object update](../../src/objects/object_memory_and_update.cpp) also visits
+the object's children. An awake child can therefore update even when inactive.
+Moving platforms go first. If a platform has mask 4 and lacks mask 8
 after its update, it searches for up to 1024 units, items and projectiles whose bounding
 spheres touch or overlap its own.
 
 The platform skips inactive objects, deferred objects and those marked for deletion.
 The first platform to claim an object wakes it and its parents. Items and projectiles
 also get a request for an update after physics and wait until `objects_finish_tick`.
-Items include weapons, equipment and garbage. New objects also start with mask 8.
+Units include bipeds and vehicles. Items include weapons, equipment and garbage.
+New objects also start with mask 8.
 
 After physics `objects_update_after_physics` visits objects with mask 4 and skips
 deferred objects. It updates each platform and samples its motion before visiting the
@@ -42,8 +46,12 @@ It fires pending shots again before freeing marked objects and their children. A
 distributed client first detaches children that have their own replication entities.
 The host decides when to delete them. Garbage collection comes last.
 
-Before the object updates, a change in the set of active clusters makes the game
-recheck every object with mask `0x40`. An object marked always active counts as inside.
+## Which objects become active
+
+Before `objects_run_tick_updates`, `game_clusters_update` builds the active set from
+clusters visible to players, clusters with awake actors and clusters visible from the
+game's focus. A change in this set makes `objects_update_active_clusters` recheck every
+object with mask `0x40`. An object marked always active counts as inside.
 Machines can supply their own cluster visibility test. Otherwise the game tests the
 cluster in the object header.
 

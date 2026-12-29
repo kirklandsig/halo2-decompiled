@@ -18,7 +18,8 @@ static float right_scale, down_scale;     /* The player's speed, negative for a 
 static float turn_right, turn_down;       /* The last read's turn until the game takes it, in radians. */
 static uint64_t last_read;
 
-/* Returns the player's speed, or 1 with a line in the log when the setting is no such number. */
+/* Returns the player's tilt speed, or 1 if the setting is missing or empty.
+   If a nonempty setting is not a number from 0.1 through 10, log a warning and return 1. */
 static float speed_setting(void)
 {
 	const char *text = port_setting("HALO2_PORT_TILT_AIM_SPEED");

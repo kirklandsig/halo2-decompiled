@@ -9,7 +9,7 @@ For a particular part of the game, look up a word in [Where do I find ...?](#whe
 
 ## Where do I find ...?
 
-Click on the file and search it for the name of the function.
+Open the linked source file and search for the function name. Where only a note is listed, follow its links to the source.
 
 | Looking for | Note | In the source |
 | --- | --- | --- |
@@ -79,14 +79,14 @@ For a word that is not here, [search the functions](READING_THE_SOURCE.md#where-
 
 - [Start here](START_HERE.md) covers setup and a first contribution.
 - [Recompiling](RECOMPILING.md) explains the whole game build and its remaining gaps.
-- [Native port](../port/README.md) covers building and running the game on a computer.
+- [Native port](../port/README.md) covers building and running the game on Windows, Linux, Android and the Mac.
 - [Decompiling](DECOMPILING.md) explains the byte comparison and how to check an edit.
 - [Matching with lanes](MATCHING_WITH_LANES.md) shows how to divide near misses among agents, score variants and check for lost matches.
 - [ByteMatch](DECOMP_DEV.md) explains how the inventory becomes a progress report.
 - [Post-mortem](POSTMORTEM.md) describes how the last functions came to match.
 
-[Renames](RENAMES.tsv) maps old names to current ones, and [Folders](FOLDERS.tsv) the path that a file had
-before the folders to the one it has now. [Progress](PROGRESS.md) and [scores](scores.csv) record the matching.
+[Renames](RENAMES.tsv) maps old names to current ones. [Folders](FOLDERS.tsv) gives each file's old and new paths.
+[Progress](PROGRESS.md) and [scores](scores.csv) record the history of matching.
 [The tracker](TRACKER.md) follows readability and the port.
 The [function inventory](../config/functions.csv) has each function's address, size, owner, source file and match status.
 The original [design](history/2026-10-01-project-setup-design.md) and [plan](history/2026-10-01-project-setup-plan.md) describe the first tools.

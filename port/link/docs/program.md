@@ -1,9 +1,10 @@
 # How the program is put together
 
-By default `port/link.py` builds every file of the game with clang's `msvc-elf` target. It uses Microsoft's C++ conventions
-for names, member calls, class layouts, structure packing and stack alignment, in ELF objects a Linux linker
-can read. The port's C++ files use the game's command. For C files the Linux build looks for `RUNTIME_CC`
-in the folder's Python files and uses `PORT_C_FLAGS` in `port/linker/commands.py` if it finds no command.
+To follow or change the build, start with `port/link.py`. By default it builds a 32-bit Linux program.
+Clang's `msvc-elf` target gives the game Microsoft's C++ conventions (names, member calls, class layouts,
+structure packing and 4-byte stack alignment) in ELF objects a Linux linker can read. The port's C++ files
+use the game's command. For C files the Linux build looks for `RUNTIME_CC` in the folder's Python files and
+uses `PORT_C_FLAGS` in `port/linker/commands.py` if it finds no command.
 
 To follow a build, look in `build/port/TAG/`. `--tag` names the folder. The default is `link`.
 
@@ -63,7 +64,7 @@ Three things are arranged at run time:
   for the end have run and before the game's would.
 - **Misaligned vectors.** The game reads some vectors with an instruction that needs a 16-byte
   boundary, in buffers the port's compiler places elsewhere. The runtime catches the fault, does the
-  instruction itself and goes on, with one line in the log for each place ([how](../../runtime/docs/crashes.md)).
+  instruction itself and goes on. It logs each of the first 64 places once ([how](../../runtime/docs/crashes.md)).
 - **Memory with a new user.** When the game lends memory from one part to another it tells the
   console; the runtime passes that on, so that the graphics card's copies of the old contents are
   dropped.
@@ -71,7 +72,7 @@ Three things are arranged at run time:
 ## An optimised game build
 
 `--game-opt 1|2|3|s` optimises the game's files and the port's C++ files. The player's build uses
-`--game-opt 2 --port-opt 3`. The second option sets the speed of the port's C build.
+`--game-opt 2 --port-opt 3`. The second option sets the optimisation level for the port's C files.
 [What takes time in a frame](../../speed/docs/numbers.md) depends on how the picture is drawn.
 
 Plain `-O2` would hang before the title screen: the game waits in places for memory that another thread writes, plain
@@ -93,22 +94,24 @@ The console's conversion of a number too large for its type keeps the low bits; 
 largest number instead.
 
 `--loops` asks `port/link/loops.py` to look for possible hangs in the compiled game. `--game-opt` asks for
-the same check unless you give `--no-loops`. In `loops.tsv`, `wait` means a test depends on a value the loop
-reads from outside the stack. Another thread can change it. `endless` means no test depends on such a read.
+the same check unless you give `--no-loops`. In `loops.tsv`, `endless` means the check found a path
+that can repeat without testing a value read from outside the stack. `wait` means every repeating path
+it found tests such a value. Another thread can change it.
 
-With `--compare TAG`, look in `compare.txt` for functions whose wait has become endless. The check stops
+Build both tags with the loop check. Give the second build `--compare TAG`, where `TAG` names the first.
+Look in `compare.txt` for waits that became endless and endless loops that disappeared. The check stops
 at calls and indirect jumps and skips loops of more than 40 instructions, ignoring no-ops.
 
 ## The port's C files in SSE2
 
-For a 32-bit PC clang 18 picks a processor without SSE (clang 21 one that has it), so a folder's command that names no
-SSE flag would have its arithmetic done by the old floating-point unit. link.py adds `-msse2 -mfpmath=sse` to the
-commands of the port's C files, for Linux and for Windows, unless a command names its own. `--host-fp folder` leaves
-the commands as they are.
+For a 32-bit PC clang 18 can use the old floating-point unit unless told to use SSE. For Linux and Windows,
+`link.py` adds whichever of `-msse2 -mfpmath=sse` the port's C command lacks, unless it already specifies
+`-mfpmath=` or disables SSE. `--host-fp folder` leaves the command's floating-point flags alone.
 
-The Linux commands also get `-fno-pic`: the program lies at a fixed address, and clang's Linux target otherwise reads
-each variable of the port through a table. Each of them has `-mstackrealign`, since the game's stack is aligned to 4
-bytes.
+The Linux program lies at a fixed address. Unless a Linux C command already says whether to make
+position-independent code, `link.py` adds `-fno-pic`, since clang's Linux target otherwise reads each
+variable of the port through a table. The Linux C commands also use `-mstackrealign` because the game
+aligns the stack to 4 bytes.
 
 ## The program's size and its start
 
@@ -116,10 +119,11 @@ bytes.
 link takes static copies of the C++ library and the compiler's support library. `objcopy` puts the debug
 information in `image-run.elf.debug` beside the program and leaves a link to it for the debugger.
 
-With `--reuse --run`, `link.py` can start the last Linux program while it checks the objects. The first such
-build writes `start.json` beside the program. The next start looks for the same command, build options,
-compiler settings and files. `START_OPTIONS` in `port/linker/start_again.py` lists the options allowed on
-this path. `--relink` makes the program again before starting it.
+With `--reuse --run`, `link.py` can start the last Linux program while it checks the objects.
+`START_OPTIONS` in `port/linker/start_again.py` lists the options you can change from their defaults
+and still use this shortcut. For example, `--frame` rules it out. The first eligible build writes
+`start.json` beside the program. The next start checks the compiler command, build options, compiler
+settings and files against that record. `--relink` makes the program again before starting it.
 
 If the check rebuilds an object beside the running game, `link.py` warns you. Start again to use the change.
 The checks on the files are as follows.
@@ -138,7 +142,8 @@ In `image-run.elf` a stand-in for a missing function reports its name and caller
 status 99. A missing global gets zero-filled storage where `link.py` can identify it. `globals.tsv` gives
 the size and how it was measured or estimated. The summary counts any names left at address zero.
 
-To try a Linux run with a reachable missing function, give `--allow-missing --run --run-through`.
+A full build normally [refuses an unaccepted missing name it can reach](names.md#a-program-with-a-function-missing).
+To try a Linux run past a missing function, give `--allow-missing --run --run-through`.
 A stand-in that knows how many argument bytes to take off the stack reports its first call and returns zero.
 The others still stop the program. `run-order.tsv` lists the first calls in order.
 
@@ -162,19 +167,17 @@ come from `port/probe.py` and `port/runtime/test.py`.
 5. `lld-link` uses `probe.py`'s `WINDOWS_LINK_FLAGS`. By default it makes `windows/image-msvcrt.exe` and
    `windows/image-ucrtbase.exe` where both libraries are available. `--windows-library` selects one.
 
-A missing tool caught before the build gives status 1. A port file that fails to compile gives status 3.
-`--allow-left-out` can excuse that failure except in the compiler layer and the runtime files every Windows
-program needs. A missing name used by a port file gives status 4 even if the game cannot reach the call.
-`--allow-missing` lets the link go on ([the game's missing names](names.md#a-program-with-a-function-missing)).
-If the Windows program cannot be made for another reason, such as two strong definitions, look for status 7
-and the reason on the last line.
+See [the exit statuses](../README.md#exit-status) for build failures and the options that let the link go on.
+A missing name used by a Windows port file gives status 4 even if the game cannot reach the call.
+For status 7, look for `no Windows program` in `summary.txt`.
 
 **The two builds must agree for network play.** `two_programs_test.py` compares the game functions in the
 Linux and Windows objects. It checks for different library calls, which may round differently. In an
 unoptimised build it also checks the order of calls. For example, if `a()` and `b()` in `memcpy(a(), b(), size)`
 run in different orders, put the calls on separate lines. A full build also warns if fewer than 98% of the
 functions compared have the same instructions. Look for `NOT THE SAME GAME ON BOTH SYSTEMS` in the summary.
-`link.py` then ends with status 8. Both programs are there, and each is good by itself.
+If no other check failed, `link.py` ends with status 8. Both programs are there, but a network game
+between them can drift apart.
 
 The program needs only what every Windows has: one C library, `kernel32`, `ntdll`, `winmm`, and for the window
 `user32`, `gdi32` and `imm32`. It looks for the graphics driver, the sockets, the sound and the gamepads as it runs.

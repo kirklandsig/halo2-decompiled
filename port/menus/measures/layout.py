@@ -1,4 +1,6 @@
-"""Where the running game keeps what the measurements read, by the names and offsets of its own source."""
+"""Give the names and offsets the measurements use to read the running game.
+These come from the game's own source.
+Also define the time limits, the buttons to test and what each stick axis controls."""
 from runner.gamepads import BUTTONS
 
 PROBE_MOST = 600.0          # time budget in seconds for ordinary measurements

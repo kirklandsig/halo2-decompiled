@@ -172,7 +172,8 @@ static int __stdcall port_again_event(unsigned long event)
 	return 1;
 }
 
-/* Wait up to one second for the parent's console event handler to start.
+/* Wait for the parent's console event handler to start. Try up to
+   1,000 waits of one millisecond each.
    When Ctrl+C ends the child, it also starts a handler thread in the
    parent. That thread must run before the parent exits. Limit the wait
    because the child can also return the Ctrl+C exit status on its own. */
@@ -194,12 +195,14 @@ static int port_again_job_rules(unsigned long flags)
 	return !port_again_job_handle || SetInformationJobObject(port_again_job_handle, JOB_RULES, &rules, sizeof(rules));
 }
 
-/* a job whose processes the system ends when its last handle is closed.
-   This process keeps the only handle while the second runs. At the text
-   window's closing and the like it lifts the rule. Where there is none to
-   be had, or the second process cannot be put into it (a Windows before 8
-   takes a process into one job only, and whatever started this one may
-   have put it into another), the program goes on all the same */
+/* Create a Windows job that ends its processes when the last handle
+   closes. The parent keeps the only handle. port_again_stand_by puts
+   the child in the job before it runs. The parent tries to lift the rule
+   when the console closes, the user signs out or the system shuts down.
+   If that fails, the event handler waits for the parent process to end.
+   The program continues if it cannot create the job or add the child.
+   Before Windows 8 a process can belong to only one job. The program
+   that starts the parent may already have put it in another job. */
 static void port_again_job(void)
 {
 	port_again_job_handle = CreateJobObjectW(NULL, NULL);
@@ -326,8 +329,9 @@ void __cdecl port_windows_places(void)
 	}
 	for (i = 0; i < count - 1 && places[i].held; i++)
 		;
-	/* a process started from here that lacks one all the same makes no
-	   other; nor does one the system gives no such address */
+	/* A child that still lacks a range does not start another child.
+	   The original process also gives up if the missing range extends
+	   past the highest address the system allows. */
 	if (before || port_host_highest_address() < (uintptr_t)places[i].start + places[i].length - 1)
 		return;
 	port_host_place_holder(places[i].start, places[i].length, holder, sizeof(holder));

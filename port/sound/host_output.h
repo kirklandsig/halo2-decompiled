@@ -128,8 +128,8 @@ int sound_windows_open(void);
    Each function loads its library at run time, plays nothing and prints
    nothing. On Linux the open that follows uses the same library load.
    The sound server gets about a second to answer. sound_host_silent means
-   it accepts the connection but gives no answer in that time. Opening it
-   could take half a minute or wait forever.
+   the time runs out while connecting or waiting for the speaker list.
+   Opening the output could take half a minute or wait forever.
    When automatic output selection has several outputs to try, it asks
    even with a fixed channel count so it can skip a silent server. */
 #define sound_host_silent (~0u)

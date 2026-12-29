@@ -25,6 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import full_house_compare as compare               # noqa: E402
 
 END = 110000                                       # when every copy stopped looking, in milliseconds
+TICK_MS = 33                                       # one tick of the simulated game clock
 COPIES = ("host", "client", "client2")
 CARRIER = compare.NOTE_CARRIER                     # who carries the first thing
 FIRST_SCORE = compare.NOTE_PLAYER_SCORE
@@ -61,7 +62,7 @@ def fits(notes):
     return later(notes, 50)
 
 
-CASES = (
+OBJECTIVES = (
     ("a client 50 ms behind", True, fits),
     ("a client 1.2 s behind", True, lambda notes: later(notes, 1200)),
     ("a client 4 s behind", False, lambda notes: later(notes, 4000)),
@@ -76,27 +77,42 @@ CASES = (
 )
 
 
-def lists_judged_right(suffix, texts, compare_lists, expected_agreement):
-    """Write one list per copy and return whether the verdict matched the expectation, with the printed report."""
+def write_sample_header(exchange, name, own):
+    """Write the two words own_players reads, a zero sample count and the local player mask."""
+    with open(os.path.join(exchange, name + "-samples"), "wb") as f:
+        f.write((0).to_bytes(compare.SAMPLE_WORD_BYTES, sys.byteorder) + own.to_bytes(compare.SAMPLE_WORD_BYTES, sys.byteorder))
+
+
+def comparison_report(suffix, texts, compare_lists, masks=()):
+    """Write each copy's list and optional local player mask, then return the verdict and printed report."""
     assert 2 <= len(texts) <= len(COPIES)
+    assert not masks or len(masks) == len(texts)
     names = COPIES[:len(texts)]
     said = io.StringIO()
     with tempfile.TemporaryDirectory() as exchange:
         for name, text in zip(names, texts):
             with open(os.path.join(exchange, name + suffix), "w") as f:
                 f.write(text)
+        for name, mask in zip(names, masks):
+            write_sample_header(exchange, name, mask)
         with contextlib.redirect_stdout(said):
             agreement = compare_lists(exchange, names)
-    return agreement == expected_agreement, said.getvalue()
+    return agreement, said.getvalue()
+
+
+def lists_judged_right(suffix, texts, compare_lists, expected_agreement, masks=()):
+    """Return whether the verdict matched the expectation, along with the printed report."""
+    agreement, report = comparison_report(suffix, texts, compare_lists, masks)
+    return agreement == expected_agreement, report
 
 
 def format_objective(notes):
     """Sort the changes and include the game tick and the final clock reading."""
-    return "".join("%d %d %d %d\n" % (clock, clock // 33, key, value)
+    return "".join("%d %d %d %d\n" % (clock, clock // TICK_MS, key, value)
                    for clock, key, value in sorted(notes) + [(END, -1, 0)])
 
 
-def judged_right(expected_agreement, change):
+def objective_judged_right(expected_agreement, change):
     """Compare the host's objective list with a copy that CHANGE makes of it.
     Return whether the verdict was EXPECTED_AGREEMENT, and the printed report."""
     notes = game()
@@ -280,34 +296,15 @@ MEETINGS = (
 )
 
 
-def write_sample_header(exchange, name, own):
-    """Write the two words own_players reads, a zero sample count and the local player mask."""
-    with open(os.path.join(exchange, name + "-samples"), "wb") as f:
-        f.write((0).to_bytes(compare.SAMPLE_WORD_BYTES, sys.byteorder) + own.to_bytes(compare.SAMPLE_WORD_BYTES, sys.byteorder))
-
-
 def meetings_judged_right(expected_agreement, text, way="start"):
-    said = io.StringIO()
-    with tempfile.TemporaryDirectory() as exchange:
-        for member, name in enumerate(COPIES):
-            with open(os.path.join(exchange, name + "-hits"), "w") as f:
-                f.write(text[name])
-            write_sample_header(exchange, name, 1 << member)
-        with contextlib.redirect_stdout(said):
-            return compare.same_hits(exchange, COPIES, [], way=way) == expected_agreement, said.getvalue()
+    texts = [text[name] for name in COPIES]
+    masks = [1 << member for member in range(len(COPIES))]
+    return lists_judged_right("-hits", texts, partial(compare.same_hits, far=[], way=way), expected_agreement, masks)
 
 
 def jump_report(host, client):
     """Write both jump lists and return the verdict and printed counts for two local player masks."""
-    said = io.StringIO()
-    with tempfile.TemporaryDirectory() as exchange:
-        for name, own, text in (("host", 1, host), ("client", 2, client)):
-            write_sample_header(exchange, name, own)
-            with open(os.path.join(exchange, name + "-jumps"), "w") as f:
-                f.write(text)
-        with contextlib.redirect_stdout(said):
-            agreement = compare.same_jumps(exchange, ["host", "client"])
-    return agreement, said.getvalue()
+    return comparison_report("-jumps", (host, client), compare.same_jumps, masks=(1, 2))
 
 
 def jumps_counted_right():
@@ -330,7 +327,7 @@ def hops_counted_right():
     The client should count those three records as one jump of 0.60, the
     largest change. The host should count no jumps by its own vehicles."""
     bump = "%d 0 %d 0.40 0 0 0 0 0 0\n"
-    slip = "".join("%d 0 %d %s 5 0 0 5 0 0\n" % (50000 + 33 * i, JUMP_OTHERS_VEHICLE, step)
+    slip = "".join("%d 0 %d %s 5 0 0 5 0 0\n" % (50000 + TICK_MS * i, JUMP_OTHERS_VEHICLE, step)
                    for i, step in enumerate(("0.30", "0.60", "0.30")))
     counts = "0 -1 0 0 %d %d 0 0 0 0\n"
     host = bump % (20000, JUMP_OWN_VEHICLE) + counts % (0, TWO_MINUTES_TICKS)
@@ -463,7 +460,8 @@ def main():
         wrong += report_case(name, expected_agreement, meetings_judged_right(expected_agreement, text, *way))
     wrong += report_case("a player who jumps on one screen alone", True, jumps_counted_right())
     wrong += report_case("a vehicle that slips a tick on one screen alone", True, hops_counted_right())
-    for cases, judge in ((ROOFS, roofs_judged_right), (LOOKS, looks_judged_right), (WORDS, words_judged_right), (CASES, judged_right)):
+    for cases, judge in ((ROOFS, roofs_judged_right), (LOOKS, looks_judged_right),
+                         (WORDS, words_judged_right), (OBJECTIVES, objective_judged_right)):
         for name, expected_agreement, client in cases:
             wrong += report_case(name, expected_agreement, judge(expected_agreement, client))
     print("full house compare test: %s" % ("FAIL" if wrong else "pass"))

@@ -13,8 +13,11 @@
    called_through does the same with one call alone, and there the stick goes
    as each of the host's calls begins that this one makes.
 
-   All of it runs twice (g_goes): the stick goes with its folders, or the
-   system still remembers these, and only what lies in them is gone. */
+   Most checks run twice (g_goes). First the stick and its folders disappear.
+   Then the system still remembers the folders but loses their contents.
+   The menu list check runs only the first time. If a folder still appears
+   to exist, the game cannot tell a missing profile from one that was
+   never there. */
 
 enum { PROFILE_BYTES = PIECE, SIGNATURE = 20, SAVES_MOST = 4 }; /* two sizes in bytes; saves_are counts no further than the last */
 static int g_steps, g_pull_before; /* the steps of this play so far, and the one before which the stick goes; 0: none */
@@ -113,8 +116,11 @@ static bool campaign_is_copied(const char *from, const char *to)
 	return good;
 }
 
-/* another name for the profile: a new save with all of the old one, which then goes (saved_game_file_copy_create to
-   saved_game_file_copy_finish), and then the profile itself */
+/* Renames a profile by creating a new save, reserving space for its profile and copying the campaign
+   (saved_game_file_copy_create to saved_game_file_copy_finish). If those steps succeed, it asks the runtime
+   to delete the old save and writes the new profile. The runtime keeps the old save until the new profile
+   is signed. If the size or copy step fails, it asks to delete the new save instead. Returns true
+   if the setup, campaign copy and profile write succeed. */
 static bool rename_profile()
 {
 	char from[256], to[256];
@@ -282,7 +288,8 @@ static bool list_folders()
 	return one;
 }
 
-/* whether there is one save of this name, whatever is in it; NULL: none */
+/* Returns true for a supplied name if exactly one save exists and has that name, whatever is in it.
+   With NULL it returns true if the search finds zero saves or more than one. */
 static bool named_alone(const wchar_t *name)
 {
 	char folder[256];
@@ -299,7 +306,8 @@ static bool old_one_is_kept() { return GetFileAttributesA("u:\\00000001\\auxilar
 /* what there is before a call */
 static void begin_with_none() { begin_with(false); }
 static void begin_with_one() { begin_with(true); }
-/* the old save, and the new one in the making that is to take its place (rename_profile up to its delete) */
+/* Sets up the old save and an incomplete replacement. The new profile has space for its contents and signature.
+   The campaign is still in the old save alone. */
 static void begin_with_a_new_name()
 {
 	begin_with(true);
@@ -309,7 +317,10 @@ static void begin_with_a_new_name()
 	CloseHandle(file);
 }
 
-/* whether the call does the same wherever in it the stick goes; the places where not are printed */
+/* Runs CALL once with the stick in place to count the host calls that reach count_host_call.
+   It then repeats CALL with the stick removed at the start of each counted call in turn.
+   BEGIN sets up each run. Prints where CALL or ENDS_WELL fails.
+   Returns true if both succeed on every run and the first run has at least FEWEST_HOST_CALLS counted calls. */
 static bool called_through(void (*begin)(), bool (*call)(), bool (*ends_well)())
 {
 	enum { FEWEST_HOST_CALLS = 4 };

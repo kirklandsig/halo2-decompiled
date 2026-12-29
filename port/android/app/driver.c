@@ -140,9 +140,12 @@ static void describe(struct report *out, VkPhysicalDevice gpu)
 	extensions(out, gpu, properties.apiVersion);
 }
 
-/* Writes the page size and what Vulkan and each of its devices offer into text, as lines for the report. The text ends
-   with a zero byte. If it needs more than size bytes, it breaks off where the room ends.
-   Without Vulkan or a device, a line says so. */
+/* Write the page size and Vulkan capabilities into text as lines for the report.
+   List up to 16 devices, 16 queue families per device and 512 extensions
+   per extension list. If Vulkan cannot start or no device is available,
+   write a line saying so.
+   The text ends with a zero byte. If it needs more than size bytes,
+   the report stops where the room ends. */
 void driver_report(char *text, size_t size)
 {
 	struct report out = {text, size};

@@ -255,11 +255,12 @@ static int port_evdev_stick(const struct port_evdev_pad *pad, int code)
 	return 0;
 }
 
-/* Whether the device has not told of its sticks yet. Until it does the kernel
-   says 0 for each axis. That is the middle for some, and for others the far
-   left and up: a pad that is plugged in and that nobody has touched would walk
-   and scroll the menus by itself. It counts as silent while all of them read 0,
-   and for one of them that is no middle */
+/* Return 1 if the pad appears to be waiting for its first stick readings.
+   The kernel reports 0 for each axis until then. On some pads that means
+   the center. On others it means far left and up, so an untouched pad
+   could move the player and scroll
+   the menus. Treat the pad as silent if every readable stick axis reads 0
+   and at least one has a nonnegative minimum and a positive maximum. */
 static int port_evdev_is_silent(const struct port_evdev_pad *pad)
 {
 	int code, ends = 0;

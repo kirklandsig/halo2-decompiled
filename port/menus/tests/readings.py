@@ -346,14 +346,14 @@ def team_bits_from_the_source():
 
 @check
 def session_player_records_in_the_consoles_layout():
-    """The reading of the session's player records
-    (read_session_players) under the console's layout (clang): the mask and
-    the records in the session, a record's member, slot and two property
-    blocks, the team and the handicap in a block, this copy's member and
-    the host's; and the source's writers: the player's own copy writes the
-    first block, the host the second, from the slot's team and handicap.
-    Also check in the source who is the leader, which team the host sets, and
-    that a round ends when fewer than two teams have an active player."""
+    """Check how read_session_players finds player records and how the game fills them in.
+    Use clang with the console's layout to check the player mask, the records and the member
+    indices for this copy, the host and the leader. Check each record's member, slot and
+    two blocks of properties, including the team and handicap in each block.
+    A guest sends the slot's team and handicap to the host. The host writes the requested
+    properties for local and remote players. It also writes the assigned properties.
+    Check who leads the session, which team the host
+    assigns and whether a round with several sides ends when fewer than two teams have an active player."""
     hold_places(["party_and_match_sessions.h", "network_session_records.h", "window_channels.h"], [
         ("offsetof(c_network_game_session, player_mask)", SESSION_PLAYER_MASK),
         ("offsetof(c_network_game_session, players)", SESSION_PLAYER_RECORDS),
@@ -418,7 +418,8 @@ def session_player_records_in_the_consoles_layout():
 def the_row_with_the_focus_from_a_stand_in_memory():
     """Check how read_focus finds the selected row and counts the rows on the top screen.
     A scrolling list moves records under the visible items. The selected row comes from the record
-    the focused item shows. Unused records do not count. For buttons, only other buttons count.
+    the focused item shows. Unused records do not count. For buttons, count the buttons among
+    the parent's first 256 children, including the focused button if it is among them.
     An item with no assigned record gives row zero and the list's row count.
     A screen with no focused list item or button gives row zero and no count.
     A focus on another screen or a record the pool no longer holds gives no reading."""
@@ -497,8 +498,10 @@ GAME_OPTIONS_SCREEN = 0xde                         # that screen's id: the lobby
 
 
 def session_in_memory():
-    """(a stand-in memory laid out as the game's, its globals' addresses, the window of the screen on top): a live
-    session with a variant and two players, a slot, a game that is ending, and a lobby's game options."""
+    """Build a live session in memory laid out like the game's.
+    The session has a variant and two players. The memory also holds one signed-in slot,
+    a game that is ending and the lobby's game options.
+    Return the memory, the addresses of its globals and the window that shows the top screen."""
     mem = FakeMemory()
     addrs = {SESSION_MANAGER: 0x100, PLAYER_SLOTS: 0x1000, GAME_OPTIONS: 0x200, TIME_GLOBALS: 0x210, MANAGER: 0x8000,
              TAGS: 0x220, SAVED_CACHE: 0x230}
@@ -614,8 +617,10 @@ def facts_from_a_stand_in_memory():
 
 @check
 def a_copys_own_players_the_hosts_and_the_leaders_are_marked():
-    """The words for a session's players on the host's copy, on a guest's, and after a take-over in which the lead and
-    the host's part went to two machines; a table from a reading with no leader has no mark for one."""
+    """Check how the table marks players on the host's copy and on a guest's copy.
+    A star (*) marks this copy's players, h marks the host's and l marks the leader's.
+    Check that h and l appear on different machines' players when a guest takes over as host
+    and the original leader stays in charge. A reading with no leader gets no l mark."""
     mem, addrs, _ = session_in_memory()
     for own, host, words in ((0, 0, "0 0.0 1/3 *hl | 2 1.0 none>0/2"), (1, 0, "0 0.0 1/3 hl | 2 1.0 none>0/2 *"),
                              (1, 1, "0 0.0 1/3 l | 2 1.0 none>0/2 *h")):
@@ -724,8 +729,9 @@ def the_built_in_variants_are_read():
 
 @check
 def a_game_without_its_fonts_is_told_of():
-    """The styles that have a font are counted, by the numbers of the game's own header, and a path goes wrong only when
-    the last count is none: before the fonts are set up all styles seem to have the first one."""
+    """Check that the runner counts text styles with a font using the constants in the game's header.
+    Report missing fonts only when the last count is zero. Before the game sets up its fonts,
+    all styles appear to use the first font."""
     header = read_source("font_loading.h")
     for name, value in (("k_font_table_slot_count", TEXT_STYLES), ("k_unused_font_table_slot", NO_FONT)):
         assert re.search(r"\b%s = %d," % (name, value), header), (name, value)

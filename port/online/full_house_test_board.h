@@ -140,7 +140,8 @@ enum { BOARD_ON_WHEELS = 1, BOARD_ON_ROOF = 2 };
 static signed char board_roof[BOARD_SHARED];	/* zero until the vehicle is clearly upright or overturned */
 static unsigned int board_seen_until;	/* the shared clock when this copy last looked */
 
-/* The replication index identifies the same vehicle on every copy. */
+/* Return the vehicle's replication index, or NONE if it has no simulation entity.
+   An assigned index identifies the same vehicle on every copy. */
 static long board_number(const byte *object)
 {
 	return ((const s_object_common_datum *)object)->replication_entity_index;
@@ -500,10 +501,11 @@ static struct
 	real nearest;			/* closest distance between the flipper and vehicle */
 	real reach;			/* allowed distance at that point */
 } board_plan;
-/* Counts for the report. seated: a driver took the wheel. tries: an attacker was
-   put at its vehicle, less the tries at one that went too fast. boarded: the
-   attacker got on. taken: it then drove the vehicle itself. thrown: the driver
-   was thrown out and the attacker jumped off. */
+/* Counts for the report. seated counts drivers who take the wheel. tries counts
+   attackers the host places beside a vehicle. A timeout removes a try only if
+   the attacker never gets on and the vehicle exceeds the seat's speed limit.
+   boarded counts attackers who get on. taken counts those who then drive.
+   thrown counts times the driver is thrown out and the attacker jumps off. */
 static struct
 {
 	long tries, seated, boarded, taken, thrown;
@@ -606,8 +608,10 @@ static long board_overturn(void)
 	return NONE;
 }
 
-/* a place on the ground beside a vehicle, from which a unit reaches it
-   (board_reach) to turn it over: not on a ledge above it */
+/* Find a spot on the ground beside the vehicle where the unit can reach it
+   to turn it over (board_reach). Check the height too, since the ground may
+   be on a ledge above the vehicle. Return true and write the spot to place
+   if one fits. Otherwise return false. */
 static bool board_beside(long unit, long vehicle, real *place)
 {
 	enum { DIRECTIONS = 16, DISTANCES = 2 };

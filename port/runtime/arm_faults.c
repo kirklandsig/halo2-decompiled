@@ -94,8 +94,9 @@ static void port_fault_handler(int signal, siginfo_t *info, void *context)
 	port_fault_write(&line);
 	/* Report up to 40 stack words that point into the program's code.
 	   Stop at the next 4096-byte boundary because the next page may be absent.
-	   If reading the stack faults again, the signal is blocked here, so the
-	   process ends as it would on the first fault. */
+	   If reading the stack raises the same fault signal again, that signal
+	   is blocked here. The process ends as it would on the first fault.
+	   A different fault signal can still run its own handler. */
 	port_fault_put(&line, "port runtime: on the stack:");
 	for (i = 0; said < 40 && (i == 0 || ((uintptr_t)(stack + i) & 0xfff)); i++)
 		if (etext && stack[i] >= (uintptr_t)__executable_start && stack[i] < (uintptr_t)etext)

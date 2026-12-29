@@ -421,9 +421,12 @@ int port_pipe_meets(struct port_pipe_draw const *n, struct port_pipe_draw const 
 			int sourced;
 			if (!port_pipe_meet(w, r) || port_pipe_banded(r, w))
 				continue;
-			/* Read SOURCED once and index with that value. Another thread may be
-			   setting up M's place for a later draw just now. The caller then drops
-			   the answer (port_pipe_find_met in graphics_bands.c). */
+			/* Save the stage number plus one for the array index below.
+			   port_pipe_sourced checks SOURCED again for zero. Always use
+			   the saved value for the index because another thread may
+			   already be preparing M's slot for a later draw. If the slot
+			   changes hands, port_pipe_find_met in graphics_bands.c
+			   discards the answer. */
 			sourced = __atomic_load_n(&r->sourced, __ATOMIC_RELAXED);
 			if (!needs || !sourced || !port_pipe_sourced(r, w))
 				return 2;

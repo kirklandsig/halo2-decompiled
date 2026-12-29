@@ -1,8 +1,11 @@
 # Switches and light fixtures
 
+A switch asks its position group to change the target value shared by the devices
+that follow the group. The switch's definition supplies the prompt that the player sees.
+
 The scenario numbers text overrides for the heads-up display from 1, with 0 for none.
 `control_place_from_scenario` subtracts one to get the text index, so -1 means no override.
-Nothing reads that index later. The prompt always comes from the control's definition.
+Nothing reads that index later.
 `control_touched_by_unit` activates controls whose trigger is 0 (touch). A control without a
 position group makes no request. A toggle tests the group's target value even while the
 device is moving.

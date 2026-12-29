@@ -27,8 +27,20 @@
 #ifdef PORT_ONLINE_NATIVE
 
 #include "system_link_test_network.h"
-#include "online_tasks.h"
+#include "online_content.h"
+#include "online_feedback.h"
+#include "online_friends.h"
+#include "online_logon.h"
 #include "online_message_entries.h"
+#include "online_messages.h"
+#include "online_mutelist.h"
+#include "online_player_status_texts.h"
+#include "online_presence.h"
+#include "online_presence_clear.h"
+#include "online_session_and_ratings.h"
+#include "online_storage.h"
+#include "online_stored_users.h"
+#include "online_tasks.h"
 #include "window_channels.h"
 #include <xonline.h>
 #include <string.h>
@@ -36,34 +48,16 @@
 #include "online_service_calls.h"
 #include "test_checks.h"
 
-/* the game's functions, declared as their files define them */
+/* Game functions without declarations in the headers above. */
 long online_logon_add_user(long controller, XONLINE_USER *user);
-long __stdcall online_logon_remove_user(long controller);
-bool online_get_logon_status(long *status);
-bool online_is_logged_on();
-DWORD online_get_users(XONLINE_USER *users);
 void online_get_logon_users(XONLINE_USER *users);
 bool online_get_accepted_game_invite(XONLINE_ACCEPTED_GAMEINVITE *invite);
 void online_get_title_name(DWORD title_id, WCHAR *name, long name_length);
-bool online_title_is_this_title(DWORD title_id);
 dword online_presence_get_flags(DWORD state, DWORD title_id);
 dword online_friend_state_get_flags(DWORD state, DWORD title_id);
-long online_get_nat_type(void);
-bool online_notification_receive(long controller, s_notification_message *result);
-void online_set_notification_state(const XNKID *session_id, DWORD user_index, BYTE *state_data, DWORD state_flags);
-void online_presence_clear(XONLINE_USER *users);
-long online_presence_task_new(DWORD controller_index);
-long online_friends_startup(void);
-long online_friends_enumerate(DWORD controller_index);
-void __stdcall online_messages_enumerate(DWORD controller_index, s_online_message_entry *entries, long *count);
-void online_mutelist_startup(long controller_index);
-void online_feedback_send(const XUID *xuid, DWORD controller_index, long kind);
-long online_offering_check_new_content(void);
 long online_stats_read(word count, XONLINE_STAT_SPEC *specs);
-bool online_round_create_id(unsigned __int64 *created_id);
 long online_result_query_start(void);
 bool online_storage_build_server_path(long kind, struct _XUID owner, wchar_t const *filename, wchar_t *path, dword *path_size);
-long online_storage_download_to_memory(long kind, long controller, struct _XUID owner, wchar_t const *filename, byte *buffer, dword size, long *task_out);
 void online_disconnect_from_service_20(void);
 
 /* ---- the record ---- */
@@ -71,7 +65,6 @@ void online_disconnect_from_service_20(void);
 /* Prints and clears the record. Expect no service calls unless a function and its count are given. */
 static void check_record(const char *step, const void *expected = NULL, unsigned long expected_calls = 0)
 {
-	enum { RECORD_CAPACITY = 128 };
 	const void *functions[RECORD_CAPACITY];
 	unsigned long counts[RECORD_CAPACITY];
 	int count = port_online_offline_calls(functions, counts, RECORD_CAPACITY, 1);
@@ -108,7 +101,7 @@ static void check_offline(const char *step)
 	bool valid = online_get_logon_status(&status);
 	sprintf(what, "%s: no sign-in task (g_online_logon_task_index NONE; online_get_logon_status 0x6c7c0 "
 		"false with status 10), signed out (online_is_logged_on 0x6c7e0)", step);
-	check(g_online_logon_task_index == NONE && !valid && status == 10 && !online_is_logged_on(), what);
+	check(g_online_logon_task_index == NONE && !valid && status == _online_logon_failed && !online_is_logged_on(), what);
 	sprintf(what, "%s: no online task in use (the task pool g_online_tasks)", step);
 	check(tasks_in_use() == 0, what);
 	sprintf(what, "%s: the transport is still up", step);
@@ -190,16 +183,17 @@ static void presence(void)
 	/* whether a friend's, a presence record's or a message's game is this
 	   one: never offline, not even with this game's own title ID */
 	check(!online_title_is_this_title(test_title_id), "this game: online_title_is_this_title 0x8c540 says no");
+	const dword online_and_invited = k_friend_is_online_flag | (1 << _friend_flag_received_game_invite_bit);
 	DWORD invite_state = XONLINE_PRESENCE_FLAG_ONLINE | XONLINE_PRESENCE_FLAG_RECEIVEDINVITE;
-	check(online_presence_get_flags(invite_state, test_title_id) == 0x81,
+	check(online_presence_get_flags(invite_state, test_title_id) == online_and_invited,
 		"presence flags: online_presence_get_flags 0x8c280 gives online and invited (0x81), not to this game (0x40)");
 	DWORD friend_state = XONLINE_FRIENDSTATE_FLAG_ONLINE | XONLINE_FRIENDSTATE_FLAG_RECEIVEDINVITE;
-	check(online_friend_state_get_flags(friend_state, test_title_id) == 0x81,
+	check(online_friend_state_get_flags(friend_state, test_title_id) == online_and_invited,
 		"friend flags: online_friend_state_get_flags 0x8cf00 gives online and invited (0x81), not to this game (0x40)");
 	check_record("this game", (const void *)&XOnlineTitleIdIsSameTitle, 3);
 
 	/* the calls behind the sign-in test: none is made */
-	BYTE state_data[4] = { 0, 0, 0, 0 };
+	BYTE state_data[k_online_notification_state_size] = {0};
 	online_set_notification_state(NULL, 0, state_data, 1);
 	XONLINE_USER users[XONLINE_MAX_LOGON_USERS];
 	memset(users, 0, sizeof(users));
@@ -220,12 +214,12 @@ static void presence(void)
    try to build a server path before checking sign-in. */
 static void services(void)
 {
-	check(online_get_nat_type() == 0, "address translation: online_get_nat_type 0x6b550 gives 0");
+	check(online_get_nat_type() == _online_nat_type_unknown, "address translation: online_get_nat_type 0x6b550 gives 0");
 	online_disconnect_from_service_20();
 	check(online_friends_startup() == NONE, "friends: online_friends_startup 0x8cc40 starts no task");
 	check(online_friends_enumerate(0) == NONE, "friends: online_friends_enumerate 0x8cce0 starts no task");
-	static s_online_message_entry entries[125];
-	long count = 125;
+	static s_online_message_entry entries[k_maximum_messages];
+	long count = k_maximum_messages;
 	online_messages_enumerate(0, entries, &count);
 	check(count == 0, "messages: online_messages_enumerate 0x8e750 gives none");
 	online_mutelist_startup(0);
@@ -246,11 +240,12 @@ static void services(void)
 	memset(&owner, 0, sizeof(owner));
 	wchar_t path[0x100];
 	dword path_size = 0x100;
-	check(!online_storage_build_server_path(0, owner, L"file", path, &path_size),
+	check(!online_storage_build_server_path(_online_storage_owner_game, owner, L"file", path, &path_size),
 		"storage: online_storage_build_server_path 0xb4120 has no server path (XOnlineStorageCreateServerPath fails)");
 	byte buffer[16];
 	long task = 0;
-	check(online_storage_download_to_memory(0, 0, owner, L"file", buffer, sizeof(buffer), &task) == 1 && task == NONE,
+	check(online_storage_download_to_memory(_online_storage_owner_game, 0, owner, L"file", buffer, sizeof(buffer), &task) ==
+		_online_storage_failed && task == NONE,
 		"storage: online_storage_download_to_memory 0xb4450 returns its error 1 and no task");
 	check_record("storage", (const void *)&XOnlineStorageCreateServerPath, 2);
 	check_offline("services");

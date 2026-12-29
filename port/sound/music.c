@@ -262,8 +262,10 @@ static void add_silence(struct sound_music *m, unsigned pairs)
     }
 }
 
-/* A whole block: decoded, or with no decoder (or one that could not) the
-   time it lasts in silence. */
+/* Decodes one block and appends its stereo pairs. If the decoder is
+   missing or fails, discard any pairs it added for this block and
+   append silence instead if space is available. Estimate the duration
+   from the byte rate and limit the silence to silent_most pairs. */
 static void whole_block(struct sound_music *m, const uint8_t *block, unsigned bytes)
 {
     unsigned before = m->sound.count;

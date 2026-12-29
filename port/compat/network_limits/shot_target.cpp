@@ -43,7 +43,8 @@ static void port_test(void)
 	static s_model_tag_view model;
 	s_model_target *targets = (s_model_target *)memory_before_a_wall(MODEL_TARGET_COUNT * sizeof(s_model_target));
 
-	/* One object, its definition (tag 0) and the definition's model (tag 1). */
+	/* The low 16 bits of TARGET_OBJECT_INDEX select the only object header, at slot zero.
+	   Tag 0 defines the object. Tag 1 defines its model. */
 	header.object = (s_object_common_datum *)memory_before_a_wall(sizeof(s_object_common_datum));
 	objects.data = (byte *)&header;
 	g_object_headers = &objects;

@@ -88,7 +88,9 @@ static void check_wired_pads(void)
 	ports(0);
 }
 
-/* /dev/zero gives an empty report again and again */
+/* Checks that another pad can connect and send a button press and that
+   port_gamepad_stop_rumble returns while the first stream stays readable.
+   /dev/zero supplies an endless stream of empty reports. */
 static void check_flood(void)
 {
 	const int flood = port_evdev_attach(open("/dev/zero", 0));

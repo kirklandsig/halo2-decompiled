@@ -35,7 +35,7 @@ static void port_vk_pipeline_corners_of(uint32_t vectors, struct port_vk_pipelin
 }
 
 static int port_vk_make_lost;            /* one said that the device is lost */
-static __thread int port_vk_make_short;  /* the driver had no memory for the pipeline that this thread asked for last */
+static __thread int port_vk_make_short;  /* The last failed pipeline request on this thread ran out of memory. */
 
 /* Ask the driver to create the pipeline. Return 1 on success or 0 with *out cleared. */
 static int port_vk_ask_driver_for_pipeline(VkGraphicsPipelineCreateInfo const *info, VkPipeline *out)
@@ -67,9 +67,13 @@ static int port_vk_ask_driver_for_pipeline(VkGraphicsPipelineCreateInfo const *i
 	return 1;
 }
 
-/* a pipeline: the two shaders, the layout, the corners' vectors, the blend and the colour parts written (the
-   device's bits: red 1, green 2, blue 4, alpha 8), the depth and stencil tests (NULL on the colour pass), the pass,
-   and whether the blend colour and the stencil's masks and reference are set per draw; 1 when the driver made it */
+/* Creates a graphics pipeline for the given render pass. Returns 1 with
+   the pipeline in *out or 0 with *out set to VK_NULL_HANDLE.
+   The caller supplies both shaders, the layout and the number of vectors
+   per corner. blend_state selects blending and the color channels to write
+   (red 1, green 2, blue 4, alpha 8). depth_state selects depth and stencil
+   tests and is NULL for the color-only pass. per_draw lets each draw set
+   the blend color, stencil masks and stencil reference. */
 static int port_vk_make_pipeline_with(VkShaderModule vertex, VkShaderModule fragment, VkPipelineLayout layout,
 	uint32_t vectors, VkPipelineColorBlendAttachmentState const *blend_state,
 	VkPipelineDepthStencilStateCreateInfo const *depth_state, VkRenderPass pass, int per_draw, VkPipeline *out)

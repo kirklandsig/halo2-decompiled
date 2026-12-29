@@ -161,8 +161,8 @@ static void port_census_write(void)
 	if (!path || !port_census_rows)
 		return;
 	length = strlen(path);
-	/* Write no report if the path is too long for TEMPORARY. The limit is
-	   two bytes lower than the path and its suffix need. */
+	/* Skip the report unless TEMPORARY can hold the path, the suffix
+	   and its terminating zero with two bytes to spare. */
 	if (length > sizeof(temporary) - sizeof(suffix) - 2)
 		return;
 	for (i = 0; i < PORT_CENSUS_ROWS; i++)

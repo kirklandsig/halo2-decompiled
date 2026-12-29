@@ -65,8 +65,9 @@ from second_tests import run_race_test, run_second_test
 from shape_tests import run_levels_test, run_own_test, run_shapes_test, shape_vulkan_settings
 from watch_tests import run_behind_test, run_frames_test, run_room_test, run_watch_test
 
-# the settings of the caller's these tests take: the host device they run on, and the second thread for the drawing, with
-# which every part must hold as without it
+# main keeps the caller's choice of Vulkan device and whether a second thread draws.
+# Tests must also work with the second thread enabled. Runs that use test_settings.fresh()
+# drop both settings unless they put them back.
 KEPT_SETTINGS = ("HALO2_PORT_VULKAN_DEVICE", "HALO2_PORT_SECOND_THREAD")
 
 CALLS_TEST = "device_test.cpp"      # every call the game makes
@@ -388,7 +389,9 @@ PASSED_ROWS = (("render state", "D3DRS_FILLMODE", "not read", "0x1b01: 2 sets, 5
 
 
 def passed_rules():
-    """graphics_passed.c's rules against the other files: (rules, the names that differ)"""
+    """Return the number of rules checked and the names whose rules disagree with the source.
+    Check whether the other files read each state by name from its table.
+    Skip HOW_PROGRAM rules because the setter stores those values in the pixel program or its final constants."""
     text = (GRAPHICS / PASSED_FILE).read_text()
     others = "\n".join(path.read_text() for path in sorted(GRAPHICS.glob("graphics*.[ch]")) + sorted(GRAPHICS.glob("vulkan/*.h"))
                        if path.name != PASSED_FILE)

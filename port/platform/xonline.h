@@ -413,9 +413,13 @@ typedef struct port_xonline_stat
 #define XONLINE_STAT_LONG 1          /* online_statistics_report_add_entry */
 #define XONLINE_STAT_LONGLONG 2
 
-/* a statistics request: 0x18 bytes, the user first. The game passes its
-   own s_cache_property_record (an id, a leaderboard, a count and a
-   pointer to the statistics), cast. */
+/* A statistics request identifies a player or clan and a leaderboard.
+   It gives the count and address of the statistics. The game casts its own
+   0x18-byte s_cache_property_record to a pointer to this type.
+   The game keeps this type at 0x18 bytes even on 64-bit ARM.
+   Native ARM64 host code uses an eight-byte pointer, so its copy of
+   this type is 0x20 bytes. The port's statistics calls ignore the records.
+   Host code with that larger layout must not index the game's array. */
 typedef struct port_xonline_stat_spec
 {
 	XUID xuidUser;
@@ -424,10 +428,11 @@ typedef struct port_xonline_stat_spec
 	void *port_unused14;
 } XONLINE_STAT_SPEC;
 
-/* a statistics procedure: 0x88 bytes (online_statistics_report_add_entry steps by 0x88), its
-   id at +0 and its arguments from +8. The gaps are written out: a host's C
-   aligns the 64-bit integer inside to 4 bytes, and would otherwise close
-   them. */
+/* A statistics procedure holds its id at +0 and its arguments from +8.
+   online_statistics_report_add_entry steps by 0x88 bytes per procedure.
+   On 32-bit x86, the host's C compiler can align a 64-bit integer to
+   four bytes. The explicit gaps keep the arguments at +8 and
+   Conditional.StatToCompare at +0x20 on that layout too. */
 typedef struct port_xonline_stat_proc
 {
 	WORD wProcedureID;

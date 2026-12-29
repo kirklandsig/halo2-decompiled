@@ -14,7 +14,8 @@ from tests.driver_levels import level_reads
 
 ROOM, ON_LIFT = (0.3, 109.5, 52.0), (0.5, 83.0, 40.0)
 # A script's calls as level_state.py records them: functions by number, the innermost first. f21 is the wait function.
-# RUNS is a script under way, WAITING one in a wait of its own. An empty string is a script that is not woken yet.
+# RUNS represents a running script. WAITING represents one waiting for its own condition.
+# An empty string means the driver has no recorded calls for the script.
 # The waits of this level only ask whether a script is there and whether its string is empty.
 RUNS, WAITING = "f33,f21,f0", "f13,f21,f0"
 # Script 224 wakes 221 when the hall's south door is free. Script 208 has yet to start.
@@ -260,8 +261,9 @@ def weapon_in_the_last_fight():
 
 @check
 def hall_under_the_ledge():
-    """Wait for the shield to recover and for script 221 to signal that the south door is free.
-    Restoring a save from before that signal sends the unit back to the stand until the door is free again."""
+    """Check that the unit waits for its shield to recover and for script 221 to signal that the south door is free.
+    The driver remembers the tick of the first signal even when the script's string becomes empty.
+    Restoring a save from before that tick sends the unit back to the stand until the door is free again."""
     w, full, low = Waits("yard7"), Vitality(30.0, 70.0, 1.0, 1.0), Vitality(30.0, 70.0, 1.0, 0.4)
     d, at = w.d, level7.YARD
     d.s["threads"] = BEFORE_SOUTH_DOOR
@@ -404,9 +406,10 @@ def way_back_to_the_ramps_corner():
 
 @check
 def scene_before_the_flight():
-    """The scene behind volume 53 can begin before the unit counts as having been in the volume. It then sits in the
-    flying vehicle, high over nothing: it stays there, the goal is passed, and the flight begins, for no road of another
-    level leads anywhere here. After the flight nothing is steered while the seat is still read."""
+    """Check that the driver starts the flight even if the scene begins before the driver counts volume 53 as reached.
+    The scene puts the unit in the flying vehicle high above open space. The unit stays aboard because no road
+    from another level leads anywhere here. The driver passes goals 4053 and scene7 and starts fly7.
+    After the flight the driver stops steering even if the seat reading remains."""
     d, lines_sent, _ = a_driver()
     d.begin_level(1.0, 100, ORIGIN, 4053, "a check")
     d.look = None

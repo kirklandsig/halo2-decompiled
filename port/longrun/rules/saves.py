@@ -29,7 +29,7 @@ def saves(drives):
     return whole, unfinished
 
 
-def left_too_young(drives, now):
+def seconds_until_old_enough(drives, now):
     """Return the wait in seconds for the youngest pending file to pass the cleanup threshold,
     allowing two extra seconds. Return zero when no wait is needed."""
     ages = [now - path.stat().st_mtime for path, _, pending in save_paths(drives) if pending]

@@ -52,7 +52,7 @@ class Pads:
 
     def __init__(self):
         self.queue, self.order, self.wake = [], 0, threading.Condition()
-        self.was_read = lambda pad, button: True    # whether the game has BUTTON of PAD down (Hands gives one that looks)
+        self.was_read = lambda pad, button: True    # Assume the game reads each press. Hands checks for the button on any port.
         threading.Thread(target=self.run, daemon=True).start()
 
     # ---- what each system's gamepads are asked for (PAD: 1 to 4)

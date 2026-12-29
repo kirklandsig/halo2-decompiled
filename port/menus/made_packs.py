@@ -116,8 +116,9 @@ def place_of(header, address):
 
 
 def renumber(path, number, order):
-    """Gives the map in the file PATH, a copy of its own, another number and another place in the menu's list. The sum in its
-    header is the exclusive or of all the words behind it, so the words that change are taken out of it and put in anew."""
+    """Change the map number and menu order in PATH in place. The caller must supply a copy of the map.
+    The header checksum is the exclusive OR of all the words after the header.
+    For each changed word, apply exclusive OR with its old value and then with its new value."""
     with open(path, "r+b") as f:
         header = f.read(HEADER_BYTES)
 
