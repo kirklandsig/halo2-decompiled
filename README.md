@@ -13,6 +13,7 @@ game on Windows PCs, Macs, Linux and Android.
 | **Is it the first?** | As far as we know, it is the first complete decompilation of the retail Xbox game. [#2330](https://github.com/kirklandsig/halo2-decompiled/pull/2330) brought in the last function on 24 December 2026 at 01:50 UTC, by GitHub's own clock |
 | **Which version?** | The retail disc release for the original Xbox (2004), without title updates |
 | **Can I play it?** | Yes, as [test builds](#play-it) for Windows, Mac and Android, and on Linux from source |
+| **What is built on it?** | Other people's ports and tools: [projects that build on it](#projects-that-build-on-it) |
 | **Is the game included?** | No. You bring your own copy of the disc |
 | **License** | [GPL-3.0-or-later](#license) |
 
@@ -43,13 +44,43 @@ everyone who did it.
 - **It is for you to build on.** Better graphics, new platforms, mods, online
   play, tools, research: all of that belongs in projects of your own. Fork the
   repository, take what you need under the [license](#license), and tell us
-  what you made. We hope that many projects start here.
+  what you made. [Some projects](#projects-that-build-on-it) have started already.
 
 The project is non-commercial and is not affiliated with or endorsed by
 Microsoft, Bungie or 343 Industries. It holds none of the game's data and none
 of its original source files. **Read [LEGAL.md](LEGAL.md)** for the project's
 scope, what it does not contain, and its rules for contributions, and
 [PROVENANCE.md](PROVENANCE.md) for where its information comes from.
+
+## Projects that build on it
+
+This project was meant to be a foundation: to build on, to look things up in, or
+simply to learn from. It is good to see how many people do already.
+
+**These are not our works.** Each belongs to its authors, who deserve the credit
+for it and decide what it becomes. We don't make, test or answer for them, with
+one exception: the H700 port is by this project's maintainer. Each needs your
+own copy of the game. What stands here is what they said themselves on
+29 December 2026.
+
+| Project | What it is | What it uses from here |
+| --- | --- | --- |
+| [Chupathingy](https://github.com/ChupathingyCE/chupathingyce) by [ChupathingyCE](https://github.com/ChupathingyCE) | Halo: Combat Evolved for computers, phones and consoles, with online games. Halo 2 is in it as a beta | many of its rules for Halo 2 were written from this source |
+| [OpenH2](https://github.com/OpenCommunityEdition/OpenH2) by [OpenCommunityEdition](https://github.com/OpenCommunityEdition) | A native Halo 2 for Windows, Linux and Android, on OpenCE's own decompilation | the work on the physics library, and the port |
+| [Halo: Dreamcast Evolved](https://github.com/JiltedValkyrie/dc-halo) by [JiltedValkyrie](https://github.com/JiltedValkyrie) | Halo: Combat Evolved on the Sega Dreamcast, with arenas and vehicles from Halo 2. **Halo 2 itself is announced as the next port** | the source and the tools, to work out how its parts from Halo 2 behave |
+| [Halo 2 Enhanced for the Mac](https://github.com/Scarlet-Noble/halo2-enhanced) by [Scarlet-Noble](https://github.com/Scarlet-Noble) | More than the console could do, on Macs with Apple Silicon: up to 2160 lines, 60 pictures a second or more. For the original game on a Mac there are [Scarlet-Noble's other builds](https://github.com/Scarlet-Noble/halo2-decompiled/releases) | the whole source and port |
+| [Halo 2 Classic](https://github.com/Fortune090/Halo-2-Classic) by [Fortune090](https://github.com/Fortune090) | The game as a native Windows program with settings of its own, also in version 1.5 | the source, since November |
+| [Halo 2 in 64 bits](https://github.com/summers-aaron/halo-2/tree/64bit) by [summers-aaron](https://github.com/summers-aaron) | A native 64-bit version for Linux. If you like, it draws in 4K, smooths the motion between the game's pictures and takes the mouse directly | the whole source and port |
+| [Halo 2 on the Quest 3](https://github.com/andrewnakas/quest-3-halo-2) by [andrewnakas](https://github.com/andrewnakas) | The game in virtual reality: a picture for each eye, and you aim with your hands. An experiment, without a download so far | the whole source |
+| [h2nx](https://github.com/dukeflywalker/h2nx) by [dukeflywalker](https://github.com/dukeflywalker) | Halo 2 on a Nintendo Switch: a program translates the game's machine code | an understanding of the game's code. None of it is in there |
+| [Halo 2 on H700 handhelds](https://github.com/kirklandsig/halo-2-anbernic-h700) by [kirklandsig](https://github.com/kirklandsig) | The game on an Anbernic handheld with a very small graphics chip. In testing, without a download so far | the whole source |
+| [halo2-match-bench](https://github.com/andrewnakas/halo2-match-bench) by [andrewnakas](https://github.com/andrewnakas) | A test for AI models: can they write source that gives exactly the original's bytes? | the functions that were hardest to match |
+
+**Do you make something with it, or did it help you?** We would love to name it
+here. Open an [issue](https://github.com/kirklandsig/halo2-decompiled/issues) or
+write in the [Discussions](https://github.com/kirklandsig/halo2-decompiled/discussions).
+If you are on the list and would rather not be, or something is wrong, tell us
+the same way.
 
 ## How it was finished
 
@@ -618,7 +649,8 @@ maintainers' lanes.
 - [@ultragi-st](https://github.com/ultragi-st): eleven matches across the game
   (0xa9f70, 0x274e70, 0x2e540, 0x1eb00, 0x40890, 0x2902b0, 0xd9110, 0x127010,
   0x8d9f0 and 0x289e0) and big score cuts in near misses such as 0x1fc7e0,
-  0x1ec690 and 0x2284c0.
+  0x1ec690 and 0x2284c0. Later the Python tests on Windows (#2537), and the first
+  trial of the port's update file on a real Windows PC (#2516).
 - [@kierzo89](https://github.com/kierzo89): repairs to the retail
   differential tests, and recorded checks of the team-balancing code.
 - [slickwarren](https://github.com/slickwarren): the match of 0x1995a0, one of
@@ -707,6 +739,9 @@ People who took part without a merged pull request of their own:
 - [geminisaipro2000-alt](https://github.com/geminisaipro2000-alt): had no touch
   buttons at all on a POCO F6 (#2529). Their report led us to two faults that
   could hide them.
+- [mikedreambooth](https://github.com/mikedreambooth): found black blocks in the
+  picture on an Intel Arc chip (#2536), with a video and a log, and tries
+  switches with us to find the cause.
 
 If you took part and are not named here, or your entry leaves something out,
 open an issue and it will be put right.
@@ -733,8 +768,8 @@ Want to be on this list? See [How to help](#how-to-help).
   what is left.
 - [halo2-recomp](https://github.com/dalves408/halo2-recomp) by
   [dalves408](https://github.com/dalves408): a static recompilation of the
-  Xbox game (with title update 1.5) to native Windows x64, with a Direct3D 11
-  renderer. It translates the game's machine code automatically instead of
+  Xbox game (with title update 1.5) to native programs for Windows, Linux and
+  Android. It translates the game's machine code automatically instead of
   recreating its source as this project does. You bring your own disc.
 
 ## Credits
