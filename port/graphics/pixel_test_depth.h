@@ -461,6 +461,43 @@ static void test_layers_nearer(void)
 	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
 }
 
+/* A missed pixel matters even when the lighter path allows a few color differences.
+   Count every pixel that the equal pass failed to turn red. */
+static unsigned missed_layer_pixels(void)
+{
+	unsigned missed = 0;
+	for (long y = 40; y < 120; y++)
+		for (long x = 20; x < 300; x++)
+			missed += (read_pixel(x, y) & 0x00ff0000) < 0x00800000;
+	return missed;
+}
+
+/* After a draw on z the lighter shader must convert the interpolated reciprocal
+   to a fraction for both layers. Vary w, change the program and add a discard
+   branch. No layer offset may hide even a single different quotient. */
+static bool converted_layer_matches(void)
+{
+	float const before = port_pixel_layers_nearer_choose(0.0f);
+	D3DDevice_SetPixelShaderProgram(NULL);
+	D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 1);
+	quad(20, 40, 300, 120, 31003, 11000000, 0xff0000ff);
+	plain_program(0, VERTEX_COLOR_REGISTER);
+	D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 0);
+	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_EQUAL);
+	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 1);
+	D3DDevice_SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATER);
+	D3DDevice_SetRenderState(D3DRS_ALPHAREF, 16);
+	quad(20, 40, 300, 120, 31003, 11000000, 0xffff0000);
+	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+	port_pixel_layers_nearer_choose(before);
+	if (port_backend_read_back_buffer(g_read, g_width * g_height * 4) != g_width * g_height * 4)
+		return false;
+	unsigned const missed = missed_layer_pixels();
+	printf("equal layer after z: %u of 22400 pixels missed\n", missed);
+	return missed == 0;
+}
+
 /* Checks that the sky fills both views of a split screen when each view clears its own part of the shared depth
    buffer. The left sky crosses the largest depth the buffer can store. The right sky lies entirely beyond it.
    D3DRS_DEPTHCLIPCONTROL 0x10 disables the far plane, as in render_model_draw_with_nodes. Pixels beyond the
@@ -475,6 +512,7 @@ static void test_sky_in_views(void)
 	quad(300, 200, 340, 240, 1000, 1000, 0xffffffff);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, D3DZB_USEW);
 	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+	TEST_CHECK("pixel", "after a draw on z every pixel of a sloping layer passes equal w", converted_layer_matches());
 	D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 0x10);
 	for (long view = 0; view < 2; view++)
 	{

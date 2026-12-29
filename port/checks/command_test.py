@@ -6,7 +6,8 @@ Begin with test_checkers: what run.py gives the compiler, the link and the run f
   against the list and, for values at odd addresses, put into a table by function;
 - test_known: each row of the list names a function that is in the file it names;
 - test_names: each game function that the linker puts one of this folder's in front of is in the game's source;
-- test_menus, test_menus_image and test_menus_ended: menus.py hands the checkers on to the game of a menu path;
+- test_menus and test_menus_image: menus.py hands the checkers on to the game of a menu path;
+- test_menus_ended: menus.py, asked to end early, ends the suite and sorts what has come;
 - test_other_command: a small program with a fault, built and run by another command (--command);
 - test_minimal: a program with faults of four kinds in the smallest form of the checker, which a Windows program has
   (undefined.c): a line for each place once, and the function its map has there."""
@@ -251,8 +252,9 @@ def test_known(reports):
 
 
 def names_gone(names):
-    """Which of these names no function of the game's source has. The compiler writes the types a function is given into its
-    name, so a type that is renamed gives the function another one."""
+    """Which of these names no function of the game's source has. A name is found when the head of a definition has its
+    function, its class and each type in it. The compiler writes the types a function is given into its name, with T before a
+    union, U before a struct and V before a class, so a type that is renamed gives the function another name."""
     wanted = {}
     for name in names:
         function, owner, rest = re.match(r"\?(\w+)@(?:(\w+)@)?@(.*)", name).groups()
@@ -267,7 +269,8 @@ def names_gone(names):
 
 
 def test_names(checks, states):
-    """The linker says nothing when it is to put a function in front of one that is not there."""
+    """Each game function that this folder's stand in front of is in the game's source, and a made-up name is found missing.
+    The linker says nothing when it is to put a function in front of one that is not there."""
     # (those without a question mark are the console's system calls)
     names = [name for name in list(states.NAMES) + checks.marked_names() if name.startswith("?")]
     wrong = "?main_time_advance_frame@@YIMPAUs_no_such_type@@@Z"
@@ -278,7 +281,8 @@ def test_names(checks, states):
 
 
 def test_menus(checks, log):
-    """menus.py: a menu path's game gets the checkers through port/menus' runner, on both systems."""
+    """menus.py: a menu path's game gets the checkers through port/menus' runner, on both systems. The path in these commands
+    is the one named "settings"."""
     p = run([sys.executable, CHECKS / "menus_runner.py", "settings", "--ready", "90", "--dry-run"], log, timeout=60)
     found = checks.settings(address=True, undefined=checks.UNDEFINED_DEFAULT)
     lacking = [word for word in found["link_args"] if "--link-arg=" + word not in p.stdout]

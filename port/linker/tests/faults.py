@@ -166,6 +166,12 @@ def check_calls(calls, case):
                       "exit %d" % status)
     if order != CALL_ORDER:
         faults.append("reported %s" % order)
+    # A returning stand-in calls the reporter, so its own return address sits above the game's on the stack.
+    names = calls.link.RunNames(calls.program("through"), calls.unlink)
+    callers = [names.caller_symbol(int(address, 16)) if address else None
+               for _, _, _, address in calls.link.MISSING_RE.findall(text)]
+    if len(callers) != len(order) or any("port_test_calls" not in (name or "") for name in callers):
+        faults.append("expected a caller in port_test_calls for each call, got %s" % callers)
     return verdict("calls", faults, "the stack pointer is the same across %d kinds of call, each said once, in "
                                     "order" % len(order))
 

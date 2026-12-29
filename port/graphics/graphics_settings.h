@@ -14,7 +14,9 @@ static inline int port_graphics_check_mode(char const *value)
 	return value && !strcmp(value, "check") ? 2 : 1;
 }
 
-/* Several bands can see an unread switch at once. They all compute the
+/* Return 1 unless the environment setting is "0". Cache the result in
+   *cached, which the caller initializes to -1.
+   Several bands can read the setting at once. They all compute the
    same value, and no other data is published with it. */
 static inline int port_graphics_enabled(int *cached, char const *name)
 {

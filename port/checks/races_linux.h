@@ -2,6 +2,10 @@
    where threads meet. What each function that races.c asks for has to do is said in races.c, under "what the system's own file
    has for this one".
 
+   Begin with races_thread_create, by which the program's threads start, and with RACES_OVER, which makes the other
+   calls where
+   threads meet.
+
    A library that a program loads, such as a test's stand-in for one of the host's, may have the race detector in it as well.
    It uses the program's: run.py has the linker offer these functions to libraries, and the system takes the first of a
    name. */
@@ -128,9 +132,12 @@ static RACES_OWN __attribute__((noinline)) void races_keep_program(void)
 /* ---- the C library's calls where threads meet ---- */
 
 /* These have the library's own names, and the system finds the program's before the library's. So a thread is followed too in
-   a library that the program loads, and behind a function of a test's own that the linker puts in front of such a call. One
-   that has run nothing of the program's is let pass: the graphics driver has a thread for each processor. */
+   a library that the program loads, and behind a function of a test's own that the linker puts in front of such a
+   call. A
+   thread that has run nothing of the program's is let pass: the graphics driver has a thread for each processor. */
 
+/* Begins the function that the linker puts in front of the host's call "name" (its option --wrap). The function is
+   __wrap_NAME, and the host's own is __real_NAME. run.py reads the names from the lines that begin with this macro. */
 #define RACES_HOST(result, name, parameters) result __real_##name parameters; RACES_OWN result __wrap_##name parameters
 
 typedef int (*races_create)(pthread_t *, const pthread_attr_t *, void *(*)(void *), void *);
@@ -216,7 +223,11 @@ static RACES_OWN int races_thread_create(pthread_t *thread, const pthread_attr_t
 	return result;
 }
 
-/* One of the other calls. "call" is the library's; what is done with it for a thread that is followed stands last. */
+/* Makes the function that stands in front of one of the library's other calls, under the same name. followed: what it
+   does for
+   a thread that is followed, where "call" is the library's own. A thread that has no number yet and calls from
+   outside the
+   program's code goes straight to the library's. */
 #define RACES_OVER(name, parameters, arguments, followed) \
 	typedef int (*races_##name) parameters; \
 	RACES_OWN int name parameters \
@@ -281,8 +292,11 @@ RACES_OVER(pthread_once, (pthread_once_t *once, void (*function)(void)), (once, 
 /* ---- memory (the linker puts these in front of the host's calls: run.py reads their names from the lines of this file that
    begin with RACES_HOST) ---- */
 
-/* Memory that the host hands out has no story yet, and what it takes back has none any more: a library that the program
-   loads, whose own calls do not come here, may get it next and hand it to the program. */
+/* Returns the memory that the host's call hands out, with the marks on it cleared (races_forget). RACES_OVER_AND_DONE
+   clears
+   those on a block that is about to go back: a library that the program loads, whose own calls do not come here, may
+   get it
+   next and hand it to the program. */
 #define RACES_FRESH(call, size) \
 	{ \
 		void *result = call; \

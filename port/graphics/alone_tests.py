@@ -1,6 +1,7 @@
 """Build and run the host tests that need neither a driver nor the device that test.py builds.
-Each includes the file it checks, to reach what is private in it. watch_limits_test.c links the rest of the watch,
-and vulkan_test.py builds the rest of the device for itself. test.py runs them all as one of its parts.
+Each includes the file it checks, to reach what is private in it. storage_test.c also links seven files of the device.
+watch_limits_test.c links the rest of the watch, the stand-in for the Vulkan loader (host/vulkan_watch_*.c).
+vulkan_test.py builds the rest of the device for itself. test.py runs them all as one of its parts.
 To run them without the rest, from the worktree's root:
 
     python3 -B port/graphics/alone_tests.py"""
@@ -17,10 +18,11 @@ HOST = GRAPHICS / "host"
 ALONE_CC = ["clang", "-std=gnu99", "-O2", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
             "-Iport/platform", "-Wno-ignored-attributes"]
 ALONE_LIBRARIES = ["-lm", "-ldl", "-lpthread"]
-# each test, the files it links and the words its build adds. In 64 bits the shape's record has gaps, which its own check
-# refuses, so texture_cache_test.c is a 32-bit program like the game
+# each test, the files it links and the words its build adds. A shape is the set of states that determines a draw's
+# shaders and pipeline (docs/words.md). In 64 bits its record has gaps, which its own check refuses, so
+# texture_cache_test.c is a 32-bit program like the game
 ALONE_TESTS = {
-    "tests/bands_test.c": ([], []),
+    "tests/bands_test.c": ([GRAPHICS / "graphics_planes.c"], []),
     "host/threads_test.c": ([], []),
     "host/storage_test.c": ([GRAPHICS / ("graphics_%s.c" % name) for name in (
         "draw", "files", "formats", "frame_file", "frames", "log", "present")], []),

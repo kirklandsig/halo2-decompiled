@@ -214,7 +214,7 @@ long port_entry_same(const struct port_pack_list *list, const struct port_pack_m
 /* Makes a record from the list entry for the map at the given array index.
    Call port_entries_find first. RECORD has room for PATCH_BYTES.
    Returns NULL on success or the failed check for the log. */
-const char *port_record_of_entry(const struct port_pack_list *list, const struct port_pack_map *maps, int count, int number,
+const char *port_record_of_entry(const struct port_pack_list *list, const struct port_pack_map *maps, int count, int map_index,
 	unsigned char *record);
 
 #endif

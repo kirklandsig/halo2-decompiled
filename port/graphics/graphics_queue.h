@@ -100,15 +100,15 @@ struct port_raster_queued
 	unsigned long pixels;
 	/* HALO2_PORT_RASTER_QUEUE=check hashes each stage's texture and palette
 	   at queue time. 0 means no texture, 1 means an earlier queued draw
-	   may change the texture before this draw reads it. */
+	   may change the texture or palette before this draw reads it. */
 	unsigned long long hashes[PORT_TEXTURE_STAGES];
 };
 
 /* Draw N occupies slot N modulo PORT_RASTER_QUEUE_DRAWS. The queue runs
    from drawn_count up to but excluding queued_count.
    Only the device thread advances queued_count. Drawing threads advance
-   drawn_count in draw order under the queue lock. Both counts may be
-   read without the lock. */
+   drawn_count in draw order under the queue lock. Use an acquire load
+   to read another thread's count without the lock. */
 extern struct port_raster_queued port_raster_queue[PORT_RASTER_QUEUE_DRAWS];
 extern unsigned long port_raster_queued_count, port_raster_drawn_count;
 extern pthread_mutex_t port_raster_queue_lock;
@@ -123,8 +123,8 @@ void port_raster_state_take(struct port_pixel_state *to, struct port_pixel_state
    For a draw with pixel state, the check releases the thread's hold on
    the fog color before reading the current color. */
 void port_raster_queue_checks(struct port_raster_queued const *q, unsigned long number);
-/* the bytes a stage reads, hashed: 0 for a stage that is off */
-unsigned long long port_raster_stage_hash(struct port_pixel_state const *pixel, unsigned stage);
+/* The stage hash or one of the special values in port_pipe_draw.hashes. */
+unsigned long long port_pipe_stage_hash(struct port_raster_queued const *q, unsigned stage);
 /* a visibility test's draw is done, with so many pixels (the lock held) */
 void port_raster_visibility_done(unsigned long pixels);
 /* the threads that sleep until a draw is done, called (the lock held) */
@@ -209,7 +209,7 @@ struct port_pipe_draw
 	unsigned long until;
 	int waits;
 	/* HALO2_PORT_RASTER_PIPE=check hashes each stage when the draw has
-	   finished waiting. 0 means nothing to check, 1 means the texture
+	   finished waiting. 0 means nothing to check, 1 means the texture or palette
 	   overlaps the draw's own target or depth buffer. */
 	unsigned long long hashes[PORT_TEXTURE_STAGES];
 	/* the triangles weighed through 1/w, and with the census the processor
@@ -271,8 +271,6 @@ int port_pipe_meets(struct port_pipe_draw const *n, struct port_pipe_draw const 
 int port_pipe_passes(void);
 /* A quick test. A nonzero result rules out both kinds of wait. */
 int port_pipe_apart(struct port_pipe_draw const *n, struct port_pipe_draw const *m);
-/* The stage hash or one of the special values in port_pipe_draw.hashes. */
-unsigned long long port_pipe_stage_hash(struct port_pipe_draw const *d, unsigned stage);
 
 /* ---- graphics_threads.c ---- */
 

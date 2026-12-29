@@ -19,7 +19,7 @@
    end the plans and free the draws' places.
 
    HALO2_PORT_RASTER_PIPE=check compares hashes of each stage's texture
-   levels and palette before and after drawing. It skips textures that
+   levels and palette before and after drawing. It skips stages that
    overlap the draw's own target or depth buffer. The first 20 differences
    go to the error output. The queue's notes count conflicts by cause,
    including those that require no wait because the earlier draw is done. */
@@ -581,11 +581,11 @@ static void port_pipe_hashes(struct port_pipe_draw *d)
 {
 	unsigned t;
 	for (t = 0; t < PORT_TEXTURE_STAGES; t++)
-		d->hashes[t] = d->bands ? port_pipe_stage_hash(d, t) : 0;
+		d->hashes[t] = d->bands ? port_pipe_stage_hash(d->q, t) : 0;
 }
 
 /* Compares each stage's data with its saved hash and reports changes.
-   Skips inactive stages and textures that overlap the draw's own target
+   Skips inactive stages and stages that overlap the draw's own target
    or depth buffer. The draw has finished and later draws cannot yet
    write these bytes. */
 static void port_pipe_hashes_same(struct port_pipe_draw *d)
@@ -601,7 +601,7 @@ static void port_pipe_hashes_same(struct port_pipe_draw *d)
 			continue;
 		}
 		port_pipe_checked++;
-		if (port_pipe_stage_hash(d, i) != d->hashes[i] && ++port_pipe_changed <= PORT_PIPE_CHECK_LINES)
+		if (port_pipe_stage_hash(d->q, i) != d->hashes[i] && ++port_pipe_changed <= PORT_PIPE_CHECK_LINES)
 			fprintf(stderr, "raster pipe check: draw %lu, stage %u: the bytes it reads changed while it "
 				"was drawn\n", d->number, i);
 	}
@@ -701,6 +701,8 @@ static unsigned port_pipe_find_met(struct port_pipe_draw *d, unsigned long numbe
 	/* Retirement frees a slot for immediate reuse by setup on another thread.
 	   Keep every earlier draw in place until we finish reading its ranges. */
 	pthread_mutex_lock(&port_raster_queue_lock);
+	port_pipe_empty += d->empty != 0;
+	port_pipe_handed++;
 	first = port_raster_drawn_count;
 	port_pipe_same_writes(d, first != number ? &port_pipe_draws[(number - 1) % port_pipe_flight] : NULL);
 	for (m = first; m != number; m++)
@@ -772,8 +774,6 @@ static int port_pipe_hand_over(unsigned long number)
 	unsigned long met[PORT_PIPE_DRAWS];
 	unsigned mets;
 	int opened = 0;
-	port_pipe_empty += d->empty != 0;
-	port_pipe_handed++;
 	port_pipe_follow_look(number);
 	mets = port_pipe_find_met(d, number, met);
 	if (mets && left)
@@ -941,17 +941,30 @@ void port_pipe_number_from(unsigned long number)
 
 void port_pipe_note(void)
 {
+	unsigned long handed, empty, waited, followed, checked, changed, passed, met[3];
+	/* The device can ask for notes while the bands are drawing. Copy
+	   the counts protected by the queue lock before printing either line. */
+	pthread_mutex_lock(&port_raster_queue_lock);
+	handed = port_pipe_handed;
+	empty = port_pipe_empty;
+	waited = port_pipe_waited_meet;
+	followed = port_pipe_followed;
+	checked = port_pipe_checked;
+	changed = port_pipe_changed;
+	passed = port_pipe_passed;
+	memcpy(met, port_pipe_met, sizeof(met));
+	pthread_mutex_unlock(&port_raster_queue_lock);
 	fprintf(stderr,
 		"raster notes, bands: bands %u, draws in flight at most %u, draws handed over %lu, of them with nothing to "
 		"draw %lu, set up before their turn %lu, that waited for an earlier draw %lu, whose bands wait for rows alone %lu, "
 		"bands' draws %lu, times a band was left waiting %lu, opened again %lu\n", port_pipe_band_count, port_pipe_flight,
-		port_pipe_handed, port_pipe_empty, __atomic_load_n(&port_pipe_ahead_draws, __ATOMIC_RELAXED), port_pipe_waited_meet,
-		port_pipe_followed, port_pipe_band_draws, __atomic_load_n(&port_pipe_left_waiting, __ATOMIC_RELAXED),
+		handed, empty, __atomic_load_n(&port_pipe_ahead_draws, __ATOMIC_RELAXED), waited, followed,
+		__atomic_load_n(&port_pipe_band_draws, __ATOMIC_RELAXED), __atomic_load_n(&port_pipe_left_waiting, __ATOMIC_RELAXED),
 		__atomic_load_n(&port_pipe_opened, __ATOMIC_RELAXED));
 	if (port_pipe_check)
 		fprintf(stderr,
 			"raster notes, bands' check: stages compared %lu, changed while drawn or wrongly seen as apart %lu, "
-			"passed over as they are the draw's own target or depth buffer %lu, waits for a write laid out another way "
-			"%lu, for a read of what the draw writes %lu, for a write of what the draw reads %lu\n", port_pipe_checked, port_pipe_changed, port_pipe_passed,
-			port_pipe_met[0], port_pipe_met[1], port_pipe_met[2]);
+			"passed over as they overlap the draw's target or depth buffer %lu, waits for a write laid out another way "
+			"%lu, for a read of what the draw writes %lu, for a write of what the draw reads %lu\n",
+			checked, changed, passed, met[0], met[1], met[2]);
 }

@@ -22,8 +22,8 @@
      be opened, or is there without a quotation mark or a space at an end
      of the name;
    - it has no maps folder, or is the maps folder itself;
-   - a file the menus or every level take is missing (the three below), or
-     there is no level's map beside them;
+   - mainmenu.map, shared.map or single_player_shared.map is missing
+     (port_data_needed, data_maps.c), or there is no level's map beside them;
    - a map file is of another build of the game, is none at all, is cut
      short (its header, include/maps/map_tags_and_load_progress.h, names its own length,
      which the file must have), or has its length and an empty end, as a
@@ -84,7 +84,6 @@
 int port_startup_values_missing(void) __attribute__((weak));
 
 #define DATA_SETTING "HALO2_PORT_DRIVE_D"
-#define CHECK_SETTING "HALO2_PORT_DATA_CHECK"
 #define XBE_SETTING "HALO2_PORT_XBE"
 
 /* The look at the map files takes about a millisecond. Past this many seconds
@@ -112,7 +111,7 @@ static unsigned long seconds_now(void)
 struct maps_seen
 {
 	int files, levels;            /* the map files; those of levels among them */
-	unsigned char have[PORT_DATA_NEEDED]; /* which of the files that the menus need */
+	unsigned char have[PORT_DATA_NEEDED]; /* which of the files in port_data_needed are there */
 	char fonts[PORT_DATA_FONT_NAME]; /* the fonts folder's name as it is written there, or "" */
 	int looked, faulty, others;   /* the files looked at; faulty ones; ones of another build, and the first of those: */
 	char other_name[256], other_build[PORT_MAP_BUILD];
@@ -120,7 +119,7 @@ struct maps_seen
 	int slow;                     /* it ended before the last file */
 };
 
-/* the place of a map file among those that the menus need, or PORT_DATA_NEEDED */
+/* the place of a map file in port_data_needed (data_maps.c), or PORT_DATA_NEEDED when it is not there */
 static size_t needed_place(const char *name)
 {
 	size_t i;
@@ -129,7 +128,8 @@ static size_t needed_place(const char *name)
 	return i;
 }
 
-/* what is there, by the names alone; -1 when the folder does not open */
+/* Counts the map files in seen and notes the fonts folder's name, by the names
+   alone. Returns 0, or -1 when the folder does not open. */
 static int list_maps(const char *maps, struct maps_seen *seen)
 {
 	struct port_disc_folder *directory = port_disc_folder_open(maps);
@@ -153,8 +153,10 @@ static int list_maps(const char *maps, struct maps_seen *seen)
 	return 0;
 }
 
-/* looks at the files that the menus need, or at the others, until it takes too
-   long; -1 when the folder does not open */
+/* Looks at the map files in port_data_needed (menus is 1) or at all others (0),
+   and counts in seen what is wrong with them. A faulty one gets its line here.
+   Past LOOK_SECONDS it ends early and sets seen->slow. Returns 0, or -1 when
+   the folder does not open. */
 static int look_through(const char *maps, int menus, struct maps_seen *seen)
 {
 	struct port_disc_folder *directory = port_disc_folder_open(maps);
@@ -230,8 +232,9 @@ static int say_missing(const char *maps, const struct maps_seen *seen)
 	return missing;
 }
 
-/* the maps folder's files, each line above; returns how many things are
-   wrong */
+/* Looks at the map files and the fonts in the maps folder and writes the lines
+   on what is wrong. The fonts are left out when the map files came too slowly.
+   Returns how many things are wrong. A folder that does not open counts as one. */
 static int look_at_maps(const char *maps)
 {
 	struct maps_seen seen = {.began = seconds_now()};
@@ -248,9 +251,10 @@ static int look_at_maps(const char *maps)
 	return wrong;
 }
 
-/* The name without the quotation marks and spaces at its ends (a setting
-   made with them has them in it), in bare; 0 when there are none, or
-   nothing else. */
+/* Writes the name without the quotation marks and spaces at its ends to bare,
+   which has size bytes. A setting made with them has them in it. Returns 1, or
+   0 when there are none, when there is nothing else, or when the rest does not
+   fit. */
 static int bare_name(const char *name, char *bare, size_t size)
 {
 	static const char marks[] = " \t\r\n\"'";
@@ -329,7 +333,8 @@ static int look_at_data_folder(void)
 		folder = NULL;
 	if (folder)
 	{
-		/* before the mapping, which makes a drive's folder that is missing */
+		/* the folder itself comes first: a fault of it has a line of its own, and the maps folder is not looked at
+		   then */
 		closed = port_data_why_closed(folder);
 		if ((closed || !port_data_holds(folder, "maps", NULL)) && bare_name(folder, bare, sizeof(bare)) && !port_data_why_closed(bare))
 		{
@@ -337,7 +342,7 @@ static int look_at_data_folder(void)
 				"%s is there.\n", folder, bare);
 			return 1;
 		}
-		if (closed && port_data_is_other(folder))
+		if (closed && port_data_is_no_folder(folder))
 			SAY("%s is a file, not a folder. " START_WITH THE_FOLDER OR_SET "\n", folder);
 		else if (closed && is_missing(folder, closed))
 			SAY("there is no folder %s. " START_WITH THE_FOLDER OR_SET "\n", folder);
@@ -354,7 +359,7 @@ static int look_at_data_folder(void)
 		int wrong = look_at_maps(maps);
 		return look_at_executable() || wrong;
 	}
-	if (port_data_is_other(maps))
+	if (port_data_is_no_folder(maps))
 		SAY("%s is a file, not the folder of the game's maps. Copy the whole maps folder there.\n", maps);
 	else if (!is_missing(maps, closed))
 		port_data_say_closed(maps, closed);
@@ -380,7 +385,7 @@ static void __attribute__((constructor(201))) build_name_say(void)
 /* The look at the start, before the game's own code. */
 static void __attribute__((constructor(210))) data_folder_start(void)
 {
-	const char *check = getenv(CHECK_SETTING);
+	const char *check = getenv(PORT_DATA_CHECK_SETTING);
 	int saved = errno;
 	int wrong = look_at_data_folder();
 	if (check && *check)

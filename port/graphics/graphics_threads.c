@@ -589,9 +589,10 @@ int port_pipe_start(void)
 
 void port_threads_note(void)
 {
-	unsigned long long const span = port_pipe_follow_span_ns;
+	unsigned long long span;
 	unsigned at_work;
 	pthread_mutex_lock(&port_pipe_lock);
+	span = port_pipe_follow_span_ns;
 	at_work = port_pipe_active < port_pipe_threads ? port_pipe_active : port_pipe_threads;
 	fprintf(stderr,
 		"raster notes, threads: started %u, with the runtime's stack for faults %u, at work %u, least %u, most %u, "

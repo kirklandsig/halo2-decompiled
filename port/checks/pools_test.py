@@ -141,7 +141,10 @@ def check_pool_case(checks, case, p):
 
 
 def test_pools(checks, probe, log):
-    """Every case, and the link's words that put this folder's functions in front of the game's."""
+    """Plays every case and checks what the checkers said of it. It also checks that the link puts this folder's functions
+    in front of the game's, and that the files of MARKS define no name when they are built with no checker. checks is run.py
+    and probe is port/probe.py, each loaded as a module by test.py. log is the open file that gets each command and what it
+    said. found, here and in pools_program, is what run.py's settings() gives."""
     found = checks.settings(address=True, undefined=[w for w in checks.UNDEFINED_DEFAULT if w != "promises"])
     wraps = [w for w in checked_words(found)[1] if w.startswith("-Wl,--wrap=")]
     # (the files of MARKS name 32 functions: with fewer, marked_names has missed some)

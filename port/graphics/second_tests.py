@@ -38,7 +38,8 @@ SECOND_ROUNDED = ("software", "late, with the backend's check")
 # and comes for 64-bit programs alone. The vertical blank's thread (port_vblank_main) is left out: it counts the blanks
 # beside the game, with the second thread's setting or without
 RACE_TESTS = (SECOND_TEST, "merge_test.cpp")
-RACE_WORDS = ("-fsanitize=thread",)
+# Request notes often enough to read the counters while workers draw this short scene.
+RACE_WORDS = ("-fsanitize=thread", "-DPORT_RASTER_NOTE_DRAWS=8")
 RACE_LEFT_OUT = "race:port_vblank_main\n"
 
 
@@ -131,7 +132,7 @@ def run_race_test(_objs, log, report):
     env.setdefault("LP_NUM_THREADS", "2")
 
     def check_race(test, settings, backend):
-        result = run_built(programs[test], log, settings, "race-" + test.split("_")[0])
+        result = run_built(programs[test], log, settings, "race-" + test.split("_")[0] + "-" + backend)
         if backend == "vulkan" and not vulkan_line(result["output"]):
             report.append("accesses without order (%s): NOT RUN: no Vulkan here" % test)
             return 0
@@ -141,6 +142,14 @@ def run_race_test(_objs, log, report):
         report.append("accesses without order (%s, %s, 64 bits): %d checks pass, %d fail; %s" % (
             test, backend, states.count("PASS"), states.count("FAIL"), "none found" if not found else "FOUND: %d" % len(found)))
         report.extend("  FAIL race: %s" % what.replace(str(OUT), "") for what in found[:12])
+        if backend == "headless-queue-check":
+            for subject in ("queue's check", "bands' check"):
+                if not re.search(r"raster notes, %s: stages compared [1-9]" % subject, result["output"]):
+                    report.append("  FAIL %s: no stages compared in the notes" % subject)
+                    fine = False
+            if re.search(r"raster (queue|pipe) check:", result["output"]):
+                report.append("  FAIL the queue or the bands reported a difference")
+                fine = False
         return 0 if fine else 1
 
     # The card takes most draws on the Vulkan runs. Exercise setup and reuse of
@@ -149,6 +158,9 @@ def run_race_test(_objs, log, report):
     vulkan = dict(env, HALO2_PORT_GRAPHICS="vulkan", HALO2_PORT_VULKAN_DEVICE=vulkan_device(), **ROOM_256,
                   HALO2_PORT_SECOND_THREAD="1", HALO2_PORT_RASTER_THREADS="2")
     status = check_race(SECOND_TEST, software, "headless")
+    # The queue check reads texture and palette bytes while earlier draws can still finish.
+    checked = dict(software, HALO2_PORT_RASTER_QUEUE="check", HALO2_PORT_RASTER_PIPE="check")
+    status |= check_race(SECOND_TEST, checked, "headless-queue-check")
     for test in programs:
         status |= check_race(test, vulkan, "vulkan")
     return status

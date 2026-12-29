@@ -16,10 +16,16 @@ static struct
 {
 	int sockets, closed[SENDER + 1];
 	int stays_port, leaves_port;	/* the last one that each asked for */
-	int sends, reads_after_close, reads, delays;	/* the reads before SENDER is there, those after, and the pauses */
-	/* What main sets for a run: STAYS gets no port; SECOND gets the port of STAYS too; an error comes back after LEAVES
-	   has closed; the reply never comes; the one port that LEAVES can have, 0 for none. */
-	int busy, duplicate, refused, timeout, departure_port;
+	int sends, reads_after_close, reads, delays;	/* sends to the closed port, reads before SENDER opens, reads after it opens, and pauses */
+	/* main can deny STAYS every port, let SECOND share its port,
+	   simulate an unreachable destination after LEAVES closes or withhold the reply.
+	   departure_port is the only port LEAVES can get, or 0 for none. */
+	int busy, duplicate, unreachable_on_first_read, timeout, departure_port;
+
+	/* Each letter in results records a pass (P) or failure (F).
+	   The first check passes if SECOND cannot take the port of STAYS.
+	   The second checks for errors after close and for the reply.
+	   If STAYS gets no port, the only result is F. */
 	char results[3];
 	int count, invalid;	/* how many results there are; whether any call was not as it should be */
 } trial;
@@ -105,7 +111,8 @@ int port_net_host_read_frame(int socket, struct port_net_frame *frame, void *dat
 
 int port_net_host_last_reason(void)
 {
-	return trial.refused && trial.reads_after_close == 1 ? PORT_NET_ERROR_UNREACHABLE : PORT_NET_ERROR_WOULD_BLOCK;
+	return trial.unreachable_on_first_read && trial.reads_after_close == 1 ?
+		PORT_NET_ERROR_UNREACHABLE : PORT_NET_ERROR_WOULD_BLOCK;
 }
 
 int port_net_host_last_detail(void) { return 1; }
@@ -144,7 +151,7 @@ int main(void)
 	CHECK(!trial.invalid && trial.leaves_port == trial.departure_port && !strcmp(trial.results, "FP"));
 
 	memset(&trial, 0, sizeof(trial));
-	trial.refused = 1;
+	trial.unreachable_on_first_read = 1;
 	look_at_packets();
 	CHECK(!trial.invalid && !strcmp(trial.results, "PF") && trial.reads == 3);
 

@@ -4,9 +4,9 @@
 #include "../../../src/ai/squads/command_scripts.cpp"
 #include "record_pool_test.h"
 
-/* Numbers of the list in actor_behavior.h: _behavior_at_rest, _behavior_combat, _behavior_smash_obstacle and 13,
-   which has no name there. NOT_WRITTEN is a number that no behavior has. */
-enum { ACTION = 2, GROUP = 14, PROPOSAL = 8, WITHOUT_BEHAVIOR = 13, NOT_WRITTEN = -77 };
+enum { ACTION = _behavior_at_rest, GROUP = _behavior_combat, PROPOSAL = _behavior_smash_obstacle };
+/* Slot 13 has no name in actor_behavior.h. NOT_WRITTEN is a number that no behavior has. */
+enum { WITHOUT_BEHAVIOR = 13, NOT_WRITTEN = -77 };
 
 s_record_pool *g_command_scripts, *g_actors;
 s_slot_handler *g_actor_behavior_handler_table[k_slot_type_count];
@@ -31,6 +31,7 @@ static short starts(short number)
 	return (result == _script_order_ongoing) == (behavior != NOT_WRITTEN) ? behavior : (short)(NOT_WRITTEN + 1);
 }
 
+/* Returns true if the order ends without starting a behavior and the game logs one message. */
 static bool is_passed_over(short number)
 {
 	return starts(number) == NOT_WRITTEN && told == 1;

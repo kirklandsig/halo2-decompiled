@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""port/link/whole_test.py: checks of port/link/whole.py, and of what port/link.py makes of its answers: no program lacks a
-function the game can come to, and of a name the port and the game both define both systems' programs hold the same one.
+"""port/link/whole_test.py: tests port/link/whole.py, which finds the missing functions a program can come to and chooses
+between the game's and the port's definition of a name. It also tests what port/link.py makes of the answers: no program
+lacks a function the game can come to, and where the port and the game both define a name, both systems' programs hold the
+same definition. Two checks are of other files: own copies of port/linker/own_copies.py, renamed of port/linker/leftovers.py.
 
+Start at main. Each check below has a function of its name, such as check_reach. check_link calls check_renamed.
 Every source file here is made up by the test. The checks:
 
 - reach: which of the functions nobody has written a program comes to, for Linux and for Windows objects, plain and
@@ -13,12 +16,14 @@ Every source file here is made up by the test. The checks:
 - own copies: a function one file defines for every file and two others have a copy of for themselves: each calls its own;
 - known: the two lists of known names are readable, each row is about the source as it is, and is found for a link with
   Linux names;
-- link: port/link.py itself on a made-up game of two files, for both systems: a whole one, one with a hole, the hole
-  accepted, and the link told to go on; the network, which is in a program unless it is left out; and what the last line
+- link: port/link.py itself on a made-up game of two files, for both systems: a whole one, one with a hole (a call of a
+  function that nobody has written), the hole accepted, and the link told to go on; the network, which is in a program
+  unless it is left out; and what the last line
   must name: a game that asks Linux for one function and Windows for another, or makes two calls the other way round, a
   variable of the port's that the game has under another type, and a Windows program that could not be made;
 - renamed: after a file of the game got another name and one of the port's became two, a link leaves nothing of the old ones
-  in its folder, and the ARM link, given the folder of before, says that it has to be linked again.
+  in its folder, and the ARM link, given the folder of before, says that it has to be linked again. At the end, a link
+  without host libraries leaves no program of the full link before it.
 
     python3 port/link/whole_test.py              # all, about a minute
     python3 port/link/whole_test.py --quick      # without link and renamed, seconds
@@ -90,6 +95,9 @@ def program_of(objects):
 
 # ---- reach ----
 
+# Two made-up files, REACH_HEAD in front of each. No name that begins with unwritten_ has a definition. The program comes
+# to 11 of them, and the rest of the name tells the way. It does not come to the 3 with "uncalled" in the name.
+
 REACH_HEAD = """
 #define FAR __attribute__((noinline))
 long unwritten_direct(long); long unwritten_own(long); long unwritten_tail(long); long unwritten_table(long);
@@ -159,6 +167,9 @@ def check_reach():
 # ---- the rule ----
 
 def rule(texts, folder, target, level="-O0"):
+    """Compile made-up files and find the names that the port and the game both define.
+    Return ({name: the object}, the whole.Program of them, what its doubles() gives). A file whose name begins with "port"
+    is the port's, every other one the game's."""
     objects = compiled(folder, texts, target, level)
     program = program_of(objects)
     port = {n for n in objects if n.startswith("port")}
@@ -229,6 +240,7 @@ def check_aside():
     texts = {"port": GAME_HEAD + "extern long turned; long packer(long v) { long i, sum = turned; for (i = 0; i < v; i++) sum += 7; return sum; }",
              "start": GAME_HEAD + "long turned; extern \"C\" int __cdecl main(int, char **) __asm__(\"@MAIN@\");\n"
              "int __cdecl main(int count, char **) { return (int)packer(count * 6); }\n"}
+    # main calls packer(6) and returns the answer: the game's whole body gives 6 + 1, the port's adds 7 six times
     for case, body, want in (("whole", "return v + 1", 7), ("open", "return unwritten(v)", 42)):
         for target in ("msvc-elf", "msvc"):
             if target == "msvc" and not tools:
@@ -432,6 +444,9 @@ def made_tree(name):
     return tree
 
 
+# A case of port/link.py on the made-up game. status: the exit status it must give. end: how the last line begins and, after
+# "...", what else is in it. game: the lines that go into program_run of MADE_GAME. more: the text of the second game file,
+# src/more.cpp. known: the text of missing_known.tsv. flags: further options.
 Made = collections.namedtuple("Made", "name status end game more known flags", defaults=("", "", "", ()))
 
 HOLE = "size += made_unwritten(size);"
@@ -453,8 +468,7 @@ ANOTHER_ORDER = """
 #endif
 """
 WHOLE_CASE = Made("a whole game", 0, "time: ")
-# name; the status; how the last line begins, and with "..." what is in it; the lines of the game's main; a second game file;
-# missing_known.tsv; options
+# LINK_CASES are always tried, WINDOWS_CASES only where the Windows tools and DLLs are there. Made has the fields.
 LINK_CASES = (
     Made("a game with a hole", 4, "failed: ...made_unwritten (from program_run", HOLE),
     Made("a hole that is accepted, and no network", 0, "time: ", HOLE, known=HOLE_ROW % "reached", flags=("--no-online-native",)),
@@ -505,7 +519,8 @@ def check_link(jobs):
 
 
 def link_made_game(tree, case, windows, jobs):
-    """(link.py's status, its output, its errors) for a case's game in a tree"""
+    """Write a case's game and its missing_known.tsv into a tree and link it there.
+    Return (link.py's status, its output, its errors)."""
     (tree / "src" / "made.cpp").write_text(MADE_GAME.replace("@MORE@", case.game))
     (tree / "src" / "more.cpp").write_text(case.more + "\n")
     (tree / "port" / "link" / "missing_known.tsv").write_text(case.known)
@@ -527,9 +542,11 @@ def made_programs(tree, windows):
 
 
 def check_case(tree, case, windows, status, output, errors):
-    """The status, the last line, which programs are there, and whether the network is in them."""
+    """Check what a case's link gave: its status, its last line, which programs are there, and whether the network is in
+    them. status, output and errors are what link_made_game returned."""
     begins, _, holds = case.end.partition("...")
     last = (output.strip().splitlines() or [""])[-1]
+    # a file of a few bytes is the one link_made_game put there, not a program
     made = [path.exists() and path.stat().st_size > 1000 for path in made_programs(tree, windows)]
     left = [path for path, there in zip(made_programs(tree, windows), made) if path.exists() and not there]
     want = {0: [True] * len(made), 4: [False] * len(made), 7: [True, False], 8: [True, True]}[case.status]

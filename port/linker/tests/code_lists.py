@@ -125,6 +125,7 @@ REACH_HEADER = """static void port_test_rest(s_port_test_place *place)
 	place->map = 3;
 }
 """
+MAP_STORE = "rest.h:4"  # The assignment to place->map in REACH_HEADER.
 
 # Each row gives the scope, access, function, variable, size in bytes and end offset of the access in bytes.
 REACH_EXPECTED = {
@@ -154,6 +155,7 @@ def check_reach(link, compile_cmd, out, compiler):
     original offsets from those the link moved."""
     bad = []
     # g_401000 occupies four bytes. The global at +8 has its original offset in the game. The one at +12 does not.
+    # An access that ends at 8 reaches no other global, and after_global gives False for that too.
     image = [(0x1000, 4, "?g_401000@@3JA"), (0x1008, 4, "?g_401008@@3JA"), (0x100c, 4, "?g_402000@@3JA")]
     for reached, want in ((12, True), (16, False), (8, False)):
         result = link.after_global(image, "?g_401000@@3JA", 4, reached)
@@ -177,7 +179,7 @@ def check_reach(link, compile_cmd, out, compiler):
         if found != REACH_EXPECTED:
             bad.append("missing %s, not expected %s" % (sorted(REACH_EXPECTED - found), sorted(found - REACH_EXPECTED)))
         for row in rows:
-            site = "rest.h:4" if reach_function_name(row.function) in ("port_test_short_place", "port_test_globals") else "callee.cpp:"
+            site = MAP_STORE if reach_function_name(row.function) in ("port_test_short_place", "port_test_globals") else "callee.cpp:"
             if site not in row.at or not ("caller.cpp:" in row.calls or row.calls == "its own code" and row.access == "read"):
                 bad.append("place: %s, %s" % (row.at, row.calls))
         said = "%d of %d short variables listed (%s), none of the right size, none reached at an offset known only " \
@@ -196,9 +198,10 @@ def check_reach_bytes():
   store i24 %value, ptr %next
 }
 """)
-    accesses = [(kind, start, end) for _, start, end, kind, _ in file.functions["copy"][2]]
-    if accesses != [("read", 0, 3), ("write", 4, 7)]:
-        return failed("reach bytes: %s" % accesses)
+    _, _, accesses, _ = file.functions["copy"]
+    ranges = [(kind, start, end) for _, start, end, kind, _ in accesses]
+    if ranges != [("read", 0, 3), ("write", 4, 7)]:
+        return failed("reach bytes: %s" % ranges)
     return passed("reach bytes: three bytes read and written, four between elements")
 
 

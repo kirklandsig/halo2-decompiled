@@ -21,10 +21,12 @@ int _putenv(const char *text)
 	return *value ? setenv(PORT_TEST_SECOND, value, 1) : unsetenv(PORT_TEST_SECOND);
 }
 
-/* Check that port_test_is_second rejects a bad hex digit after the initial "ab"
-   and leaves the setting intact. The first byte decodes to 0xab. A bad high
-   digit leaves the second byte untouched, while a bad low digit leaves the
-   decoded high digit in place and the low four bits clear. */
+/* Check that port_test_is_second rejects a digit outside 0-9 and a-f
+   after the initial "ab" and leaves the setting intact. The decoder
+   accepts only lowercase hex letters, so it rejects uppercase F too.
+   The first byte decodes to 0xab. A bad high digit leaves the second
+   byte untouched. A bad low digit leaves the decoded high digit in
+   place and the low four bits clear. */
 static void check_invalid(const char *text, unsigned char second_byte)
 {
 	unsigned char state[2] = { 0, 0xff };

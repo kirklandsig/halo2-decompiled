@@ -14,7 +14,7 @@ extern "C" char *__cdecl getenv(char const *);
 extern "C" void __cdecl _Exit(int);
 extern "C" int __cdecl port_startup_values_missing(void);
 
-/* A game error immediately fails the fixture without emitting its message. */
+/* Stands in for the game's report of an error: the test program fails at once and writes no message. */
 void __cdecl physlib_report_error_message(char const *)
 {
     _Exit(1);

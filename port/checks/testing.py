@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.append(str(ROOT / "tools"))
-import source_tree  # noqa: E402
+import source_tree  # noqa: E402  (tools/source_tree.py; command_test.py and pools_test.py take it from here)
 CHECKS = ROOT / "port" / "checks"
 OUT = ROOT / "build" / "checks" / "test"
 

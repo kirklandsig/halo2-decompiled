@@ -9,9 +9,9 @@
    and each thread needs one. The constructor in sse_fixup.c makes the main
    thread's. In the linked game, port/link/thread_start.c normally installs
    one before the thread's routine runs. clock_threads.c and the gamepad
-   backends also ask for one and keep any stack already there. A page below the stack faults. The stack is
-   freed as the thread ends, by a thread key's destructor. A thread that has an
-   alternate stack already keeps it. HALO2_PORT_FAULT_STACK=0 gives none. */
+   backends also ask for one and keep any stack already there. A page below
+   each new stack faults. A thread key's destructor frees the new stack when
+   the thread ends. HALO2_PORT_FAULT_STACK=0 gives none. */
 #ifndef PORT_FAULT_STACK_LINUX_H
 #define PORT_FAULT_STACK_LINUX_H
 
@@ -60,7 +60,8 @@ static unsigned long port_fault_stack_bytes(void)
 	return (bytes + page - 1) / page * page;
 }
 
-/* a thread's slot in the table, or NULL; the number 0 finds a free one */
+/* Returns the table's slot for the thread with this number, or NULL if it has
+   none. */
 static struct port_fault_thread *port_fault_find(int thread)
 {
 	int i;
@@ -70,7 +71,8 @@ static struct port_fault_thread *port_fault_find(int thread)
 	return NULL;
 }
 
-/* the ends of the calling thread's stack; 0 where they are not in the table */
+/* Gives the ends of the stack of the thread with this number in *low and *high.
+   Returns 1 if the table has them, and 0 if it does not. */
 static int port_fault_stack_ends(int thread, uint32_t *low, uint32_t *high)
 {
 	const struct port_fault_thread *slot = port_fault_find(thread);

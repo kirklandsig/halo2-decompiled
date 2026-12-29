@@ -53,7 +53,7 @@ static int g_test_clock_threads, (*g_test_clock_others)();
 
 static long test_clock_now() { return __sync_fetch_and_add(&g_test_clock, 0); }
 
-enum { TEST_CLOCK_REST_NS = 300000, TEST_CLOCK_SETTLE_ATTEMPTS = 200000 };
+enum { TEST_CLOCK_REST_NS = 300000, TEST_CLOCK_SETTLE_SECONDS = 60 };
 
 /* Sleep on the host clock while waiting for another thread. */
 static void test_clock_rest()
@@ -89,19 +89,31 @@ static bool test_clock_awaits()
 	return test_clock_sleepers() < g_test_clock_threads + (g_test_clock_others ? g_test_clock_others() : 0);
 }
 
-/* Wait for all the expected threads to sleep past the current test time.
-   After about a minute of requested sleep on the real clock, record a
-   failure and skip this wait for all subsequent steps. */
+/* Windows rounds a short sleep up to a timer tick. Count elapsed host
+   time so a minute's worth of requests cannot take many minutes. */
+static __int64 test_clock_host_ns()
+{
+	test_moment now;
+	TEST_CLOCK_CALL(__real_)(TEST_CLOCK_STEADY, &now);
+	return now.seconds * 1000000000LL + now.nanoseconds;
+}
+
+/* Wait for the expected threads to sleep past this step. On timeout,
+   record one failure and skip the wait for all subsequent steps. */
 static void test_clock_settle()
 {
-	for (int i = 0; i < TEST_CLOCK_SETTLE_ATTEMPTS && test_clock_awaits(); i++)
-		test_clock_rest();
-	if (test_clock_awaits())
+	if (!test_clock_awaits())
+		return;
+	const __int64 until = test_clock_host_ns() + TEST_CLOCK_SETTLE_SECONDS * 1000000000LL;
+	do
 	{
-		TEST_CHECK("Sleep", "each of the runtime's threads comes to its next wait", false);
-		g_test_clock_threads = 0;
-		g_test_clock_others = NULL;
-	}
+		test_clock_rest();
+		if (!test_clock_awaits())
+			return;
+	} while (test_clock_host_ns() < until);
+	TEST_CHECK("Sleep", "each expected thread reaches its next wait within a minute on the host clock", false);
+	g_test_clock_threads = 0;
+	g_test_clock_others = NULL;
 }
 
 extern "C" int __cdecl TEST_CLOCK_SLEEP(__wrap_)(const test_moment *wait, test_moment *left)

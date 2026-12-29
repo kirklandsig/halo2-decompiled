@@ -1,16 +1,20 @@
 /* port/runtime/map_pack_forms_test.cpp tests what becomes of the maps of a pack whose patch_v3.lvl is in a form that the
    game does not know, damaged or empty (map_pack_records.c, map_pack_maps.c, map_pack_entries.c).
 
-   Players' packs have such a file. Of these only their length is known, 8 bytes and 185,344 for each map, and the first
-   and third number, both 3. An entry is then four bytes longer than a record, and nobody has told where the four stand.
-   So the test makes the file in each form that has these lengths (enum list_form), and most cases come in every form.
+   The reported files have 8 bytes plus 185,344 per map. Their first and third numbers are both 3. The position
+   of the four extra bytes per entry is unknown. The own_words and entries groups try four possible layouts
+   (enum list_form). Each case in left_out uses just one layout.
 
    A map's file here says as much of itself as its pack's case wants (enum map_says): what the menu shows with a picture,
    the same without one, or nothing. So the port has to make the map's record of the map's file, or of its entry in
    patch_v3.lvl, or to leave the map out.
 
-   HALO2_PORT_TEST_MODE picks the packs of a run: "entries", "left out" or "wrong maps". Without it they are those of
-   own_words. Each group is a run of its own, as the log has no room for all.
+   HALO2_PORT_TEST_MODE picks the packs of a run:
+   - without it, own_words: maps whose own files say enough for their records;
+   - "entries": maps without a picture, whose records come from their entries in patch_v3.lvl;
+   - "left out": packs with maps that get no record;
+   - "wrong maps": one pack, most of whose maps have one wrong value in their own file (wrong_maps, test_wrong_maps).
+   Each group is a run of its own, as the log has no room for all.
    map_pack_form_checks.py holds the log's lines against them. Start at main. */
 
 #include "test.h"
@@ -39,6 +43,9 @@ enum
 	FILE_ROW_BYTES = PATCH_ROW_BYTES + 0x10, /* a row of the file is a little longer than one of a record */
 	PICTURE_BYTES = PATCH_ROWS * FILE_ROW_BYTES,
 	OWN_MAP_BYTES = PICTURE_AT + PICTURE_BYTES,
+	ROW_FILL = 0x30,
+	ROW_PADDING = 0xee,
+	OWN_WORDS_LETTER = 'O', /* Names and descriptions from the map itself. make_record uses 'M' for the list. */
 	/* the first block has the list of the tags: the scenario and the picture */
 	TAGS_AT = TAGS_BYTES,
 	/* and the second what the two lead to */
@@ -75,22 +82,30 @@ static void put_tag(int number, const char *group, DWORD address)
 	put_word(tag + TAG_ADDRESS, address);
 }
 
-/* the points of a made-up picture: a row's first byte is its number, and what is behind a record's row must not be read */
-static void put_picture(BYTE *rows)
+/* Fill the visible bytes of each row and mark its first byte with the row number. */
+static void put_rows(BYTE *rows, int bytes_in_a_row)
 {
 	for (int row = 0; row < PATCH_ROWS; row++)
 	{
-		test_fill(rows + row * FILE_ROW_BYTES, 0x30, PATCH_ROW_BYTES);
-		test_fill(rows + row * FILE_ROW_BYTES + PATCH_ROW_BYTES, 0xee, FILE_ROW_BYTES - PATCH_ROW_BYTES);
-		rows[row * FILE_ROW_BYTES] = (BYTE)row;
+		BYTE *start = rows + row * bytes_in_a_row;
+		test_fill(start, ROW_FILL, PATCH_ROW_BYTES);
+		start[0] = (BYTE)row;
 	}
+}
+
+/* Pad the file's rows with a distinct byte so a read that includes the padding fails the record check. */
+static void put_picture(BYTE *rows)
+{
+	put_rows(rows, FILE_ROW_BYTES);
+	for (int row = 0; row < PATCH_ROWS; row++)
+		test_fill(rows + row * FILE_ROW_BYTES + PATCH_ROW_BYTES, ROW_PADDING, FILE_ROW_BYTES - PATCH_ROW_BYTES);
 }
 
 /* the header of g_map, which passes the pack search's checks for this disc */
 static void put_header()
 {
 	made_map made = usual_map();
-	made.length = OWN_MAP_BYTES;
+	made.declared_size = OWN_MAP_BYTES;
 	put_map_header(g_map, made, 0);
 	put_word(g_map + MAP_DATA_AT, FIRST_AT);
 	put_word(g_map + MAP_DATA_FIRST, FIRST_BYTES);
@@ -98,7 +113,9 @@ static void put_header()
 	put_word(g_map + MAP_DATA_MEMORY, MEMORY_BYTES);
 }
 
-/* the whole map in g_map: its scenario leads to an entry with its number and its words, and that to its picture */
+/* Puts a whole map into g_map. Its scenario leads to an entry with its number and its words, and that to its picture.
+   "rncs" is the kind of the scenario's tag and "mtib" that of the picture's: four letters, which stand backwards in the
+   file. */
 static void put_map(DWORD number)
 {
 	BYTE *second = g_map + SECOND_AT;
@@ -115,7 +132,7 @@ static void put_map(DWORD number)
 	put_list(second + SCENARIO + SCENARIO_MENU, 1, address_of(MENU));
 	put_list(second + MENU + MENU_MAPS, 1, address_of(ENTRY));
 	test_fill(g_record, 0, PATCH_PICTURE);
-	put_words(g_record, 'O');
+	put_words(g_record, OWN_WORDS_LETTER);
 	put_word(second + ENTRY + ENTRY_MAP_ID, number);
 	put_word(second + ENTRY + ENTRY_PICTURE, FIRST_TAG + 1);
 	for (int i = 0; i < PATCH_ORDER - PATCH_NAMES; i++)
@@ -141,12 +158,8 @@ static bool gives_own_record(const char *directory, DWORD number, const char *na
 	put_word(g_record + PATCH_KIND, PATCH_NEW_MAP);
 	test_copy((char *)g_record + PATCH_MAP_PATH, name);
 	put_word(g_record + PATCH_MAP_ID, number);
-	put_words(g_record, 'O');
-	for (int row = 0; row < PATCH_ROWS; row++)
-	{
-		test_fill(g_record + PATCH_PICTURE + row * PATCH_ROW_BYTES, 0x30, PATCH_ROW_BYTES);
-		g_record[PATCH_PICTURE + row * PATCH_ROW_BYTES] = (BYTE)row;
-	}
+	put_words(g_record, OWN_WORDS_LETTER);
+	put_rows(g_record + PATCH_PICTURE, PATCH_ROW_BYTES);
 	put_word(g_record + PATCH_SUM, sum_of(g_record, PATCH_BYTES));
 	return gives_bytes(directory);
 }
@@ -227,7 +240,7 @@ enum list_change
 	LONGER_ENTRIES,
 	NUMBERS_CHANGED_OVER,
 	CUT_SHORT,
-	NAME_AT_THE_END, /* Keep the file header and the first 3 after it. Fill the rest with zeros up to the second map's name at the end. */
+	NAME_AT_THE_END, /* The file's header and the number 3 behind it stay. Zeros follow, up to the last map's name at the end. */
 	NAME_WITHOUT_END
 };
 
@@ -296,10 +309,11 @@ static int maps_of(const pack_case &pack)
 	return (int)test_length(pack.made_of);
 }
 
-/* the number of a pack's map */
+/* Give each test pack ten consecutive map numbers, as in map_pack_form_checks.py. */
 static DWORD map_number(int pack, int map)
 {
-	return 72000 + pack * 10 + map;
+	enum { FIRST_TEST_MAP = 72000, PACK_NUMBER_STEP = 10 };
+	return FIRST_TEST_MAP + pack * PACK_NUMBER_STEP + map;
 }
 
 /* puts into g_name the name of that map's file without .map */
@@ -348,7 +362,7 @@ static void change_list(list_change change, int map, int maps)
 {
 	static const BYTE zeros[0x100] = {0};
 	if (change == WORDS_OF_THE_MAPS)
-		put_words(g_list + g_list_bytes - PATCH_BYTES, 'O');
+		put_words(g_list + g_list_bytes - PATCH_BYTES, OWN_WORDS_LETTER);
 	if (change == LONGER_ENTRIES)
 		write_list_part(zeros, 100);
 	if (change == BYTES_BEFORE_THE_LAST && map == maps - 2)

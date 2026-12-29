@@ -1,6 +1,11 @@
-/* port/runtime/fault_report_linux.h: Write a one-line report of a crash or
-   stack overflow on Linux. Also report where a thread is when the game
-   stops showing new pictures. Start at port_fault_thread_place for that.
+/* port/runtime/fault_report_linux.h: part of sse_fixup.c: writes a one-line
+   report of a crash or stack overflow on Linux. Start at port_fault_crash.
+   It also reports where a thread is when the game stops showing new pictures.
+   Start at port_fault_thread_place for that.
+
+   port_fault_program, port_fault_put_callers and port_sse_read are in
+   sse_fixup.c. port_fault_stack_ends and port_fault_thread_id are in
+   fault_stack_linux.h, which sse_fixup.c includes before this file.
 
    For a fault on a missing or protected page, the handler in sse_fixup.c
    calls port_fault_overflow first. If it returns 0, the handler calls
@@ -37,7 +42,9 @@ static const struct { int number; const char *words; } port_fault_signals[] = {
 
 static volatile unsigned long port_fault_reports;
 
-/* player.c's: whether what makes the file to send is beside the program */
+/* player.c's: returns 1 if make-report.sh, which makes the file to send for
+   help, was found beside the program at startup. A weak name, null in a
+   program without it */
 int port_player_has_report(void) __attribute__((weak));
 /* Say which file to send for help, if what makes it is beside the program. */
 static void port_fault_put_help(struct port_fault_line *line)
@@ -153,10 +160,11 @@ static void port_fault_mapping_put(struct port_fault_mapping *line, char letter)
 		line->text[line->length++] = letter;
 }
 
-/* the file mapped at the address at: its name without its folder, and in *start
-   where the run of mappings of that name begins. 0 when no file is. The list is
-   read a piece at a time, with nothing of the C library's that could wait for a
-   lock the crashed thread holds */
+/* Finds the file that is mapped at the address AT. Returns 1 with the file's
+   name, without its folder, in name, and in *start the address where the run of
+   mappings of that name begins. Returns 0 if no file is mapped there. The list
+   is read a piece at a time, with nothing of the C library's that could wait for
+   a lock the crashed thread holds. */
 static int port_fault_file(uint32_t at, char *name, size_t size, uint32_t *start)
 {
 	struct port_fault_mapping line = {{0}, 0, 0};
@@ -277,19 +285,19 @@ void PORT_HOST_CALL port_fault_thread_place(const void *context)
 /* Write one line that says in words what crashed and where. which is the signal's row in port_fault_signals. */
 static void port_fault_crash(int which, const siginfo_t *information, const ucontext_t *state)
 {
+	enum { PAGE_FAULT_TRAP = 14, PAGE_WRITE = 2, PAGE_FETCH = 16 };
 	const greg_t *r = state->uc_mcontext.gregs;
 	const uint32_t at = (uint32_t)r[REG_EIP], address = (uint32_t)(uintptr_t)information->si_addr;
-	const int itself = port_fault_signals[which].number == SIGABRT;
-	/* Trap 14 is a page fault. The processor's error code has 2 set for a
-	   write and 16 for a fetch of code. Where memory has no no-run mark, the
-	   16 is missing, and the address is the instruction's own. */
-	const int page_fault = r[REG_TRAPNO] == 14 && information->si_code > 0;
-	const int ran = page_fault && (r[REG_ERR] & 16 || address == at);
+	const int aborted = port_fault_signals[which].number == SIGABRT;
+	/* Without execute protection the processor omits PAGE_FETCH.
+	   A fault at the instruction's own address still suggests a code fetch. */
+	const int page_fault = r[REG_TRAPNO] == PAGE_FAULT_TRAP && information->si_code > 0;
+	const int code_fetch = page_fault && (r[REG_ERR] & PAGE_FETCH || address == at);
 	const uint32_t stack = (uint32_t)r[REG_ESP], frame = (uint32_t)r[REG_EBP];
-	/* a call to a place that holds no code: what called it is on top of the
-	   stack, and in no frame yet */
+	/* If a call landed where there is no code, its return address is
+	   on top of the stack. The callee has no frame yet. */
 	uint32_t caller = 0;
-	const int called = ran && port_sse_read(stack, &caller, sizeof(caller));
+	const int caller_read = code_fetch && port_sse_read(stack, &caller, sizeof(caller));
 	struct port_fault_line line = {{0}, 0};
 	port_fault_said = "the game crashed";
 	port_fault_put(&line, "port runtime: the game crashed: ");
@@ -299,17 +307,18 @@ static void port_fault_crash(int which, const siginfo_t *information, const ucon
 	port_fault_put(&line, ")");
 	if (page_fault)
 	{
-		port_fault_put(&line, ran ? ", a call to " : r[REG_ERR] & 2 ? ", a write to " : ", a read of ");
+		port_fault_put(&line, code_fetch ? ", a call to " :
+			r[REG_ERR] & PAGE_WRITE ? ", a write to " : ", a read of ");
 		port_fault_put_hex(&line, address);
 	}
 	/* (a program that stops itself does so in the kernel's own page, which
 	   says nothing) */
-	if (!itself)
+	if (!aborted)
 	{
-		port_fault_put(&line, called ? ", where there is no code, called from " : ", at ");
-		port_fault_put_place(&line, called ? caller : at);
+		port_fault_put(&line, caller_read ? ", where there is no code, called from " : ", at ");
+		port_fault_put_place(&line, caller_read ? caller : at);
 	}
-	if (called)
+	if (caller_read)
 		port_fault_put_callers(&line, stack, frame);
 	else
 		port_fault_put_called_from(&line, at, stack, frame);

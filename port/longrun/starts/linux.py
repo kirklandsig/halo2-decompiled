@@ -36,7 +36,9 @@ class Run:
 
     def environment(self):
         """The program's environment: the player's files, no display, the scripts it follows and the stand-ins. None of the
-        caller's own settings for the port gets through."""
+        caller's own settings for the port gets through.
+        The call also writes the stand-in clock's file for sleep-night, and makes self.pads for the cases with gamepads.
+        The run's folder must be there before it (begin)."""
         env = {k: v for k, v in os.environ.items() if not k.startswith(("HALO2_PORT_", "SDL_", "SOUND_STAND_IN", "STAND_IN_"))
                and k not in ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "LD_PRELOAD")}
         f = self.folder
@@ -150,7 +152,8 @@ class Run:
         return [str(self.args.image)]
 
     def attach(self):
-        """The game's memory, once the program is there, or None."""
+        """Return the game's memory, or None while the process is not the program yet.
+        In folder-full and folder-closed the process is unshare first and becomes the program after that."""
         if self.args.image.name in os.path.realpath("/proc/%d/exe" % self.process.pid):
             return Memory(self.process.pid, self.args.symbols)
         return None
@@ -169,7 +172,9 @@ class Run:
 
     # ---- a start from its beginning to its end, the same for both programs
     def begin(self):
-        """The program started, with its scripts empty."""
+        """Start the program, with no press in its scripts yet.
+        The gamepad script names pads 2 to 4 at 100000 seconds, more than a day in. That reserves their ports before the
+        keyboard chooses one (port/runtime/docs/gamepad_script.md)."""
         f = self.folder
         shutil.rmtree(f, ignore_errors=True)
         f.mkdir(parents=True)

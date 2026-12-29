@@ -1,5 +1,21 @@
 /* Compare two snapshots of the window's event counters. Both the Linux
    and Windows tests use the counters in window.h. */
+#include <math.h>
+
+struct frame_answers
+{
+	unsigned long count, microseconds;
+};
+
+/* Both counters include answers from earlier frames. */
+static struct frame_answers answers_between(const struct port_window_status *before,
+	const struct port_window_status *after)
+{
+	struct frame_answers frame;
+	frame.count = after->answers - before->answers;
+	frame.microseconds = after->answer_microseconds - before->answer_microseconds;
+	return frame;
+}
 
 /* Fill parts with the seconds spent on each part of event handling at
    source between the two snapshots. Use the nanosecond counters because
@@ -25,7 +41,7 @@ static int events_parts_agree(const struct port_window_status *before, const str
 		{
 			double nanoseconds = after->event_part_nanoseconds[source][i] - before->event_part_nanoseconds[source][i];
 			double microseconds = after->event_part_microseconds[source][i] - before->event_part_microseconds[source][i];
-			if (nanoseconds / 1000.0 - microseconds > 1.0 || microseconds - nanoseconds / 1000.0 > 1.0)
+			if (fabs(nanoseconds / 1000.0 - microseconds) > 1.0)
 				return 0;
 		}
 	return 1;

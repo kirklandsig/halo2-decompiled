@@ -5,7 +5,9 @@
    This file finds paths and the maps' names itself. The player's folders and names to look for
    are in report_names.h. report_numbers.h finds the numbers and addresses. */
 
-/* whether the folder that begins at AT is one of the system's own */
+/* Returns true if the drive-letter path at AT begins with one of Windows's
+   own folders. AT points to the drive letter, so at + 2 skips the drive
+   letter and colon. */
 static int is_systems(const port_wide *line, size_t length, size_t at)
 {
 	static const char *const own[] = {"\\Windows\\", "\\Program Files\\", "\\Program Files (x86)\\", "\\ProgramData\\Microsoft\\"};
@@ -36,6 +38,9 @@ static int is_host_path_to_hide(const port_wide *line, size_t length, size_t at)
 
 static int is_of_file(port_wide c) { return is_of_word(c) && !is_slash(c) && c != ':'; }
 
+#define MAP_END ".map"
+enum { FILE_EXTENSION_LENGTH = sizeof(MAP_END) - 1 }; /* .map and .bik have the same length. */
+
 /* the map files every copy of the game has, named by the port itself */
 static int is_needed(const port_wide *name, size_t length)
 {
@@ -46,12 +51,14 @@ static int is_needed(const port_wide *name, size_t length)
 static size_t map_name(const port_wide *line, size_t length, size_t at)
 {
 	size_t end = at + run_of(line, length, at, is_of_file);
-	for (; end > at + 4; end--)
-		if (begins_words(line, end, end - 4, ".map") && (end == length || !is_letter_or_digit(line[end])))
-			return end - 4 - at;
+	for (; end > at + FILE_EXTENSION_LENGTH; end--)
+		if (begins_words(line, end, end - FILE_EXTENSION_LENGTH, MAP_END) &&
+			(end == length || !is_letter_or_digit(line[end])))
+			return end - FILE_EXTENSION_LENGTH - at;
 	return 0;
 }
 
+/* Return the first position of WORDS at or after AT, or LENGTH if absent. */
 static size_t find_words(const port_wide *line, size_t length, size_t at, const char *words)
 {
 	while (at < length && !begins_words(line, length, at, words))
@@ -65,7 +72,6 @@ static size_t find_words(const port_wide *line, size_t length, size_t at, const 
    if the name fits in the replacement table. */
 #define FILM_LINE "film: "
 #define FILM_END ".bik: "
-#define MAP_END ".map"
 #define NAMELESS "(its name is left out)"
 struct rule { const char *only, *from, *to, *words; };
 static const struct rule rules[] = {
@@ -86,8 +92,8 @@ static int is_map_to_hide(const port_wide *line, size_t start, size_t *size)
 {
 	size_t at;
 	const size_t end = start + *size;
-	if (*size > 4 && begins_words(line, end, end - 4, MAP_END))
-		*size -= 4;
+	if (*size > FILE_EXTENSION_LENGTH && begins_words(line, end, end - FILE_EXTENSION_LENGTH, MAP_END))
+		*size -= FILE_EXTENSION_LENGTH;
 	for (at = start; at < end; at++)
 		if (is_slash(line[at]) || line[at] == '(')
 			return 0;
@@ -100,6 +106,7 @@ static int is_map_to_hide(const port_wide *line, size_t start, size_t *size)
 static int rule_finds(const struct rule *rule, const port_wide *line, size_t length,
 	size_t *start, size_t *size, size_t *rest)
 {
+	static const char default_name[] = "default";
 	size_t end;
 	if (!begins_words(line, length, 0, rule->only))
 		return 0;
@@ -112,20 +119,22 @@ static int rule_finds(const struct rule *rule, const port_wide *line, size_t len
 		return 0;
 	*size = end - *start;
 	/* (a file's name goes with its ending) */
-	*rest = rule->to[0] == '.' ? end + 4 : end;
+	*rest = rule->to[0] == '.' ? end + FILE_EXTENSION_LENGTH : end;
 	if (strcmp(rule->only, FILM_LINE) == 0)
 		return 1;
 	if (!rule->words)
 		return is_map_to_hide(line, *start, size);
 	/* the port's own words there, or this report's */
-	return !(*size == 7 && begins_words(line, end, *start, "default")) && !begins_words(line, end, *start, "(its name ");
+	if (*size == sizeof(default_name) - 1 && begins_words(line, end, *start, default_name))
+		return 0;
+	return !begins_words(line, end, *start, "(its name ");
 }
 
 /* Returns a copy of LINE with the names found by the rules replaced.
    The caller frees the copy. If no rule matches, return NULL and leave
    *length unchanged. The copy has *length characters and no terminating
-   zero. If a replacement runs out of memory, set *length to zero so the
-   caller omits the line. Free any buffer returned in that case too. */
+   zero. If a replacement runs out of memory, return NULL and set *length
+   to zero so the caller omits the line. */
 static port_wide *hide(const port_wide *line, size_t *length)
 {
 	port_wide *last = NULL;
@@ -144,10 +153,10 @@ static port_wide *hide(const port_wide *line, size_t *length)
 		add_wide(&out, line + rest, *length - rest);
 		if (out.failed)
 		{
-			/* (no memory: the line is left out, which gives nothing away) */
 			free(out.at);
+			free(last);
 			*length = 0;
-			return last ? last : (port_wide *)calloc(1, sizeof(*last));
+			return NULL;
 		}
 		free(last);
 		line = last = out.at;
@@ -157,7 +166,7 @@ static port_wide *hide(const port_wide *line, size_t *length)
 }
 
 #define STACK_PREFIX "; stack words:"
-enum { STACK_WORD_WIDTH = sizeof(" 0x00000000") - 1 };
+enum { WORD_HEX_DIGITS = 8, STACK_WORD_WIDTH = sizeof(" 0x") - 1 + WORD_HEX_DIGITS };
 
 /* the program's address and its size in memory, as its file has them (add_program in report.c) */
 static size_t base_in_file, span;
@@ -167,7 +176,7 @@ static unsigned long hexadecimal(const port_wide *line, size_t at)
 {
 	unsigned long word = 0;
 	size_t i;
-	for (i = at; i < at + 8; i++)
+	for (i = at; i < at + WORD_HEX_DIGITS; i++)
 		word = word << 4 | (unsigned long)(is_digit(line[i]) ? line[i] - '0' : (folded(line[i]) - 'A' + 10) & 15);
 	return word;
 }
@@ -177,10 +186,9 @@ static unsigned long hexadecimal(const port_wide *line, size_t at)
 static unsigned long base_of_run(const port_wide *line, size_t length)
 {
 	static const char words[] = "(image base 0x";
-	size_t at;
-	for (at = 0; at + sizeof(words) - 1 + 8 <= length; at++)
-		if (begins_words(line, length, at, words))
-			return hexadecimal(line, at + sizeof(words) - 1);
+	const size_t at = find_words(line, length, 0, words);
+	if (length - at >= sizeof(words) - 1 + WORD_HEX_DIGITS)
+		return hexadecimal(line, at + sizeof(words) - 1);
 	return base_in_file;
 }
 
@@ -205,8 +213,10 @@ static size_t add_stack_words(struct wide_text *out, const port_wide *line, size
 }
 
 /* Returns true if the path can end at AT. A period may end the sentence
-   or be part of a longer folder name. A space may belong to the name
-   too if a slash follows in the next few words. */
+   or belong to a longer folder name, so one leading period is skipped.
+   At a space, scans forward until a delimiter other than ')' or the end
+   of the line. If a slash appears first, returns false unless a space
+   sits directly before that slash. */
 static int path_end(const port_wide *line, size_t length, size_t at)
 {
 	if (at < length && line[at] == '.')
@@ -223,8 +233,10 @@ static int path_end(const port_wide *line, size_t length, size_t at)
 
 static int file_letter(port_wide c) { return is_letter_or_digit(c) || c == '-' || c == '_'; }
 
-/* Below a known folder, only names the port gives its folders, and at
-   most one plain file. Leave the file to the usual rules for maps, etc. */
+/* Returns true if the path tail at AT holds only the port's own folder
+   names and at most one plain file name that contains no recorded name.
+   The caller then leaves that tail to the usual rules for maps and other
+   items. */
 static int may_follow(const port_wide *line, size_t length, size_t at)
 {
 	size_t end, i;
@@ -263,12 +275,13 @@ static int may_follow(const port_wide *line, size_t length, size_t at)
    of a folder name, so there is no reliable place to resume. */
 static size_t clean_path_at(struct wide_text *out, const port_wide *line, size_t length, size_t at)
 {
+	static const char long_path_prefix[] = "\\\\?\\";
+	const size_t drive_at = at + sizeof(long_path_prefix) - 1;
 	int i;
-	if (begins_words(line, length, at, "\\\\?\\") && at + 5 < length && line[at + 5] == ':')
+	if (begins_words(line, length, at, long_path_prefix) && drive_at + 1 < length && line[drive_at + 1] == ':')
 	{
-		add_wide(out, line + at, 4); /* what a long path has in front */
-		at += 4;
-		return at;
+		add_wide(out, line + at, sizeof(long_path_prefix) - 1);
+		return drive_at;
 	}
 	for (i = 0; i < folder_count; i++)
 		if (begins(line, length, at, folders[i].text, folders[i].length))
@@ -325,18 +338,16 @@ static size_t clean_identifier_at(struct wide_text *out, const port_wide *line, 
 	if (start && (found = map_name(line, length, at)) != 0)
 	{
 		if (is_needed(line + at, found))
-			add_wide(out, line + at, found + 4);
+			add_wide(out, line + at, found + FILE_EXTENSION_LENGTH);
 		else
 			put_replacement(out, A_MAP_FILE, line + at, found);
-		at += found + 4;
-		return at;
+		return at + found + FILE_EXTENSION_LENGTH;
 	}
 	if (start && (found = identifier_length(line, length, at, &keep)) != 0)
 	{
 		add_wide(out, line + at, keep);
 		put_replacement(out, A_NUMBER, line + at + keep, found);
-		at += keep + found;
-		return at;
+		return at + keep + found;
 	}
 	if ((start || line[at] == ':') && (found = address_length(line, length, at, &bytes)) != 0)
 	{
@@ -344,8 +355,7 @@ static size_t clean_identifier_at(struct wide_text *out, const port_wide *line, 
 			add(out, "(bytes left out)");
 		else
 			put_replacement(out, AN_ADDRESS, line + at, found);
-		at += found;
-		return at;
+		return at + found;
 	}
 	return at;
 }
@@ -415,12 +425,11 @@ static void clean(struct wide_text *out, port_wide *line, size_t length)
 {
 	/* Drop characters below space except tabs before looking for names. This can join two halves of a name. */
 	size_t i, kept = 0;
-	port_wide *shorter;
+	port_wide *replaced;
 	for (i = 0; i < length; i++)
 		if (line[i] >= ' ' || line[i] == '\t')
 			line[kept++] = line[i];
-	length = kept;
-	shorter = hide(line, &length);
-	clean_line(out, shorter ? shorter : line, length);
-	free(shorter);
+	replaced = hide(line, &kept);
+	clean_line(out, replaced ? replaced : line, kept);
+	free(replaced);
 }

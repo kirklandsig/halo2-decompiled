@@ -24,8 +24,10 @@ from .case import ROOT, failed, fresh, passed, small_link, verdict
 
 
 def check_version_resource(link):
-    """the details a Windows build with a name shows (port/link/version_resource.py), read back block by block: every length
-    must fit in the one around it."""
+    """Check the version details that a Windows build with a name shows (port/link/version_resource.py).
+    The resource is read back block by block, and every length must fit in the one around it. The fixed numbers begin with
+    the signature 0xFEEF04BD, and the third is 12 for the version 0.12.0.0. The language 0x409 is English, and the code
+    page 1200 is UTF-16."""
     data = version_resource.version_info("test build 12", "game.exe")
     fails, seen = [], {}
 
@@ -159,9 +161,11 @@ def not_made_fails(link):
 
 
 def check_windows_missing(link, out):
-    """A name the port's own files refer to that a Windows image lacks gets a line of its own under the image's line
-    (windows_port_missing, on made-up rows of windows/undefined.tsv) and fails the Windows step unless --allow-missing
-    (windows_missing_line; link.py's MISSING_STATUS, apart from its other statuses)."""
+    """Check the report on names that a Windows image lacks and the port's own files refer to.
+    windows_port_missing gets made-up rows of windows/undefined.tsv. It must give each such name a line of its own, which
+    goes under the image's line. windows_missing_line must say that the Windows step failed and that link.py exits with
+    MISSING_STATUS, unless --allow-missing is given. That status must differ from link.py's other statuses.
+    not_made_fails checks which status a link ends with."""
     fails = []
     rows = [link.Missing(*row, "", "") for row in (
         ("platform", "port_thread_slot", "_port_thread_slot", ["port/runtime/threads.c", "port/runtime/windows/start.c"],
@@ -378,7 +382,8 @@ void __stdcall port_test_work(void)
 
 def check_windows_settings(link):
     """The run's settings as the Windows program gets them (windows_run_env): a host's path is one on drive Z:, and anything else
-    stays as it is: a relative path, a library named by its file or "system", a path that is one of Windows' already."""
+    stays as it is: a relative path, a library named by its file or "system", a path that is one of Windows' already.
+    None in a row means that the settings must come back as they were given."""
     faults = []
     for given, want in (
             ({"HALO2_PORT_XBE": "/srv/player/game.xbe", "HALO2_PORT_DRIVE_D": "/data", "HALO2_PORT_GAMEPAD_SCRIPT": "/s/pad.txt"},
@@ -409,9 +414,11 @@ def check_windows_end_kind(link):
 
 
 def check_windows_work(link, out):
-    """The counting entry in front of the game's sound work call in a Windows link (windows_work_call): the caller's copy names
-    the entry, the entry jumps to the work call, and a linked program's map has both names. With no definition or no caller
-    there is none, and the words say why."""
+    """Check how a Windows link counts the game's sound work calls (windows_work_call).
+    The sound work call is the game's call for a sound update. The link copies each game object that makes it and points
+    the copy's call at the counting entry, which adds one to a counter and jumps to the call's own function.
+    The copy must ask for the entry alone and the entry for the function. The map of a linked program must have the names of
+    the entry and of the counter. With no definition or no caller there is no entry, and the words say why."""
     nm, lld = link.find_tool("llvm-nm"), link.find_tool("lld-link")
     if not (nm and lld and link.find_tool("llvm-objcopy")):
         return passed("windows work: skipped (no llvm-nm, llvm-objcopy or lld-link)")

@@ -36,7 +36,7 @@ static void test_math(void)
 	}
 	{
 		volatile float thousand = log10f(g_twof * 500.0f), one = log10f(g_twof / 2.0f),
-			tenth = log10f(g_halff / 5.0f), level = log10f(g_twof * 0.5f + 1.0f), nothing = log10f(g_zero);
+			tenth = log10f(g_halff / 5.0f), level = log10f(g_twof), nothing = log10f(g_zero);
 		TEST_CHECK("log10f", "is the power of 10",
 			fabsf(thousand - 3.0f) <= 2.4e-7f && one == 0.0f && fabsf(tenth + 1.0f) <= 1.2e-7f &&
 			fabsf(level - 0.301029996f) <= 3e-8f);
@@ -124,7 +124,7 @@ static void test_time(void)
 {
 	struct timespec now, until, after;
 	time_t seconds = time(NULL);
-	long long difference;
+	long long difference, elapsed_ms;
 	clock_gettime(CLOCK_REALTIME, &now);
 	difference = (long long)seconds - (long long)now.tv_sec;
 	TEST_CHECK("time", "is the real-time clock's seconds", difference >= -2 && difference <= 2 && sizeof(time_t) == 8);
@@ -134,8 +134,9 @@ static void test_time(void)
 	clock_gettime(CLOCK_MONOTONIC, &now);
 	clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &until, NULL);
 	clock_gettime(CLOCK_MONOTONIC, &after);
-	difference = (after.tv_sec - now.tv_sec) * 1000LL + (after.tv_nsec - now.tv_nsec) / 1000000;
-	TEST_CHECK("clock_nanosleep", "returns at once for a time already past", difference < 40);
+	/* Dividing the signed difference rounds a partial millisecond up when tv_nsec wraps. */
+	elapsed_ms = (after.tv_sec - now.tv_sec) * 1000LL + (after.tv_nsec - now.tv_nsec) / 1000000;
+	TEST_CHECK("clock_nanosleep", "returns at once for a time already past", elapsed_ms < 40);
 }
 
 /* C99's rule for a print into a buffer: the whole length back, the text cut to the buffer and ended */

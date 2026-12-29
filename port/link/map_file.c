@@ -63,10 +63,9 @@ static int is_other_build(const unsigned char *header)
 /* whether a header that has both marks passes the rest of the game's check
    (cache_header_verify), gives a length no shorter than the header and names
    this build */
-static int header_reads(const unsigned char *header)
+static int header_is_valid(const unsigned char *header, unsigned long length)
 {
 	unsigned long type = header[TYPE_PLACE] | (unsigned long)header[TYPE_PLACE + 1] << 8;
-	unsigned long length = port_map_word(header + LENGTH_PLACE);
 	return port_map_word(header + VERSION_PLACE) == MAP_VERSION && type < TYPES && length >= PORT_MAP_HEADER &&
 		length <= largest[type] && memchr(header + NAME_PLACE, 0, NAME_BYTES) != NULL &&
 		memcmp(header + BUILD_PLACE, port_map_game_build, sizeof(port_map_game_build)) == 0;
@@ -79,11 +78,11 @@ enum port_map_kind port_map_file_kind(const unsigned char *header, unsigned long
 		return PORT_MAP_NONE;
 	if (is_other_build(header))
 	{
-		snprintf(build, PORT_MAP_BUILD, "%.31s", (const char *)header + BUILD_PLACE);
+		snprintf(build, PORT_MAP_BUILD, "%s", (const char *)header + BUILD_PLACE);
 		return PORT_MAP_OF_OTHER_BUILD;
 	}
 	*length = port_map_word(header + LENGTH_PLACE);
-	return header_reads(header) ? PORT_MAP_LOADS : PORT_MAP_DAMAGED;
+	return header_is_valid(header, *length) ? PORT_MAP_LOADS : PORT_MAP_DAMAGED;
 }
 
 /* XOR the complete 8-byte words together. If their count is odd,
@@ -129,7 +128,7 @@ static int contents_agree(const struct port_disc_file *file, unsigned char *bloc
 	{
 		const size_t part = file->size - done < PORT_MAP_BLOCK ? (size_t)(file->size - done) : PORT_MAP_BLOCK;
 		if (seconds && seconds_now() - began > seconds)
-			return 2;
+			return PORT_MAP_TOO_SLOW;
 		errno = 0;
 		if (port_disc_read(file, done, block, part) != (long)part)
 			return -1;

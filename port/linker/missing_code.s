@@ -1,14 +1,24 @@
-# The start of stand-ins.s, which port/linker/missing_code.py writes for each program: what a stand-in for a missing function
-# does, and the handler that reports a fault. It fills in the names between at signs and adds a stand-in a function.
+# This file supplies the code that reports calls to missing functions and faults.
+# port/linker/missing_code.py uses it to start stand-ins.s for each program.
+# It fills in the names between at signs and adds a stand-in for each missing function.
 #
-# A stand-in prints the function's name, its group and the caller's address on the standard error and ends the program. The
-# handler prints the faulting instruction's address, the address it touched, the processor's error code and trap number, the
-# registers, the stack's top words and the callers. Both talk to the system's kernel directly (int 0x80; system calls 4,
-# output to a file descriptor, 174, a signal's action, 252, end the process), so they name no library function and work
-# before the C library is ready.
+# Start at port_link_stop for a missing function. It prints the function's name,
+# its group and the caller's address to standard error and ends the program.
+# With --run-through, a stand-in that knows how many bytes to pop from the stack
+# calls port_link_note on its first call and can return. Concurrent calls can
+# print the message more than once.
+#
+# Start at port_link_fault for a fault. It reports the faulting instruction's
+# address, the address it touched, the processor's error code and trap number,
+# the registers, the top words of the stack and the callers.
+#
+# Both paths use int 0x80 to call the kernel directly. They need no library
+# functions and work before the C library is ready. The system calls are
+# 4 (write), 20 (getpid), 174 (rt_sigaction), 224 (gettid), 252 (exit_group)
+# and 270 (tgkill).
 	.text
 	.p2align 4
-# %eax: a value, %edi: where the last of its eight hex digits goes
+# Writes %eax as eight hex digits. %edi says where the last of them goes. Changes %eax, %ecx, %edx and %edi.
 port_link_hex8:
 	movl	$8, %ecx
 1:	movl	%eax, %edx
@@ -20,41 +30,50 @@ port_link_hex8:
 	decl	%ecx
 	jnz	1b
 	ret
-# a missing function was called: %ecx the message, %edx its length, (%esp) the caller
-port_link_stop:
+
+# Write one line to standard error. A stand-in supplies the text in %ecx and
+# its length in %edx. For a fixed line, take both from its labels.
+	.macro	port_link_write line
 	movl	$4, %eax
 	movl	$2, %ebx
+	.ifnb	\line
+	movl	$\line, %ecx
+	movl	$\line\()_end - \line, %edx
+	.endif
 	int	$0x80
-	movl	(%esp), %eax
+	.endm
+
+# Print the stand-in's message and the return address at caller_offset bytes above %esp.
+	.macro	port_link_report_missing caller_offset
+	port_link_write
+	movl	\caller_offset(%esp), %eax
 	movl	$port_link_from_digits + 7, %edi
 	call	port_link_hex8
-	movl	$4, %eax
-	movl	$2, %ebx
-	movl	$port_link_from, %ecx
-	movl	$port_link_from_end - port_link_from, %edx
-	int	$0x80
+	port_link_write port_link_from
+	.endm
+
+# The stand-in jumps here with its caller's return address on top of the stack.
+port_link_stop:
+	port_link_report_missing 0
 	jmp	port_link_end
-# a missing function's first call, in a run that goes through: %ecx the
-# message, %edx its length, 12(%esp) after the two saves the caller
+
+# With --run-through the stand-in calls here on its first call. Its own return
+# address and the two saved registers put the caller's address 12 bytes up.
 port_link_note:
 	pushl	%ebx
 	pushl	%edi
-	movl	$4, %eax
-	movl	$2, %ebx
-	int	$0x80
-	movl	12(%esp), %eax
-	movl	$port_link_from_digits + 7, %edi
-	call	port_link_hex8
-	movl	$4, %eax
-	movl	$2, %ebx
-	movl	$port_link_from, %ecx
-	movl	$port_link_from_end - port_link_from, %edx
-	int	$0x80
+	port_link_report_missing 12
 	popl	%edi
 	popl	%ebx
 	ret
-# a fault: (signal, its information, the interrupted context), a C call;
-# the time limit's signal caught by another thread goes on to the main one
+
+# The signal handler: reports a fault, or where the program is at the time limit, and then ends the program. At the time
+# limit it can return instead (port_link_report_end). The kernel calls it as a C function with three arguments: the signal,
+# its information and the interrupted context. If another thread catches the time limit's signal, the handler sends it on
+# to the main thread and returns.
+# In the information, the address touched is at 12. In the context, the frame pointer is at 44, the stack pointer at 48, the
+# trap number at 68, the error code at 72 and the instruction's address at 76. FAULT_REGISTERS in
+# port/linker/fault_report.py has the places of the general registers.
 port_link_fault:
 	cmpl	$@TIMESIG@, 4(%esp)
 	jne	port_link_fault_report
@@ -97,21 +116,16 @@ port_link_fault_report:
 	movl	68(%eax), %eax
 	movl	$port_link_sig_trap + 7, %edi
 	call	port_link_hex8
-	movl	$4, %eax
-	movl	$2, %ebx
-	movl	$port_link_sig, %ecx
-	movl	$port_link_sig_end - port_link_sig, %edx
-	int	$0x80
+	port_link_write port_link_sig
 # the interrupted context's general registers (an SSE fault with no address
 # is named from them: the memory operand's address)
-@REGS@	movl	$4, %eax
-	movl	$2, %ebx
-	movl	$port_link_regs, %ecx
-	movl	$port_link_regs_end - port_link_regs, %edx
-	int	$0x80
-# then the interrupted stack's top words, for the code addresses among them. In a stack overflow (a page fault at a page that
-# is not there, trap 14 with error bit 0 clear, whose address lies in the stack pointer's page or above it, within @SPAN@
-# bytes) that page is missing, and reading it would fault again in here: the words begin at the page past the fault's
+@REGS@	port_link_write port_link_regs
+# Print the top stack words to help find code addresses. A stack overflow can
+# leave the stack pointer in unmapped memory. Reading it would fault again.
+# For signal 11 (segmentation fault) or 7 (bus error), trap 14 with error bit
+# 0 clear means a missing page. If that page starts at or up to @SPAN@ bytes
+# above the start of the stack pointer's page, read from the next page instead.
+	.equ	.Lpage_size, 4096
 	movl	12(%esp), %eax
 	movl	48(%eax), %esi
 	cmpl	$11, 4(%esp)
@@ -124,31 +138,30 @@ port_link_fault_report:
 	jnz	4f
 	movl	8(%esp), %edx
 	movl	12(%edx), %edx
-	andl	$-4096, %edx
+	andl	$-.Lpage_size, %edx
 	movl	%esi, %ecx
-	andl	$-4096, %ecx
+	andl	$-.Lpage_size, %ecx
 	cmpl	%ecx, %edx
 	jb	4f
 	movl	%edx, %eax
 	subl	%ecx, %eax
 	cmpl	$@SPAN@, %eax
 	ja	4f
-	leal	4096(%edx), %esi
+	leal	.Lpage_size(%edx), %esi
 4:	movl	$@WORDS@, %ebp
 2:	movl	(%esi), %eax
 	movl	$port_link_word_digits + 7, %edi
 	call	port_link_hex8
-	movl	$4, %eax
-	movl	$2, %ebx
-	movl	$port_link_word, %ecx
-	movl	$port_link_word_end - port_link_word, %edx
-	int	$0x80
+	port_link_write port_link_word
 	addl	$4, %esi
 	decl	%ebp
 	jnz	2b
-# then the frame pointer chain: the game's code keeps a frame pointer in every function, so each link names a caller however
-# large its frame. A link must be 4-byte aligned and lie above the one before it (the stack pointer first), at most @SPAN@
-# bytes; the walk ends at the first that does not, or after @FRAMES@
+# Follow the frame pointers to print the callers. Every game function keeps
+# a frame pointer, so each link names a caller regardless of the frame size.
+# The first frame pointer must be at or above the stack pointer. Each later
+# one must be above the previous one. Each pointer must be 4-byte aligned
+# and the distance from the previous address must be at most @SPAN@ bytes.
+# Stop at the first failed check or after @FRAMES@ frames.
 	movl	12(%esp), %eax
 	movl	44(%eax), %esi
 	movl	48(%eax), %eax
@@ -164,11 +177,7 @@ port_link_fault_report:
 	movl	4(%esi), %eax
 	movl	$port_link_frame_digits + 7, %edi
 	call	port_link_hex8
-	movl	$4, %eax
-	movl	$2, %ebx
-	movl	$port_link_frame, %ecx
-	movl	$port_link_frame_end - port_link_frame, %edx
-	int	$0x80
+	port_link_write port_link_frame
 	popl	%eax
 	movl	(%eax), %esi
 	cmpl	%eax, %esi
@@ -203,7 +212,7 @@ port_link_end:
 	hlt
 	.weak	port_link_time_end
 	.weak	port_fault_last_words
-# installs port_link_fault for the fault signals (run from the constructor list)
+# Installs port_link_fault for the fault signals and for the time limit's signal. It runs from the constructor list.
 port_link_install:
 	pushl	%ebx
 	pushl	%esi
@@ -218,7 +227,9 @@ port_link_install:
 # (0x08000000), since a stack overflow leaves the handler no room on its own
 port_link_action:
 	.long	port_link_fault, 0x08000004, 0, 0, 0
-# the time limit's: the same, and the interrupted system call goes on when the handler returns (0x10000000)
+# The time limit requests signal information (4) and asks the kernel to
+# restart interrupted system calls where possible (0x10000000).
+# It does not request the alternate signal stack.
 port_link_time_action:
 	.long	port_link_fault, 0x10000004, 0, 0, 0
 port_link_digits:

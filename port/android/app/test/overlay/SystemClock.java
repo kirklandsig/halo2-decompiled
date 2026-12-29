@@ -1,6 +1,7 @@
-// A clock that stands still. The test never waits.
+// The test advances this clock when it runs a delayed callback.
 package android.os;
 
 public class SystemClock {
-    public static long uptimeMillis() { return 1000; }
+    public static long now = 1000;
+    public static long uptimeMillis() { return now; }
 }

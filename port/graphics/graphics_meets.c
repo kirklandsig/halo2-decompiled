@@ -17,11 +17,7 @@
    buffer need no wait either.
 
    Usually the later draw waits for the earlier one to finish. Some
-   full-screen passes can wait for individual bands instead.
-
-   port_pipe_stage_hash also helps graphics_bands.c check whether a
-   stage's texture changes while the draw runs. It skips
-   textures that overlap the draw's own target or depth buffer. */
+   full-screen passes can wait for individual bands instead. */
 
 #define _GNU_SOURCE
 
@@ -489,21 +485,4 @@ int port_pipe_apart(struct port_pipe_draw const *n, struct port_pipe_draw const 
 	return n->same_writes && n->same_writes == m->same_writes &&
 		(n->read_to <= m->write_from || m->write_to <= n->read_from) &&
 		(m->read_to <= n->write_from || n->write_to <= m->read_from);
-}
-
-/* a stage's bytes hashed for the bands' check: 0 for one that is off, 1 for
-   one over the draw's own target or depth buffer */
-unsigned long long port_pipe_stage_hash(struct port_pipe_draw const *d, unsigned stage)
-{
-	struct port_sampler const *s = &d->q->pixel.samplers[stage];
-	struct port_pipe_range r;
-	unsigned i;
-	if (!d->q->pixel_on || !s->on || !s->bits)
-		return 0;
-	r.from = s->bits;
-	r.to = s->bits + port_raster_stage_bytes(s);
-	for (i = 0; i < d->write_count; i++)
-		if (port_pipe_meet(&r, &d->writes[i]))
-			return 1;
-	return port_raster_stage_hash(&d->q->pixel, stage);
 }

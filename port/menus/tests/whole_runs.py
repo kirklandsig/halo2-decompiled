@@ -45,7 +45,7 @@ FORGOTTEN = "reset (port/play's --forget-preferences: no word in its report)"
 
 @check
 def parallel_runs_each_tag_in_a_thread():
-    """--parallel plays the scripts of each link tag side by side and writes every table and one summary."""
+    """--parallel plays scripts with different link tags side by side and writes every table and one summary."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         fake = written(os.path.join(d, "fake_play.py"), STAND_IN)
         sdir = os.path.join(d, "scripts")
@@ -68,6 +68,8 @@ def parallel_runs_each_tag_in_a_thread():
 
 @check
 def guard_stops_a_campaign_screen():
+    """The guard stops a run when a screen of the campaign's opens, and --table-only writes the same readings again.
+    The stand-in game shows the main menu (0x6) for two seconds and then the campaign options (0xda)."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         image = build_game(d, GAME_C)
         fake = written(os.path.join(d, "guard_play.py"), GUARD_PLAY)
@@ -224,8 +226,8 @@ def guard_lets_a_game_start_go_on():
                          "+15   tap b-button            # pause screen [0xc3]: B\n")
         env = dict(os.environ, MENUS_TEST_GAME=image)
         out, mout = os.path.join(d, "play"), os.path.join(d, "menus")
-        # the script goes to port/play whole (the runtime makes its level mark: no followed copy), and the runner reads
-        # no level start of its own
+        # The script itself goes to port/play, and the runtime makes its level mark. Only with --ready does the runner
+        # write a copy in run-scripts that the runtime goes on reading. The runner reads no level start of its own.
         p = run_on_watch_clock(script, "--play", fake, "--out", out, "--menus-out", mout, "--port-out",
                                os.path.join(d, "port"), env=env)
         assert p.returncode == 1, p.stdout + p.stderr
@@ -237,7 +239,7 @@ def guard_lets_a_game_start_go_on():
         assert data["guard"] and data["guard"]["screen"] == 0xda, data["guard"]
         assert 4 <= data["guard"]["second"] < 4.2, data["guard"]
         states = [row[1] for row in data["sessions"]]
-        assert 2 in states and 3 in states, data["sessions"]
+        assert 2 in states and 3 in states, data["sessions"]        # (2: start game, 3: in game)
         text = read_file(os.path.join(mout, "start.txt"))
         assert "5.1 c_mp_pause_game_screen (0xc3)" in text, text
         assert "5.1 c_dialog_choice_screen (0x7) dialog 0xaf" in text, text
@@ -292,6 +294,7 @@ def a_dpad_press_that_moves_again_is_called_wrong():
                                     "MENUS_TEST_SAVES": "1"})
         assert p.returncode == 1, p.stdout + p.stderr
         most, moves = [int(x) for x in read_file(result).split()]
+        # (held for 3 s and read every 0.3 s: 10 reads; a move at the first and at each from the third on: 9 moves)
         assert (most, moves) == (10, 9), "the stand-in counted %d frames and moved %d times" % (most, moves)
         data = read_table(mout, "path")
         read, = [r for r in data["reads"] if r["button"] == "dpad-up"]
@@ -467,6 +470,7 @@ def a_path_plays_on_the_windows_program():
             os.chmod(os.path.join(tools, name), 0o755)
 
         def run(name, which, *extra):
+            # (port/winplay has to take DISPLAY away: the stand-in game ends with status 9 where it finds one)
             env = dict(os.environ, MENUS_TEST_GAME=which, HALO2_PORT_WINPLAY_PREFIX=os.path.join(outside, name),
                        PATH=tools + os.pathsep + os.environ["PATH"], DISPLAY=":77")
             return run_on_watch_clock(path, "--windows", *list(extra), "--menus-out", os.path.join(mout, name),
@@ -490,7 +494,7 @@ def a_path_plays_on_the_windows_program():
 
 def watch_in_process(d, image, **stand_ins):
     """Run the watch in this process over the guard check's stand-in harness, on its game's clock.
-    LIMIT is the harness's time limit in seconds, as text. STAND_INS take the place of names of the runner's.
+    D is the folder for the run's files and IMAGE the stand-in game. STAND_INS take the place of names of the runner's.
     Return a pair: what the watch read, or the RuntimeError it raised, and the path of the harness."""
     fake = written(os.path.join(d, "guard_play.py"), GUARD_PLAY)
     os.environ["MENUS_TEST_GAME"] = image
@@ -552,6 +556,8 @@ def a_press_right_after_a_move_is_held_to_the_moved_row():
             ("START", "start-button"), ("A", "a-button"), ("B", "b-button"), ("UP", "dpad-up"))])
         got, _ = watch_in_process(d, image)
         reads = [r for r in got["reads"] if r["button"] == "a-button"]
+        # The count of A is the press's number N, and the move before press N goes to row 1 + N % 2 * 4.
+        # A reading of the focus is [second, window, screen, row, rows], so [3] is the row.
         late = [r["most"] for r in reads if state_at(got["focus"], r["before"])[3] != 1 + r["most"] % 2 * 4]
         assert len(reads) == 12 and not late, "%d reads, the row from before the move at %s" % (len(reads), late)
 

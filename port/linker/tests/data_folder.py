@@ -28,7 +28,8 @@ from .case import ROOT, fresh, passed, rel, source, verdict
 
 
 DATA_HOST = source("data_host_test.c")
-# LOOKS make the look at the start. READERS read a map's header, and the player's copy, be it a folder or an image.
+# "The look" is the program's check of the player's data before main. It prints a line for each fault. LOOKS are its files.
+# READERS read a map's header, and the player's copy, be it a folder or an image.
 LOOKS = ["port/link/" + name for name in ("data_folder.c", "data_looks.c", "data_maps.c", "data_fonts.c")]
 READERS = ["port/link/map_file.c", "port/runtime/disc_files.c", "port/runtime/disc_image.c"]
 
@@ -64,8 +65,12 @@ def said_while(call):
 def data_lines_at_once(link, image, folder, env, ddir):
     """Check that the program's lines on the game's data are printed while the run goes, not at its end.
     A Linux run's come from its pipe, a Windows run's from the file its standard error goes to.
+    image is the Linux program. folder is the data folder whose a.map is cut short.
+    A shell script stands in for the Windows program. It writes two lines on the data, the second in two parts. It also
+    writes text that must not be printed: lines on other things, and a last line with no end.
     Both programs go on for 3 s after their last line, so a line printed in time comes at least 1.5 s before the end.
-    The Windows run's two lines are a second apart. Return a list of what is wrong."""
+    The script's two lines are a second apart, and windows_wait reads the file every 0.5 s. So they must be printed at
+    least 0.4 s apart. Return a list of what is wrong."""
     wrong = []
     wanted = "port link: game data: a.map is cut short: 2108 of its 2148 bytes are there. Copy it again."
     run_env = dict(env, HALO2_PORT_DRIVE_D=str(folder), PORT_TEST_WAIT="1")
@@ -87,7 +92,9 @@ def data_lines_at_once(link, image, folder, env, ddir):
 
 
 def demo_refusals(demo, path, ddir, env):
-    """demo.py --data on folders no run starts with, and on one whose maps folder is named in capitals. [what is wrong]."""
+    """Check which folders demo.py takes after --data, and the reason it gives for each one it refuses.
+    demo is the loaded module and path is its file. The caller must have made ddir/data/maps.
+    One of the folders it must take has its maps folder named in capitals. Return a list of what is wrong."""
     wrong = []
     for name in ("bare", "disc", "shut", "capitals/MAPS"):
         (ddir / name).mkdir(parents=True)
@@ -151,15 +158,18 @@ def check_player_levels(out):
                    "plain one, an option after -- counts" % DEMO)
 
 
-def check_player_command(link, out):
+def check_player_command(link, out, compiler):
     """The player's one command, link.py and the program have the same words for a line on the game's data, and the command
     refuses a folder that is no copy of the data."""
     folder, demo = fresh(out / "player"), load_file(ROOT / DEMO, "port_link_test_demo")
     import demo_run     # (demo.py has put its own folder on the path)
     (folder / "data" / "maps").mkdir(parents=True)
     words, faults = link.DATA_LINE_START.decode("ascii"), []
-    source = (ROOT / "port" / "link" / "data_looks.h").read_text()
-    if demo_run.DATA_LINE != words or '#define PREFIX "%s"\n' % words not in source:
+    # Compare the complete prefix after the compiler joins its parts.
+    program = folder / "prefix"
+    source = '#include "port/link/data_looks.h"\nint main(void) { fputs(PREFIX, stdout); }\n'
+    subprocess.run([compiler, "-x", "c", "-", "-o", program], cwd=ROOT, input=source, text=True, check=True)
+    if demo_run.DATA_LINE != words or subprocess.check_output([program]) != link.DATA_LINE_START:
         faults.append("the words of a line on the game's data differ")
     faults += demo_refusals(demo, ROOT / DEMO, folder, test_settings.fresh())
     shutil.rmtree(folder, ignore_errors=True)
@@ -218,7 +228,9 @@ def unchanged(maps):
 
 class DataCases:
     """The folders of the data check, made in a folder of its own. cases: [(name, the setting or None for none, what each line must
-    hold, in any order)]."""
+    hold, in any order)]. The setting is the value of HALO2_PORT_DRIVE_D, which names the data folder.
+    The program names at most 8 faulty maps and 8 faulty fonts, and counts the others in one more line. It reads at most
+    11 names of a font table."""
 
     def __init__(self, ddir):
         self.ddir, self.cases = ddir, []
@@ -230,7 +242,9 @@ class DataCases:
         self.cases.append((name, setting, list(wanted)))
 
     def folder(self, name, change, *wanted, setting=None, **words):
-        """A whole folder with one change. words: data_folder's."""
+        """Make a whole folder, change it and add it as a case. change is called with the path of its maps folder.
+        setting is None or a function that gets the folder's path and returns the case's setting. With None the setting
+        is the folder's path. wanted: what each line must hold. words: data_folder's."""
         whole, maps = data_folder(self.ddir, name, **words)
         change(maps)
         self.add(name, setting(whole) if setting else whole, *wanted)
@@ -239,7 +253,7 @@ class DataCases:
         self.folder(name, lambda maps: change(maps / "fonts"), *wanted)
 
     def map(self, name, *wanted, **words):
-        """A whole folder in which one map is another. words: data_map's."""
+        """Add a case: a whole folder whose a.map is written anew. words: data_map's, for that one map."""
         self.folder(name, lambda maps: data_map(maps / "a.map", **words), *wanted)
 
     def whole(self):
@@ -306,12 +320,18 @@ class DataCases:
         self.folder("a folder named as a map", lambda maps: (maps / "b.map").mkdir(), "b.map is no file. Copy it again.")
 
     def other_maps(self):
-        """Maps of another build of the game, and files that are no map of it."""
+        """Maps of another build of the game, and files that are no map of it.
+        A length no map has is over the largest for its kind, or under the 0x800 bytes of the header. The largest is
+        0x11800000 for kind 0, 0x5000000 for kind 1 and 0x20800000 for kind 4 (port/link/map_file.c).
+        0x80000900 is negative when it is read as a signed number."""
         another, no_map = b"11081.07.04.30.0934.main", ".map is no map file of this game, or a damaged one"
         self.folder("another build", unchanged, " and others) are of another build of the game (%s): "
                                                 "" % another.decode(), build=another)
         self.map("one of another build", "a.map is of another build of the game (02.01.07.4998): this program loads only the "
                  "maps of build 02.09.27.09809", build=b"02.01.07.4998")
+        longest = "1" * 31
+        self.map("longest build", "a.map is of another build of the game (%s)" % longest, build=longest.encode())
+        self.map("unterminated build", "a" + no_map, build=b"1" * 32)
         self.map("no build", "a" + no_map, build=b"\x07\x08")
         self.map("a build of letters", "a" + no_map, build=b"unknown")
         for name, line, forms in (
@@ -393,8 +413,8 @@ def source_enum(text, name):
 
 def data_names_agree():
     """Check that the files of LOOKS and map_file.c agree with the game's source. Compare the build, the largest file of each
-    type of map, the header's version and places, and the fonts' version. Also check that start.cpp has the game's own test
-    for when it gives a map up. Return a list of what differs."""
+    type of map, the header's version, the fonts' version, and the shared files that a map needs, with their places in the
+    header. Also check that start.cpp has the game's own test for when it gives a map up. Return a list of what differs."""
     def text(name):
         return (ROOT / source_tree.path_of(name)).read_text(errors="replace")
     wrong = []
@@ -669,7 +689,8 @@ class WindowsStarts:
 
 
 def windows_data_program(link, probe, tools, dlls, folder):
-    """The look with the runtime's host layer, linked for Windows with the older C library."""
+    """Build the look, data_host_test.c and the runtime's host layer as a Windows program in folder, and return its path.
+    It is linked with msvcrt.dll, the older C library. A step that fails raises SystemExit."""
     runtime, host, program = probe.load_runtime_test(), folder / "data-host.c", folder / "data.exe"
     host.write_text(DATA_HOST)
 

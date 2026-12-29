@@ -45,7 +45,10 @@ the test of one of its folders: each of its compiler calls gets the
 checkers, and the reports of all its programs are sorted.
 
 What a run leaves, in build/checks/NAME/: the checkers' own reports
-(log.PID), findings.tsv with one row for each place, and summary.txt. The exit
+(log.PID), findings.tsv with one row for each place, summary.txt, and
+alignment.tsv where there is something for the table by function (reports.py).
+The race detector on Linux also keeps the program of a log that has a report
+(log-program.PID). The exit
 status is 0 when every finding is in the list of known ones, 1 when one is
 new, and port/play/run.py's own when that is not 0. With --command it is 3
 when nothing is new and the command itself failed. With --threads it is not 0
@@ -94,7 +97,7 @@ RACES_SETTING = "RACES_LOG"
 RACES_GIVEN = "PORT_CHECKS_RACES_GIVEN"     # leaves races.c empty where --command has the object made already
 WINDOWS_LINK_SETTING = "_LINK_"     # what the linker for Windows programs adds to its own words
 
-# --undefined's words: clang's name for the check, and what it finds
+# --undefined's words: clang's name for the check, and what it finds (that text is for the reader: no code uses it)
 UNDEFINED = collections.OrderedDict([
     ("shift", ("shift-exponent", "a shift by a negative count, or by the type's width or more")),
     ("overflow", ("signed-integer-overflow", "a signed sum, product or negation that does not fit its type")),
@@ -135,7 +138,8 @@ ADDRESS_GAME_FLAGS = ["-mllvm", "-asan-mapping-offset=0x20000000", "-mllvm", "-a
 # this flag one inline-only function is lost to a stand-in.)
 CHECKED_GAME_OPT = "1"
 CHECKED_GAME_FLAGS = ["-fno-inline"]
-# one of two class tables would be kept wrong by the linker without it
+# Stops the linker from dropping globals that it takes for unused under the
+# address checker. Without this flag it would keep one of two class tables wrong.
 ADDRESS_DRIVER_WORDS = ["-fno-sanitize-address-globals-dead-stripping"]
 OVERRIDE_SETTING = "CCC_OVERRIDE_OPTIONS"
 # --command: what a test needs beside the checkers
@@ -153,11 +157,13 @@ COMMAND_LEAVES_OUT = ("float", "bool", "promises")
 # The exit status when nothing is new and the command itself failed. A checker takes address space and moves what a test
 # may look for, so this is no finding; but a test that did not build ends so too, and nothing in it was looked at.
 COMMAND_FAILED = 3
-# (some tests have a program stopped by a signal, and look at what the port makes of it)
+# Added to the checkers' own settings under --command: they leave these signals to the program. Some tests have a program
+# stopped by a signal, and look at what the port makes of it.
 COMMAND_RUN = ":handle_segv=0:handle_sigbus=0:handle_sigfpe=0:handle_sigill=0"
 
-# what a checked program starts with when the environment says nothing
-# (checks.c has the same for a start by hand); a run adds the log's place
+# the checkers' own settings for every run with them; settings adds the log's
+# place. checks.c has a copy for a program that is started by hand, with two
+# options more for the address checker: change both places
 ADDRESS_RUN = "halt_on_error=0:detect_leaks=0:use_sigaltstack=0:detect_stack_use_after_return=1:" \
     "max_uar_stack_size_log=17:quarantine_size_mb=32:malloc_context_size=8:detect_odr_violation=0"
 UNDEFINED_RUN = "halt_on_error=0:print_stacktrace=1"
@@ -273,7 +279,9 @@ def play_command(args, found, folder, rest):
 
 
 def command_environment(address, undefined, folder, threads=False):
-    """The environment that puts the checkers into every compiler call of a command, and their reports into the folder."""
+    """The environment that puts the checkers into every compiler call of a command, and their reports into the folder. The
+    caller sees to it that a checker is left when those of COMMAND_LEAVES_OUT are taken away. What the command's links need
+    beside the checkers' library (command_clock.c, races.c) is compiled into the folder here."""
     kinds = [w for w in undefined or () if w not in COMMAND_LEAVES_OUT]
     found = settings(address, kinds, pools=False, threads=threads)
     added = ADDRESS_GAME_FLAGS + clock_for_command(folder) if address else []

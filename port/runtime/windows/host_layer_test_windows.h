@@ -83,6 +83,12 @@ static void test_wide_names(void)
 	}
 	TEST_CHECK("port_host_wide_name", "gives each path the form the system needs (23 paths)",
 		right == sizeof(forms) / sizeof(forms[0]) && right == 23);
+	/* UTF-8 encodes the superscript digits with two bytes each. */
+	TEST_CHECK("port_host_wide_name", "COM and LPT take superscript 1, 2 and 3 as device digits, but not zero",
+		strncmp(wide_form("C:/COM\xc2\xb9"), "\\\\?\\", 4) == 0 &&
+		strncmp(wide_form("C:/lpt\xc2\xb2.map"), "\\\\?\\", 4) == 0 &&
+		strncmp(wide_form("C:/com\xc2\xb3"), "\\\\?\\", 4) == 0 &&
+		strcmp(wide_form("C:/COM0/lpt0"), "C:\\COM0\\lpt0") == 0);
 	TEST_CHECK("port_host_wide_name", "a path of 239 characters goes plain, one of 240 in the longer form",
 		turns_long_at_240("C:\\", "\\\\?\\C:\\", 3));
 	/* the same on another PC's share, as a folder dropped from it is named */
@@ -188,8 +194,10 @@ static void test_thread_ids(void)
 		layer_seconds < 0.5);
 }
 
-/* pthread_join returns once the thread has ended, not only its routine (as glibc's join): 200 threads, each looked
-   at at once after its join. A thread that has ended can no longer be opened by its id, or its handle is signalled */
+/* Checks across 200 threads that pthread_join returns only after the thread
+   itself has ended, not just its routine, matching glibc's pthread_join.
+   Inspects each thread right after its join. A thread that has ended either
+   cannot be opened by its ID or has a signaled handle. */
 static void test_joined_threads(void)
 {
 	pthread_t thread;
@@ -198,12 +206,12 @@ static void test_joined_threads(void)
 	{
 		unsigned long id = 0;
 		void *handle;
-		long long now = 0;
+		const long long zero_timeout = 0;
 		if (pthread_create(&thread, NULL, say_its_id, &id) != 0 || pthread_join(thread, NULL) != 0)
 			continue;
 		joined++;
 		handle = OpenThread(SYNCHRONIZE, 0, id);
-		if (handle && NtWaitForSingleObject(handle, 0, &now) != 0)
+		if (handle && NtWaitForSingleObject(handle, 0, &zero_timeout) != 0)
 			running++;
 		if (handle)
 			NtClose(handle);

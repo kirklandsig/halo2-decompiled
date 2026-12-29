@@ -11,8 +11,9 @@
    first frame shows how many pixels the second pass must cover.
    Each scene checks its own result.
    - Draw slanted rectangles in white, writing depth. Redraw them in red
-     with an alpha test and equal depth. Every white pixel must turn red.
-     Repeat for z and w.
+     with a final combiner, an alpha test and equal depth. Every white pixel
+     must turn red. Repeat with less or equal, for z and w. Pass "layers"
+     to run just these checks, which also apply to the lighter shaders.
    - Clear each cell to a different depth. A red rectangle at that depth
      must appear. A blue rectangle two steps away must disappear.
    - Repeat with the same depths written through a lock.
@@ -254,25 +255,37 @@ static D3DSurface *begin_white_frame(DWORD mode)
 	return back;
 }
 
-/* surfaces drawn, then drawn again where the depth is equal (ON_Z or ON_W); and the words read back */
+/* Test the unadjusted comparison even on a card that needed a correction in the
+   startup check. Neither layer can rely on a readback between the two draws. */
+static counts redraw(DWORD mode, DWORD comparison)
+{
+	static D3DPIXELSHADERDEF program;
+	D3DSurface *back = begin_white_frame(mode);
+	equal_pass(mode);
+	D3DDevice_SetRenderState(D3DRS_ZFUNC, comparison);
+	show_register(&program, 0, VERTEX_COLOR_REGISTER);
+	slanted(mode, RED);
+	D3DDevice_SetPixelShaderProgram(NULL);
+	return end_frame(back);
+}
+
 static void drawn_then_equal(DWORD mode)
 {
-	D3DSurface *back;
 	char const *const name = mode == ON_Z ? "z" : "w";
-	counts alone, both;
-	DWORD sum;
-	back = begin_white_frame(mode);
-	sum = checksum(g_depth, WIDTH, HEIGHT);
-	alone = end_frame(back);
-	back = begin_white_frame(mode);
-	equal_pass(mode);
-	slanted(mode, RED);
-	both = end_frame(back);
+	D3DSurface *back = begin_white_frame(mode);
+	DWORD const sum = checksum(g_depth, WIDTH, HEIGHT);
+	counts const alone = end_frame(back);
+	float const before = port_pixel_layers_nearer_choose(0.0f);
+	counts const equal = redraw(mode, D3DCMP_EQUAL);
+	counts const less_equal = redraw(mode, D3DCMP_LESSEQUAL);
+	port_pixel_layers_nearer_choose(before);
 	printf("depth drawn on %s: %lu pixels white alone; with the equal pass %lu white left, %lu red; words %08lx\n", name,
-		alone.white, both.white, both.red, (unsigned long)sum);
-	TEST_CHECK("depth", mode == ON_Z ? "drawn on z, then equal: every pixel drawn again" :
-		"drawn on w, then equal: every pixel drawn again",
-		alone.white > MIN_SLANTED_PIXELS && both.white == 0 && both.red == alone.white);
+		alone.white, equal.white, equal.red, (unsigned long)sum);
+	printf("depth less or equal on %s: %lu white left, %lu red\n", name, less_equal.white, less_equal.red);
+	TEST_CHECK("depth", mode == ON_Z ? "drawn on z, then equal and less or equal: every pixel drawn again" :
+		"drawn on w, then equal and less or equal: every pixel drawn again",
+		alone.white > MIN_SLANTED_PIXELS && equal.white == 0 && equal.red == alone.white &&
+		less_equal.white == 0 && less_equal.red == alone.white);
 }
 
 /* Read back the cells and check that every red rectangle and no blue one passed. */
@@ -345,7 +358,7 @@ static void moved_by_the_offset(bool with_program)
 		drawn > MIN_SLANTED_PIXELS && m.moved == drawn && m.still == 0 && m.other == 0);
 }
 
-int main()
+int main(int argc, char **argv)
 {
 	D3DPRESENT_PARAMETERS parameters = present_parameters(WIDTH, HEIGHT);
 	void *device = NULL;
@@ -365,10 +378,13 @@ int main()
 
 	drawn_then_equal(ON_Z);
 	drawn_then_equal(ON_W);
-	cleared_then_equal();
-	written_then_equal();
-	moved_by_the_offset(false);
-	moved_by_the_offset(true);
+	if (argc != 2 || strcmp(argv[1], "layers"))
+	{
+		cleared_then_equal();
+		written_then_equal();
+		moved_by_the_offset(false);
+		moved_by_the_offset(true);
+	}
 	port_backend_counts(counted);
 	printf("frames checked %lu, different %lu\n",
 		counted[PORT_BACKEND_FRAMES_CHECKED], counted[PORT_BACKEND_FRAMES_DIFFERENT]);

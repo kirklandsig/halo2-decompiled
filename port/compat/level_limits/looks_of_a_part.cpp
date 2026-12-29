@@ -1,7 +1,7 @@
 // Tests how the game picks the pieces to draw for the parts of a model. An object keeps the number of the look that each of
 // its parts shows. The model that is drawn can have fewer parts than the object, and a part of it fewer looks or none.
-// Missing parts and parts without looks show nothing. If the requested look is missing, the previous one can still
-// show.
+// Missing parts and parts without looks show nothing. If the requested look is missing, the previous one can still show.
+// The game calls a part a region, a look a permutation and a piece a section.
 // @with src/rendering/object_render_cache.cpp src/rendering/structures.cpp src/objects/object_regions.cpp
 
 #include "../../../src/rendering/render_visibility_lists.cpp"
@@ -11,7 +11,7 @@
 #include "record_pool_test.h"
 
 enum { DEFINITION, MODEL, TAGS };
-enum { PARTS = 2, SHOWN = 3, NOT_SET = 77 };
+enum { OBJECT_PARTS = 4, MODEL_PARTS = 2, SHOWN_PIECE = 3, MISSING_LOOK = 100, NOT_SET = 77 };
 
 s_record_pool *g_object_headers;
 s_tag_instance *g_tag_instances;
@@ -25,16 +25,16 @@ bool __fastcall geometry_cache_block_acquire(s_geometry_block_info *block, dword
 /* The search for the triangle that was hit ends here, once the piece is known. */
 bool s_collision_model_lookup::initialize(long) { return false; }
 
-static s_model_section_record pieces[SHOWN + 1];
+static s_model_section_record pieces[SHOWN_PIECE + 1];
 static s_render_model_permutation_sections part_looks[1];
-static s_render_model_region_sections parts[PARTS];
+static s_render_model_region_sections parts[MODEL_PARTS];
 static s_render_model_tag_view model;
 
 /* An object with 4 parts and the look that each of them shows. */
 static struct s_made_object
 {
 	byte object[sizeof(s_object_common_datum)];
-	byte looks[4 * k_region_permutation_bytes];
+	byte looks[OBJECT_PARTS * k_region_permutation_bytes];
 } made;
 
 /* Returns the piece for the first part when the choice of loaded pieces agrees with the list of pieces shown.
@@ -79,7 +79,7 @@ static bool is_hit(long part, long look_count, byte look)
 	parts[0].permutation_count = look_count;
 	made.looks[part] = look;
 	render_model_get_lightmap_triangle(&hit, MODEL, &triangle);
-	return triangle.section_index == SHOWN;
+	return triangle.section_index == SHOWN_PIECE;
 }
 
 static void port_test(void)
@@ -96,26 +96,26 @@ static void port_test(void)
 	tags[MODEL].bytes = (byte *)&model;
 	g_tag_instances = tags;
 	for (long level = 0; level < k_render_model_level_count; level++)
-		part_looks[0].section_indices[level] = SHOWN;
+		part_looks[0].section_indices[level] = SHOWN_PIECE;
 	model.regions = parts;
-	model.region_count = PARTS;
+	model.region_count = MODEL_PARTS;
 	model.sections = pieces;
 	model.section_count = NUMBEROF(pieces);
 	parts[0].permutations = parts[1].permutations =
 		(s_render_model_permutation_sections *)(memory_before_a_wall(sizeof(part_looks)));
 	memcpy(parts[0].permutations, part_looks, sizeof(part_looks));
 	parts[1].permutation_count = 1;
-	pieces[SHOWN].block.block_size = 1;
+	pieces[SHOWN_PIECE].block.block_size = 1;
 
-	limit_check(piece_for(1, 0) == SHOWN, "the look that a part shows picks its piece");
+	limit_check(piece_for(1, 0) == SHOWN_PIECE, "the look that a part shows picks its piece");
 	limit_check(piece_for(1, NONE) == NONE, "a part without a look shows nothing");
 	limit_check(piece_for(0, 0) == NONE, "so does one that has no looks");
 	parts[0].permutation_count = 1;
-	limit_check(parts_drawn() == PARTS, "of an object with 4 parts the 2 are drawn that its model has");
+	limit_check(parts_drawn() == MODEL_PARTS, "of an object with 4 parts the 2 are drawn that its model has");
 	limit_check(is_hit(0, 1, 0), "a hit finds the piece that the part shows");
-	limit_check(!is_hit(0, 1, 100) && !is_hit(0, 0, 0), "but none for a look that is not there");
-	limit_check(!is_hit(3, 1, 0), "nor for a part that is not drawn");
-	looks_drawn_before[0] = 100;
-	made.looks[0] = 100;
-	limit_check(parts_drawn() == PARTS, "a part with a look that is not there does no harm");
+	limit_check(!is_hit(0, 1, MISSING_LOOK) && !is_hit(0, 0, 0), "but none for a look that is not there");
+	limit_check(!is_hit(OBJECT_PARTS - 1, 1, 0), "nor for a part that is not drawn");
+	looks_drawn_before[0] = MISSING_LOOK;
+	made.looks[0] = MISSING_LOOK;
+	limit_check(parts_drawn() == MODEL_PARTS, "a part with a look that is not there does no harm");
 }

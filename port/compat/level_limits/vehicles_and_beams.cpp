@@ -1,5 +1,7 @@
 // Tests that the game loads a level with too many points on a vehicle or sprites in a beam of light.
 // It keeps up to 16 hover points and 16 friction points per vehicle and 256 sprites per strip.
+// The friction points are the wheels and other ground contacts, and contact_count is their number.
+// A beam is made of strips of sprites.
 // The numbers change in memory as the level loads.
 
 #include "../../../src/maps/map_tags_and_load_progress.cpp"

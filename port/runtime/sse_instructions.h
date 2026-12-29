@@ -21,9 +21,10 @@ struct port_sse_move
    byte behind its 0f */
 #define PORT_SSE_KEY(prefix, code) ((prefix) << 8 | (code))
 
-/* the packed instructions with two registers and no byte behind them. The
-   ones that read half of a register's bytes, which need no boundary, are not
-   among them (cvtps2pd, cvtdq2pd) */
+/* Packed SSE and SSE2 instructions that take an XMM register and a 16-byte
+   memory operand, with no trailing immediate byte. Instructions that read
+   only eight bytes from memory (cvtps2pd, cvtdq2pd) need no 16-byte
+   alignment and are omitted. */
 #define PORT_SSE_PACKED(EACH) \
 	EACH(0, 0x14, "unpcklps") EACH(0, 0x15, "unpckhps") EACH(0, 0x51, "sqrtps") EACH(0, 0x52, "rsqrtps") EACH(0, 0x53, "rcpps") \
 	EACH(0, 0x54, "andps") EACH(0, 0x55, "andnps") EACH(0, 0x56, "orps") EACH(0, 0x57, "xorps") EACH(0, 0x58, "addps") \
@@ -77,35 +78,43 @@ static void port_sse_compute(unsigned int key, unsigned int number, unsigned cha
 	{
 #define PORT_SSE_CASE(prefix, code, name) case PORT_SSE_KEY(prefix, code): PORT_SSE_RUN(name, to, from); break;
 	PORT_SSE_PACKED(PORT_SSE_CASE)
-	case PORT_SSE_KEY(0, 0xc2):
-	case PORT_SSE_KEY(0x66, 0xc2):
-		switch (key >> 8 << 3 | (number & 7))
+#undef PORT_SSE_CASE
+	case PORT_SSE_KEY(0, 0xc2):    /* cmpps */
+	case PORT_SSE_KEY(0x66, 0xc2): /* cmppd */
+		/* Only the low three bits select the comparison. The assembler needs a literal for each. */
+		switch (number & 7)
 		{
 #define PORT_SSE_COMPARE(n) \
-		case n: PORT_SSE_RUN("cmpps $" #n ",", to, from); break; \
-		case 0x66 << 3 | n: PORT_SSE_RUN("cmppd $" #n ",", to, from); break;
+		case n: \
+			if (key == PORT_SSE_KEY(0, 0xc2)) \
+				PORT_SSE_RUN("cmpps $" #n ",", to, from); \
+			else \
+				PORT_SSE_RUN("cmppd $" #n ",", to, from); \
+			break;
 		PORT_SSE_COMPARE(0) PORT_SSE_COMPARE(1) PORT_SSE_COMPARE(2) PORT_SSE_COMPARE(3)
 		PORT_SSE_COMPARE(4) PORT_SSE_COMPARE(5) PORT_SSE_COMPARE(6) PORT_SSE_COMPARE(7)
+#undef PORT_SSE_COMPARE
 		}
 		break;
-	case PORT_SSE_KEY(0, 0xc6): /* two parts of the register, two of the operand */
+	case PORT_SSE_KEY(0, 0xc6): /* shufps: two 32-bit parts from the register, two from the operand */
 		for (i = 0; i < 4; i++)
 			r[i] = (i < 2 ? a : b)[number >> (2 * i) & 3];
 		memcpy(to, r, 16);
 		break;
-	case PORT_SSE_KEY(0x66, 0xc6):
-		for (i = 0; i < 4; i++)
-			r[i] = (i < 2 ? a : b)[(number >> (i / 2) & 1) * 2 + i % 2];
-		memcpy(to, r, 16);
+	case PORT_SSE_KEY(0x66, 0xc6): /* shufpd: one 64-bit half from the register, one from the operand */
+		if (number & 1)
+			memcpy(to, to + 8, 8);
+		memcpy(to + 8, number & 2 ? from + 8 : from, 8);
 		break;
-	case PORT_SSE_KEY(0x66, 0x70):
+	case PORT_SSE_KEY(0x66, 0x70): /* pshufd: four 32-bit parts selected from the operand */
 		for (i = 0; i < 4; i++)
 			r[i] = b[number >> (2 * i) & 3];
 		memcpy(to, r, 16);
 		break;
-	case PORT_SSE_KEY(0xf3, 0x70): /* the operand, with four 16-bit parts selected from one half, possibly more than once */
-	case PORT_SSE_KEY(0xf2, 0x70):
+	case PORT_SSE_KEY(0xf3, 0x70): /* pshufhw: shuffle the high half */
+	case PORT_SSE_KEY(0xf2, 0x70): /* pshuflw: shuffle the low half */
 	{
+		/* Select four 16-bit parts, possibly repeated. Keep the other half intact. */
 		memcpy(to, from, 16);
 		const unsigned int offset = (key >> 8) == 0xf3 ? 8 : 0;
 		for (i = 0; i < 4; i++)
@@ -213,12 +222,12 @@ static uint32_t port_sse_operand(const unsigned char **at, const uint32_t regist
 	return address;
 }
 
-/* The instruction at code, with the general registers in the order its
-   encoding numbers them (eax, ecx, edx, ebx, esp, ebp, esi, edi): 1 when
-   it is one of those above and its operand is not on a 16-byte boundary,
-   with *move filled. Reads no byte past the end of such an instruction
-   (the processor has just read them all), and stops at the first byte
-   that is not one. */
+/* Decodes a supported SSE instruction at code into *move. Returns 1 if it
+   has a memory operand that is not 16-byte aligned, or 0 otherwise. Pass
+   the general registers in x86 encoding order: eax, ecx, edx, ebx, esp,
+   ebp, esi, edi. Reads no byte past the end of a supported instruction
+   (the processor has just read them all) and stops at the first byte that
+   does not match one. */
 static int port_sse_decode(const unsigned char *code, const uint32_t registers[8], struct port_sse_move *move)
 {
 	const unsigned char *at = code;

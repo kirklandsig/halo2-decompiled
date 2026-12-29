@@ -1,7 +1,9 @@
 """The page for the player, READ ME FIRST.txt, which player_folder.py puts into each folder.
 
 PAGE_TEXT is the page. A word between two @ marks a place to fill in. WINDOWS_PAGE and LINUX_PAGE supply the
-words specific to each system. page supplies SOURCE, LINE, OPENING and CONTROLS and puts them together."""
+words specific to each system. page supplies SOURCE, LINE, OPENING and CONTROLS and puts them together.
+Begin with page, at the end. It does not fill @FILMS@ in WINDOWS_PAGE: windows_files in player_folder.py
+does that first, from FILMS."""
 
 import re
 import textwrap
@@ -328,14 +330,16 @@ def page(words, source, demo):
     For Linux, pass LINUX_PAGE as words. For Windows, pass a copy of WINDOWS_PAGE
     with @FILMS@ in MUSIC replaced by the entry in FILMS for this build.
     source is the project's address. demo is port/window/demo.py, which supplies
-    the first steps of the game and the table of keys."""
+    the words on a level's opening scene and the table of keys. The table names
+    demo.py's option --walk. The page names the setting that the option sets,
+    HALO2_PORT_WINDOW_WALK.
+    Raises ValueError if a place in the page has no words."""
     text = PAGE_TEXT
-    for name, value in dict(
-            words, SOURCE=source,
-            LINE="=" * len(text.split("\n")[0].replace("@SYSTEM@", words["SYSTEM"])),
-            OPENING="\n".join(demo.OPENING_SCENE),
-            CONTROLS="\n".join("    " + line for line in demo.controls_table()).replace(
-                "(--walk for", "(HALO2_PORT_WINDOW_WALK for")).items():
+    title = text.split("\n", 1)[0].replace("@SYSTEM@", words["SYSTEM"])
+    values = dict(words, SOURCE=source, LINE="=" * len(title), OPENING="\n".join(demo.OPENING_SCENE))
+    controls = "\n".join("    " + line for line in demo.controls_table())
+    values["CONTROLS"] = controls.replace("(--walk for", "(HALO2_PORT_WINDOW_WALK for")
+    for name, value in values.items():
         text = text.replace("@%s@" % name, value)
     left = re.search(r"@[A-Z_]+@", text)
     if left:

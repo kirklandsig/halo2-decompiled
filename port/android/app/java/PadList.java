@@ -7,7 +7,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 
-// Write the report's line on gamepads: those that Android lists, and which of them the player has used in this run.
+// Write the line on gamepads for the report of a run, which the player can share (LastRun): the gamepads that Android lists,
+// and which of them the player has used in this run.
 // The report gives the numbers of a gamepad's maker and product. It filters the name and may leave it out.
 // It also says which player used it, if any, and whether a used gamepad is gone.
 final class PadList {
@@ -35,8 +36,8 @@ final class PadList {
 
     // Write the line anew. The argument has what name() returned for each gamepad that Android lists now, by Android's
     // number for the device.
-    // Gamepads that the player used and that are now gone come last.
-    // Omit a repeat if the line already has the same name, maker, product and player number.
+    // Gamepads that the player used and that are now gone come last. Leave out a gone one if the line already has the same
+    // name, maker, product and player number, since a gamepad can come back under another number.
     void update(Map<Integer, String> listed) {
         List<String> words = new ArrayList<>();
         for (Map.Entry<Integer, String> one : listed.entrySet())

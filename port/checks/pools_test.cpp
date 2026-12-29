@@ -4,6 +4,11 @@
 
    Begin at the end: port_checks_test_case gets a case's name and asks the function that has it.
 
+   A finding is a report of one of the checkers. Every use of closed memory is a finding, and a use of open memory is
+   none.
+   marks.h explains these two words, and "marked" and "followed" too. XPhysicalProtect is the console's call by which a
+   piece of its memory gets a new owner: checks.c opens the piece there and forgets what was marked in it.
+
      record_case, followed_pool_case,
      whole_state_case                   the records of a pool (src/base/record_pool.cpp)
      cache_case, small_cache_case       the page caches (src/memory/physical_memory.cpp)
@@ -236,7 +241,10 @@ __declspec(noinline) long port_checks_test_member(s_test_object *object)
 /* What a case function gives back: 0 or more when the case was played, below 0 when it could not be, and then main ends
    with status 3. -1: the pool or a record was not made. -3: the state's memory was not given. -4: a call of the game's
    failed or gave another place than it should. -5: the console's memory was not to be had. NO_SUCH_CASE: the name is none
-   of this function's cases */
+   of this function's cases (small_cache_case gives 0 for such a name). In "salt", "again", "pages-disposed",
+   "pages-freed"
+   and "level" a 100 or 200 says that the game's code gave another answer than it should. main prints the number, and
+   pools_test.py does not look at it */
 enum { NO_SUCH_CASE = -2 };
 
 /* The cases of the two small caches, "font" and "decal": an entry of 100 bytes
@@ -283,8 +291,8 @@ static long small_cache_case(const char *name, char *state)
 }
 
 /* Makes a heap of the game's own kind with three filled blocks, the middle one of "middle" bytes. True when the heap gave
-   all three. heap_case and object_case begin with it. The menus' heap fills its gaps again and never moves a block, the
-   objects' heap does the opposite */
+   all three. heap_case and object_case begin with it. The menus' heap fills its gaps again and never moves its blocks
+   together, the objects' heap does the opposite. A block that is made longer can move in both */
 static bool heap_with_blocks(s_loop_allocator *heap, bool objects, long middle, void *block[3])
 {
 	loop_allocator_initialize(heap, 0x800, objects ? "objects" : "ui memory pool", NULL);
@@ -569,7 +577,9 @@ static long record_case(const char *name)
 	return NO_SUCH_CASE;
 }
 
-/* a pool in a block of the page allocator, and one made anew over the console's memory */
+/* The cases with a pool whose records lie outside the game state, in memory that checks.c follows from owner to
+   owner: a
+   pool in a block of the page allocator, and one made anew over the console's memory */
 static long followed_pool_case(const char *name)
 {
 	if (strcmp(name, "pages") == 0 || strcmp(name, "pages-state") == 0)

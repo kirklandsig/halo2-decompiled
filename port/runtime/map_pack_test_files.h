@@ -73,8 +73,9 @@ static DWORD sum_of(const BYTE *bytes, DWORD size)
 	return sum;
 }
 
-/* what a record says of its map for the menu: in each language a name and a description of a few letters, which begin
-   with LETTER, its place in the list and the most teams */
+/* Writes the menu fields of RECORD: in each language a short 16-bit name and description starting with LETTER,
+   the display order and the team limits. The name and description bytes in RECORD must already be zeroed because
+   this writes only the low byte of each 16-bit character. */
 static void put_words(BYTE *record, char letter)
 {
 	for (int language = 0; language < PATCH_LANGUAGES; language++)
@@ -119,10 +120,10 @@ static void make_patch(const char *folder, const made_patch &made)
 
 struct made_map
 {
-	DWORD version, length;
+	DWORD version, declared_size;
 	const char *build;
 	BYTE needs_shared; /* it goes with a shared.map made on this day; 0: with none */
-	DWORD size;
+	DWORD file_size;
 };
 
 static made_map usual_map()
@@ -136,7 +137,7 @@ static void put_map_header(BYTE *map, const made_map &made, BYTE made_on)
 {
 	test_copy((char *)map, "daeh");
 	put_word(map + MAP_VERSION, made.version);
-	put_word(map + MAP_LENGTH, made.length);
+	put_word(map + MAP_LENGTH, made.declared_size);
 	test_copy((char *)map + MAP_BUILD, made.build);
 	map[MAP_TYPE] = MAP_MULTIPLAYER;
 	map[MAP_NEEDS_SHARED] = made.needs_shared != 0;
@@ -150,8 +151,7 @@ static void make_map(const char *folder, const char *name, const made_map &made,
 	static BYTE map[MAP_BYTES];
 	test_fill(map, 0, sizeof(map));
 	put_map_header(map, made, made_on);
-	map[MAP_HEADER_BYTES] = 1;
-	add_to_file(folder, name, map, made.size);
+	add_to_file(folder, name, map, made.file_size);
 }
 
 /* ---- as the game reads them ---- */

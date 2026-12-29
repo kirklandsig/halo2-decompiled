@@ -34,7 +34,9 @@ clang -std=gnu11 -O2 -Wall -Wextra -Werror -I../../compat/not_x86 test/heap_loan
 python3 test/discs.py "$out/discs"
 "$JAVA_HOME/bin/javac" -encoding UTF-8 -d "$out" java/Bridge.java java/GameFiles.java java/Copy.java java/DiscImage.java \
     java/Report.java java/LastRun.java $choices $gamepads \
-    test/ButtonChoiceTest.java test/Test.java test/DiscTest.java test/TouchTest.java test/TouchLayoutTest.java
+    test/ButtonChoiceTest.java test/LanguageChoiceTest.java test/Test.java test/DiscTest.java test/TouchTest.java \
+    test/TouchLayoutTest.java
+"$JAVA_HOME/bin/java" -ea -cp "$out" io.github.kirklandsig.halo2port.LanguageChoiceTest
 clang -shared -fPIC -DPORT_ANDROID_TEST -Wall -Wextra -Werror -I../../compat/not_x86 \
     -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" bridge.c $heap_sources test/game.c \
     ../../link/disc_copy.c ../../link/map_file.c ../../runtime/disc_image.c ../../runtime/disc_files.c -o "$out/libbridge.so"

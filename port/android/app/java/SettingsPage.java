@@ -1,6 +1,6 @@
 // Show the app's settings over the first page and keep what the player chooses.
 // The choices take effect the next time the game starts. The game gets most of them directly.
-// The touch controls get the camera speed and their layout. The gamepads get the choice of buttons.
+// The touch controls get the camera speed, crouch choice, double taps and layout. The gamepads get the choice of buttons.
 // Start at show() for the page, forGame() for the settings the game receives and forReport() for the player's report.
 package io.github.kirklandsig.halo2port;
 
@@ -14,14 +14,20 @@ import android.widget.*;
 import java.util.*;
 import java.util.function.IntConsumer;
 
+import static io.github.kirklandsig.halo2port.Touch.Action;
+
 final class SettingsPage {
     private static final String WIDE_PICTURE = "wide-picture";
     private static final String STRETCHED_PICTURE = "stretched-picture";
-    private static final String ENGLISH = "english";
+    private static final String LANGUAGE = "language";
+    private static final String OLD_ENGLISH = "english";     // The old "Play in English" tick.
     private static final String SHADING = "shading";
     private static final String SECOND_CORE = "second-core";
     private static final String SLIM_CONTROLLER = "slim-controller";
     private static final String TOUCH_SPEED = "touch-speed";
+    private static final String TAP_TO_CROUCH = "tap-to-crouch";
+    private static final String DOUBLE_TAP_LEFT = "double-tap-left";
+    private static final String DOUBLE_TAP_RIGHT = "double-tap-right";
     private static final String TOUCH_LAYOUT = "touch-layout";
     private static final String TILT_MODE = "tilt";
     private static final String TILT_SPEED = "tilt-speed";
@@ -76,9 +82,19 @@ final class SettingsPage {
         return touch().speed / 10f;
     }
 
-    // The player's layout of the touch controls, as the game's process reads it. Empty for the usual one.
+    // Only the layout goes to the arrangement page. Its Done and reset keys leave the Settings choices alone.
     String touchLayout() {
         return layout().text();
+    }
+
+    // Play reads one description of the touch controls from its intent.
+    String touchForPlay() {
+        TouchLayout layout = layout();
+        TouchChoice choice = touch();
+        layout.tapToCrouch = choice.tapToCrouch;
+        layout.doubleTapLeft = choice.left;
+        layout.doubleTapRight = choice.right;
+        return layout.text();
     }
 
     private PictureChoice picture() {
@@ -92,14 +108,22 @@ final class SettingsPage {
         preferences.edit().putBoolean(WIDE_PICTURE, choice.wide).putBoolean(STRETCHED_PICTURE, choice.stretched).apply();
     }
 
+    // Read the old tick only if the player has never saved a choice from the list.
     private LanguageChoice language() {
         LanguageChoice choice = new LanguageChoice();
-        choice.english = preferences.getBoolean(ENGLISH, false);
+        try {
+            if (preferences.contains(LANGUAGE))
+                choice.choose(preferences.getInt(LANGUAGE, LanguageChoice.PHONE));
+            else if (preferences.getBoolean(OLD_ENGLISH, false))
+                choice.choose(LanguageChoice.ENGLISH);
+        } catch (ClassCastException wrongType) {
+            // A value of the wrong kind also leaves the choice at the phone's language.
+        }
         return choice;
     }
 
     void keep(LanguageChoice choice) {
-        preferences.edit().putBoolean(ENGLISH, choice.english).apply();
+        preferences.edit().putInt(LANGUAGE, choice.number()).apply();
     }
 
     private ShadingChoice shading() {
@@ -132,14 +156,26 @@ final class SettingsPage {
         preferences.edit().putBoolean(SLIM_CONTROLLER, choice.slim).apply();
     }
 
+    private Action doubleTap(String key) {
+        try {
+            return Action.valueOf(preferences.getString(key, Action.NOTHING.name()));
+        } catch (IllegalArgumentException | ClassCastException broken) {
+            return Action.NOTHING;
+        }
+    }
+
     private TouchChoice touch() {
         TouchChoice choice = new TouchChoice();
         choice.speed = preferences.getInt(TOUCH_SPEED, choice.speed);
+        choice.tapToCrouch = preferences.getBoolean(TAP_TO_CROUCH, false);
+        choice.left = doubleTap(DOUBLE_TAP_LEFT);
+        choice.right = doubleTap(DOUBLE_TAP_RIGHT);
         return choice;
     }
 
     void keep(TouchChoice choice) {
-        preferences.edit().putInt(TOUCH_SPEED, choice.speed).apply();
+        preferences.edit().putInt(TOUCH_SPEED, choice.speed).putBoolean(TAP_TO_CROUCH, choice.tapToCrouch)
+                .putString(DOUBLE_TAP_LEFT, choice.left.name()).putString(DOUBLE_TAP_RIGHT, choice.right.name()).apply();
     }
 
     private TouchLayout layout() {
@@ -204,15 +240,20 @@ final class SettingsPage {
         };
     }
 
-    // Fills in the page's part about the game's language and returns the step that saves the player's choice there.
+    // Picking a language changes the button at once. Only OK on the settings page saves the choice.
     private Runnable showLanguage(View page) {
         LanguageChoice choice = language();
-        CheckBox english = page.findViewById(R.id.english);
-        english.setChecked(choice.english);
-        return () -> {
-            choice.english = english.isChecked();
-            keep(choice);
-        };
+        Button button = page.findViewById(R.id.language);
+        String[] names = activity.getResources().getStringArray(R.array.languages);
+        Runnable showChoice = () -> button.setText(activity.getString(R.string.language_button, names[choice.number()]));
+        showChoice.run();
+        button.setOnClickListener(v -> new AlertDialog.Builder(activity).setTitle(R.string.language)
+                .setSingleChoiceItems(names, choice.number(), (dialog, number) -> {
+                    choice.choose(number);
+                    showChoice.run();
+                    dialog.dismiss();
+                }).setNegativeButton(R.string.cancel, null).show());
+        return () -> keep(choice);
     }
 
     // Checks the button at this place in the group.
@@ -260,8 +301,22 @@ final class SettingsPage {
         };
     }
 
-    // Fills in the page's part about touch: the button that opens the page "Arrange the touch buttons", with the picture that
-    // is ticked at that moment, and how fast a drag looks around. Returns what keeps the player's speed.
+    // Use the same labels as the buttons in play, with both lines together.
+    private Spinner tapMenu(View page, int id, Action selected) {
+        String[] controls = activity.getResources().getStringArray(R.array.controls);
+        List<String> labels = new ArrayList<>();
+        for (Action action : Action.values())
+            labels.add(action == Action.NOTHING ? activity.getString(R.string.tap_nothing)
+                    : controls[action.button].replace('\n', ' '));
+        Spinner menu = page.findViewById(id);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(activity, android.R.layout.simple_spinner_item, labels);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        menu.setAdapter(adapter);
+        menu.setSelection(selected.ordinal());
+        return menu;
+    }
+
+    // Open the arrangement page with the picture ticked at that moment. OK saves the touch choices.
     private Runnable showTouch(View page) {
         page.findViewById(R.id.arrange).setOnClickListener(v -> {
             PictureChoice shown = new PictureChoice();
@@ -270,6 +325,10 @@ final class SettingsPage {
             activity.startActivityForResult(ArrangePage.intent(activity, touchLayout(), shown), ARRANGE);
         });
         TouchChoice choice = touch();
+        CheckBox crouch = page.findViewById(R.id.tap_to_crouch);
+        crouch.setChecked(choice.tapToCrouch);
+        Spinner left = tapMenu(page, R.id.double_tap_left, choice.left);
+        Spinner right = tapMenu(page, R.id.double_tap_right, choice.right);
         TextView number = page.findViewById(R.id.touch_speed_text);
         SeekBar slider = page.findViewById(R.id.touch_speed);
         slider.setMax(TouchChoice.SPEEDS.length - 1);
@@ -277,7 +336,12 @@ final class SettingsPage {
             choice.speed = TouchChoice.SPEEDS[place];
             number.setText(activity.getString(R.string.touch_speed, choice.speedText()));
         });
-        return () -> keep(choice);
+        return () -> {
+            choice.tapToCrouch = crouch.isChecked();
+            choice.left = Action.values()[left.getSelectedItemPosition()];
+            choice.right = Action.values()[right.getSelectedItemPosition()];
+            keep(choice);
+        };
     }
 
     // Fills in the page's part about tilting and returns the step that saves the player's changes there.

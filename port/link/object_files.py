@@ -16,7 +16,8 @@ import whole
 ELF_EXTENDED_INDICES = 18       # section containing section numbers too large for the symbol entries
 ELF_WRITABLE, ELF_GROUP = 1, 0x200
 ELF_GLOBAL_OBJECT = (whole.ELF_GLOBAL << 4) | whole.STT_OBJECT
-ELF_ALIGNMENT = 16
+ELF_APPEND_ALIGNMENT = 16      # section bytes and symbols added to the file start at a multiple of this
+ELF_STRING_ALIGNMENT = 4
 
 
 def read_elf_sections(data):
@@ -24,10 +25,10 @@ def read_elf_sections(data):
     if data[:7] != b"\x7fELF\x01\x01\x01":
         raise ValueError("not a 32-bit ELF object")
     offset, = struct.unpack_from("<I", data, whole.ELF_SECTION_TABLE_OFFSET)
-    width, count, strings = struct.unpack_from("<HHH", data, whole.ELF_SECTION_STRIDE_OFFSET)
+    width, count, section_names = struct.unpack_from("<HHH", data, whole.ELF_SECTION_STRIDE_OFFSET)
     if width != whole.ELF_SECTION_HEADER.size or not count:
         raise ValueError("no section table this can read")
-    return offset, strings, whole.elf_sections(data)
+    return offset, section_names, whole.elf_sections(data)
 
 
 def append_aligned(data, more, alignment):
@@ -38,15 +39,24 @@ def append_aligned(data, more, alignment):
     return at
 
 
+def write_section_headers(data, start, heads, layout):
+    """Write the edited section headers back into the object's original table."""
+    for i, header in enumerate(heads):
+        layout.pack_into(data, start + i * layout.size, *header)
+
+
 class Elf:
     """A 32-bit little-endian ELF object that can be changed: a definition
     made a reference (undefine), a name added at a place (define), a
     section's bytes written (write) or its alignment raised (align).
+    In these calls record is the name of a variable that this object defines,
+    and off is a byte offset from its start. define gives name that place.
     align returns False and changes nothing where the record's offset in its
-    section is not a multiple of the alignment."""
+    section is not a multiple of the alignment.
+    named maps each name to its symbol's index in the table."""
 
     def __init__(self, data):
-        self.shoff, self.shstrndx, heads = read_elf_sections(data)
+        self.section_table, self.section_names, heads = read_elf_sections(data)
         self.data = bytearray(data)
         tables = [i for i, h in enumerate(heads) if h.kind == whole.ELF_SYMBOLS]
         if len(tables) != 1 or any(h.kind == ELF_EXTENDED_INDICES for h in heads):
@@ -54,12 +64,12 @@ class Elf:
         self.heads = heads
         self.table = tables[0]
         h = heads[self.table]
-        self.strings = h.link
+        self.string_section = h.link  # symbol names can share the string table for section names or have their own
         self.symbols, self.named = [], {}
         for i, symbol in enumerate(whole.read_elf_symbols(data, h)):
             self.symbols.append(symbol)
             if symbol.title and symbol.type not in (whole.ELF_SECTION, whole.ELF_FILE):
-                name = self.text(self.strings, symbol.title)
+                name = self.text(self.string_section, symbol.title)
                 # a global name before a file's own of the same spelling
                 if name not in self.named or symbol.binding:
                     self.named[name] = i
@@ -97,9 +107,12 @@ class Elf:
         if at is None:
             return False
         section = self.heads[at[0]]
-        return not section.flags & ELF_WRITABLE or self.text(self.shstrndx, section.title).startswith(".data.rel.ro")
+        return not section.flags & ELF_WRITABLE or self.text(self.section_names, section.title).startswith(".data.rel.ro")
 
     def alignment(self, name):
+        """Return the alignment that a definition's place is sure to have: its
+        section's, or less if its offset in the section is a multiple of less.
+        value & -value is the largest power of two that divides the offset."""
         sec, value = self.place(name)
         most = max(1, self.heads[sec].alignment)
         return most if not value else min(most, value & -value)
@@ -112,42 +125,48 @@ class Elf:
 
     def references(self, sec, at, size):
         """{offset from at: (what it refers to, the addend)} for a section's
-        bytes."""
+        bytes. The addend is the constant part of a reference, stored
+        in the field itself or in the record describing the reference.
+        A symbol that other files see is given by its name. A local one
+        is given as "the file's own " and its section's name, or as "?" if the
+        object has no such section, and its offset is added to the addend.
+        field_places in inside.py looks for these words."""
         got = {}
         for h in self.heads:
             if h.kind not in (whole.ELF_WITH_ADDED, whole.ELF_REFERENCES) or h.of != sec:
                 continue
-            record = whole.ELF_RELA if h.kind == whole.ELF_WITH_ADDED else whole.ELF_REL
-            for k in range(h.length // record.size):
+            layout = whole.ELF_RELA if h.kind == whole.ELF_WITH_ADDED else whole.ELF_REL
+            for k in range(h.length // layout.size):
                 # Both records start with offset and info. Only read the addend for bytes in range.
-                position = h.start + record.size * k
+                position = h.start + layout.size * k
                 off, info = whole.ELF_REL.unpack_from(self.data, position)
                 if not at <= off < at + size:
                     continue
-                if record is whole.ELF_RELA:
-                    add = record.unpack_from(self.data, position)[2]
+                if layout is whole.ELF_RELA:
+                    add = layout.unpack_from(self.data, position)[2]
                 else:
                     add, = struct.unpack("<i", self.bytes_at(sec, off, 4))
                 symbol = self.symbols[info >> 8]
                 if symbol.binding:
-                    got[off - at] = (self.text(self.strings, symbol.title), add)
+                    got[off - at] = (self.text(self.string_section, symbol.title), add)
                 else:
                     # A local reference names its section and includes the symbol's offset.
                     name = "?"
                     if symbol.section < len(self.heads):
-                        name = "the file's own %s" % self.text(self.shstrndx, self.heads[symbol.section].title)
+                        name = "the file's own %s" % self.text(self.section_names, self.heads[symbol.section].title)
                     got[off - at] = (name, symbol.value + add)
         return got
 
     def holder(self, section, at):
         """(the global that holds byte at of a section, how far into it), or
-        None (a file's own variable)."""
+        None (a file's own variable). section is the section's name, not its
+        number as in bytes_at and references."""
         for name, i in self.named.items():
             symbol = self.symbols[i]
             if not symbol.binding or not 0 < symbol.section < len(self.heads):
                 continue
             if symbol.value <= at < symbol.value + symbol.size and self.text(
-                    self.shstrndx, self.heads[symbol.section].title) == section:
+                    self.section_names, self.heads[symbol.section].title) == section:
                 return name, at - symbol.value
         return None
 
@@ -156,7 +175,8 @@ class Elf:
         sec, value = self.place(name)
         return self.bytes_at(sec, value, size), self.references(sec, value, size)
 
-    def _string(self, table, text):
+    def _append_text(self, table, text):
+        """Append a name to the string table and return its byte offset in that table."""
         if table not in self.new_text:
             h = self.heads[table]
             self.new_text[table] = bytearray(self.data[h.start:h.start + h.length])
@@ -176,15 +196,15 @@ class Elf:
             self.symbols[i] = self.symbols[i]._replace(value=value + off, size=size, info=ELF_GLOBAL_OBJECT,
                                                        other=0, section=sec)
         else:
-            title = self._string(self.strings, name)
+            title = self._append_text(self.string_section, name)
             self.added.append(whole.ElfSymbol(title, value + off, size, ELF_GLOBAL_OBJECT, 0, sec))
 
     def write(self, record, off, raw):
         sec, value = self.place(record)
         h = self.heads[sec]
         if h.kind == whole.ELF_NO_BYTES:  # a section with no bytes yet (.bss)
-            start = append_aligned(self.data, bytes(h.length), ELF_ALIGNMENT)
-            title = self._string(self.shstrndx, ".data")
+            start = append_aligned(self.data, bytes(h.length), ELF_APPEND_ALIGNMENT)
+            title = self._append_text(self.section_names, ".data")
             self.heads[sec] = h = h._replace(start=start, kind=whole.ELF_PROGBITS, title=title)
         at = h.start + value + off
         self.data[at:at + len(raw)] = raw
@@ -199,14 +219,13 @@ class Elf:
 
     def bytes(self):
         for table, text in self.new_text.items():
-            start = append_aligned(self.data, text, 4)
+            start = append_aligned(self.data, text, ELF_STRING_ALIGNMENT)
             self.heads[table] = self.heads[table]._replace(start=start, length=len(text))
         self.new_text = {}
         raw = b"".join(whole.ELF_SYMBOL.pack(*e) for e in self.symbols + self.added)
-        start = append_aligned(self.data, raw, ELF_ALIGNMENT)
+        start = append_aligned(self.data, raw, ELF_APPEND_ALIGNMENT)
         self.heads[self.table] = self.heads[self.table]._replace(start=start, length=len(raw))
-        for i, h in enumerate(self.heads):
-            whole.ELF_SECTION_HEADER.pack_into(self.data, self.shoff + whole.ELF_SECTION_HEADER.size * i, *h)
+        write_section_headers(self.data, self.section_table, self.heads, whole.ELF_SECTION_HEADER)
         return bytes(self.data)
 
 
@@ -214,24 +233,28 @@ class Elf:
 # auxiliary entries of the same size, which have no name of their own.
 COFF_SYMBOL_TABLE_OFFSET = 8  # the header's pointer to the symbol table, followed by the symbol count
 COFF_NAME_SIZE = 8  # the value and section follow the symbol's name
-COFF_STORAGE_CLASS, COFF_AUX_COUNT = 16, 17
-COFF_DATA, COFF_UNINITIALIZED_DATA = 0x40, 0x80
-COFF_ALIGNMENT = 4
+COFF_STORAGE_CLASS, COFF_AUX_COUNT = 16, 17  # offsets of these two bytes in a symbol's entry
+COFF_DATA, COFF_UNINITIALIZED_DATA = 0x40, 0x80  # flags of a section
+COFF_APPEND_ALIGNMENT = 4  # bytes added to the file start at a multiple of this
+# A section's own alignment is a field of its flags (Coff.align).
 COFF_ALIGNMENT_SHIFT = 20
 COFF_ALIGNMENT_MASK = 0xf << COFF_ALIGNMENT_SHIFT
 
 
 class Coff:
-    """A 32-bit COFF object with the same changes (Elf). Its names carry no
-    size, so what is joined is decided from the ELF objects."""
+    """A 32-bit COFF object with the same changes as Elf. Its names carry no
+    size, so what is joined is decided from the ELF objects, and define does
+    not use its size. COFF counts sections from 1: the header of section n,
+    as place returns it, is heads[n - 1]."""
 
     def __init__(self, data):
         machine, count, _, table, symbols, optional, _ = whole.COFF_HEADER.unpack_from(data)
         if machine != whole.COFF_I386 or not table:
             raise ValueError("not a 32-bit COFF object")
         self.data = bytearray(data)
-        self.first = whole.COFF_HEADER.size + optional
-        self.heads = [whole.CoffSection(*whole.COFF_SECTION_HEADER.unpack_from(data, self.first + whole.COFF_SECTION_HEADER.size * i))
+        self.section_table = whole.COFF_HEADER.size + optional
+        header = whole.COFF_SECTION_HEADER
+        self.heads = [whole.CoffSection(*header.unpack_from(data, self.section_table + header.size * i))
                       for i in range(count)]
         end = table + whole.COFF_SYMBOL.size * symbols
         self.strings = bytearray(data[end:end + struct.unpack_from("<I", data, end)[0]])
@@ -307,7 +330,7 @@ class Coff:
         h = self.heads[sec - 1]
         if h.flags & COFF_UNINITIALIZED_DATA:
             flags = h.flags & ~COFF_UNINITIALIZED_DATA | COFF_DATA
-            start = append_aligned(self.data, bytes(h.length), COFF_ALIGNMENT)
+            start = append_aligned(self.data, bytes(h.length), COFF_APPEND_ALIGNMENT)
             self.heads[sec - 1] = h = h._replace(title=b".data", flags=flags, start=start)
         at = h.start + value + off
         self.data[at:at + len(raw)] = raw
@@ -326,8 +349,7 @@ class Coff:
     def bytes(self):
         struct.pack_into("<I", self.strings, 0, len(self.strings))
         raw = b"".join(self.entries) + self.strings
-        at = append_aligned(self.data, raw, COFF_ALIGNMENT)
+        at = append_aligned(self.data, raw, COFF_APPEND_ALIGNMENT)
         struct.pack_into("<II", self.data, COFF_SYMBOL_TABLE_OFFSET, at, len(self.entries))
-        for i, h in enumerate(self.heads):
-            whole.COFF_SECTION_HEADER.pack_into(self.data, self.first + whole.COFF_SECTION_HEADER.size * i, *h)
+        write_section_headers(self.data, self.section_table, self.heads, whole.COFF_SECTION_HEADER)
         return bytes(self.data)

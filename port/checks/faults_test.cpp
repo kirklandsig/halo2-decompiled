@@ -11,8 +11,9 @@
 #if PORT_CHECKS_FAULT == 1
 #include "../../src/sound/sound_playback.cpp"
 
-/* what the function reads of the game's other files, and the constant one
-   of the file's own globals starts from before main */
+/* What sound_playback.cpp needs of the game's other files. The function reads
+   the first two. The constant is here because one of that file's own globals
+   takes its first value from it, before main */
 s_tag_instance *g_tag_instances;
 s_sound_globals *g_sound_globals_definition;
 extern const real g_sound_milliseconds_per_unit = 1.0f;

@@ -6,7 +6,8 @@
 #include <stddef.h>
 #include <string.h>
 
-/* A call of the library: the pointer it goes to, and its name. */
+/* Each entry names a library function. call points to the function
+   pointer variable that receives its address. */
 struct sound_library_call { void *call; const char *name; };
 
 /* Looks up the COUNT calls in WANTED and stores each address in its

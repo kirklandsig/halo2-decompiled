@@ -49,7 +49,8 @@ def following(command, option):
 
 
 def test_windows(states, windows, log):
-    """What --windows does to the Windows program's objects, on three small ones; and the run it asks for."""
+    """What --windows does to the Windows program's objects, on three small ones; the run it asks for; and the Windows name of
+    each function of the host's that states.cpp calls."""
     folder = OUT / "windows"
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir()
@@ -62,6 +63,7 @@ def test_windows(states, windows, log):
     objects = [str(folder / "game.obj"), str(folder / "caller.obj")]
     swap = windows.in_front(objects, str(folder / "before.obj"), folder / "changed", (name,))
 
+    # (nm's letters: T for a function that the object has, U for one that it takes from another object)
     def names(obj):
         return {l.split()[-1]: l.split()[-2] for l in windows.said([windows.llvm("llvm-nm"), obj]).splitlines() if l.strip()}
     game, before, caller = (names(o) for o in (swap[objects[0]], folder / "before.obj", objects[1]))
@@ -108,7 +110,8 @@ def test_play(log):
 
 
 def test_writer(probe, log):
-    """The state writer reads the game's records by the names of their fields, which the source may change."""
+    """Has the compiler check host/states.cpp, the state writer, without making an object. It reads the game's records by the
+    names of their fields, which the source may change."""
     p = run(game_command(probe) + ["-fsyntax-only", CHECKS / "host" / "states.cpp"], log, timeout=120)
     check(p.returncode == 0, "states: the state writer knows the game's records by the names the source has", p.stderr[-600:])
 
@@ -192,7 +195,9 @@ def test_fields(compare):
 
 
 def test_wrapped(states):
-    """The functions of states.cpp in front of the game's, in the program compared and in the checked one."""
+    """The functions of states.cpp in front of the game's, in the program compared, in the checked one and in the one with the
+    race detector. Also the C and C++ files of port/checks itself, which port/link.py puts into every program: states.cpp is
+    none of them, since it lies one folder deeper."""
     _, env = states.run_command(states_options(), "first", False, [])
     source = (CHECKS / "host" / "states.cpp").read_text()
     # (one STATES_OWN_SEED( less: the macro's own definition. One name more: _GetTickCount@0, which has no "?")

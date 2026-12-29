@@ -1,12 +1,14 @@
 // Stand in for a view over the game's picture. It keeps to Android's own rule for that place: what a layout found
-// invisible stays unseen until the next layout, however often it is drawn. Only a view's change to or from GONE asks for a
-// layout by itself, which this one never has. And what was drawn stays as it is until the view asks to be drawn anew.
+// invisible stays unseen until the next layout, however often it is drawn. Android asks for a layout by itself only when a
+// view changes to or from GONE, and this stand-in has no GONE. What was drawn stays as it is until the view asks to be
+// drawn anew.
 package android.view;
 
 import android.content.Context;
 import android.content.res.Resources;
 import android.graphics.Canvas;
 import android.graphics.Rect;
+import android.os.SystemClock;
 import java.util.List;
 
 public class View {
@@ -36,8 +38,29 @@ public class View {
     public void requestApplyInsets() {}
     public void invalidate() { drawn = null; }
     public void setSystemGestureExclusionRects(List<Rect> places) {}
-    public boolean postDelayed(Runnable action, long milliseconds) { return true; }
-    public boolean removeCallbacks(Runnable action) { return true; }
+    // Overlay has one timer. Advance it by one sample, without sleeping.
+    private Runnable next;
+    private long delay;
+
+    public boolean postDelayed(Runnable action, long milliseconds) {
+        assert next == null;
+        next = action;
+        delay = milliseconds;
+        return true;
+    }
+
+    public boolean removeCallbacks(Runnable action) {
+        if (next == action)
+            next = null;
+        return true;
+    }
+
+    public void tick() {
+        Runnable action = next;
+        next = null;
+        SystemClock.now += delay;
+        action.run();
+    }
 
     protected void onAttachedToWindow() {}
     protected void onDetachedFromWindow() {}

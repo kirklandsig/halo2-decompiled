@@ -1,3 +1,4 @@
+// Stand in for Android's brush. Keep the style and color of each circle. Every text measures 1 wide, so no label has to shrink.
 package android.graphics;
 
 public class Paint {
@@ -7,8 +8,10 @@ public class Paint {
     public Paint(int flags) {}
     public void setTextAlign(Align align) {}
     public Typeface setTypeface(Typeface face) { return face; }
-    public void setStyle(Style style) {}
-    public void setColor(int color) {}
+    Style style;
+    int color;
+    public void setStyle(Style style) { this.style = style; }
+    public void setColor(int color) { this.color = color; }
     public void setAlpha(int alpha) {}
     public void setStrokeWidth(float width) {}
     public void setTextSize(float size) {}

@@ -110,8 +110,10 @@ static void a_save_that_goes_during_a_write(bool all)
 /* The other PC writes the save and then deletes it. What comes back is as new as the last search saw it. */
 static void a_save_that_changes_and_goes()
 {
+	/* Wait past a clock tick. The search skips the profile if the folder's modification time is unchanged. */
+	enum { FOLDER_TIME_WAIT_MS = 250 };
 	make_first_save_known();
-	Sleep(PAST_MAKING_MS); /* (a folder's time may be a clock tick old) */
+	Sleep(FOLDER_TIME_WAIT_MS);
 	take_away(g_first, GONE_ALL);
 	copied_save(g_first, 21);
 	list();

@@ -4,7 +4,8 @@
 #ifndef PORT_HEADSET_SERVER_TEST_STATES_H
 #define PORT_HEADSET_SERVER_TEST_STATES_H
 
-/* the server, in the order in which it goes through them */
+/* the states of the server, in the order in which it goes through them. In STANDS_STILL it keeps its
+   connections but does not answer. */
 enum { NOT_THERE, THERE, WENT, BACK, STANDS_STILL, GOES_ON };
 
 /* when a stream was opened: before the server went, after it came back, after it stood still */

@@ -68,7 +68,9 @@ struct fonts_seen
 	int count, wrong;
 };
 
-/* whether a file of the fonts folder is one of the tables, which name the fonts */
+/* Whether a file of the fonts folder is one of the tables, which name the fonts:
+   font_table.txt in any letter case, or another .txt file whose name begins with
+   font_table in small letters. */
 static int is_table_name(const char *name)
 {
 	static const char prefix[] = "font_table";
@@ -112,7 +114,8 @@ static int look_at_table(const char *fonts, const char *table, struct fonts_seen
 }
 
 /* Looks at the tables of the fonts folder, which is open as DIRECTORY, and at
-   the fonts that they name. Returns how many things are wrong. */
+   the fonts that they name. Returns how many things are wrong. main_table is 0
+   until font_table.txt is found, then 1 if it names a font and -1 if it names none. */
 static int look_into_fonts(const char *fonts, struct port_disc_folder *directory)
 {
 	struct fonts_seen seen = {.count = 0};
@@ -157,7 +160,7 @@ int port_data_look_at_fonts(const char *maps, const char *name)
 		wrong = look_into_fonts(fonts, directory);
 		port_disc_folder_close(directory);
 	}
-	else if (port_data_is_other(fonts))
+	else if (port_data_is_no_folder(fonts))
 		SAY("%s is a file, not the folder of the game's fonts: the game has no text without them. Copy the "
 			"whole fonts folder there.\n", fonts);
 	else

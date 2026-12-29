@@ -388,20 +388,39 @@ static int run_switch(const char *, void *library)
 	return test_done();
 }
 
-/* Check that a silent wired pad keeps getting greetings without taking a port. */
+/* Check that a silent wired pad keeps getting greetings without taking a port.
+   Watch each clock step so a long gap cannot hide a short one. The first
+   three greetings take about 700 ms. Allow four seconds for those and
+   three more at one-second intervals. */
 static void check_silent_pad_waits_for_a_port()
 {
 	fake_switch_pad &one = g_switch_pads[0];
 	one.mute = 1;
 	switch_pad_in(0);
 	const DWORD start = GetTickCount();
+	const __int64 host_start = test_clock_host_ns();
+	long greetings = 0;
+	DWORD last = start;
+	bool spaced = true;
 	XInitDevices(3, g_device_types);
-	switch_count_reaches(one.writes, 4);
-	const bool waits = nothing_changes(2000);
-	const long greetings = one.writes, waited = (long)(GetTickCount() - start);
-	printf("NOTE a pad that says nothing was sent %ld reports in %ld ms\n", greetings, waited);
-	TEST_CHECK("XGetDeviceChanges", "a pad on a cable that does not answer is in no port, and is greeted on, once a second at most after "
-		"the first ones", waits && greetings >= 4 && greetings <= 4 + waited / 1000 && one.asked == 0 && one.wrong == 0);
+	while (GetTickCount() - start < 4000)
+	{
+		Sleep(TEST_CLOCK_STEP_MS);
+		const long count = one.writes;
+		if (count == greetings)
+			continue;
+		const DWORD now = GetTickCount();
+		const long host_ms = (long)((test_clock_host_ns() - host_start) / 1000000);
+		printf("NOTE silent wired pad, greeting %ld after %lu ms on the test clock, %ld ms on the host\n",
+			count, now - start, host_ms);
+		if (count != greetings + 1 || (greetings >= 3 && now - last < 1000))
+			spaced = false;
+		last = now;
+		greetings = count;
+	}
+	TEST_CHECK("XGetDeviceChanges", "a silent wired pad gets no port", nothing_changes(0));
+	TEST_CHECK("WriteFile", "six greetings in four seconds, with at least a second before each of the last three",
+		greetings == 6 && spaced && one.asked == 0 && one.wrong == 0);
 }
 
 /* Check that the wired pad gets a port as soon as it answers. */

@@ -1,4 +1,6 @@
-"""Check the graphics device choice and the order of the drawing thread test results."""
+"""Check the graphics device choice and the order of the drawing thread test results (second_tests.py).
+No program starts. The order test puts made-up results in the place of run_built.
+It sets HALO2_PORT_ROOT because test_settings.fresh fails without it."""
 
 import os
 from pathlib import Path
@@ -13,7 +15,7 @@ import second_tests
 class SecondTests(unittest.TestCase):
     @patch.dict(os.environ, HALO2_PORT_ROOT="build/port/graphics/root")
     def test_mode_results_stay_in_order_after_a_failed_check(self):
-        def run(exe, log, env, tag, words):
+        def fake_run_built(exe, log, env, tag, words):
             thread = env.get("HALO2_PORT_SECOND_THREAD")
             if words:
                 self.assertEqual((thread, tag, words), ("check", "broken", ("broken",)))
@@ -28,7 +30,8 @@ class SecondTests(unittest.TestCase):
             return dict(output=output, checks={"second": checks}, status=0, done=True)
 
         report = []
-        with patch.object(second_tests, "build_test", return_value="second_test"), patch.object(second_tests, "run_built", run):
+        with patch.object(second_tests, "build_test", return_value="second_test"), \
+                patch.object(second_tests, "run_built", fake_run_built):
             self.assertEqual(second_tests.run_second_test([], [], report), 1)
         errors = [line for line in report if line.startswith("  ")]
         self.assertEqual(errors, ["  FAIL second: late row"])

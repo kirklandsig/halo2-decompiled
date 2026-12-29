@@ -418,13 +418,13 @@ public final class Main extends Activity {
         playing = true;
         lastLog = "";
         File game = Copy.gameFolder(parent);
-        String language = getResources().getConfiguration().getLocales().get(0).getLanguage();
-        List<String> choices = new ArrayList<>(Arrays.asList(settings.forGame(language)));
+        String phoneLanguage = getResources().getConfiguration().getLocales().get(0).getLanguage();
+        List<String> choices = new ArrayList<>(Arrays.asList(settings.forGame(phoneLanguage)));
         if (playFrom != null)
             choices.addAll(Arrays.asList("HALO2_PORT_CONTENT", new File(game, GameFiles.content).getPath()));
         startActivityForResult(new Intent(this, Play.class).putExtra("game", game.getPath()).putExtra("image", playFrom)
                 .putExtra("settings", choices.toArray(new String[0])).putExtra("buttons", settings.buttons())
-                .putExtra("cameraSpeed", settings.cameraSpeed()).putExtra("touchLayout", settings.touchLayout()), PLAY);
+                .putExtra("cameraSpeed", settings.cameraSpeed()).putExtra("touchLayout", settings.touchForPlay()), PLAY);
     }
 
     protected void onActivityResult(int request, int result, Intent data) {

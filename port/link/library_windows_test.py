@@ -84,9 +84,10 @@ from linker.commands import with_host_fp  # noqa: E402
 from linker.common import find_tool  # noqa: E402
 OUT = ROOT / "build" / "port" / "library-windows"
 LIBRARY = "port/library"
-# what a fixture's link needs besides the library's files and the game's callers: port/library/test.py's
-# measure() has the same lists (kind "game": a file under src/; "runtime": a file of port/runtime's
-# Windows list). The compiler layer's runtime and the host layer are in every Windows link here.
+# What a fixture's link needs besides the library's files and the game's callers, as (kind, file). "game" is a
+# file under src/, "runtime" a file of port/runtime's Windows list. Keep the lists in step with measure() and
+# measure_startup() in port/library/test.py. The movie's list there also has code_memory and places_linux, which
+# this one leaves out. The compiler layer's runtime and the host layer are in every Windows link here.
 DISC = (("runtime", "disc_files"), ("runtime", "disc_image"))      # the player's copy, a folder or the disc's image
 SUPPORT = {"movie": (("runtime", "memory"), ("runtime", "errors"), *DISC),
            "compression": (("game", "loop_allocator"), ("game", "loop_allocator_zlib"), ("runtime", "clock_threads"),
@@ -170,7 +171,10 @@ class NoCopier(NotBuilt):
 
 
 class Commands:
-    """The compilers' commands, each from the program that owns it, and the log of what was run."""
+    """The compilers' commands, each from the program that owns it, and the log of what was run.
+    game, library and runtime are the commands for the game's, the library's and the runtime's files, without a file.
+    library_over_stand_ins is library with the runtime's stand-in headers. layer(obj) gives the whole command that
+    builds the compiler layer's runtime as obj."""
 
     def __init__(self, probe, runtime_test, host_fp):
         self.log = []
@@ -189,7 +193,8 @@ class Commands:
         return p
 
     def compiled(self, file, *commands):
-        """(the object of a file, the command that built it): the first of commands that does."""
+        """Compile a file with the first of commands that accepts it. Return (the object, the command that built it).
+        Raise NotBuilt if none does."""
         obj = OUT / (Path(file).stem + ".obj")
         for command in commands:
             p = self.run(command + ["-c", file, "-o", obj])
@@ -238,6 +243,8 @@ class Family:
         self.how.append("%d names the game files ask for" % count)
 
     def compile_fixture(self):
+        """Compile the fixture and the files of SUPPORT that its link needs.
+        For a family in FACTORY, also build the factory and take the game file it includes out of the callers."""
         commands = self.tree.commands
         self.fixture, _ = commands.compiled("%s/%s_test.cpp" % (LIBRARY, self.name), commands.game)
         self.more = [self.tree.game_object(n) if kind == "game" else commands.compiled("port/runtime/%s.c" % n, commands.runtime)[0]
@@ -248,9 +255,11 @@ class Family:
             self.more.append(commands.compiled("%s/%s.cpp" % (LIBRARY, factory), commands.game)[0])
 
     def wrap_calls(self):
-        """The objects with a watched call wrapped (WRAPPED), as the Linux link's --wrap does: in a copy of each object that calls
-        the name and does not define it, the fixture's own apart, the call goes to the fixture's observer; in a copy of the
-        fixture, the observer's call of the real one goes to the name. The fixture's own calls stay the real one's."""
+        """Send the calls that the fixture watches (WRAPPED) to its observer, as the Linux link's --wrap does.
+        Renamed copies take the place of the objects in self.objects and self.own. In each object that calls the name and
+        does not define it, the fixture apart, the call goes to the fixture's observer. In the fixture, the observer's call
+        of the real one goes to the name. The fixture's own calls stay the real one's.
+        Raise NotBuilt if no object calls the name or a copy cannot be made."""
         tree, (name, observer, real) = self.tree, WRAPPED[self.name]
         name = name or getattr(tree.library_test, "MICROSOFT_SCALAR_DELETE", None)
         if not name:

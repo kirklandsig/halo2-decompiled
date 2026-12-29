@@ -61,7 +61,7 @@ struct route_source {
 struct way_loss { struct path_gain gains, step; };
 
 void sound_add_bus(LPDIRECTSOUNDBUFFER b, const struct sound_pair *direct, const struct sound_pair *room,
-                   unsigned frames, const struct path_gain *gain, enum output_side ch);
+                   unsigned frames, const struct path_gain *gain, enum input_channel ch);
 void sound_room_shape(const struct way_loss loss[loss_ways], struct sound_split bands[loss_ways][2],
                       const struct sound_pair *direct, const struct sound_pair *room,
                       struct sound_pair output[loss_ways][sound_block_frames], unsigned frames); /* environment.c */

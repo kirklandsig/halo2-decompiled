@@ -71,8 +71,10 @@ static struct { uintptr_t start, end; } port_checks_regions[PORT_CHECKS_REGIONS]
 static int port_checks_region_count, port_checks_regions_lost;
 static volatile int port_checks_lock;
 
-/* the counts, said in the run's own output as they grow (each time one of them doubles, and at each of the first passes over
-   the whole state), so a run that is ended from outside has them to its last doubling */
+/* Writes the counts to the standard error in one line. "what" names what was counted last. The callers do so when a
+   count of
+   theirs has doubled, and at each of the first passes over the whole state, so a run that is ended from outside has the
+   counts to its last doubling */
 void port_checks_say(const char *what)
 {
 	fprintf(stderr, "port checks: %s: %lu pools marked (%lu outside the game state, %lu forgotten), %lu records "
@@ -119,9 +121,9 @@ void port_checks_settings(void)
 }
 
 /* Notes where the game state's memory is: from here on a pool in
-   [start, start + size) is marked. The block is new to the game, so nothing
-   in it is closed and no pool is known in it (the game makes its pools after
-   it has the block) */
+   [start, start + size) is marked. Opens all of it, and forgets the pools and
+   heaps that were noted in the game state before. The block is new to the
+   game, which makes its pools after it has the block */
 void port_checks_state_memory(void *start, size_t size)
 {
 	port_checks_state_start = (uintptr_t)start;
@@ -186,8 +188,11 @@ void port_checks_handed(uintptr_t start, size_t size)
 	}
 }
 
-/* the console's call that every piece of its memory passes through when
-   the game hands it out (include/memory/physical_memory_stages.h) */
+/* Opens the pages that [address, address + size) touches and forgets what was
+   marked in them, then makes the console's call, XPhysicalProtect. With all
+   marks turned off it only makes the call. Every piece of the console's memory
+   passes through that call when the game hands it out
+   (include/memory/physical_memory_stages.h) */
 void PORT_CHECKS_STD port_checks_new_owner(void *address, uint32_t size, uint32_t protection)
 {
 	uintptr_t start = (uintptr_t)address & ~(uintptr_t)(PORT_CHECKS_PAGE - 1);

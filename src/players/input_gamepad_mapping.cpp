@@ -43,11 +43,13 @@ PRIVATE real const g_input_stick_diagonal_angle_table[4] =
 	-k_quarter_pi, -k_three_quarter_pi
 };
 
-/* Each stick axis spans -1 to 1. The step is 1/32767 per count after dead zone correction,
-   before the direction adjustment for diagonal travel. */
+/* Each stick axis spans -1 to 1. */
 PRIVATE real const k_stick_limit = 1.0f;
 
-PRIVATE real const k_stick_step = k_stick_limit / 32767.0f;
+/* The part of an axis that one count of the stick is worth, after dead zone correction
+   and before the direction adjustment for diagonal travel. The original has it in memory
+   as a finished number, so it is not const: a const value would go into the code. */
+PRIVATE real g_input_stick_step = 1.0f / 32767.0f;
 
 PRIVATE __forceinline real input_clamp_stick_axis(real value)
 {
@@ -81,18 +83,18 @@ void input_apply_layouts(void)
 			real left_abs_cos = (real)fabs(cos(left_angle));
 			real axis_scale = k_stick_limit / (left_abs_sin > left_abs_cos ? left_abs_sin : left_abs_cos);
 			left_axes.x =
-				input_clamp_stick_axis(((real)sample->thumbsticks[_thumbstick_left_x] * axis_scale) * k_stick_step);
+				input_clamp_stick_axis(((real)sample->thumbsticks[_thumbstick_left_x] * axis_scale) * g_input_stick_step);
 			left_axes.y =
-				input_clamp_stick_axis(((real)sample->thumbsticks[_thumbstick_left_y] * axis_scale) * k_stick_step);
+				input_clamp_stick_axis(((real)sample->thumbsticks[_thumbstick_left_y] * axis_scale) * g_input_stick_step);
 			real right_angle = (real)atan2((real)sample->thumbsticks[_thumbstick_right_y],
 				(real)sample->thumbsticks[_thumbstick_right_x]);
 			real right_abs_sin = (real)fabs(sin(right_angle));
 			real right_abs_cos = (real)fabs(cos(right_angle));
 			axis_scale = k_stick_limit / (right_abs_sin > right_abs_cos ? right_abs_sin : right_abs_cos);
 			right_axes.x =
-				input_clamp_stick_axis(((real)sample->thumbsticks[_thumbstick_right_x] * axis_scale) * k_stick_step);
+				input_clamp_stick_axis(((real)sample->thumbsticks[_thumbstick_right_x] * axis_scale) * g_input_stick_step);
 			right_axes.y =
-				input_clamp_stick_axis(((real)sample->thumbsticks[_thumbstick_right_y] * axis_scale) * k_stick_step);
+				input_clamp_stick_axis(((real)sample->thumbsticks[_thumbstick_right_y] * axis_scale) * g_input_stick_step);
 
 			/* The sample puts the eight analog buttons first, then the eight digital buttons, for the frame counts
 			   as for the hold times. The hold times are two arrays in a row, so their byte offset takes one

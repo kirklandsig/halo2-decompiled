@@ -578,6 +578,9 @@ int main(int count, char **words)
 	int const rank = count > 1 ? atoi(words[1]) : 1;
 	if (!prepare_device(count > 2))
 		return 1;
+	/* Before the first depth layer the port draws a test of its own on some cards (depth_test.cpp checks it).
+	   Its shapes are made at their draws. Leave it out, so that only the game's passes are counted. */
+	port_pixel_layers_nearer_choose(0.0f);
 
 	int const told = collect_passes(rank, before);
 	every_pass_is_reported(told);

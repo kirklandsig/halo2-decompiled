@@ -99,13 +99,13 @@ void port_checks_say(const char *what);
 
 /* ---- what each kind of memory does when some of it gets a new owner, or the game state is taken, read or written ---- */
 
-extern int port_checks_whole; /* passes over the whole state that are going on */
+extern int port_checks_whole; /* how many passes are going on: reads or writes of the whole game state, one of which can begin inside another */
 extern volatile unsigned long port_checks_pools_marked, port_checks_records_closed, port_checks_records_opened;
 extern volatile unsigned long port_checks_passes, port_checks_pools_outside, port_checks_pools_forgotten;
 void port_checks_pools_handed(uintptr_t start, uintptr_t end);
 void port_checks_pools_new_state(void);
-void port_checks_pools_open(void);
-void port_checks_pools_by_content(void);
+void port_checks_pools_open(void);       /* a pass begins: all that is marked in the game state is opened */
+void port_checks_pools_by_content(void); /* a pass ends: after the outermost one, what is free in the state is closed again */
 
 extern volatile unsigned long port_checks_blocks_opened, port_checks_blocks_closed, port_checks_caches_marked;
 void port_checks_caches_handed(uintptr_t start, uintptr_t end);

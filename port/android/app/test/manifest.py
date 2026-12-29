@@ -1,5 +1,4 @@
-"""Activity lifetime requirements for a running game and a long import, the color of the game's window, and the page that
-shows the touch buttons as in play."""
+"""Check the activities, the game's window and the settings page in the app's Android resources."""
 
 from xml.etree import ElementTree
 
@@ -31,3 +30,14 @@ for name in ("theme", "screenOrientation"):
     assert activities[".ArrangePage"].get(android + name) == activities[".Play"].get(android + name), name
 assert activities[".ArrangePage"].get(android + "process") is None
 print("PASS the page that arranges the touch buttons has the game's kind of window")
+
+# The language button opens a list in console order. Its first line follows the phone.
+page = ElementTree.parse("res/layout/settings.xml")
+controls = {view.get(android + "id"): view for view in page.iter()}
+assert "@+id/english" not in controls
+language = controls["@+id/language"]
+assert language.tag == "Button" and language.get(android + "textAllCaps") == "false"
+texts = ElementTree.parse("res/values/strings.xml")
+names = [item.text.replace("\\'", "'") for item in texts.findall("string-array[@name='languages']/item")]
+assert names == ["The phone's language", "English", "日本語", "Deutsch", "Français", "Español", "Italiano", "한국어", "中文"], names
+print("PASS one language button, the phone first and each language in its own words")

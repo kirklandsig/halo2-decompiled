@@ -121,7 +121,7 @@ static void test_channels(void)
     unsigned different = 0;
     for (unsigned round = 0; round < rounds; ++round) {
         unsigned frames = 1 + next() % sound_block_frames;
-        enum output_side ch = next() % 3;
+        enum input_channel ch = next() % input_channel_choices;
         struct side_gain left = random_gain(), right = random_gain();
         right.done = left.done, right.total = left.total;
         struct path_gain gain = {{left.from, right.from}, {left.to, right.to}, left.done, left.total};
@@ -167,6 +167,7 @@ static struct {
 enum { pitch_of_22050 = -4597 };
 /* no rise, and a fall of two steps, 21 ms, after a flush */
 static const DSENVELOPEDESC falling = {.dwEG = DSEG_AMPLITUDE, .dwMode = DSEG_MODE_ATTACK, .dwRelease = 2, .dwSustain = 255};
+/* Low-pass filters: cutoff word 0 (open) or 0xf000 (-4096, step halved) and damping word 0x8000 (1.0; filter.c). */
 static const DSFILTERDESC open_filter = {DSFILTER_MODE_DLS2, 0, {0, 0x8000}};
 static const DSFILTERDESC wall = {DSFILTER_MODE_DLS2, 0, {0xf000, 0x8000}};
 static const DSI3DL2BUFFER blocked = {.lDirect = -300, .lDirectHF = -900, .lRoom = -500, .lRoomHF = -200};

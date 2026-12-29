@@ -61,7 +61,11 @@ static uint32_t port_vertex_outputs(struct port_spirv *s, uint32_t outputs[PORT_
 		outputs[i] = port_declare(s, s->p_out_vec4, STORAGE_OUTPUT);
 		interface[n++] = outputs[i];
 		if (i == 0)
+		{
+			/* A later pass may use another fragment shader and still needs the same coverage. */
 			PORT_OP(s, &s->notes, OP_DECORATE, outputs[i], DECORATION_BUILT_IN, BUILT_IN_POSITION);
+			PORT_OP(s, &s->notes, OP_DECORATE, outputs[i], DECORATION_INVARIANT);
+		}
 		else
 			PORT_OP(s, &s->notes, OP_DECORATE, outputs[i], DECORATION_LOCATION, i - 1);
 		if (PORT_FLAT_ROW(i))

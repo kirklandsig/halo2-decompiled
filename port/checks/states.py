@@ -12,8 +12,9 @@ A place where the game's source leans on something the language does not
 promise is one that a compiler may answer another way when it optimises
 more. The checkers (run.py) name such places by the rule that is broken;
 this names what comes of them. The game is played three times: twice on the
-usual build and once on the other level (--game-opt, 2 unless said
-otherwise). Each run writes a line for every tick (host/states.cpp): the random
+usual build, whose game files are not optimized, and once on the other level
+(--game-opt, 2 unless said otherwise). Each run writes a line for every tick
+(host/states.cpp): the random
 seed and a sum of each table of the game's state. What differs between the
 two runs of one build is the clock's or the machine's doing; what differs
 between the two builds and not between those is the compiler's, and the exit
@@ -71,8 +72,9 @@ on either system's program.
 Each run also writes its whole state once, after the tick --whole names, and
 the words in which the two builds' states differ, and the two runs of one
 build do not, are named by their table, their record and their place in it.
-Where a table parts at an earlier tick, the three runs are played once more
-and their states taken there. The copies of the state are deleted: they hold
+Where a table parts at an earlier tick, the three runs are played again and
+their states taken there, until no table parts before that tick. The copies
+of the state are deleted: they hold
 what the game made of the player's data.
 
 What it leaves, in build/checks/TAG/ (states): first.tsv, again.tsv and
@@ -294,7 +296,8 @@ def play(args, name, other, rest, whole):
 
 def compared(args, rest):
     """Plays the two builds and compares them; the status is 1 when a table differs between the builds alone. Where one
-    parts before the tick at which the whole states are written, all are played once more with the states of that tick."""
+    parts before the tick at which the whole states are written, all are played again with the states of that tick,
+    until none parts before it."""
     out, at = checks.OUT / args.tag, args.whole
     wholes = [out / (name + ".tsv.state") for name in ("first", "other", "again")]
     lines, own = [], {}

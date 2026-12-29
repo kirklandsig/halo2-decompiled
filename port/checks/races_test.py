@@ -1,8 +1,11 @@
-"""port/checks/races_test.py: the race detector (races.c) and its reports (race_reports.py). A small program whose threads
+"""port/checks/races_test.py: the tests of the race detector (races.c) and of its reports (race_reports.py).
+
+A small program whose threads
 share values in each way that the port and the game have (races_test.c): no report while all of them are in order, and one
-for each pair of functions that is not. run.py --command does the same to a program that another command builds. And the
-calls by which the port's threads wait for each other are all followed. test.py runs it, and with --windows the program as a
-Windows one too."""
+for each pair of functions that is not. run.py --command does the same to a program that another command builds. The
+calls by which the port's threads wait for each other are all followed: the detector has a function of its own in front of
+each (races_linux.h, races_windows.h). Two more tests look at the detector's compiled entries and at the names in
+races_left_out.txt. test.py runs all of this, and with --windows the program as a Windows one too."""
 
 import argparse
 import re
@@ -29,8 +32,8 @@ NOT_CALLED = {"pthread_cond_timedwait_relative_np"}
 
 
 def build_command(program):
-    """The program's own command, as a folder's test would have it. (Without -fms-volatile clang moves the write behind the
-    volatile flag in front of it.)"""
+    """The compiler's command that makes races_test.c into program, as the test of another folder would have it. The caller
+    adds the detector's words. (Without -fms-volatile clang moves the write behind the volatile flag in front of it.)"""
     return HOST_CC + ["-std=gnu99", "-fno-inline", "-Xclang", "-fms-volatile", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64",
                       "-no-pie", "-o", program, CHECKS / "races_test.c", "-lpthread"]
 
@@ -59,7 +62,8 @@ def test_races(checks, reports, log):
 
 
 def test_at_once(checks, reports, log):
-    """Two threads that come to a value at the same moment: neither finds the other's mark there when it looks first."""
+    """Each of 32 values that two threads come to at the same moment is found, though neither thread finds the other's mark
+    there when it looks first. Needs the program that test_races builds."""
     for old in OUT.glob("races_log.*"):
         old.unlink()
     run([OUT / "races", "at-once"], log, env={checks.RACES_SETTING: str(OUT / "races_log")}, timeout=60)
@@ -69,7 +73,8 @@ def test_at_once(checks, reports, log):
 
 
 def test_ending(checks, reports, log):
-    """A thread may still run something after its own function has returned, while the next one has begun."""
+    """A thread that begins while another ends is not taken for that one: nothing is found. (A thread may still run something
+    after its own function has returned, while the next one has begun.) Needs the program that test_races builds."""
     for old in OUT.glob("races_log.*"):
         old.unlink()
     p = run([OUT / "races", "ending"], log, env={checks.RACES_SETTING: str(OUT / "races_log")}, timeout=60)
@@ -79,7 +84,8 @@ def test_ending(checks, reports, log):
 
 
 def test_no_room(checks, reports, log):
-    """The same program with room for two places where threads meet: the summary has to say that there was too little."""
+    """The same program with room for two places where threads meet: the summary has to say that there was too little. The
+    program that test_races builds has the usual room, and its summary must not say so."""
     program, folder = OUT / "races_small", OUT / "races-small"
     driver, link, _ = checked_words(checks.settings(threads=True))
     must(build_command(program) + driver + link + ["-DRACES_MEETING_BITS=1", checks.RACES, "-ldl"], log)

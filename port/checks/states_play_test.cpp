@@ -47,6 +47,7 @@ int main(void)
 		if (i != 4 && !pressed[i])
 			break;
 	answer(i == 10 && !pressed[4], "every button of play comes, and none beside them");
+	/* 100000 is what each new beginning adds to the tick's number (STATES_BEGINNING in host/states.cpp) */
 	for (tick = 0, same = 1, apart = 0; tick < TICKS; tick++)
 	{
 		same &= states_second_seed(tick, 7) == states_second_seed(tick, 7);

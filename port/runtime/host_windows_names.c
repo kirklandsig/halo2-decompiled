@@ -18,8 +18,9 @@ PORT_IMPORT int __stdcall IsDBCSLeadByte(unsigned char byte);
 
 /* ---- names ----
 
-   Some Windows rules for files are hard to see under Wine. This file
-   handles path conversion, error translation and retries.
+   These are the Windows rules that the layer's calls on files and folders
+   have to deal with. Some are hard to see under Wine. This file handles
+   path conversion, error translation and retries.
    host_windows_files.c implements the file operations described below.
    host_windows_folders.c uses the same rules for folders.
 
@@ -32,7 +33,7 @@ PORT_IMPORT int __stdcall IsDBCSLeadByte(unsigned char byte);
      page. In the Japanese and the Chinese ones the second byte of a letter
      can have the backslash's number, so a path's bytes are read letter by
      letter (port_host_letter_size).
-   - Length. The system's plain form of a path ends at 260 characters (248
+   - A path's length. The system's plain form of a path ends at 260 characters (248
      for a folder that is made); Wine has no such limit. The form with
      "\\?\" in front takes 32,767. It is read as it is: whole from the
      drive, backslashes only, no "." or "..", so the path is put in order
@@ -70,9 +71,31 @@ PORT_IMPORT int __stdcall IsDBCSLeadByte(unsigned char byte);
      its folder's entry, which Windows brings up to date only when the file
      is closed: the size of a file being written comes back old. The size,
      the kind and the time are asked of the file itself here.
-   - Length again: the C library makes a file longer by writing zeros, all
+   - A file's length. The C library makes a file longer by writing zeros, all
      of them; the system's own call sets the length at once (the game sets a
      map copy's whole length before it copies). */
+
+/* Windows errors used only here. host_windows_files.h names the ones
+   that file and folder operations also check directly. */
+enum
+{
+	PORT_TOO_MANY_OPEN_FILES = 4,
+	PORT_BAD_HANDLE = 6,
+	PORT_NOT_ENOUGH_MEMORY = 8,
+	PORT_OUT_OF_MEMORY = 14,
+	PORT_INVALID_DRIVE = 15,
+	PORT_CURRENT_DIRECTORY = 16,
+	PORT_NOT_SAME_DEVICE = 17,
+	PORT_WRITE_PROTECT = 19,
+	PORT_HANDLE_DISK_FULL = 39,
+	PORT_FILE_EXISTS = 80,
+	PORT_INVALID_PARAMETER = 87,
+	PORT_DISK_FULL = 112,
+	PORT_INVALID_NAME = 123,
+	PORT_BAD_PATHNAME = 161,
+	PORT_FILENAME_TOO_LONG = 206,
+	PORT_DISK_QUOTA_EXCEEDED = 1295
+};
 
 /* the system's error for a failed call, as an errno */
 static int port_errno_from(unsigned long error)
@@ -82,32 +105,32 @@ static int port_errno_from(unsigned long error)
 	case PORT_NAME_GOING:
 	case PORT_NO_FILE:
 	case PORT_NO_FOLDER:
-	case 15:  /* no such drive */
-	case 123: /* a name the system does not take: nothing has it */
-	case 161: /* a bad path */
+	case PORT_INVALID_DRIVE:
+	case PORT_INVALID_NAME: /* a name the system does not take: nothing has it */
+	case PORT_BAD_PATHNAME:
 		return ENOENT;
 	case PORT_NAME_IS_FOLDER: return EISDIR;
-	case 4: return EMFILE;
+	case PORT_TOO_MANY_OPEN_FILES: return EMFILE;
 	case PORT_DENIED:
-	case 16: /* the current folder */
+	case PORT_CURRENT_DIRECTORY:
 	case PORT_HELD:
 	case PORT_PART_HELD:
 	case PORT_MAPPED:
 		return EACCES;
-	case 6: return EBADF;
-	case 8:
-	case 14: return ENOMEM;
-	case 17: return EXDEV;
-	case 19: return EROFS;
-	case 39:
-	case 112:
-	case 1295: /* the user's share of the disk */
+	case PORT_BAD_HANDLE: return EBADF;
+	case PORT_NOT_ENOUGH_MEMORY:
+	case PORT_OUT_OF_MEMORY: return ENOMEM;
+	case PORT_NOT_SAME_DEVICE: return EXDEV;
+	case PORT_WRITE_PROTECT: return EROFS;
+	case PORT_HANDLE_DISK_FULL:
+	case PORT_DISK_FULL:
+	case PORT_DISK_QUOTA_EXCEEDED:
 		return ENOSPC;
-	case 80:
+	case PORT_FILE_EXISTS:
 	case PORT_THERE_ALREADY: return EEXIST;
-	case 87: return EINVAL;
+	case PORT_INVALID_PARAMETER: return EINVAL;
 	case PORT_FOLDER_NOT_EMPTY: return ENOTEMPTY;
-	case 206: return ENAMETOOLONG;
+	case PORT_FILENAME_TOO_LONG: return ENAMETOOLONG;
 	case PORT_NOT_A_FOLDER: return ENOTDIR;
 	/* (among the rest: 53 and 67, a network path or name that is not found. That says nothing of the file) */
 	default: return EIO;
@@ -122,10 +145,12 @@ int port_fails_with(unsigned long error)
 
 int port_host_io_failed(int flush)
 {
-	/* the error the library got from the system; 0 where it found the fault
-	   itself (a handle that is none, nothing written). A file that was opened
-	   for the other way is a bad handle to it and denied to the system. On a
-	   flush, denied means that the disk refused the write */
+	/* __doserrno gives the system's error, or 0 where the C library found the
+	   fault itself (an invalid handle, nothing written). errno then stays as
+	   it is. It also stays for a write to a file opened only for reading, or
+	   a read from one opened only for writing: the C library says EBADF there
+	   and the system says access denied. On a flush, access denied means that
+	   the disk refused the write. */
 	unsigned long error = *__doserrno();
 	if (error && !(error == PORT_DENIED && !flush && errno == EBADF))
 		errno = port_errno_from(error);
@@ -170,11 +195,19 @@ void port_drop_last_separators(char *path)
 		path[last] = 0;
 }
 
-/* whether the plain form reads a path's part as something else than its
-   own name (above); "." and ".." are not names */
+/* Windows accepts 1 through 9 and superscript 1, 2 and 3 after COM or LPT. */
+static int port_is_device_digit(unsigned short c)
+{
+	return (c >= '1' && c <= '9') || c == 0xb9 || c == 0xb2 || c == 0xb3;
+}
+
+/* Return 1 if Windows would treat a path component as a device or trim
+   its ending. The directory references "." and ".." stay as they are. */
 static int port_name_is_special(const unsigned short *name, int length)
 {
-	static const char devices[][8] = {"CON", "PRN", "AUX", "NUL", "COM", "LPT", "CONIN$", "CONOUT$"};
+	static const struct { char name[8]; int numbered; } devices[] = {
+		{"CON", 0}, {"PRN", 0}, {"AUX", 0}, {"NUL", 0}, {"COM", 1}, {"LPT", 1}, {"CONIN$", 0}, {"CONOUT$", 0}
+	};
 	int stem = 0, i, k;
 	if (length == 0 || (name[0] == '.' && (length == 1 || (length == 2 && name[1] == '.'))))
 		return 0;
@@ -186,15 +219,13 @@ static int port_name_is_special(const unsigned short *name, int length)
 		stem--;
 	for (i = 0; i < (int)(sizeof(devices) / sizeof(devices[0])); i++)
 	{
-		int numbered = i == 4 || i == 5; /* COM and LPT, with one digit */
-		for (k = 0; devices[i][k] && k < stem; k++)
-			if ((name[k] >= 'a' && name[k] <= 'z' ? name[k] - 0x20 : name[k]) != devices[i][k])
+		const int numbered = devices[i].numbered;
+		for (k = 0; devices[i].name[k] && k < stem; k++)
+			if ((name[k] >= 'a' && name[k] <= 'z' ? name[k] - 0x20 : name[k]) != devices[i].name[k])
 				break;
-		if (devices[i][k])
+		if (devices[i].name[k])
 			continue;
-		/* (a raised 1, 2 or 3 counts as the digit) */
-		if (numbered ? stem == k + 1 && ((name[k] >= '1' && name[k] <= '9') || name[k] == 0xb9 || name[k] == 0xb2 ||
-			name[k] == 0xb3) : stem == k)
+		if (stem == k + numbered && (!numbered || port_is_device_digit(name[k])))
 			return 1;
 	}
 	return 0;
@@ -203,7 +234,8 @@ static int port_name_is_special(const unsigned short *name, int length)
 /* Makes a relative path that contains a folder absolute by putting the
    current folder before it in the same buffer. Updates *length and
    returns 0 on success. Returns -1 if the current folder cannot be
-   obtained or either path does not fit its buffer. */
+   obtained or either path does not fit its buffer. With noinline, only
+   paths that need the current folder pay for its stack buffer. */
 static __attribute__((noinline)) int port_name_from_here(unsigned short *path, int *length, int size)
 {
 	static const unsigned short here[] = {'.', 0};
@@ -222,17 +254,18 @@ static __attribute__((noinline)) int port_name_from_here(unsigned short *path, i
 	return 0;
 }
 
-/* the characters a plain path may have: the system's 260 with the end,
-   less the 12 a folder's path must leave, less a few */
+/* A full path of this many characters or more goes in the longer form.
+   The number is the system's 260 with the end, less the 12 a folder's path
+   must leave, less a few. */
 #define PORT_PLAIN_PATH 240
 /* the room in front for the longer form ("\\?\UNC\") */
 #define PORT_NAME_LEAD 8
 
-/* Builds the extended form of the path name in wide. name must lie
-   PORT_NAME_LEAD words after wide in the same buffer. The result starts in
-   that room and goes on over the part of name that is already read.
-   network is true for a path on a share. Dot components are resolved here
-   because the system takes an extended path literally. */
+/* Builds the longer form of the path name in wide, the one with "\\?\" in
+   front. name must lie PORT_NAME_LEAD words after wide in the same buffer.
+   The result starts in that room and goes on over the part of name that is
+   already read. network is true for a path on a share. Dot components are
+   resolved here because the system takes the longer form literally. */
 static void port_build_extended_path(const unsigned short *name, int length, int network, unsigned short *wide)
 {
 	int from = 2, to = 0, i;
@@ -291,7 +324,7 @@ int port_host_wide_name(const char *path, unsigned short *wide, int size)
 	/* read behind the room, so the longer form is built from the buffer's
 	   start: what is written never passes what is still to be read */
 	unsigned short *name = wide + PORT_NAME_LEAD;
-	int length, from, i, special, network;
+	int length, from, i, needs_longer_form, network;
 	length = size > PORT_NAME_LEAD ? MultiByteToWideChar(0 /* the process's code page */, 0, path, -1, name,
 		size - PORT_NAME_LEAD) : 0;
 	if (length <= 0)
@@ -309,14 +342,14 @@ int port_host_wide_name(const char *path, unsigned short *wide, int size)
 		return -1;
 	}
 	network = port_separator(name[0]) && port_separator(name[1]) && name[2] != '?' && name[2] != '.';
-	special = length >= PORT_PLAIN_PATH;
-	for (from = 0; from < length && !special; from = i + 1)
+	needs_longer_form = length >= PORT_PLAIN_PATH;
+	for (from = 0; from < length && !needs_longer_form; from = i + 1)
 	{
 		for (i = from; i < length && !port_separator(name[i]); i++)
 			;
-		special = port_name_is_special(name + from, i - from);
+		needs_longer_form = port_name_is_special(name + from, i - from);
 	}
-	if (!special || !(network || (name[1] == ':' && port_separator(name[2]))))
+	if (!needs_longer_form || !(network || (name[1] == ':' && port_separator(name[2]))))
 	{
 		/* Keep the path as it is except for the separators. This covers
 		   paths with nothing special in them, names alone, paths rooted

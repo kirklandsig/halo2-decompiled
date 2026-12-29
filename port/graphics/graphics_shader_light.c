@@ -330,7 +330,7 @@ uint32_t *port_light_fragment(struct port_shader_key const *key, size_t *count)
 	f->colours_relaxed = !port_light_chooses(key) && !port_light_averages(key);
 	f->texels_relaxed = f->colours_relaxed && port_light_colours_alone(key);
 	port_spirv_start(s);
-	s->light = 1;
+	s->may_contract = 1;
 	n = port_light_interface(f, interface);
 	port_fragment_uniforms(f);
 	port_fragment_textures(f);
@@ -359,6 +359,11 @@ uint32_t *port_light_fragment(struct port_shader_key const *key, size_t *count)
 		   The limit lets sky pixels beyond the largest depth pass the less-than-or-equal test
 		   against a maximum-depth clear. */
 		uint32_t z = port_extract(s, port_load(s, s->t_vec4, f->frag_coord), 2);
+		/* Switching between a fraction and a reciprocal is the last arithmetic in this
+		   shader. Use the exact shader's division here so two programs converting the
+		   same interpolated z cannot round it to different sides of a depth test. */
+		s->may_contract = 0;
+		port_shader_set_division(key, s);
 		PORT_OP(s, &s->code, OP_STORE, f->depth_output, port_clamp_between(s,
 			port_mul(s, port_const_f(s, PORT_DEPTH_STEP), port_inverse(s, z)), 0.0f, 1.0f - PORT_DEPTH_STEP));
 	}

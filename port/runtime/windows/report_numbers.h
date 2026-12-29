@@ -223,19 +223,20 @@ static size_t identifier_length(const port_wide *line, size_t length, size_t at,
    its length, or 0 */
 static size_t byte_row(const port_wide *line, size_t length, size_t at)
 {
-	const size_t sign = at + 1 < length && line[at] == '0' && (line[at + 1] == 'x' || line[at + 1] == 'X') ? 2 : 0;
+	const size_t prefix_length = begins_words(line, length, at, "0x") ? 2 : 0;
+	const size_t byte_length = prefix_length + 2;
 	size_t end = at, next = at, count = 0;
-	while (all_hex(line, length, next + sign, 2) &&
-		(!sign || (line[next] == '0' && (line[next + 1] == 'x' || line[next + 1] == 'X'))) &&
-		(next + sign + 2 == length || !is_letter_or_digit(line[next + sign + 2])))
+	while (all_hex(line, length, next + prefix_length, 2) &&
+		(!prefix_length || begins_words(line, length, next, "0x")) &&
+		(next + byte_length == length || !is_letter_or_digit(line[next + byte_length])))
 	{
-		end = next + sign + 2;
+		end = next + byte_length;
 		count++;
-		next = end + (sign && end < length && line[end] == ',');
+		next = end + (prefix_length && end < length && line[end] == ',');
 		if (next >= length || line[next++] != ' ')
 			break;
 	}
-	return count >= (sign ? 4u : 6u) ? end - at : 0;
+	return count >= (prefix_length ? 4u : 6u) ? end - at : 0;
 }
 
 static int is_of_page(port_wide c) { return c != ' ' && c != '\t' && c != '"' && c != '\'' && c != '<' && c != '>'; }
@@ -244,7 +245,7 @@ static int is_of_host(port_wide c) { return is_letter_or_digit(c) || c == '-'; }
 /* the length of a page's address, or of a computer's name in a home network */
 static size_t name_address(const port_wide *line, size_t length, size_t at)
 {
-	size_t end = at, found, part = at, last = at;
+	size_t end = at, found, part = at, previous_part = at;
 	while (end < length && (is_letter_or_digit(line[end]) || line[end] == '+' || line[end] == '.' || line[end] == '-'))
 		end++;
 	if (end > at && !is_digit(line[at]) && begins_words(line, length, end, "://") &&
@@ -259,15 +260,15 @@ static size_t name_address(const port_wide *line, size_t length, size_t at)
 	end = at + run_of(line, length, at, is_of_host);
 	while (end > at && end + 1 < length && line[end] == '.' && is_of_host(line[end + 1]))
 	{
-		last = part;
+		previous_part = part;
 		part = end + 1;
 		end = part + run_of(line, length, part, is_of_host);
 	}
 	if (part == at || (end < length && line[end] == '_'))
 		return 0;
 	if (one_of(line + part, end - part, "local lan home localdomain internal intranet localnet homenet homelan homegroup router") ||
-		(last > at && (one_of(line + part, end - part, "box private") ||
-			one_of(line + last, end - last, "home.arpa mshome.net speedport.ip"))))
+		(previous_part > at && (one_of(line + part, end - part, "box private") ||
+			one_of(line + previous_part, end - previous_part, "home.arpa mshome.net speedport.ip"))))
 		return end - at;
 	return 0;
 }
@@ -382,9 +383,11 @@ static size_t ipv4_length(const port_wide *line, size_t length, size_t at)
 	return i < length && (is_letter_or_digit(line[i]) || (line[i] == '.' && i + 1 < length && is_digit(line[i + 1]))) ? 0 : i - at;
 }
 
-/* Match in report order. Byte dumps are omitted, while addresses get
-   a stable number so the same address can be recognized across lines.
-   Addresses that do not fit in the table get a label without a number. */
+/* Matches an address or byte dump at AT in report order and returns the length
+   to hide, or 0 for no match. Sets *bytes to 1 for a byte dump and 0 otherwise.
+   The caller omits byte dumps and gives addresses a stable number so the same
+   address can be recognized across lines. Addresses that do not fit in the table
+   get a label without a number. */
 static size_t address_length(const port_wide *line, size_t length, size_t at, int *bytes)
 {
 	size_t found;

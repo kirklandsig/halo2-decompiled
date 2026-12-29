@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """port/checks/menus_runner.py: port/menus/run.py for one group of menu paths, with checkers in the game's build and a folder
-for their reports. menus.py names it to port/menus/suite.py, which calls it in the place of port/menus/run.py; what follows
-it is that file's own.
+for their reports. menus.py names it to port/menus/suite.py, which calls it in the place of port/menus/run.py. The words
+on its command line are that file's own, and the first of them is the group's first path.
 
 On Linux the game has both checkers, on Windows the one that undefined.c is for, and on either the race detector instead where
 menus.py was asked for it. The Windows program is laid where port/menus looks for its own; the suite asks for it by --relink
@@ -23,8 +23,8 @@ import run as checks  # noqa: E402
 
 RUNNER = checks.ROOT / "port" / "menus" / "run.py"
 FOLDER = checks.OUT / "menus"           # the reports of a group: in the folder with its first path's name
-THREADS = checks.OUT / "menus-threads"  # the same from a game with the race detector,
-THREADS_SETTING = "PORT_CHECKS_MENUS_THREADS"   # which menus.py asks for by this, since the suite's words are its own
+THREADS = checks.OUT / "menus-threads"  # the same from a game with the race detector
+THREADS_SETTING = "PORT_CHECKS_MENUS_THREADS"   # menus.py sets it to ask for the race detector: the suite has no option for that
 WINDOWS = checks.OUT / "menus-windows"  # those of a path: in what its program wrote to the standard error
 WINDOWS_THREADS = checks.OUT / "menus-threads-windows"
 
@@ -46,13 +46,15 @@ def build_windows(folder, threads):
 
 
 def windows_files(folder):
-    """Where port/menus looks for its Windows image, its map and the note on it, when it is told the folder's programs."""
+    """(the image, its map, the note of its settings): where port/menus looks for them when its --port-out is the folder
+    "programs" in this one."""
     return image.image_files(str(folder / "programs"), menus_windows.WINDOWS_TAG, menus_windows.WINDOWS_LIBRARY)
 
 
 def lay_windows(folder, made):
-    """Copies a linked image and its map to where port/menus looks for its Windows image, with the note by which it knows
-    one that will do."""
+    """Copies a linked image and its map to where port/menus looks for its Windows image, and writes the note of settings
+    beside them. The note names the settings of port/menus' own image and not those this one was made with, so that
+    port/menus takes this image and does not link its own."""
     laid = windows_files(folder)
     Path(laid[0]).parent.mkdir(parents=True, exist_ok=True)
     for source, target in zip(made[:2], laid):

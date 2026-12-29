@@ -1,8 +1,8 @@
 /* port/runtime/map_pack_entries.c: a patch_v3.lvl in a form that the game does not know (port/docs/map_packs.md).
 
-   Such a file has been reported and not seen: its length is 8 bytes and 185,344 for each map, four more than a record has,
-   and no record begins at any of its bytes. So nothing here goes by a place in it. It goes by what the player's own files
-   say: the names of the pack's map files and the number that each map has for itself.
+   The reported length is 8 bytes plus 185,344 per map, four more per map than a record takes. No complete
+   record was found at any offset. The layout is unconfirmed, so the search uses each map's file name and
+   the number in its own file.
 
    A record holds the path to its map's file and right behind it the map's number. port_entries_find looks for both and
    says in the log where they stand, so that a report can settle the file's form. port_record_of_entry makes a record of
@@ -28,7 +28,7 @@ enum
 	FROM_PATH = PATCH_BYTES - PATCH_MAP_PATH,     /* a record from its map's path on */
 	NUMBER_PLACE = PATCH_MAP_ID - PATCH_MAP_PATH, /* how far behind the path the number stands in a record */
 	NUMBER_FARTHEST = 0x200,                      /* and how far it is looked for, for the log */
-	/* so many more than FROM_PATH an entry may have, and so many the file beside its whole entries */
+	/* the most bytes that an entry may have beyond FROM_PATH, and that the file may have besides its whole entries */
 	MORE_BYTES = 64
 };
 
@@ -88,7 +88,8 @@ static void port_entry_find(const struct port_pack_list *list, struct port_pack_
 	}
 }
 
-/* the log's line on the list's first numbers. Four letters are said to be letters: a report has no words of the file */
+/* Logs the list's first numbers, at most FIRST_NUMBERS of them. Where all four bytes of a number are printable, the
+   log has the word "letters" in its place: a report has no words of the file. */
 static void port_say_first_numbers(struct port_packs *found, const struct port_pack_list *list)
 {
 	struct port_line line = {"", 0};
@@ -149,15 +150,15 @@ long port_entry_same(const struct port_pack_list *list, const struct port_pack_m
 /* Returns the length of an entry in the list, as the paths show it: how far this map's path stands from the nearest path of
    the pack's other maps. Returns 0 if one of the others does not stand a whole multiple of that away. With no other path
    there it is the way to the list's end. */
-static long port_entry_length(const struct port_pack_list *list, const struct port_pack_map *maps, int count, int number)
+static long port_entry_length(const struct port_pack_list *list, const struct port_pack_map *maps, int count, int map_index)
 {
-	const long place = maps[number].place;
+	const long place = maps[map_index].place;
 	long nearest = 0;
 	int i;
 	for (i = 0; i < count; i++)
 	{
 		const long apart = maps[i].place > place ? maps[i].place - place : place - maps[i].place;
-		if (i == number || maps[i].place < 0)
+		if (i == map_index || maps[i].place < 0)
 			continue;
 		if (!apart)
 			return 0; /* (two files whose names differ behind the first dot alone) */
@@ -172,19 +173,19 @@ static long port_entry_length(const struct port_pack_list *list, const struct po
 	return nearest;
 }
 
-const char *port_record_of_entry(const struct port_pack_list *list, const struct port_pack_map *maps, int count, int number,
+const char *port_record_of_entry(const struct port_pack_list *list, const struct port_pack_map *maps, int count, int map_index,
 	unsigned char *record)
 {
-	const long place = maps[number].place;
+	const long place = maps[map_index].place;
 	const char *wrong;
 	long length;
 	if (place < 0)
 		return "no path there leads to the map's file";
-	if (!maps[number].number)
+	if (!maps[map_index].number)
 		return "the map's file does not say its number";
-	if (maps[number].number_behind != NUMBER_PLACE)
+	if (maps[map_index].number_behind != NUMBER_PLACE)
 		return "the map's own number does not stand right behind its path";
-	length = port_entry_length(list, maps, count, number);
+	length = port_entry_length(list, maps, count, map_index);
 	if (length < FROM_PATH || length > FROM_PATH + MORE_BYTES)
 		return "its paths do not stand as far apart as records are long";
 	if (list->length - place < FROM_PATH || list->length % length > MORE_BYTES)

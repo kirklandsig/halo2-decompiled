@@ -10,18 +10,21 @@ The one command to run after a change to the port or the game's source:
     python3 port/menus/suite.py --resume           # go on where the last set was stopped
     python3 port/menus/suite.py --list             # the groups and what each needs; no run
 
-Paths that play one game together run at once (GROUPS), the groups one after
-another, with at most three copies of the game running at a time. Every group
-is played by port/menus/run.py with --draw-frames 1s, --ready 90, --pace and
---preferences frozen. The paths that start a game share one filled map cache:
-the first path fills it, and it is copied for the other two places. A path
+Paths that play one game together are a group and run at once (GROUPS). Groups
+run side by side too, with at most three copies of the game running at a time.
+Every group is played by port/menus/run.py with --draw-frames 1s, --ready 90,
+--pace and --preferences frozen. The paths that start a game share one filled
+map cache, which keeps the game's own copies of its maps: the first path fills
+it, and it is copied for the other two places. A path
 that did not go as written is played once more at the end, with its group: on
 a busy machine a run can go wrong through no fault of the port's.
 
 At the end comes one table: each path, its result, the seconds its run took
 and the first step that went wrong. The status is 0 when every path went as
-written, 1 when one did not, 2 when nothing could be played and 130 when the
-set was stopped (Ctrl+C or a termination request); --resume goes on from there.
+written, 1 when one did not, 2 when the set is refused or run after run leaves
+no table, and 130 when the set was stopped (Ctrl+C or a termination request);
+--resume goes on from there. It is 1 too for a path name that fits none, for a
+set that is going already and for a Windows image that does not link.
 The state is in build/menus/set, with the tables of every run that went
 wrong (wrong/). Python 3, standard library only.
 
@@ -55,8 +58,10 @@ SET_OUT = os.path.join(MENUS_OUT, "set")
 CACHE_OUT = os.path.join(PLAY_OUT, "cache")      # port/play's kept caches
 
 # The paths that play one game together, the hosting copy first. The scripts'
-# comments name their partners in words; a script with other copies' port bases
-# on its settings line is in one of these, and test.py holds the two together.
+# comments name their partners in words. A script's --online-loopback setting
+# gives the base of its own network ports and then those of the other copies.
+# A script that names other copies' bases is in one of these groups, and test.py
+# checks the groups against those settings.
 # (join-host-waits hosts three guests in turn, each a group of its own.)
 GROUPS = [g.split() for g in """
 end-link-three-host end-link-three-guest end-link-three-third
@@ -95,8 +100,9 @@ join-host join-guest
 join-host-leaves join-guest-stays
 """.strip().splitlines()]
 
-# The places a copy of the game can have, three: each with a link tag and a
-# kept cache of its own.
+# The places a copy of the game can have, three. Each has a link tag of its own,
+# which names the folder of the program it runs, and a kept cache of its own,
+# which holds the game's map copies from run to run.
 PLACES = 3
 TAGS = ("menus", "menus-b", "menus-c")
 CACHES = ("menus-game", "menus-game-b", "menus-game-c")
@@ -104,16 +110,17 @@ PART = ".part"      # the end of a cache's name while it is copied
 # the path that fills the cache: the shortest that starts a game, on the
 # game's own settings, which the frozen preferences then keep
 FILLER = "game-split-screen-statistics"
-# --pace's default: one copy with no game waits for nothing but its own
-# screens; the copies of a game wait for each other, and a game for its level.
-# A second run has the longer waits.
+# --pace's defaults, each a factor on every wait and hold of a script. One copy
+# with no game has the shortest waits, since it waits for nothing but its own
+# screens. The copies of a game wait for each other, and a game for its level.
+# A second run has the longest waits.
 PACE_ALONE, PACE_GAME, PACE_AGAIN = 0.1, 0.15, 0.25
 READY, DRAW_FRAMES = 90.0, "1s"
 TRIES = 2
 # so many runs one after another that left no table: nothing can be played
 # (no data, no build, a fault of the runner's), and the set ends there
 NO_TABLES = 3
-LOOK_EVERY = 0.2
+LOOK_EVERY = 0.2    # seconds between two looks at which runs are over
 PARTS = ("menus", "lobbies", "games", "campaign", "link-games")
 GOOD, WRONG, NOT_RUN = "good", "WRONG", "not played"
 
@@ -345,6 +352,8 @@ def spread_cache(place, places, root=None):
 
 
 def cache_filled(place, root=None):
+    """Whether PLACE's map cache is filled. The sign is the file of saved preferences: spread_cache has it written when
+    the filling path is over, and each copy of the cache has it too."""
     return os.path.isfile(os.path.join(cache_folder(place, root), "preferences.kept"))
 
 
@@ -390,7 +399,8 @@ def say(text):
 
 class SetRun:
     """What is left of a set, as it is played: the groups that wait, those that are going, and the places that are
-    free."""
+    free. A group here can have two keys more than all_groups gives it. "again" is true when one of its paths was run
+    before. "only" is there when the group is played just to fill the cache: its result is not noted."""
 
     def __init__(self, args, groups, state):
         self.args, self.state = args, state

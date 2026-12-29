@@ -215,7 +215,10 @@ static void test_strict_text_window(void)
 	port_strict_window = 0;
 }
 
-/* Check the letters that the host layer gives for the languages of a user's Windows. */
+/* Check the two-letter language code that port_host_language returns for Windows
+   UI language IDs. In each ID, the low ten bits name the primary language and
+   the upper bits name the sublanguage. The last two IDs (0x0419 and 0x0415) are
+   primary languages that the console does not have, so they return NULL. */
 static void test_strict_language(void)
 {
 	static const struct { int id; const char *letters; } languages[] = {
@@ -245,8 +248,12 @@ static void test_strict_clock(void)
 	TEST_CHECK("clock_gettime", "one tick before 1970", now.tv_sec == -1 && now.tv_nsec == 999999900);
 }
 
-/* another program holds the file for a moment, or for good; and a file
-   system without the POSIX delete */
+/* Check that open, rename, unlink, rmdir and fopen retry when another program
+   briefly holds a file, and that unlink gives up with EACCES if the file stays
+   held. Also check unlink on plain and read-only files without POSIX delete.
+   Each retry loop makes up to five tries. Each try of unlink calls both
+   CreateFileW and DeleteFileW, which both decrement port_strict_hold. So unlink
+   survives five holds and gives up after ten calls (1000 down to 990). */
 static void test_held_files(const char *root)
 {
 	static char path[1100], other[1100];
@@ -477,8 +484,10 @@ static void test_old_renames(const char *root)
 	TEST_CHECK("rename", "that fails half way there leaves both files as they were", good && holds(path, "new") &&
 		holds(other, "newer"));
 	/* Check that rename retries when another program holds the old file
-	   as rename tries to put it back. The simulated hold skips the first
-	   four attempts. The fourth fails because the disk is full. */
+	   as rename tries to put it back. port_strict_let skips four held-checked
+	   calls first: CreateFileW and MoveFileExW in port_rename_once, moving
+	   the old file aside, and moving the new file into place. That fourth
+	   call fails because the disk is full, so the hold hits the restore move. */
 	fd = open(path, O_RDONLY | O_CLOEXEC);
 	port_strict_full = port_strict_hold = 1;
 	port_strict_let = 4;
@@ -494,9 +503,13 @@ static void test_old_renames(const char *root)
 	unlink(path);
 }
 
-/* Check that a rename leaves no old file behind on a system without
-   POSIX rename. Once the new file has the name, simulate another
-   program holding the old file for two attempts to delete it. */
+/* Check that rename leaves no old file behind on a system without POSIX
+   rename, including when two or 300 open files are replaced in one folder.
+   port_strict_let skips the four held-checked calls of the rename
+   (CreateFileW and MoveFileExW in port_rename_once, moving the old file
+   aside, and moving the new file into place). Then port_strict_hold fails
+   both calls of the first delete pass (CreateFileW and DeleteFileW in
+   port_delete_once) so port_delete must retry. */
 static void test_old_files_aside(const char *root)
 {
 	static char folder[1100], path[1100], other[1100];
@@ -532,7 +545,6 @@ static void test_marks_put_back(const char *root)
 	struct stat status;
 	int good;
 	snprintf(path, sizeof(path), "%s/held.bin", root);
-	port_strict_old = 1;
 	make_file(path, "new");
 	chmod(path, 0400);
 	port_strict_hold = 1000;
@@ -540,7 +552,6 @@ static void test_marks_put_back(const char *root)
 	port_strict_hold = 0;
 	TEST_CHECK("unlink", "gives a read-only file its mark back when it gives up", good && stat(path, &status) == 0 &&
 		!(status.st_mode & 0200) && holds(path, "new"));
-	port_strict_old = 0;
 	unlink(path);
 }
 

@@ -1,5 +1,9 @@
-// What the player chose for looking around by touch. Touch works with it, and the game gets no setting for it.
+// Touch uses these choices for looking around, crouching and double tapping. The game gets ordinary pad input.
 package io.github.kirklandsig.halo2port;
+
+import java.util.StringJoiner;
+
+import static io.github.kirklandsig.halo2port.Touch.Action;
 
 final class TouchChoice {
     // The speeds that the slider on the Settings page offers, in tenths. The usual one is in the middle.
@@ -7,6 +11,8 @@ final class TouchChoice {
     static final int USUAL = 10;
 
     int speed = USUAL;
+    boolean tapToCrouch;
+    Action left = Action.NOTHING, right = Action.NOTHING;
 
     // Returns the index of the first speed in SPEEDS at least as fast as the saved speed.
     // If the saved speed exceeds them all, returns the last index.
@@ -22,8 +28,17 @@ final class TouchChoice {
         return TiltChoice.tenthsText(speed);
     }
 
-    // The choice in words, for the report that a player shares. Empty while the speed is the usual one.
+    // The choices in words for the report. Leave out each one that is still at its usual setting.
     String words() {
-        return speed == USUAL ? "" : "camera speed by touch " + speedText();
+        StringJoiner lines = new StringJoiner("\n");
+        if (speed != USUAL)
+            lines.add("camera speed by touch " + speedText());
+        if (tapToCrouch)
+            lines.add("tap to crouch");
+        if (left != Action.NOTHING)
+            lines.add("double tap left: " + left);
+        if (right != Action.NOTHING)
+            lines.add("double tap right: " + right);
+        return lines.toString();
     }
 }

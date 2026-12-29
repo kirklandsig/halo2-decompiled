@@ -67,8 +67,84 @@ final class TouchLayoutTest {
         System.out.println("PASS each of the 16 buttons is pressed where the player put it and no more where it was");
     }
 
-    // The stick rests where the player put it, in the left half. A drag in the right half still looks around. Its circle lies
-    // round the thumb once the arrows are out of the way, and off them while they are not.
+    // A 2340 by 1080 screen. The camera takes 105 pixels at one end, the Back gesture 30 at the other.
+    // An old save measured from the wider margins of the usual layout. Read it first without moving anything.
+    private static void screenEdges() {
+        Area phone = new Area(new Bounds(105, 60, 2280, 1020), new Bounds(105, 15, 2325, 1065),
+                new Bounds(105, 15, 2310, 1050), 1170, 180, 15, 15);
+        Area turned = new Area(new Bounds(60, 60, 2235, 1020), new Bounds(15, 15, 2235, 1065),
+                new Bounds(30, 15, 2235, 1050), 1170, 180, 15, 15);
+        String old = "SCREEN=1450,640 X=100,-300,-300";
+        TouchLayout layout = TouchLayout.read(old);
+        Spot reload = layout.spots(phone)[X];
+        assert reload.x == 1830 && reload.y == 570 && layout.text().equals(old);
+        assert layout.spots(turned)[X].x == 1785 && layout.spots(phone)[X].x == reload.x;
+
+        // The next format measured from the gesture strips. Moving another button converts it in place.
+        TouchLayout previous = TouchLayout.read("EDGES=1470,690 X=100,-300,-300");
+        assert previous.spots(phone)[X].x == 1860 && previous.spots(phone)[X].y == 600;
+        previous.moveTo(A, 0, 0, phone);
+        Spot kept = saved(previous).spots(phone)[X];
+        assert kept.x == 1860 && kept.y == 600;
+
+        layout.moveTo(A, 0, 0, phone);
+        layout.moveTo(B, 2340, 1080, phone);
+        layout = saved(layout);
+        Spot[] spots = layout.spots(phone);
+        assert spots[X].x == reload.x && spots[X].y == reload.y;
+        for (Area area : new Area[]{phone, turned, phone}) {
+            Touch touch = new Touch(1, layout);
+            touch.layOut(area);
+            Place jump = touch.places[A], melee = touch.places[B];
+            assert jump.x - jump.radius == area.screen.left && jump.y - jump.radius == area.screen.highest;
+            assert melee.x + melee.radius == area.screen.right && melee.y + melee.radius == area.screen.bottom;
+            assert jump.x < 210 && melee.x > 2130;   // both beyond a centered 1920 by 1080 picture
+            assert presses(touch, A, jump.x, jump.y) && presses(touch, B, melee.x, melee.y);
+        }
+        System.out.println("PASS old places keep their margins and new ones reach both safe edges on a 2340 by 1080 screen");
+    }
+
+    private static void roundedCorners() {
+        Bounds screen = new Bounds(0, 0, 2340, 1080, 135);
+        Bounds drags = new Bounds(60, 60, 2280, 1020);
+        Area area = new Area(drags, screen, drags, 1170, 180, 15, 15);
+        TouchLayout layout = new TouchLayout();
+        layout.moveTo(FIRE, 2340, 540, area);
+        Spot fire = saved(layout).spots(area)[FIRE];
+        assert fire.x + fire.radius == 2340;
+        layout.moveTo(FIRE, 2340, 0, area);
+        fire = saved(layout).spots(area)[FIRE];
+        assert Math.hypot(fire.x - 2205, fire.y - 135) + fire.radius <= 135.01;
+        assert fire.x + fire.radius > 2328;
+        System.out.println("PASS a rounded corner keeps a button visible without taking away the straight edge");
+    }
+
+    private static void hiddenButtons() {
+        TouchLayout layout = new TouchLayout();
+        for (int i = 0; i <= MOVE; i++)
+            layout.toggle(i);
+        layout = saved(layout);
+        Spot[] page = layout.spots(PHONE.area());
+        Touch play = PHONE.touch(layout);
+        for (int i = 0; i < MOVE; i++) {
+            Spot p = page[i];
+            assert p.hidden == (i != START) && buttonAt(page, p.x, p.y, true) == i;
+            assert presses(play, i, p.x, p.y) == (i == START);
+            if (i != START)
+                assert play.hit(p.x, p.y) == (p.x < PHONE.area().middle() ? MOVE : LOOK);
+        }
+        assert !page[MOVE].hidden;
+        layout.toggle(FIRE);
+        assert presses(PHONE.touch(saved(layout)), FIRE, page[FIRE].x, page[FIRE].y);
+        layout.reset();
+        assertUsual(saved(layout));
+        for (String invalid : new String[]{"OFF=START", "OFF=STICK", "OFF=A,LOOK", "OFF=X,X", "OFF=OTHER"})
+            assertUsual(TouchLayout.read("ALL=110 " + invalid));
+        System.out.println("PASS only Start and the stick stay on, the page still finds every button and reset brings all back");
+    }
+
+    // The stick rests where the player put it, in the left half. A drag in the right half still looks around. The stick's
+    // circle lies round the thumb once the arrows are out of the way. Until then it stays off the arrows.
     private static void stick() {
         Area area = PHONE.area();
         TouchLayout layout = new TouchLayout();
@@ -113,6 +189,7 @@ final class TouchLayoutTest {
         System.out.println("PASS a larger or smaller button is pressed as far as it reaches, none gets too small for a finger");
     }
 
+    // Check the default layout at startup and after the player taps "All as at first".
     private static void reset() {
         TouchLayout layout = new TouchLayout();
         assertUsual(layout);
@@ -120,7 +197,7 @@ final class TouchLayoutTest {
         layout.resizeAll(2, PHONE.area());
         layout.resize(FIRE, 3, PHONE.area());
         layout.moveTo(START, 900, 100, PHONE.area());
-        assert layout.text().startsWith("ALL=120 SCREEN=") && layout.text().endsWith(" FIRE=130") : layout.text();
+        assert layout.text().startsWith("ALL=120 VISIBLE=") && layout.text().endsWith(" FIRE=130") : layout.text();
         assert layout.words().equals("touch buttons: all at 120 %, START moved, FIRE at 130 %") : layout.words();
         assert !saved(layout).usual();
         layout.reset();
@@ -129,6 +206,8 @@ final class TouchLayoutTest {
     }
 
     // Check that every control fits in the free part of the screen and is large enough for a finger.
+    // highest is the upper edge of that part: screen.top(), below the game's counters, for controls in their usual places, and
+    // screen.highest() for those that the player has moved.
     // Check that a touch at the center of each button hits that button.
     private static void assertInReach(TouchLayout layout, TouchTest.Screen screen, float highest) {
         Touch touch = screen.touch(layout);
@@ -260,6 +339,9 @@ final class TouchLayoutTest {
     static void run() {
         reset();
         moved();
+        screenEdges();
+        roundedCorners();
+        hiddenButtons();
         stick();
         resized();
         allSizes();

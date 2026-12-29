@@ -1,19 +1,28 @@
-/* port/checks/races_windows.h: what races.c has of Windows: memory, the log, a value for each thread, and the system's calls
-   where threads meet. What each function that races.c asks for has to do is said in races.c, under "what the system's own file
+/* port/checks/races_windows.h: what races.c has of Windows: memory, the log, a value for each thread, the system's
+   calls
+   where threads meet, and the C library's calls that start a thread, hand out memory or read a file. What each
+   function that races.c asks for has to do is said in races.c, under "what the system's own file
    has for this one".
 
    The port's threads, mutexes and waits are its own on Windows (port/runtime/host_windows_threads.c). They are made of the
    system's slim locks and condition variables, so those are followed here, and the port's own code around them is looked at
    like all other. Each of these functions stands in the place of the system's: the port's files reach a system call through
-   a pointer that the linker takes from the system's list, __imp__NAME, unless the program has one of that name itself. */
+   a pointer that the linker takes from the system's list, __imp__NAME, unless the program has one of that name itself.
+
+   Begin with RACES_SYSTEM, which puts a function in the place of the system's, and RACES_REAL, by which it calls the
+   system's own. AcquireSRWLockExclusive is a short example of both. */
 
 /* Begins the function that stands in the place of the system's call "name". bytes: the size of its parameters, which is the
-   end of the pointer's name for the linker (__imp__NAME@BYTES). */
+   end of the pointer's name for the linker (__imp__NAME@BYTES). races_test.py reads which calls are followed from the
+   lines
+   of this file that begin with "RACES_SYSTEM(" or "RACES_OWN uintptr_t __cdecl", so keep that form. */
 #define RACES_SYSTEM(result, name, bytes, parameters) \
 	static RACES_OWN result __stdcall races_##name parameters; \
 	result (__stdcall *races_pointer_##name) parameters __asm__("__imp__" #name "@" #bytes) = races_##name; \
 	static RACES_OWN result __stdcall races_##name parameters
-/* "real" is the system's own form of a function that stands in its place here, or the C library's */
+/* Declares "real", a pointer to the system's or the C library's own function "name", for the function that stands in
+   its place
+   here. where: RACES_KERNEL or RACES_C_LIBRARY. It is looked up once (races_find). */
 #define RACES_REAL(where, result, convention, name, parameters) \
 	static void *volatile real_place; \
 	result (convention *real) parameters = (result (convention *) parameters)races_find(&real_place, where, #name)
@@ -39,8 +48,11 @@ enum
 	RACES_SLOTS = 64	/* the values for each thread that lie in its own block (fs) */
 };
 
-/* The place of a call in the system's library, or in the C library that the program is linked with: there are two, and memory
-   goes back to the one it came from, so it is the one that has the program's _msize. */
+/* Returns the address of the function "name" and keeps it in *place for the next call. where: RACES_KERNEL for the
+   system's
+   library, RACES_C_LIBRARY for the C library that the program is linked with. There are two C libraries, and memory
+   goes back
+   to the one it came from, so the right one is the one that has the program's _msize. */
 static RACES_OWN __attribute__((noinline)) void *races_find(void *volatile *place, int where, const char *name)
 {
 	void *library;
@@ -62,7 +74,7 @@ RACES_INLINE struct races_thread *races_self(void)
 	struct races_thread *self;
 	if (races_slot >= RACES_SLOTS)
 		return NULL;
-	/* (volatile: it is another value after races_set_self) */
+	/* (0xe10: where the slots begin in the thread's own block; volatile: it is another value after races_set_self) */
 	__asm__ __volatile__("movl %%fs:0xe10(,%1,4), %0" : "=r"(self) : "r"(races_slot));
 	return self;
 }
@@ -75,8 +87,11 @@ static RACES_OWN void races_set_self(struct races_thread *self)
 	__asm__ __volatile__("movl %0, %%fs:0xe10(,%1,4)" : : "r"(self), "r"(races_slot));
 }
 
-/* A thread that the port starts is told at its beginning (races_take_start). One that the system starts, as the program asks it
-   to for the report of a crash, is taken to know all that was done before its first call here. */
+/* Gives the newest step of every thread: the thread that asks is taken to know all that was done before its first
+   call here.
+   This is for a thread that the system starts, as the program asks it to for the report of a crash. One that the port
+   starts
+   gets what its starter knew in the place of this (races_take_start). The answer is valid until the next call. */
 static RACES_OWN const uint32_t *races_parent(void)
 {
 	static uint32_t all[RACES_THREADS];
@@ -113,7 +128,8 @@ static RACES_OWN void races_yield(void)
 	SleepEx(0, 0);
 }
 
-/* the stack's end, and the place where its room begins: the thread's own block has both */
+/* Returns the size of the calling thread's stack and puts its lowest address into *low. The thread's own block has the
+   stack's end and the place where its room begins. */
 static RACES_OWN size_t races_stack(uintptr_t *low)
 {
 	uintptr_t end;

@@ -31,8 +31,9 @@ def preferences_mode(args, own):
 
 
 def run_command(args, play, path, name, own, follow):
-    """(the command, the settings its table tells of) for the script at PATH, whose settings line gives OWN. PLAY is
-    port/play's run.py; FOLLOW: the runner makes the steps itself."""
+    """(the command, the settings its table tells of) for the script at PATH, whose settings line gives OWN: a list of
+    values for each option. PLAY is port/play's run.py as a loaded module; ARGS.play is the path of the program to start.
+    FOLLOW: the runner makes the steps itself."""
     common = {"seconds": float(last_of(own, "--seconds", args.seconds or DEFAULTS["seconds"])),
               "tag": last_of(own, "--tag", args.tag or DEFAULTS["tag"]),
               "every": args.every or DEFAULTS["every"]}
@@ -71,8 +72,9 @@ def linux_command(args, play, path, name, own, follow, common):
 
 
 def windows_command(args, play, path, name, own, follow, common):
-    """port/winplay/run.py's command for the same path, and the table's settings. FOLLOW is not needed here: --windows plays
-    only with --ready, so the runner always makes the steps itself."""
+    """port/winplay/run.py's command for the same path, and the table's settings. The tag is WINDOWS_TAG, since one image
+    serves every run: a script's own --tag and the option --tag do not count here. Only --tags does, which run.py puts into
+    OWN. FOLLOW is not needed here: --windows plays only with --ready, so the runner always makes the steps itself."""
     bases = play.online_loopback(own["--online-loopback"][-1]) if "--online-loopback" in own else []
     saves = saves_folder(own, "-windows", args.menus_out)
     tag = common["tag"] if args.tags else WINDOWS_TAG
