@@ -72,7 +72,7 @@ def quietest(before, after, count, free, nodes=()):
 def hold(folder, count, free, choose):
     """Return (chosen processors, open lock files by processor). Keep the files open for the duration of the run.
     Pass CHOOSE the processors we can lock, or all of FREE if we can lock fewer than COUNT."""
-    import fcntl    # Linux only; imported here so that Windows can import the module
+    import fcntl    # Windows has none; imported here so that it can import the rest of the module
 
     os.makedirs(folder, exist_ok=True)
     held = {}
