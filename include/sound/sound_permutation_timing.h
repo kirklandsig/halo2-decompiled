@@ -37,10 +37,9 @@ static inline long decibels_add(long first_gain, long second_gain)
 long __fastcall sound_permutation_chunks_size(long chunk_count, s_sound_permutation const *permutation);
 
 /* Convert seconds to bytes across all channels, truncating to whole blocks. The first three arguments
-   index the channel, format and sample rate tables. When restarting a stream the console passes
-   the format first and the channel type second. */
+   index the format, channel and sample rate tables. */
 long __fastcall sound_format_duration_to_bytes(
-	long channel_type, long format, long sample_rate_index, real duration);
+	long format, long channel_type, long sample_rate_index, real duration);
 
 /* Milliseconds for one permutation within the selected range. The natural pitch cancels out.
    Each 1200 cents added to pitch doubles the result. The game passes zero. */

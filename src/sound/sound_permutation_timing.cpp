@@ -19,11 +19,11 @@
 
 /* The definition selects a sample rate, a channel type and a format. WMA counts as one channel.
    The packed format holds 64 samples in 36 bytes. */
-const long g_sound_sample_rate_table[k_sound_sample_rate_count] = { 22050, 44100, 32000 };	/* per second */
-const real g_sound_inverse_channel_count_table[k_sound_channel_type_count] = { 1.0f, 0.5f, 1.0f };
-const real g_sound_samples_per_byte_table[k_sound_format_count] = { 0.5f, 1.7777778f, 0.5f, 0.5f, 1.0f };
-const long g_sound_block_size_table[k_sound_format_count] = { 2, 36, 2, 2, 1 };	/* bytes */
-const long g_sound_channel_count_table[k_sound_channel_type_count] = { 1, 2, 1 };
+extern long const g_sound_sample_rate_table[k_sound_sample_rate_count] = { 22050, 44100, 32000 };	/* per second */
+extern real const g_sound_inverse_channel_count_table[k_sound_channel_type_count] = { 1.0f, 0.5f, 1.0f };
+extern real const g_sound_samples_per_byte_table[k_sound_format_count] = { 0.5f, 1.7777778f, 0.5f, 0.5f, 1.0f };
+extern long const g_sound_block_size_table[k_sound_format_count] = { 2, 36, 2, 2, 1 };	/* bytes */
+extern long const g_sound_channel_count_table[k_sound_channel_type_count] = { 1, 2, 1 };
 
 // Divide the natural logarithm of two by the 1200 cents in an octave.
 #define k_sound_cents_to_exponent 0.0005776227f
@@ -48,16 +48,14 @@ long sound_permutation_chunks_size(long chunk_count, s_sound_permutation const *
 }
 
 // Convert seconds to bytes across all channels, rounding down to a whole number of blocks per channel.
-// On the console the only caller, sound_voice_restart_stream, supplies format first and channel type second.
-// That is a fault of the original game. The port passes them in the order these tables use.
 // @retail 0x218b00
-long sound_format_duration_to_bytes(long channel_type, long format, long sample_rate_index, real duration)
+long sound_format_duration_to_bytes(long format, long channel_type, long sample_rate_index, real duration)
 {
-	real block_count = 1.0f / g_sound_inverse_channel_count_table[channel_type] /
-		g_sound_samples_per_byte_table[format] * (real)g_sound_sample_rate_table[sample_rate_index] *
-		duration / (real)g_sound_channel_count_table[channel_type] / (real)g_sound_block_size_table[format];
+	real block_count = 1.0f / g_sound_samples_per_byte_table[format] /
+		g_sound_inverse_channel_count_table[channel_type] * (real)g_sound_sample_rate_table[sample_rate_index] *
+		duration / (real)g_sound_block_size_table[format] / (real)g_sound_channel_count_table[channel_type];
 
-	return g_sound_channel_count_table[channel_type] * g_sound_block_size_table[format] * real_truncate(block_count);
+	return g_sound_block_size_table[format] * g_sound_channel_count_table[channel_type] * real_truncate(block_count);
 }
 
 /* These two records read playback_bounds[i].pitch and playback_parameters[i].pitch.
