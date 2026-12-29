@@ -72,7 +72,7 @@ def test_room_runs_and_report_order(watch, tmp_path, monkeypatch, case):
     report = []
     monkeypatch.setattr(watch, "build_watch", lambda *args: tmp_path)
     monkeypatch.setattr(watch, "run", lambda cmd, log: SimpleNamespace(
-        returncode=int(case == "build failure" and "port/graphics/host/test_clock.c" in cmd)))
+        returncode=int(case == "build failure" and any(Path(arg).name == "test_clock.c" for arg in cmd))))
 
     def link(test, objects, log):
         assert objects[-2:] == [str(tmp_path / "room_test_vulkan.o"), "rest.o"]

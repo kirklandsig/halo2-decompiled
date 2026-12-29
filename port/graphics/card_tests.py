@@ -260,7 +260,7 @@ def watch_library_path(folder, env):
 
 def watch_lines(path):
     """Read the watch log in order, or return no lines if the loader wrote no log."""
-    return path.read_text(errors="replace").splitlines() if path.exists() else []
+    return path.read_text(encoding="utf-8", errors="replace").splitlines() if path.exists() else []
 
 
 def fresh_watch_log(folder, test, card):

@@ -299,6 +299,8 @@ def test_batch_copies_keep_the_function_lines(batch_sieve):
     keys = sieve.keys(BATCH_SOURCE, ['\n\treturn b + a;\n', same, same], link=False)
     assert keys == [True, True, True] and len(compiler.sources) == 1
     source = compiler.sources[0]
+    # C reads a backslash in a #line name as an escape, so Windows paths are written doubled.
+    path = path.replace('\\', '\\\\')
     assert f'#line 3 "{path}"\nstatic long f__batch0(long a, long b)\n{{\n\treturn b + a;\n}}\n' in source
     assert source.count(f'#line 3 "{path}"\n') == 3
     # The original return statement is on line 5 of BATCH_SOURCE.
