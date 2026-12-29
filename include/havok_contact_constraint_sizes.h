@@ -127,6 +127,8 @@ struct s_havok_contact_constraint_prefix
 		long size;
 		long capacity_and_flags;
 	} points;
+	/* A modified contact stores a scale for each body's inverse mass and inverse inertia,
+	   or a surface velocity pointer and a sign. */
 	union
 	{
 		float scale_a;

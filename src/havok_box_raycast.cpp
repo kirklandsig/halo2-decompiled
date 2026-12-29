@@ -21,7 +21,9 @@ enum
 
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[k_havok_vector_lane_count] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
-// Returns true and fills the hit on entry up to hit->fraction. The test ignores the rounding radius.
+// The caller sets hit->fraction to the greatest acceptable fraction of the segment.
+// A hit returns true, replaces that limit with the entry fraction and writes the face normal.
+// A miss returns false and leaves hit unchanged. The test ignores the rounding radius.
 // A start strictly inside misses, but a start on a face can hit at fraction zero when moving inward.
 // Both endpoints on or beyond the same face miss. A hit sets key to _havok_box_key_none.
 // @retail 0x2fe550

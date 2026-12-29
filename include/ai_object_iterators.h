@@ -78,7 +78,6 @@ inline s_swarm *swarm_get(long swarm_handle)
 	return (s_swarm *)(g_swarms->data + (swarm_handle & k_swarm_datum_index_mask) * sizeof(s_swarm));
 }
 
-/* Returns the object seen as s_object_controller_view. */
 inline s_object_controller_view *object_controller_view_get(long object_index)
 {
 	return (s_object_controller_view *)object_get(object_index);

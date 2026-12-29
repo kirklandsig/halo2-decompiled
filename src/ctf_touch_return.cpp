@@ -8,7 +8,7 @@
 #include "object_datum.h"
 #include "globals.h"
 #include "game_engine_events.h"
-#include "game_engine_markers.h"
+#include "ctf_assault_engine.h"
 #include "game_results_record_and_updates.h"
 #include "game_results_recording.h"
 #include "ctf_assault.h"

@@ -80,7 +80,7 @@ struct s_physics_rigid_body
 	byte unknown2c[0x38 - 0x2c];
 	union
 	{
-		s_physics_model_shape_key shape_key;
+		s_physics_model_element_key shape_key;
 		void *shape;
 	};
 	real mass;

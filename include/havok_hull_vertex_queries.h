@@ -1,5 +1,7 @@
 /* A support query finds the vertex farthest along a direction. An indexed query retrieves
    vertices by number. Both read blocks of four vertices with separate rows for x, y and z.
+   Both store the vertex index in the low bits of the fourth component. A support query can return
+   the index of a copy of the last vertex that fills an unused slot in the final block.
    c_havok_hull_vertex_queries is a view of c_model_hull_shape in convex_hull_shape.h. It names only
    the blocks and their count. */
 

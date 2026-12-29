@@ -15,7 +15,8 @@ struct s_scenery_object_datum : s_object_common_datum
 	dword flags; /* Default animation and surface registration flags in scenery.h. */
 	short pathfinding_owner_index; /* Owner in the loaded BSP, or NONE. */
 	short pathfinding_policy; /* Resolved from the tag and placement. */
-	/* Entry in the baked lighting, or NONE without a match. s_scenery_lightmap_view reads the low short. */
+	/* Entry in the baked lighting, or NONE without a match. object_render_batch_prepare reads only the
+	   low short. */
 	long lightmap_entry_index;
 	long attached_object_index; /* The object whose first node the animation follows, or NONE. */
 };

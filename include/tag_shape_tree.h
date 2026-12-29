@@ -22,7 +22,7 @@ struct c_shape_tree_members : c_model_shape
 {
 	union
 	{
-		s_physics_model_shape_key child_key;
+		s_physics_model_element_key child_key;
 		void *child;
 	};
 	byte *code;
@@ -53,8 +53,9 @@ struct c_physics_model_shape_tree : c_shape_tree_members
 	   the local bounds. The direction need not have unit length. */
 	virtual float reach(__m128 const &direction) const;
 
-	/* Tests a ray against the children and tells whether it hits one. Writes the closest hit and its child key to
-	   output. The caller has to set the initial hit fraction there. */
+	/* Tests a ray against the children and tells whether it hits one. The caller sets the initial hit fraction
+	   in output, which has the layout of s_havok_collected_hit. The last hit reported and its child key remain
+	   there. A child that ignores the current fraction can replace a nearer hit with a farther one. */
 	virtual s_havok_tree_cast_answer cast_ray(void const *ray, void *output);
 
 	/* Tests a ray against the children and reports every hit to the callback as the search finds it.

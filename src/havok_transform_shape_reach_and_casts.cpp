@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// A transform shape places a child and answers reach and ray queries in the child's coordinate frame.
+// c_child_transform is the shape. s_havok_child_transform holds its child's rotation and translation.
+// The shape converts directions and ray endpoints to the child's frame before querying the child.
 // Reach is the distance the shape extends along a given direction.
 // The constructor retains the child and starts it at the parent's origin with their axes aligned.
 // havok_transform_shape_cast_ray reports whether the ray hit. havok_transform_shape_collect_hits passes hits
@@ -34,7 +35,8 @@ static __forceinline __m128 havok_child_inverse_transform_point(s_havok_child_tr
 		_mm_mul_ps(row_2, _mm_shuffle_ps(offset, offset, k_havok_splat_z)));
 }
 
-// A ray from one point to another. It carries both filter values unchanged into the child query.
+// filter_key is the ray's collision filter key. filter holds the address of a filter that selects
+// which children of a collection to test, or zero for all children. Both pass unchanged to the child.
 struct s_havok_child_ray
 {
 	__m128 from;

@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok returns query volume storage to the allocator with tag 0x2c and the block size
-// recorded four bytes into the object.
+// This is the original operator delete for query volumes. HAVOK_REFERENCED_NEW defines it for the volume classes.
+// It returns the block to the allocator with tag 0x2c and the size recorded four bytes into the object.
 
 #include "physics_allocator.h"
 #include "observed_query_volume.h"

@@ -39,8 +39,8 @@ void __cdecl havok_collection_query_closest_points(
 	s_havok_collection_query_input const *input, void *collector);
 
 /* Tests each accepted child for collisions as the collection moves along a straight path.
-   The input must contain the full cast settings and displacement. The collection reads the
-   dispatcher and filter at the start of the input and passes the whole input to each cast.
+   The input must have the layout of s_havok_linear_cast_input in havok_pair_linear_cast.cpp.
+   The collection reads the dispatcher and filter and passes the full input to each cast.
    The optional start_collector receives closest points at the start of the path. */
 void __cdecl havok_collection_query_linear_cast(
 	s_havok_collection_query_side const *collection_body, s_havok_collection_query_side const *other_body,

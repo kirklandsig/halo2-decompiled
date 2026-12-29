@@ -21,7 +21,7 @@ struct s_actor_firing_position_state
 	bool was_pose_requested; /* Set even when the unit refuses the peek. */
 	s_path_node_position point; /* Cover point for the peek. The route leads to the animation start. */
 	vector3f cover_facing; /* World direction. */
-	signed char cover_pose_type; /* Zero if no pose was chosen. */
+	signed char cover_pose_type; /* Side to peek from (e_cover_side), or zero if no pose was chosen. */
 };
 CHECK_OFFSET(s_actor_firing_position_state, point, 0xc);
 CHECK_OFFSET(s_actor_firing_position_state, cover_pose_type, 0x28);

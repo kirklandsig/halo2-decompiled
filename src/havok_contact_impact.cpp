@@ -117,8 +117,8 @@ bool __cdecl havok_contact_try_record_impact(s_component_contact_pair const *pai
 		}
 	}
 	bool result;
-	// A biped outside ragdoll mode also needs enough closing speed unless the contact
-	// fails the surface normal alignment test. Pairs without a surface pass the face-on test.
+	// A biped outside ragdoll mode also needs closing speed above the limit for a face-on hit.
+	// A glancing hit needs only speed above the limit. A pair without a surface counts as face-on.
 	if (moving_biped && !moving_biped->ragdoll_mode)
 	{
 		real clamped_closing_speed = closing_speed;

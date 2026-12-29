@@ -278,6 +278,7 @@ bool http_response_check_done(char const *response, bool *complete)
 /* Starts a connection to a server. Returns true and saves the request path if the connection starts,
    even if it is still pending.
    The caller supplies the IPv4 address and port in network byte order.
+   Here htonl and htons swap both back to host byte order for the transport.
    A pending connection already counts in attempt_count until close.
    With unprotected set, the transport asks for a connection without encryption or proof of who the server is, and
    connects even if the socket refuses that option. The only caller leaves it clear. */

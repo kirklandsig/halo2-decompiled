@@ -227,7 +227,7 @@ void c_havok_box_contact_generator::havok_box_expand_contact_manifold(c_havok_bo
 		return;
 	}
 	// Each key combines one box's face axis and side with the opposing corner of the other box.
-	// The centre offset selects the side and the local normal signs select the corner.
+	// The center offset selects the side and the local normal signs select the corner.
 	float first_side = first_frame_center_offset[first_axis];
 	unsigned long const &first_bits = *(unsigned long const *)&first_side;
 	key.corner_or_edge = (unsigned short)(((_mm_movemask_ps(second_local_normal) & k_havok_vector_xyz_mask) << k_havok_box_corner_bit_shift) | ((first_bits >> k_havok_box_face_sign_bit_shift) & k_havok_box_face_sign_bit_mask));

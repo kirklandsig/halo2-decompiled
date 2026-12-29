@@ -79,6 +79,8 @@ struct s_havok_connectivity_constraint
 	s_havok_island_connectivity_body *second;
 };
 
+// Each side of an overlapping pair points to the broad phase handle inside a collidable.
+// The pointer to the body that owns the collidable lies 16 bytes past the start of the handle.
 struct s_havok_overlap_link_endpoint
 {
 	char unknown0[0x10];

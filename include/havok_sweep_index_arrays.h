@@ -30,6 +30,6 @@ struct s_havok_sweep_index_stack : s_havok_sweep_index_array
 	~s_havok_sweep_index_stack();
 };
 
-/* Inline array destructor. */
+/* This header's guard selects only the inline destructor of s_havok_sweep_index_array. */
 #include "../src/havok_sweep_array_storage.cpp"
 #endif

@@ -12,8 +12,9 @@
 #include "havok_virtual_methods.h"
 #include "port_differences.h"
 
-/* The factory builds a transform shape from the child pointer and four placement columns.
-   s_havok_transform_shape_description starts with a null child and the identity transform.
+/* havok_transform_type_create builds a shape from the user value, child pointer and four placement columns.
+   havok_transform_type_create.cpp initializes the same record as s_havok_transform_shape_description
+   with a zero user value, a null child and the identity transform.
    The caller must set child before construction because the constructor takes a reference to it.
    The export view in havok_transform_type_get_description.h names each column separately. */
 struct s_havok_transform_shape_input : s_havok_shape_description_header
@@ -28,7 +29,7 @@ void __cdecl havok_child_transform_free(void *block);
 
 /* A transform shape built from a description. The wrapper retains the child and copies the four placement
    columns from its description. c_child_transform in child_transform.h has the same layout but starts with
-   the identity transform. Its destructor and ray queries serve both classes. */
+   the identity transform. Its destructor, reach and ray queries serve both classes. */
 class c_havok_transform_shape : public c_havok_shape_base
 {
 public:

@@ -9,12 +9,14 @@ struct s_havok_distance_query_input;
 
 /* Find the closest points against the first body's MOPP by reversing the query.
    Move each point to the other body along the normal, reverse the normal and report the bodies
-   in the caller's order. point_collector is a collector address. */
+   in the caller's order. point_collector is the address of the c_havok_collision_point_collector
+   that receives the points. */
 void __cdecl havok_mopp_query_closest_points_swapped(
 	s_havok_child_query_body const *mopp_body, s_havok_child_query_body const *other_body,
 	s_havok_distance_query_input const *input, long point_collector);
 
-/* Finds where the first body meets the second body's tree as it moves along the path in input.
+/* Finds where the first body meets the second body's tree along the cast path.
+   Reads the path and tolerance from input as an s_havok_mopp_cast_input in havok_mopp_cast.cpp.
    The cast computes the box in the tree body's frame and rotates the input displacement into that frame.
    The grid walker converts both to cell units.
    The tolerance expands the shape bounds and is added again to the half extents.

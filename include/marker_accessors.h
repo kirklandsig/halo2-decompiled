@@ -1,4 +1,5 @@
-/* Spawn points and teleporter markers supply a position and facing angle in radians. Either output can be NULL. */
+/* Reads the position and facing angle of a starting location or scenario marker. Angles are in radians.
+   The caller can pass NULL for either output. */
 
 #ifndef MARKER_ACCESSORS_H
 #define MARKER_ACCESSORS_H
@@ -19,7 +20,8 @@ CHECK_SIZE(s_marker_position_angle, 0x10);
 void __fastcall marker_record_get_position_and_angle(
 	s_marker_position_angle const *record, point3f *position, real *angle);
 
-/* Reads the marker at the supplied scenario index without checking its range. */
+/* Reads the position and facing angle from g_scenario->marker_entries[index].
+   The caller must supply a valid index. */
 void __fastcall marker_get_position_and_angle(long index, point3f *position, real *angle);
 
 #endif

@@ -82,7 +82,8 @@ struct s_seat_selection
 	real far_radius;
 	short approach_ticks; /* One second near the seat facing toward it allows entry before full alignment. */
 	byte unknown16[2];
-	vector3f entry_direction; /* Direction to aim while approaching the marker. */
+	vector3f entry_direction; /* Direction to face from the entry point toward the seat marker.
+	                            The actor aims this way when k_entry_near_seat_flag is set. */
 };
 CHECK_OFFSET(s_seat_selection, approach_ticks, 0x14);
 CHECK_OFFSET(s_seat_selection, entry_direction, 0x18);
@@ -99,8 +100,9 @@ struct s_vehicle_entry_slot
 CHECK_SIZE(s_vehicle_entry_slot, sizeof(s_slot));
 CHECK_OFFSET(s_vehicle_entry_slot, selection, 0x1c);
 
-/* The vehicle an actor helps to flip and the place where it stands to push. The entry trigger
-   sets the vehicle. The flip behavior fills in the actor's place beside it.
+/* The vehicle an actor helps to flip and the place where it stands to push.
+   actor_behavior_vehicle_seek_trigger chooses the vehicle for the actor that starts the flip.
+   Actors that join take the vehicle from the joint. The flip behavior assigns each actor a place.
    The union keeps the original compiler's bitfield writes separate from the short flag updates. */
 struct s_vehicle_flip_place
 {

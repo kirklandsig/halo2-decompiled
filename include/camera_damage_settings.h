@@ -7,7 +7,9 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-/* The local camera applies the kick along its direction with a random sideways offset. */
+/* A hit briefly pushes the view along the horizontal hit direction relative to the player's facing.
+   The view turns about a horizontal axis perpendicular to that direction. A random offset also
+   moves the view at right angles to the push. */
 struct s_camera_kick_settings
 {
 	real duration;	/* in seconds, in ticks while the kick runs */

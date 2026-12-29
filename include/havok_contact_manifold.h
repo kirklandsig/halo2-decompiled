@@ -55,7 +55,8 @@ public:
 
 class c_havok_single_contact_owner;
 
-/* Returns all IDs to the owner and empties the manifold. */
+/* Returns all IDs to the owner and empties the manifold.
+   Both owner types are views of the pair's contact manager. */
 void __cdecl havok_contact_manifold_clear(s_havok_contact_manifold_point *entries, int *count,
 	c_havok_single_contact_owner *owner);
 

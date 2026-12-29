@@ -20,7 +20,8 @@ enum e_voice_icon_frame
 	_voice_icon_cannot_speak
 };
 
-/* Queue the requested screen in its window and return the new screen. */
+/* Queue the requested screen and return it. Supply a valid channel and window slot.
+   If the queue rejects the screen, it frees it and the returned pointer is invalid. */
 c_ui_screen *__stdcall network_squad_browser_screen_load_system_link(s_screen_parameters *parameters);
 c_ui_screen *__stdcall matchmaking_screen_load(s_screen_parameters *parameters);
 
@@ -51,8 +52,9 @@ bool __fastcall session_lobby_status_is_pulsing(long status);
 long __fastcall session_lobby_is_team_game(s_game_variant *variant);
 
 /* Show Start and Settings to the leader and the waiting message to everyone else.
-   Restore the local lobby leader's last button focus when the buttons become enabled again.
-   This requires no local player to be choosing a team and the game not to be starting. */
+   Disable the local lobby leader's buttons while a local player chooses a team or the game counts down,
+   starts or runs. Move focus off the buttons when they become disabled and restore the saved choice
+   when they become enabled again. */
 void __fastcall session_lobby_screen_update_leader_buttons(c_session_lobby_screen *screen);
 
 void __fastcall player_list_item_hide_voice_icon(c_ui_widget *item);

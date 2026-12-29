@@ -71,7 +71,7 @@ static const s_unit_record *unit_data(long unit_index)
 }
 
 /* what the game's data say of a unit's kind; NULL when it has none */
-static const s_unit_definition *unit_definition(const s_unit_record *unit)
+static const s_unit_definition *unit_tag_record(const s_unit_record *unit)
 {
 	long index = unit->definition_index;
 	return (const s_unit_definition *)(g_tag_instances && index != NONE ? g_tag_instances[index & 0xffff].bytes : NULL);
@@ -81,7 +81,7 @@ static const s_unit_definition *unit_definition(const s_unit_record *unit)
    weapon */
 static long vehicle_seats(const byte *object, long *gunner_seats = NULL)
 {
-	const s_unit_definition *definition = unit_definition((const s_unit_record *)object);
+	const s_unit_definition *definition = unit_tag_record((const s_unit_record *)object);
 	long count = definition ? definition->unit.seats.count : 0;
 	if (gunner_seats)
 	{
@@ -123,7 +123,7 @@ static bool vehicle_barrel_firing(long vehicle)
 /* Returns the vehicle's seat definition, or NULL for a missing or out-of-range seat. */
 static const s_unit_seat_definition *seat_definition(const byte *object, long seat)
 {
-	const s_unit_definition *definition = unit_definition((const s_unit_record *)object);
+	const s_unit_definition *definition = unit_tag_record((const s_unit_record *)object);
 	if (!definition || seat < 0 || seat >= definition->unit.seats.count)
 		return NULL;
 	const s_unit_seat_definition *seats = (const s_unit_seat_definition *)definition->unit.seats.address;

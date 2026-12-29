@@ -25,8 +25,8 @@ void __fastcall bitstream_write_number_checked(s_bitstream *stream, dword value,
 /* Writes a unit vector as the 17 bit index that direction_pack_unit_vector gives it. */
 void __fastcall bitstream_write_direction(s_bitstream *stream, vector3f const *direction);
 
-/* Tells whether two orientations are close enough for the simulation to take them as the same. It passes each
-   object's forward and up in that order. The up axes must pass quantized_equal, which allows about 13
+/* Tells whether two orientations are close enough for the simulation to take them as the same. Pass the forward
+   and up vectors of one object, then those of the other. The up axes must pass quantized_equal, which allows about 13
    degrees. The angles of the forward vectors about up_a must differ by less than 1/254 of a turn, allowing
    for wraparound. */
 bool __fastcall forward_and_up_match(

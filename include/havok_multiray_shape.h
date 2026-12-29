@@ -17,8 +17,8 @@ struct s_havok_multiray_shape
 	int ray_count;
 };
 
-/* The convex shape takes both endpoints in its local frame. The multiray agent passes
-   a null filter, so the cast needs no collision filter word. */
+/* The convex shape's cast_ray takes both endpoints in its local frame.
+   The multiray agent sets filter to zero and leaves collision_filter unset. */
 struct s_havok_multiray_cast_input
 {
 	__m128 from;

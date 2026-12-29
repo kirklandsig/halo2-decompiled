@@ -13,8 +13,8 @@ struct s_widget_group_definition;
 struct short_point2d;
 
 /* Gets the box around the widget's children, without the images and emblems that their definitions exclude.
-   With nothing to measure, the initial inverted bounds survive. A negative short width or height clears only
-   the top and left. */
+   With nothing to measure, left and bottom stay at 0x7fff and right and top at -0x8000.
+   If the width or height is negative as a signed 16-bit value, only top and left are set to zero. */
 void __fastcall widget_get_child_bounds(c_ui_widget *widget, s_widget_bounds *bounds);
 
 /* Creates an emblem widget from its definition and adds it to the parent. Returns NULL on allocation failure. */

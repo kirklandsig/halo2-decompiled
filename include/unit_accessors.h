@@ -1,5 +1,5 @@
 /* Visits a unit's riders and reads or changes individual parts of its state.
-   These include aim, assignments received in unit updates, weapon ammunition,
+   These include aim, assignments received over the network, weapon ammunition,
    animation sounds, boost strength and how recently the other hand fired or failed to fire. */
 
 #ifndef UNIT_ACCESSORS_H
@@ -32,7 +32,7 @@ bool unit_rider_iterator_next(s_object_child_iterator *iterator);
 /* Sets both desired directions without turning the unit immediately. */
 void __fastcall unit_set_aim_and_look(long object_index, vector3f *direction);
 
-/* Clears the last parent, seat, player and actor slot received in unit updates. */
+/* Clears the last parent, seat, player and actor slot received for the unit over the network. */
 void __stdcall unit_clear_replicated_assignments(long object_index);
 
 /* Updates the ammunition of the weapon that a unit carries in slot, from 0 to 3. Skips an empty slot. battery_used

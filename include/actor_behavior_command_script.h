@@ -1,5 +1,6 @@
-/* Declares the command script behavior, the fire controls for path recovery and a way to find
-   any behavior on the actor's stack. */
+/* A command script gives an actor one order at a time. This behavior turns each order into a behavior.
+   This file also declares a search of the actor's behavior stack and the fire controls for path recovery
+   when the actor repeatedly fails to find a firing position within reach. */
 
 #ifndef ACTOR_BEHAVIOR_COMMAND_SCRIPT_H
 #define ACTOR_BEHAVIOR_COMMAND_SCRIPT_H

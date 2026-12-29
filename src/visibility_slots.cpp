@@ -38,7 +38,8 @@ void visibility_slot_release(long index)
 	((dword *)slot)[_visibility_slot_link_word] |= k_no_visibility_slot << k_visibility_slot_link_shift;
 }
 
-// Releases light and sky flare slots whose owner index matches that of a newly created object.
+// Releases light and sky flare slots whose owner index equals the new object's pool index.
+// The slot stores the light's index for a light flare and zero for a sky flare.
 // The middle bit of kind selects these flares, so object flares with the same owner index survive.
 // @retail 0x2e1e0
 void visibility_slots_release_light_and_sky_flares(long object_index)

@@ -21,7 +21,9 @@ class c_havok_overlap_volume_view : public c_havok_world_object
 public:
 	s_havok_listener_array overlap_listeners;
 
-	/* Appends the listener without a duplicate check. The newest listener hears each event first.
+	/* listener points to the entry and exit callbacks, as in c_havok_overlap_callbacks
+	   (boundary_overlap_listener.h). The volume appends it without a duplicate check.
+	   The newest listener hears each event first.
 	   Each listener can change the previous listener's answer about admitting a body. */
 	void havok_volume_add_overlap_listener(void *listener);
 };

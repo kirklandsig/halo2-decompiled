@@ -17,7 +17,7 @@
 struct s_cache_copy_failure
 {
 	char path[sizeof(s_map_file_path)]; /* Empty in an unused record. */
-	long last_failure_time; /* In milliseconds. */
+	long last_failure_time; /* From GetTickCount, in milliseconds. */
 	long failure_count;
 };
 

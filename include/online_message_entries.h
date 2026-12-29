@@ -146,7 +146,7 @@ struct s_online_message_service_summary
 	char name[k_online_message_gamertag_length];
 };
 
-/* The same flags as e_online_message_flag, with a name for each type. */
+/* The same flags as e_online_message_flag. is_personal_message corresponds to _online_message_plain_flag. */
 struct s_online_message_flag_bits
 {
 	dword service_flags : k_online_message_first_type_bit;

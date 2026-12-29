@@ -3,7 +3,7 @@
    That class supplies the default rules and declares the same 51 virtual methods in the same order.
    The inline bodies here do not supply those defaults.
    Some types here differ from those in c_game_engine. To keep the same code in the port, callers pass
-   nonhostile as bool and player slots as longs, and read the shared settings result as a byte. */
+   nonhostile as bool and player slots as longs, and read the result of apply_shared_update as a byte. */
 
 #ifndef GAME_ENGINE_INTERFACE_H
 #define GAME_ENGINE_INTERFACE_H
@@ -11,7 +11,7 @@
 #include "simulation_types.h"
 #include "base_definitions.h"
 
-struct s_engine_settings;
+struct s_match_state_update;
 struct s_player_update;
 struct s_replicated_player_state;
 
@@ -35,8 +35,8 @@ public:
 	virtual long get_type() { return 0; }
 	/* Initializes the game mode for the map and returns true on success.
 	   Returning false leaves the map without a game engine. */
-	virtual bool initialize_for_map() { return false; }
-	virtual void dispose_from_map() {}
+	virtual bool set_up_for_map() { return false; }
+	virtual void clean_up_after_map() {}
 	/* Prepares a new round. All game modes return true. */
 	virtual bool prepare_round() { return false; }
 	/* Returns true if the game mode can use this base on the map.
@@ -123,21 +123,21 @@ public:
 	virtual void on_authority_transfer() {}
 
 	/* The next nine methods carry changes of the match from the host to the clients. They form groups
-	   of three for the shared settings, the whole game mode and one player. In each group the first
+	   of three for the shared state, the whole game mode and one player. In each group the first
 	   method sets the initial state for comparison, the second collects requested changes and the third
 	   applies them on a client. Sizes are in bytes.
-	   initialize_shared_settings clears the shared settings and sets the team at each base to NONE.
-	   initialize_mode_state receives the full update of the mode, which starts with s_engine_settings.
-	   update_address is the address of the same update. build_shared_settings adds bits to *changed. The mode
+	   initialize_shared_state clears the shared state and sets the team at each base to NONE.
+	   initialize_mode_state receives the full update of the mode, which starts with s_match_state_update.
+	   update_address is the address of the same update. build_shared_update adds bits to *changed. The mode
 	   and player builds replace the requested mask in *flags or *mask with the fields written.
-	   apply_shared_settings returns a nonzero byte when it accepts the settings. The shared rules
+	   apply_shared_update returns a nonzero byte when it accepts the update. The shared rules
 	   always accept them. apply_mode_update returns true when the mode accepts the update.
 	   apply_player_update returns true if the player slot is occupied. An empty slot rejects the update. */
-	virtual void initialize_shared_settings(s_engine_settings *settings) {}
-	virtual void build_shared_settings(byte mask, dword *changed, s_engine_settings *settings) {}
-	virtual byte apply_shared_settings(byte mask, s_engine_settings *settings) { return 0; }
+	virtual void initialize_shared_state(s_match_state_update *update) {}
+	virtual void build_shared_update(byte mask, dword *changed, s_match_state_update *update) {}
+	virtual byte apply_shared_update(byte mask, s_match_state_update *update) { return 0; }
 
-	virtual void initialize_mode_state(long state_size, s_engine_settings *update) {}
+	virtual void initialize_mode_state(long state_size, s_match_state_update *update) {}
 	virtual void build_mode_update(dword *flags, long state_size, long update_address) {}
 	virtual bool apply_mode_update(dword flags, long state_size, long update_address) { return false; }
 

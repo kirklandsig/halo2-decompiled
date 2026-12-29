@@ -177,9 +177,9 @@ void object_get_region_arrays(long object_index, long *region_count, byte **curr
 		*choices = (long)(regions + k_region_permutation_array_count * *region_count);
 }
 
-// Picks and saves each region's first permutation and updates effects and physics. The model draws by weight from
-// what the variant offers. If that is nothing, all permutations allowed for random selection have equal chances,
-// and the first one stands in if there are none. Regions marked in hidden_region_mask get NONE.
+// Picks and saves each region's initial permutation and updates effects and physics. The model draws by weight
+// from what the variant offers. Otherwise it gives all permutations allowed for random selection equal chances.
+// If none allow random selection, it uses permutation zero if present. Regions marked in hidden_region_mask get NONE.
 // Without a model, every region gets permutation zero.
 // @retail 0xba590
 void __stdcall object_choose_permutations(long object_index, dword hidden_region_mask)

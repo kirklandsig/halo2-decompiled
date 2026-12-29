@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// The collision tests expect the capsule first. When the triangle comes first, these queries
-// exchange the shapes and report contacts with normals pointing from the capsule to the triangle.
+// With the triangle first, the closest point query, linear cast and contact update exchange the shapes
+// because the tests expect the capsule first. The reported normals point from the capsule to the triangle.
 #include "havok_capsule_triangle.h"
 #include "havok_agent_queries.h"
 #include "havok_reversed_collectors.h"

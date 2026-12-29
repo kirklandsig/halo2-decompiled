@@ -51,9 +51,9 @@ public:
 };
 
 /* Return the estimated radius and write the smallest and largest width estimates across all children.
-   The calculation starts from the identity transform. A list passes each child's radius to the next,
-   so the result can be smaller than an earlier child's radius. With no contributions, the limits
-   remain FLT_MAX and -FLT_MAX. */
+   The calculation starts from the identity transform. A list passes each child's radius to the next.
+   Most primitives replace it with their own estimate, so the result can be smaller than an earlier
+   child's radius. With no contributions, the limits remain FLT_MAX and -FLT_MAX. */
 real __stdcall havok_shape_get_dimensions(c_extent_shape *shape, real *minimum, real *maximum);
 
 #endif

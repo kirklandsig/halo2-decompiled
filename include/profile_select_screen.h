@@ -16,8 +16,8 @@ enum
 	k_profile_select_row_count = 6
 };
 
-/* Both profile lists use the same callbacks to focus the last profile, refresh visible
-   entries after edits or deletions and handle the row that creates a profile. */
+/* The base of the sign-in and editing lists. Both focus the profile remembered for the controller
+   if present, refresh visible entries after edits or deletions and handle the row that creates a profile. */
 class c_profile_selection_list_base : public c_list_widget_with_items
 {
 public:
@@ -59,7 +59,9 @@ public:
 	bool is_edit_mode;
 	bool is_delete_pending;
 	byte unknown8b;
-	long previous_edit_index;  /* A change to NONE ends the edit. */
+	/* File index of the profile being edited at the last cache refresh, or NONE.
+	   The list rebuilds when the edit ends. */
+	long previous_edit_index;
 	c_list_item_handler selection_callback;
 };
 
@@ -158,10 +160,10 @@ public:
 /* Rebuilds the rows and clears the profile cache. Sign-in skips profiles already in use except for
    built-in profiles. The editor leaves out built-in profiles.
    The first row offers to create a profile unless the machine is in a party it has not begun to leave. */
-void __fastcall profile_list_rebuild(void *profile_list);
+void __fastcall profile_list_rebuild(void *profile_selection);
 
 /* Looks up the controller's remembered profile name on the hard disk and among built-in profiles,
    skipping memory units. Focuses the first matching file if its index is in the list. */
-void __fastcall profile_list_focus_preferred(c_profile_selection_list_base *profile_list);
+void __fastcall profile_list_focus_preferred(c_profile_selection_list_base *profile_selection);
 
 #endif

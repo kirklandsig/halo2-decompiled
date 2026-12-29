@@ -10,12 +10,14 @@
 void __cdecl havok_multiray_convex_closest_points(
 	void const *multiray_body_arg, void const *convex_body_arg, void const *input, void *collector_arg);
 
-/* Report one contact per ray hit with the convex body first. To restore the caller's body
-   order, move the point along the normal by the signed distance and reverse the normal. */
+/* Report one contact per ray hit with the convex body first. Before the caller's collector receives
+   each hit, the query moves the point along the normal by the signed distance and reverses the normal.
+   The query ignores input. */
 void __cdecl havok_convex_multiray_closest_points(
 	void const *convex_body, void const *multiray_body, void const *input, void *collector);
 
 /* Cast the convex body against the multiray shape by moving the rays along the reverse path.
+   input points to an s_havok_swapped_cast_query from havok_reversed_cast.h.
    Report hits to the collectors in the caller's body order. The main collector receives a path
    fraction. The optional start collector receives the nearest initial contact with its signed
    distance if that distance is below the requested tolerance. */

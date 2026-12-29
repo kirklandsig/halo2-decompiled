@@ -5,9 +5,9 @@
    after checking the area or giving up on the path.
    Actors in a group (a clump) share a target record called a prop. An actor's prop reference
    can have a tracking view with the search mode and investigation point. The target observation
-   supplies the last known path position. Start at actor_behavior_tracking_start near the end,
-   then read actor_behavior_tracking_move to see how the actor checks the destination.
-   actor_behavior_tracking_trail_aim sets the aim, whether to fire and how fast and how low to move. */
+   supplies the last known path position. Start at actor_behavior_track_target_start near the end,
+   then read actor_behavior_track_target_move to see how the actor checks the destination.
+   actor_behavior_track_target_trail_aim sets the aim, whether to fire and how fast and how low to move. */
 
 #include "base_definitions.h"
 #include "actor_datum.h"
@@ -55,14 +55,14 @@ enum
 #define k_investigation_foot_radius 2.0f
 #define k_investigation_vehicle_radius 5.0f
 
-bool __stdcall actor_behavior_tracking_start(long actor_index, s_slot *slot);
-bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot);
-void __stdcall actor_behavior_tracking_trail_aim(long actor_index, s_slot *slot);
+bool __stdcall actor_behavior_track_target_start(long actor_index, s_slot *slot);
+bool __stdcall actor_behavior_track_target_move(long actor_index, s_slot *slot);
+void __stdcall actor_behavior_track_target_trail_aim(long actor_index, s_slot *slot);
 
 // Gives tracking high priority if the actor has a tracking view and remembers the target
 // or is reacquiring it. Swarms and actors without a tracking view get zero.
 // @retail 0x1b2340
-short __stdcall actor_behavior_tracking_priority(long actor_index)
+short __stdcall actor_behavior_track_target_priority(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = k_actor_priority_none;
@@ -105,7 +105,7 @@ CHECK_OFFSET(s_target_tracking_slot, tracking, offsetof(s_slot, local_variables)
 // tracking view. Otherwise returns the continue result. Checking the destination or giving up on the path can prompt
 // a call if the actor still has both and the clump allows it.
 // @retail 0x1b2630
-short __stdcall actor_behavior_tracking_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
+short __stdcall actor_behavior_track_target_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_target_tracking_state *state = &((s_target_tracking_slot *)slot)->tracking;
@@ -136,18 +136,18 @@ short __stdcall actor_behavior_tracking_evaluate(long actor_index, s_slot *slot,
 }
 
 // Alert states 2 to 9, on foot or driving. The handler gets this mask at startup, as in the original.
-long g_actor_behavior_tracking_mask = k_target_search_states;
+long g_actor_behavior_track_target_mask = k_target_search_states;
 
 s_slot_action_handler g_actor_behavior_track_target =
 {
 	{
 		_behavior_track_target, _slot_action, 0, k_initial_decision_stamp, 0,
-		actor_behavior_tracking_priority, actor_behavior_tracking_evaluate, actor_behavior_tracking_start, 0, NONE, {0},
+		actor_behavior_track_target_priority, actor_behavior_track_target_evaluate, actor_behavior_track_target_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	actor_behavior_tracking_move, 0, actor_behavior_tracking_trail_aim
+	actor_behavior_track_target_move, 0, actor_behavior_track_target_trail_aim
 };
-static c_slot_mask_initializer actor_track_target_initialize_mask(g_actor_behavior_track_target.head.mask, g_actor_behavior_tracking_mask);
+static c_slot_mask_initializer actor_track_target_initialize_mask(g_actor_behavior_track_target.head.mask, g_actor_behavior_track_target_mask);
 
 // Moves toward the search destination and always returns true, even on failure. The evaluator ends tracking when
 // is_finished is set. With a live target reference and tracking view, the actor follows the prop or heads up to 1.2
@@ -155,7 +155,7 @@ static c_slot_mask_initializer actor_track_target_initialize_mask(g_actor_behavi
 // (_search_investigation_point).
 // Only a path update can change the goal or count a clear view of the investigation point as arrival.
 // @retail 0x1b2770
-bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
+bool __stdcall actor_behavior_track_target_move(long actor_index, s_slot *slot)
 {
 	s_target_tracking_state *state = &((s_target_tracking_slot *)slot)->tracking;
 	s_actor_view *actor = actor_get(actor_index);
@@ -298,7 +298,7 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 // aim at its current target or at the investigation point.
 // Last-known-position mode requests fire at threat level "recently seen" or higher.
 // @retail 0x1b2bb0
-void __stdcall actor_behavior_tracking_trail_aim(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_track_target_trail_aim(long actor_index, s_slot *slot)
 {
 	s_target_tracking_state *state = &((s_target_tracking_slot *)slot)->tracking;
 	s_actor_view *actor = actor_get(actor_index);
@@ -366,7 +366,7 @@ void __stdcall actor_behavior_tracking_trail_aim(long actor_index, s_slot *slot)
 // If no firing position qualifies near a last known position, or its sector is missing, the whole search ends.
 // At an investigation point, failure ends only this attempt.
 // @retail 0x1b23c0
-bool __stdcall actor_behavior_tracking_start(long actor_index, s_slot *slot)
+bool __stdcall actor_behavior_track_target_start(long actor_index, s_slot *slot)
 {
 	// The success result is volatile so it stays on the stack to match the original's code.
 	volatile bool result = true;

@@ -1,7 +1,7 @@
 /* The rules of a multiplayer match as classes. c_game_engine has the default rules. Each game type inherits them and
    overrides what it plays differently.
    Slayer, Oddball and King of the Hill are declared below it. The other classes stand elsewhere: Capture the Flag and
-   Assault in game_engine_markers.h, Juggernaut in juggernaut.cpp and Territories in hill_and_territories.cpp.
+   Assault in ctf_assault_engine.h, Juggernaut in juggernaut.cpp and Territories in hill_and_territories.cpp.
    The game calls the rules of the current match through c_game_engine_interface, and game_engine_interface.h
    describes more of the methods. The last group of methods sends changes of the match from the host to the clients. */
 
@@ -12,21 +12,21 @@
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"
 
-struct s_engine_settings;
+struct s_match_state_update;
 struct s_player_update;
 struct s_replicated_player_state;
 
 /* The default rules of a match. A method with an empty body does nothing unless a game type overrides it.
    g_game_engine_table holds these objects as c_game_engine_interface pointers, so the 51 virtual methods stand in the
-   same order there. Some parameter types and the return type of apply_shared_settings differ. */
+   same order there. Some parameter types and the return type of apply_shared_update differ. */
 class c_game_engine
 {
 public:
 	/* Return the game type (e_match_engine) used to select equipment rules. The default is Oddball, which inherits
 	   this method. Slayer inherits the default of get_simulation_entity_type instead. */
 	virtual long get_type();
-	virtual bool initialize_for_map() { return false; }
-	virtual void dispose_from_map() {}
+	virtual bool set_up_for_map() { return false; }
+	virtual void clean_up_after_map() {}
 	virtual bool prepare_round();
 
 	/* Tell whether the map has what the mode needs at a base before teams are assigned to bases. */
@@ -127,22 +127,22 @@ public:
 	   share, for the mode and for one player. In each group the first method fills in the starting state, the second
 	   collects on the host what has changed since and the third applies it on a client. Sizes are in bytes. */
 
-	/* Clear the shared settings and set the team at every base to NONE. */
-	virtual void initialize_shared_settings(s_engine_settings *settings);
+	/* Clear the shared state and set the team at every base to NONE. */
+	virtual void initialize_shared_state(s_match_state_update *update);
 
-	/* Copy the selected groups that differ from the saved settings into settings.
+	/* Copy the selected groups that differ from the last update into update.
 	   Add their bits to *changed. The mask selects the groups to compare. */
-	virtual void build_shared_settings(byte mask, dword *changed, s_engine_settings *settings);
+	virtual void build_shared_update(byte mask, dword *changed, s_match_state_update *update);
 
-	/* Apply the shared settings selected by mask and return true.
+	/* Apply the groups of the shared state selected by mask and return true.
 	   The game finished bit in mask starts the countdown once, regardless of the value sent. */
-	virtual bool apply_shared_settings(byte mask, s_engine_settings *settings);
+	virtual bool apply_shared_update(byte mask, s_match_state_update *update);
 
-	/* These three fill in, collect and apply the state of the mode. It starts with s_engine_settings, and update points
+	/* These three fill in, collect and apply the state of the mode. It starts with s_match_state_update, and update points
 	   to the whole of it. King of the Hill adds the hill index and the occupant mask. update_address is the same
 	   pointer as a long. build_mode_update replaces *flags with the bits of what it wrote. apply_mode_update returns
 	   true if the mode accepts the update. */
-	virtual void initialize_mode_state(long state_size, s_engine_settings *update) {}
+	virtual void initialize_mode_state(long state_size, s_match_state_update *update) {}
 	virtual void build_mode_update(dword *flags, long state_size, long update_address) {}
 	virtual bool apply_mode_update(dword flags, long state_size, long update_address) { return false; }
 
@@ -167,12 +167,12 @@ public:
 		long token_address, long token_length, long event_address, long destination_address, long remaining);
 };
 
-/* Sends the settings that all modes share as the whole update of the mode. They come in five groups: the teams, the
-   round state, the end of the game, the round number and the round clock. Slayer and Oddball need no more. */
+/* Sends the state that all modes share as the whole update of the mode. It comes in five groups: the teams, the
+   round state, the end of the game, the round number and the round timer. Slayer and Oddball need no more. */
 class c_game_engine_shared_updates : public c_game_engine
 {
 public:
-	virtual void initialize_mode_state(long state_size, s_engine_settings *update);
+	virtual void initialize_mode_state(long state_size, s_match_state_update *update);
 	virtual void build_mode_update(dword *flags, long state_size, long update_address);
 	virtual bool apply_mode_update(dword flags, long state_size, long update_address);
 };
@@ -182,7 +182,7 @@ class c_kill_scoring_engine : public c_game_engine_shared_updates
 {
 public:
 	virtual long get_type() { return _match_engine_slayer; }
-	virtual bool initialize_for_map();
+	virtual bool set_up_for_map();
 	virtual void on_player_joined(long player_index);
 	virtual void on_player_ready(long player_index);
 
@@ -211,7 +211,7 @@ class c_ball_possession_engine : public c_oddball_hill_engine_base
 {
 public:
 	virtual long get_simulation_entity_type() { return _simulation_entity_oddball_globals; }
-	virtual bool initialize_for_map();
+	virtual bool set_up_for_map();
 	virtual void on_player_ready(long player_index);
 	virtual void draw_player_hud(long local_user_index);
 	virtual void update_player(long player_index);
@@ -244,7 +244,7 @@ public:
 	   map's items and starting weapons for an inactive engine and not for King of the Hill. */
 	virtual long get_type() { return _match_engine_inactive; }
 	virtual long get_simulation_entity_type() { return _simulation_entity_king_globals; }
-	virtual bool initialize_for_map();
+	virtual bool set_up_for_map();
 
 	/* Select hill zero, set its timer and return true even without a usable boundary.
 	   A move interval of zero seconds keeps the hill in place. */
@@ -264,11 +264,11 @@ public:
 	virtual void on_player_kill(long killer_index, long victim_index, bool kill_uncredited, long kill_award);
 	virtual void add_spawn_influences(long player_index, long list_pointer);
 	virtual bool player_has_bonus(long player_index, long bonus_type);
-	virtual void initialize_mode_state(long state_size, s_engine_settings *mode_update);
+	virtual void initialize_mode_state(long state_size, s_match_state_update *mode_update);
 	virtual void build_mode_update(dword *flags, long state_size, long update_address);
 
 	/* Apply the requested hill index and occupant mask on the client. Return true if the
-	   shared settings succeed or none are requested. Try to rebuild the boundary only
+	   shared update succeeds or none is requested. Try to rebuild the boundary only
 	   when the hill index changes. Failure to rebuild it does not affect the result. */
 	virtual bool apply_mode_update(dword flags, long state_size, long update_address);
 };

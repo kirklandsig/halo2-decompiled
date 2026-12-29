@@ -25,7 +25,7 @@ c_havok_multisphere_agent::c_havok_multisphere_agent(s_havok_transform_agent_sid
 	{
 		__m128 rotated;
 		havok_rotate(rotated, placement.transform, *point);
-		// Each centre is relative to the parent body, so translations never accumulate between spheres.
+		// Each center is relative to the parent body, so translations never accumulate between spheres.
 		havok_set_add(placement.transform.columns[k_havok_transform_translation_column],
 			multisphere_body->placement->transform.columns[k_havok_transform_translation_column], rotated);
 		sphere.radius = point->m128_f32[k_havok_sphere_radius_lane];

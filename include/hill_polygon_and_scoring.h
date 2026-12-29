@@ -56,12 +56,14 @@ struct s_hill_state;
 
 extern s_hill_state *g_hill_game_state;
 
-/* Set all four hill colors to white when the map starts. */
+/* Set the four colors in the hill state to white when the map starts.
+   The marker and ring get their colors separately from hill_color in hill_and_territories.cpp. */
 void __fastcall hill_reset_colors();
 
 /* Draw the hill's center marker on the HUD. Skip invalid outlines.
-   local_user is a local assignment slot or NONE. The marker fades in with horizontal distance,
-   from invisible at one hill radius to fully visible at two. A view without a unit gets full opacity. */
+   local_user is the viewer's index in g_local_player_assignments->players_by_user or NONE.
+   The marker fades in with horizontal distance, from invisible at one hill radius to fully visible
+   at two. A view without a unit gets full opacity. */
 void __fastcall hill_marker(long local_user, s_hill_polygon *hill);
 
 /* Return true if the player's unit is inside the hill's scoring boundary.
@@ -73,7 +75,8 @@ bool __fastcall hill_has_player_in_bounds(long player_index, s_hill_polygon *pol
 void __fastcall hill_queue_ring(s_hill_polygon *hill);
 
 /* Award points to hill occupants at whole seconds on each player's or team's timer during a round.
-   Uncontested scoring pauses team timers while the hill is empty or contested.
+   With uncontested scoring, an empty or contested hill awards no points in team or individual games.
+   Team timers pause, but each occupant's timer keeps running.
    A team awards all its occupants or just the one with the highest current hill timer.
    The higher player slot wins a tie. Only the last player selected for a point on each team
    restarts their timer at one tick, even if they stay in the hill. */

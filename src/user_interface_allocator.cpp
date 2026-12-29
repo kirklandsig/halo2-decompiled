@@ -53,7 +53,8 @@ void *__stdcall user_interface_memory_allocate(unsigned int size)
 	return user_interface_memory_allocate_retry(size, NULL, 0);
 }
 
-// Creates a data pool in the user interface's heap. The caller must activate it before use.
+// Creates a data pool in the user interface's heap or returns null if allocation fails.
+// size is in bytes per record. The caller must activate the pool before use.
 // @retail 0x1a480d
 s_record_pool *user_interface_data_new(const char *name, long maximum_count, long size)
 {

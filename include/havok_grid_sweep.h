@@ -19,6 +19,7 @@ struct s_havok_sweep_grid_holder;
 
 /* Describes one sweep: the path, the size of the box, the cast settings and the two bodies.
    The endpoints trace the box center and the half extents include padding.
+   Give both endpoints and the half extents in the tree body's frame, in world units.
    Setup reads the shape pointers at the start of each body. Traversal uses s_havok_tree_cast_input
    to read the filter and target body too. */
 struct s_havok_grid_sweep_input

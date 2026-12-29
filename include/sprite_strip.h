@@ -17,10 +17,11 @@ struct s_sprite_strip_point
 };
 CHECK_SIZE(s_sprite_strip_point, 0x18);
 
-/* Center the sprite between points[0] and points[1], using the projected midpoint in perspective.
+/* Writes the sprite for the segment from points[0] to points[1] to out. Its center is the midpoint
+   of the segment, or the midpoint of its projection if perspective is set.
    Average the endpoints' widths and heights, scale the width by the apparent segment length
-   and take the first color. Clear out unless both endpoints are in front of the camera and
-   their horizontal and vertical offsets are each less than twice their depth in magnitude. */
+   and take the first color. All fields of out are zero unless both endpoints are in front of the camera
+   and their horizontal and vertical offsets are each less than twice their depth in magnitude. */
 void __fastcall sprite_strip_get_segment_midpoint(
 	s_sprite_strip_point const *points, bool perspective, s_sprite_strip_point *out);
 

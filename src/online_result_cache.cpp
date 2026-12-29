@@ -211,8 +211,8 @@ void online_result_query_finish(s_online_operation_record *task)
 }
 
 // Gives a server's key to the console's network library and converts the server's address to the one that the upload
-// connects to. Returns true if both succeed. A failed conversion also undoes the registration. If the address of an
-// earlier server is still kept, it first closes the connection to it. The only caller has cleared it already.
+// connects to. Returns true if both succeed. A failed conversion also undoes the registration. Before that it closes
+// the connection to an earlier server whose address is still kept. The only caller has cleared that address already.
 // The original passes 0 for the error string in the unused diagnostic text.
 // @retail 0xb3a70
 bool online_upload_server_register(s_online_upload_server *server, IN_ADDR *address)

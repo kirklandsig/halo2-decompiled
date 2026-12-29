@@ -9,7 +9,8 @@
 #include "geometry_fixups.h"
 #include "real_math_types.h"
 
-/* The decal cache and the map loader both build vertex buffer headers. */
+/* The decal and geometry caches build vertex buffer headers with one reference and the low 28 bits
+   of the physical address. */
 enum
 {
 	k_vertex_buffer_one_reference = 1,
@@ -62,7 +63,7 @@ struct s_visibility_bound_record
 {
 	point3f center;
 	real radius;
-	byte transform_index; /* Model node used to transform the test point. */
+	byte transform_index; /* The model node that the sphere moves with. */
 	byte unknown11[3];
 };
 CHECK_SIZE(s_visibility_bound_record, 0x14);

@@ -34,7 +34,7 @@ const real_bounds g_simulation_relative_position_bounds_table[k_position_axis_co
 	{ -k_relative_position_limit, k_relative_position_limit }
 };
 
-/* The neighbours that simulation_write_position tries for a rounded position outside the world, in this order. Each offset
+/* The neighbors that simulation_write_position tries for a rounded position outside the world, in this order. Each offset
    moves at most one step per axis. The search tries straight up first. */
 long g_simulation_position_nudge_table[][k_position_axis_count] =
 {
@@ -72,7 +72,7 @@ static __forceinline bool quantized_step(long *candidate, long const *quantized,
 /* Writes a world position, each coordinate as the number of steps from the lower bound of the loaded level section. A
    coordinate outside the bounds is moved to the nearer one.
    Rounding can move a point from inside the world to outside it. With keep_inside, that triggers a search for the first
-   interior neighbour in g_simulation_position_nudge_table. If none fits, the original rounded
+   interior neighbor in g_simulation_position_nudge_table. If none fits, the original rounded
    position is sent. Points already outside the world skip the search. */
 // @retail 0x86d20
 void simulation_write_position(s_bitstream *stream, real const *position, long bits, bool keep_inside)
@@ -119,7 +119,7 @@ void simulation_read_position(s_bitstream *stream, real *position, long bits)
 	real3_dequantize_in_bounds(world->bounds, bits, position, quantized);
 }
 
-/* Tells whether two quantized world positions differ by at most one step on each axis.
+/* Tells whether two world positions round to values at most one step apart on each axis.
    Compares them before any nudge that simulation_write_position might make to keep them inside the world. */
 // @retail 0x86e90
 byte simulation_positions_close(long bits, real const *first, real const *second)

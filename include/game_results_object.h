@@ -1,7 +1,7 @@
 /* The record of a multiplayer match (s_game_results, kept in g_game_results): the rules, roster, scores,
    statistics, machines and last thousand events. The fields before valid are the recorder's own state.
-   The block that is uploaded starts at the field valid. The host sends changes to the roster, scores,
-   statistics and times to the other machines. */
+   The block that is uploaded starts at the field valid. The host sends the other machines changes to the
+   roster, scores, statistics, machine records and times. */
 
 #ifndef GAME_RESULTS_OBJECT_H
 #define GAME_RESULTS_OBJECT_H
@@ -19,13 +19,20 @@ enum
 	k_results_player_view_offset = offsetof(s_game_results_player_record, active)
 };
 
+enum e_result_event_type
+{
+	_result_event_kill = 1,
+	_result_event_objective_holder = 2, /* a player holds a flag, bomb, ball or hill */
+	_result_event_flag_score = 3
+};
+
 // One entry in the log of the match: a kill, an objective held or a flag score.
 // A kill stores both positions. An objective event uses the second position for objective_index
-// (team slot, 8 for neutral, ball slot, or NONE for a hill) and objective_type (1 flag, 2 bomb,
-// 3 ball, 4 hill). Time is in seconds since the match began.
+// (team slot, 8 for neutral, ball slot, or NONE for a hill) and objective_type (e_result_objective_type in
+// game_results_recording.h). Time is in seconds since the match began.
 struct s_result_event
 {
-	byte type;  /* 1 a kill, 2 an objective held, 3 a flag score (_result_event_* in game_results_recording.cpp) */
+	byte type;  /* e_result_event_type */
 	union
 	{
 		struct
@@ -52,21 +59,22 @@ struct s_result_event
 CHECK_SIZE(s_result_event, 0x24);
 CHECK_OFFSET(s_result_event, player_index, 1);
 
-// Copy every event as whole words, including the unused bytes of the union.
+// One event as whole words. Events are copied in this form, with the unused bytes of the union.
 struct s_game_results_event_words
 {
 	dword data[sizeof(s_result_event) / sizeof(dword)];
 };
 CHECK_SIZE(s_game_results_event_words, sizeof(s_result_event));
 
-/* g_game_results keeps recording state before the block shared with postgame statistics and uploads. */
+/* The results of a multiplayer match. The fields before valid are the recorder's own state. From valid on it is the
+   block that the postgame statistics and the upload read. */
 struct s_game_results
 {
 	byte enabled;                              /* the game is being recorded */
 	byte locked;                               /* blocks counter changes and new events between rounds */
 	byte is_receiving_from_host;               /* the host sends this machine the running results */
 	byte unknown03;
-	dword sample_index;                        /* next event slot, wrapping back to zero */
+	dword next_event_index;                    /* the entry of events to fill next, wrapping back to zero */
 	dword event_time;                          /* time(NULL) at setup or the last attempt to log an objective holder */
 	byte unknown0c[0x10 - 0xc];
 	byte valid;                                /* set once game_results_start has filled in the record */
@@ -115,11 +123,11 @@ struct s_game_results
 	s_game_results_team_entry teams[k_results_slot_count];  /* includes unused team slots */
 	s_game_results_counters counters;          /* the statistics of each player, pair of players and team */
 	/* Circular log of kills, objective holders and scores. */
-	byte samples[k_results_event_capacity * sizeof(s_result_event)];
+	s_result_event events[k_results_event_capacity];
 	s_game_results_machine machines[k_results_slot_count];  /* machine slots, indexed by each player's machine_slot */
 	byte unknowndce4[0xdce8 - 0xdce4];
 };
-CHECK_OFFSET(s_game_results, sample_index, 4);
+CHECK_OFFSET(s_game_results, next_event_index, 4);
 CHECK_OFFSET(s_game_results, event_time, 8);
 CHECK_OFFSET(s_game_results, valid, 0x10);
 CHECK_OFFSET(s_game_results, final, 0x11);
@@ -137,7 +145,7 @@ CHECK_OFFSET(s_game_results, end_time, offsetof(s_game_results, player_records) 
 CHECK_LAYOUT(offsetof(s_game_results, players) == 0x10 + 0x384);
 CHECK_OFFSET(s_game_results, teams, 0xdd4);
 CHECK_OFFSET(s_game_results, counters, 0xf54);
-CHECK_OFFSET(s_game_results, samples, 0x4f94);
+CHECK_OFFSET(s_game_results, events, 0x4f94);
 CHECK_OFFSET(s_game_results, machines, 0xdc34);
 CHECK_SIZE(s_game_results, 0xdce8);
 
@@ -146,7 +154,8 @@ extern s_game_results g_game_results;
 #if GAME_BUILD // the PC version keeps the players in the object, which is cleared and filled as one block
 #define g_game_results_player_records (g_game_results.player_records)
 #else
-/* a variable of its own, so that game_results_rearrange_players matches the original's code */
+/* This variable must refer to the same bytes as g_game_results.player_records. The separate
+   declaration lets game_results_rearrange_players match the original's code. */
 extern s_game_results_player_records g_game_results_player_records;
 #endif
 

@@ -30,7 +30,8 @@ s_record_pool *record_pool_new_in_static_memory(long maximum_count, const char *
 {
 	byte *unaligned_start = (byte *)(g_static_memory_pool.size + g_static_memory_pool.base);
 	byte *pool_start = (byte *)(((dword)unaligned_start + k_pool_alignment_mask) & ~k_pool_alignment_mask);
-	// Charge the leading alignment padding to this allocation. The bitmap follows the records in whole words.
+	// Charge the leading alignment padding to this allocation. The bitmap follows the records in whole
+	// words. Each record has one bit, set while the record is in use.
 	long allocation_size = (pool_start - unaligned_start) + sizeof(s_record_pool) + maximum_count * record_size +
 		((maximum_count + k_bitmap_word_round_up) >> k_bitmap_word_shift) * (long)sizeof(dword);
 

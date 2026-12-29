@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// The null contact manager discards the contact and returns contact ID zero.
+// The null contact manager discards the contact but returns a valid ID of zero.
+// Agents treat only k_havok_contact_id_none (0xffff) as a refusal.
 // The pair uses this manager if either body requests that contacts be ignored (response type 3).
 #include "havok_null_contacts.h"
 

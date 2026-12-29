@@ -142,7 +142,8 @@ void __fastcall object_dispatch_physics_detached(long object_index);
 /* Tells each of the object's types that a sound started playing on it. */
 void __fastcall object_dispatch_sound_started(long object_index, long sound_tag_index, long sound_index);
 
-/* Passes the addresses of the position and facing vectors to the movement callbacks. */
+/* Lets each type adjust the proposed position and axes before the move.
+   position, forward and up are addresses, or zero for omitted vectors. */
 void __fastcall object_dispatch_adjust_move(long object_index, long position, long forward, long up);
 
 #endif

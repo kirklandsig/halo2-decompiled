@@ -5,7 +5,7 @@
    A list reuses its rows to show different records. Its skin supplies the scroll arrows.
    Moving the selection through a list's records is in
    list_widget_navigation.cpp. Some functions there take the same list as a c_widget (ui_widget_base.h).
-   Start at c_ui_item_list::handle_event. */
+   Start at c_ui_item_list::on_event. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -197,7 +197,7 @@ bool c_widget::widget_has_overlying_window()
 	c_ui_screen *screen = (c_ui_screen *)widget_get_screen();
 	long window_slot = screen->get_window_slot();
 
-	switch (screen->get_channel())
+	switch (screen->get_window_channel())
 	{
 	case _window_channel_submenu:
 		result = window_manager_channel_window_in_use(_window_channel_dialog, window_slot) ||
@@ -240,7 +240,7 @@ bool c_widget::widget_has_overlying_window()
    They count as handled even without a focused row. The handlers get the focused row's record index,
    which can be NONE. Other events go to the parent. */
 // @retail 0x24c024
-bool c_ui_item_list::handle_event(s_widget_event *event)
+bool c_ui_item_list::on_event(s_widget_event *event)
 {
 	bool handled = false;
 	switch (event->type)
@@ -275,7 +275,7 @@ bool c_ui_item_list::handle_event(s_widget_event *event)
 		}
 	}
 	if (!handled)
-		handled = c_ui_widget::handle_event(event);
+		handled = c_ui_widget::on_event(event);
 	return handled;
 }
 
@@ -283,7 +283,7 @@ bool c_ui_item_list::handle_event(s_widget_event *event)
 // @retail 0x22ec90
 long c_ui_widget::get_screen_channel()
 {
-	return get_screen()->get_channel();
+	return get_screen()->get_window_channel();
 }
 
 // Gets the window slot of the widget's screen in its channel, or the shared slot if the widget has no screen.

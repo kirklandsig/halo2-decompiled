@@ -4,7 +4,8 @@
 #include "havok_shape_descriptions.h"
 #include "havok_shape_list_defaults.h"
 
-// Initialize both arrays of s_havok_shape_list_info without allocating entries.
+// This view of s_havok_shape_list_info starts both arrays empty without allocating entries.
+// The convex description supplies only the user value, which starts at zero.
 struct s_havok_empty_list_description : s_havok_convex_description
 {
 	s_havok_empty_shape_array child_shapes;

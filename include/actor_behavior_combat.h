@@ -22,11 +22,11 @@ enum { _aim_origin_near_ground = 0 };
    Returns _sight_clear (0), _sight_blocked_near_source (2) for a hit within the first unit of a line at
    least one unit long, otherwise _sight_blocked (4). The names are in ai_visibility_probes.h.
    aim_origin_mode selects where the shot starts: _aim_origin_near_ground, or an e_aim_origin_mode other than
-   _aim_origin_current. _aim_origin_near_ground starts 0.05 units above firing_position. For a living biped on foot,
+   _aim_origin_current. _aim_origin_near_ground starts 0.05 units above firing_spot. For a living biped on foot,
    _aim_origin_standing and _aim_origin_crouching predict its standing and crouching eye height there.
    _aim_origin_weapon_offset is unsafe for a living biped on foot, because it reads the forward vector and
    offsets that this function passes as null. */
 short __fastcall actor_rate_line_of_fire(
-	long actor_index, long prop_ref_index, point3f const *firing_position, long aim_origin_mode);
+	long actor_index, long prop_ref_index, point3f const *firing_spot, long aim_origin_mode);
 
 #endif

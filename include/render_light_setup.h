@@ -100,7 +100,8 @@ void __fastcall object_shadow_marker_set(long object_index, long marker_name, bo
    makes for level geometry, for objects and for its carrier. The carrier is parent_index, the object that
    the light hangs on, together with root_index, that object's topmost parent. If either index is NONE,
    the carrier's rules apply to all objects. A light with k_light_has_full_shadow_flag gets full shadow opacity
-   when it reaches more than one cluster. The caller's nonnull casts_shadow stays unchanged. */
+   when it reaches more than one cluster. The original tests the pointer casts_shadow instead of the flag.
+   With a valid pointer, the flag stays unchanged and is_spherical has no effect. */
 void __fastcall light_mark_shadow_casters(
 	long light_index, long light_tag_index, s_visibility_object_lists *lists, long parent_index, long root_index,
 	bool is_spherical, bool *casts_shadow);

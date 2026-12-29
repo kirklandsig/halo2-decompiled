@@ -1,7 +1,7 @@
-/* The part of an actor that its behaviors use. Each actor keeps a stack of running behaviors, requests to run
-   others and invitations to join another actor. An s_slot is one running behavior and an s_behavior_request is one
-   request. s_behavior_actor_view is the actor, a view of its record in g_actors (s_actor_view in actor_datum.h).
-   It also shows the movement state that a behavior can reset. */
+/* The part of an actor that its behaviors use. An actor is a character that the game controls. It keeps a stack of
+   running behaviors, requests to run others and invitations to a behavior that several actors share. An s_slot is
+   one level of the stack and an s_behavior_request is one request. s_behavior_actor_view is the actor, a view of its
+   record in g_actors (s_actor_view in actor_datum.h). It also shows the movement state that a behavior can reset. */
 
 #ifndef ACTOR_BEHAVIOR_SLOTS_H
 #define ACTOR_BEHAVIOR_SLOTS_H
@@ -16,18 +16,17 @@ enum
 	k_slot_request_count = 3
 };
 
-/* One behavior on the actor's stack. An empty slot has type NONE. The state is _slot_running (0),
-   _slot_stopped (1) or _slot_failed (2) in actor_behavior.h. For a group, child_index is the position of the
-   selected child in its list, or NONE. The time field records the game tick when the behavior started. The rest
-   belongs to the behavior. */
+/* One level of the actor's stack: a behavior and its state. */
 struct s_slot
 {
-	short type;
-	short state;
+	short type; /* _behavior_... in actor_behavior.h, or NONE for an empty slot */
+	short state; /* _slot_running (0), _slot_stopped (1) or _slot_failed (2) in actor_behavior.h */
+	/* For a group, the position of the selected child in its list, or NONE. A selected request has the position of
+	   the child that it is linked to. */
 	short child_index;
 	byte unknown6[2];
-	long time;
-	byte local_variables[k_slot_local_bytes];
+	long time; /* The game tick when the behavior started, NONE in a slot that was never used. */
+	byte local_variables[k_slot_local_bytes]; /* These belong to the behavior, which has a record of its own for them. */
 };
 
 /* Where among its group's children a requested behavior is tried. */
@@ -42,7 +41,8 @@ enum e_insertion_mode
 
 /* A request to run a behavior. actor_behavior_queue_request offers it as an extra child of group_type.
    insertion_mode (e_insertion_mode) puts it first, before, in place of, after or last.
-   Before, in place of and after refer to the child of type reference_behavior_type. */
+   Before, in place of and after refer to the first child of type reference_behavior_type. Without one the group
+   does not try the request. */
 struct s_behavior_request
 {
 	short type; /* NONE for an empty request */
@@ -60,15 +60,18 @@ struct s_joint_invitation
 	short type; /* behavior type, or NONE for an empty invitation */
 	short participant_index; /* index in joint_state::participants */
 	long joint_index;
-	long expiration_time; /* Game tick from which searches skip it. From the tick after, a new invitation can take the slot. */
+	/* Game tick from which searches by type skip it. From the tick after, any new invitation can take the slot.
+	   Before that, only one of higher priority can. */
+	long expiration_time;
 };
 
-/* The behavior stack and movement fields of s_actor_view in actor_datum.h. Groups precede their selected children. */
+/* The behavior stack and movement fields of s_actor_view in actor_datum.h, which has names for most of the bytes that
+   are unknown here. The outermost behavior comes first in slots. */
 struct s_behavior_actor_view
 {
 	byte unknown0[0x7c];
 	long clump_index; /* group of nearby actors on the same team, or NONE */
-	byte next_actor_index_bytes[4];
+	long next_clump_actor_index; /* next actor of that group, or NONE */
 	short activity_mode; /* _activity_inactive through _activity_retreat in actor_datum.h */
 	byte unknown86[0xa];
 	s_slot slots[k_slot_stack_depth];

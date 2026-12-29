@@ -38,8 +38,9 @@ void __fastcall vector3f_cross_product(vector3f const *first, vector3f const *se
 
 /* Computes the walker's motion for this tick in the s_biped_physics_move at out. The caller must have set its forward
    and up vectors and cleared its flags and ground velocity.
-   The step is relative to the support, whose velocity is added back. The settled carrier comes first, if its velocity
-   can be sampled (a sampled platform). Otherwise the support is a body found through the contacts (a tracked body).
+   The step is relative to the support, whose velocity is added back. The settled carrier is the last carrier
+   confirmed by ground contact. It comes first if its velocity can be sampled (a sampled platform).
+   Otherwise the support is a body found through the contacts (a tracked body).
    A tracked body can turn the character's axes. A sampled platform supplies no rotation.
    Conveyor motion replaces the support velocity and skips the turn. */
 void __stdcall character_physics_step_walker(
@@ -49,8 +50,8 @@ void __stdcall character_physics_step_walker(
    in the s_biped_physics_result at out. The request points to an s_biped_physics_input.
    The caller must set the result's three indices to NONE and clear any previous k_contact_landed flag.
    This function clears k_contact_airborne and no other flag. It sets k_contact_airborne again if it finds no
-   walkable ground, or for a jump or its contact delay. It can set k_contact_landed on a new landing.
-   A jump or its contact delay skips the ground search and clears the surface. An inactive component always
+   walkable ground, on a jump or during the brief delay after a jump. It can set k_contact_landed on a new landing.
+   The jump and the delay both skip the ground search and clear the surface. An inactive component always
    counts as grounded. */
 void __fastcall character_physics_update_ground_contact(
 	byte const *request, s_walker_state *walker_state, byte *out);

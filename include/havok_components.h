@@ -481,8 +481,8 @@ void havok_object_count(long object_index);
 enum e_surface_velocity_mode
 {
 	_surface_velocity_none = 0, /* It touches no moving surface. */
-	_surface_velocity_direct = 1, /* No surface at rest supports it too: the physics solver uses the conveyor's velocity. */
-	_surface_velocity_supported = 2 /* A surface at rest supports it too: contacts only push the body. */
+	_surface_velocity_direct = 1, /* Nothing else supports it: the physics solver uses the conveyor's velocity. */
+	_surface_velocity_supported = 2 /* Something other than a moving surface supports it too: contacts only push the body. */
 };
 
 /* havok_component_rigid_body_state_update copies the body's position and velocities here.

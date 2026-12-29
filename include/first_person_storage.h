@@ -23,7 +23,8 @@ enum
 	k_first_person_orientation_alignment_bits = 4
 };
 
-/* A slot can keep its node maps when the camera hides the weapon. */
+/* Flags in s_first_person_weapon. Only active slots build and draw a weapon pose.
+   A slot can keep its node maps when the camera hides the weapon. */
 enum
 {
 	_first_person_weapon_active_bit = 0,
@@ -31,8 +32,8 @@ enum
 	_first_person_weapon_has_arms_node_map_bit
 };
 
-/* These bits tell which parts of the state shared by both hands are usable: the previous view angles,
-   the poses and the camera adjustment. Building a pose for either hand sets the pose bit.
+/* Bits of s_first_person_user::flags, shared by both hands. They tell whether the previous view angles,
+   the poses and the camera adjustment are usable. Building a pose for either hand sets the pose bit.
    Rebuilding either slot clears it. Without it no pose is saved or blended. */
 enum
 {
@@ -107,14 +108,14 @@ CHECK_SIZE(s_first_person_sway, 0x30);
 CHECK_OFFSET(s_first_person_sway, yaw, 0x10);
 CHECK_OFFSET(s_first_person_sway, last_angles, 0x20);
 
-/* One local user's view. The camera uses the first weapon's adjustment node with its
-   first person offset removed. */
+/* One local user's view. An adjustment node in the primary weapon's animation graph can move
+   the camera. adjustment holds the node's matrix with the weapon's first person offset removed. */
 struct s_first_person_user
 {
 	dword flags;
 	long unit_index; /* NONE when detached */
 	long representation_index; /* Player representation for the arms and body models. */
-	s_first_person_weapon weapons[MAXIMUM_FIRST_PERSON_WEAPONS];
+	s_first_person_weapon weapons[MAXIMUM_FIRST_PERSON_WEAPONS]; /* Slot 0 is primary, slot 1 is offhand. */
 	s_animation_blend_counter overlay_blend; /* Shared fade for movement, charge, aiming and sway. */
 	s_first_person_sway sway;
 	transform4x3f matrix; /* From view space to world space. */

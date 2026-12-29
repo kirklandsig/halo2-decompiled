@@ -10,9 +10,9 @@
 
 enum { k_behavior_type_mask_words = 5 };
 
-/* A child in a behavior group's list, or a request for one. s_slot_child in slot_handler.h describes the same bytes.
-   A child with can_interrupt may take over from a running child. The chooser follows next as a pointer and
-   reads the low short of order. */
+/* A child in a behavior group's list, or a request for one. A child with can_interrupt may take over from
+   a running child. s_slot_child in slot_handler.h describes the same bytes but declares next and order
+   as longs. The chooser treats next as a pointer and reads only the low short of order. */
 struct s_child_node
 {
 	short type; /* child behavior type */

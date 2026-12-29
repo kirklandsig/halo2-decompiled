@@ -4,6 +4,8 @@
 
 #include "havok_joint_solver.h"
 
+// These indices follow the joint's field order. Body A's three vectors start at pivot_a
+// and body B's two start at pivot_b.
 enum
 {
 	_hinge_vector_pivot = 0,
@@ -14,12 +16,13 @@ enum
 	k_hinge_body_b_vector_count = 2
 };
 
-// Rotates both bodies' local hinge vectors into world space, keeps body B's axle perpendicular
-// to body A's two basis axes, and constrains the two world pivots together.
+// Rotates the hinge vectors into world space and writes five solver rows to output.
+// Two keep body B's axle perpendicular to both of body A's directions.
+// Three hold the pivots together.
 // @retail 0x313ef0
 void c_havok_hinge::build(s_havok_solver_input const *input, s_havok_solver_output *output)
 {
-	// Each solver result occupies eight bytes, one float for the impulse and one for internal use.
+	// Each solver result occupies eight bytes, one float for the impulse and one for the remaining error.
 	havok_solver_begin_joint((s_havok_joint_solver_pair const *)input,
 		(s_havok_joint_operation_cursors *)output, (long)results, k_havok_solver_result_stride);
 	s_havok_joint_body_view const *first_body = (s_havok_joint_body_view const *)body_a;
@@ -33,15 +36,16 @@ void c_havok_hinge::build(s_havok_solver_input const *input, s_havok_solver_outp
 	{
 		s_havok_angular_alignment_input angular;
 		angular.axis = world_a[_hinge_body_a_first_perpendicular];
-		angular.error_a = world_a[_hinge_body_a_second_perpendicular];
-		angular.error_b = world_b[_hinge_body_b_axle];
+		angular.direction_a = world_a[_hinge_body_a_second_perpendicular];
+		angular.direction_b = world_b[_hinge_body_b_axle];
 		havok_solver_add_angular_correction(&angular,
 			(s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
 
-		// Swap A's two directions and reverse B's axle for the second angular correction.
+		// Swapping A's directions reverses the sense of the turn. Reverse B's axle
+		// to give the second correction the right sign.
 		angular.axis = world_a[_hinge_body_a_second_perpendicular];
-		angular.error_a = world_a[_hinge_body_a_first_perpendicular];
-		angular.error_b = _mm_xor_ps(world_b[_hinge_body_b_axle], *(__m128 const *)joint_sign_bits);
+		angular.direction_a = world_a[_hinge_body_a_first_perpendicular];
+		angular.direction_b = _mm_xor_ps(world_b[_hinge_body_b_axle], *(__m128 const *)joint_sign_bits);
 		havok_solver_add_angular_correction(&angular,
 			(s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
 	}

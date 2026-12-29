@@ -15,7 +15,7 @@ enum e_standings_mode
 	_rank_whole_game = 1
 };
 
-struct s_score_display;
+struct s_standings;
 
 /* Returns the rank of a team among all eight: twice the number of teams ahead, plus 1 for a tie. */
 long __fastcall game_engine_get_team_rank(long team, long mode);
@@ -28,7 +28,7 @@ long __fastcall game_engine_get_player_rank(long player, long excluded_team, lon
 /* Ranks all players, including those who left, and all teams that have had players.
    With break_ties_by_team_index set, the lower team index comes first for display order only.
    Teams tied on all other criteria share a rank. */
-void __fastcall game_engine_build_standings(s_score_display *display, long mode, bool break_ties_by_team_index);
+void __fastcall game_engine_build_standings(s_standings *standings, long mode, bool break_ties_by_team_index);
 
 /* Announces changes in the lead and saves the new standings after a score change in an active round.
    Oddball, King of the Hill and Territories omit the announcement for tying the lead. */

@@ -67,6 +67,7 @@ void network_shut_down_subsystems(void)
 		memset(&g_network_link_globals, 0, sizeof(g_network_link_globals));
 
 		// Each session leaves the list before its channels close.
+		// NONE means the session is not set up. A closed session has state _network_session_state_none (0).
 		for (long index = 0; index < k_network_session_count; index++)
 		{
 			c_network_game_session *session = &g_network_game_sessions[index];

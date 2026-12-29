@@ -416,7 +416,7 @@ void dialog_show_online_logon_error(long error, bool keep_sessions)
 	}
 
 	// In solo campaign, OK on the lost connection dialog requests a quit.
-	bool in_solo_campaign = game_loop_running() && g_current_game->game_mode == _game_mode_campaign_level && !game_is_cooperative();
+	bool in_solo_campaign = game_loop_running() && g_current_game->game_mode == _game_mode_campaign_level && !game_has_coop_players();
 	if (dialog_id == _dialog_online_connection_lost && in_solo_campaign)
 	{
 		choice = false;
@@ -448,7 +448,7 @@ void dialog_show_online_logon_error(long error, bool keep_sessions)
 // @retail 0x148148
 void window_manager_remove_screen(c_ui_screen *screen)
 {
-	c_channel_window *window = window_manager_get_channel_window(screen->get_channel(), screen->get_window_slot());
+	c_channel_window *window = window_manager_get_channel_window(screen->get_window_channel(), screen->get_window_slot());
 	bool active;
 
 	window->remove(screen);

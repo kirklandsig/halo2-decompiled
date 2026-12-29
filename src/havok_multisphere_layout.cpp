@@ -7,7 +7,7 @@
 
 typedef s_havok_shape_vertex_layout s_havok_multisphere_vertex_layout;
 
-// The layout gives the sphere count and a stride of 16 bytes per centre and radius.
+// The layout gives the sphere count and a stride of 16 bytes per center and radius.
 // The shape supplies its own storage, so uses_caller_storage is false.
 // @retail 0x2fc650
 s_havok_shape_vertex_layout c_sphere_set_shape::get_descriptor() const

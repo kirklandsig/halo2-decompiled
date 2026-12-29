@@ -96,9 +96,9 @@ bool ai_dialogue_request_actor_line(short event_type, long actor_index, s_ai_eve
 	long source_object_index, long event_detail);
 
 /* Returns true if the squad's line is accepted immediately or queued.
-   The dialogue rules choose the speaker. A squad order names its line by a number, which the event type exceeds
-   by k_order_dialogue_base. The lines 9 and 10 require a squad with a team that is not hostile to the
-   players (k_ai_player_team). */
+   The dialogue rules choose the speaker. For a squad order, event_type is the order's dialogue number
+   plus k_order_dialogue_base (scenario_squads.h). Dialogue numbers 9 and 10 require a squad with a
+   team that is not hostile to the players (k_ai_player_team). */
 bool __fastcall ai_dialogue_request_squad_line(long squad_index, short event_type);
 
 #endif

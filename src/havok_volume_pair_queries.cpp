@@ -102,7 +102,6 @@ void c_havok_volume_pair_query::havok_volume_query_penetrations(long collector)
 	}
 }
 
-// The volume's virtual methods hand the two queries on.
 void c_contact_query_transform_volume::query_closest_points(long collector)
 {
 	((c_havok_volume_pair_query *)this)->havok_volume_query_closest_points(collector);

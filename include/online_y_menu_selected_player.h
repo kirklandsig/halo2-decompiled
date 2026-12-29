@@ -55,7 +55,7 @@ public:
 
 	virtual void initialize();
 	/* Build the actions once the friends list is ready and no screen is open or queued in front of
-	   this one in the same window. Screens in front have lower channel numbers. */
+	   this one in the same window slot. Screens in front have lower channel numbers. */
 	virtual void update_tree();
 	/* Returns the row widgets that the list reuses as it scrolls.
 	   The original shares this code with c_legalese_acceptance_list. */

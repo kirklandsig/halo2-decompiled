@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// The sweep inserts a box on one axis and returns the slots of both endpoints.
+// The sweep finds overlapping bounding boxes. Each axis keeps a sorted list of box endpoints.
+// A slot is an endpoint's position in that list.
 
 #include "havok_axis_sweep.h"
 

@@ -1,5 +1,6 @@
-/* Scenario screen effects use two weights to choose shader variants. Each pass draws the view
-   through a grid and can blur the result for later passes. */
+/* Screen effect tags define shader passes over the view. screen_effect_draw draws them for scenarios
+   and HUD overlays. The first two weights select each pass's shader variant. Each pass draws a grid
+   of vertices and can blur the result for later passes. */
 
 #ifndef SCREEN_EFFECTS_H
 #define SCREEN_EFFECTS_H

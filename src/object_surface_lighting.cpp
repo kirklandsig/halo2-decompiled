@@ -110,7 +110,7 @@ long __stdcall object_lighting_sample_sky(long ignore_object_index, point3f cons
 	if (g_render_view_storage.view_context.sky_has_render_model && g_render_view_storage.view_context.sky_index != NONE)
 	{
 		long index = g_render_view_storage.view_context.sky_index;
-		s_sky_tag *sky = scenario_get_sky((short)index);
+		s_sky_tag *sky = scenario_sky_at_index((short)index);
 		if (sky != NULL)
 		{
 			vector3f direction = *g_real_math_zero_vector3d;
@@ -714,9 +714,9 @@ long object_lighting_sample_environment(long object_index, bool hits_objects, s_
 					if (type == _object_kind_vehicle)
 					{
 						// Only the low byte of the type (e_vehicle_physics_type) is read, to match the original's code.
-						byte *vehicle_definition = g_tag_instances[
+						byte *vehicle_tag_record = g_tag_instances[
 							OBJECT_DATUM_AT(object_index)->definition_index & k_tag_index_mask].bytes;
-						if (!((1 << vehicle_definition[offsetof(s_vehicle_tag_definition, type)]) & k_flying_vehicle_types_mask))
+						if (!((1 << vehicle_tag_record[offsetof(s_vehicle_tag_definition, type)]) & k_flying_vehicle_types_mask))
 							goto no_sky;
 					}
 					else if (type == _object_kind_biped)

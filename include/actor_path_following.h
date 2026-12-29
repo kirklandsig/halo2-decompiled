@@ -1,4 +1,5 @@
-/* An actor can pause on its path, steer relative to a new facing and play idle animations. */
+/* Extend a movement pause, express a movement vector relative to a new facing or update idle animations.
+   See actor_path_movement.h for the functions that follow the route. */
 
 #ifndef ACTOR_PATH_FOLLOWING_H
 #define ACTOR_PATH_FOLLOWING_H

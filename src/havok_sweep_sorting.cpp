@@ -2,7 +2,8 @@
 // Three of the sweep's sorting routines: endpoint slots, endpoints by their coordinate, and boxes by their lower x.
 // The sort of batch entries by lower x slot is havok_sweep_sort_start_slots in havok_sweep_queries.cpp.
 // Each is a quicksort. It splits the range around the value of its middle entry and then sorts both parts.
-// The order object is empty and only passed on. The alignment of each swap does not affect the result.
+// The order object is empty and only passed on. The alignment of each swap gives the function the stack frame
+// of the original.
 
 #include <xmmintrin.h>
 #include "havok_sweep_search.h"

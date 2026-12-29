@@ -48,13 +48,14 @@ enum
 #define k_zoom_stick_limit_squared 0.64000005f
 #define k_input_milliseconds_per_second 1000.0f
 
-// Part of the player information in the globals tag. A fully stunned player loses this share of the turn speed.
+// Part of the player information in the globals tag. A fully stunned player loses this share of the turn speed, and of
+// the speed of a jump (biped_apply_takeoff_velocity in bipeds.cpp).
 struct s_player_stun_settings
 {
 	byte unknown00[0x7c];
-	real turn_slowdown;
+	real turn_and_jump_stun_penalty;
 };
-CHECK_OFFSET(s_player_stun_settings, turn_slowdown, 0x7c);
+CHECK_OFFSET(s_player_stun_settings, turn_and_jump_stun_penalty, 0x7c);
 
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
@@ -113,7 +114,7 @@ static __forceinline void player_control_ramp_turn_rate(real *turn, real *hold_t
 void __stdcall player_control_read_gamepad(long controller_index, long user_index, real frame_seconds, real elapsed_seconds,
 	s_player_control_input_context *input_context, s_player_input_sample *input_sample)
 {
-	s_player_look_settings *control_settings = (s_player_look_settings *)g_globals_tag->player_control;
+	s_player_look_settings *control_settings = (s_player_look_settings *)g_globals_tag->player_control_bytes;
 	// The full entry includes the unit, carrier and blocked actions alongside the view angles.
 	s_player_control_action_state *control_state =
 		(s_player_control_action_state *)g_player_control_globals->entries + user_index;
@@ -238,7 +239,7 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 			{
 				real stun_scale = 1.0f -
 					((s_unit_record *)player_control_lookup_object_record(control_state->unit_index))->stun_strength *
-					((s_player_stun_settings *)g_globals_tag->player_information)->turn_slowdown;
+					((s_player_stun_settings *)g_globals_tag->player_information)->turn_and_jump_stun_penalty;
 				stick_rates_or_previous_angles.turn_rates[_turn_yaw] *= stun_scale;
 				stick_rates_or_previous_angles.turn_rates[_turn_pitch] *= stun_scale;
 			}
@@ -455,17 +456,17 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 			button_frames[_gamepad_action_accept] == k_first_button_frame);
 
 		// Lowering uses the physical D-pad even if the player remaps other buttons.
-		s_input_controller_sample *gamepad_state = NULL;
+		s_input_controller_sample *pad_sample = NULL;
 		if (g_input_globals.gamepads[(short)controller_index])
-			gamepad_state = g_input_globals.suppressed ? &g_input_globals.suppressed_gamepad_state :
+			pad_sample = g_input_globals.suppressed ? &g_input_globals.suppressed_gamepad_state :
 				&g_input_globals.gamepad_states[(short)controller_index];
-		if (gamepad_state && gamepad_state->button_frames_down[_lower_weapon_button])
+		if (pad_sample && pad_sample->button_frames_down[_lower_weapon_button])
 			input_sample->request_flags |= k_input_lower_weapon;
 
 		// Report whether each button is down and whether it has reached the hold threshold.
 		// player_action_update_latches derives presses and releases on the simulation tick.
 		long hold_threshold_milliseconds = real_truncate(
-			((s_player_look_settings *)g_globals_tag->player_control)->interaction_hold_seconds *
+			((s_player_look_settings *)g_globals_tag->player_control_bytes)->interaction_hold_seconds *
 			k_input_milliseconds_per_second);
 		SET_FLAG(input_sample->interaction_flags, (long)_interaction_use_down_bit,
 			button_frames[_gamepad_action_use_or_reload] > 0);

@@ -44,7 +44,7 @@ enum
 	_melee_lunge = 2
 };
 
-/* smash_obstacle.mode: the side of the unit on which the obstacle stands */
+/* smash_obstacle.mode: the way the blow sends the obstacle, which stands ahead of the unit */
 enum
 {
 	_smash_ahead = 0,

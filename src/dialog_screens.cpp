@@ -69,7 +69,7 @@ class c_dialog_ok_screen : public c_dialog_screen
 public:
 	c_dialog_ok_screen(long channel, long window_slot, word user_flags);
 
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
@@ -86,7 +86,7 @@ class c_dialog_choice_screen : public c_dialog_screen
 public:
 	c_dialog_choice_screen(long channel, long window_slot, word user_flags);
 
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	virtual void load(void *parameters);
 	virtual void on_loaded();
 	virtual screen_load_proc get_load_proc();
@@ -104,7 +104,6 @@ screen_load_proc c_dialog_ok_screen::get_load_proc()
 	return dialog_ok_screen_load;
 }
 
-/* Returns the number of choices. */
 // @retail 0x19b51d
 long c_dialog_choice_list::get_item_count()
 {
@@ -219,10 +218,10 @@ void c_dialog_screen::update_tree()
 }
 
 /* Makes B, Y and Back do nothing. Returns true for them, as if they were handled, and false for any other event.
-   This replaces c_ui_screen::handle_event, where B and Back ask the window to go back.
+   This replaces c_ui_screen::on_event, where B and Back ask the window to go back.
    The derived screen can handle these buttons first. */
 // @retail 0x19b70b
-bool c_dialog_screen::handle_event(s_widget_event *event)
+bool c_dialog_screen::on_event(s_widget_event *event)
 {
 	bool result = false;
 
@@ -275,8 +274,8 @@ void c_dialog_screen::set_dialog(long dialog_id, bool unused)
 	default_choice = definition.default_choice;
 }
 
-/* Makes an "ok" dialog and queues it in the window that the parameters name. Returns the screen, or
-   NULL if there is no memory for it. */
+/* Makes an "ok" dialog and queues it in the window that the parameters name. Returns NULL if allocation
+   fails. If no window accepts the request, the function returns the address of a freed screen. */
 // @retail 0x19b7f8
 c_ui_screen *__stdcall dialog_ok_screen_load(s_screen_parameters *parameters)
 {
@@ -347,11 +346,11 @@ void c_dialog_ok_screen::handle_button(s_widget_event_header **controller, long 
 		start_animation(_widget_animation_close);
 }
 
-/* Handles an event as every dialog does: B, Y and Back do nothing. */
+/* The OK dialog consumes B, Y and Back without choosing anything. */
 // @retail 0x19b9a7
-bool c_dialog_ok_screen::handle_event(s_widget_event *event)
+bool c_dialog_ok_screen::on_event(s_widget_event *event)
 {
-	return c_dialog_screen::handle_event(event);
+	return c_dialog_screen::on_event(event);
 }
 
 /* Makes a list of two records, one for each choice, and has handle_item called when a player picks one. */
@@ -430,8 +429,8 @@ void c_dialog_choice_list::handle_item(s_widget_event_header **controller, long 
 	}
 }
 
-/* Makes a two-choice dialog and queues it in the window that the parameters name. Returns the screen, or
-   NULL if there is no memory for it. */
+/* Makes a two-choice dialog and queues it in the window that the parameters name. Returns NULL if allocation
+   fails. If no window accepts the request, the function returns the address of a freed screen. */
 // @retail 0x19bb66
 c_ui_screen *__stdcall dialog_choice_screen_load(s_screen_parameters *parameters)
 {
@@ -493,7 +492,7 @@ void c_dialog_choice_screen::on_loaded()
 // Returns true for B, Back and Y. B and Back take the second choice even when the first
 // has focus. The base dialog handles Y without choosing an item.
 // @retail 0x19bc8e
-bool c_dialog_choice_screen::handle_event(s_widget_event *event)
+bool c_dialog_choice_screen::on_event(s_widget_event *event)
 {
 	if (event->type == _widget_event_button)
 	{
@@ -510,5 +509,5 @@ bool c_dialog_choice_screen::handle_event(s_widget_event *event)
 		}
 		}
 	}
-	return c_dialog_screen::handle_event(event);
+	return c_dialog_screen::on_event(event);
 }

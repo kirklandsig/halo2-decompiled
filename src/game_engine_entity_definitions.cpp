@@ -4,7 +4,7 @@
    the machines share. Its definition is the class with the functions for that kind of record.
    A presence bit in an update tells the receiver whether a field follows.
    The simplest example is c_slayer_globals_entity_definition. Its write_update and read_update
-   handle just the shared settings. Oddball uses the same format. Capture the Flag and Assault
+   handle just the shared state. Oddball uses the same format. Capture the Flag and Assault
    share a definition. King of the Hill, Territories and Juggernaut each add their own fields.
    The statistics section covers the player and team score table (statborg). The methods of the
    base class c_game_engine_entity_definition, at the end, connect the simulation to the active
@@ -21,7 +21,7 @@
 #include "bitstream.h"
 #include "flags_writer.h"
 #include "game_engine_globals_update.h"
-#include "game_engine_markers.h"
+#include "ctf_assault_engine.h"
 #include "entity_relevance.h"
 #include <string.h>
 #include "game_engine_entity_definitions.h"
@@ -40,8 +40,8 @@
 // flag, the round number and the round timer.
 // Capture the Flag (CTF) and Assault creation allow only the shared fields and the defending team.
 // In s_ctf_globals_update the arming timers are charge_ticks. The weapon flags are slot_flags, the state
-// of each flag or bomb (s_slot_flags). The bomb placers are the players who planted the bombs.
-// game_engine_markers.h has the bits, which the flag and bomb rules share.
+// of each flag or bomb (s_slot_flags). The bomb planters are the players who planted the bombs.
+// ctf_assault_engine.h has the bits, which the flag and bomb rules share.
 enum
 {
 	k_ctf_extra_fields = k_ctf_field_count - k_match_update_field_count,
@@ -74,12 +74,12 @@ enum
 // indices leave room for NONE.
 enum
 {
-	k_defensive_team_bits = 4,
+	k_defending_team_bits = 4,
 	k_swap_timer_bits = 16,
 	k_reset_timer_bits = 8,
 	k_arming_timer_bits = 9,
 	k_weapon_flags_bits = 4,
-	k_bomb_placer_bits = 5,
+	k_bomb_planter_bits = 5,
 	k_hill_index_bits = 4,
 	k_player_mask_bits = k_variant_player_limit,
 	k_maximum_territories = 8,
@@ -192,7 +192,7 @@ public:
 	}
 };
 
-/* Slayer and Oddball store s_engine_settings. They send only the fields in
+/* Slayer and Oddball store s_match_state_update. They send only the fields in
    s_game_engine_globals_update, leaving out the last two bytes of the stored record. */
 class c_slayer_globals_entity_definition : public c_game_engine_entity_definition
 {
@@ -200,7 +200,7 @@ public:
 	virtual const char *get_name();
 	virtual long get_state_size()
 	{
-		return (long)sizeof(s_engine_settings);
+		return (long)sizeof(s_match_state_update);
 	}
 	virtual long get_update_field_count()
 	{
@@ -370,18 +370,18 @@ c_territories_globals_entity_definition g_simulation_entity_territories_globals;
 c_juggernaut_globals_entity_definition g_simulation_entity_juggernaut_globals;
 c_game_engine_statborg_entity_definition g_simulation_entity_statborg;
 
-/* The King of the Hill update: the shared settings, the index of the hill and one bit for each player
+/* The King of the Hill update: the shared state, the index of the hill and one bit for each player
    inside it. The functions here read the occupant mask as unsigned. The hill rules use a signed short
    in s_hill_state_update. */
 struct s_king_globals_update
 {
 	s_game_engine_globals_update globals;
-	word shared_settings_tail;
+	word shared_state_tail;
 	short hill_index;
 	word occupant_mask;
 };
 
-/* The Territories update: the shared settings, the holder of each territory, and the current territory
+/* The Territories update: the shared state, the holder of each territory, and the current territory
    and progress of each player.
    A territory's holder is a player slot even in team games. Each player's HUD progress
    toward neutralization or capture (0 to 63) can persist after leaving the territory.
@@ -391,7 +391,7 @@ struct s_king_globals_update
 struct s_territories_globals_update
 {
 	s_game_engine_globals_update globals;
-	word shared_settings_tail;
+	word shared_state_tail;
 	long holder_slots[k_maximum_territories];
 	char current_territory[k_variant_player_limit];
 	byte hud_progress[k_variant_player_limit];
@@ -400,9 +400,9 @@ struct s_territories_globals_update
 CHECK_SIZE(s_king_globals_update, 0x28);
 CHECK_SIZE(s_territories_globals_update, 0x64);
 
-// Slayer sends just the shared settings.
+// Slayer sends just the shared state.
 
-// Returns the mask of shared settings that may accompany creation of the match entity.
+// Returns the mask of the shared state's fields that may accompany creation of the match entity.
 // The caller selects the requested fields from this mask.
 // @retail 0x9a140
 long c_slayer_globals_entity_definition::get_creation_update_mask()
@@ -479,7 +479,7 @@ const char *c_ctf_globals_entity_definition::get_name()
 	return "ctf-engine-globals";
 }
 
-// Returns the bytes needed for shared settings plus the defending team, timers, item flags and planters.
+// Returns the bytes needed for the shared state plus the defending team, timers, item flags and planters.
 // @retail 0x998d0
 long c_ctf_globals_entity_definition::get_state_size()
 {
@@ -496,7 +496,7 @@ void c_ctf_globals_entity_definition::estimate_update_bits(long entity, s_pendin
 	dword update_flags = pending_update->flags;
 	long result = game_engine_globals_minimum_update_bits(this, (dword *)&pending_update->flags) + k_ctf_extra_fields;
 	if (update_flags & k_ctf_update_defending_team_mask)
-		result = MIN(result, k_ctf_field_count + k_defensive_team_bits);
+		result = MIN(result, k_ctf_field_count + k_defending_team_bits);
 	if (update_flags & k_ctf_update_swap_timer_mask)
 		result = MIN(result, k_ctf_field_count + k_swap_timer_bits);
 	if (update_flags & k_ctf_update_reset_timers_mask)
@@ -505,8 +505,8 @@ void c_ctf_globals_entity_definition::estimate_update_bits(long entity, s_pendin
 		result = MIN(result, k_ctf_field_count + k_objective_slot_count * k_arming_timer_bits);
 	if (update_flags & k_ctf_update_weapon_flags_mask)
 		result = MIN(result, k_ctf_field_count + k_objective_slot_count * k_weapon_flags_bits);
-	if (update_flags & k_ctf_update_bomb_placers_mask)
-		result = MIN(result, k_ctf_field_count + k_objective_slot_count * k_bomb_placer_bits);
+	if (update_flags & k_ctf_update_bomb_planters_mask)
+		result = MIN(result, k_ctf_field_count + k_objective_slot_count * k_bomb_planter_bits);
 	*bits = result;
 }
 
@@ -545,7 +545,7 @@ bool c_ctf_globals_entity_definition::write_update(long is_creation, long reques
 			long slot;
 
 			if (flags_writer_begin(&writer, _ctf_defending_team_bit, "defensive-team-exists"))
-				stream_write_checked(stream, update->defensive_team + 1, k_defensive_team_bits);
+				stream_write_checked(stream, update->defending_team + 1, k_defending_team_bits);
 			flags_writer_end(&writer);
 			if (flags_writer_begin(&writer, _ctf_swap_timer_bit, "flag-swap-timer"))
 				stream_write_checked(stream, update->flag_swap_timer, k_swap_timer_bits);
@@ -584,10 +584,10 @@ bool c_ctf_globals_entity_definition::write_update(long is_creation, long reques
 			flags_writer_end(&writer);
 
 			// Planters use a single block with zero for every empty slot.
-			if (flags_writer_begin(&writer, _ctf_bomb_placers_bit, "player-that-placed-bombs"))
+			if (flags_writer_begin(&writer, _ctf_bomb_planters_bit, "player-that-placed-bombs"))
 			{
 				for (slot = 0; slot < k_objective_slot_count; slot++)
-					stream_write_checked(stream, update->bomb_placers[slot] + 1, k_bomb_placer_bits);
+					stream_write_checked(stream, update->bomb_planters[slot] + 1, k_bomb_planter_bits);
 			}
 			flags_writer_end(&writer);
 			*written_flags |= writer.written;
@@ -613,10 +613,10 @@ bool c_ctf_globals_entity_definition::read_update(long is_creation, dword *flags
 	// Validate the team and read the swap timer before visiting individual slots.
 	if (bitstream_read_flag(stream))
 	{
-		update->defensive_team = bitstream_read_number(stream, k_defensive_team_bits) - 1;
-		if (update->defensive_team != NONE)
+		update->defending_team = bitstream_read_number(stream, k_defending_team_bits) - 1;
+		if (update->defending_team != NONE)
 		{
-			if (valid && update->defensive_team >= 0 && update->defensive_team < k_variant_team_limit)
+			if (valid && update->defending_team >= 0 && update->defending_team < k_variant_team_limit)
 				valid = true;
 			else
 				valid = false;
@@ -672,8 +672,8 @@ bool c_ctf_globals_entity_definition::read_update(long is_creation, dword *flags
 	if (stream_read_bit(stream))
 	{
 		for (slot = 0; slot < k_objective_slot_count; slot++)
-			update->bomb_placers[slot] = bitstream_read_number(stream, k_bomb_placer_bits) - 1;
-		read |= k_ctf_update_bomb_placers_mask;
+			update->bomb_planters[slot] = bitstream_read_number(stream, k_bomb_planter_bits) - 1;
+		read |= k_ctf_update_bomb_planters_mask;
 	}
 
 	// Report which fields arrived even when the update fails validation.
@@ -717,14 +717,14 @@ const char *c_king_globals_entity_definition::get_name()
 	return "king-engine-globals";
 }
 
-// Returns the bytes needed for shared settings plus the hill and its occupants.
+// Returns the bytes needed for the shared state plus the hill and its occupants.
 // @retail 0x9a2a0
 long c_king_globals_entity_definition::get_state_size()
 {
 	return sizeof(s_king_globals_update);
 }
 
-// Returns the mask of fields allowed at creation. These are the shared settings,
+// Returns the mask of fields allowed at creation. These are the shared state,
 // the hill index and the players in the hill.
 // @retail 0x9a2b0
 long c_king_globals_entity_definition::get_creation_update_mask()
@@ -826,14 +826,14 @@ const char *c_territories_globals_entity_definition::get_name()
 	return "territories-engine-globals";
 }
 
-// Returns the bytes needed for shared settings, holders and each player's territory and progress.
+// Returns the bytes needed for the shared state, holders and each player's territory and progress.
 // @retail 0x9a5d0
 long c_territories_globals_entity_definition::get_state_size()
 {
 	return sizeof(s_territories_globals_update);
 }
 
-// Returns the creation mask for shared settings, holders and each player's territory and progress.
+// Returns the creation mask for the shared state, holders and each player's territory and progress.
 // @retail 0x9a5f0
 long c_territories_globals_entity_definition::get_creation_update_mask()
 {
@@ -960,7 +960,7 @@ const char *c_juggernaut_globals_entity_definition::get_name()
 	return "juggernaut-engine-globals";
 }
 
-// Returns the bytes needed for shared settings plus the players marked as juggernauts.
+// Returns the bytes needed for the shared state plus the players marked as juggernauts.
 // @retail 0x9a9e0
 long c_juggernaut_globals_entity_definition::get_state_size()
 {
@@ -978,7 +978,7 @@ void c_juggernaut_globals_entity_definition::estimate_update_bits(long entity, s
 	*bits = result;
 }
 
-// Writes the shared settings and juggernauts and returns true if all presence bits fit alongside reserved_bits.
+// Writes the shared state and juggernauts and returns true if all presence bits fit alongside reserved_bits.
 // Only requested fields that fit are sent. One bit after the shared fields tells whether the 16 player bits follow.
 // @retail 0x9aad0
 bool c_juggernaut_globals_entity_definition::write_update(long is_creation, long requested_flags,
@@ -1051,7 +1051,7 @@ struct s_statborg_statistics
 };
 
 // The update of the score table. The player rows come first, followed by the team rows, and each row has a presence
-// bit. s_score_update_packet in multiplayer_score_tracking.cpp is the same record as plain arrays. The writer here
+// bit. s_replicated_scores in multiplayer_score_tracking.cpp is the same record as plain arrays. The writer here
 // needs a record for each row to match the original's code.
 struct s_statborg_data
 {
@@ -1299,12 +1299,12 @@ bool c_game_engine_entity_definition::initialize_state(long creation_size, long 
 {
 	bool peer_dispatch_done = false;
 	c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
-	long active_type = NONE;
+	long engine_entity_type = NONE;
 	if (engine)
-		active_type = engine->get_simulation_entity_type();
-	if (get_entity_type() == active_type)
+		engine_entity_type = engine->get_simulation_entity_type();
+	if (get_entity_type() == engine_entity_type)
 	{
-		g_game_engine_table[g_multiplayer_match_state->engine_index]->initialize_mode_state(state_size, (s_engine_settings *)state);
+		g_game_engine_table[g_multiplayer_match_state->engine_index]->initialize_mode_state(state_size, (s_match_state_update *)state);
 		peer_dispatch_done = true;
 	}
 	return peer_dispatch_done;
@@ -1318,10 +1318,10 @@ bool c_game_engine_entity_definition::collect_state_changes(s_entity_slot *entit
 {
 	bool result = false;
 	c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
-	long active_type = NONE;
+	long engine_entity_type = NONE;
 	if (engine)
-		active_type = engine->get_simulation_entity_type();
-	if (get_entity_type() == active_type)
+		engine_entity_type = engine->get_simulation_entity_type();
+	if (get_entity_type() == engine_entity_type)
 	{
 		g_game_engine_table[g_multiplayer_match_state->engine_index]->build_mode_update((dword *)flags_address, state_size, (long)state);
 		result = true;
@@ -1335,10 +1335,10 @@ bool c_game_engine_entity_definition::collect_state_changes(s_entity_slot *entit
 void c_game_engine_entity_definition::on_identifier_changed(s_entity_slot *entity)
 {
 	c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
-	long active_type = NONE;
+	long engine_entity_type = NONE;
 	if (engine)
-		active_type = engine->get_simulation_entity_type();
-	if (get_entity_type() == active_type)
+		engine_entity_type = engine->get_simulation_entity_type();
+	if (get_entity_type() == engine_entity_type)
 	{
 		if (g_game_engine_table[g_multiplayer_match_state->engine_index] &&
 			g_multiplayer_match_state->globals_entity_index != NONE)
@@ -1357,10 +1357,10 @@ bool c_game_engine_entity_definition::apply_update(s_entity_slot *entity, long f
 {
 	bool result = false;
 	c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
-	long active_type = NONE;
+	long engine_entity_type = NONE;
 	if (engine)
-		active_type = engine->get_simulation_entity_type();
-	if (get_entity_type() == active_type)
+		engine_entity_type = engine->get_simulation_entity_type();
+	if (get_entity_type() == engine_entity_type)
 		result = g_game_engine_table[g_multiplayer_match_state->engine_index]->apply_mode_update(flags, state_size, (long)state);
 	return result;
 }
@@ -1372,10 +1372,10 @@ bool c_game_engine_entity_definition::accept_on_host_change(s_entity_slot *entit
 {
 	bool result = false;
 	c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
-	long active_type = NONE;
+	long engine_entity_type = NONE;
 	if (engine)
-		active_type = engine->get_simulation_entity_type();
-	if (get_entity_type() == active_type)
+		engine_entity_type = engine->get_simulation_entity_type();
+	if (get_entity_type() == engine_entity_type)
 	{
 		g_multiplayer_match_state->globals_entity_index = entity->id;
 		result = true;
@@ -1407,11 +1407,11 @@ bool c_game_engine_entity_definition::create_in_game(s_entity_slot *entity, long
 	long registered_id = NONE;
 	if (engine)
 		registered_id = g_multiplayer_match_state->globals_entity_index;
-	long active_type = NONE;
+	long engine_entity_type = NONE;
 	if (engine)
-		active_type = engine->get_simulation_entity_type();
+		engine_entity_type = engine->get_simulation_entity_type();
 	bool result = false;
-	if (entity->entity_type == active_type)
+	if (entity->entity_type == engine_entity_type)
 	{
 		if (registered_id != NONE)
 			g_multiplayer_match_state->globals_entity_index = NONE;

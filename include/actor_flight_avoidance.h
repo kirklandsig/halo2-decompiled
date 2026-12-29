@@ -7,8 +7,10 @@
 
 union vector3f;
 
-/* Checks four rays above, below and to either side of the object's center to set push, speed
-   and turn urgency. The character must have vehicle settings for the object.
+/* Cast four rays forward from above, below and either side of the object's center.
+   The hits determine the push, speed scale and turn urgency. In forward flight, urgency sets
+   a lower limit on the turn scale. It rises from 0 to 0.9 as clearance shrinks.
+   The character must have vehicle settings for the object.
    Clearance is the distance to a hit minus the clearance radius. If any ray has less clearance
    than a tenth of the lookahead distance, return false, leave direction unchanged, set the
    speed scale to one and clear the push and urgency.

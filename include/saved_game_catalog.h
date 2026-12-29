@@ -60,13 +60,13 @@ struct s_game_variant;
    task and the buffers in use until the job finishes. */
 struct s_saved_game_file_task_view;
 
-/* Appends a default profile with its localized name if the cache exists and has room. */
+/* Appends a default profile with its localized name to the built-in file list if the cache exists and has room. */
 void __fastcall saved_game_add_default_profile(void);
 
 /* Stores a game variant and its file type in the built-in file list if there is space. */
 void __stdcall saved_game_add_builtin_variant(s_game_variant const *variant);
 
-/* Lists files of the requested type in indices up to *capacity and replaces *capacity with the count,
+/* Lists up to *capacity files of the requested e_saved_game_type in indices and replaces *capacity with the count,
    zero without a cache. Checks the hard disk and probes both memory unit slots of the selected
    controller (0 to 3). Only the hard disk is mounted. NONE and k_saved_game_no_controller skip
    memory units. Including built-ins sorts each group by file index, with stored saves first. */
@@ -81,7 +81,8 @@ word *__fastcall saved_game_copy_file_title(long file_index, word *name);
    location or a null or empty name. */
 bool __fastcall saved_game_has_name_change(long file_index, word const *name);
 
-/* Creates a hard disk save and caches its location. Only game variants get an image for the dashboard.
+/* Creates a hard disk save of the given e_saved_game_type and caches its location.
+   Only game variants get an image for the dashboard.
    Returns the file index or NONE on failure. If the cache exists, g_saved_game_storage_globals.last_error
    gets the result. */
 long __fastcall saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name);

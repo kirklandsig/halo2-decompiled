@@ -29,14 +29,16 @@ struct s_water_plane_view
 	real color[k_water_color_components];
 	byte unknown40[0x58 - 0x40];
 	color3f fog_color;
-	real direction_w;  /* read into a temporary. The shader receives 0.497f as the fourth component. */
+	real direction_w;  /* read into a temporary. The vertex shader gets 0.497f as the fourth
+	                      component of the direction instead. */
 	real ripple_strength[k_water_ripple_count];  /* one per bump map stage */
-	real azimuth;
-	real polar_angle;
-	real mesh_angle;  /* zero disables the water plane */
-	real width_scale;
+	real azimuth;  /* with polar_angle, sets the direction sent to the vertex shader */
+	real polar_angle;  /* measured from the positive z axis */
+	real mesh_angle;  /* angle used to set the mesh's width and near edge. Zero disables the water plane. */
+	real width_scale;  /* scales the tangent of half the mesh angle to set the ratio of half width to distance */
 	real height;  /* world z of the surface */
-	real far_distance;  /* world distance used to map the fade interval to depth values */
+	real far_distance;  /* world distance used to map the fade interval to depth values. Also sets
+	                         the far edge of the visibility test quad before the mesh transform. */
 	real ripple_angle;  /* offset from the camera heading */
 	/* The shader gets the second value negated and the reciprocals of the third and fourth
 	   wherever those values exceed 0.0001. */

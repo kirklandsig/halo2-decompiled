@@ -15,7 +15,8 @@ union vector3f;
    It uses that plane only if it finds the corresponding scenario entry.
    Only a cluster without a BSP plane can supply whole-cluster fog. view_direction is the normal
    of the plane unless a BSP plane replaces it.
-   Nearby fog can tint the result even without a tag. */
+   The caller runs fog_state_blend_clusters first. Its plane blend can tint the plane fog in state
+   or supply it even without a plane tag. */
 bool __fastcall fog_state_find_plane(
 	s_fog_state *state, long cluster_index, point3f const *point, vector3f const *view_direction);
 

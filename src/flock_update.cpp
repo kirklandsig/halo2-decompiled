@@ -47,6 +47,8 @@ void flock_update(long flock_index)
 		if (definition->bsp_index == g_scenario_loaded_structure)
 		{
 			// Refresh each member's can_steer flag and, if spawning is enabled, the active spawn mask.
+			// A flock is active if any member's object is active or if spawning is enabled
+			// and a spawn point lies in an active cluster (see scenario_flocks.cpp).
 			// Only active flocks count down to their next spawn.
 			if (flock_update_activity(flock_index))
 			{

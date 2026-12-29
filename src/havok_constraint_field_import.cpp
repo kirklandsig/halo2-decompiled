@@ -3,7 +3,8 @@
 #include "havok_constraint_types.h"
 
 // Takes over the pivots, axes, limits and friction. The two bodies and the priority are left to the caller.
-// Resets the previous angle used to detect crossings of plus or minus pi. The check's result is ignored.
+// Resets the previous angle used to detect crossings of plus or minus pi.
+// Keeps the new settings even if valid rejects the axes or angle limits.
 // @retail 0x313420
 void c_havok_limited_hinge::import_fields(s_havok_limited_hinge_description const *description)
 {
@@ -21,7 +22,7 @@ void c_havok_limited_hinge::import_fields(s_havok_limited_hinge_description cons
 	valid();
 }
 
-// Takes over the priority, the pivots and the axes. The result of the check is not used here either.
+// Takes over the priority, the pivots and the axes even if valid rejects the axes.
 // @retail 0x313ea0
 void c_havok_hinge::import_description(s_havok_hinge_description const *description)
 {

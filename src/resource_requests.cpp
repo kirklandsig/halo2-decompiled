@@ -822,7 +822,7 @@ void structure_bsp_request_resources(short bsp_index, long resource_index, bool 
 		{
 			if (PIN(resource_index, 0, bsp->cluster_count - 1) == resource_index)
 			{
-				predicted_resources_request(&bsp->clusters[resource_index].predicted_resources,
+				predicted_resources_request(&bsp->clusters[resource_index].expected_resources,
 					_predicted_resources_without_instances);
 			}
 		}

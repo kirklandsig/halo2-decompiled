@@ -1,6 +1,7 @@
 /* Collision agents for a multisphere (up to eight spheres in one shape) and a triangle. They keep a contact ID
    for each sphere and cache the triangle's barycentric terms, the edge and area measures that turn a point
-   into weights for the three corners. Queries call a collector for each hit. Contact updates append
+   into weights for the three corners. The overlap query reports the pair once on the first overlap.
+   The closest point query reports one point per sphere below tolerance. Contact updates append
    accepted points to a list shared by all pairs. */
 
 #ifndef HAVOK_MULTISPHERE_TRIANGLE_H

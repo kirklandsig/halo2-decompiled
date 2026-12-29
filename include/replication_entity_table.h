@@ -79,8 +79,9 @@ void __fastcall replication_table_take_ownership(s_replication_entity_table *ent
 void __fastcall replication_table_attach_channel(
 	s_replication_entity_table *entities, long channel_index, c_replication_entity_channel *channel);
 
-/* Puts a received chain into its slots and has the owner create its members. All links stand before the first member
-   is created. */
+/* Links all slots of a received chain before the owner creates its members. For each member, entity_types gives
+   its type and update_masks selects the fields of its initial update. The owner takes the payloads and clears
+   their entries in creations. */
 void __fastcall replication_table_add_chain(
 	s_replication_entity_table *entities, long count, const long *handles, const long *entity_type_list,
 	const long *update_masks, s_replication_entity_creation *creations);

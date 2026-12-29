@@ -1,7 +1,7 @@
 /* Drops an object's entry from the table of lit objects if it is for another level of detail, so that
-   light_transfer_light_object lights the object anew. This serves a split screen with full detail
+   light_transfer_light_object can light the object anew. This serves a split screen with full detail
    (split_screen_detail.h), where a window can show an object at another level of detail than an earlier window did.
-   The table has one entry for each object, made for one level.
+   The table has at most one entry for an object, made for one level of detail.
    fullscreen_passes.cpp includes this header behind the table and find_light_transfer_entry.
    Nothing here is in the original game or in its matching build. */
 

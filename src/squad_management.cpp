@@ -669,9 +669,9 @@ void squad_begin_area_search(s_squad_area_search *iterator, short squad_index, s
 	{
 		// An empty starting zone ends the search immediately.
 		s_loaded_scenario *scenario = g_scenario;
-		s_squad_placement_definition *squad_definition = &scenario->squads[(word)squad_index];
-		iterator->zone_index = squad_definition->starting_zone;
-		if (squad_definition->starting_zone == NONE)
+		s_squad_placement_definition *squad_placement = &scenario->squads[(word)squad_index];
+		iterator->zone_index = squad_placement->starting_zone;
+		if (squad_placement->starting_zone == NONE)
 			iterator->next = NONE;
 		else
 		{
@@ -2911,9 +2911,9 @@ void squad_spawn(short actor_count, long squad_index, short location_index, bool
 							// A squad without a team can inherit the vehicle's default.
 							if (!SQUAD_FIELD(squad, byte, team_byte))
 							{
-								s_unit_definition *vehicle_definition = (s_unit_definition *)g_tag_instances[vehicle->definition_index & k_tag_index_mask].bytes;
-								if (vehicle_definition->unit.default_team)
-									squad->team_byte = (byte)vehicle_definition->unit.default_team;
+								s_unit_definition *vehicle_tag_record = (s_unit_definition *)g_tag_instances[vehicle->definition_index & k_tag_index_mask].bytes;
+								if (vehicle_tag_record->unit.default_team)
+									squad->team_byte = (byte)vehicle_tag_record->unit.default_team;
 							}
 							else
 								vehicle->team = (signed char)squad->team_byte;

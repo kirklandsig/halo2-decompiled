@@ -1,5 +1,5 @@
-/* The geometry cache links arrays and vertex buffers after a block loads and checks when the graphics
-   device has finished with them. */
+/* Fixups turn offsets in a loaded geometry block into pointers and build vertex buffer headers.
+   The cache checks when the graphics device has finished with the buffers. */
 
 #ifndef GEOMETRY_FIXUPS_H
 #define GEOMETRY_FIXUPS_H
@@ -22,7 +22,8 @@ struct s_fixup_entry
 	long offset;  /* Bytes from the resource data, or NONE to skip this entry. */
 };
 
-/* The loader writes one of these in the tag for the section and in the section for each data block. */
+/* The loader writes a count and a pointer in the tag for the section. It writes another pair
+   in the section for each array and each block of raw data. */
 struct s_fixup_pointer
 {
 	long count;  /* One for the section, elements for an array, bytes for raw data. */
@@ -44,7 +45,7 @@ struct s_fixup_stream
 	byte format;
 	byte stride;  /* Bytes per vertex. */
 	short vertex_count;
-	long data_offset;  /* Bytes to the first vertex from the processor address. */
+	long data_offset;  /* Bytes from data to the first vertex. */
 	long offset;  /* Bytes to the first vertex in the graphics buffer. */
 	long data;
 	s_fixup_trailer *buffer;

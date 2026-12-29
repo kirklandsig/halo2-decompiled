@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-// When the rigid bodies of game objects may come to rest. The deactivator here adds the game's own reasons
-// to stay awake to Havok's motion tests. The file also sets a body's deactivator. Havok is a third-party physics library.
+// A deactivator tests whether a rigid body may sleep. For game objects, it adds the game's own reasons
+// to stay awake to Havok's motion tests. The file also sets a body's deactivator.
+// Havok is a third-party physics library.
 #include "object_kinds.h"
 #include "base_definitions.h"
 #include "object_datum.h"

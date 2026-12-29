@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// A sphere has the same inverse inertia about every axis, so its world matrix needs no rotation.
+// Sphere motion uses one inverse moment of inertia for every axis, so the local and world matrices are identical.
 // Both accessors put the stored inverse inertia on the diagonal of a 3 by 3 matrix.
 #include "sphere_motion.h"
 #include <xmmintrin.h>

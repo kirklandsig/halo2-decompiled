@@ -245,8 +245,8 @@ void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void con
 					((s_havok_turned_direction *)&direction)->inverse_rotate(&part.placement->transform, &contact.world_normal.value);
 					s_havok_weld_surface *surface = &welded.data[welded.size - 1].surface;
 					float const separation = contact.distance;
-					// The fourth lane of the surface point holds the signed separation. The visibility test reads it
-					// there.
+					// The visibility test compares contact points and normals in the container's coordinates.
+					// It reads the signed separation from the fourth lane of the point.
 					surface->point = contact.local_point_b;
 					surface->direction = direction;
 					surface->point(s_havok_closest_hit::k_havok_hit_distance_lane) = separation;

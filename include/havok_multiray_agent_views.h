@@ -1,4 +1,4 @@
-/* The physics library keeps an agent for each pair of bodies that it tests against each other. The agent
+/* An agent keeps what the physics library knows of a pair of bodies from one collision test to the next. The agent
    for a body made of rays (havok_multiray_agents.h) uses these views to report ray hits on a convex shape
    and to release its contacts when it is deleted. A view is the agent itself under a smaller class:
    c_havok_multiray_convex_agent casts its own this pointer to the view and calls the view's function.
@@ -12,18 +12,19 @@ class c_havok_multiray_agent_collector;
 class c_havok_multiray_cleanup_owner;
 struct s_havok_multiray_cleanup_entry;
 
-/* The agent receives the ray body first, including when the dispatcher swaps the pair. */
+/* The agent as the query for the closest points sees it. */
 class c_havok_multiray_closest_view
 {
 public:
-	/* Reports each hit in world coordinates. The fourth position component gives signed distance
-	   from the ray end, negative before the end. The query input is unused. */
+	/* Hands each hit to the collector in world coordinates. The fourth component of its position is how far beyond the
+	   end of the ray the hit lies, negative before the end. The body made of rays always comes first: the agent for
+	   the other order of the two bodies swaps them before it calls. Nothing reads input. */
 	void havok_multiray_convex_agent_closest(
 		s_havok_multiray_agent_body const *ray_body, s_havok_multiray_agent_body const *convex_body,
 		void const *input, c_havok_multiray_agent_collector *collector);
 };
 
-/* The agent keeps one contact entry per ray. The contact manager owns the active IDs. */
+/* The agent as its cleanup sees it: one entry for each ray, with the ID of the ray's contact if it has one. */
 class c_havok_multiray_cleanup_view
 {
 public:
@@ -31,11 +32,11 @@ public:
 	virtual void destroy(int flags) = 0;
 
 	long size_and_reference_count; /* The two shorts of c_sized_reference_base. */
-	c_havok_multiray_cleanup_owner *owner;
+	c_havok_multiray_cleanup_owner *owner; /* The contact manager, which gave out the IDs. */
 	s_havok_multiray_cleanup_entry *entries;
-	int count;
+	int count; /* of entries, also those of rays that hit nothing */
 
-	/* Returns each active contact ID to the owner and deletes the agent. */
+	/* Gives the ID of each contact back to the owner and deletes the agent. */
 	void havok_multiray_convex_agent_cleanup();
 };
 

@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* The difficulty table of the game's global settings: factors that make the game easier or harder, such as
-   the time an actor waits before it fires. */
+/* Looks up factors that make the game easier or harder, such as the time an actor waits before it fires.
+   The table of the game's global settings has a row for each thing that changes and a column for each difficulty.
+   game_get_campaign_modifier gives the factor of a row for everybody. game_get_allegiance_modifier also
+   tells the player's friends from the enemies. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -9,8 +11,8 @@
 #include "ai_team_sides.h"
 #include "slot_handler.h"
 
-// Returns the factor of a row for a difficulty (column, limited to 0 to 3), or 1 if there is no table. The
-// row is not checked.
+// Returns the factor of a row for a difficulty, or 1 if there is no table. column is the difficulty, limited to
+// the range from Easy to Legendary. The row is not checked.
 // @retail 0x1e96a0
 real game_lookup_difficulty_modifier(short column, short row)
 {
@@ -34,8 +36,7 @@ enum
 	k_first_friendly_modifier = 4
 };
 
-// Returns the requested row's factor for AI and damage calculations.
-// Uses the selected difficulty during a campaign and Normal elsewhere.
+// Returns a row's factor for the selected difficulty in the campaign and for Normal elsewhere.
 // @retail 0x1e9700
 real game_get_campaign_modifier(short row)
 {
@@ -46,7 +47,7 @@ real game_get_campaign_modifier(short row)
 	return game_lookup_difficulty_modifier(difficulty, row);
 }
 
-/* Each entry gives the alternate row for a friendly team. A value of -1 means there is none.
+/* The row that a friendly team uses in place of each row, or -1 where it has none of its own.
    Rows 0 through 3 cover damage, body capacity, shield capacity and recharge.
    Rows 4 through 7 give the friendly factors in the same order.
    The files that read a later row name it themselves, such as k_burst_recovery_row in

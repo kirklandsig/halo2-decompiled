@@ -32,8 +32,8 @@ bool c_network_game_session::set_max_player_count(long player_limit)
 	return result;
 }
 
-// Sets the new game's results ID and returns true if this machine hosts a live session.
-// low and high are the halves of the ID.
+// Sets the new game's ID and returns true if this machine hosts a live session.
+// low and high are the halves of the ID used to match game results.
 // @retail 0x5c4e0
 bool c_network_game_session::set_game_id(long low, long high)
 {

@@ -48,7 +48,7 @@ s_havok_part_buffer_stack::~s_havok_part_buffer_stack()
 }
 
 // Uses the tree agent to test the convex body for overlap with the wrapped tree.
-// The collector reports each overlapping tree part first and ignores the caller's stop flag.
+// The collector puts the tree part first in each pair. It ignores the caller's stop flag.
 // @retail 0x2f9d40
 void c_havok_tree_penetration_query::havok_reversed_convex_welder_penetrations(
 	void const *wrapper_body, void const *convex_body, void const *input, void *collector)

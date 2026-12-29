@@ -46,6 +46,9 @@ struct s_object_definition
 	};
 	union
 	{
+		/* Bit 1 takes several light samples, 3 excludes the object from path obstacles and 4 uses the
+		   parent's markers. Bit 9 scales attachments with the object. Bit 12 uses the dynamic light
+		   sphere to select map clusters. */
 		word flags;                                     /* 0x02 */
 		byte flags_low;
 		struct
@@ -62,7 +65,7 @@ struct s_object_definition
 	point3f bounding_offset;                            /* 0x08 */
 	real acceleration_scale;                            /* 0x14 */
 	short lightmap_shadow_mode;                         /* 0x18, own shadow: 0 bipeds and vehicles only, 2 always, others none */
-	byte impact_sound_size;                             /* 0x1a, read unsigned */
+	byte impact_sound_size;                             /* 0x1a, size class 0 to 2 for impact sounds and effects */
 	byte pad_1b[1];
 	union
 	{
@@ -357,8 +360,9 @@ CHECK_OFFSET(s_biped_movement_flying, deceleration, 0x1c);
 CHECK_OFFSET(s_biped_movement_flying, crouch_velocity_modifier, 0x28);
 
 /* The shape and movement settings of a biped or creature. The biped tag stores them at offset 0x264,
-   the creature tag at 0xd4. The bits of flags are 0 centered shape, 1 sphere, 2 speed-based movement,
-   3 follows surfaces and 4 flies. */
+   the creature tag at 0xd4. The bits of flags are 0 centered shape, 1 sphere, 2 walking speeds from
+   the player settings, 3 follows surfaces and 4 flies. Bit 5 also moves the object immediately by
+   one tick of velocity. */
 struct s_biped_movement
 {
 	dword flags;                                        /* +0x00 */

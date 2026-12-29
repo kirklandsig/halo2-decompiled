@@ -249,7 +249,7 @@ Matching is done. What goes on is making it all easy to read, and the port:
 
 | | Where it stands |
 | --- | --- |
-| The game's source, easy to read | 3,374 of 3,729 (90%) files have full marks from a first reader, 1,651 of 3,729 (44%) from two. The average is 4.82 of 5 |
+| The game's source, easy to read | Every file has been read whole by strict readers, 3,751 of 3,762 by two of different companies, and what held of their remarks is mended. The first reader gave full marks to 3,374 (90%). The average is 4.81 of 5 |
 | The port's code, easy to read | 521 of 1,736 (30%) files have full marks from a first reader. The average is 4.04 of 5 |
 | The port, playable | campaign, split screen, system link and your own map packs, on Windows, Linux, Android and the Mac ([what works where](docs/TRACKER.md#the-port)) |
 
@@ -649,8 +649,9 @@ maintainers' lanes.
 - [@ultragi-st](https://github.com/ultragi-st): eleven matches across the game
   (0xa9f70, 0x274e70, 0x2e540, 0x1eb00, 0x40890, 0x2902b0, 0xd9110, 0x127010,
   0x8d9f0 and 0x289e0) and big score cuts in near misses such as 0x1fc7e0,
-  0x1ec690 and 0x2284c0. Later the Python tests on Windows (#2537), and the first
-  trial of the port's update file on a real Windows PC (#2516).
+  0x1ec690 and 0x2284c0. Later the Python tests on Windows (#2537), the
+  comparison tests with the source's names of today (#2541), and the first trial
+  of the port's update file on a real Windows PC (#2516, #2538).
 - [@kierzo89](https://github.com/kierzo89): repairs to the retail
   differential tests, and recorded checks of the team-balancing code.
 - [slickwarren](https://github.com/slickwarren): the match of 0x1995a0, one of

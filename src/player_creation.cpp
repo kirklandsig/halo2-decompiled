@@ -99,7 +99,7 @@ static __forceinline void players_rejoin_in_place(s_record_pool_iterator *iterat
 			memset(&record, 0, sizeof(record));
 			s_player_datum *datum = (s_player_datum *)player;
 			record.machine = datum->machine_address;
-			record.index = datum->machine_user_index;
+			record.machine_user_index = datum->machine_user_index;
 			record.controller = datum->machine_controller_index;
 			memcpy(&record.id, datum->key, sizeof(record.id));
 			record.active = true;

@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
 // These closest point queries and linear casts handle a wrapped collection followed by a sphere.
-// They work without an agent and test the collection's child tree with the sphere first.
+// The wrapper holds a tree, and the tree holds the collection.
+// The queries work without an agent and test that tree with the sphere first.
 // The sphere welder is the agent for this pair. It filters out duplicate contacts between neighboring shapes.
 // Its own cast is in havok_sphere_welder_agent_cast.cpp.
 #include "havok_wrapped_shape_queries.h"
@@ -9,7 +10,7 @@
 #include "havok_sphere_welder_reverse_queries.h"
 #include "havok_tree_distance_and_cast.h"
 
-// Finds the closest points between the sphere and the wrapped collection's child tree.
+// Finds the closest points between the sphere and the tree inside the wrapper.
 // The collector restores the caller's body order, moves each contact point along the normal to the sphere
 // and reverses the normal before forwarding the hit.
 // @retail 0x2facf0
@@ -21,7 +22,7 @@ void __cdecl havok_sphere_welder_reverse_proximity(s_havok_child_query_body cons
 	havok_tree_query_closest_points(sphere_body, &child, input, &collector);
 }
 
-// Casts the sphere against the wrapped collection's child tree in the opposite direction.
+// Casts the sphere against the tree inside the wrapper in the opposite direction.
 // To report hits in the caller's frame, the hit collector moves each point by the original displacement times
 // the hit fraction. It also reverses the normal and swaps the bodies back.
 // The optional start collector does the same with the signed gap in place of the fraction.

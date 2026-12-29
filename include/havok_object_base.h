@@ -29,8 +29,9 @@ struct c_havok_counted_object_base
 	}
 };
 
-/* Shapes and world objects remove their registered name on destruction.
-   c_reference_object uses these name methods with an out-of-line destructor. */
+/* Shapes, collision filters and the physics world derive from this base.
+   Its destructor removes the registered name. World objects derive from c_reference_object,
+   which uses these name methods with an out-of-line destructor. */
 struct c_havok_object_base : c_havok_counted_object_base
 {
 	/* The default constructor leaves the reference count untouched. */

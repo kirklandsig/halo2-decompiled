@@ -17,9 +17,10 @@ void __fastcall new_hud_get_widget_bitmap(
 	long local_player_index, s_new_hud_bitmap_widget const *widget, long *bitmap_index, long *width,
 	long *height, box2f *bounds);
 
-/* Updates the warning sounds of the player's HUD style. active_flags holds the HUD sound flags that are active.
-   An entry requests playback when any of its trigger flags is active. sounds and playing keep
-   the sound index and one bit for each entry between calls.
+/* Each entry in block lists a warning sound for each HUD style and the flags that trigger it.
+   The player's style selects the sound. Any trigger in active_flags requests playback.
+   See e_hud_warning_sound_flags in new_hud_state_and_layouts.cpp.
+   Between calls, keep each entry's sound index or NONE in sounds and one bit per entry in playing.
    Any matching trigger sets the playing bit, even if playback fails. A loop starts only
    without a sound index. A simple sound also restarts if its playing bit was clear.
    When the trigger clears, an entry with an index drops it, clears the bit and asks any loop to stop.

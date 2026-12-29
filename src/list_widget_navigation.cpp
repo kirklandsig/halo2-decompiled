@@ -94,7 +94,7 @@ long c_ui_item_list::get_skin_index()
 	return k_list_default_skin_index;
 }
 
-/* Returns the item animation selected by an e_list_item_animation index from the list's skin.
+/* Returns the item animation selected by an e_list_row_animation index from the list's skin.
    A list without a definition uses the default skin. */
 // @retail 0x24bd3b
 void *c_ui_item_list::get_item_animation(long index)
@@ -313,9 +313,10 @@ static inline c_ui_widget *list_item_step(c_ui_widget *item, long step)
 	return step >= 0 ? item->next : item->previous;
 }
 
-/* Moves the selection by one row. A negative direction moves up. Zero or a positive direction moves down. At the
-   ends, can_wrap_focus lets focus jump between widgets. The separate wraps flag lets records cycle through the
-   widgets while focus stays put. */
+/* A negative direction moves up. Zero or a positive direction moves down. Focus moves to the neighboring row.
+   At the edge of the list, the records scroll under the focused row. At the ends of the pool, can_wrap_focus
+   lets focus jump from the last filled row to the first or back. If focus stays put, wraps lets the records
+   cycle through the rows. */
 // @retail 0x24c1c5
 void list_move_selection(c_widget *widget, char direction)
 {
@@ -570,8 +571,8 @@ void c_ui_item_list::select_item(short pool_slot)
 	}
 }
 
-/* Sets the item's label to the screen string listed for its value and returns true on a match.
-   A missing entry leaves the label unchanged. */
+/* Sets the row's label at text_index to the screen string for the first table entry that matches the record's
+   s_list_item_record::item. Returns true on a match. A missing entry leaves the label unchanged. */
 // @retail 0x24c75c
 bool list_item_set_table_text(c_ui_item_list *list, c_ui_widget *item, s_list_item_text *table,
 	long text_index, long count)

@@ -3,7 +3,7 @@
 #ifndef HAVOK_HULL_DESCRIPTION_CLEANUP_H
 #define HAVOK_HULL_DESCRIPTION_CLEANUP_H
 
-/* The cleanup view of s_havok_convex_hull_description owns the array destructors. */
+/* This view of s_havok_convex_hull_description gives each array a destructor that frees its owned storage. */
 class c_havok_hull_description_storage;
 
 /* This callback destroys the description in place. The caller retains the memory that holds it. */

@@ -1,4 +1,5 @@
-/* Change the order of one squad group. Descendants check separately whether they can inherit it. */
+/* Change the order of one squad group. The caller passes the change on to groups and squads below
+   that can inherit it (squad_management.cpp). See s_scenario_order in scenario_squads.h. */
 
 #ifndef SQUAD_GROUP_TRANSITIONS_H
 #define SQUAD_GROUP_TRANSITIONS_H

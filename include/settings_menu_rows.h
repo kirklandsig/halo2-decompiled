@@ -174,7 +174,8 @@ enum e_variant_settings_page_type
 	k_variant_page_type_count
 };
 
-/* Players, vehicles and weapons have one page each. Score, game rules, lobby and teams vary by type. */
+/* Players, vehicles and weapons have one page each. The other pages vary by game type.
+   Lobby pages use the session's variant. The rest use the variant being edited. */
 enum e_variant_settings_page
 {
 	k_first_variant_score_page = 0,

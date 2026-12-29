@@ -151,8 +151,10 @@ bool campaign_respawn_must_wait(s_campaign_respawn const *respawn, long player_i
 	return false;
 }
 
-// Reserves the unit and returns true in a campaign with extra players.
-// After the first spawn, a missing target triggers another placement attempt.
+// Reserves the unit for the player and returns true in a campaign with extra players.
+// Recomputes both death flags because player_reserve_unit_for_respawn clears them.
+// target_index names the object to place the player beside. After the first spawn,
+// NONE requests another placement attempt.
 bool campaign_keep_unit(long player_index, long unit_index, long target_index)
 {
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
@@ -202,8 +204,9 @@ static void campaign_player_units(long units[MAXIMUM_CAMPAIGN_PLAYERS])
 		units[slot] = ((s_player_datum *)iterator.datum)->unit_index;
 }
 
-// Give each script slot the first available unit of its pair. If the pair is absent,
-// a full pair on the other side can supply both slots.
+// Choose the units that represent the two players known to level scripts.
+// Slot 0 takes player 1's unit or, failing that, player 3's. Slot 1 takes player 2's or player 4's.
+// If one pair has no units and the other has both, the latter fills both slots.
 static void campaign_script_units(long const units[MAXIMUM_CAMPAIGN_PLAYERS], long script_units[k_level_player_count])
 {
 	for (long pair = 0; pair < k_level_player_count; ++pair)
@@ -246,7 +249,9 @@ long campaign_script_partner(long unit_index)
 	return NONE;
 }
 
-// Follow a teammate to a script flag. If the teammate lost control of the unit, try the flag directly.
+// After a script tries to move a teammate to a cutscene flag (a position and facing),
+// try to place the follower beside the teammate's unit. Request another placement on failure.
+// If the unit has lost its player, try the flag directly instead.
 void campaign_player_follows_to_flag(long follower_unit, long placed_unit, short flag_index)
 {
 	s_unit_record *follower = (s_unit_record *)object_try_get(follower_unit, k_object_unit_mask);
@@ -322,9 +327,10 @@ void campaign_retry_placement()
 	state->respawn_delay_ticks = 0;
 }
 
-/* Makes players outside the script pair wait for a ride to end and reserves any units they have.
-   This happens if either member of the pair heads the list and at least one vehicle entry
-   request succeeds. A later unit on the list can supply that request.
+/* After a script orders a list of units into a vehicle, players outside the pair chosen by
+   campaign_script_units wait for the ride to end and keep any units they have in reserve.
+   The wait starts if either member of the pair heads the list and at least one entry request
+   succeeds. accepted_entry_count includes requests accepted for later units on the list.
    The rider may still be climbing in.
    The countdown waits until at least one player has an unattached unit. Another player
    in a grounded vehicle can still supply the respawn position. An initial spawn can go ahead.

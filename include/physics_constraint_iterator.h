@@ -15,7 +15,7 @@
 struct s_physics_constraint_iterator
 {
 	byte *physics; /* an s_physics_model_tag */
-	s_physics_model_shape_key joint_key; /* the kind of the current joint and its index in the block of that kind */
+	s_physics_model_element_key joint_key; /* the kind of the current joint and its index in the block of that kind */
 };
 CHECK_OFFSET(s_physics_constraint_iterator, joint_key, 4);
 CHECK_SIZE(s_physics_constraint_iterator, 8);
@@ -30,7 +30,7 @@ void physics_model_constraint_iterator_advance(s_physics_constraint_iterator *it
    The type of the key must be an e_physics_joint_kind (havok_components.h). Its index is ignored.
    The tag calls a slider, which moves along one axis, a prismatic joint. */
 s_physics_model_block *physics_model_constraint_block_get(
-	byte *physics_model, s_physics_model_shape_key const *key, long *element_size);
+	byte *physics_model, s_physics_model_element_key const *key, long *element_size);
 
 /* Returns the current joint and writes its size in bytes. At the end the iterator stays
    on the block of sliders, so this returns NULL and writes the size of a slider. */

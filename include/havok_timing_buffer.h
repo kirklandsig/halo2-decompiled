@@ -1,5 +1,6 @@
 /* A reference-counted owner manages the shared buffer where Havok records timing marks.
-   A mark is the address of a label with a time stamp. havok_timer_marks.h describes and writes the marks. */
+   A mark begins with the address of a label, and most add a time stamp. havok_timer_marks.h describes and
+   writes those. havok_timing_stream_save.cpp knows the other kinds. */
 
 #ifndef HAVOK_TIMING_BUFFER_H
 #define HAVOK_TIMING_BUFFER_H

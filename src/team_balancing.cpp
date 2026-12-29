@@ -133,6 +133,7 @@ struct s_balance_solution
 	}
 };
 
+// The initial assignment before any swaps. success tells whether every team fits within maximum_team_size.
 struct s_balance_problem
 {
 	bool success;

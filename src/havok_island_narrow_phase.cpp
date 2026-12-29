@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
 // The narrow phase tests overlapping pairs for contacts. The ordinary pass sends only nonempty
-// contact lists to the pair's contact manager, which tracks the contacts between steps.
+// contact lists to the pair's contact manager, the object that handles its contacts.
 // The world can instead request a search for the time of contact, in havok_contact_time_search.cpp.
 // Start at havok_island_detect_collisions, at the end.
 #include "havok_contact_stack_storage.h"
@@ -9,7 +9,8 @@
 #include "havok_collision_listeners.h"
 #include "havok_collidable_body.h"
 
-// A pair points to the box index of each collidable, which comes after its shape, key, placement and parent.
+// A pair points to each collidable's bounding box index in the broad phase.
+// The index follows the shape, key, placement and parent.
 #define k_collidable_endpoint_offset ((int)sizeof(s_havok_collidable_body))
 
 // Records a timing mark if the buffer has room. havok_timer_marks.h explains the labels.

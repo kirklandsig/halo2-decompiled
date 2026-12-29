@@ -1,5 +1,6 @@
-/* Checks that a map or a saved game comes from this build. Also declares the paths and the name separator used for
-   saves. */
+/* Checks that a map or a saved game comes from this build.
+   The saved state path takes the slot number at %d. The separator follows the localized type name in a save's
+   full name. Startup tries to create the directory of hdmu.map, but nothing here opens the file. */
 
 #ifndef VERSION_COMPATIBILITY_H
 #define VERSION_COMPATIBILITY_H

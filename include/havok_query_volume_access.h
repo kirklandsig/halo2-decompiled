@@ -53,7 +53,8 @@ CHECK_OFFSET(c_contact_query_bounds_volume_view, overlapping_bodies, 0x80);
 CHECK_SIZE(c_contact_query_bounds_volume_view, 0x90);
 #undef c_contact_query_bounds_volume_view
 
-/* Tests the placed shape for penetration against the bodies overlapping its bounds,
+/* This view of c_contact_query_transform_volume lets callers invoke query_penetrations.
+   It tests the placed shape for penetration against the bodies overlapping its bounds,
    starting with the last body in the list. Reports penetrating pairs to the callback.
    The volume must belong to a world. The twelve slots are placeholders for the methods before
    query_penetrations: the destructor and those listed ahead of it by CONTACT_VOLUME_SLOTS in
@@ -70,7 +71,7 @@ public:
 	virtual void get_bounds_slot() = 0;
 	virtual void add_body_slot() = 0;
 	virtual void remove_body_slot() = 0;
-	virtual void overlaps_changed_slot() = 0;
+	virtual void on_overlap_refilter_slot() = 0;
 	virtual void cast_bodies_slot() = 0;
 	virtual void query_closest_points_slot() = 0;
 	virtual void query_penetrations(c_contact_callback *callback) = 0;

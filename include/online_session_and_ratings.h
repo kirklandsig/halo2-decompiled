@@ -51,7 +51,7 @@ bool __fastcall matchmaking_statistics_get_value(
 	long hopper_index, long local_user_index, long statistic, long *value);
 
 /* Keeps the local users' statistics up to date. While connected, reads up to four playlists per user at a time,
-   refreshes settings for recent players and saves changes to local settings. */
+   refreshes the cached settings of recent players and sends local changes to the online service. */
 void __fastcall matchmaking_statistics_update(void);
 
 /* Starts reporting the results of a round. Both callers make sure first that it is registered. results is the part of

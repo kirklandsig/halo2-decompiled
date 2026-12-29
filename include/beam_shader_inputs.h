@@ -6,10 +6,10 @@
 #include "layout_checks.h"
 #include "base_definitions.h"
 
-/* render_world_view resets this s_shader_input_context and installs effect_beam_on_shader_input.
-   Each beam draw puts its queue index in beam_index, where objects store object_index.
-   The callback supplies the effect event's progress as the beam's system age and returns zero
-   for other shader inputs. */
+/* This record has the layout of s_shader_input_context in object_drawing_state.h.
+   Each beam draw puts its index in g_effect_beam_queue in place of object_index.
+   render_world_view resets the record and installs effect_beam_on_shader_input.
+   The callback returns the effect event's progress for the system age shader input and zero for all others. */
 struct s_beam_shader_inputs
 {
 	long beam_index;

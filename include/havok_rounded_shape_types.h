@@ -11,6 +11,8 @@ extern s_havok_rounded_shape_type g_havok_rounded_shape_type;
 /* Multispheres inherit from this parent too, with the radius stored separately for each sphere. */
 extern c_havok_type_descriptor g_havok_rounded_shape_parent_type;
 
+/* Shapes cast themselves to this type to return the shared descriptor g_havok_rounded_shape_type.
+   The method reads nothing from the shape. */
 struct c_havok_shape_descriptor_provider
 {
 	s_havok_rounded_shape_type *havok_radius_shape_get_type();

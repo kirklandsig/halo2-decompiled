@@ -195,7 +195,7 @@ void transport_start_network_libraries(void)
 	}
 }
 
-// Calls the shutdown functions of the network modules, releases the probes and clears active registrations,
+// Calls the shutdown functions of the network modules, releases the probes and clears the session key registry,
 // then shuts down the online service and the network libraries.
 // @retail 0x8d970
 void transport_shutdown(void)

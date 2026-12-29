@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// Sphere and capsule queries measure from the sphere centre to the nearest point on the capsule's
+// Sphere and capsule queries measure from the sphere center to the nearest point on the capsule's
 // axis segment, the line between its two ends. There are three:
 // In process_contacts the agent that tracks the pair keeps its contact ID from step to step.
 // havok_sphere_capsule_report_contact finds the same contact and calls a collector to report it, without an ID.
@@ -109,7 +109,7 @@ CHECK_OFFSET(s_havok_sphere_capsule_kept_contact, id, offsetof(s_havok_agent_con
 
 // Adds the contact of the sphere and the capsule to the results.
 // The agent keeps the contact ID while the separation stays below the tolerance and releases it on a miss.
-// If the centre lies on the segment, the agent builds a perpendicular normal by zeroing the
+// If the center lies on the segment, the agent builds a perpendicular normal by zeroing the
 // smallest axis component by magnitude, swapping the other two and negating one. This requires distinct capsule ends.
 // @retail 0x2f0100
 void c_havok_sphere_capsule_agent::process_contacts(void const *sphere_body, void const *capsule_body, void const *query, s_havok_collision_output *output)
@@ -149,7 +149,7 @@ void c_havok_sphere_capsule_agent::process_contacts(void const *sphere_body, voi
 		_mm_add_ss(_mm_shuffle_ps(squares, squares, k_shuffle_splat_y), squares)));
 	if (!(distance_squared >= limit * limit))
 	{
-		// Off the axis, the normal points towards the sphere centre.
+		// Off the axis, the normal points towards the sphere center.
 		float distance;
 		if (distance_squared > 0.0f)
 		{
@@ -236,7 +236,7 @@ __forceinline void havok_sphere_capsule_report_contact(void const *sphere_body, 
 	contact.a = a;
 	contact.b = b;
 
-	// Both capsule ends and the sphere centre must be in world space.
+	// Both capsule ends and the sphere center must be in world space.
 	s_havok_sphere_capsule_world_point ends[k_capsule_endpoint_count];
 	__m128 const *vertex = capsule->ends;
 	c_query_transform const *transform = &b->motion->transform;
@@ -248,7 +248,7 @@ __forceinline void havok_sphere_capsule_report_contact(void const *sphere_body, 
 		vertex++;
 	}
 
-	// The nearest point on the axis gives the centre distance before either radius is subtracted.
+	// The nearest point on the axis gives the center distance before either radius is subtracted.
 	__m128 nearest;
 	havok_segment_find_closest_point(*centre, ends[0].value, ends[1].value, nearest);
 	float const radius = sphere->radius + capsule->radius;
@@ -326,7 +326,7 @@ void __cdecl havok_sphere_capsule_closest_points(void const *sphere_body, void c
 }
 
 // Reports the pair if the sphere and the capsule overlap.
-// The centre must be closer to the segment than the sum of the radii. Touching alone does not count.
+// The center must be closer to the segment than the sum of the radii. Touching alone does not count.
 // @retail 0x2f09b0
 void __cdecl havok_sphere_capsule_penetrations(s_havok_sphere_capsule_body const *sphere_body, s_havok_sphere_capsule_body const *capsule_body, void const *input, c_havok_capsule_overlap_collector *collector)
 {
@@ -345,7 +345,7 @@ void __cdecl havok_sphere_capsule_penetrations(s_havok_sphere_capsule_body const
 		vertex++;
 	}
 
-	// The nearest point on the axis gives the centre distance before either radius is subtracted.
+	// The nearest point on the axis gives the center distance before either radius is subtracted.
 	__m128 nearest;
 	havok_segment_find_closest_point(*centre, ends[0].value, ends[1].value, nearest);
 	float const radius = capsule->radius + sphere->radius;

@@ -2,7 +2,7 @@
 // Moves a body with diagonal inertia to any fraction of its last step. The body keeps the two velocities of the step
 // for this. The path through the step is called the sweep.
 // The quaternion operations read the same four rotation components through different types.
-// The local centre shares a vector with inverse mass. Only its first three lanes give the position.
+// The local center shares a vector with inverse mass. Only its first three lanes give the position.
 #include "havok_diagonal_motion.h"
 #include "havok_motion_force_view.h"
 #include "havok_motion_integration.h"
@@ -12,7 +12,7 @@
 // It first rewinds the stored fraction, then advances from the start of the sweep.
 // To turn the body, each pass multiplies half the angular velocity, as a quaternion with a zero scalar, by the
 // rotation. It adds that product times the step to the rotation and normalizes the sum.
-// The rotated local center then gives the body's origin.
+// Subtracting the rotated local center from the world center gives the body's origin.
 // The two passes use double precision for the time step and single precision for vector updates to match the
 // original's code. The vector updates take a float, while the sweep distance uses the double step directly.
 // @retail 0x31b700

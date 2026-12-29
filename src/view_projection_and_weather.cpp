@@ -3,7 +3,7 @@
    sheets and the weather particles that are drawn over that view.
    For a view, read split_screen_choose_grid, split_screen_place_view, view_camera_from_placement,
    render_camera_get_clip_bounds and view_compute_projection_matrices in that order. The last three also serve
-   camera_request_visible_resources, which asks for the resources of all that a camera can see.
+   camera_request_visible_resources, which asks for the resources of the regions of the level that a camera can see.
    layered_fog_update moves four textured sheets of fog. weather_particles_update and weather_particles_render
    move and draw each local user's share of the particles. lens_flares_submit_for_view queues lens flares.
    The other functions are shared math helpers for rounding, absolute values, vector lengths, distances
@@ -127,8 +127,8 @@ enum
 typedef void (__stdcall *masked_list_proc)(long light_index, short mask);
 void masked_list_iterate(s_masked_list const *list, long mask, masked_list_proc proc);
 
-// Queues the lens flares and beams of the visible lights that are lit, and the lens flares of the sky's lights.
-// Does nothing unless enabled. A light can have a beam even if it has no lens flare.
+// Queues the lens flares and beams of the visible lights that are lit and allowed in this view, and the lens flares
+// of the sky's lights. Does nothing unless enabled. A light can have a beam even if it has no lens flare.
 // @retail 0x2c340
 void lens_flares_submit_for_view(bool enabled)
 {
@@ -469,12 +469,12 @@ void split_screen_choose_grid(long view_count, long layout, s_view_grid_point *g
 	bool stack_two_views = layout == _split_screen_rows;
 	while (columns * rows < view_count)
 	{
-		bool add_column;
+		bool needs_column;
 		if (stack_two_views)
-			add_column = columns < rows;
+			needs_column = columns < rows;
 		else
-			add_column = columns <= rows;
-		if (add_column)
+			needs_column = columns <= rows;
+		if (needs_column)
 			++columns;
 		else
 		{
@@ -667,7 +667,7 @@ void camera_request_visible_resources(transform4x3f const *matrix)
 	{
 		short cluster = collection->clusters[i].index;
 		s_level_cluster *entry = &structure->clusters[cluster];
-		predicted_resources_request(&entry->predicted_resources, _predicted_resources_all);
+		predicted_resources_request(&entry->expected_resources, _predicted_resources_all);
 	}
 	g_visibility_query_buffer_borrowed = false;
 	if (restore)
@@ -856,8 +856,8 @@ void layered_fog_update_wind(long sheets_tag_index, real time, vector3f *wind_di
 	wind_displacement->k = 0.0f;
 }
 
-/* The sheets as the full screen passes read them (layered_fog.h). The flag is set when the animation gives a negative
-   frame. Nothing reads it. */
+/* The sheets as the full screen passes read them (layered_fog.h). The flag is set once the animation gives a negative
+   frame. Nothing else reads it. */
 s_layered_fog g_layered_fog;
 byte g_layered_fog_negative_frame_seen;
 

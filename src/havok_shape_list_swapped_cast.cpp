@@ -5,7 +5,7 @@
 #include <xmmintrin.h>
 
 // The input of a linear cast, with the same fields as s_havok_swapped_cast_query in havok_reversed_cast.h.
-// Reversal copies the dispatcher, collision filter, tolerance and config as four words.
+// Reversal copies the dispatcher, collision filter, tolerance and cast settings address as four words.
 // Both distance limits also travel as float bits.
 struct s_havok_shape_list_cast_query
 {

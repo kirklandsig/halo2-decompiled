@@ -163,7 +163,7 @@ c_havok_type_descriptor g_havok_joint_base_type(0, (long)&g_havok_constraint_typ
 	sizeof(s_havok_rigid_constraint_description), 0, 0, 0, 0);
 c_havok_type_descriptor g_havok_deactivator_base_type(0, (long)&g_havok_base_type_descriptor, 0,
 	sizeof(s_havok_shared_deactivator_description), 0, 0, 0, 0);
-c_havok_type_descriptor g_havok_entity_deactivator_type(0, (long)&g_havok_deactivator_base_type, 0,
+c_havok_type_descriptor g_havok_rigid_body_deactivator_type(0, (long)&g_havok_deactivator_base_type, 0,
 	sizeof(s_havok_shared_deactivator_description), 0, 0, 0, 0);
 
 // Returns the base class descriptor shared by entities and query volumes.
@@ -473,7 +473,7 @@ extern descriptor_callback const g_havok_motion_deactivator_callback_table[k_hav
 	0
 };
 static c_descriptor_registration<s_havok_type_descriptor_storage, g_havok_motion_deactivator_type>
-	g_motion_deactivator_registration(g_havok_entity_deactivator_type, g_havok_motion_deactivator_callback_table,
+	g_motion_deactivator_registration(g_havok_rigid_body_deactivator_type, g_havok_motion_deactivator_callback_table,
 		sizeof(s_havok_deactivation_settings));
 
 extern descriptor_callback const g_havok_spring_callback_table[k_havok_descriptor_callback_count] =
@@ -511,5 +511,5 @@ extern descriptor_callback const g_havok_shared_deactivator_callback_table[k_hav
 	0
 };
 static c_descriptor_registration<unsigned char[sizeof(c_havok_type_descriptor)], g_havok_shared_deactivator_type>
-	g_shared_deactivator_registration(g_havok_entity_deactivator_type, g_havok_shared_deactivator_callback_table,
+	g_shared_deactivator_registration(g_havok_rigid_body_deactivator_type, g_havok_shared_deactivator_callback_table,
 		sizeof(s_havok_shared_deactivator_description));

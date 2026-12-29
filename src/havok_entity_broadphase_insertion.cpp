@@ -27,7 +27,7 @@ struct s_havok_broadphase_insertion_body
 {
 	c_havok_broadphase_insertion_shape *shape;
 	long key;
-	s_havok_query_placement const *placement; // Starts at the previous centre in the body's motion.
+	s_havok_query_placement const *placement; // Starts at the previous center in the body's motion.
 	long parent;
 	s_havok_volume_broadphase_entry handle;
 

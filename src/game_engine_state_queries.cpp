@@ -57,15 +57,16 @@ PRIVATE __forceinline byte standings_use_teams()
 // @retail 0x15b330
 long game_engine_get_sole_leader(bool unused_teams)
 {
-	s_score_display display;
-	game_engine_build_standings(&display, _rank_current_round, false);
+	s_standings standings;
+	game_engine_build_standings(&standings, _rank_current_round, false);
+	// Rank 0 means a sole leader. Rank 1 means a tie for first place.
 	// As in the original, an empty list leaves the first rank unset.
 	if (standings_use_teams())
 	{
-		if (display.team_ranks[0] == 0)
-			return display.teams[0];
+		if (standings.team_ranks[0] == 0)
+			return standings.teams[0];
 	}
-	else if (display.player_ranks[0] == 0)
-		return display.players[0];
+	else if (standings.player_ranks[0] == 0)
+		return standings.players[0];
 	return NONE;
 }

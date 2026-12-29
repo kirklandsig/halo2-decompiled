@@ -1,4 +1,4 @@
-/* A ray in local coordinates tests for entry into a sphere centred at the origin. */
+/* A ray in local coordinates tests for entry into a sphere centered at the origin. */
 
 #ifndef HAVOK_SPHERE_CAST_H
 #define HAVOK_SPHERE_CAST_H
@@ -18,7 +18,7 @@ struct s_havok_sphere_cast_answer
 struct s_havok_sphere_ray_hit
 {
 	__m128 normal; /* Outward in local coordinates. */
-	long part; /* NONE for a sphere. */
+	long part; /* NONE for a sphere. A collection replaces it with the key of the child that reports a hit. */
 	float fraction; /* Zero at the start, one at the end. */
 };
 

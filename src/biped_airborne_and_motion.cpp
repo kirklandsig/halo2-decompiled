@@ -13,8 +13,9 @@
 #include "x87_round.h"
 
 // A biped whose animation controls its position. In either animation mode s_animation_tracking_state
-// (src/character_animation_tracking.cpp) begins at 0x3ec. Its x coordinate occupies the last
-// four bytes of s_biped_record. The offset lasts one tracking update.
+// (src/character_animation_tracking.cpp) starts at 0x3ec with the tracked position. Its x coordinate
+// occupies the last four bytes of s_biped_record. The next tracking update applies a pending offset
+// once and clears has_pending_offset.
 struct s_animation_driven_biped : s_biped_record
 {
 	real tracked_y;

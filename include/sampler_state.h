@@ -24,7 +24,8 @@ PRIVATE __forceinline void sampler_clear_adjustments(dword stage)
 	sampler_state_write(stage, D3DTSS_ALPHAKILL, 0);
 }
 
-/* Reads a texture pixel by pixel, without smoothing or mipmaps and held at its edges. */
+/* Sets the stage to sample the nearest texture pixel without mipmaps, clamps coordinates to the texture edges
+   and clears the adjustments above. */
 PRIVATE __forceinline void sampler_clamp_unsmoothed(dword stage)
 {
 	sampler_state_write(stage, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);

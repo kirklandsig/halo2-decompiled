@@ -342,7 +342,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 			}
 			else if (known && (long)unicode_string_length_bounded(title) > 0)
 			{
-				// As in the original, this branch is unreachable. Recognized presence requires this title.
+				// Recognized presence needs this game's publisher and signature, so another title could get here.
 				suffix.load((c_widget *)list->get_screen(), _player_text_last_title);
 				unicode_string_format(status_text.text, suffix.text, title);
 				switch (presence.state)

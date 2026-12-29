@@ -953,7 +953,7 @@ transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_i
 					if (bit_vector_test(rebuild_mask, node))
 					{
 						s_render_model_node *render_node = TABLE_ENTRY(s_render_model_node, render_model->nodes, node);
-						matrix4x3_from_orientation(&matrices[node], &orientations[node]);
+						matrix4x3_from_rigid_transform(&matrices[node], &orientations[node]);
 						matrix4x3_concatenate(&matrices[render_node->parent_node_index], &matrices[node], &matrices[node]);
 					}
 				}
@@ -999,7 +999,7 @@ bool animation_state_has_animation(s_animation_state const *state);
 
 void object_dispatch_adjust_root_matrix(long object_index, long matrices);
 
-void __stdcall matrix4x3_from_orientation(transform4x3f *out, rigid_transform_scaled const *orientation);
+void __stdcall matrix4x3_from_rigid_transform(transform4x3f *out, rigid_transform_scaled const *orientation);
 bool simulation_object_get_smoothed_position(long index, vector3f *position);
 bool simulation_object_get_smoothed_orientation(long index, vector3f *forward, vector3f *up);
 
@@ -1103,7 +1103,7 @@ void __stdcall object_nodes_build_from_pose(long object_index)
 		if (!bit_vector_test(physics_mask, 0))
 		{
 			if (root_absolute)
-				matrix4x3_from_orientation(matrices, &orientations[0]);
+				matrix4x3_from_rigid_transform(matrices, &orientations[0]);
 			else
 			{
 				point3f position = object->position;
@@ -1126,7 +1126,7 @@ void __stdcall object_nodes_build_from_pose(long object_index)
 				transform4x3f base, root;
 				object_build_root_matrix(&position, &forward, &up, object->scale,
 					(bool)((object->object_flags >> _object_is_mirrored_bit) & 1), parent, parent_mirrored, &base);
-				matrix4x3_from_orientation(&root, &orientations[0]);
+				matrix4x3_from_rigid_transform(&root, &orientations[0]);
 				matrix4x3_concatenate(&base, &root, matrices);
 			}
 			object_dispatch_adjust_root_matrix(object_index, (long)matrices);
@@ -1139,7 +1139,7 @@ void __stdcall object_nodes_build_from_pose(long object_index)
 				s_render_model_node *render_node = TABLE_ENTRY(s_render_model_node, render_model->nodes, node);
 				if (!bit_vector_test(physics_mask, node))
 				{
-					matrix4x3_from_orientation(&matrices[node], &orientations[node]);
+					matrix4x3_from_rigid_transform(&matrices[node], &orientations[node]);
 					matrix4x3_concatenate(&matrices[render_node->parent_node_index], &matrices[node], &matrices[node]);
 				}
 			}

@@ -12,9 +12,9 @@ struct s_havok_boundary_overlap_event
 	s_havok_overlap_body *body;
 };
 
-// Marks a rigid body's component as outside the world and requests deletion of its object. On a distributed
-// client (a client in a networked game whose host runs the simulation), an object linked to a simulation
-// entity, the record that the host keeps alike on all machines, is only marked.
+// Marks a rigid body's component as outside the world and requests deletion of its object.
+// A distributed client skips the deletion request if the object has a simulation entity.
+// The component still gets the mark.
 // Other kinds of overlap are ignored, as are events without a physics entity (hkEntity) and bodies whose
 // component index is NONE.
 // havok_boundary_on_overlap_end clears the mark when the body leaves the boundary volume.

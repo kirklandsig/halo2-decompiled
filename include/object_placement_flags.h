@@ -1,10 +1,10 @@
 /* Names three flags of an object: it is kept out of the level, it is in the map's clusters, its physics is active.
    Clusters are the regions of the map, joined by portals. Scripts that move an object use the first two flags. The
    game reads the third through other views of the object.
-   A change of level section can take a live object out of the level, and so can a unit that stows it. A script that
-   moves an object can put it back in two ways. One moves it to a cutscene flag, which gives a position and a facing
-   on the map, or turns it to face that way. The other plays a scripted animation relative to another object, which
-   first moves the unit or scenery to the map origin, facing along the first axis. */
+   A change of level section can take a live object out of the level, and so can a unit that stows it. A script puts it
+   back when it moves the object to a cutscene flag, which gives a position and a facing on the map. So does a scripted
+   animation relative to another object, which first moves the unit or scenery to the map origin, facing along the
+   first axis. A script that only turns the object puts it back if a change of level section took it out. */
 
 #ifndef OBJECT_PLACEMENT_FLAGS_H
 #define OBJECT_PLACEMENT_FLAGS_H
@@ -32,14 +32,6 @@ struct s_object_placement_flags_view
 	byte : 1;
 };
 
-/* An entry of the object table, the same record as s_object_header_datum. It names only the pointer to the object,
-   which it gives the type of the view above. */
-struct s_object_placement_flags_header
-{
-	byte unknown00[8];
-	s_object_placement_flags_view *object;
-};
-
 struct s_object_globals;
 
 extern s_object_globals *g_object_globals;
@@ -48,8 +40,7 @@ extern s_object_globals *g_object_globals;
    After that the header slot gives the new one. */
 inline s_object_placement_flags_view *object_placement_flags_get(long object_index)
 {
-	return ((s_object_placement_flags_header *)g_object_headers->data)[
-		object_index & k_object_pool_index_mask].object;
+	return (s_object_placement_flags_view *)OBJECT_DATUM_AT(object_index);
 }
 
 #endif

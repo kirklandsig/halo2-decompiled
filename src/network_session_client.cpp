@@ -102,7 +102,7 @@ void __stdcall session_client_remove_party(c_session_client *client, const s_ses
 }
 
 // Fills in one player's entry in the game roster from the session's record of the player and the address of the
-// player's machine. output->index holds the local user slot.
+// player's machine. output->machine_user_index holds the local user slot.
 // With a playlist (hopper) selected, the levels and rating come from the roster summary if it lists the player.
 // Otherwise those assigned in the session stay.
 // In a team game an assigned team is clamped to the eight teams. In a game without teams default_team replaces it.
@@ -116,7 +116,7 @@ void session_player_table_build_entry(const s_network_session_player *player, co
 	output->active = true;
 	output->has_left_game = false;
 	output->machine = machines[player->member_index];
-	output->index = (short)player->slot;
+	output->machine_user_index = (short)player->slot;
 	output->controller = player->controller_index;
 	// The online user ID (XUID) spans user_id and user_flags at the start of the record.
 	// The lookup below takes the address of the first field as a long.
@@ -984,7 +984,7 @@ bool __stdcall session_state_joining_connect(c_session_state_joining *state, boo
 	}
 	else
 	{
-		// The view names the users and the destination, which the class stores as bytes.
+		// The users and the destination come through the view, a second declaration of the joining state.
 		count = ((s_session_state_joining_view *)state)->user_count;
 		// The original keeps the copy size on its stack.
 		const long &bytes = count * (long)sizeof(XUID);

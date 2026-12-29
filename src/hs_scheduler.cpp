@@ -170,8 +170,8 @@ void hs_map_end(void)
 }
 
 /* Frees temporary expression nodes even if the scheduler has stopped.
-   If the scheduler is active, it first releases the threads that hs_start_expression_thread
-   started and that are still pending. */
+   If the scheduler is active, it first releases all remaining threads started by
+   hs_start_expression_thread. */
 // @retail 0x20a850
 void hs_temporary_data_release(void)
 {

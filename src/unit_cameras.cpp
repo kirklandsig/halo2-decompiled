@@ -354,8 +354,8 @@ real g_camera_first_person_fov_scale = 1.f;
 extern real const g_camera_first_person_fov_limit;
 
 // The range of the field of view in first person, 1 to 110 degrees. Both are set when the game starts.
-real g_camera_minimum_field_of_view = g_math_degrees_to_radians;
-real g_camera_maximum_field_of_view = g_camera_first_person_fov_limit;
+real g_first_person_camera_minimum_fov = g_math_degrees_to_radians;
+real g_first_person_camera_maximum_fov = g_camera_first_person_fov_limit;
 
 // Builds the first person camera command from the local player's view angles and zoom.
 // camera_modes_update passes the address of s_camera_mode_state::state as previous_fov.
@@ -398,8 +398,8 @@ void __stdcall camera_apply_player_look(void *previous_fov, void *input, s_obser
 	s_observer_command *camera = command;
 	camera->field_of_view = player_control_zoomed_view_angle(((s_camera_update_input *)input)->local_player_index) *
 		g_camera_first_person_fov_scale;
-	camera->field_of_view = camera->field_of_view < g_camera_minimum_field_of_view ? g_camera_minimum_field_of_view :
-		camera->field_of_view > g_camera_maximum_field_of_view ? g_camera_maximum_field_of_view : camera->field_of_view;
+	camera->field_of_view = camera->field_of_view < g_first_person_camera_minimum_fov ? g_first_person_camera_minimum_fov :
+		camera->field_of_view > g_first_person_camera_maximum_fov ? g_first_person_camera_maximum_fov : camera->field_of_view;
 	if (*(real *)previous_fov != camera->field_of_view)
 	{
 		command->channel_timers[_camera_channel_field_of_view] = k_camera_fov_blend_seconds;

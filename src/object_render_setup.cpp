@@ -144,7 +144,9 @@ short object_render_batch_setup(byte *batch_storage, long object_index, real dis
 						}
 					}
 
-					// First-person camouflage can sample the entire screen.
+					// The renderer uses these bounds to test whether depth groups overlap on screen.
+					// Unbounded covers the whole screen and empty covers none of it.
+					// First-person camouflage always requests unbounded bounds.
 					if (camouflaged)
 					{
 						bool unbounded = (bool)((model->camouflage_flags >> _model_unbounded_camouflage_bit) & 1);

@@ -21,7 +21,7 @@ struct s_havok_island_observer_list
 	int capacity_and_flags;
 };
 
-// This view of c_havok_world has its two lists of island listeners.
+// This view of c_havok_world has its two lists of island step listeners.
 struct s_havok_island_event_world
 {
 	char unknown0[0x9c];

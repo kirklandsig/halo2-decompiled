@@ -6,9 +6,9 @@
 
 #include "loop_allocator.h"
 
-/* How long the two functions try to borrow the pool. Each of the first k_zlib_cache_updates failures
-   updates the texture cache, which can free pages, and tries again. Later failures try again only until
-   the timeout, which counts from the first attempt. */
+/* How long zlib_block_compress and zlib_block_decompress try to borrow the pool. Each of the first
+   k_zlib_cache_updates failures updates the texture cache, which can free pages, and tries again.
+   Later failures try again only until the timeout, which counts from the first attempt. */
 enum { k_zlib_cache_updates = 90 };
 
 #define k_zlib_borrow_timeout_seconds 1.0f
@@ -17,7 +17,8 @@ enum { k_zlib_cache_updates = 90 };
    on success. If allocation fails, the returned pointer is uninitialized. */
 void *__stdcall loop_allocator_zalloc(void *pool_address, long count, long size);
 
-/* Unlinks a block returned by the allocator and credits its full size back to the pool. */
+/* Frees the block returned by loop_allocator_zalloc at address. pool_address points to the pool pointer.
+   Unlinks the block and credits its full size back to the pool. */
 void __stdcall loop_allocator_zfree(void *pool_address, void *address);
 
 #endif

@@ -21,7 +21,9 @@ class c_havok_transform_volume_base : public c_havok_observed_query_volume
 struct hkTransform;
 
 /* This view of c_havok_placed_query_volume in placed_query_shape.h has the listeners as its base to match the
-   original's code. The component moves the shape without reading its pose.
+   original's code. This view omits the pose because callers move the shape without reading it.
+   query_shape_set_transform uses the world's tolerance to update bounds and overlaps, so the volume
+   must belong to a world.
    The #define gives the class its real name, so callers write c_havok_placed_query_volume.
    The second view below works the same way. */
 #define c_havok_placed_query_volume_pose_view c_havok_placed_query_volume
@@ -48,7 +50,7 @@ public:
 
 	HAVOK_REFERENCED_NEW(k_havok_volume_allocation_tag)
 
-	char placed_shape[0xc0 - 0x54]; // The kind, bounds and transform of c_havok_placed_query_volume.
+	char placed_shape[0xc0 - 0x54]; // The shape_kind, bounds and transform of c_havok_placed_query_volume.
 	havok_volume_words bodies; // Each word holds a body pointer. Queries visit the last entry first.
 	char alignment_padding[0xd0 - 0xcc];
 };

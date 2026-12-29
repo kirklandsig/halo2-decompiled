@@ -23,7 +23,8 @@ void __cdecl havok_register_default_alternate_types(s_havok_collision_dispatcher
 	table->havok_dispatcher_add_alternate_type(_havok_shape_type_mopp, _havok_shape_type_tree);
 
 	// Convex shapes can also use handlers for sphere representations (HK_SHAPE_SPHERE_REP). Planes and sampled
-	// height fields can use height field handlers. The game registers no handlers under either of these two types.
+	// height fields can use height field handlers. No registration names either of these two types, so these
+	// three calls add no handlers.
 	table->havok_dispatcher_add_alternate_type(_havok_shape_type_convex, _havok_shape_type_sphere_rep);
 	table->havok_dispatcher_add_alternate_type(_havok_shape_type_plane, _havok_shape_type_height_field);
 	table->havok_dispatcher_add_alternate_type(_havok_shape_type_sampled_height_field, _havok_shape_type_height_field);

@@ -8,8 +8,9 @@
 struct s_hud_marker;
 struct s_hud_marker_placement;
 
-/* Frame the icons counted by hud_marker_draw_icons when has_border is set and the label has
-   a pointer bitmap, a shader and a border bitmap. Skip edge markers and a count of zero.
+/* Frame the icons counted by hud_marker_draw_icons when has_border is set and the HUD label
+   selected by label_index supplies a pointer bitmap, a shader and a border bitmap.
+   Skip markers at the edge of the view and a count of zero.
    The pointer height is in pixels. */
 void __fastcall hud_marker_draw_border(
 	s_hud_marker const *marker, s_hud_marker_placement const *placement,

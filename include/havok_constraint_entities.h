@@ -41,7 +41,8 @@ CHECK_OFFSET(c_havok_constraint_entity_view, constraints, 0x88);
 
 HAVOK_GROWABLE_ARRAY(entity_listener_array, long);
 
-/* The level body and the bodies of game objects keep contact observers here. */
+/* The level body and the bodies of game objects keep contact observers here.
+   Registration appends the listener's address to the list. */
 struct s_havok_body_observer_list
 {
 	char unknown0[0x60];
@@ -101,7 +102,8 @@ CHECK_OFFSET(c_havok_entity_constraint_list, constraints, 0x88);
 
 HAVOK_GROWABLE_ARRAY(s_havok_entity_reference_list, void *);
 
-/* Compaction closes gaps left by removal without changing the order of callbacks. */
+/* Compaction closes gaps left by removal without changing the order of callbacks.
+   havok_entity_compact_reference_lists compacts all three lists. */
 class c_havok_entity_list_compactor
 {
 public:

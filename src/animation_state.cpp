@@ -351,7 +351,7 @@ void s_animation_state::names_resolve(s_animation_names *names, long mode, long 
 
 // Requests the streamed data of a clip and its linked variants. Does nothing without a graph or an active cache.
 // The walk takes the given clip, then every variant after the first one in the list.
-// So a later variant is requested twice and the first one is skipped.
+// If the given clip is a later variant, it is requested twice and the first one is skipped.
 // @retail 0x1ce1e0
 void s_animation_state::animation_touch(c_animation_in_graph animation_id)
 {

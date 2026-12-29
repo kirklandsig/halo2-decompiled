@@ -159,7 +159,7 @@ c_ui_screen *__stdcall difficulty_screen_load_squad(s_screen_parameters *paramet
    are set, and the getters below give a default for a field that is not. widget_group_apply_item uses them to choose
    what to show. For text it tries a string ID, then inline text, then a pointer. */
 
-// Returns the address of the item's text, or zero if it has none.
+// Returns the item's text pointer, or zero if it has none.
 // @retail 0x2b014f
 long widget_item_record_text_pointer(s_widget_item *item)
 {
@@ -2647,7 +2647,7 @@ class c_passcode_screen : public c_ui_screen
 public:
 	c_passcode_screen(long channel, long window_slot, word user_flags);
 
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
@@ -2660,7 +2660,7 @@ public:
    Each accepted button fills an indicator if present. The fourth button requests sign-in
    on a match or shows an error. Either result closes the screen. */
 // @retail 0x2ba531
-bool c_passcode_screen::handle_event(s_widget_event *event)
+bool c_passcode_screen::on_event(s_widget_event *event)
 {
 	switch (event->param)
 	{
@@ -2722,20 +2722,20 @@ bool c_passcode_screen::handle_event(s_widget_event *event)
 					if (*(dword *)profile->user.passcode == *(dword *)entered_buttons)
 					{
 						profile->sign_in(0);
-						window_manager_go_back(get_channel(), get_window_slot());
+						window_manager_go_back(get_window_channel(), get_window_slot());
 					}
 					else
 					{
 						dialog_ok_show(_window_channel_dialog, _dialog_wrong_passcode, k_window_channel_shared_window,
 							1 << controller_index, 0, 0);
-						window_manager_go_back(get_channel(), get_window_slot());
+						window_manager_go_back(get_window_channel(), get_window_slot());
 					}
 				}
 			}
 		}
 		break;
 	}
-	return c_ui_screen::handle_event(event);
+	return c_ui_screen::on_event(event);
 }
 
 // Builds the passcode screen and finds each position's indicator, or null if missing.
@@ -2880,7 +2880,7 @@ c_actions_screen::c_actions_screen(long channel, long window_slot, word user_fla
 // Cancels the edit before navigation on B or Back. Returns true if the base handler consumes the event.
 // Profile cancellation clears the same edit state as a save attempt.
 // @retail 0x2bac18
-bool c_actions_screen::handle_event(s_widget_event *event)
+bool c_actions_screen::on_event(s_widget_event *event)
 {
 	if (event->type == _widget_event_button)
 	{
@@ -2902,7 +2902,7 @@ bool c_actions_screen::handle_event(s_widget_event *event)
 			break;
 		}
 	}
-	return c_ui_screen::handle_event(event);
+	return c_ui_screen::on_event(event);
 }
 
 // @retail 0x2bac02
@@ -3260,7 +3260,7 @@ public:
 
 	virtual void initialize();
 	virtual void update_tree();
-	virtual bool handle_event(s_widget_event *event) { return c_ui_item_list::handle_event(event); }
+	virtual bool on_event(s_widget_event *event) { return c_ui_item_list::on_event(event); }
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long skin_index);
@@ -5409,9 +5409,9 @@ static inline _XUID const *player_selection_get_xuid(s_target_player_selection *
 	return result;
 }
 
-/* The 12 bytes of an XUID and a spare word. The original clears all 16 bytes before it copies the selected player's
-   XUID. The functions below reach the first 12 by a cast. The original also clears the last eight bytes in one go,
-   which a member of type XUID would split in two. */
+/* The 12 bytes of an XUID and four spare bytes. The original clears all 16 bytes before it copies the selected
+   player's XUID. The functions below reach the first 12 by a cast. The original also clears the last eight bytes
+   in one go, which a member of type XUID would split in two. */
 struct s_player_xuid_16
 {
 	unsigned __int64 id;
@@ -5767,7 +5767,7 @@ void c_campaign_options_dialog::update_tree()
 // @retail 0x2b19bd destructor c_profile_select_list
 
 // Copies the player's emblem to the bipeds (two-legged characters) of the preview. The widget's definition names them,
-// and the scenario, the level's list of placed objects, leads from a name to its object.
+// and the scenario's table of object names leads from a name to its object.
 // @retail 0x2b102f
 void model_widget_set_emblem(c_ui_model_view *widget, dword const *emblem)
 {
@@ -6223,7 +6223,7 @@ c_ui_screen *__stdcall profile_select_screen_load(s_screen_parameters *parameter
 struct s_bitmap_view;
 
 /* Where a shader tag keeps its list of resources to request ahead of time. The field is
-   s_shader_resource_view::predicted_resources, but that record is private to hs_game_evaluators.cpp,
+   s_shader_resource_view::expected_resources, but that record is private to hs_game_evaluators.cpp,
    whose hs_evaluate_shader_resources requests the same list. The widget reaches it by its offset. */
 enum { k_shader_predicted_resources_offset = 0x2c };
 
@@ -6260,7 +6260,7 @@ void c_campaign_loading_screen::update_tree()
 		{
 			if (!has_requested_return)
 			{
-				window_manager_go_back(get_channel(), get_window_slot());
+				window_manager_go_back(get_window_channel(), get_window_slot());
 				has_requested_return = true;
 			}
 		}
@@ -6274,7 +6274,7 @@ void c_campaign_loading_screen::update_tree()
 			{
 				map_path = (char *)(entry + offsetof(s_campaign_path_entry, map_path));
 				if (map_path)
-					copy_state = map_location_progress_get(map_path);
+					copy_state = map_copy_state_get(map_path);
 			}
 			switch (copy_state)
 			{
@@ -6289,7 +6289,7 @@ void c_campaign_loading_screen::update_tree()
 			case _map_copy_failed:
 				if (!has_requested_return)
 				{
-					window_manager_go_back(get_channel(), get_window_slot());
+					window_manager_go_back(get_window_channel(), get_window_slot());
 					dialog_ok_show(_window_channel_dialog, _dialog_campaign_load_failed, k_window_channel_shared_window,
 						player_slots_signed_in_mask(), campaign_load_failed_acknowledged, 0);
 					has_requested_return = true;

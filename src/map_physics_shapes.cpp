@@ -19,6 +19,7 @@
 // It installs their virtual functions and connects shapes that refer to each other.
 // The physics settings of bipeds and creatures hold the same sphere and capsule tables, which s_tag_shape_table shows.
 // Collision models, physics models and vehicles each have their own shape layout.
+// For physics models, false selects initial construction, which replaces shape keys with pointers.
 // @retail 0x11c840
 void map_construct_physics_shapes()
 {

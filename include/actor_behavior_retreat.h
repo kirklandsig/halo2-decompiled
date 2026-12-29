@@ -15,12 +15,13 @@ extern s_slot_action_handler g_actor_behavior_retreat;
    has clear or partial sight of the threat. */
 bool __fastcall actor_has_reached_retreat_position(long actor_index);
 
-/* Seeks a position at least four units away and four from the threat, preferably seven from the threat.
+/* Seeks a retreat position. Travel distance and distance from the threat each earn a bonus above four
+   units. The bonus for distance from the threat reaches its maximum at seven units.
    Stores the adopted position in the route or g_firing_position_none on failure. */
 void __fastcall actor_find_retreat_position(long actor_index, s_actor_retreat_route *route);
 
-/* Tests for a clear shot at the threat from the retreat position. Returns false without a valid position or
-   if the threat has yet to be perceived. */
+/* Returns true if the actor would have a clear view of the threat from the retreat position.
+   Returns false without a valid position or a threat the actor has perceived. */
 bool __fastcall actor_retreat_position_is_exposed(long actor_index, s_actor_retreat_route *route);
 
 #endif

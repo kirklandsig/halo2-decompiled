@@ -25,11 +25,13 @@ struct s_havok_body_states
 
 CHECK_SIZE(s_havok_body_states, 0x1308);
 
-/* Clears valid and saves the matrix and velocities of the component's rigid bodies.
-   Skips a body without model bodies or with a first index of k_maximum_saved_bodies or more. */
+/* Clears valid and saves the matrix and velocities of the component's rigid bodies. A fixed body has no velocities
+   and saves zero. Skips a body without model bodies and one whose first index is not 0 through
+   k_maximum_saved_bodies - 1. The single body of a character has the index -1. */
 void __fastcall havok_component_body_states_get(s_havok_component *component, s_havok_body_states *states);
 
-/* Applies each valid entry to the component's body with that first model body. Skips the same bodies. */
+/* Gives each body the matrix and velocities saved for its first model body, if there are any. A fixed body takes only
+   the matrix. havok_components.cpp tells when a body can lose the velocities again. */
 void __fastcall havok_component_body_states_set(s_havok_component *component, s_havok_body_states const *states);
 
 #endif

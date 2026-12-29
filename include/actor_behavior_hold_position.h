@@ -1,5 +1,7 @@
-/* Standby lets an actor patrol, take a squad position or hold its post. A failed ranged attack can send it to
-   hold a position until it arrives. */
+/* Hold position sends an actor to a firing position and keeps it there. A failed ranged attack can
+   request hold position just for the move there.
+   Standby lets actors in alert states 0 and 1 patrol, take a squad position, hold position or rest.
+   Its never trigger always returns NONE. */
 
 #ifndef ACTOR_BEHAVIOR_HOLD_POSITION_H
 #define ACTOR_BEHAVIOR_HOLD_POSITION_H
@@ -8,8 +10,11 @@
 
 enum
 {
-	_hold_position_swarm_mode = 1,
-	_hold_position_default_mode = 3,
+	_hold_position_swarm_mode = 1, /* Swarms skip the position search. */
+	_hold_position_default_mode = 3, /* Check whether the squad still offers the post or the actor has strayed. */
+	/* A position earns a bonus if all its usage flags are in the mask.
+	   Combat supplies the alert mask. Otherwise the actor uses it at k_alert_hazard or above
+	   and the quiet mask below that. */
 	k_hold_position_alert_flags = 2,
 	k_hold_position_quiet_flags = 0xff
 };
@@ -32,7 +37,8 @@ struct s_hold_position_state
 };
 CHECK_SIZE(s_hold_position_state, 0x34);
 
-/* The hold position behavior receives its settings in the slot prepared by combat. */
+/* When a ranged attack finds no firing position before the first arrival, combat prepares
+   this slot to request hold position. */
 struct s_hold_position_slot
 {
 	s_slot_header header;

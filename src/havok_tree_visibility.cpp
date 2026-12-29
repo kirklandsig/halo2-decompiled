@@ -33,7 +33,7 @@ struct s_visibility_sphere_vector_view
 };
 #undef s_visibility_sphere_vector_view
 
-// The fourth component of the origin gives the number of fixed-point units per world unit.
+// The origin is in the geometry's coordinates. Its fourth component gives the number of grid units per unit of length.
 // The tree's commands start at offset 0x30.
 struct s_havok_tree_header
 {
@@ -76,8 +76,9 @@ struct s_havok_sphere_walk_center
 	float z;
 };
 
-// This view of c_havok_tree_sphere_collector in havok_bounds_tree_volume_queries.cpp has the parts of
-// its test as fields of its own.
+// This view of c_havok_tree_sphere_collector in havok_bounds_tree_volume_queries.cpp splits the sphere
+// test into separate fields. Two extra fields, root_lower and root_upper, hold the root box.
+// The walk takes its address from &walk.root_lower and narrows the box in place.
 #define c_havok_tree_sphere_setup_view c_havok_tree_sphere_collector
 class c_havok_tree_sphere_setup_view
 {
@@ -88,7 +89,7 @@ public:
 	char space_after_scale[0xc];
 	s_visibility_query_list *enclosed_ranges;
 	char space_after_ranges[0xc];
-	s_havok_sphere_walk_center center;
+	s_havok_sphere_walk_center doubled_center;
 	float diameter;
 	__m128 root_lower;
 	__m128 root_upper;
@@ -193,7 +194,7 @@ void __cdecl havok_tree_collect_in_planes(void *tree_data, s_visibility_plane_qu
 	long const count = query->count;
 	s_havok_plane_quad *group = walk.groups;
 	walk.group_count = 0;
-	// The root box goes from the tree's origin to the far corner of the grid, in world units.
+	// The root box covers the whole grid. Its corners are relative to the tree's origin, in the geometry's units.
 	root_box.upper = _mm_set_ps1(walk.scale * k_havok_tree_root_span);
 	long planes_packed = 0;
 	plane3f const *plane = query->planes;
@@ -241,9 +242,9 @@ void __cdecl havok_tree_collect_in_sphere(void *visibility_tree, s_visibility_sp
 	s_havok_tree_walk_state root_state;
 	__m128 const relative = _mm_sub_ps(query->center, tree->origin);
 	__m128 doubled = _mm_add_ps(relative, relative);
-	walk.center.x = doubled.m128_f32[0];
-	walk.center.y = doubled.m128_f32[1];
-	walk.center.z = doubled.m128_f32[2];
+	walk.doubled_center.x = doubled.m128_f32[0];
+	walk.doubled_center.y = doubled.m128_f32[1];
+	walk.doubled_center.z = doubled.m128_f32[2];
 	walk.diameter = query->center.m128_f32[3] + query->center.m128_f32[3];
 	walk.enclosed_ranges = enclosed_ranges;
 	walk.havok_tree_collect_touching_sphere(&root_state, root, &walk.root_lower);

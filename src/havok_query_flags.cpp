@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 
-// Timer, filter and collector queries use the same type for their flags.
+// Tree overlap queries use one-byte flags for room in the timing buffer, filter approval
+// and the collector's stop request.
 // Assignment preserves the whole byte. A test treats every nonzero value as true.
 #include "havok_query_flags.h"
 

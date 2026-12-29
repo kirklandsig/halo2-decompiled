@@ -2,8 +2,8 @@
 // Reports the overlaps that begin or end when a batch of boxes enters or leaves the sweep, the physics
 // library's search for overlapping bounding boxes.
 // Start with havok_sweep_report_batch_pairs at the end. It scans the sorted box ends along x and tests the
-// boxes it meets on y and z. Pairs of bodies go to the caller. Each grid cell, a boundary on x, keeps a list of
-// the boxes across it instead.
+// boxes it meets on y and z. The caller gets pairs of box owners, which can be bodies or query volumes.
+// Each grid cell marks a boundary on x and keeps a list of the boxes across it instead.
 // A slot is an endpoint's position in the sorted list of its axis.
 
 #include "havok_sweep_batches.h"
@@ -46,7 +46,7 @@ __forceinline long havok_sweep_batch_find_box(s_havok_sweep_grid_cell const *cel
 	return -1;
 }
 
-// Records one overlap that begins or ends. id is the index of the batch box. Two bodies give a pair.
+// Records one overlap that begins or ends. id is the index of the batch box. Two ordinary boxes give a pair of owners.
 // If the other box is a grid cell, the cell's list gains or loses the batch box instead.
 // An odd other_owner marks a cell. Without the low bit it is the byte offset into the array of cells.
 __forceinline void havok_sweep_batch_record_overlap(c_havok_axis_sweep *sweep, s_havok_sweep_overlap_pair &pair, long other_owner, unsigned short id,
@@ -76,7 +76,7 @@ __forceinline void havok_sweep_batch_record_overlap(c_havok_axis_sweep *sweep, s
 // the current box and still overlap it on x. A forward scan finds those that start inside it. Both
 // searches then test y and z.
 // The batch has one entry per box, with the lower x slot in value and the index of the box in id.
-// In the open list value is a coordinate, of which only bit 1 is read.
+// In the open list only bit 1 of value is read. It is a flag, written over that bit of the coordinate.
 // It is set for an interval that still has to be tested against the current box. An earlier
 // batch box has met the current one in its own forward scan, so its entry has the bit clear.
 // @retail 0x2e2f70

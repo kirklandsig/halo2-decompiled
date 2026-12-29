@@ -7,7 +7,7 @@
 #include "havok_quaternions.h"
 
 // Copies the orientation, linear and angular velocities, sweep and body transform.
-// The sweep records the previous and current centres, angular travel and step fraction.
+// The sweep records the previous and current centers, angular travel and step fraction.
 // These nine vectors at offsets 0x30 through 0xb0 leave the destination's mass and damping unchanged.
 // @retail 0x319950
 void c_motion_dispatch::snapshot_into(c_motion_dispatch *destination) const
@@ -54,7 +54,7 @@ void c_motion_dispatch::store_transform(c_query_transform const *given_transform
 {
 	angular_sweep_distance += k_havok_direct_sweep_increment;
 	transform.copy_from(*given_transform);
-	// The three rotation columns come first. The world centre stores the sweep fraction in its fourth lane.
+	// The three rotation columns come first. The world center stores the sweep fraction in its fourth lane.
 	rotation.set(*(hkRotation const *)given_transform);
 	point_in_world.transform(&transform, &local_point);
 	// The original clears the fraction with a 32-bit integer store.

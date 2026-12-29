@@ -1190,8 +1190,8 @@ real c_projectile_impact_event::relevance(long queued_event, long context, long 
 
 // Writes the weapon, barrel, aim and direction of a shot. The event names two entities outside this payload.
 // The first is the unit that carries the weapon, and slot selects the weapon from its inventory. If slot is NONE,
-// the first entity is the weapon itself. The second entity identifies the last replicated object hit at launch,
-// if any. The projectile's position after its first move is relative to the struck node.
+// the first entity is the weapon itself. The second entity is what the projectile hit first at launch, if that is a
+// replicated object. The projectile's position after its first move is relative to the struck node.
 // @retail 0xa28e0
 void c_weapon_fire_event::encode(long data_size, void const *payload, s_bitstream *stream)
 {
@@ -1315,7 +1315,7 @@ bool c_projectile_attached_event::apply(long entity_count, long const *entities,
 			if (event->location.cluster_index == NONE && event->location.leaf_index == NONE)
 				location = 0;
 			// The PC checks that the target has the node before linking the projectile to it.
-			PORT_RETURN_IF(target != NONE && !object_has_node(target, event->node_index), false);
+			PORT_RETURN_IF(target != NONE && !object_node_exists(target, event->node_index), false);
 			if ((event->target_node_flag && event->node_index != NONE) || (!event->target_node_flag && event->node_index == NONE))
 			{
 				projectile_attach_at_impact(projectile, target, event->node_index, &event->position, location);

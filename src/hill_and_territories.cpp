@@ -8,7 +8,7 @@
    In hill_game_engine.cpp, c_hill_game_engine::update calls hill_update_scores, near the end of this file.
    In this file, c_territories_game_engine::update handles captures and scoring for Territories.
    The hill's bonuses, client updates, outline and boundary test come first. Territories follows, from
-   c_territories_game_engine::initialize_for_map to its apply_mode_update, with the hill's
+   c_territories_game_engine::set_up_for_map to its apply_mode_update, with the hill's
    add_spawn_influences in between. The hill's ring and scoring come last. */
 
 #include "simulation_types.h"
@@ -94,8 +94,8 @@ enum e_scenario_marker_type
 	_scenario_marker_territory = 10
 };
 
-// The player models whose HUD shows markers in the alternate style. Model 1 is the campaign character
-// and model 3 takes its place in multiplayer. first_person_users.h names all four models.
+// The player models whose HUD shows markers in the alternate style. Models 1 and 3 are the same character,
+// 1 in the campaign and 3 in multiplayer. first_person_users.h names all four models.
 enum e_marker_player_model
 {
 	k_first_alternate_style_model = 1,
@@ -204,13 +204,13 @@ CHECK_OFFSET(s_territories_state, neutralization_ticks, 0x110);
 CHECK_OFFSET(s_multiplayer_match_state, game_type_state, 0xfc);
 
 /* The host sends one of these two updates to the clients of a match.
-   The first fields of both match the layout of s_engine_settings. Its last word is cleared at initialization.
+   The first fields of both match the layout of s_match_state_update. Its last word is cleared at initialization.
    Clients rebuild the hill polygon from the map. s_king_globals_update sends the same
    one-bit-per-player mask as an unsigned word. */
 struct s_hill_state_update
 {
 	s_game_engine_globals_update globals;
-	word shared_settings_tail;
+	word shared_state_tail;
 	short hill_index;
 	short occupant_mask;
 };
@@ -220,7 +220,7 @@ struct s_hill_state_update
 struct s_territories_state_update
 {
 	s_game_engine_globals_update globals;
-	word shared_settings_tail;
+	word shared_state_tail;
 	long holder_slots[k_maximum_territories];
 	byte current_territory[k_variant_player_limit];
 	byte hud_progress[k_variant_player_limit];
@@ -251,7 +251,7 @@ public:
 	}
 	virtual void add_spawn_influences(long, long);
 	virtual bool player_has_bonus(long, long);
-	virtual bool initialize_for_map();
+	virtual bool set_up_for_map();
 	virtual bool prepare_round();
 	virtual void on_player_ready(long);
 	virtual void on_player_team_changed(long);
@@ -260,7 +260,7 @@ public:
 	virtual bool can_pick_up_objective(long, long);
 	virtual void update();
 	virtual void on_objective_registered(long);
-	virtual void initialize_mode_state(long state_size, s_engine_settings *mode_update);
+	virtual void initialize_mode_state(long state_size, s_match_state_update *mode_update);
 	virtual void build_mode_update(dword *flags, long state_size, long update_address);
 	virtual bool apply_mode_update(dword mask, long state_size, long update_address);
 	virtual long get_event_token_text(long, long, long, long, long);
@@ -330,12 +330,12 @@ void c_hill_game_engine::on_player_kill(long killer_index, long victim_index, bo
 
 // Starts the replicated hill state with hill zero and an empty occupant mask.
 // @retail 0x2bdb40
-void c_hill_game_engine::initialize_mode_state(long state_size, s_engine_settings *mode_update)
+void c_hill_game_engine::initialize_mode_state(long state_size, s_match_state_update *mode_update)
 {
 	s_hill_state_update *update = (s_hill_state_update *)mode_update;
 
 	memset(update, 0, sizeof(s_hill_state_update));
-	((c_game_engine_interface *)this)->initialize_shared_settings((s_engine_settings *)update);
+	((c_game_engine_interface *)this)->initialize_shared_state((s_match_state_update *)update);
 }
 
 // Copies requested changes into the update and returns the changed field mask through flags.
@@ -347,7 +347,7 @@ void c_hill_game_engine::build_mode_update(dword *flags, long state_size, long u
 	dword shared_mask = *flags & k_match_update_mask;
 
 	if (shared_mask)
-		((c_game_engine_interface *)this)->build_shared_settings(shared_mask, (dword *)&result, (s_engine_settings *)update);
+		((c_game_engine_interface *)this)->build_shared_update(shared_mask, (dword *)&result, (s_match_state_update *)update);
 
 	s_hill_state *state = g_hill_game_state;
 	if (*flags & k_hill_index_update_flag)
@@ -369,7 +369,7 @@ void c_hill_game_engine::build_mode_update(dword *flags, long state_size, long u
 	*flags = result;
 }
 
-// Apply a hill update on a client and return true if the shared settings succeed or none are requested.
+// Apply a hill update on a client and return true if the shared update succeeds or none is requested.
 // Rebuild the boundary only when the hill index changes. NONE clears the outline count.
 // @retail 0x2bdc00
 bool c_hill_game_engine::apply_mode_update(dword flags, long state_size, long update_address)
@@ -379,7 +379,7 @@ bool c_hill_game_engine::apply_mode_update(dword flags, long state_size, long up
 	bool result = true;
 
 	if (shared_mask)
-		result = ((c_game_engine_interface *)this)->apply_shared_settings(shared_mask, (s_engine_settings *)update) != 0;
+		result = ((c_game_engine_interface *)this)->apply_shared_update(shared_mask, (s_match_state_update *)update) != 0;
 	s_hill_state *state = g_hill_game_state;
 	if (flags & k_hill_index_update_flag)
 	{
@@ -421,10 +421,10 @@ void hill_spline_get_positions(s_hill_polygon *spline, point3f *points)
 // @retail 0x2bdd70
 void hill_spline_get_controls(s_hill_polygon *spline, point3f *points, long segment_index, point3f *out)
 {
-	long first_marker = segment_index * (long)k_hill_markers_per_segment;
-	long previous_pair_second_marker = first_marker - 1;
-	long second_marker = first_marker + 1;
-	long next_pair_first_marker = first_marker + (long)k_hill_markers_per_segment;
+	long segment_start_marker = segment_index * (long)k_hill_markers_per_segment;
+	long previous_pair_second_marker = segment_start_marker - 1;
+	long second_marker = segment_start_marker + 1;
+	long next_pair_first_marker = segment_start_marker + (long)k_hill_markers_per_segment;
 
 	if (previous_pair_second_marker < 0)
 		previous_pair_second_marker += spline->count;
@@ -433,7 +433,7 @@ void hill_spline_get_controls(s_hill_polygon *spline, point3f *points, long segm
 
 	point3f &first_output = out[0];
 	point3f *previous_point = &points[previous_pair_second_marker];
-	point3f *first_point = &points[first_marker];
+	point3f *first_point = &points[segment_start_marker];
 	point3f *second_point = &points[second_marker];
 	point3f *next_point = &points[next_pair_first_marker];
 	first_output.x = first_point->x + previous_point->x;
@@ -899,7 +899,7 @@ bool hill_has_player_in_bounds(long player_index, s_hill_polygon *polygon)
 // Clear the markers and holders, then convert both time limits from seconds to ticks.
 // Neutralization and capture each take at least one second.
 // @retail 0x2bf310
-bool c_territories_game_engine::initialize_for_map()
+bool c_territories_game_engine::set_up_for_map()
 {
 	// The state spans game_type_state and its tail. Byte addressing preserves the reloads
 	// of the game settings and tick rate between stores below.
@@ -1374,14 +1374,14 @@ long c_territories_game_engine::get_event_token_text(long token_address, long to
 
 // Initializes the replicated state with all eight holder slots set to NONE.
 // @retail 0x2c0410
-void c_territories_game_engine::initialize_mode_state(long state_size, s_engine_settings *mode_update)
+void c_territories_game_engine::initialize_mode_state(long state_size, s_match_state_update *mode_update)
 {
 	s_territories_state_update *update = (s_territories_state_update *)mode_update;
 
 	memset(update, 0, sizeof(s_territories_state_update));
 	// Every byte of a vacant holder slot is set, giving the player index NONE.
 	memset(update->holder_slots, 0xff, sizeof(update->holder_slots));
-	((c_game_engine_interface *)this)->initialize_shared_settings((s_engine_settings *)mode_update);
+	((c_game_engine_interface *)this)->initialize_shared_state(mode_update);
 }
 
 /* Copy requested changes into the update and return their mask through flags.
@@ -1395,7 +1395,7 @@ void c_territories_game_engine::build_mode_update(dword *flags, long state_size,
 	dword shared_mask = *flags & k_match_update_mask;
 
 	if (shared_mask)
-		((c_game_engine_interface *)this)->build_shared_settings(shared_mask, (dword *)&result, (s_engine_settings *)update_address);
+		((c_game_engine_interface *)this)->build_shared_update(shared_mask, (dword *)&result, (s_match_state_update *)update_address);
 	s_territories_state *state = g_territories_game_state;
 
 	// The host sends the holder's slot (the low 16 bits of the player index) or NONE.
@@ -1904,7 +1904,7 @@ static inline byte *territory_player_from_slot(s_record_pool *players, long slot
 	return result;
 }
 
-// Apply a client update and return true if the shared settings succeed or none are requested.
+// Apply a client update and return true if the shared update succeeds or none is requested.
 // Restore holder indices before coloring flags. Missing records leave territories
 // unclaimed. Update each selected player's territory and HUD progress, leaving timers alone.
 // @retail 0x2c05f0
@@ -1916,7 +1916,7 @@ bool c_territories_game_engine::apply_mode_update(dword mask, long state_size, l
 
 	if (base_mask)
 	{
-		result = ((c_game_engine_interface *)this)->apply_shared_settings(base_mask, (s_engine_settings *)update_address) != 0;
+		result = ((c_game_engine_interface *)this)->apply_shared_update(base_mask, (s_match_state_update *)update_address) != 0;
 	}
 	s_territories_state *state = g_territories_game_state;
 

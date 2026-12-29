@@ -51,7 +51,7 @@ CARRIERS = {CTF: (0x37, 0x6b, 0x38, 0x6a), ASSAULT: (0x40, 0x6e, 0x41, 0x6d), OD
 OWN_AT, HILL_AT, TERRITORIES_AT = 0xfc, 0x1a0, 0x110
 # the hill that is on (s_hill_polygon): its middle and how far it reaches; and a player's ticks inside it (0: outside)
 HILL_MIDDLE, PLAYER_INSIDE = 0x164, 0x1b8
-# In s_slot_table, FLAG_SECONDS counts down to a flag's return or a bomb's detonation (-1 for an idle timer).
+# In s_ctf_assault_state, FLAG_SECONDS counts down to a flag's return or a bomb's detonation (-1 for an idle timer).
 # FLAG_AWAY is the bit in FLAG_STATE that says the item is away from home.
 FLAG_SECONDS, FLAG_STATE, FLAG_AWAY = 0x114, 0x170, 1
 # more of the same table: a base's two goals (markers of the scenario, -1 for none), each goal's radius and how far it
@@ -271,7 +271,7 @@ def trait_of(got, player):
 
 
 def slot_state(probe, side):
-    """What the type's own table (s_slot_table) knows of SIDE's flag or bomb: (its state's bits, the seconds until it
+    """What the type's own table (s_ctf_assault_state) knows of SIDE's flag or bomb: (its state's bits, the seconds until it
     goes home or off, its charge in ticks)."""
     engine = read_word(probe.mem, probe.at(ENGINE))
     raw = read_block(probe.mem, engine and engine + OWN_AT, CHARGE_AT + 2 * BASES)

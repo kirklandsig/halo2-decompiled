@@ -27,7 +27,7 @@ void light_build_projection_constants(
 	s_light_shape_view *light_shape,
 	s_light_projection_constants *result,
 	s_light_frame_view *light_frame,
-	s_light_projection_definition *light_definition,
+	s_light_projection_definition *light_projection_tag,
 	vector3f const *primary_color,
 	vector3f const *secondary_color,
 	real light_intensity,
@@ -44,8 +44,8 @@ void light_build_projection_constants(
 		cone = &light_shape->cone_render;
 
 	// Its place and axes, which are those of the camera for a light that follows it
-	bool follows_camera = ((k_light_in_first_person_flag & light_definition->flags)) &&
-		(k_light_follows_camera_flag & light_definition->flags);
+	bool follows_camera = ((k_light_in_first_person_flag & light_projection_tag->flags)) &&
+		(k_light_follows_camera_flag & light_projection_tag->flags);
 	point3f light_origin = follows_camera ? g_render_view_storage.camera.position : light_shape->origin;
 	vector3f frame_forward = follows_camera ? g_render_view_storage.camera.forward : light_frame->forward;
 	vector3f light_direction = follows_camera ? g_render_view_storage.camera.forward : (cone ? cone->direction : light_frame->forward);
@@ -76,7 +76,7 @@ void light_build_projection_constants(
 	// Use the negative reciprocal of the distance from the light or near plane to the far plane.
 	// A sphere must use depth from the light. Near-plane mode leaves its depth scale at -1
 	// and later reads the near distance through a null cone pointer.
-	switch (LIGHT_DEPTH_MODE(light_definition->projection_mode))
+	switch (LIGHT_DEPTH_MODE(light_projection_tag->projection_mode))
 	{
 	case _light_depth_from_near_plane:
 		if (cone)
@@ -134,7 +134,7 @@ void light_build_projection_constants(
 	}
 
 	// The depth row, and the falloff near the light
-	switch (LIGHT_DEPTH_MODE(light_definition->projection_mode))
+	switch (LIGHT_DEPTH_MODE(light_projection_tag->projection_mode))
 	{
 	case _light_depth_from_near_plane:
 	{
@@ -147,7 +147,7 @@ void light_build_projection_constants(
 			real depth_offset = cone->near_distance + light_shape->origin_offset;
 			result->depth_bias = depth_scale * depth_offset;
 			// First-person lights skip the fade near the light source.
-			if (k_light_in_first_person_flag & light_definition->flags)
+			if (k_light_in_first_person_flag & light_projection_tag->flags)
 			{
 				result->falloff_axis = *g_real_math_zero_vector3d;
 				result->falloff_bias = 1.0f;

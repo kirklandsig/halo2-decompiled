@@ -1106,7 +1106,8 @@ PRIVATE inline void vector3d_apply_axis_rotation(vector3f *direction, vector3f c
 }
 
 // Turns forward by a random angle between min_angle and max_angle, in radians, to a random side.
-// If the cross product cannot be normalized, the result stays unchanged from forward and no angle is drawn.
+// The turn axis is the cross product of forward and a random direction. If it is too short to normalize,
+// the result is a copy of forward and no angle is drawn.
 // The result may share storage with forward.
 // @retail 0x146320
 void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle, real max_angle, vector3f *result)

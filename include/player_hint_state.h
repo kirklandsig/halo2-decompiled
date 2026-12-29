@@ -229,7 +229,7 @@ CHECK_OFFSET(s_player_hint_globals, hints_enabled, 0x6c5);
 /* A hint in the HUD settings tag. Times are in seconds. */
 struct s_player_hint_definition
 {
-	long string_id;
+	long hint_string_id;
 	word display_limit_seconds; /* Zero removes the time limit on display. */
 	word completion_limit; /* 1 to 3 successes. Other values let the hint repeat indefinitely. */
 	word grace_period_time; /* how long it stays after its conditions end */
@@ -239,7 +239,7 @@ struct s_player_hint_definition
 	byte unknown11[0x3];
 };
 CHECK_SIZE(s_player_hint_definition, 0x14);
-CHECK_OFFSET(s_player_hint_definition, string_id, 0x0);
+CHECK_OFFSET(s_player_hint_definition, hint_string_id, 0x0);
 CHECK_OFFSET(s_player_hint_definition, display_limit_seconds, 0x4);
 CHECK_OFFSET(s_player_hint_definition, completion_limit, 0x6);
 CHECK_OFFSET(s_player_hint_definition, grace_period_time, 0x8);

@@ -1,4 +1,4 @@
-/* Copies Xbox Live inbox summaries, looks up message properties and prepares new drafts. */
+/* Copies Xbox Live inbox summaries, looks up the service tags for message properties and prepares new drafts. */
 
 #ifndef ONLINE_MESSAGE_ENTRY_H
 #define ONLINE_MESSAGE_ENTRY_H

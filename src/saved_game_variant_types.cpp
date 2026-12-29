@@ -4,6 +4,7 @@
 
 #include "saved_game_variant_types.h"
 
+// Returns the save type for an e_variant_defaults index. The result is undefined outside 0 through 6.
 // @retail 0x216ab0
 long game_variant_get_file_type(long defaults_index)
 {
@@ -28,6 +29,7 @@ long game_variant_get_file_type(long defaults_index)
 	}
 }
 
+// Returns the e_variant_defaults index for a playable save type. The result is undefined for any other value.
 // @retail 0x216b00
 long saved_game_get_variant_index(long file_type)
 {

@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // This query finds contacts between a multisphere and a triangle without a collision agent.
-// It computes the triangle's barycentric terms once and tests all sphere centres in world space.
+// It computes the triangle's barycentric terms once and tests all sphere centers in world space.
 // The terms are edge and area measures that turn a point into weights for the three corners.
 
 #include "havok_timer_marks.h"

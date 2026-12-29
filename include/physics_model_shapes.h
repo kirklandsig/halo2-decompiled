@@ -6,8 +6,8 @@
 /* Finds the material of a rigid body in the physics model tag through the first shape it is made of.
    Follows a tree to its collection, takes the first child of a collection, follows a phantom (a volume
    that tracks what overlaps it) to its bounds shape and removes any transform.
-   Returns the global material key, or zero if the model material index is NONE. The second key
-   takes precedence if it names a global material. Otherwise the first key wins.
+   Returns zero if the model material index is NONE. Otherwise it returns the model material's
+   global_key if it names a global material, or fallback_key without checking it.
    Always writes the separate surface material index to surface_material_index. */
 long __fastcall physics_model_get_body_material(long tag_index, long body_index, short *surface_material_index);
 

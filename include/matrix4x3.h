@@ -56,7 +56,7 @@ void __fastcall matrix4x3_from_position_and_quaternion(
 
 /* Expands the pose of an animation node into a transform. The node's quaternion becomes three axes, and the position
    and scale carry over unchanged. */
-void __stdcall matrix4x3_from_orientation(transform4x3f *out, rigid_transform_scaled const *orientation);
+void __stdcall matrix4x3_from_rigid_transform(transform4x3f *out, rigid_transform_scaled const *orientation);
 
 /* Converts the axes to a quaternion and copies the position and scale into the animation pose. */
 void __fastcall orientation_from_matrix4x3(transform4x3f const *matrix, rigid_transform_scaled *out);

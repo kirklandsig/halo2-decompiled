@@ -1,5 +1,7 @@
-/* After combat, actors can visit the dead and regroup with allies. An actor that loses sight of a target can
-   also inspect its last known position or try a grenade. */
+/* In the first postcombat phase, an actor can visit an enemy body. In the allies phase, it can
+   visit a fallen ally or regroup with a teammate. It can hold position in either phase.
+   The two triggers serve the joint search. An actor that loses sight of a target can inspect
+   its last known position or try a grenade. */
 
 #ifndef ACTOR_BEHAVIOR_POSTCOMBAT_H
 #define ACTOR_BEHAVIOR_POSTCOMBAT_H

@@ -39,8 +39,8 @@ struct hkTransform;
    the pose, and the center of mass moves into the child's frame. The component keeps the inverse of the local
    transform, and k_havok_component_transformed_flag tells pose queries to use it.
    motion_kind: an object with fixed motion gets _havok_motion_kind_fixed, whatever the caller asks for.
-   collision_layer: bodies in the same filter group pass through each other. Fallen characters
-   (_havok_collision_layer_biped_fallen) share one group. The group of any other body is its object's slot plus one.
+   collision_layer: bodies in the same filter group pass through each other. All bodies created with
+   _havok_collision_layer_biped_fallen share one group. The group of any other body is its object's slot plus one.
    override_layer: the body gets _collision_layer_override in place of collision_layer and keeps its group.
    The world's filter turns off collisions between that layer and bipeds, vehicles, crates, machines and creatures. */
 c_havok_rigid_body *__fastcall havok_component_create_rigid_body(

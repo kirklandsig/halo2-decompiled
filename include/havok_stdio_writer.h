@@ -31,7 +31,6 @@ public:
 
 	/* Flushes the file, if one is attached. */
 	virtual void flush_stream();
-	/* Answers true, since a file can seek. */
 	virtual void seek_supported(bool *result) { *result = true; }
 
 	/* Moves to a byte offset from the start, the current position or the end of the file.

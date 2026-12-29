@@ -105,9 +105,11 @@ __declspec(noinline) void *visible_geometry_get_section_data(short index, bool i
 	(g_first_person_light_cache.records.blocks[(cache_index) + (long)k_first_person_light_first_block])
 
 /* Queues the visible first-person parts that one cached light reaches, for lighting. mode is an
-   e_depth_layer_mode and chooses the parts by their side of the plane between the layers. The plane faces
-   away from the camera, so the near layer lies behind it and the far layer in front. First clears the
-   lighting and shadow caster queues and copies the light's geometry after the entries of the view. */
+   e_depth_layer_mode. The plane faces away from the camera, so the near layer lies behind it and the
+   far layer in front. _depth_layer_none takes both sides. Only entries without a depth group qualify.
+   They have all bits of k_visible_entry_depth_group_mask set.
+   First clears the lighting and shadow caster queues and copies the light's geometry after the entries
+   of the view. */
 // @retail 0x402b0
 void first_person_geometry_queue_lit(long cache_index, long mode)
 {

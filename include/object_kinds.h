@@ -47,6 +47,8 @@ enum e_object_type_flags
 		k_object_unit_mask | k_object_machine_flag | k_object_crate_flag | k_object_creature_flag,
 	k_object_units_scenery_machines_crates_mask =
 		k_object_unit_mask | k_object_scenery_flag | k_object_machine_flag | k_object_crate_flag,
+	/* When a change of level section displaces an unnamed object of one of these kinds,
+	   the game hides it for later restoration. */
 	k_object_persistent_placement_mask =
 		k_object_unit_mask | k_object_item_mask | k_object_machine_flag |
 		k_object_control_flag | k_object_crate_flag | k_object_creature_flag,

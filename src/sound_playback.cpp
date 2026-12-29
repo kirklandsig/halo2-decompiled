@@ -3638,9 +3638,9 @@ void sound_listeners_update(bool update_driver)
 				// In a following view the seat blends both position and facing toward the rider.
 				if (unit->parent_index != NONE && unit->seat_index != NONE && view_type != _camera_view_first_person)
 				{
-					s_listener_unit_definition const *vehicle_definition =
+					s_listener_unit_definition const *vehicle_tag_record =
 						(s_listener_unit_definition const *)g_tag_instances[listener_unit_get(unit->parent_index)->definition_index & k_tag_index_mask].bytes;
-					s_listener_seat const *seat = &vehicle_definition->seats[unit->seat_index];
+					s_listener_seat const *seat = &vehicle_tag_record->seats[unit->seat_index];
 					point3f head_position;
 					unit_locate_head(unit_index, &head_position);
 					position.x = interpolate_linear(view->position.x, head_position.x, seat->listener_blend);

@@ -41,7 +41,8 @@ enum
 };
 
 /* The two tables give the file operation priority and buffer size in bytes for each request priority
-   (e_map_copy_priority). A copy ahead of play lets everything else go first and uses 256 KiB.
+   (e_map_copy_priority). The first entry is for background copies, such as the next level.
+   These use the lowest file operation priority and a 256 KiB buffer.
    All other priorities use 1 MiB. Whatever the request, the final header is written at the lowest
    priority and the source file is closed at k_async_priority_waited_for. */
 long const g_cache_copy_io_priority_table[k_map_copy_priority_count] = {_cache_copy_io_priority_lowest,
@@ -65,7 +66,8 @@ bool cache_copy_advance(void)
 	switch (state)
 	{
 	case _cache_copy_state_idle:
-		/* take the waiting request, unless there is nothing to copy for it */
+		/* Take the waiting request unless the map is already cached or has failed too often.
+		   Clear the waiting request either way. */
 		if (g_cache_copy_globals.requests[_cache_copy_request_waiting].map_name[0] &&
 			!cache_copy_has_failed(g_cache_copy_globals.requests[_cache_copy_request_waiting].map_name) &&
 			map_location_get(g_cache_copy_globals.requests[_cache_copy_request_waiting].map_name) != _map_location_cached)

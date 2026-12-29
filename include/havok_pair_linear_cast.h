@@ -24,11 +24,14 @@ struct s_havok_placement_vectors
 /* Sweeps the moving body past the target and reports when they touch.
    Each body has the fields of s_havok_collidable_body in havok_collidable_body.h. query has the layout of
    c_havok_linear_cast_path in havok_linear_cast_path.h.
-   The query's displacement is the full movement of the moving body. Before testing approach, the nearest initial point
-   below the query tolerance goes to the optional start collector. The fourth component of its contact
-   position holds the signed gap.
-   The hit collector gets the fraction of travel in that same component, and only if the sweep closes the gap
-   and exceeds the minimum approach along the initial normal. If iterations run out, it gets the last estimate. */
+   The query's displacement is the full movement of the moving body.
+   Both collectors have the layout of c_havok_collision_point_collector in havok_flip_collectors.h.
+   The optional start_collector gets the nearest starting point if its signed gap is below the query
+   tolerance, even if the sweep misses. The fourth component of the contact position holds the gap.
+   hit_collector gets the fraction of travel in that component. The sweep must close the gap and approach
+   the target by more than minimum_approach along the initial normal.
+   The cast refines the fraction by moving a copy of the body in steps. If it reaches the iteration limit,
+   hit_collector gets the last estimate. */
 void __cdecl havok_pair_linear_cast(
 	void const *moving_body, void const *target_body, void const *query,
 	void *hit_collector, void *start_collector);

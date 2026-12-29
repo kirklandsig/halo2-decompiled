@@ -180,11 +180,11 @@ PRIVATE __forceinline word actor_behavior_vehicle_board_status(long actor_index,
 
 					if (character && (!actor_can_fire(actor_index) || !(node->distance > character->boarding_abort_distance)))
 					{
-						s_prop_observation_view *prop_state = prop_node_observation(node);
+						s_prop_observation_view *prop_sighting = prop_node_observation(node);
 
-						if (prop_view_get_from_ref((s_prop_ref *)node) && prop_state->vehicle_index != NONE)
+						if (prop_view_get_from_ref((s_prop_ref *)node) && prop_sighting->vehicle_index != NONE)
 						{
-							s_slot_object_view *vehicle = object_get(prop_state->vehicle_index);
+							s_slot_object_view *vehicle = object_get(prop_sighting->vehicle_index);
 							real speed = character->maximum_boarding_speed * k_boarding_abort_speed_scale;
 
 							if (!(length_sq3f(&vehicle->velocity) > speed * speed))
@@ -359,6 +359,8 @@ bool __stdcall actor_behavior_vehicle_board_move(long actor_index, s_slot *slot)
 			else
 			{
 				// A detour goes beside or above the vehicle. Only the final goal names the vehicle as its target.
+				// Failed path searches change which saved links the next search avoids. The last mask
+				// ends retries if the actor cannot set a goal. A flying actor gives up on the first failure.
 				if (actor->can_update_path)
 				{
 					bool is_detour;

@@ -71,7 +71,7 @@ bool __fastcall effect_has_free_particle_system_slot(long effect_index);
 
 /* Enters a particle system in the first free slot of the effect's table. definition_address is that of its
    s_effect_particle_system_definition. Does nothing when the table is full. */
-void __fastcall effect_add_event_slot(long effect_index, long definition_address, long particle_system_index);
+void __fastcall effect_new_slot_for_particle_system(long effect_index, long definition_address, long particle_system_index);
 
 /* Frees the slot of a particle system in the effect's table. */
 void __fastcall effect_remove_particle_system_slot(long effect_index, long particle_system_index);

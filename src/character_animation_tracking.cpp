@@ -61,7 +61,7 @@ static inline void local_rigid_body_linear_velocity_get(long rigid_body_index, s
    s_animation_driven_biped in biped_airborne_and_motion.cpp describes the same fields as part of the biped. */
 struct s_animation_tracking_state
 {
-	point3f point; /* Position of the body. */
+	point3f point; /* Starts at the object's world position. character_physics_update_contacts stores the body's position here. */
 	vector3f offset; /* Moves the character once, at the next update, if has_pending_offset is set. */
 	vector3f velocity; /* Of the animation at the last update. */
 	c_animation_in_graph animation_id; /* At the last update. */
@@ -177,9 +177,10 @@ void character_physics_check_animation_alignment(s_animation_tracking_state *tra
 	}
 }
 
-/* Computes the velocity that takes the body in one tick to where the animation will be at the next.
+/* Computes the velocity needed to reach the next animation position in one tick.
    If the animation is unchanged and the required velocity differs from the animation velocity by at least 0.5
-   times the tick length in seconds, the correction is exactly 0.5 units per second, even if less would do.
+   times the tick length in seconds, the result is the animation velocity plus 0.5 units per second toward the
+   required velocity, even if less would do.
    The animation is unchanged if tracking still holds it from the last update. */
 // @retail 0x1fc4b0
 void character_physics_track_animation_motion(s_animation_tracking_state *tracking,

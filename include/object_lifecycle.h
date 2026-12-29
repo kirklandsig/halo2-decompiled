@@ -31,7 +31,7 @@ enum
 {
 	/* in object_flags */
 	_object_always_active_bit = 1,
-	_object_in_clusters_bit = 8,
+	_object_in_clusters_bit = 8,  /* set and cleared together with k_object_header_in_clusters */
 	k_object_in_clusters_flag = 1 << _object_in_clusters_bit,
 	_object_delete_on_deactivation_bit = 17,
 
@@ -92,13 +92,15 @@ void __fastcall objects_finish_tick();
    the map's clusters by calling object_is_in_clusters with the current set.
    An inactive object that passes becomes active if it has a cluster and no parent.
    Active objects that fail become inactive or get marked for deletion.
-   Client copies can activate but never deactivate or get marked for deletion here.
+   On a distributed client, objects with a replication entity can activate but never deactivate
+   or get marked for deletion here.
    The callback ignores previous and count. */
 void __stdcall objects_update_active_clusters(dword const *previous, dword const *current, long count);
 
 /* Reports a biped's or vehicle's shot to nearby actors. The barrel supplies loudness. A loud shot (2) also
-   sets last_loud_shot_time to the current tick, even if unit_index is NONE. Priority also selects the AI
-   stimulus (1 for gunfire). */
+   sets last_loud_shot_time to the current tick, even if unit_index is NONE. The AI ignores reports of equal
+   or lower priority until more than a second passes since the unit's last accepted report.
+   Priority also selects the AI stimulus (1 for gunfire). */
 void __fastcall unit_report_weapon_noise(long unit_index, long loudness, long priority);
 
 /* Sets up the object system, including the widget types, object types and light pool.

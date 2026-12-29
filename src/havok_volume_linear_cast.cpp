@@ -18,7 +18,8 @@ struct s_havok_volume_cast_request
 };
 
 // The world supplies the first four words of c_havok_linear_cast_path.
-// The cast then replaces the world's contact margin with its own tolerance.
+// contact_margin holds the same float that s_havok_volume_overlap_world reads as
+// tolerance->value to widen the bounds. The cast replaces it in the copy with its own tolerance.
 struct s_havok_world_cast_settings
 {
 	long dispatcher;

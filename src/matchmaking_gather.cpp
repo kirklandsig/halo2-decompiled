@@ -198,7 +198,9 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 
 							/* The first attempt keeps parties together.
 							   Only unrestricted hoppers allow a second
-							   attempt with individual players. */
+							   attempt with individual players.
+							   The final true lets balance_teams try swaps to balance
+							   team sizes first, then player levels. */
 							if (balance_teams_by_count(matchmaking_hopper_get_team_count(hopper),
 									matchmaking_hopper_maximum_team_size(hopper), matchmaking_hopper_has_party_teams(hopper),
 									matchmaking_hopper_minimum_party_team(hopper), matchmaking_hopper_maximum_party_team(hopper),

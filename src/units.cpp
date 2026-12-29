@@ -194,8 +194,8 @@ inline void unit_flags_set(dword *flags, long bit, bool enabled)
    are reset on each update unless it wanders.
    An actor, an actor slot (one of the simulation's 16 control slots for actors) or a player forces
    both flags on. Death overrides all three and forces
-   both flags off. The function then updates which weapons count as held by a player and checks
-   the unit's driver and gunner. */
+   both flags off. The function then updates which weapons count as held by a player and chooses
+   the unit's driver and gunner again. */
 // @retail 0xcbf60 standard
 void __stdcall unit_set_active(long unit_index, bool active)
 {

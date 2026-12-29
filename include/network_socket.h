@@ -19,13 +19,13 @@ enum e_transport_endpoint_protocol
 
 enum { _transport_endpoint_may_wait_bit = 4 };  /* in s_transport_endpoint::flags */
 
-/* What is known of an endpoint's socket (s_transport_endpoint::flags). The bit fields connected and blocking are the
-   bits of the same names here. */
+/* In s_transport_endpoint::flags, connected is _transport_endpoint_has_connection_flag
+   and blocking is _transport_endpoint_may_wait_flag. */
 enum e_transport_endpoint_flags
 {
 	_transport_endpoint_has_connection_flag = 0x1,
 	_transport_endpoint_may_wait_flag = 1 << _transport_endpoint_may_wait_bit, /* a read or send can wait */
-	_transport_endpoint_unprotected_flag = 0x40, /* asks for no encryption. No caller sets it */
+	_transport_endpoint_unprotected_flag = 0x40, /* s_http_connection::connect sets this to request no encryption */
 
 	/* Connection sets bits 0 and 5. A zero-byte read clears bits 0, 2 and 5. Of these, only bit 0 is tested. */
 	k_transport_endpoint_set_at_connection_flags = 0x20 | _transport_endpoint_has_connection_flag,

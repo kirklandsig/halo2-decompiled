@@ -14,8 +14,9 @@ enum
 	k_dispatch_response_count = s_havok_collision_dispatcher::k_havok_response_type_count
 };
 
-/* The dispatcher keeps one creation function and three queries for each ordered pair of shape types.
-   Reset writes all four and sets each level to 100 without changing the registered types. */
+/* Each ordered pair of shape types has a function that creates its collision agent and three queries.
+   An exact match has level 0. Each alternate type or wildcard adds one.
+   Reset restores the four default handlers and sets each level to 100 without changing the registered types. */
 struct s_havok_agent_reset_view
 {
 	char reference_header[k_dispatch_reference_bytes];
@@ -31,8 +32,9 @@ struct s_havok_agent_reset_view
 	void reset();
 };
 
-/* The dispatcher holds one reference per occupied response pair.
-   Each shape mask includes the type itself and all its direct and indirect alternatives. */
+/* The dispatcher selects a contact factory by the two bodies' collision response types.
+   The factory creates the pair's contact manager. Each occupied slot holds one reference.
+   Each shape mask includes the type itself and all the types whose handlers it can use, directly or indirectly. */
 class c_havok_contact_factory_table
 {
 public:

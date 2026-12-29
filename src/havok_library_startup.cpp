@@ -11,7 +11,6 @@
 #include "game_havok_memory.h"
 #include "havok_service_replacement.h"
 
-// Makes the array empty, with no storage.
 static __forceinline void initialize_empty_array(s_havok_growable_array *array)
 {
 	array->data = 0;

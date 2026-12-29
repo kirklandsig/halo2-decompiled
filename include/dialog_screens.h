@@ -193,7 +193,7 @@ public:
 	/* Makes B, Y and Back do nothing. Returns true for them, so B and Back do not ask the window to go back,
 	   and false for any other event.
 	   The two-choice dialog intercepts B and Back first to select choice two. */
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 
 	/* Initializes the widget tree. Each derived screen sets up its own button or list. */
 	virtual void load(void *parameters) { c_ui_widget::initialize(); }

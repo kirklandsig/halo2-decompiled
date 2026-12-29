@@ -8,8 +8,9 @@
 struct s_visible_cluster_collection;
 union point3f;
 
-/* Returns true if any frustum for this visible cluster passes the sphere test. contained means the sphere
-   lies strictly inside the sides and far plane of a passing frustum. It may cross the near plane.
+/* Returns true if the bounds and planes of any frustum for this visible cluster cannot rule out contact
+   with the sphere. contained means the sphere lies strictly inside the sides and far plane of such a
+   frustum. It may cross the near plane.
    set holds the visible clusters (visible_clusters.h). cluster_position is the cluster's place among
    them, not its index in the level. */
 bool __fastcall frustum_set_test_sphere(

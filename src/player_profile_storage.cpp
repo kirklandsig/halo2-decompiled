@@ -33,8 +33,8 @@ enum
 	k_new_profile_flags = 0
 };
 
-// The globals tag, read here only for its table of player colors. The table precedes the multiplayer
-// globals reference, among the bytes that s_tag_header_globals in globals.h leaves unknown.
+// The globals tag, read here only for its table of player colors. s_tag_header_globals in globals.h names
+// the same count and pointer player_color_count and player_colors.
 struct s_color_table_view
 {
 	byte unknown00[0x160];
@@ -239,7 +239,7 @@ bool player_profile_find_by_name(wchar_t const *name, s_player_profile_settings 
 }
 
 // Returns a random number from zero through range minus one.
-// Each color and emblem choice advances the game random seed once.
+// Each color and emblem choice advances the local random seed once.
 PRIVATE inline long player_profile_random(long range)
 {
 	g_random_seeds->local_seed = g_random_seeds->local_seed * k_random_multiplier + k_random_increment;

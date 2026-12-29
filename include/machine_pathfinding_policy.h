@@ -17,9 +17,11 @@ enum e_machine_tag_pathfinding_policy
 enum e_machine_pathfinding_policy
 {
 	_machine_pathfinding_skip_obstacle = 0,
-	_machine_pathfinding_object, /* Paths use the machine's own sectors. The machine is no obstacle. */
+	/* Paths use the machine's own sectors, if it has any in the current structure. The machine is no obstacle. */
+	_machine_pathfinding_object,
 	_machine_pathfinding_obstacle,
-	_machine_pathfinding_default /* Skips the obstacle too. */
+	/* For a machine without a tag, or with a policy in the tag that is none of the three. Skips the obstacle too. */
+	_machine_pathfinding_default
 };
 
 #endif

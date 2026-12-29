@@ -20,7 +20,9 @@ public:
 	/* Accumulates the force and the torque from its world point of application about the center of mass. */
 	void add_force_at(__m128 const &added_force, __m128 const &point);
 
-	/* Rewinds the stored fraction and advances by fraction times delta_time in seconds, without clamping. */
+	/* Moves the body to the requested fraction of its last step. It uses the saved velocities to rewind
+	   to the start and advance by fraction times delta_time. delta_time is the full step in seconds.
+	   The fraction is not clamped. */
 	void interpolate_sweep(float fraction, float delta_time);
 };
 CHECK_SIZE(c_havok_motion_force_view, 0x110);

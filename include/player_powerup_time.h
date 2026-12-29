@@ -1,4 +1,5 @@
-/* The player's timed power-ups. The effect selects one of the two timers in s_player_datum. */
+/* The player's timed power-ups. The effect selects a timer in s_player_datum and must be
+   k_active_camouflage_effect or k_second_timed_effect from that record. */
 
 #ifndef PLAYER_POWERUP_TIME_H
 #define PLAYER_POWERUP_TIME_H

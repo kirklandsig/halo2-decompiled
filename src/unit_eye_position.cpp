@@ -106,8 +106,10 @@ point3f *object_get_center_of_mass(long object_index, point3f *result)
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 
-// Finds the unit's viewpoint. A living biped without a parent uses its eyes. Other units without parents
-// use a seat or head marker. A seated unit can use a camera marker on its parent.
+// Finds the unit's viewpoint in world space. A living biped without a parent uses the camera heights
+// from its tag, adjusted for crouch, pitch and walls. Other units without parents use the gunner's seat
+// marker or the head marker. A unit with a parent starts at the topmost parent's center of mass.
+// A seat camera marker on its parent can replace that point.
 // A missing marker gives the first node's position.
 // @retail 0xcafc0
 void unit_get_eye_position(long unit_index, point3f *position)

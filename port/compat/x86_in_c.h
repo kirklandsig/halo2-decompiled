@@ -310,7 +310,7 @@ X86_BODY void x86_rotation_product(float const *a, float const *b, float *result
 	result[3] = ((aw * bw + -(bi * ai)) + -(bj * aj)) - ak * bk;
 }
 
-/* a rotation, a place and a scale, eight numbers, as a matrix (matrix4x3_from_orientation). A
+/* a rotation, a place and a scale, eight numbers, as a matrix (matrix4x3_from_rigid_transform). A
    rotation of almost no length gives the unit rows */
 X86_BODY void x86_orientation_to_matrix(float const *orientation, float epsilon, float one, float *matrix)
 {

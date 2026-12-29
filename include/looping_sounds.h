@@ -95,7 +95,8 @@ struct s_looping_track_definition
 	s_tag_reference end_sound;
 	s_tag_reference alternate_loop_sound;
 	s_tag_reference alternate_end_sound;
-	/* Selects the speakers (e_sound_speaker_mode in sound_stream_codecs.cpp) for c_sound_effects::add_source_mixbins. */
+	/* Selects the speakers (e_sound_speaker_mode in sound_driver_channel_properties.h) for
+	   c_sound_effects::add_source_mixbins. */
 	short speaker_mode;
 	short unknown3e;
 	s_tag_reference alternate_start_sound;

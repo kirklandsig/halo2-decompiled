@@ -393,17 +393,17 @@ bool firing_position_evaluate_fallback(long actor_index, s_firing_position_searc
 {
 	s_firing_position_candidate *position = (s_firing_position_candidate *)entry;
 	s_firing_position_search_context *context = (s_firing_position_search_context *)search;
-	s_structure_bsp_tag *structure_bsp = g_loaded_level_section;
-	long pathfinding_count = structure_bsp->pathfinding_count;
-	s_pathfinding_data *pathfinding_data = NULL;
+	s_structure_bsp_tag *loaded_section = g_loaded_level_section;
+	long pathfinding_count = loaded_section->pathfinding_count;
+	s_pathfinding_data *section_pathfinding = NULL;
 	if (pathfinding_count > 0)
-		pathfinding_data = structure_bsp->pathfinding;
+		section_pathfinding = loaded_section->pathfinding;
 	position->score = 0.0f;
 	position->score_before_finalization = 0.0f;
 	position->is_valid = true;
 	position->is_flagged = false;
-	if (!context->uses_flight_paths && (!pathfinding_data || position->definition->sector_index < 0 ||
-		position->definition->sector_index >= pathfinding_data->sector_count))
+	if (!context->uses_flight_paths && (!section_pathfinding || position->definition->sector_index < 0 ||
+		position->definition->sector_index >= section_pathfinding->sector_count))
 	{
 		position->is_valid = false;
 		position->is_flagged = true;
@@ -701,7 +701,7 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 	if (parameters->maximum_distance == 0.0f)
 		parameters->maximum_distance = context->travel_score_range;
 
-	// The flight access test takes this world point as bytes. The vehicle supplies it when occupied.
+	// The flight access test starts at the actor's vehicle or, without one, at its unit.
 	point3f *origin = (point3f *)context->flight_origin;
 	long unit_index = actor->vehicle_index;
 	if (unit_index == NONE)

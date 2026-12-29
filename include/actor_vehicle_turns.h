@@ -48,7 +48,8 @@ union point3f;
 union vector3f;
 struct s_obstacle_list;
 
-/* Return true if the center and at least one edge get through the turn and no tested obstacle overlaps it.
+/* Return true if the vehicle's center and at least one of its sides clear the turn and no tested
+   obstacle overlaps it. Each side trace starts up to the clearance radius from the center.
    Without a starting sector, return true without testing the turn.
    Trace the center and both edges in steps of at most 45 degrees. Each blocked edge costs 20%
    of the score, even when the turn passes. A blocked center or two blocked edges stop the arc
@@ -67,11 +68,13 @@ bool __fastcall actor_vehicle_is_turn_clear(
    the previous throttle. Throttle ranges from -1 to 1.
    Reverse arcs request full reverse speed. Speed correction can also give a forward arc
    negative throttle when the vehicle travels too fast.
-   With no positive score, set is_blocked_out and leave facing and throttle unchanged.
-   Arrival sets reached_waypoint and leaves the other outputs unchanged. */
+   With no positive score, set is_blocked and leave facing and throttle unchanged.
+   Arrival sets reached_waypoint and leaves the other outputs unchanged.
+   If the actor is not moving, has already reached the waypoint or lacks vehicle settings,
+   clear the saved turn and forward throttle without writing any outputs. */
 void __fastcall actor_vehicle_steer_by_arc(
 	long actor_index, long object_index, vector3f const *waypoint_offset, vector3f *facing_out,
-	short *movement_axis_out, real *throttle_out, bool *is_blocked_out, bool *reached_waypoint,
+	short *movement_axis_out, real *throttle_out, bool *is_blocked, bool *reached_waypoint,
 	short pass);
 
 #endif

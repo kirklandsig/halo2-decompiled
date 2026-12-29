@@ -24,6 +24,7 @@ struct s_scenario_recorded_animation
 CHECK_SIZE(s_scenario_recorded_animation, 0x34);
 CHECK_OFFSET(s_scenario_recorded_animation, control_stream, 0x30);
 
+/* The part of s_loaded_scenario (globals.h) that lists the recordings. */
 struct s_scenario_recordings_view
 {
 	byte unknown000[0x110];

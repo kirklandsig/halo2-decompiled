@@ -651,7 +651,7 @@ void player_configuration_cache_store_read_results(s_cache_property_record *reco
 					}
 				}
 
-				// Only a complete reply replaces the cached appearance.
+				// Missing values still count toward a refresh. Only a complete reply replaces the cached data.
 				if (absent + present == k_recent_player_statistic_count)
 				{
 					s_player_configuration_cache_entry *entry = &RECENT_PLAYER_ENTRIES[index];

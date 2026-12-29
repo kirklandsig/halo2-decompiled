@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// Reads, writes and describes network updates to the match settings shared by all multiplayer game types.
+// Reads, writes and describes network updates to the match state shared by all multiplayer game types.
 // The match entity can send the team mapping, round state, game finish flag, round number and round timer
 // independently. In front of each, a presence bit tells whether it follows.
 
@@ -54,7 +54,8 @@ void game_engine_globals_describe_update(c_game_engine_entity_definition const *
 		string_append_bounded(buffer, "round-timer:", size);
 }
 
-// Writes the requested settings that fit and returns true if the presence bits and reserve_bits fit.
+// Writes the requested settings that fit. Returns true if all five presence bits fit with reserve_bits
+// left free for the caller.
 // A true result can leave out requested settings. The function adds the flags of the settings it writes
 // to *written. Each field must leave one extra bit free beyond the remaining presence bits and reserve_bits.
 // @retail 0xa4ab0
@@ -99,7 +100,7 @@ bool game_engine_globals_write_update(c_game_engine_entity_definition const *def
 	return update_space_available;
 }
 
-// Reads the match settings and returns true if the team mapping is absent or passes its checks.
+// Reads the shared match state and returns true if the team mapping is absent or passes its checks.
 // Adds the flags of the fields present to *read. An invalid mapping stops the team index loop.
 // Reading continues without skipping any unread team indices, and the function returns false.
 // @retail 0xa4e20

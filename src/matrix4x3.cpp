@@ -392,7 +392,7 @@ __declspec(align(16)) static const unsigned long g_matrix4x3_quaternion_sign_mas
 // Expands the pose of an animation node into a transform. Animation stores each node's rotation as a quaternion,
 // which becomes three axes here. The position and scale carry over unchanged.
 // @retail 0x1421f0
-void __stdcall matrix4x3_from_orientation(
+void __stdcall matrix4x3_from_rigid_transform(
 	transform4x3f *out,
 	rigid_transform_scaled const *orientation)
 {

@@ -133,7 +133,7 @@ public:
 	   The base screen still gets the event after a request to shorten the countdown or show results.
 	   A or Start on a free controller opens sign-in if the session is in the lobby, the party has a free
 	   slot and the game is neither counting down, starting nor in progress. */
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 
 	c_menu_push_button start_button;
 	c_menu_push_button settings_button;

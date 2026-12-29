@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* The default accept_object accepts an object unchanged when a distributed client becomes host.
-   is_valid calls it for each object the new host takes over. The unit override clears the control
+   accept_on_host_change calls it for each object the new host takes over. The unit override clears the control
    and seat information received from the old host. */
 
 #include "simulation_objects.h"

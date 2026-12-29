@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// Havok combines the volume, mass, centre of mass and inertia of parts in a common frame.
+// Havok combines the volume, mass, center of mass and inertia of parts in a common frame.
 #include <xmmintrin.h>
 #include "havok_matrix_compare.h"
 #include "havok_constraint_builders.h"
@@ -21,8 +21,8 @@ enum e_havok_mass_result
 	_havok_mass_result_failure = 1
 };
 
-// Adds the inertia of a point mass to a 3x3 tensor. Adding a part's whole mass at the offset of its centre
-// shifts the part's tensor from its own centre to the combined one.
+// Adds the inertia of a point mass to a 3x3 tensor. Adding a part's whole mass at the offset of its center
+// shifts the part's tensor from its own center to the combined one.
 // The point is an offset from the origin of the tensor. Each column occupies four floats.
 // @retail 0x2db9e0
 void __cdecl havok_inertia_add_point_mass(float const *point, float mass, float *inertia)
@@ -44,7 +44,7 @@ static inline __m128 havok_vector_repeat_mass(float value)
 	return _mm_shuffle_ps(single, single, k_havok_splat_x);
 }
 
-// Finds the mass-weighted centre and sums the tensors after rotating and shifting each to that centre.
+// Finds the mass-weighted center and sums the tensors after rotating and shifting each to that center.
 // Returns zero on success, or one without writing the result if total mass is zero or negative.
 // The point mass helper comes first to match the original's code.
 // @retail 0x2dba80
@@ -84,7 +84,7 @@ long __cdecl havok_parts_sum_mass_and_inertia(s_physics_mass_array const *array,
 		inertia.columns.m_col2.m_quad = array->data[part].mass.inertia.m_col2.m_quad;
 		inertia.havok_tensor_turn_by_rotation(&array->data[part].transform.m_rotation);
 
-		// Shift the rotated tensor from this part's centre to the combined centre of mass.
+		// Shift the rotated tensor from this part's center to the combined center of mass.
 		c_transformed_point offset;
 		offset.transform(&array->data[part].transform, &array->data[part].mass.center.m_quad);
 		offset.value = _mm_sub_ps(offset.value, center);

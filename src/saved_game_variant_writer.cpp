@@ -1,5 +1,5 @@
 // @flags /O1 /Oi /Gr
-// The interface saves edited game variants individually or as part of a batch.
+// Supports single saves and batches. The only caller, game_variant_commit_changes, saves one variant at a time.
 // Each asynchronous request owns a copy of the variant so the caller can clear its edit buffer immediately.
 
 #include "base_definitions.h"
@@ -14,8 +14,9 @@
 
 #define k_saving_variant_title 0x13000714
 
-// Saves a copy of the variant through a standalone progress screen or a batch.
-// The batch owns the request only if it has a free slot.
+// Saves a copy of the variant. batch is the address of a c_saved_game_request_group or zero for a single
+// save with a progress screen. A full batch leaves the request untracked. A batch with a free slot keeps
+// the request even if the write fails to start. A failed batch write gets no synchronous retry.
 // Falls back to a synchronous save if allocation fails or a standalone write fails to start.
 // Synchronous fallback can reset the caller's variant to Slayer defaults.
 // @retail 0x215367

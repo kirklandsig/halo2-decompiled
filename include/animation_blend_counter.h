@@ -39,7 +39,7 @@ bool __fastcall animation_blend_counter_advance(s_blend_counter *counter);
 /* Returns the seconds until progress reaches its endpoint, or zero when the blend is disabled. */
 real __fastcall animation_blend_seconds_remaining(s_blend_counter const *counter);
 
-/* Returns the weight of the new pose from 0 to 1 after the blend curve, or zero when the blend is disabled. */
+/* Returns the counter's weight from 0 to 1 after the blend curve, or zero when the blend is disabled. */
 real __fastcall animation_blend_get_weight(s_blend_counter const *counter);
 
 /* Blends the nodes in the mask, or all of them without one, from previous_orientations toward orientations by the

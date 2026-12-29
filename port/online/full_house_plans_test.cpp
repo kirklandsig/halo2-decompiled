@@ -244,7 +244,7 @@ static const s_unit_seat_definition *seat_definition(const byte *, long seat)
 	driver.flag_bits = 1 << _seat_steer_bit;
 	return seat == 0 ? &driver : NULL;
 }
-static const s_unit_definition *unit_definition(const s_unit_record *) { return NULL; }
+static const s_unit_definition *unit_tag_record(const s_unit_record *) { return NULL; }
 static bool vehicle_barrel_firing(long) { return false; }
 static long driven_by(long player) { return rides_in[player]; }
 static bool ground_at(real, real, real, real *ground) { *ground = 0.0f; return true; }

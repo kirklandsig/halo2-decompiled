@@ -7,7 +7,7 @@
 /* Requests deletion of members while the AI is active. Always marks the map's flock pool invalid. */
 void __fastcall flock_invalidate_map_storage();
 
-/* Releases flocks and requests deletion of their members. Does nothing while the AI is inactive. */
+/* Releases every flock in the pool and requests deletion of its members. Does nothing while the AI is inactive. */
 void __fastcall flock_dispose_from_old_bsp();
 
 #endif

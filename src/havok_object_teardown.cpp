@@ -71,7 +71,7 @@ void havok_objects_detach_all()
 		while (pass < k_havok_teardown_pass_limit)
 		{
 			s_havok_object_iterator walk;
-			walk.walk_state.type_mask = NONE;
+			walk.walk_state.type_mask = NONE; // All bits are set, so every object type matches.
 			walk.walk_state.object_index = NONE;
 			walk.walk_state.signature = k_object_iterator_signature;
 			walk.walk_state.flags = 0;

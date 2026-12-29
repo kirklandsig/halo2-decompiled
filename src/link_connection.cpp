@@ -348,7 +348,7 @@ void link_connection_update_handshake(s_link_connection *connection)
 // @retail 0x89180
 void link_connection_send_acknowledge(s_link_connection *connection, bool first_handshake)
 {
-	s_network_message_connect_establish message;
+	s_network_message_connection_established message;
 
 	message.sender_sequence = connection->local_sequence;
 	message.receiver_sequence = connection->remote_sequence;

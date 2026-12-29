@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Finds where a flying actor arrives at a firing position, a place from which actors fight. The actor
-   perches there or lands. Perching needs a horizontal facing. Landing uses world up to align the
-   animation and keeps the actor's heading. */
+/* Finds where a flying actor perches or lands at a firing position, a place from which actors fight.
+   Perching needs a horizontal facing. Landing uses world up to align the animation and keeps the
+   actor's heading. */
 
 #include "base_definitions.h"
 #include "globals.h"

@@ -155,7 +155,7 @@ long __stdcall lens_flare_render(byte const *context, s_lens_flare_record const 
    including other players' views. */
 void __fastcall light_begin_rendering(
 	long light_index, s_light_frame_view *light_frame, s_light_shape_view *light_shape,
-	s_light_projection_definition *light_definition, real unused_scale, bool casts_shadow, real light_strength);
+	s_light_projection_definition *light_projection_tag, real unused_scale, bool casts_shadow, real light_strength);
 
 /* Finds the baked vertex colors of an instance of level geometry or, without is_instance, of a section of an
    object. Returns the resource's own shared stream, with its offsets changed to the first vertex, or null

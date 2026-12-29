@@ -335,6 +335,7 @@ void __stdcall swarm_creature_update_steering(long actor_index, long object_inde
 				// becomes a pull, which grows until second 5.
 				if (has_target)
 				{
+					// Here target_direction points away from the target.
 					swarm_get_displacement(&creature->position, &target_position, &target_direction);
 					real distance_from_target = vector3f_normalize_get_length(&target_direction);
 					if (distance_from_target > 0.0f)

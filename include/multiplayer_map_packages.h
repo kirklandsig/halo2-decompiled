@@ -28,7 +28,8 @@ struct s_level_path
 	char string[k_content_path_capacity];
 };
 
-/* Allocate both pools of level handles. They survive map changes. */
+/* Allocates a pool of level handles for each list, campaign and multiplayer. Each handle is an
+   s_level_datum record for one map. Both pools survive map changes. */
 void level_handle_tables_initialize(void);
 
 void level_handle_tables_dispose(void);

@@ -18,7 +18,7 @@
 // A unit is a character or vehicle. An actor is the AI that controls a unit.
 // A trigger interprets a pull. A barrel decides when to shoot, which muzzle to use and what to fire.
 // A burst lasts until the barrel pauses to recover. Chambering prepares the next round to fire.
-// A player locks on by keeping a target in aim for half a second. The shot can then follow the target.
+// A player locks on by holding the trigger with a target in aim for half a second. The shot can then follow the target.
 // A muzzle marker is a named position and direction on the visible model.
 // A dry fire is a rejected shot attempt. Only barrels with firing effects record it.
 // More weapon queries are in weapon_holder.cpp and weapon_target_lock.cpp.
@@ -873,18 +873,18 @@ void weapon_trigger_fire_charged_shot(long weapon_index, short trigger_index)
 {
 	s_weapon *weapon = weapon_get_unchecked(weapon_index);
 	s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
-	s_weapon_trigger_definition *trigger_definition = &definition->triggers[trigger_index];
+	s_weapon_trigger_definition *trigger_tag_entry = &definition->triggers[trigger_index];
 
-	if (trigger_definition->release_time > 0.0f)
+	if (trigger_tag_entry->release_time > 0.0f)
 	{
-		long ticks = real_to_long((real)g_game_time_globals->ticks_per_second * trigger_definition->release_time);
+		long ticks = real_to_long((real)g_game_time_globals->ticks_per_second * trigger_tag_entry->release_time);
 		weapon = weapon_get_unchecked(weapon_index);
 		weapon->triggers[trigger_index].state = _trigger_timed_release;
 		weapon->triggers[trigger_index].timer = (short)ticks;
 	}
 	else
 	{
-		short barrel_index = trigger_definition->second_barrel_index;
+		short barrel_index = trigger_tag_entry->second_barrel_index;
 		if (barrel_index != NONE)
 		{
 			s_weapon_barrel *barrel = &weapon->barrels[barrel_index];
@@ -918,12 +918,12 @@ bool weapon_trigger_can_charge(long weapon_index, short trigger_index)
 {
 	s_weapon *weapon = WEAPON_GET(weapon_index);
 	s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
-	s_weapon_trigger_definition *trigger_definition = &definition->triggers[trigger_index];
+	s_weapon_trigger_definition *trigger_tag_entry = &definition->triggers[trigger_index];
 	bool result = true;
 
-	if (trigger_definition->second_barrel_index != NONE)
+	if (trigger_tag_entry->second_barrel_index != NONE)
 	{
-		short barrel_index = trigger_definition->second_barrel_index;
+		short barrel_index = trigger_tag_entry->second_barrel_index;
 
 		if (barrel_index < definition->barrel_count && weapon->barrels[barrel_index].state != _barrel_idle)
 			result = false;
@@ -1738,13 +1738,13 @@ void weapon_trigger_begin_lock_on(long weapon_index, short trigger_index)
 void weapon_trigger_begin_charging(long weapon_index, short trigger_index)
 {
 	s_weapon *weapon = WEAPON_GET(weapon_index);
-	s_weapon_trigger_definition *trigger_definition = &WEAPON_DEFINITION(weapon)->triggers[trigger_index];
+	s_weapon_trigger_definition *trigger_tag_entry = &WEAPON_DEFINITION(weapon)->triggers[trigger_index];
 	s_weapon_trigger *trigger = &weapon->triggers[trigger_index];
 	long unit_index = weapon_get_owner_unit_index(weapon_index);
 	long ticks;
 
-	trigger->effect_index = weapon_play_effect(weapon_index, trigger_definition->effect_tag_index, NONE, 0.0f, 0.0f);
-	ticks = real_to_long((real)g_game_time_globals->ticks_per_second * trigger_definition->charge_build_time);
+	trigger->effect_index = weapon_play_effect(weapon_index, trigger_tag_entry->effect_tag_index, NONE, 0.0f, 0.0f);
+	ticks = real_to_long((real)g_game_time_globals->ticks_per_second * trigger_tag_entry->charge_build_time);
 	weapon = WEAPON_GET(weapon_index);
 	weapon->triggers[trigger_index].state = _trigger_charging;
 	weapon->triggers[trigger_index].timer = (short)ticks;
@@ -1835,7 +1835,7 @@ static inline bool weapon_state_replaceable(long current, long state)
 // Requests a weapon state and animation and returns true if the current state allows the request
 // or force bypasses the check. If the animation request fails or the weapon has no animation state, the weapon
 // keeps its state but still notifies the unit that has it in its inventory.
-// Any state can fall back to the idle clip. A request for idle itself also counts without a clip.
+// Any state can fall back to the idle clip. A request for idle itself also succeeds without a clip if its names match.
 // @retail 0x1058b0
 bool weapon_change_state_and_animation(long weapon_index, long state, bool force)
 {
@@ -2468,10 +2468,10 @@ void weapon_trigger_read_pull(long weapon_index, long trigger_index, bool *press
 {
 	s_weapon *weapon = WEAPON_GET(weapon_index);
 	s_weapon_trigger *trigger = &weapon->triggers[trigger_index];
-	s_weapon_trigger_definition *trigger_definition = &WEAPON_DEFINITION(weapon)->triggers[trigger_index];
-	real duration = g_game_time_globals->ticks_per_second * trigger_definition->hold_detection_time;
+	s_weapon_trigger_definition *trigger_tag_entry = &WEAPON_DEFINITION(weapon)->triggers[trigger_index];
+	real duration = g_game_time_globals->ticks_per_second * trigger_tag_entry->hold_detection_time;
 	long ticks = real_to_long(duration);
-	long threshold = (byte)(long)(trigger_definition->hold_pull_threshold * k_weapon_byte_scale);
+	long threshold = (byte)(long)(trigger_tag_entry->hold_pull_threshold * k_weapon_byte_scale);
 	*pressed = false;
 	*held = false;
 	*released = false;
@@ -2510,8 +2510,8 @@ void weapon_trigger_read_pull(long weapon_index, long trigger_index, bool *press
 	else
 		weapon_trigger_hold(weapon, ticks, threshold, pressed, held);
 
-	// A pull of zero is a release. Otherwise a press or hold that this pull has already reported is dropped. So is a
-	// hold after a press if the trigger's definition lets the press block it.
+	// A pull of zero without a press or hold is a release. Otherwise a press or hold that this pull has already
+	// reported is dropped. So is a hold after a press if the trigger's definition lets the press block it.
 	if (!weapon->trigger_pull && !*pressed && !*held)
 		*released = true;
 	else if (!*released)
@@ -2521,7 +2521,7 @@ void weapon_trigger_read_pull(long weapon_index, long trigger_index, bool *press
 		if (!*released && *held)
 		{
 			if ((TRIGGER_FLAGS(trigger) & k_trigger_detected_hold) ||
-				((trigger_definition->flags & k_trigger_press_blocks_hold) && (TRIGGER_FLAGS(trigger) & k_trigger_detected_press)))
+				((trigger_tag_entry->flags & k_trigger_press_blocks_hold) && (TRIGGER_FLAGS(trigger) & k_trigger_detected_press)))
 				*held = false;
 		}
 	}
@@ -2705,9 +2705,9 @@ void weapon_get_status(long weapon_index, s_weapon_status *status)
 	definition = WEAPON_DEFINITION(weapon);
 	if (definition->trigger_count > 0)
 	{
-		s_weapon_trigger_definition *trigger_definition = definition->triggers;
-		if (weapon->triggers[_first_trigger].state == _trigger_charged && trigger_definition->behavior == _trigger_behavior_press_and_hold &&
-			trigger_definition->hold_action == _trigger_action_charge)
+		s_weapon_trigger_definition *trigger_tag_entry = definition->triggers;
+		if (weapon->triggers[_first_trigger].state == _trigger_charged && trigger_tag_entry->behavior == _trigger_behavior_press_and_hold &&
+			trigger_tag_entry->hold_action == _trigger_action_charge)
 			status->is_charged = true;
 	}
 }
@@ -3169,9 +3169,9 @@ s_weapon_type_definition_view g_object_type_weapon =
 	{ &g_object_type_base, &g_object_type_item, &g_object_type_weapon }
 };
 
-// Asks the holder for a reload if the barrel's magazine holds too few rounds for a shot. Returns true if the magazine
-// has room and there are rounds in reserve. The result is true even if no request goes through. A request
-// needs a parent object and trigger input that is not blocked.
+// Asks the holder for a reload if the barrel's magazine holds too few rounds for a shot. Returns true if a reload is
+// needed and the magazine has room and rounds in reserve, even if no request goes through. A request needs a parent
+// object and trigger input that is not blocked.
 // Without room or reserves, a needed reload resets all triggers and starts recovery on firing barrels.
 // @retail 0x1023d0
 bool weapon_barrel_reload_if_empty(long weapon_index, long barrel_index)
@@ -3235,8 +3235,8 @@ void weapon_explode_and_delete(long weapon_index)
 void weapon_trigger_charge_expired(long weapon_index, short trigger_index)
 {
 	s_weapon *weapon = WEAPON_GET(weapon_index);
-	s_weapon_trigger_definition *trigger_definition = &WEAPON_DEFINITION(weapon)->triggers[trigger_index];
-	switch (trigger_definition->charge_expired_action)
+	s_weapon_trigger_definition *trigger_tag_entry = &WEAPON_DEFINITION(weapon)->triggers[trigger_index];
+	switch (trigger_tag_entry->charge_expired_action)
 	{
 	case _charge_expired_detonate:
 		weapon_explode_and_delete(weapon_index);
@@ -3259,8 +3259,8 @@ struct s_ammo_conversion_entry
 // *rounds. The pickup is a weapon of the same kind or an object that a magazine's definition converts into rounds.
 // Returns true if the last magazine with room got rounds from a weapon of the same kind, or if a conversion matched,
 // even for zero rounds. Distributed clients take nothing and return false.
-// A pickup that seems empty is deleted unless it can be dual wielded. It seems empty if no magazine that supplied
-// rounds has any left. Magazines that supplied none are not looked at.
+// On success, a pickup that seems empty is deleted unless it can be dual wielded. It seems empty if no magazine that
+// supplied rounds has any left. Magazines that supplied none are not looked at.
 // A local user_index enables the pickup sound. unit_index is the unit whose player the simulation tells of the pickup.
 // @retail 0xffc60
 bool __stdcall weapon_take_ammunition_from_object(long weapon_index, long pickup_index, long unit_index,
@@ -3388,7 +3388,7 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
 	s_weapon_barrel_definition *barrel_tag = &definition->barrels[barrel_index];
 	long unit_index = weapon_get_owner_unit_index(weapon_index);
 	long recoil_damage_index = NONE, effect_tag_index = NONE;
-	real heat_fraction = 0.0f, effect_scale = 0.0f;
+	real heat_fraction = 0.0f, effect_strength = 0.0f;
 	bool shot_accepted = false, battery_failure = false;
 	long rounds = barrel_tag->rounds_per_shot;
 	long extra_shot_count = 0;
@@ -3491,12 +3491,12 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
 			effect_kind = _firing_effect_dry_fire;
 			barrel->has_dry_fired = true;
 			barrel->has_unreported_dry_fire = true;
-			effect_scale = 1.0f;
+			effect_strength = 1.0f;
 			heat_fraction = 0.0f;
 		}
 		else
 		{
-			effect_scale = barrel->firing_level;
+			effect_strength = barrel->firing_level;
 			if (battery_failure)
 			{
 				effect_kind = _firing_effect_failure;
@@ -3620,12 +3620,12 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
 			marker.name = marker_name;
 			marker.position = markers[selected].matrix.position;
 			marker.forward = markers[selected].matrix.forward;
-			effect_new_on_object_node(NULL, effect_scale, effect_tag_index, visible_object_index,
+			effect_new_on_object_node(NULL, effect_strength, effect_tag_index, visible_object_index,
 				markers[selected].node_index, 1, &marker, heat_fraction, NULL, NULL, false);
 		}
 	}
 	else
-		barrel->effect_index = weapon_play_effect(weapon_index, effect_tag_index, barrel->effect_index, effect_scale, heat_fraction);
+		barrel->effect_index = weapon_play_effect(weapon_index, effect_tag_index, barrel->effect_index, effect_strength, heat_fraction);
 }
 
 // Resets the trigger to idle and clears its timer.
@@ -4560,10 +4560,10 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
 		s_unit_record const *controlling_unit = UNIT_RECORD_AT(controlling_unit_index);
 		if (controlling_unit->controlling_player != NONE)
 		{
-			s_projectile_definition const *projectile_definition =
+			s_projectile_definition const *fired_projectile_tag =
 				(s_projectile_definition const *)g_tag_instances[projectile_tag & k_tag_index_mask].bytes;
 			u_damage_kind_code code;
-			code.damage_kind = projectile_definition->damage_reporting_type;
+			code.damage_kind = fired_projectile_tag->damage_reporting_type;
 			shot_id = player_shot_log_add(controlling_unit->controlling_player, code.raw & k_damage_reporting_mask);
 		}
 	}
@@ -4838,11 +4838,11 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
 				// from the usual projectile's unscaled speed even if the second barrel supplies the shot.
 				if (actor_launch_speed > 0.0f)
 				{
-					s_projectile_definition const *projectile_definition =
+					s_projectile_definition const *fired_projectile_tag =
 						(s_projectile_definition const *)g_tag_instances[BARREL_SETTING(long, barrel_tag, projectile_definition_index) & k_tag_index_mask].bytes;
-					if (projectile_definition->launch_speed > actor_launch_speed)
+					if (fired_projectile_tag->launch_speed > actor_launch_speed)
 						vector3f_add_scaled(&creation.linear_velocity, &creation.forward,
-							actor_launch_speed - projectile_definition->launch_speed, &creation.linear_velocity);
+							actor_launch_speed - fired_projectile_tag->launch_speed, &creation.linear_velocity);
 				}
 
 				// The shot ID and target are in place before the first movement can register a hit.

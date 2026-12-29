@@ -71,7 +71,7 @@ public:
 	virtual void remove_body(void *body);
 	/* The world can call this between the removals and the additions when it rechecks overlaps after a filter change.
 	   No volume in the game does anything here. */
-	virtual void overlaps_changed() {}
+	virtual void on_overlap_refilter() {}
 
 	union
 	{

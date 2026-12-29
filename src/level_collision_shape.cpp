@@ -32,7 +32,7 @@ public:
 };
 
 // Construct the collision shapes for one BSP. The original calls this function out of line.
-__declspec(noinline) void collision_bsp_construct_shapes(long shape_storage, void *collision_bsp);
+__declspec(noinline) void collision_bsp_construct_shapes(long shape_storage, void *collision_tree);
 
 // The three shapes fit their places in the tag's storage.
 CHECK_LAYOUT(sizeof(c_bsp_surface_collection) <= sizeof(((s_bsp_shape_storage *)0)->surfaces));
@@ -41,9 +41,9 @@ CHECK_LAYOUT(sizeof(c_bsp_shape_tree) == sizeof(((s_bsp_shape_storage *)0)->tree
 
 // Builds the surface collection, tree and wrapper in the tag's storage if the BSP has surfaces.
 // @retail 0x246c60
-void collision_bsp_construct_shapes(long shape_storage, void *collision_bsp)
+void collision_bsp_construct_shapes(long shape_storage, void *collision_tree)
 {
-	s_bsp3d *source = (s_bsp3d *)collision_bsp;
+	s_bsp3d *source = (s_bsp3d *)collision_tree;
 	s_bsp_shape_storage *storage = (s_bsp_shape_storage *)shape_storage;
 
 	if (source->surface_count > 0)

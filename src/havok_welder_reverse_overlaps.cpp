@@ -6,7 +6,7 @@
 #include "havok_welder_reverse_overlaps.h"
 #include "havok_tree_overlap.h"
 
-// Tests the wrapped tree for overlap with the other body and reports each overlapping tree part first.
+// Tests the wrapped tree for overlaps and reports each pair with the tree part as the first body.
 // The query takes the unwrapped tree second, with the wrapper's key and placement.
 // The caller's stop flag does not reach the tree query.
 // @retail 0x2f98d0

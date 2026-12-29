@@ -1,7 +1,8 @@
 /* These routines pack and unpack player profiles and matchmaking probe replies.
    Matchmaking rates the roster, finds openings for parties and teams and estimates how many players
-   a host candidate can support. Host election is separate. The transport looks up addresses,
-   starts secure connections, makes up session IDs and manages the pool of network probes. */
+   a host candidate can support. Host election is separate.
+   The transport looks up this console's address, starts secure connections, generates random
+   identifiers and manages the pool of network probes. */
 
 #ifndef NETWORK_SESSION_CODECS_H
 #define NETWORK_SESSION_CODECS_H
@@ -34,6 +35,8 @@ struct s_matchmaking_ratings
 	s_message_identity identities[MAXIMUM_PLAYERS_PER_SESSION];
 	long hopper_levels[MAXIMUM_PLAYERS_PER_SESSION];
 	long hopper_ratings[MAXIMUM_PLAYERS_PER_SESSION];
+	/* The level used for matching, or NONE if unknown. The playlist can raise a low level
+	   to the lowest one that can play with the party's highest. */
 	long adjusted_levels[MAXIMUM_PLAYERS_PER_SESSION];
 	long party_indices[MAXIMUM_PLAYERS_PER_SESSION];
 
@@ -44,8 +47,8 @@ struct s_matchmaking_ratings
 	long averages[MAXIMUM_PLAYERS_PER_SESSION];
 	s_message_identity group_identities[MAXIMUM_PLAYERS_PER_SESSION];  /* shared clan IDs */
 	long imbalance;  /* player count of the largest team minus that of the smallest, or zero without teams */
-	dword add_mask;    /* bit zero admits a party of one */
-	dword group_mask;  /* sizes that can join as a whole team, also starting at one */
+	dword add_mask;    /* allowed party sizes, with bit zero for a party of one */
+	dword group_mask;  /* same as add_mask while the match needs more whole teams, otherwise zero */
 };
 CHECK_SIZE(s_matchmaking_ratings, 0x364);
 CHECK_OFFSET(s_matchmaking_ratings, average, 0x0);
@@ -130,7 +133,8 @@ bool __fastcall transport_security_connect(const s_network_address_and_port *add
 /* Returns the state of a secure connection as an e_transport_connect_status. */
 long __fastcall transport_security_get_connect_status(const s_network_address_and_port *address);
 
-/* Fill the eight bytes of a session ID, retrying until at least one byte is nonzero. */
+/* Generate an eight-byte random identifier for a System Link search or a join attempt.
+   Retry until at least one byte is nonzero. */
 void __fastcall transport_get_random_identifier(byte *buffer);
 
 /* Saves the console's six-byte Ethernet address, which the transport keeps separately from its network address. */
@@ -143,11 +147,12 @@ void __fastcall qos_attempts_initialize(void);
    fails to release its probe. */
 void __fastcall qos_attempts_release_all(void);
 
-/* Selects a host candidate and estimates how many players its upload rate supports.
+/* Estimates how many players the member best placed to host could carry, and gives its two rates. It makes nobody the
+   host.
    Start with current_host or NONE. The current host stays the default even if it fails the tests
    for a replacement. A replacement must reach every machine, meet the connection limits and improve
    upload bandwidth by the configured margin. Each output is optional. Rates are bits per second. */
-void __fastcall network_session_choose_best_host(
+void __fastcall network_session_estimate_hosting_capacity(
 	long current_host, const s_network_session_membership *membership, long *host_out, long *download_out,
 	long *upload_out, long *player_limit_out);
 

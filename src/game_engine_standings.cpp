@@ -1,7 +1,9 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* The standings of a multiplayer game: the order of the players and teams, their ranks, and the events that
-   tell who takes, loses or ties for the lead. Players and teams are compared by lists of criteria, one
-   after the other, until one tells them apart. Start at game_engine_refresh_round_leaders, at the end. */
+   tell who takes, loses or ties for the lead. The standings are a sorted list with the ranks (s_standings in
+   globals.h). Players and teams are compared by lists of criteria, one after the other, until one tells them
+   apart. A rank is twice the number of those ahead, plus 1 for a tie, so 0 and 1 are both first place.
+   Start at game_engine_refresh_round_leaders, at the end. */
 
 #include "base_definitions.h"
 #include "array_sort.h"
@@ -18,6 +20,7 @@
 #include "game_engine_respawn_rules.h"
 #include "game_engine_state_queries.h"
 
+/* The criteria by which two players or two teams can be compared. */
 enum e_rank_criterion
 {
 	_rank_stayed_in_game = 0,
@@ -39,29 +42,24 @@ enum e_rank_criterion
 	_rank_team_deaths = 16,
 	_rank_team_assists = 17,
 	_rank_team_index = 18,
-	_rank_end = 0xff
+	_rank_end = 0xff /* ends a list of criteria */
 };
 
 enum
 {
-	k_team_batch = 4,
+	k_team_batch = 4, /* teams tested in one pass of a loop */
 	k_rank_tie_flag = 1,
-	k_second_place_rank = 2,
-	_player_took_lead = 25,
-	_team_took_lead = 26,
-	_player_lost_lead = 27,
-	_team_lost_lead = 28,
-	_player_tied_lead = 29,
-	_team_tied_lead = 30
+	k_second_place_rank = 2
 };
 
+/* What the sorter hands on to the comparison of two players or teams. */
 struct s_score_sort_context
 {
 	const byte *criteria;
 	bool break_ties_by_team_index;
 };
 
-// Returns true when the active game type uses teams.
+// Returns true if a multiplayer engine is present and the game variant enables teams.
 PRIVATE inline bool score_has_teams(void)
 {
 	bool result = false;
@@ -71,13 +69,14 @@ PRIVATE inline bool score_has_teams(void)
 }
 
 // Compares two teams by one criterion. A positive result puts the second team ahead, a negative one the first.
-// Only the display sort breaks ties by team index.
+// Only the sort of the standings breaks ties by team index.
 // @retail 0x23f990
 long game_engine_compare_team_criterion(long first, long second, char criterion, bool break_ties_by_team_index)
 {
 	c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
-	// Both comparisons use s_game_engine_globals::statborg, the full table at g_multiplayer_match_state->score_view.
-	// They use the byte offset of statborg to match the original's code.
+	// The team and player comparisons need the full table of player and team statistics.
+	// g_multiplayer_match_state->score_view names only the round scores.
+	// Both use the byte offset of s_game_engine_globals::statborg to match the original's code.
 	s_statborg *table = 0;
 	if (engine)
 		table = (s_statborg *)((byte *)g_multiplayer_match_state + offsetof(s_game_engine_globals, statborg));
@@ -323,17 +322,17 @@ long game_engine_get_team_rank(long team, long mode)
 	return (tied > 0) + 2 * better;
 }
 
-// Returns the rank of a team among those in the display, which is the list of standings. The teams in it are
-// sorted, so the first one behind ends the count.
+// Returns the rank of a team among those in the standings. The teams in it are sorted, so the first one behind
+// ends the count.
 // @retail 0x23fd10
-long scoreboard_get_team_rank(long mode, long team, const s_score_display *display)
+long scoreboard_get_team_rank(long mode, long team, const s_standings *standings)
 {
 	long better = 0;
 	long tied = 0;
 	const byte *criteria = score_criteria(mode);
-	for (long i = 0; i < display->team_count; i++)
+	for (long i = 0; i < standings->team_count; i++)
 	{
-		long other = display->teams[i];
+		long other = standings->teams[i];
 		if (team != other)
 		{
 			long order = game_engine_compare_teams(criteria, team, other, false);
@@ -348,17 +347,17 @@ long scoreboard_get_team_rank(long mode, long team, const s_score_display *displ
 	return (tied > 0) + 2 * better;
 }
 
-// Returns the rank of a player among those in the display. The count ends at the first player behind.
-// The display can break team ties by index, but this comparison does not.
+// Returns the rank of a player among those in the standings. The count ends at the first player behind.
+// The order of the standings can break team ties by index, but this comparison does not.
 // @retail 0x23fc40
-long scoreboard_get_player_rank(long mode, long player, const s_score_display *display)
+long scoreboard_get_player_rank(long mode, long player, const s_standings *standings)
 {
 	long better = 0;
 	long tied = 0;
 	const byte *criteria = score_criteria(mode);
-	for (long i = 0; i < display->player_count; i++)
+	for (long i = 0; i < standings->player_count; i++)
 	{
-		long other = display->players[i];
+		long other = standings->players[i];
 		if (player != other)
 		{
 			long order = 0;
@@ -431,80 +430,80 @@ PRIVATE inline bool score_team_present(long team)
 	return result;
 }
 
-// Fills the display with all players and participating teams, sorted and with their ranks.
+// Fills the standings with all players and participating teams, sorted and with their ranks.
 // With break_ties_by_team_index set, the lower team index comes first when the other team criteria tie.
 // Tied teams still share a place, because the ranks leave the index out. The count for a player's rank then
 // ends at the first player behind, so a better player further down, on a tied team, can be missed.
 // @retail 0x23f3e0
-void game_engine_build_standings(s_score_display *display, long mode, bool break_ties_by_team_index)
+void game_engine_build_standings(s_standings *standings, long mode, bool break_ties_by_team_index)
 {
 	const byte *criteria = score_criteria(mode);
 	s_record_pool *pool = g_player_records;
-	display->player_count = 0;
-	display->team_count = 0;
+	standings->player_count = 0;
+	standings->team_count = 0;
 	long cursor = NONE;
 	long player;
 	while (score_next_entry(pool, &cursor, &player) != NULL)
 	{
-		display->players[display->player_count++] = player;
+		standings->players[standings->player_count++] = player;
 	}
 	// Rank every player, including those who left.
 	s_score_sort_context player_context;
 	player_context.criteria = criteria;
 	player_context.break_ties_by_team_index = break_ties_by_team_index;
 	c_array_sorter sorter;
-	sorter.sort_4byte(display->players, display->player_count, scoreboard_player_is_after, &player_context);
-	for (long i = 0; i < display->player_count; i++)
-		display->player_ranks[i] = (char)scoreboard_get_player_rank(mode, display->players[i], display);
+	sorter.sort_4byte(standings->players, standings->player_count, scoreboard_player_is_after, &player_context);
+	for (long i = 0; i < standings->player_count; i++)
+		standings->player_ranks[i] = (char)scoreboard_get_player_rank(mode, standings->players[i], standings);
 	if (score_has_teams())
 	{
 		// Keep the four tests together so the compiler advances by a group of teams.
 		for (long team = 0; team < k_variant_team_limit; team += k_team_batch)
 		{
 			if (score_team_present(team))
-				display->teams[display->team_count++] = (short)team;
+				standings->teams[standings->team_count++] = (short)team;
 			if (score_team_present(team + 1))
-				display->teams[display->team_count++] = (short)(team + 1);
+				standings->teams[standings->team_count++] = (short)(team + 1);
 			if (score_team_present(team + 2))
-				display->teams[display->team_count++] = (short)(team + 2);
+				standings->teams[standings->team_count++] = (short)(team + 2);
 			if (score_team_present(team + 3))
-				display->teams[display->team_count++] = (short)(team + 3);
+				standings->teams[standings->team_count++] = (short)(team + 3);
 		}
 		s_score_sort_context team_context;
 		team_context.criteria = criteria;
 		team_context.break_ties_by_team_index = break_ties_by_team_index;
-		sorter.sort_2byte((word *)display->teams, display->team_count, scoreboard_team_is_after, &team_context);
-		for (long j = 0; j < display->team_count; j++)
-			display->team_ranks[j] = (char)scoreboard_get_team_rank(mode, display->teams[j], display);
+		sorter.sort_2byte((word *)standings->teams, standings->team_count, scoreboard_team_is_after, &team_context);
+		for (long j = 0; j < standings->team_count; j++)
+			standings->team_ranks[j] = (char)scoreboard_get_team_rank(mode, standings->teams[j], standings);
 	}
 }
 
-/* Returns the team's rank in the display, or NONE if no slot matches.
+/* Returns the team's rank in the standings, or NONE if no slot matches.
    Searches all eight slots, even past team_count. */
-PRIVATE inline char score_team_rank(const s_score_display *display, short identifier)
+PRIVATE inline char score_team_rank(const s_standings *standings, short identifier)
 {
 	long rank = NONE;
 	for (long i = 0; i < k_variant_team_limit; i++)
 	{
-		if (identifier == display->teams[i])
+		if (identifier == standings->teams[i])
 		{
-			rank = display->team_ranks[i];
+			rank = standings->team_ranks[i];
 			break;
 		}
 	}
 	return (char)rank;
 }
 
-/* Returns the player's rank in the display, or NONE if no slot matches.
+/* Returns the player's rank in the standings, or NONE if no slot matches.
    Searches all sixteen slots, even past player_count. */
-PRIVATE inline char score_player_rank(const s_score_display *display, long identifier)
+PRIVATE inline char score_player_rank(const s_standings *standings, long identifier)
 {
 	long rank = NONE;
 	for (long i = 0; i < k_variant_player_limit; i++)
 	{
-		if (identifier == display->players[i])
+		if (identifier == standings->players[i])
 		{
-			rank = display->player_ranks[i];
+			rank = standings->player_ranks[i];
 			break;
 		}
 	}
@@ -515,12 +514,13 @@ PRIVATE inline char score_player_rank(const s_score_display *display, long ident
 // A missing rank in either set of standings suppresses the announcement.
 // Distributed clients send no announcements.
 // @retail 0x23fdd0
-void __stdcall game_engine_send_lead_events(const s_score_display *previous, const s_score_display *current)
+void __stdcall game_engine_send_lead_events(const s_standings *previous, const s_standings *current)
 {
 	bool teams = false;
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 		teams = TEST_FIELD_BIT(g_current_game->variant_flags.teams_enabled);
-	// Existing leaders can fall behind or take sole possession of first place.
+	// Existing leaders can fall behind or take sole possession of first place. A rank divided by 2 is the place,
+	// with 0 for the first.
 	long previous_count = teams ? previous->team_count : previous->player_count;
 	for (long i = 0; i < previous_count; i++)
 	{
@@ -541,10 +541,10 @@ void __stdcall game_engine_send_lead_events(const s_score_display *previous, con
 			if (current_top)
 			{
 				if (previous_tied && !current_tied)
-					event_code = teams ? _team_took_lead : _player_took_lead;
+					event_code = teams ? _match_event_team_took_lead : _match_event_player_took_lead;
 			}
 			else
-				event_code = teams ? _team_lost_lead : _player_lost_lead;
+				event_code = teams ? _match_event_team_lost_lead : _match_event_player_lost_lead;
 		}
 		if (event_code != NONE)
 		{
@@ -575,12 +575,12 @@ void __stdcall game_engine_send_lead_events(const s_score_display *previous, con
 		{
 			if (current_rank == k_rank_tie_flag)
 			{
-				long mode = g_current_game->engine_index;
-				if (mode != _match_engine_oddball && mode != _match_engine_king_of_the_hill && mode != _match_engine_territories)
-					event_code = teams ? _team_tied_lead : _player_tied_lead;
+				long engine_index = g_current_game->engine_index;
+				if (engine_index != _match_engine_oddball && engine_index != _match_engine_king_of_the_hill && engine_index != _match_engine_territories)
+					event_code = teams ? _match_event_team_tied_lead : _match_event_player_tied_lead;
 			}
 			else
-				event_code = teams ? _team_took_lead : _player_took_lead;
+				event_code = teams ? _match_event_team_took_lead : _match_event_player_took_lead;
 		}
 		if (event_code != NONE)
 		{
@@ -600,15 +600,15 @@ void __stdcall game_engine_send_lead_events(const s_score_display *previous, con
 // @retail 0x23f6e0
 void game_engine_refresh_round_leaders()
 {
-	s_score_display display;
+	s_standings standings;
 	s_game_engine_globals *globals = game_engine_multiplayer_state();
 	if (g_game_engine_table[globals->engine_index] && globals->round_state == _match_round_active &&
 		(g_current_game->simulation_mode == _simulation_distributed_client || globals->requested_round_state == _match_round_active) &&
 		(globals->flags & k_scores_changed))
 	{
-		game_engine_build_standings(&display, _rank_current_round, false);
-		game_engine_send_lead_events(&game_engine_multiplayer_state()->previous_standings, &display);
-		memcpy(&game_engine_multiplayer_state()->previous_standings, &display, sizeof(display));
+		game_engine_build_standings(&standings, _rank_current_round, false);
+		game_engine_send_lead_events(&game_engine_multiplayer_state()->previous_standings, &standings);
+		memcpy(&game_engine_multiplayer_state()->previous_standings, &standings, sizeof(standings));
 		game_engine_multiplayer_state()->flags &= ~k_scores_changed;
 	}
 }

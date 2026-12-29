@@ -11,7 +11,8 @@ enum e_havok_stream_result
 	_havok_stream_result_failure = 1
 };
 
-/* The reader retains its source. All positions in the buffer and the mark limit count bytes. */
+/* The reader retains its source. All positions in the buffer and the mark limit count bytes.
+   While the mark is valid, a refill saves the bytes from the mark up to position for a rewind. */
 class c_havok_buffered_reader : public c_havok_stream_reader
 {
 public:
@@ -41,8 +42,8 @@ public:
 	/* Skips up to count bytes and returns the number counted as skipped, which is short only if a refill
 	   fails. Before a refill the rest of the buffer counts without advancing position, so a failed refill
 	   can leave those bytes readable. A positive mark can leave them out of the saved data. With a valid
-	   mark at zero, skip can count them again or overwrite unread bytes. If the saved bytes fill the
-	   buffer and none are unread, skip loops forever like read. */
+	   mark at zero, skip can count them again or overwrite unread bytes. If a refill leaves the buffer
+	   full with no unread bytes, skip loops forever like read. */
 	virtual long skip(long count);
 
 	/* Reports support for marks when capacity is nonzero. */

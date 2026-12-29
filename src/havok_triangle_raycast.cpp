@@ -60,8 +60,8 @@ struct s_havok_convex_ray_output
 	float fraction;
 };
 
-// Casts a ray against the triangle and returns whether it hits. A hit writes to output how far along the ray it lies,
-// as a fraction, the unit normal and NONE for the key.
+// Returns whether the ray hits the triangle. The ray and the hit normal are in the triangle's local space.
+// A hit writes the fraction along the ray, the unit normal and NONE for the key to output.
 // Only a crossing closer than the hit already in output counts. A ray that starts on the plane and leaves it
 // can hit at fraction zero. A ray that ends on the plane or lies in it misses.
 // The unit normal faces the ray's start. A start on the plane gets the reversed face normal.

@@ -88,8 +88,9 @@ long interpolator_resume(long name);
 
 /* Return the tag function's output for the ramp at the given scenario index.
    interpolator_evaluate uses the supplied raw value. interpolator_evaluate_current uses the ramp's
-   current raw value. Both add accumulated input first. A scale ramp multiplies the fraction before
-   mapping to scalar bounds. If the scale ramp has its own scale, the outer ramp gives zero. */
+   current raw value. Both add accumulated input first. A scale ramp multiplies the curve's fraction by its
+   own output. For scalar output, clamp the product to [0, 1] and map it to the tag function's bounds.
+   For color output, return the product. If the scale ramp has its own scale, the outer ramp gives zero. */
 real __stdcall interpolator_evaluate(long index, real input);
 real interpolator_evaluate_current(long index);
 

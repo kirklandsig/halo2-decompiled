@@ -26,8 +26,8 @@ bool __fastcall polygon2d_is_point_inside(
 	point2f const *points, short count, point2f const *point, real epsilon);
 
 /* Clips a nonempty polygon at the line, keeping the side the normal points to, and returns the number
-   of vertices left. In place, the input limit is 512 vertices. If the result needs more than capacity
-   vertices, the function restores the input and returns NONE. Otherwise the result is zero
+   of vertices left. In place, the input limit is 512 vertices. If the output is full before the next
+   vertex is added, the function restores the input and returns NONE. Otherwise the result is zero
    if no vertex is beyond epsilon on the retained side. If at least one is beyond epsilon on that
    side and none is beyond epsilon on the discarded side, the original polygon is restored.
    A split leaving fewer than three vertices gives zero.

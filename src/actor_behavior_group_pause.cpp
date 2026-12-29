@@ -39,8 +39,8 @@ s_slot_action_handler g_actor_behavior_group_pause =
 	0, 0, 0
 };
 
-// Returns the actor at the pool index without checking whether the slot is still occupied.
-// Force the lookup inline here. Other callbacks use the ordinary inline actor_get.
+// Like actor_get, this lookup assumes the pool slot is occupied.
+// Force it inline here. The other callbacks use actor_get.
 PRIVATE __forceinline s_actor_view *actor_get_unchecked(long actor_index)
 {
 	return (s_actor_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * sizeof(s_actor_view));

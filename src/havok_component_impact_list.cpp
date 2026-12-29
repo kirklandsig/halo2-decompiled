@@ -31,7 +31,7 @@ inline void impact_data_set(
 	point3f const *position,
 	vector3f const *normal,
 	long friction_point_index,
-	s_physics_model_shape_key const *joint)
+	s_physics_model_element_key const *joint)
 {
 	impact_data->from_contact_creation = from_contact_creation;
 	impact_data->component_a = component_a;

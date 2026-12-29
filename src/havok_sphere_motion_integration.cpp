@@ -1,9 +1,10 @@
 // @flags /O2 /GL-
-// Each step saves the sphere's velocities for interpolation, advances its centre and normalizes
-// its new rotation. The rotation matrix then places the body relative to its centre of mass.
+// Each step saves the sphere's velocities for interpolation, advances its center and normalizes
+// its new rotation. The rotation matrix then places the body relative to its center of mass.
 #include "sphere_motion.h"
 
-// The mask clears the scalar part when angular velocity becomes a rotation quaternion.
+// The step functions in havok_motion_integration.h use this mask to clear the scalar part
+// of the angular velocity quaternion. Other motion files share this copy.
 extern __declspec(align(16)) const unsigned long g_havok_motion_xyz_mask[k_havok_matrix_lane_count] =
 	{k_havok_motion_keep_lane, k_havok_motion_keep_lane, k_havok_motion_keep_lane, 0};
 

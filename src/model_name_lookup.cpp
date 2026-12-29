@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-// These lookups turn model names used by objects and scripts into indices.
+// These lookups turn variant, region and permutation names from objects and scripts
+// into indices within a given model.
 // A region is a named part of the model. A permutation is one choice for that part.
 // A variant selects which choices can appear together. The model lists variants and
 // regions separately. Each region has its own list of permutations.

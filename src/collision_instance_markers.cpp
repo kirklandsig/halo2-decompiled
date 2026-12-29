@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The shapes that stand for the instances of the level's geometry when the physics engine casts a ray through a
-   cluster's tree of instances: the collection of all of them, which makes a marker for one instance at a time, and
-   that marker. */
+/* An instance places a reusable mesh in the level. When the physics engine casts a ray through a cluster's
+   tree of instances, the collection makes a marker for each candidate. The marker has no geometry of its own.
+   It passes the node to a callback that tests the ray against the instance's geometry. */
 
 #include "collision_instance_markers.h"
 #include "shape_user_value.h"

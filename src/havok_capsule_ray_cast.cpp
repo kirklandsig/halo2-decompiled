@@ -130,7 +130,7 @@ struct s_havok_capsule_cap_ray
 	long filter;
 };
 
-// the squared length of a vector's first three terms, in the first
+// The first lane of the result holds the sum of the squares of x, y and z.
 __forceinline __m128 havok_capsule_ray_length_squared(__m128 const &value)
 {
 	__m128 const product = _mm_mul_ps(value, value);

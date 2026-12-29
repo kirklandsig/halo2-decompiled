@@ -41,6 +41,7 @@ bool zlib_block_compress(byte const *source, dword source_size, byte *destinatio
 	bool result = false;
 	if (capacity >= k_zlib_block_header_size)
 	{
+		// The pool has no user data or callbacks. Without a release callback, we must return it ourselves.
 		s_loop_allocator *pool = (s_loop_allocator *)texture_cache_borrow_with_timeout(
 			k_zlib_compression_pool_size, 0, 0, 0, k_zlib_cache_updates, k_zlib_borrow_timeout_seconds);
 		if (pool)

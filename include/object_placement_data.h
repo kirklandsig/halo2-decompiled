@@ -46,6 +46,8 @@ enum { k_campaign_use_default_team = 0 };
 struct s_object_placement_data
 {
 	long tag_index;  /* object definition, NONE cancels placement */
+	/* A scenario placement and its live object share this identifier. The three views of its eight
+	   bytes let callers copy it as two longs or check the source separately. */
 	union
 	{
 		s_placement_identifier identifier;

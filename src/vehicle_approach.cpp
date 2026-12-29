@@ -30,7 +30,7 @@ static inline void vehicle_approach_left_perpendicular(vector2f const *direction
 	left->j = direction->i;
 }
 
-/* Turns the horizontal direction around, to pass the vehicle on the other side. */
+/* Turns the horizontal direction around. */
 static inline void vehicle_approach_reverse_direction(vector2f *direction)
 {
 	direction->i = 0.0f - direction->i;

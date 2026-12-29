@@ -60,7 +60,8 @@ bool saved_game_file_write_async(long file_index, wchar_t const *new_name, void 
 			file = saved_game_file_new(file_storage, file_index, (s_saved_game_file_location const *)&location);
 		}
 
-		// An unchanged name starts in the copy_done state, so the first turn writes the main save.
+		// With the same name, the file record starts at _saved_game_file_copy_done.
+		// The worker skips the copy and writes the main save on its first turn.
 		if (file)
 			queued = saved_game_file_write_begin(buffer, size, false, write_task);
 	}

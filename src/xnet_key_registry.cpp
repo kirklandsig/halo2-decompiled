@@ -8,6 +8,8 @@
 
 // The upper four bits of the first byte select the key type.
 #define k_xnkid_low_bits_mask 0xf
+
+// XNet supplies the IPv4 address in network byte order. The transport stores it in host byte order.
 #define BYTE_SWAP_LONG(v) ((((v) & 0xff0000) | ((v) >> 16)) >> 8 | ((((v) << 16) | ((v) & 0xff00)) << 8))
 
 // Replaces a session's key and returns true if the registry entry is valid afterward.

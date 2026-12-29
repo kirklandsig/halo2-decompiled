@@ -385,7 +385,7 @@ public:
 	c_gamertag_select_screen(long channel, long window_slot, word user_flags);
 
 	virtual void update_tree();
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	virtual screen_load_proc get_load_proc();
 
 	c_gamertag_select_list list;
@@ -418,7 +418,7 @@ c_gamertag_select_screen::c_gamertag_select_screen(long channel, long window_slo
    Back or B closes the screen and saves and ends any profile editing under way.
    The base screen handles other events. */
 // @retail 0x24b54c
-bool c_gamertag_select_screen::handle_event(s_widget_event *event)
+bool c_gamertag_select_screen::on_event(s_widget_event *event)
 {
 	bool result;
 
@@ -434,7 +434,7 @@ bool c_gamertag_select_screen::handle_event(s_widget_event *event)
 	}
 	else
 	{
-		result = c_ui_screen::handle_event(event);
+		result = c_ui_screen::on_event(event);
 	}
 	return result;
 }

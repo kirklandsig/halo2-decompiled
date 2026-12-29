@@ -73,7 +73,8 @@ struct s_havok_transform_agent_side
 	}
 };
 
-/* The dispatcher selects a factory by shape type. The factory receives the whole collision input. */
+/* The dispatcher selects a factory by the two shape types. The factory receives the whole collision input
+   and returns the child agent's address. contact_manager holds the address of the pair's contact manager. */
 typedef long (__cdecl *s_havok_transform_child_factory)(s_havok_transform_agent_side const *child_body,
 	c_havok_shape_type_view **other_body, void *collision_input, long contact_manager);
 

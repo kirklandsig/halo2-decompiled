@@ -7,8 +7,9 @@
 #include "layout_checks.h"
 #include "object_lifecycle.h"
 
-/* A partition keeps two lists. The cluster's links store item indices and an optional payload
-   after the header. The item's links store cluster indices in data_index. */
+/* One link in a list. Each cluster lists its items, and each item lists the clusters it touches.
+   In a cluster's list, data_index holds the item index and an optional payload follows this record.
+   In an item's list, data_index holds the cluster index. */
 struct s_data_reference
 {
 	short identifier;

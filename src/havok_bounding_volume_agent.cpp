@@ -10,7 +10,8 @@
 // handlers for the two shape types directly. The swapped forms take the bounded shape as the second body.
 // The dispatcher chooses the handler for each pair of shape types.
 // A collector receives hits as they are found. A cast tests for hits along a path.
-// The factory takes the address of dispatcher, the first field of the full query input.
+// The factory and the queries without an agent take the address of dispatcher as s_havok_dispatch *const *.
+// Since dispatcher is the first field, the same address gives each handler the full query input.
 // havok_timer_marks.h explains the timer labels.
 #include "havok_bounding_volume_agents.h"
 #include "sphere_box_contact.h"
@@ -268,7 +269,7 @@ void __cdecl havok_bounding_volume_query_penetrations(s_havok_child_query_body c
 	havok_timer_try_append("Et");
 }
 
-// Updates the collision filter on the outer agent and any existing inner agent.
+// Updates the collision filter on the agent for the bounding volume and on any existing inner agent.
 // @retail 0x2e77d0
 void c_havok_bounding_volume_agent::update_filter(s_havok_child_query_body const *bounded_body, void const *other_body, void const *input)
 {

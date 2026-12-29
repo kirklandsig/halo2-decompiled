@@ -1,6 +1,8 @@
 // @flags /O2 /Ob1 /Gr
-/* Three questions about the state of a game session: whether this machine hosts it, leads it, or is in it at
-   all. Also the constructor of the session manager, which only calls those of its states and its client. */
+/* Three questions about a game session: whether this machine hosts it, whether it leads it and whether the
+   session is live. The host applies changes to the roster and settings. The leader chooses the settings
+   and sends requests to the host if another machine hosts the session.
+   Also the constructor of the session manager, which only calls those of its states and its client. */
 
 #include "base_definitions.h"
 #include <xtl.h>

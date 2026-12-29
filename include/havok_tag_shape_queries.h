@@ -27,7 +27,8 @@ public:
 
 	/* Returns a one-vertex, 16-byte-stride layout using caller storage. */
 	s_havok_shape_vertex_layout get_descriptor() const;
-	/* Writes zero in all four lanes to out. Ignores direction_address. */
+	/* The sphere's only support vertex is its center at the local origin.
+	   Writes zero in all four lanes to out and ignores direction_address. */
 	void havok_sphere_get_support_vertex(long direction_address, __m128 *out) const;
 	/* Writes count zero vectors starting at out. Ignores indices_address. */
 	void havok_sphere_gather_vertices(long indices_address, int count, __m128 *out) const;

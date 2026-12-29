@@ -271,8 +271,8 @@ void __stdcall simulation_after_load(dword flags)
 					game_engine_on_authority_change(engine);
 			}
 			// The range check reads the simulation mode as a signed bit field to match the original's code.
-			s_game_options_mode_view *options_view = (s_game_options_mode_view *)g_current_game;
-			long simulation_mode = options_view->simulation_mode;
+			s_game_options_mode_view *mode_options = (s_game_options_mode_view *)g_current_game;
+			long simulation_mode = mode_options->simulation_mode;
 			if (simulation_mode >= _simulation_distributed_client && simulation_mode <= _simulation_distributed_authority)
 			{
 				game_engine_clear_simulation_entities();

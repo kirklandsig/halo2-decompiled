@@ -23,7 +23,7 @@
 // Writes the host's session settings, either all of them or the changes since a baseline. The baseline is the
 // version of the settings that the receiver needs before it can apply the changes. A full update has NONE.
 // The host sets a bit for each group that differs from the baseline. The listing ID, summary, round ID, roster
-// and destination have a second bit. The host leaves it clear to mark the old value absent.
+// and destination have a second bit. It says whether the new settings contain the value.
 // @retail 0x000af890
 void __stdcall message_parameters_update_encode(s_bitstream *stream, long size, s_message_parameters_update *message)
 {

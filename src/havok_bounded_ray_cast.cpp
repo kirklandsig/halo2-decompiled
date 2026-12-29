@@ -13,7 +13,9 @@ class c_query_callback;
 
 struct s_havok_bounded_ray_body;
 
-// A shape receives local endpoints. Collections use filter through s_havok_collection_ray_input.
+// The endpoints are in the shape's frame. collision_filter is the ray's filter key.
+// Collections read this as s_havok_collection_ray_input. The optional filter decides which children
+// to test. A null filter lets the ray test every child.
 struct s_havok_shape_local_ray
 {
 	s_havok_shape_local_ray() : filter(0) {}

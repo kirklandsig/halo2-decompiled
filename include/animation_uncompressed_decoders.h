@@ -1,5 +1,6 @@
-/* Uncompressed tracks supply the current frame's rotation, translation and scale.
-   Even an interpolation request reads just that frame into g_animation_decode_output. */
+/* The uncompressed animated codec reads one node's rotation, translation and scale from the
+   current frame into *g_animation_decode_output, even when asked to interpolate.
+   The quantized rotation and blend screen codecs also use the scale decoder for whole frames. */
 
 #ifndef ANIMATION_UNCOMPRESSED_DECODERS_H
 #define ANIMATION_UNCOMPRESSED_DECODERS_H

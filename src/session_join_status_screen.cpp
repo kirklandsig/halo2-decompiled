@@ -24,7 +24,7 @@ public:
 	c_session_join_status_screen(long channel, long window_slot, word user_flags);
 
 	virtual void update_tree();
-	virtual bool handle_event(s_widget_event *event) { return true; }
+	virtual bool on_event(s_widget_event *event) { return true; }
 	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 };

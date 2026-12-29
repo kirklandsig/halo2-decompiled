@@ -33,14 +33,14 @@ struct s_component_joint
 	short override_index;
 };
 
-/* A spring specifies the distance between its anchors at rest. */
+/* A spring specifies the distance between its anchors at rest. Its record starts with an s_component_joint. */
 struct s_component_joint_spring
 {
 	byte unknown00[0x78];
 	real rest_length;
 };
 
-/* A slider limits travel along its axis. */
+/* A slider limits travel along its axis. Its record starts with an s_component_joint. */
 struct s_component_joint_slider
 {
 	byte unknown00[0x78];

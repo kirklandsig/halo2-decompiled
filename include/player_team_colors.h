@@ -29,7 +29,7 @@ enum
 };
 
 /* Profiles and session players keep the four colors here as palette indices. A color or the model may be NONE.
-   emblem_flags has four valid bits. Bits 0 to 2 give the emblem functions their values
+   emblem_flags has four valid bits. Bits 0 to 2 each give one tag function its value
    (player_appearance_get_function_value in player_lifecycle.cpp). Bit 3 applies the player's colors to a unit
    outside multiplayer (game_engine_get_player_colors). */
 struct s_player_appearance

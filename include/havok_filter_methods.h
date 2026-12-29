@@ -1,5 +1,5 @@
 /* Defines the name and type methods of the world's default collision filter, and the description of its type.
-   HAVOK_FILTER_METHODS in havok_virtual_methods.h declares the methods. Only the PC version has them.
+   HAVOK_FILTER_METHODS in havok_virtual_methods.h declares the methods. The matching build leaves them out.
    They are those of every named object. The type's description is built when the program starts. It has no
    callbacks: the world makes the filter itself. It also has no type name and no items or members of its own.
    This header defines functions and a global variable, so it is included once in the program, by

@@ -76,7 +76,7 @@ void __stdcall actor_behavior_impulse_tick(long actor_index, s_slot *slot)
 // Requests the reaction pose and clears the firing request. The actor requests movement along the impulse
 // only if its direction has a dot product greater than 0.1 with the actor's forward vector.
 // @retail 0x1b7860
-void __stdcall actor_behavior_impulse_shake_set_pose(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_impulse_shake_control(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_impulse_reaction_slot *state = (s_impulse_reaction_slot *)slot;
@@ -113,7 +113,7 @@ s_slot_action_handler g_actor_behavior_impulse_reaction =
 		actor_behavior_impulse_priority, actor_behavior_impulse_evaluate, actor_behavior_impulse_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	0, actor_behavior_impulse_tick, actor_behavior_impulse_shake_set_pose
+	0, actor_behavior_impulse_tick, actor_behavior_impulse_shake_control
 };
 static c_slot_mask_initializer actor_impulse_reaction_initialize_mask(g_actor_behavior_impulse_reaction.head.mask,
 	g_actor_behavior_impulse_mask);

@@ -10,12 +10,15 @@
 class c_ui_screen;
 struct s_screen_parameters;
 
-/* Opens one category (e_variant_settings_page) for the controllers in the user_flags mask.
-   Lobby categories use the session variant.
-   Other categories use the variant being edited. */
+/* Opens one category of game variant settings for the controllers in the user_flags mask.
+   category_id is an e_variant_settings_page (settings_menu_rows.h).
+   Lobby categories use the session variant. Others use the variant open in the rules editor.
+   Pass a valid channel and window slot. If the window rejects the screen, the loader frees it
+   before this function stores the category in it. */
 void __stdcall variant_category_screen_open(long category_id, long channel, long window_slot, word user_flags);
 
-/* Queues the message screen in the requested window and returns it, or null if allocation fails. */
+/* Queues the Xbox Live message screen in the requested window and returns it, or null if allocation
+   fails. If no window accepts the request, the screen is freed and the returned pointer is invalid. */
 c_ui_screen *__stdcall message_display_screen_load(s_screen_parameters *parameters);
 
 /* Leaves the party and match sessions after a load failure and always returns true to close the dialog.

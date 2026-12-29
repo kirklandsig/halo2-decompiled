@@ -26,8 +26,9 @@ void __stdcall bandwidth_estimate_add_probe_result(const s_qos_result *result);
 /* Start a measurement when this machine begins to host a distributed game and end it when the hosting ends. */
 void __fastcall bandwidth_estimate_update(void);
 
-/* Work out the upload rate and the player limit from the saved samples. The rate starts at the lower of the
-   average peak and the average smoothed rate less a reserve. Probes can supply a missing estimate or raise it
+/* Work out the upload rate and the player limit from the saved samples. With enough hosting measurements,
+   average the peak and smoothed upload rates separately. Subtract the reserve from the smoothed average
+   and start with the lower of the two rates. Probes can supply a missing estimate or raise it
    in steps. Without an estimate, including when estimation is disabled, allow a full session. Each calculation
    also resets the observer's bandwidth counters and updates its voice limits. */
 void __fastcall bandwidth_estimate_recalculate(void);

@@ -20,7 +20,7 @@ enum
 
 enum { k_multiplayer_level_is_downloaded_flag = 1 << 0 };
 
-/* The campaign menu looks up this entry by map ID. The path of the map file is in
+/* The campaign menu looks up this entry by map ID. The scenario path is in
    s_campaign_path_entry (level_catalog.h). */
 struct s_campaign_level_entry
 {
@@ -56,7 +56,7 @@ CHECK_OFFSET(s_multiplayer_level_entry, display_order, 0xc4c);
 CHECK_OFFSET(s_multiplayer_level_entry, flags, 0xc50);
 
 /* One map in a catalog or menu list. The custom game menu shows downloaded maps when a signed-in
-   profile has reached the last campaign level on any difficulty, or when the campaign has no levels. */
+   profile has finished the last campaign level on any difficulty, or when the campaign has no levels. */
 struct s_level_datum
 {
 	short salt; /* Tells one use of the pool slot from the next (data_array.h). Zero when the slot is free. */

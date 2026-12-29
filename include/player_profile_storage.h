@@ -17,7 +17,9 @@ enum
 	k_saved_profile_name_capacity = 32,
 	k_saved_gamertag_capacity = 16,
 	_profile_default_bit = 0,
+	/* Guest and built-in profiles have this bit set in profile_flags. New saved profiles do not. */
 	k_profile_default_flag = 1 << _profile_default_bit,
+	/* A bit of controller_flags. */
 	k_profile_invert_look_flag = 1
 };
 
@@ -95,8 +97,8 @@ color3f __fastcall player_color_from_index(long index);
 void __fastcall player_profile_clear_to_defaults(s_player_profile *profile);
 
 /* Returns true if it loads the file or supplies a guest profile for NONE.
-   A failed read returns false but still terminates the existing name and checks subtitles
-   and appearance in settings. */
+   After a file read, it terminates the name, resets invalid subtitles to the default and clears
+   an invalid appearance. A failed read returns false but still repairs the existing settings. */
 bool __fastcall player_profile_load(long file_index, s_player_profile_settings *settings);
 
 /* Writes the profile under its own name, waits for the write to finish and returns true on success.

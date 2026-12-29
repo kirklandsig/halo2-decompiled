@@ -11,12 +11,13 @@
 #include "globals.h"
 #include "structure_geometry.h"
 
-/* Tells whether the tables have a place for a surface: one of 256 for the structure itself (NONE), or one of 8 for each of
-   1,024 instances. A surface without a place counts as whole and never breaks.
+/* Checks whether the surface index fits in the intact bits and the maps from surfaces to network slots.
+   Both have 256 entries for the structure itself (NONE) and 8 for each of 1,024 instances.
+   A surface outside the tables counts as whole and never breaks.
 
-   The places of the instances lie one instance after the other, and a number above 7 is good as long as it does not go
-   past the last of them. It then names a bit of a later instance, as 255 does for each surface that cannot break. The
-   game goes on with that bit. */
+   The instance entries are consecutive. A breakable_index above 7 selects an entry in a later instance
+   if it still fits in the tables. The game uses that entry even for index 255, which marks a face
+   that cannot break. */
 inline bool breakable_surface_has_place(long instance_index, long breakable_index)
 {
 	if (breakable_index < 0)

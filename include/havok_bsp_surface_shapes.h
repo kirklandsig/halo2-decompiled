@@ -7,7 +7,8 @@ struct s_surface_material_view;
 struct c_havok_level_tree_shape;
 struct c_havok_level_surface_collection;
 
-/* Used when both the surface's tag index and its material index are NONE. */
+/* Index of the default material in the globals tag. Contacts use it when no other material applies.
+   A surface uses it when both its model tag index and its material index are NONE. */
 extern short g_havok_default_material_index;
 
 /* The physics shape of the loaded level: the tree that searches it and the collection that builds its

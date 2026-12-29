@@ -64,7 +64,7 @@ struct s_saved_game_file_task_view
 CHECK_SIZE(s_saved_game_file_task_view, 0x10c);
 CHECK_OFFSET(s_saved_game_file_task_view, progress, 0x108);
 
-/* The header of a saved campaign, which the menu reads to resume it. This is a view of s_arena_header.
+/* The header of a saved campaign, which the menu reads to resume it. This is a view of s_saved_state_header.
    The campaign list reads just the level and difficulty from s_saved_state_header::session_options. */
 struct s_saved_game_header
 {
@@ -126,7 +126,9 @@ public:
 /* Store the next record in item and return true, or clear item and return false at the end. */
 bool list_item_iterator_next(s_list_item_iterator *iterator);
 
-/* Return the address of the display text, or zero. Missing string IDs and teams return NONE. */
+/* An s_widget_item describes what one group of widgets shows, such as a player's name and level.
+   These functions return the stored text address, string ID and team index, respectively.
+   A missing address returns zero. A missing string ID or team index returns NONE. */
 long __fastcall widget_item_record_text_pointer(s_widget_item *item);
 long __fastcall widget_item_get_text_id(s_widget_item *item);
 long __fastcall widget_item_get_team(s_widget_item *item);

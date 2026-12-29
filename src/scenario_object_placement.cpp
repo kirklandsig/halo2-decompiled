@@ -611,14 +611,14 @@ void __stdcall object_placement_on_bsp_change(short bsp_index)
 			s_scenario_object_placement *record =
 				((1 << iteration.object->placement_source) & k_scenario_placement_source_mask) ?
 					scenario_lookup_spawn_record(iteration.object->type, iteration.object->placement_index) : NULL;
-			bool hidden = TEST_FIELD_BIT(iteration.object->flags.is_removed_from_world);
+			bool removed_from_world = TEST_FIELD_BIT(iteration.object->flags.is_removed_from_world);
 			bool hidden_by_switch = TEST_FIELD_BIT(iteration.object->flags.hidden_by_bsp);
 			long object_index = iteration.iterator.object_index;
 			bool stays = object_placement_can_stay(object_index, record, bsp_index, previous_bsp_index);
 			bool keep = object_is_tied_to_player(object_index) ? true : stays;
 
-			// Objects hidden for other reasons stay hidden even when their BSP index changes below.
-			if (hidden)
+			// Objects removed for other reasons stay out of the world even when their BSP index changes below.
+			if (removed_from_world)
 			{
 				if (!keep)
 					continue;

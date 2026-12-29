@@ -1,8 +1,8 @@
 // @flags /O2 /GL-
-// When an island wakes or sleeps, world listeners receive the island first. Each entity's listeners
-// then receive that entity. Each list runs in reverse order. Removing a listener only clears its slot,
-// so a callback can leave during the notification. A second backward pass removes
-// empty slots without changing the order of the remaining listeners.
+// An island is a group of bodies that wake and sleep together. When it wakes or sleeps, world listeners
+// receive the island first. Each body's listeners then receive that body. Each list runs in reverse order.
+// A listener can remove itself during notification because removal only clears its slot.
+// A second backward pass removes empty slots without changing the order of the remaining listeners.
 
 #include "havok_island_activation_events.h"
 

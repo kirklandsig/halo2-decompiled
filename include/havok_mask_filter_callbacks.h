@@ -1,5 +1,5 @@
-/* Copy the leading word and all 32 collision masks between a live filter and its saved settings.
-   Each mask has one bit for every group its group can collide with. */
+/* Copy leading_word and all 32 group masks between a live collision group filter and its saved settings.
+   A set bit j in enabled[i] allows group i to collide with group j under the group mask test. */
 
 #ifndef HAVOK_MASK_FILTER_CALLBACKS_H
 #define HAVOK_MASK_FILTER_CALLBACKS_H

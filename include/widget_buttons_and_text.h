@@ -26,8 +26,9 @@ class c_ui_widget;
 void __fastcall widget_text_apply_definition(
 	c_label_widget_base *widget, short definition_index, s_text_block const *definition);
 
-/* Sets the style of a label and clears its text. The animation index is one-based. The layer is copied
-   uninitialized. The title and subtitle builders set it afterwards. */
+/* Sets the style of a label and clears its text. The animation index is one-based. flags takes the
+   k_text_block_ flags from screen_widgets.h. The function copies an uninitialized layer, so the caller
+   must set the layer afterwards, as the title and subtitle builders do. */
 void __fastcall widget_text_set_style(
 	c_label_widget_base *widget, short animation_index, short font, short flags, color4f const *color,
 	s_widget_bounds const *bounds);

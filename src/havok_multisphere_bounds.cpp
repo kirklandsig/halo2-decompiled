@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // The bounding box encloses all spheres after the body transform and includes the requested
-// tolerance on every side. The first three floats hold the centre and the fourth holds the radius.
+// tolerance on every side. Each sphere vector holds its center in the first three floats
+// and its radius in the fourth.
 
 #include "sphere_set_shape.h"
 #include "havok_matrix_compare.h"

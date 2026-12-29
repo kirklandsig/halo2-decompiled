@@ -8,7 +8,11 @@
 
 struct transform4x3f;
 
+/* Applying frame parameters or uploading node transforms sets this flag.
+   effect_sprite_upload_shader_constants clears it after the upload. */
 extern byte g_effect_sprite_constants_stale;
+/* particle_sprite_bind_shader_pass sets this flag even on failure.
+   After a successful bind, particle_render_sprite_pass clears it when the pass ends. */
 extern byte g_particle_sprite_pass_active;
 
 /* Refreshes the sprite vertex shader constants when marked stale. */
@@ -18,7 +22,8 @@ void __fastcall effect_sprite_upload_shader_constants(void);
 void __fastcall effect_sprite_set_attribute_slots(void);
 
 /* Sets up a sprite pass for a particle, particle model or shader tag and returns true if it loads
-   the requested vertex shader variant. The matrix places the sprites. A missing or incomplete
+   the requested vertex shader variant. variant is an offset from _vertex_shader_variant_quad
+   (shader_pass_records.h). The matrix places the sprites. A missing or incomplete
    vertex shader returns false and leaves the sprite pass marked active. */
 bool __fastcall particle_sprite_bind_shader_pass(
 	long tag, transform4x3f const *matrix, long variant, long stage, long pass);

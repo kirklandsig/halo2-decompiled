@@ -220,7 +220,7 @@ static __forceinline bool earlier_candidate(s_block_candidate const *candidate, 
 
 /* Looks up the block with the handle current and returns true. At the end of the list it returns false and
    sets boundary to the end of the page range instead. */
-static __forceinline bool try_next_span(s_page_cache_allocator const *cache, long current,
+static __forceinline bool try_get_block(s_page_cache_allocator const *cache, long current,
 	s_physical_block **block, long *boundary)
 {
 	if (current == NONE)
@@ -294,7 +294,7 @@ long __stdcall physical_memory_allocator_reserve(s_page_cache_allocator *cache, 
 			dword segment_time;
 			s_physical_block *block;
 			long boundary;
-			if (!try_next_span(cache, current, &block, &boundary))
+			if (!try_get_block(cache, current, &block, &boundary))
 			{
 				segment_time = 0;
 				segment_pages = boundary - offset;

@@ -1,6 +1,7 @@
-/* The animation, ragdoll and lunge fields of s_biped_movement_input. The mode setters copy points
-   and a clip together, and write the lunge velocity and support direction as points too.
-   Tracking uses the velocity as a vector. */
+/* Callers cast s_biped_movement_input to this type to access its animation, ragdoll and lunge fields.
+   The full record in character_physics_records.h names fields within unknown05, unknown54 and unknowndc.
+   The mode setters copy points and a clip together, and write the lunge velocity and support direction
+   as points too. Tracking uses the velocity as a vector. */
 
 #ifndef CHARACTER_MOTION_INPUT_H
 #define CHARACTER_MOTION_INPUT_H

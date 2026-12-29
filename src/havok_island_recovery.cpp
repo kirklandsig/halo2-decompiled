@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
-// Frees physics memory by fixing or deleting objects on islands marked for recovery.
+// Frees physics memory by making objects immovable or requesting their deletion on marked islands.
 // On a network client, an object linked to a simulation entity is a client copy. It stays, but its
 // bodies become fixed. Recovery requests deletion of the other objects it selects.
 // Bipeds and machines are set aside if a movable body on the island belongs to another kind of object.
@@ -64,7 +64,7 @@ struct s_havok_object_recovery_flags
 	long replication_entity_index;
 };
 
-// Fixes or deletes objects on islands marked for recovery to free physics memory.
+// Frees physics memory on marked islands by making objects immovable or requesting their deletion.
 // Does nothing if no recovery is pending or a cleanup is already running.
 // Selected client copies get fixed motion. The other selected objects get a deletion request.
 // Objects set aside for reinsertion leave the physics world and go back in.

@@ -286,7 +286,7 @@ __forceinline void havok_capsule_segment_find_contacts(s_havok_capsule_segment_b
 		fraction = numerator / length_squared;
 	}
 found:
-	// Build the primary contact if the closest points are within the combined radii and tolerance.
+	// Build the primary contact if its separation is below the current limit in slot 0.
 	__m128 const closest = _mm_add_ps(ends[0], havok_capsule_segment_scale(fraction, direction));
 	float const radii = radius + capsule->radius;
 	float const reach = radii + points->point.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane];

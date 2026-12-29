@@ -367,7 +367,9 @@ void bink_decode_frame(void)
 	}
 }
 
-// Checks whether the next frame is due and ends playback on a permitted skip or a finished movie.
+// Ends playback on a permitted skip or a finished movie.
+// With vertical sync, only a nonsynchronous poll checks whether the next frame is due.
+// Without vertical sync, only a synchronous poll waits for the next frame and requests a decode.
 // Skipping requires k_movie_flag_skippable and, with k_movie_flag_allow_during_map_copy, loader_allows_skip set to true.
 // Unless k_movie_flag_keep_open is set, the last frame marks the movie for closing on the next poll.
 // @retail 0x155f80

@@ -1,4 +1,6 @@
-/* Initialize joint descriptions and sleep limits in caller-supplied storage. Both joint pivots start at the origin. */
+/* Construct default records in caller-supplied storage. The joint records are s_havok_ball_socket_description
+   and s_havok_spring_description in havok_joint_types.h. Both pivots start at the origin in each joint.
+   The sleep settings use s_havok_deactivation_settings in havok_motion_deactivator.h. */
 
 #ifndef HAVOK_JOINT_AND_DEACTIVATOR_DEFAULTS_H
 #define HAVOK_JOINT_AND_DEACTIVATOR_DEFAULTS_H

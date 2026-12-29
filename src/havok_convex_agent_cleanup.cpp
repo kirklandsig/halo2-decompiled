@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// A convex pair agent returns its contact IDs to their owner before it destroys itself.
+// A convex pair agent saves contacts between two convex shapes across queries.
+// Before it destroys itself, it returns the contact IDs to the pair's contact manager.
 
 #include "havok_convex_pair.h"
 #include "layout_checks.h"

@@ -11,7 +11,7 @@
 #include "havok_simulation_island.h"
 
 // This view of a body names the island that the body belongs to.
-struct s_havok_constraint_body_view
+struct s_havok_constraint_body_island_view
 {
 	char unknown0[0x44];
 	c_havok_island_membership *island;
@@ -21,8 +21,8 @@ struct s_havok_constraint_body_view
 struct s_havok_constraint_bodies_view
 {
 	char unknown0[0xc];
-	s_havok_constraint_body_view *first_body;
-	s_havok_constraint_body_view *second_body;
+	s_havok_constraint_body_island_view *first_body;
+	s_havok_constraint_body_island_view *second_body;
 };
 
 // This view of c_havok_world names the fixed island, which holds the immovable bodies.

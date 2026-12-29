@@ -27,7 +27,7 @@ real g_4b893c;
 bool depth_range_apply_parameters(s_render_depth_layer const *parameters)
 {
 	g_render_current_depth_layer = *parameters;
-	g_bloom_mask_drawn = false;
+	g_bloom_mask_pass_started = false;
 	depth_value_store(&g_render_near_depth, (1.0f / g_render_clip_distances.hi) * g_render_clip_distances.lo * k_maximum_depth);
 	depth_value_store(&g_render_far_depth, (1.0f / g_render_clip_distances.hi) * g_render_clip_distances.hi * k_maximum_depth);
 	if (parameters->mode == _depth_layer_far || parameters->mode == _depth_layer_near)

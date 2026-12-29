@@ -5,9 +5,11 @@
 
 #include "layout_checks.h"
 
-/* Updates the tracked hazard and advances notice and memory timers for each prop. When sight checks
-   are enabled, the first prop to meet the priority threshold uses the tick's only chance, even if
-   it cannot be tested. The current target is sampled even when another prop gets the check. */
+/* Updates the tracked hazard and each prop's notice and memory timers. Handles noticing props,
+   losing sight of them, remembering them and forgetting them. When sight checks are enabled,
+   the first prop to meet the priority threshold uses up the actor's one full sight check for
+   the tick, even if it cannot be tested. The current target is sampled even when another
+   prop gets the check. */
 void __fastcall actor_refresh_sight_and_memory(long actor_index);
 
 // actor_select_tracked_props sorts these records when there are more props than tracking slots.

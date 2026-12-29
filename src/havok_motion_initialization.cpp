@@ -1,5 +1,5 @@
 // @flags /O2 /GL- /GX
-// A motion starts at rest with a unit sweep radius. Both ends of the centre of mass path start
+// A motion starts at rest with a unit sweep radius. Both ends of the center of mass path start
 // at the supplied position, and the orientation quaternion sets the transform's axes.
 #include "havok_motion_base.h"
 

@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// The shape list descriptor inherits the shape collection fields and supplies
-// callbacks for reading and writing the list.
+// The shape list descriptor has the shape collection descriptor as its parent.
+// Its callbacks in havok_class_descriptors.cpp create a list from a description,
+// update an existing list and write a list back into a description.
 
 #include "descriptor_callbacks.h"
 #include "physics_shape_list.h"

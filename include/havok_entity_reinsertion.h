@@ -39,8 +39,9 @@ public:
 struct s_havok_world_entity;
 struct s_havok_entity_constraints;
 
-/* Puts an entity into an island and into the broad phase. havok_world_reinsert_entity does both.
-   The comment above c_havok_entity_remover explains the two reinsertion methods. */
+/* havok_world_reinsert_entity puts a body that becomes fixed into its island and the broad phase.
+   When a body becomes movable, havok_world_reinsert_constrained_entity also restores its connections.
+   The comment above c_havok_entity_remover explains how the connections move. */
 class c_havok_entity_inserter
 {
 public:

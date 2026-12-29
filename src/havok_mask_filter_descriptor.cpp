@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// The BSP collision filter shares its type descriptor with the collision group filter. The descriptor holds
-// the callbacks that create the filter and initialize, export and apply its settings.
+// The BSP collision filter adds rules for the level's collision geometry.
+// It shares its descriptor with its base class, the collision group filter.
+// The callbacks create a plain collision group filter and initialize, export and apply its settings.
 #include "descriptor_callbacks.h"
 #include "contact_rule_filter.h"
 #include "havok_world_object_dispatch.h"

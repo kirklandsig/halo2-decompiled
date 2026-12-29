@@ -60,7 +60,7 @@ struct s_havok_list_child_body
 	s_havok_list_parent_body const *parent;
 };
 
-/* The dispatcher calls type on both shapes to select a factory. */
+/* The list agent calls type on both shapes to select a factory from the dispatcher's table. */
 struct c_havok_child_dispatch_shape
 {
 	virtual void unused_destructor_slot() {}
@@ -77,8 +77,9 @@ struct s_havok_list_agent_context;
 typedef c_havok_list_child_agent *(__cdecl *s_havok_list_agent_factory)(s_havok_list_child_body const *child,
 	c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context, long shared_contact_manager);
 
-/* Both list factory tables start with the dispatcher header, contact factories and type masks.
-   The query callbacks in havok_shape_list_agent_queries.cpp use their own child body types. */
+/* Two views of the dispatcher share this header, s_havok_list_agent_dispatcher below and
+   s_havok_shape_list_create_table in havok_shape_list_agent_queries.cpp.
+   Their factory tables use different types for the child body. */
 struct s_havok_list_dispatcher_header
 {
 	char dispatcher_base[sizeof(c_havok_dispatcher_base)];
@@ -164,9 +165,13 @@ struct s_havok_shape_list_cast_query;
 struct s_havok_shape_list_dispatch_shape;
 struct s_havok_shape_list_query_input;
 
-/* The list agent owns a slot per child. The base methods receive the list first and the derived agent
-   receives it second. Both use the same virtual signatures, so update_filter casts the arguments
-   back to the body types for that order. */
+/* The list agent owns a slot per child. This class takes the list first.
+   c_havok_shape_list_agent_swapped in havok_shape_list_registration.cpp takes it second.
+   Both use the same virtual signatures, so update_filter casts the arguments back to the body
+   types for that order.
+   In havok_shape_list_agent_queries.cpp, s_havok_shape_list_body has the layout of
+   s_havok_list_parent_body and s_havok_shape_list_query_input has the layout of
+   s_havok_list_agent_context. */
 class c_havok_shape_list_agent : public c_havok_collection_agent_base
 {
 public:

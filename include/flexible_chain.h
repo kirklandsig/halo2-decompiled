@@ -29,9 +29,10 @@ void __stdcall antenna_catch_up(long unused, long antenna_index);
 /* Queues the attachment point for sorting in the view group only. The draw callback is empty. */
 void __stdcall antenna_queue_draw(short render_group, long antenna_index);
 
-/* Advances all swinging antennas that still have an object and have yet to reach the idle limit.
-   dt is in seconds. Each step takes at most a fifteenth of a second.
-   From the fifth idle update onward, simulation waits for antenna_catch_up. */
+/* Advances swinging antennas that still have an object. Each call increments the idle counter
+   before testing whether it is below five. Nothing calls antenna_catch_up to reset it, so simulation
+   stops on the fifth update.
+   dt is in seconds. Each step takes at most a fifteenth of a second. */
 void __stdcall antennas_chains_advance_all(real dt);
 
 #endif

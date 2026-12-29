@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 // Six volumes outside the physics world detect bodies that cross its bounds.
-// Their common listener marks the component as outside the world and requests deletion
-// of its object unless the object is a client copy.
+// Their shared listener marks the component that links the body to its object as outside the world.
+// It requests deletion of the object unless the object belongs to a simulation entity on a
+// distributed client. See havok_boundary_exit.cpp.
 
 #include "base_definitions.h"
 #include "globals.h"

@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /GX
-// The prismatic joint description table uses this initializer to build a description in supplied storage.
+// The prismatic joint's callback table in havok_class_descriptors.cpp uses this initializer
+// to construct a default joint description in supplied storage.
 #include "havok_joint_types.h"
 #include <new>
 #include "havok_prismatic_description_defaults.h"

@@ -13,7 +13,7 @@
    from the host. Synchronous clients run the ticks the host sends them.
    A simulation entity holds the state shared across machines for one object, player or part of the match.
    A dirty field is one the host must check for changes.
-   A variant is the set of options for a match. A unit is a biped or vehicle a player can control.
+   A variant is the set of options for a match. A unit is a biped or vehicle.
    The statborg is the table of scores and other statistics of the players and teams.
    s_statborg_columns views the same rows as arrays of shorts for changing a column by number.
    The results recorder keeps separate counters for the postgame report.
@@ -101,7 +101,7 @@
 #include "color_packing.h"
 #include "game_engine_team_lookup.h"
 #include "ctf_assault.h"
-#include "game_engine_markers.h"
+#include "ctf_assault_engine.h"
 #include "game_engine_team_color.h"
 #include "local_player_lookup.h"
 #include "game_engine_standings.h"
@@ -220,35 +220,6 @@ enum
 #define k_name_opacity_scale 0.00390625f
 #define k_name_height_adjustment 0.05f
 #define k_name_half_width 300.0f
-#define k_empty_team_score 0x80000000
-
-/* Subtypes of the event group _game_event_group_general. globals.h has the two about a respawn, and
-   game_engine_shared_rules.h those that other files share. Files with an event of their own number it themselves. */
-enum
-{
-	_match_event_kill = 0,
-	_match_event_suicide = 1,
-	_match_event_betrayal = 2,
-	_match_event_left = 11,
-	_match_event_joined = 12,
-	_match_event_no_attacker = 13,
-	_match_event_thirty_minutes = 14,
-	_match_event_fifteen_minutes = 15,
-	_match_event_five_minutes = 16,
-	_match_event_one_minute = 17,
-	_match_event_time_up = 18,
-	_match_event_rejoined = 24,
-	_match_event_round_end = 31,
-	_match_event_thirty_seconds = 32,
-	_match_event_ten_seconds = 33,
-	_match_event_fatal_fall = 34,
-	_match_event_collision = 35,
-	_match_event_melee = 36,
-	_match_event_stuck = 41,
-	_match_event_sniper_kill = 42,
-	_match_event_stealth = 43,
-	_match_event_boarding = 44
-};
 
 /* An object, with the fields of units and items that this file reads. netgame_entry is the map item placement
    that created it, or NONE. For an item, unit_index is the unit that holds it. For a unit, player_index
@@ -557,7 +528,7 @@ void game_engine_set_up_for_map(void)
 		teleporters_initialize();
 		game_event_sounds_initialize();
 		game_engine_clear_map_item_entries(globals->netgame_entries);
-		if (!game_engine_get()->initialize_for_map())
+		if (!game_engine_get()->set_up_for_map())
 		{
 			game_engine_multiplayer_state()->engine_index = NONE;
 		}
@@ -722,7 +693,6 @@ void game_engine_reset_player_life_timers(void)
 }
 
 // Tells the current engine the map ends, then deselects it.
-// Without an engine the stored index stays unchanged.
 // @retail 0x157bb0
 void game_engine_close_for_map(void)
 {
@@ -730,7 +700,7 @@ void game_engine_close_for_map(void)
 
 	if (engine)
 	{
-		engine->dispose_from_map();
+		engine->clean_up_after_map();
 		g_multiplayer_match_state->engine_index = NONE;
 	}
 }
@@ -1320,7 +1290,7 @@ bool game_engine_player_has_motion_sensor(long player_index)
 	{
 		if (g_current_game->engine_index == _match_engine_juggernaut && juggernaut_is((short)player_index))
 		{
-			result = g_current_game->juggernaut_rules.motion_sensor;
+			result = g_current_game->juggernaut_rules.motion_sensor_on;
 		}
 		else
 		{
@@ -1952,8 +1922,8 @@ static inline void game_engine_player_mark_dirty(short player_slot, dword mask)
 	}
 }
 
-// Reports a player's new index to the active engine and realigns unfinished results with the roster. The
-// host checks each slot for updates if it has a locally owned entity.
+// Reports a player's new index to the active engine, marks the player's old and new slots for updates
+// and realigns unfinished results with the roster.
 // @retail 0x158000
 void game_engine_on_player_index_changed(long previous_index, long player_index)
 {
@@ -2615,8 +2585,7 @@ bool game_engine_add_player_score(long delta, long player_index)
 	return result;
 }
 
-/* The unit's camouflage flags and fade. This view names the individual bits of
-   s_unit_record::state_flags. */
+/* The unit's camouflage flags and fade. This view names bits 3 and 4 of s_unit_record::state_flags. */
 struct s_engine_unit_effect
 {
 	byte unknown00[0x134];
@@ -2667,7 +2636,7 @@ void player_powerup_effect_begin(long player_index, short effect)
 	}
 }
 
-// Sets the unit's active and extended camouflage flags again and restores its fade rate.
+// Sets the unit's active and extended camouflage flags and restores its fade rate.
 // The caller then extends the timer.
 // @retail 0x1522b0
 void player_extend_timed_effect(long player_index, short effect)
@@ -2796,7 +2765,7 @@ void __stdcall game_engine_add_team_score(long team, long delta)
 	s_statborg *statistics = game_engine_statborg_inline();
 	long mode = g_current_game->team_scoring;
 	long old_score = statistics->teams[team].round_score;
-	long score = (long)k_empty_team_score;
+	long score = (long)k_lowest_score;
 	if (mode == _variant_add_team_points)
 		score = old_score + delta;
 	else
@@ -2811,7 +2780,7 @@ void __stdcall game_engine_add_team_score(long team, long delta)
 			if (iterator.player->team == team)
 			{
 				long current = statistics->players[iterator.player_index & k_player_slot_mask].round_score;
-				if (score == (long)k_empty_team_score)
+				if (score == (long)k_lowest_score)
 					score = current;
 				else
 				{
@@ -3234,7 +3203,7 @@ bool game_engine_find_last_side_in_play(long *winner, bool *few_teams)
 					(g_current_game->engine_index == _match_engine_capture_the_flag ||
 						g_current_game->engine_index == _match_engine_assault) &&
 					g_current_game->team_mode == _variant_one_team_objective &&
-					((s_slot_table *)&globals->game_type_state)->defending_team == *winner)
+					((s_ctf_assault_state *)&globals->game_type_state)->defending_team == *winner)
 					*winner = NONE;
 			}
 			else
@@ -3316,8 +3285,8 @@ static inline bool engine_running_inline()
 }
 
 // Requests the end of an active round if no side survives or only one of several survives. Too few sides
-// with players, a round limit or a win limit can also end the game. Distributed clients only credit the
-// winner.
+// with players, a round limit or a win limit can also end the game. A distributed client counts the win but
+// leaves the end of the round and of the game to the host.
 // @retail 0x15ba20
 void game_engine_check_round_survivors(void)
 {
@@ -5210,7 +5179,7 @@ bool game_engine_teams_are_all_tied()
 }
 
 // Returns true if all remaining players rank first or none remain. One player alone gives false.
-// Every remaining player is tested. Rank counts opponents with teams even if they have left.
+// Rank counts opponents with teams even if they have left.
 // @retail 0x158f50
 bool game_engine_players_are_all_tied()
 {
@@ -5360,7 +5329,7 @@ void game_engine_update_round_clock()
 					if (seconds != game_engine_multiplayer_state()->round_time)
 					{
 						game_engine_multiplayer_state()->round_time = (short)seconds;
-						game_engine_globals_mark_changed(k_match_update_round_clock);
+						game_engine_globals_mark_changed(k_match_update_round_timer);
 						long subtype = NONE;
 						if (seconds == k_warning_30_minutes)
 							subtype = _match_event_thirty_minutes;
@@ -5402,7 +5371,7 @@ void game_engine_update_round_clock()
 					if (seconds != globals->round_time)
 					{
 						globals->round_time = (short)seconds;
-						game_engine_globals_mark_changed(k_match_update_round_clock);
+						game_engine_globals_mark_changed(k_match_update_round_timer);
 					}
 				}
 			}
@@ -6091,9 +6060,9 @@ void game_engine_start_game(void)
 		}
 
 		// Only the distributed authority publishes the score table.
-		long mode = ((c_simulation_world_state *)g_simulation_shared_game)->role;
-		if ((mode == _world_distributed_authority || mode == _world_distributed_client) &&
-			mode != _world_synchronous_client && mode != _world_distributed_client)
+		long role = ((c_simulation_world_state *)g_simulation_shared_game)->role;
+		if ((role == _world_distributed_authority || role == _world_distributed_client) &&
+			role != _world_synchronous_client && role != _world_distributed_client)
 		{
 			c_simulation_entity_database *table =
 				&((c_simulation_world_state *)g_simulation_shared_game)->distribution->entity_store;
@@ -6111,9 +6080,9 @@ void game_engine_start_game(void)
 		{
 			// Reserve a player entity even for slots that are still empty.
 			c_simulation_world_state *state_object = (c_simulation_world_state *)g_simulation_shared_game;
-			mode = state_object->role;
-			if ((mode == _world_distributed_authority || mode == _world_distributed_client) &&
-				mode != _world_synchronous_client && mode != _world_distributed_client)
+			role = state_object->role;
+			if ((role == _world_distributed_authority || role == _world_distributed_client) &&
+				role != _world_synchronous_client && role != _world_distributed_client)
 			{
 				c_simulation_entity_database *table = &state_object->distribution->entity_store;
 				long handle = entity_table_new_entity(table, _simulation_entity_game_engine_player);

@@ -1,8 +1,8 @@
 // @flags /O2 /GL-
-// Updates the child agents of a shape list when the collision filter changes.
-// When the shape list comes second, the agent swaps the bodies so the filter can
-// check each child against the other shape. The list-first method then creates, refreshes
-// or releases the agent of each child.
+// Each child agent handles collisions between one child and the other body.
+// When the shape list comes second, this method swaps the bodies because
+// havok_shape_list_agent_update_filter expects the list first.
+// That method checks the filter for each child and creates, updates or releases its agent.
 
 #include "havok_shape_list_swapped.h"
 

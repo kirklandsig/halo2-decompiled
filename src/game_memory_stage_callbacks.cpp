@@ -20,13 +20,15 @@
 void voice_memory_dispose(void);
 void __stdcall voice_memory_initialize(long stage);
 
-// main_map_resources.cpp declares this pair locally to preserve the compiler's function order.
+// How one subsystem gives its memory back and gets it anew for a stage (e_game_memory_stage).
+// main_map_resources.cpp has a declaration of its own, which preserves the compiler's function order.
 struct s_callback_pair
 {
 	void (*dispose)(void);
 	void (__stdcall *initialize)(long stage);
 };
 
+// All subsystems that share the heap, in the order in which both passes visit them.
 s_callback_pair g_game_memory_stage_callback_table[] =
 {
 	{ network_memory_dispose, network_memory_initialize },

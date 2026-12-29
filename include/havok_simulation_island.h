@@ -1,13 +1,13 @@
 /* A simulation island groups bodies the world solves together and puts to sleep together.
    Actions, constraints and overlapping bounds link movable bodies when the world uses separate
    islands. Otherwise they join the first active island. Fixed bodies share a separate island.
-   Each island tracks its members, collision pairs and solver storage.
-   c_havok_simulation_island is the whole record, so start there. The classes after it are views. Each one
-   repeats only the part of the record that one group of functions needs. Membership views start at the
-   island. c_havok_overlap_pair_merger and c_havok_island_pair_cache start at its second interface, 0x1c
-   bytes into the island.
-   A split check looks for groups of bodies in an island that are no longer linked to each other. The first
-   group stays and each other group gets its own island. */
+   c_havok_simulation_island is the whole record, so start there. It has the island's members, its collision
+   pairs and the amounts of memory that the solver needs for it. The classes after it are views. Each one
+   repeats only the part of the record that one group of functions needs. Most views start at the island.
+   c_havok_overlap_pair_merger and c_havok_island_pair_cache start at its second interface, 0x1c bytes into
+   the island.
+   A split check looks for groups of bodies in an island that nothing links any longer. The first group
+   stays and each other group gets an island of its own (havok_island_splitting.cpp). */
 
 #ifndef HAVOK_SIMULATION_ISLAND_H
 #define HAVOK_SIMULATION_ISLAND_H
@@ -153,8 +153,9 @@ struct s_havok_ordered_island_constraints
 	}
 };
 
-/* The solver storage that the island's constraints and bodies need. All totals are in bytes except result_count.
-   The constructor resets solver usage while preserving the allocation word and reference count. */
+/* What the solver needs for the island's bodies and constraints. All totals are in bytes except result_count.
+   havok_island_constraint_solver.cpp lays out the solver's memory by them.
+   The constructor sets them to zero and leaves the allocation word and the reference count as they are. */
 class c_havok_island_solver_usage : public c_havok_referenced_object
 {
 public:
@@ -170,9 +171,9 @@ public:
 	   Removing a constraint leaves this maximum unchanged. */
 	long maximum_term_bytes;
 	long term_bytes; /* Total bytes for the rows of the current constraints. */
-	long operation_bytes;
-	long motion_state_bytes;
-	long result_count;
+	long operation_bytes; /* The same for their operations, without the one that ends them all. */
+	long motion_state_bytes; /* Total bytes for the records that the bodies' motions write. */
+	long result_count; /* The number of rows. Each has a result of its own. */
 };
 
 /* The world owns the island. Its broad phase listener tracks box overlaps,
@@ -189,7 +190,7 @@ public:
 	/* Unlink an existing constraint, deduct its solver costs, mark the island dirty and drop its reference. */
 	virtual void havok_island_remove_constraint(c_havok_indexed_island_constraint *constraint);
 
-	/* Adjust solver totals only. The caller manages membership. */
+	/* Change the solver totals by what a constraint or a body needs. The caller manages membership. */
 	virtual void add_constraint_usage(c_havok_indexed_island_constraint *constraint, const s_havok_constraint_info *amount);
 	virtual void subtract_constraint_usage(c_havok_indexed_island_constraint *constraint, const s_havok_constraint_info *amount);
 	virtual void add_motion_state_bytes(long amount);
@@ -237,9 +238,15 @@ public:
 	/* During dispatch these four pointers hold the world's collision input, the next and end positions
 	   in the old pair list and the next write position in the temporary list. */
 	char pair_dispatch_state[0x10];
-	long cluster_change_time; /* Game tick of the last change in cluster_change_flags, or NONE before the first. Clusters are the level's regions. */
-	short cluster_change_flags; /* What happened in that tick. Bit 0: an object of this island came into the active clusters. Bit 1: one left them. */
-	char needs_overflow_recovery; /* Asks havok_recover_pending_islands to clean up this island. A net change in extra memory borrowed during collision detection or merging sets this flag. */
+	/* The game tick of the last change in cluster_change_flags, or NONE before the first. A cluster is a region of the
+	   level that can become active or inactive. */
+	long cluster_change_time;
+	/* What happened in that tick. Bit 0: an object of this island came into the active clusters. Bit 1: one was
+	   deactivated because it left them. */
+	short cluster_change_flags;
+	/* Asks havok_recover_pending_islands to clean up this island. Set when the amount of extra memory in use changes
+	   while the island finds its collisions or merges with another. */
+	char needs_overflow_recovery;
 };
 
 CHECK_OFFSET(c_havok_simulation_island, maximum_term_bytes, 0x8);
@@ -377,7 +384,7 @@ HAVOK_GROWABLE_ARRAY(s_havok_island_constraint_array, c_havok_owned_island_const
 HAVOK_GROWABLE_ARRAY(s_havok_island_pair_array, s_havok_overlap_pair);
 
 // Adds members to the island and queues overlaps for the next sweep.
-// Each member's owner field points to the island, but the island takes a reference only to constraints.
+// Each member keeps the address of its island. The island takes a reference only to constraints.
 // The virtual functions have the order of c_havok_simulation_island.
 class c_havok_island_membership
 {

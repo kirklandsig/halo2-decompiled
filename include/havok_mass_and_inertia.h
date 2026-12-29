@@ -1,4 +1,4 @@
-/* Havok combines the volume, mass, centre of mass and inertia of parts in a common frame.
+/* Havok combines the volume, mass, center of mass and inertia of parts in a common frame.
    When the game groups rigid bodies, each part's transform takes it into the first body's node frame. */
 
 #ifndef HAVOK_MASS_AND_INERTIA_H
@@ -6,7 +6,8 @@
 
 #include "havok_components.h"
 
-/* The mass properties of one part or of several together. */
+/* The inertia tensor is about the center of mass. A part uses its own frame.
+   The combined mass properties use the common frame. */
 struct s_physics_mass
 {
 	real volume;
@@ -36,7 +37,7 @@ CHECK_OFFSET(s_physics_mass_entry, transform, 0x50);
 CHECK_SIZE(s_physics_mass_entry, 0x90);
 CHECK_SIZE(s_physics_mass_array, 0xc);
 
-/* Find the mass-weighted centre, then rotate each tensor and shift it to that centre.
+/* Find the mass-weighted center, then rotate each tensor and shift it to that center.
    Return zero on success. If the total mass is zero or negative, return one and leave result untouched. */
 long __cdecl havok_parts_sum_mass_and_inertia(s_physics_mass_array const *array, s_physics_mass *result);
 

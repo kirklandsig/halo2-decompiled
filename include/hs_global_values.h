@@ -35,7 +35,8 @@ struct s_hs_global_value
 CHECK_SIZE(s_hs_global_value, 8);
 CHECK_OFFSET(s_hs_global_value, value, 4);
 
-/* An entry in g_hs_builtin_global_lookup_table can have a type but no engine address. */
+/* Each entry in g_hs_builtin_global_lookup_table points to the type and address of an
+   engine global. The address can be null. */
 struct s_hs_external_global
 {
 	short type;

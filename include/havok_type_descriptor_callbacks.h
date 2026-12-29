@@ -1,4 +1,5 @@
-/* The descriptor callbacks build a type from its settings and export six of the eight settings fields. */
+/* Havok type descriptors have a type of their own. Its callbacks create a descriptor from its settings
+   and copy six of the eight fields back. */
 
 #ifndef HAVOK_TYPE_DESCRIPTOR_CALLBACKS_H
 #define HAVOK_TYPE_DESCRIPTOR_CALLBACKS_H

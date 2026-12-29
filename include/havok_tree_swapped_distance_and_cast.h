@@ -15,8 +15,9 @@ void __cdecl havok_tree_query_closest_points_swapped(
 	s_havok_distance_query_input const *input, long point_collector);
 
 /* Sweeps the tree against the other body by moving that body through the tree against the direction
-   in input. Both collectors shift points along the original displacement.
-   The multiplier is the hit fraction for a sweep hit and the signed separation for a contact
+   in input, an s_havok_swapped_cast_query (havok_reversed_cast.h). The wrappers reverse the normal
+   and shift each point by the original displacement times the fourth component of its position.
+   This component holds the hit fraction for a sweep hit and the signed separation for a contact
    sent to the optional start_collector. */
 void __cdecl havok_tree_query_linear_cast_swapped(
 	void const *tree_body, void const *other_body, void const *input, void *collector, void *start_collector);

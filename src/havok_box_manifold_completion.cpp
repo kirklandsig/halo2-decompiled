@@ -58,8 +58,8 @@ inline void havok_box_increment_edge_count(long *counters, int edge)
 	}
 }
 
-// Counts the two edges at the corner perpendicular to the selected axis of the corner's own box.
-// The edge parallel to that axis does not count.
+// Counts a contact on each of the two edges at the corner perpendicular to axis.
+// axis is the axis of the corner's box closest to the pair's first contact normal.
 // @retail 0x3056a0
 static void __cdecl havok_box_count_corner_edges(int corner_key, long *counters, int axis)
 {

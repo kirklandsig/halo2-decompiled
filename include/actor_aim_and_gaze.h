@@ -1,7 +1,8 @@
 /* Where an actor points its weapon and where it looks. It can watch one thing while aiming at another. Its path,
    targets and nearby activity all help it choose. Start at actor_update_looking, which decides facing, aim and
    gaze together. The other functions tell whether the actor aims or looks at its target, rate how much a prop
-   draws its attention, turn a request into a direction and find the point it aims from. */
+   draws its attention, turn a request into a direction, save a direction for steering and find the point it
+   aims from. */
 
 #ifndef ACTOR_AIM_AND_GAZE_H
 #define ACTOR_AIM_AND_GAZE_H
@@ -48,9 +49,9 @@ void __fastcall actor_update_movement_aim(long actor_index);
    peeking from cover may leave its pose to follow the target. */
 void __fastcall actor_update_looking(long actor_index);
 
-/* Writes the point the actor aims from to position. When weapon_holder_index is set, it uses the weapon
-   holder's muzzle, falling back to the unit's eyes. Otherwise it uses the unit's own muzzle or the head
-   position last recorded by the actor. */
+/* Writes the point the actor aims from to position. For a gunner, weapon_holder_index names the unit
+   that holds the weapon. The actor uses that weapon's muzzle, falling back to its own unit's viewpoint.
+   Without a holder it uses its own unit's muzzle or the head position last recorded by the actor. */
 void __fastcall actor_get_aim_origin(long actor_index, point3f *position);
 
 #endif

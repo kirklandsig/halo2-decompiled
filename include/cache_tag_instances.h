@@ -6,8 +6,9 @@
 #include "layout_checks.h"
 #include "tag_links.h"
 
-/* The entry of one tag: its group (the kind of data), its full index, and where the data lies. In globals.h,
-   s_tag_instance gives the same address a type for each reader. */
+/* The entry of one tag gives its group, full index and data address. group_tag is the four-character
+   code for the kind of data (e_tag_code in tag_groups.h). In globals.h, s_tag_instance gives the
+   same address a type for each reader. */
 struct s_cache_tag_instance
 {
 	long group_tag;

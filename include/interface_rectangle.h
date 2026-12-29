@@ -112,6 +112,7 @@ struct s_interface_quad_request
 	real transform_scale_y;
 	real vertex_constants[k_quad_constant_count]; /* Zero from every caller. */
 	s_quad_color colors[k_interface_quad_stage_count];
+	/* In difference mode, scales the resulting RGB before the third bitmap is added. */
 	color4f constant_color;
 	/* Counts only when the third bitmap is added to the difference of the first two. If set, the vertex color scales
 	   the color of the third bitmap. If clear, that color is added at full strength. */
@@ -126,7 +127,9 @@ struct s_interface_quad_request
 		word unsigned_blend_mode;
 	};
 	bool point_sampled;
-	byte preserve; /* Only interface_quad_set_material skips its usual state and pixel shader setup. */
+	/* If set, interface_quad_set_material skips the shader reset and the usual render state and pixel shader
+	   setup. interface_quad_draw ignores this flag. */
+	byte preserve;
 };
 CHECK_SIZE(s_interface_quad_request, 0x98);
 CHECK_OFFSET(s_interface_quad_request, flags, 0x0);

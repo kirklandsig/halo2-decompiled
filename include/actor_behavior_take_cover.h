@@ -12,7 +12,7 @@
 
 // Cover and peek share this state. Starting a peek replaces the remaining cover time.
 // remaining_ticks counts down the stay in cover or the peek. Cover ignores it if waits_indefinitely is set.
-// exposure_grace_ticks starts when the unit accepts a pose or is hit during a peek. Until it runs out,
+// exposure_grace_ticks starts when the unit accepts a pose or when recent damage ends a peek. Until it runs out,
 // exposure does not send the actor to new cover.
 // has_pose means that a pose is chosen, was_pose_accepted that the unit accepted it.
 // should_keep_pose tells the stop callback to leave the unit in its pose for the other behavior.
@@ -66,11 +66,12 @@ short __stdcall actor_behavior_target_priority(long actor_index);
 
 /* Collects the cover markers of a nearby object and returns true if the actor attaches to its cover record.
    The record is the set of firing points around the object that actors share (s_dynamic_firing_set).
-   Projection tests the ground path to a qualifying marker before the marker becomes a firing point.
-   Searches within four units and takes the markers and pose types from the eligible object
+   Searches within four units for objects whose first AI property allows cover and which
+   dynamic_firing_points_can_attach accepts. Takes the markers and pose types from the object
    whose bounds center is nearest the unit's. Each array needs k_dynamic_firing_point_limit entries.
    A marker qualifies if its forward axis points nearly straight up and its up axis points away
-   from target_position. Attachment counts as success even if projection fails.
+   from target_position. Projection tests the ground path to the marker before it becomes a firing
+   point. Attachment counts as success even if projection fails.
    Failure releases the old cover. */
 bool __stdcall actor_collect_object_cover_positions(
 	long actor_index, point3f const *target_position, s_object_marker *markers, short *marker_types);

@@ -35,8 +35,9 @@ struct s_havok_ball_socket_description : s_havok_rigid_constraint_description
 	s_havok_ball_socket_description();
 };
 
-/* The slider starts with an identity relative rotation, zero axes, travel from -FLT_MAX to FLT_MAX
-   and no friction. The game uses axis_a and axis_b to build the relative rotation. */
+/* A slider (prismatic joint) description defaults to an identity relative rotation, zero axes,
+   travel from -FLT_MAX to FLT_MAX and no friction. The game uses axis_a and axis_b to build the
+   relative rotation. */
 struct s_havok_prismatic_description : s_havok_rigid_constraint_description
 {
 	__m128 pivot_a;

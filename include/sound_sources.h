@@ -237,7 +237,7 @@ struct s_sound_source_callbacks
 
 	/* compare returns true if the markers allow two sounds to share a voice.
 	   same_source returns true if two objects count as one source for voice limits. */
-	bool (__stdcall *compare)(void const *first_marker, void const *second_marker);
+	bool (__stdcall *compare)(void const *left_marker, void const *second_marker);
 	bool (__stdcall *same_source)(long first_object_index, s_sound_marker_holder_view const *first,
 		long second_object_index, s_sound_marker_holder_view const *second);
 };

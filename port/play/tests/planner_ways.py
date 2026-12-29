@@ -295,7 +295,7 @@ def columns_and_switches():
     grid = grid_of(floors)
     level, at, to, low, high = by_hand(grid), *(grid.point(p) for p in ((2, 2, 0), (36, 9, 0), (17, 6, 0), (24, 6, 0)))
     lift = Search(grid)
-    lift.add_column(low, high)
+    lift.add_lift(low, high)
     # Seven columns from the lift costs extra. One more step sideways is outside the radius.
     assert lift.worse[10, 6, 0] == 2.0 and (10, 7, 0) not in lift.worse and (17, 6, 0) not in lift.worse
     assert lift.carried == {(17, 6, 0): [((24, 6, 0), 3.0, "carried")]}

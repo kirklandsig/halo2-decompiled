@@ -20,7 +20,7 @@ struct s_recorded_animation
 	short salt;
 	byte unknown02[2];
 	long object_index;
-	word remaining_ticks; /* Countdown from the scenario length, used for the script frame count. */
+	word remaining_ticks; /* Counts down from the recording's length_ticks for the script frame count. */
 	/* Bit 0 finished, 1 stopped by script, 2 saved active state, 3 delete unit, 4 fix vehicle motion. */
 	word flags;
 	long unconsumed_ticks; /* Elapsed ticks left after subtracting event delays. */
@@ -45,7 +45,8 @@ struct s_recorded_animation_version
 	/* Read the starting controls using control layout version 1 to 4. Zero means version 1. */
 	void (__stdcall *initialize)(s_recorded_animation_directions *directions,
 		s_playback_unit_control_view *control, byte const **cursor, byte control_version);
-	/* Consume due events. Return false only at the exact delay of the end marker. */
+	/* Apply due events. Return false only when unconsumed_ticks equals the end marker's delay.
+	   Otherwise return true to continue playback, even past that delay. */
 	bool (__stdcall *apply)(s_recorded_animation_directions *directions,
 		s_playback_unit_control_view *control, long *unconsumed_ticks, byte const **cursor);
 };

@@ -17,9 +17,6 @@
 
 enum
 {
-	_result_event_kill = 1,
-	_result_event_objective_holder = 2,
-	_result_event_flag_score = 3,
 	k_no_other_player = 0xff,
 	k_holder_time_threshold_seconds = 3
 };
@@ -93,8 +90,9 @@ void game_results_add_category_statistic(long player_slot, long statistic_index,
 
 // Turns a damage code into the category its statistics are kept under. The low six bits select the kind of
 // damage. Kinds above 40 use the same category as kind zero.
-// The named kinds are in e_damage_reporting_kind (damage.h). The numbered ones have no name there.
-// Projectiles, weapons and melee strikes take their kind from their tags.
+// e_damage_reporting_kind (damage.h) names some of the kinds, including 4 (_damage_item_detonation).
+// Projectiles and weapons take their kind from their tags. A melee strike takes it from the weapon's tag, or is
+// _damage_melee_ordinary without a weapon.
 // @retail 0x196ef0
 long game_results_category_from_damage_type(byte damage_code)
 {
@@ -253,15 +251,15 @@ void game_results_add_medal(long player_slot, long medal_index, long delta)
 }
 
 // Adds an event to the results, overwriting the oldest event when the buffer is full.
-// Each sample is one s_result_event copied as a block of dwords.
+// The event is one s_result_event, copied as a block of dwords.
 // @retail 0x197120
-void game_results_append_event(const s_game_results_event_words *sample)
+void game_results_append_event(const s_game_results_event_words *event)
 {
 	if (g_game_results.enabled && !g_game_results.locked)
 	{
-		dword event_index = g_game_results.sample_index;
-		(*(s_game_results_event_words (*)[k_results_event_capacity])g_game_results.samples)[event_index] = *sample;
-		g_game_results.sample_index = (event_index + 1) % (long)k_results_event_capacity;
+		dword event_index = g_game_results.next_event_index;
+		(*(s_game_results_event_words (*)[k_results_event_capacity])g_game_results.events)[event_index] = *event;
+		g_game_results.next_event_index = (event_index + 1) % (long)k_results_event_capacity;
 	}
 }
 

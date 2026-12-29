@@ -6,6 +6,8 @@
 #ifndef SIMULATION_PLAYER_UPDATES_H
 #define SIMULATION_PLAYER_UPDATES_H
 
+/* The first two fields of an s_simulation_player_update in simulation_view_records.h are the player's slot
+   and 12-byte key. Together they form an s_simulation_player_identity. */
 struct s_simulation_player_identity;
 struct s_simulation_player_collection;
 struct s_simulation_player_update;
@@ -37,8 +39,9 @@ bool __stdcall simulation_player_set_configuration(const s_simulation_player_upd
 
 /* Adds a player to an empty slot or readmits the player who left it. An occupied slot must belong to a departed player with
    the same key, and no other slot may have that key. An active player needs a known machine, a user slot from 0 to 3 and a
-   controller from 0 to 3. The conflict test checks local bindings, which are NONE for remote players. Departed players
-   reserve only a slot. Returns false if any of this fails. */
+   controller from 0 to 3. The game rejects a user slot or controller already assigned to another player on the same
+   machine. It checks local assignments, which are NONE for remote players. Departed players reserve only a slot.
+   Returns false if any of this fails. */
 bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update *update);
 
 #endif

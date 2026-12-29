@@ -11,7 +11,7 @@ void interface_start_parts(void);
    It hides all five objectives and restores the default text colors. */
 void interface_initialize_for_new_map(void);
 
-/* Detaches all first-person users. */
+/* Clears the unit from each local user's first-person state. */
 void interface_dispose_from_old_map(void);
 
 /* Returns the tag index of the requested interface asset. asset_kind is one of the _interface_tag_ numbers,

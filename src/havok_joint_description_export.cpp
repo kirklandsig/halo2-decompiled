@@ -28,7 +28,8 @@ void *c_havok_hinge::get_type_descriptor()
 	return &g_havok_hinge_type;
 }
 
-// Returns the memory of a constraint to the physics allocator using its stored size.
+// If construction fails, the compiler calls operator delete to free the constraint.
+// This function matches that operator and uses the stored block size.
 // @retail 0x312900
 void __cdecl havok_constraint_free_storage(void *object)
 {

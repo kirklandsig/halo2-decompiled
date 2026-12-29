@@ -10,8 +10,8 @@
 typedef bool (__stdcall *t_sort_4byte_compare_function)(long, long, const void *);
 typedef bool (__stdcall *t_sort_2byte_compare_function)(word, word, const void *);
 
-/* Callers need no storage for the sort. The empty class keeps the unused object argument
-   to match the original's code. */
+/* Both sorts use local arrays for temporary storage. The empty class keeps the unused
+   object argument to match the original's code. */
 class c_array_sorter
 {
 public:

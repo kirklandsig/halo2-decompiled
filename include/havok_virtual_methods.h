@@ -13,6 +13,10 @@
    Tags are the game's stored asset definitions. A sphere or capsule made at run time has the layout of the
    same shape in the tags, c_physics_sphere_shape or c_physics_capsule_shape. It forwards these queries to
    the methods of that class. The forwarding is in havok_shape_method_bodies.h.
+   cast_ray tests a segment and writes the hit fraction and local normal on a hit.
+   collect_hit reports the hit to the collector with the body's shape key and the normal in world space.
+   get_descriptor gives the vertex count, the stride in bytes and whether the caller supplies the buffer.
+   vertex_limit limits how many vertices the closest point search can add from this shape. NONE means no limit.
    get_support writes the vertex farthest in a direction.
    For a capsule, the low 16 bits of the fourth component give the byte offset from the first endpoint.
    gather uses that offset to fetch the endpoint. A sphere ignores the offsets and supplies its center.
@@ -89,14 +93,14 @@
    lower and the upper corner. add_body puts a body on the list if the overlap listeners take it. With duplicate checks on,
    one that is there already still reaches the listeners. remove_body tells the listeners whether the body was on the list
    and takes it off once: a box the first of several entries, a placed shape the last. A placed shape passes over bodies
-   without a shape. When the world rechecks overlaps after a filter change, it can call overlaps_changed
+   without a shape. When the world rechecks overlaps after a filter change, it can call on_overlap_refilter
    between removals and additions. No volume in the game does anything there. */
 #define HAVOK_QUERY_VOLUME_METHODS \
 	virtual long kind() = 0; \
 	virtual void get_bounds(__m128 *out) const = 0; \
 	virtual void add_body(void *body, bool check_duplicates) = 0; \
 	virtual void remove_body(void *body) = 0; \
-	virtual void overlaps_changed() {}
+	virtual void on_overlap_refilter() {}
 
 /* Adapts the volume's bounds query for calls from the world. The overload passes the address of
    the lower corner to the virtual method. The upper corner follows it in the bounds record. */

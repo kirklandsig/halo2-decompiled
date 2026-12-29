@@ -23,14 +23,14 @@ s_havok_shape_vertex_layout c_havok_centered_sphere::get_descriptor() const
 	return s_havok_shape_vertex_layout(1, (long)sizeof(__m128), /* uses_caller_storage */ true);
 }
 
-// Writes the local centre for any support direction.
+// Writes the local center for any support direction.
 // @retail 0x2decf0
 void c_havok_centered_sphere::havok_sphere_get_support_vertex(long direction_address, __m128 *out) const
 {
 	*out = _mm_setzero_ps();
 }
 
-// Writes one copy of the local centre per requested index.
+// Writes one copy of the local center per requested index.
 // @retail 0x2ded10
 void c_havok_centered_sphere::havok_sphere_gather_vertices(long indices_address, int count, __m128 *out) const
 {
@@ -41,7 +41,7 @@ void c_havok_centered_sphere::havok_sphere_gather_vertices(long indices_address,
 	}
 }
 
-// Writes the only vertex, the local centre.
+// Writes the only vertex, the local center.
 // @retail 0x2ded40
 void c_havok_centered_sphere::havok_sphere_get_first_vertex(__m128 *out) const
 {

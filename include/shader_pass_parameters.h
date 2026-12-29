@@ -16,8 +16,10 @@ extern __int64 g_render_frame_count;
 extern s_display_setup g_render_display_setup;
 extern byte g_video_widescreen_enabled;
 
-/* Apply a shader pass to the graphics device for the chosen material tag, detail group, render stage,
-   pass and variant, updating fixed values, scene inputs, animations, textures and device states.
+/* Apply a shader pass to the graphics device, updating fixed values, scene inputs, animations,
+   textures and device states. tag selects the material, group its level of detail, stage the render
+   mode (e_render_mode), pass_index the pass and variant its version.
+   scale represents the size on screen in pixels. Larger values request finer textures.
    A change of material tag, pass definition or variant reloads fixed values. Animated values can override
    scene inputs. Texture detail bias uses the logarithm of 1 / scale, taking 100000 as the reciprocal
    if scale is nonpositive. */

@@ -20,10 +20,10 @@ long looping_sound_controller_index_of_owner(long owner_handle);
    Return NONE for owner NONE, unavailable sound or a full pool when a new controller is needed. */
 long looping_sound_controller_find_or_new(long owner_handle);
 
-/* Start the sound of a tag as state asks, together with the effect that its platform playback settings name.
-   Start the sound even if no companion effect is available. Attaching an effect changes the
-   source and marker in state and can supply a controller. Return the sound index, or NONE
-   on failure after freeing any effect just allocated. */
+/* Start the sound of a tag as state asks, with the companion effect named by its platform playback
+   settings if available. Attaching an effect changes the source and marker in state and can supply
+   a controller or force audibility. Return the sound index, or NONE on failure. Failure frees the
+   new effect but leaves its changes to state in place. */
 long sound_play_with_effect(s_sound_play_state *state, long tag_index);
 
 #endif

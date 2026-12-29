@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// A Grunt approaches a nearby Elite and requests a retreat when the Elite faces it and flinches.
+// A Grunt approaches a nearby Elite and requests a retreat when the Elite faces it and accepts
+// the request for _animation_flinch. No hit triggers this animation here.
 // The pair share a behavior (a joint) and their group (the clump) shares a cooldown.
 // In the names below, leader and initiator mean the Grunt, and partner_index means the Elite it chose.
 // Start at actor_behavior_provoke_ally_create_joint for partner selection and

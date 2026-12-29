@@ -366,7 +366,7 @@ CHECK_OFFSET(s_object_common_datum, animation_state_offset, 0x12a);
 
 /* A slot in g_object_headers. The allocator uses s_object_allocation_header to update the
    pointer when the object moves.
-   s_object_attachment_header and s_object_placement_flags_header read just this pointer. */
+   s_object_attachment_header reads just this pointer. */
 struct s_object_header_datum
 {
 	short identifier;  /* high half of the object index, zero for a free slot */

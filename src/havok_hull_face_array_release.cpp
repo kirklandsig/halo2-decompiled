@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// The hull releases its array of 80-byte faces only when it owns the storage.
+// This helper releases an owned array of 80-byte faces. No caller appears in the source.
+// The penetration hull frees its faces in havok_hull_storage_release.cpp.
 // A set high bit in the capacity marks storage owned elsewhere.
 
 #include "physics_allocator.h"

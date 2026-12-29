@@ -4,8 +4,9 @@
 // havok_diagonal_motion.cpp and takes the solver's next velocities once it has advanced the pose.
 #include "havok_diagonal_motion.h"
 
-// Advances the pose by one step and returns the next solver result. The mean velocities are the accumulated ones
-// times scale. The angular velocity turns from body to world space, and the fourth lanes are cleared.
+// Advances the pose by one step and returns the next solver result. Multiplying the sums over the solver's
+// iterations by scale gives the mean velocities. The angular velocity turns from body to world space,
+// and the fourth lanes are cleared.
 // The step uses the quaternion to place the body origin.
 // @retail 0x31a8c0
 s_havok_solver_motion_result const *c_havok_mean_velocity_motion::havok_mean_velocity_motion_advance(float const *step, float scale, s_havok_solver_motion_result const *result)

@@ -31,15 +31,15 @@ enum e_simulation_entity_type
 enum e_simulation_event
 {
 	_simulation_event_damage_aftermath,  /* The host reports a hit on a unit or crate and its effects. */
-	_simulation_event_section_damage,  /* A damage stage is destroyed or its delay begins. */
-	_simulation_event_surface_damage,  /* A breakable surface takes damage. */
+	_simulation_event_section_damage,  /* A damage stage of a model region is destroyed or its delay effect starts. */
+	_simulation_event_surface_damage,  /* A breakable surface breaks. */
 	_simulation_event_projectile_attached,  /* A projectile sticks to an object or the world. */
 	_simulation_event_projectile_effect,  /* The host sends detonation effects. */
 	_simulation_event_projectile_impact,  /* A projectile hits the world. */
 	_simulation_event_projectile_object_impact,  /* A projectile hits an object. */
 	_simulation_event_game_engine,  /* The host sends a game rules event. */
-	_simulation_event_vehicle_board,  /* A unit boards a vehicle. */
-	_simulation_event_pickup,  /* This also reports a blocked teleporter exit. */
+	_simulation_event_vehicle_board,  /* A unit starts boarding from one seat to dislodge the occupant of another. */
+	_simulation_event_pickup,  /* The host tells a player about an item pickup or a blocked teleporter exit. */
 	_simulation_event_weapon_effect,  /* The Assault bomb detonates or returns. */
 	_simulation_event_vehicle_exit,  /* A client requests an exit or the host reports one. */
 	_simulation_event_weapon_fire,

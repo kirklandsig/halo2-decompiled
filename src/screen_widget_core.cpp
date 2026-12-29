@@ -128,7 +128,7 @@ short c_ui_screen::get_first_pane_animation_index()
 
 // Returns the window channel that the screen belongs to, an e_window_channel.
 // @retail 0x23012c
-long c_ui_screen::get_channel()
+long c_ui_screen::get_window_channel()
 {
 	return channel;
 }
@@ -245,7 +245,7 @@ void c_ui_screen::restore_focus(s_screen_focus *focus)
 // keyboard and can return a menu to its previous screen. It requests the back sound for every window channel,
 // even one where nothing else happens.
 // @retail 0x2300ea
-bool c_ui_screen::handle_event(s_widget_event *event)
+bool c_ui_screen::on_event(s_widget_event *event)
 {
 	if (event->type == _widget_event_button)
 	{
@@ -253,11 +253,11 @@ bool c_ui_screen::handle_event(s_widget_event *event)
 		{
 		case _gamepad_button_b:
 		case _gamepad_button_back:
-			window_manager_go_back(get_channel(), get_window_slot());
+			window_manager_go_back(get_window_channel(), get_window_slot());
 			return true;
 		}
 	}
-	return c_ui_widget::handle_event(event);
+	return c_ui_widget::on_event(event);
 }
 
 /* Copies a localized string from the screen's string list into a 256-word buffer.
@@ -280,7 +280,7 @@ void c_widget::screen_get_string(long string_handle, word *buffer)
 bool screen_lower_channel_window_in_use(c_ui_screen *screen)
 {
 	long window_slot = screen->get_window_slot();
-	long channel = screen->get_channel();
+	long channel = screen->get_window_channel();
 	bool result = false;
 
 	while (--channel >= _window_channel_priority_dialog)
@@ -302,7 +302,7 @@ bool screen_lower_channel_window_in_use(c_ui_screen *screen)
 bool screen_has_underlying_window(c_ui_screen *screen)
 {
 	long window_slot = screen->get_window_slot();
-	long channel = screen->get_channel();
+	long channel = screen->get_window_channel();
 	bool result = false;
 
 	if (!screen->skips_underlying_windows())

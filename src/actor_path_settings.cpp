@@ -51,6 +51,7 @@ bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 
 	// A link leads from one sector to another. Its types are 0 edge, 1 jump, 2 vertical move, 5 climb and 6 jump
 	// onto a perch (e_pathfinding_link_type). Style bit zero selects type 1. Type 0 is always enabled at done.
+	// Bits 3, 4 and 5 of flags also let the actor vault, leap or climb over an obstacle (avoidance_search.cpp).
 	// A missing style allows all eight low bits. A style with no masks allows only edges.
 	if (character->style_tag_index != NONE)
 	{

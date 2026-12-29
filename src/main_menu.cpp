@@ -69,7 +69,7 @@ class c_legalese_screen : public c_screen_with_menu
 public:
 	c_legalese_screen(long channel, long window_slot, word user_flags);
 
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	virtual screen_load_proc get_load_proc();
 
 	c_legalese_acceptance_list list;
@@ -84,7 +84,7 @@ public:
 	c_main_menu_screen(long channel, long window_slot, word user_flags);
 
 	virtual void update_tree();
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	virtual void on_loaded();
 	virtual screen_load_proc get_load_proc();
 
@@ -226,7 +226,7 @@ void c_legalese_acceptance_list::handle_item(s_widget_event_header **controller,
    Continue accepts the notice without going through the list. The base screen
    handles other events. */
 // @retail 0x2305f5
-bool c_legalese_screen::handle_event(s_widget_event *event)
+bool c_legalese_screen::on_event(s_widget_event *event)
 {
 	bool event_consumed_flag;
 
@@ -237,7 +237,7 @@ bool c_legalese_screen::handle_event(s_widget_event *event)
 	}
 	else
 	{
-		event_consumed_flag = c_ui_screen::handle_event(event);
+		event_consumed_flag = c_ui_screen::on_event(event);
 	}
 	return event_consumed_flag;
 }
@@ -534,7 +534,7 @@ void c_main_menu_screen::update_tree()
    B or Back asks a signed-in player whether to sign out. The base screen
    handles other events. */
 // @retail 0x230c2b
-bool c_main_menu_screen::handle_event(s_widget_event *event)
+bool c_main_menu_screen::on_event(s_widget_event *event)
 {
 	long controller_index = event->controller_index;
 
@@ -552,5 +552,5 @@ bool c_main_menu_screen::handle_event(s_widget_event *event)
 			return true;
 		}
 	}
-	return c_ui_screen::handle_event(event);
+	return c_ui_screen::on_event(event);
 }

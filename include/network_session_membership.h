@@ -48,7 +48,7 @@ void __fastcall network_session_reset_membership(c_network_game_session *session
    Machines match by identity. A player stays with a moving machine if the XUID, session slot and local slot agree.
    A null previous_data gives a full roster including the leader. */
 void __stdcall network_session_build_membership_update(
-	c_network_game_session *session, const byte *current_data, const byte *previous_data, byte *update_data);
+	c_network_game_session *session, const byte *current_data, const byte *previous_data, byte *update_bytes);
 
 /* Marks the session as disconnected and keeps the reason, an e_network_session_disconnect_reason, for the
    session manager. */

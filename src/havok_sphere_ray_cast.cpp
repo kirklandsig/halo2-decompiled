@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// A ray cast against a sphere centred at the origin returns the entry fraction and outward normal.
+// A ray cast against a sphere centered at the origin returns the entry fraction and outward normal.
 // Tangencies, starts inside the sphere and hits at the far endpoint do not count.
 // A hit overwrites the fraction regardless of its previous value.
 #include "havok_shuffle_orders.h"
@@ -64,7 +64,8 @@ s_havok_sphere_cast_answer c_havok_sphere_cast_view::havok_sphere_cast_segment(s
 	numerator += projection;
 	if (numerator >= length_squared || numerator < 0.0f)
 		return s_havok_sphere_cast_answer(false);
-	float fraction = PORT_ROUNDED(numerator) / length_squared; // stored by now, and so rounded
+	// The original stores numerator as a float before division, rounding it to float precision.
+	float fraction = PORT_ROUNDED(numerator) / length_squared;
 	hit->fraction = fraction;
 	__m128 scale = _mm_set_ps1(fraction);
 	__m128 point = _mm_add_ps(

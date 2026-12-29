@@ -39,9 +39,12 @@ struct s_firing_position_exclusion_sphere
 	point3f center;
 };
 
-/* One entry in the search's list. The search starts with a path point and sets the search-area flag
-   as a bool. The scorer reads the same bytes as s_firing_position_candidate in firing_position_scoring.h,
-   with the position definition, grouped geometry and a byte flag. */
+/* One entry in the search's list. is_flagged marks a broken search rule. Unless allows_flagged_positions
+   is set, scoring rejects the candidate. skips_landing lets a flyer that can stay aloft skip the ground
+   route. has_on_foot_bonus gives actors on foot extra points.
+   The search starts with a path point and sets is_in_search_area as a bool. The scorer reads the same
+   bytes as s_firing_position_candidate in firing_position_scoring.h, with the position definition,
+   grouped geometry and is_in_search_area as a byte. */
 struct s_firing_position_candidate_view
 {
 	union

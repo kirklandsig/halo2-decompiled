@@ -29,6 +29,8 @@ void c_havok_penetration_hull::clear_face_marks_and_horizon_edges()
 }
 
 // Collects horizon edges from surviving neighbors and returns zero on success.
+// The caller sets *count and *found to zero before the first call.
+// Each edge increments *count and becomes the new *found.
 // The search follows faces where the new point's signed distance exceeds the current lower bound.
 // low and high bound the distance threshold that separates those faces from the faces that stay.
 // If low reaches or exceeds high, the interval is empty and the search ends with result 2.

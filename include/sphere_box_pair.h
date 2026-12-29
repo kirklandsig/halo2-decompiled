@@ -42,7 +42,7 @@ public:
 	}
 
 	/* Report the point on the box for gaps up to and including the tolerance.
-	   A sphere centre inside or on the box bypasses the tolerance test. */
+	   A sphere center inside or on the box bypasses the tolerance test. */
 	virtual void get_closest_points(void const *sphere_body, void const *box_body, void const *input,
 		void *collector)
 	{

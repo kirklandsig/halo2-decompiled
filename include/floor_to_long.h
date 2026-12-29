@@ -6,7 +6,8 @@
 #include "base_definitions.h"
 #include "globals.h"
 
-/* Truncates toward zero and subtracts one for a negative value with a fractional part. */
+/* Returns the greatest integer no greater than value. The result must fit in a signed 32-bit integer.
+   Truncates toward zero and subtracts one for a negative value with a fractional part. */
 __forceinline long floor_to_long_inline(real value)
 {
 	__asm {

@@ -15,7 +15,7 @@ enum e_map_type
 	k_map_type_count
 };
 
-/* What map_location_progress_get reports for one map. A queued or active copy is pending.
+/* What map_copy_state_get reports for one map. A queued or active copy is pending.
    Three failed copies of the same map give _map_copy_failed. */
 enum e_map_copy_state
 {

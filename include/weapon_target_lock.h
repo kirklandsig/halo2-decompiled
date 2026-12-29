@@ -17,7 +17,8 @@ struct s_weapon_target_reference
 CHECK_SIZE(s_weapon_target_reference, 8);
 
 /* Gets the object and marker the unit aims at and returns true if the unit can lock on.
-   A lock needs full primary aim strength and a marker that allows it. On failure the function
+   A lock needs a marker that allows it and an aim assist score of at least 1 for the weapon in the
+   unit's primary hand. On failure the function
    returns false and writes NONE for the object and 0xff for the marker. */
 bool __fastcall unit_get_lock_on_target(long unit_index, long *out_object_index, byte *out_marker_index);
 

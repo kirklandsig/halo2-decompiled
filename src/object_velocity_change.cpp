@@ -11,10 +11,12 @@
 #include "object_memory_and_update.h"
 
 // Sets the supplied velocities on the object and its movable bodies. Vehicles use only the main body.
-// Marks the change for a network update if the object has a replication entity.
+// NULL leaves that velocity unchanged. The host marks the supplied velocities for a network update if it owns
+// the object's replication entity, the record that keeps other machines up to date.
 // A rotation lock blocks angular changes to bodies. Physics activates bodies in the world even at zero speed.
-// Above 0.01 in either speed, the game wakes the object and its parents and requests a post-physics update on the
-// active root.
+// A supplied speed above 0.01 world units per second or 0.01 radians per second wakes the object and its parents.
+// The game also requests an update after physics for the root if it is active.
+// The root is the topmost parent or the object itself if unattached.
 // @retail 0xb77d0
 void __stdcall object_change_velocities_and_wake(
 	long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity)

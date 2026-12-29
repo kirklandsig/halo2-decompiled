@@ -14,7 +14,7 @@
 
 /* What a task does (s_online_operation_record::type). Nothing creates a task of the types called unused,
    though the wait screen has a title and a description for each of them. */
-enum e_online_task_type
+enum e_online_task_kind
 {
 	_online_task_type_logon,                      /* lasts as long as anybody is signed in */
 	_online_task_type_change_users,               /* adds a user to the logon or takes one out */
@@ -113,7 +113,7 @@ enum
 };
 
 /* Status reported by online_task_poll, in order of its return codes. */
-enum e_online_task_status
+enum e_online_task_state
 {
 	_online_task_started,
 	_online_task_has_first_results,       /* still running */
@@ -154,7 +154,7 @@ struct s_online_operation_record
 			word failed : 1;
 		} flag_bits;
 	};
-	long type;                              /* an e_online_task_type, or NONE */
+	long type;                              /* an e_online_task_kind, or NONE */
 	long controller_index;                  /* the user, NONE, or k_online_task_any_controller for friends startup */
 	void *handle; /* Service request, NULL or NONE when absent. */
 	long result; /* Logon and change-users tasks store e_online_logon_status here. */
@@ -226,7 +226,7 @@ static inline s_online_operation_record *online_task_get_unchecked(long task_ind
 /* Allocate the task pool, check the console address and clear the clan name cache. */
 void online_tasks_initialize(void);
 
-/* Read e_online_task_status without advancing the request. A stale index gives _online_task_gone. */
+/* Read e_online_task_state without advancing the request. A stale index gives _online_task_gone. */
 long online_task_poll(long task_index);
 
 /* Reserve a slot or return NONE. The caller starts the request and sets its type and flags. */

@@ -16,7 +16,8 @@ struct s_flag_byte
 	s_flag_byte *set(byte new_value);
 };
 
-/* The collector returns a pointer to a copy of its stop flag. */
+/* This view of c_havok_collision_body_pair_collector in havok_flip_collectors.h reads its early_out flag.
+   copy_value copies the flag to output and returns output. */
 struct c_havok_collector_stop_flag
 {
 	byte collector_vtable[4]; // Space for the virtual table pointer before the stop byte.

@@ -9,8 +9,9 @@ union vector3f;
 struct s_fog_state;
 struct s_fog_sheet_accumulator;
 
-/* Blends the fogs of the clusters near view_position into a cleared result. A cluster is a region of the
-   level. The weight of its fog falls from 1 at zero distance to 0 at the blend distance.
+/* Blends the fogs of the clusters near view_position into result. The caller clears result and sets
+   sheets_tag_index to NONE first. Fields without a contribution keep their initial values.
+   A cluster is a region of the level. Its fog's weight falls from 1 at zero distance to 0 at the blend distance.
    Only clusters without a fog entry sample their sky along view_direction.
    Only scenario entries tint plane fog. Only the viewer's own entry supplies the layer flags. */
 void __fastcall fog_state_blend_clusters(

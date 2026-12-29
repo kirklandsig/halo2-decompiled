@@ -17,6 +17,7 @@ struct s_havok_pair_test_result
 
 typedef void *(__cdecl *t_havok_pair_create_callback)(long first_side, long second_side, long collision_input, long contact_owner);
 
+/* A view of s_havok_collision_dispatcher through the table of creation functions for ordered shape pairs. */
 struct s_havok_pair_create_table
 {
 	char base_factories_and_masks[k_dispatch_handler_offset];

@@ -14,8 +14,9 @@
 #define k_havok_list_end_tag 'l'
 #define k_havok_list_start_tag 'L'
 
-/* The recorder expects a 12-byte mark for labels starting with E, S, T, L or l.
-   For L it reads two consecutive strings from the label address. */
+/* c_havok_timing_recorder in havok_timing_label_store.h expects a 12-byte mark for E, S, T, L or l.
+   For L it reads two consecutive strings even when the label is a single string literal.
+   The second string starts just past the label's terminating null. */
 struct s_havok_timer_mark
 {
 	char const *label;

@@ -37,17 +37,15 @@ extern s_slot_group_handler g_actor_behavior_default;
 extern s_slot_joint_action_handler g_actor_behavior_formation;
 extern s_slot_joint_action_handler g_actor_behavior_share_sightings;
 extern s_slot_group_handler g_actor_behavior_wait;
-extern s_slot_action_handler g_actor_behavior_keep_distance;
+extern s_slot_action_handler g_actor_behavior_close_approach;
 extern s_slot_trigger_handler g_actor_behavior_smash_obstacle;
 long g_actor_behavior_default_mask = k_behavior_alert_2_to_9 | k_behavior_on_foot | k_behavior_driver | k_behavior_passenger;
 long g_actor_behavior_formation_mask = k_behavior_alert_0_to_9 | k_behavior_on_foot;
 long g_actor_behavior_share_sightings_mask = k_behavior_alert_2_to_9 | k_behavior_on_foot;
 long g_actor_behavior_wait_mask = k_behavior_alert_2_to_9 | k_behavior_on_foot | k_behavior_passenger;
-// The next mask is the one of g_actor_behavior_keep_distance, though its name in config/globals.csv says prop spacing.
-// Despite both names this is the close approach (_behavior_close_approach). The actor walks up to its target prop, an
-// object or swarm known to its group, and favors close firing positions away from nearby enemies. Only actors on foot in
-// alert states 7 through 9 qualify.
-long g_actor_behavior_prop_spacing_mask = k_behavior_alert_7_to_9 | k_behavior_on_foot;
+// In a close approach the actor walks up to its target prop, an object or swarm known to its group, and favors close
+// firing positions away from nearby enemies. Only actors on foot in alert states 7 through 9 qualify.
+long g_actor_behavior_close_approach_mask = k_behavior_alert_7_to_9 | k_behavior_on_foot;
 long g_actor_behavior_smash_obstacle_mask = k_behavior_alert_3_to_9 | k_behavior_on_foot;
 
 static c_slot_mask_initializer actor_default_initialize_mask(
@@ -59,7 +57,7 @@ static c_slot_mask_initializer actor_share_sightings_initialize_mask(
 static c_slot_mask_initializer actor_wait_initialize_mask(
 	g_actor_behavior_wait.head.mask, g_actor_behavior_wait_mask);
 static c_slot_mask_initializer actor_close_approach_initialize_mask(
-	g_actor_behavior_keep_distance.head.mask, g_actor_behavior_prop_spacing_mask);
+	g_actor_behavior_close_approach.head.mask, g_actor_behavior_close_approach_mask);
 static c_slot_mask_initializer actor_smash_obstacle_initialize_mask(
 	g_actor_behavior_smash_obstacle.mask, g_actor_behavior_smash_obstacle_mask);
 

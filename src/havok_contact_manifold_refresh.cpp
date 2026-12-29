@@ -45,8 +45,9 @@ struct s_havok_manifold_body
 	s_havok_contact_placement const *placement;
 };
 
-// The start of s_havok_collision_step_settings, which the world fills in when it is created.
-struct s_havok_contact_slide_limit
+// How far a saved contact may move before it is dropped, and two settings that this file does not read. It is the start of
+// s_havok_collision_step_settings, which the world fills in when it is created.
+struct s_havok_contact_refresh_settings
 {
 	bool can_cache_separation;
 	float contact_merge_distance;
@@ -59,7 +60,7 @@ struct s_havok_manifold_refresh_input
 	void *dispatcher;
 	void *filter;
 	float contact_margin;
-	s_havok_contact_slide_limit const *values;
+	s_havok_contact_refresh_settings const *values;
 };
 
 // The fourth component of the world point holds the signed separation.

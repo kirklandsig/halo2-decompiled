@@ -56,7 +56,8 @@ struct s_havok_pair_owner_entity
 	s_havok_island_pair_queue *island;
 };
 
-/* A pair points here, inside its collidable. The recorder uses only the address. */
+/* The pair link is the first word of the collidable's broad-phase handle, also called the endpoint.
+   The recorder uses only its address. */
 struct s_havok_broadphase_pair_link
 {
 	long sweep_box_index;
@@ -69,7 +70,8 @@ struct s_havok_collidable_shape_header
 	s_havok_collidable_body body;
 };
 
-/* The recorder splits s_havok_world_collidable at the sweep link so a cast can recover the owner. */
+/* The recorder splits s_havok_world_collidable from havok_shape_owner.h at the pair link so a cast
+   from the link can recover the collidable and its owner. type is the collidable's kind in havok_pair_dispatch.h. */
 struct s_havok_pair_collidable : s_havok_collidable_shape_header, s_havok_broadphase_pair_link
 {
 	long object_id;

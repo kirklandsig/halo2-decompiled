@@ -1,7 +1,7 @@
 /* The motions of keyframed and fixed bodies. Keyframed bodies follow prescribed velocities and ignore
    forces and impulses. Fixed bodies share that interface but keep their pose unchanged during a step.
-   src/havok_motion_accessors.cpp also has the setters that all motions inherit. havok_motion_base.h
-   declares those. */
+   src/havok_motion_accessors.cpp also has base setters for mass, velocity and pose, which
+   havok_motion_base.h declares. */
 
 #ifndef HAVOK_MOTION_ACCESSORS_H
 #define HAVOK_MOTION_ACCESSORS_H
@@ -41,12 +41,13 @@ public:
 	virtual void add_force(__m128 const &added_force) {}
 	virtual void add_torque(__m128 const &added_torque) {}
 	virtual void interpolate(float fraction, float step_length) {}
-	/* Saves the dynamic motion, so the body can resume it later, and copies its centres and sweep radius with
+	/* Saves the dynamic motion, so the body can resume it later, and copies its centers and sweep radius with
 	   zero inverse mass. A null source clears the saved motion and leaves the copies intact. */
 	virtual void set_source(c_motion_dispatch *new_source);
 
-	/* These two call write_state and read_state with other argument types and return the next record.
-	   Nothing calls them. export_state takes the addresses of the step and of gravity as longs. */
+	/* These two call write_state and read_state with other argument types and return the next record. The island's
+	   step calls them (havok_island_constraint_solver.cpp). export_state takes the addresses of the step and of
+	   gravity as longs. */
 	char *export_state(long step, long gravity, s_havok_motion_output *out)
 	{
 		return (char *)write_state((s_havok_motion_step const *)step, (__m128 const *)gravity, out);

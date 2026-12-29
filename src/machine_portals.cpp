@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Assigns portals to machines and sets their initial open bits when a section of the map (BSP) loads.
+/* When a section of the map (BSP) loads, assigns portals to machines such as doors and sets
+   the portals' initial open bits.
    A portal is an opening between two regions of the level. The BSP lists which machines control
    the portals and which portals start closed. */
 
@@ -101,8 +102,8 @@ void machine_portals_clear_references(void)
 	}
 }
 
-// Gives each machine the portals that the BSP lists for it. Identifier, type and source must match, and for
-// source 0 the originating BSP must match too.
+// Gives each machine the portals that the BSP lists for it. The identifier, type and placement source must match.
+// For _placement_source_with_origin_bsp the originating BSP must match too.
 // @retail 0x210f00
 void machine_portals_assign_references(void)
 {

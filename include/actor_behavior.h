@@ -89,8 +89,8 @@ enum
 };
 
 /* The behavior types, which index g_actor_behavior_handler_table. Some handlers there have another name than
-   their type: root for _behavior_top, idle for _behavior_at_rest, keep_distance for _behavior_close_approach,
-   cover for _behavior_take_cover, aggression for _behavior_aggression_trigger, rally_group for _behavior_rally,
+   their type: root for _behavior_top, idle for _behavior_at_rest, cover for _behavior_take_cover,
+   aggression for _behavior_aggression_trigger, rally_group for _behavior_rally,
    vehicle_board for _behavior_boarding_vehicle, postcombat for _behavior_after_combat, postcombat_allies for
    _behavior_after_combat_allies, patrol for _behavior_patrol_route and formation for _behavior_hold_formation. */
 enum

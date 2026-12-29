@@ -100,8 +100,8 @@ bool player_respawn_is_queued(long player_index)
 // Tells whether team balancing holds up a player's respawn. The player must have a valid team.
 // For each team that has players, the function counts the living ones and the dead ones with lives left whom
 // player_respawn_is_queued does not hold up. The smallest count is the number of places on every team, but
-// never less than two. Living teammates take places first, then those with lives left in death order, even
-// those queued.
+// never less than two. Balancing delays respawns only on teams whose count exceeds that limit.
+// Living teammates take places first, then those with lives left in death order, even those queued.
 // @retail 0x15d920
 bool player_respawn_is_balance_limited(long player_index)
 {

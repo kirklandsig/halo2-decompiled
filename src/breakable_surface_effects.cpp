@@ -104,7 +104,7 @@ struct s_damage_breaking_effect
 // The damage effect tag, in which the breaking effect follows the part that damage.h describes.
 struct s_damage_effect_view
 {
-	byte damage_definition[sizeof(s_damage_definition)];
+	byte damage_tag_bytes[sizeof(s_damage_definition)];
 	s_damage_breaking_effect breaking_effect;
 };
 
@@ -264,7 +264,7 @@ void __stdcall breakable_surface_play_effects(long instance_index, long breakabl
 				spacing = k_default_particle_spacing;
 			system->set_location(&event->location);
 
-			// Round inward to keep cell centers inside the grid bounds.
+			// Round inward to keep grid points inside the bounds. The default spacing makes the else unreachable.
 			short_rectangle2d cells;
 			if (spacing != 0.0f)
 			{

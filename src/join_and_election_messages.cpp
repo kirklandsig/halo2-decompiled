@@ -2,7 +2,8 @@
 /* These messages let players join and leave a session, agree on a new host and synchronize clocks.
    The message table pairs each message type with two functions. An ..._encode function writes
    the message to a bit stream. An ..._decode function reads it back and returns true if the
-   message passes its checks. The clock decoder checks for overflow only through the message type.
+   message passes its checks. The clock decoder checks for overflow after reading the message type
+   but does not check again after reading the timestamps.
    Start at network_message_types_register_join_and_host, at the end. */
 
 #include "base_definitions.h"
@@ -53,7 +54,7 @@ static inline bool mask_fits(dword mask, dword count)
 // Matchmaking also sends the average, highest and lowest level of the party, its host's bandwidth, the
 // round-trip time, the search duration and an optional group ID.
 // @retail 0x000acc20
-void __stdcall message_join_request_encode(s_bitstream *stream, long size, s_network_message_join_request *message)
+void __stdcall message_join_request_encode(s_bitstream *stream, long size, s_network_message_joining_request *message)
 {
 	stream_write_checked(stream, message->version, k_message_identifier_bits);
 	bitstream_write_buffer(stream, &message->session_id, k_session_id_bits);
@@ -92,7 +93,7 @@ void __stdcall message_join_request_encode(s_bitstream *stream, long size, s_net
 // Both builds reject a negative count. Only the PC version checks that the players fit in the arrays before reading them.
 // A matchmaking request without a common group clears the group ID. Other join types leave it untouched.
 // @retail 0x000acfa0
-bool __stdcall message_join_request_decode(s_bitstream *stream, long size, s_network_message_join_request *message)
+bool __stdcall message_join_request_decode(s_bitstream *stream, long size, s_network_message_joining_request *message)
 {
 	message->version = (word)bitstream_read_number(stream, k_message_identifier_bits);
 	bitstream_read_buffer(stream, &message->session_id, k_session_id_bits);
@@ -153,7 +154,7 @@ bool __stdcall message_join_abort_decode(s_bitstream *stream, long size, s_netwo
 // Packs the host's refusal of a join request, with an e_join_refusal as the reason. The host also answers
 // a canceled join with this message. The reason then says whether the cancellation succeeded.
 // @retail 0x000ad230
-void __stdcall message_join_refuse_encode(s_bitstream *stream, long size, s_network_message_join_refuse *message)
+void __stdcall message_join_refuse_encode(s_bitstream *stream, long size, s_network_message_join_refusal *message)
 {
 	bitstream_write_buffer(stream, &message->session_id, k_session_id_bits);
 	stream_write_checked(stream, message->reason, k_join_refusal_bits);
@@ -162,7 +163,7 @@ void __stdcall message_join_refuse_encode(s_bitstream *stream, long size, s_netw
 // Unpacks the host's refusal of a join request and returns true if both fields fit in the stream.
 // The reason is not checked.
 // @retail 0x000ad290
-bool __stdcall message_join_refuse_decode(s_bitstream *stream, long size, s_network_message_join_refuse *message)
+bool __stdcall message_join_refuse_decode(s_bitstream *stream, long size, s_network_message_join_refusal *message)
 {
 	bitstream_read_buffer(stream, &message->session_id, k_session_id_bits);
 	message->reason = bitstream_read_number(stream, k_join_refusal_bits);
@@ -434,11 +435,11 @@ SESSION_CONTROL_DECODE(peer_establish)
 // @retail 0xadab0
 void network_message_types_register_join_and_host(c_network_message_type_table *collection)
 {
-	REGISTER_MESSAGE_TYPE(collection, _network_message_type_join_request, "join-request", sizeof(s_network_message_join_request),
+	REGISTER_MESSAGE_TYPE(collection, _network_message_type_join_request, "join-request", sizeof(s_network_message_joining_request),
 		message_join_request_encode, message_join_request_decode);
 	REGISTER_MESSAGE_TYPE(collection, _network_message_type_join_abort, "join-abort", sizeof(s_network_message_join_abort),
 		message_join_abort_encode, message_join_abort_decode);
-	REGISTER_MESSAGE_TYPE(collection, _network_message_type_join_refuse, "join-refuse", sizeof(s_network_message_join_refuse),
+	REGISTER_MESSAGE_TYPE(collection, _network_message_type_join_refuse, "join-refuse", sizeof(s_network_message_join_refusal),
 		message_join_refuse_encode, message_join_refuse_decode);
 	REGISTER_MESSAGE_TYPE(collection, _network_message_type_leave_session, "leave-session", sizeof(s_session_id),
 		leave_session_encode, leave_session_decode);

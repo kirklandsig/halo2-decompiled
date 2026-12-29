@@ -128,7 +128,7 @@ bool s_collision_model_lookup::initialize(long object_handle)
 
 		if (model->collision_model_index != NONE)
 		{
-			s_collision_model_regions_view *collision_model =
+			s_collision_model_regions_view *collision_tag =
 				(s_collision_model_regions_view *)tags[model->collision_model_index & k_tag_index_mask].bytes;
 
 			signed char *permutations =
@@ -138,7 +138,7 @@ bool s_collision_model_lookup::initialize(long object_handle)
 			region_permutations = permutations;
 			object_index = object_handle;
 			model_tag_data = model;
-			collision_model_definition = collision_model;
+			found_collision_tag = collision_tag;
 			matrices_by_node = node_matrices;
 			result = true;
 		}
@@ -152,7 +152,7 @@ bool s_collision_model_lookup::initialize(long object_handle)
 // @retail 0x1efd80
 s_bsp3d *collision_model_object_resolve_bsp_key(s_collision_model_lookup *lookup, dword bsp_key)
 {
-	s_collision_model_region *region = &lookup->collision_model_definition->regions[bsp_key >> k_collision_bsp_key_region_shift];
+	s_collision_model_region *region = &lookup->found_collision_tag->regions[bsp_key >> k_collision_bsp_key_region_shift];
 	s_permutation_physics_shapes *permutation =
 		&region->permutations[(bsp_key >> k_collision_bsp_key_permutation_shift) & k_collision_bsp_key_field_mask];
 
@@ -178,7 +178,7 @@ bool s_collision_model_walk::advance()
 		current_region = region_index;
 		current_permutation = permutation_index;
 		long current_bsp_index = bsp_index;
-		permutation = &collision_model->regions[current_region].permutations[current_permutation];
+		permutation = &collision_tag->regions[current_region].permutations[current_permutation];
 
 		if (permutation)
 		{
@@ -193,7 +193,7 @@ bool s_collision_model_walk::advance()
 	// Each new region contributes only its chosen permutation.
 	if (search_next_region)
 	{
-		s_collision_model_regions_view *model = collision_model;
+		s_collision_model_regions_view *model = collision_tag;
 		long count = model->region_count;
 
 		for (;;)
@@ -288,7 +288,7 @@ struct s_collision_permutation_choices
    The first call to advance supplies current_bsp. */
 struct s_collision_walk_start
 {
-	long collision_model;
+	long collision_tag;
 	s_collision_permutation_choices region_permutations;
 	long bsp_key;
 };
@@ -297,9 +297,9 @@ struct s_collision_walk_start
 // Unmapped regions and choices are skipped. Without model_tag_data, supply all 16 collision
 // choices directly. Without region_permutations, every region uses permutation zero.
 // @retail 0x1efbd0
-void collision_model_bsp_iterator_initialize(dword collision_model, s_collision_walk_start *iterator, s_model_collision_mappings *model_tag_data, signed char *region_permutations)
+void collision_model_bsp_iterator_initialize(dword collision_tag, s_collision_walk_start *iterator, s_model_collision_mappings *model_tag_data, signed char *region_permutations)
 {
-	iterator->collision_model = collision_model;
+	iterator->collision_tag = collision_tag;
 	iterator->bsp_key = NONE;
 
 	if (!region_permutations)
@@ -361,9 +361,9 @@ bool havok_surface_key_is_active(void const *owner, dword key)
 	{
 	case _level_key_kind_instance_surface:
 		{
-			s_structure_bsp_tag *structure_bsp = g_loaded_level_section;
-			s_collision_bsp_surface_view *surface = &structure_bsp->instance_definitions[
-				structure_bsp->instances[key_index].definition_index].bsp.surfaces[key_part];
+			s_structure_bsp_tag *loaded_section = g_loaded_level_section;
+			s_collision_bsp_surface_view *surface = &loaded_section->instance_definitions[
+				loaded_section->instances[key_index].definition_index].bsp.surfaces[key_part];
 			if ((surface->flags & (int)k_surface_breakable_flag) &&
 				!(byte)breakable_surface_is_intact(key_index, surface->breakable_index))
 			{
@@ -618,11 +618,11 @@ long havok_bsp_find_next_scenery(long index)
 // @retail 0x1ef6d0
 dword c_havok_level_surface_collection::next_key(dword key) const
 {
-	s_bsp3d *collision_bsp = g_structure_collision_bsp;
-	long count = collision_bsp->surface_count;
-	if (collision_bsp->surface_count > 0)
+	s_bsp3d *collision_tree = g_structure_collision_bsp;
+	long count = collision_tree->surface_count;
+	if (collision_tree->surface_count > 0)
 	{
-		s_collision_bsp_surface_view const *last_surface = &collision_bsp->surfaces[collision_bsp->surface_count - 1];
+		s_collision_bsp_surface_view const *last_surface = &collision_tree->surfaces[collision_tree->surface_count - 1];
 		if (last_surface->flags & k_collision_surface_excluded_flag)
 		{
 			--count;
@@ -643,13 +643,13 @@ dword c_havok_level_surface_collection::next_key(dword key) const
 	// One key covers all the surfaces of an instance.
 	if (kind == _level_key_kind_structure_surface || kind == _level_key_kind_instance)
 	{
-		s_structure_bsp_tag *structure_bsp = g_loaded_level_section;
-		if (structure_bsp->instance_count > 0)
+		s_structure_bsp_tag *loaded_section = g_loaded_level_section;
+		if (loaded_section->instance_count > 0)
 		{
-			for (; index < structure_bsp->instance_count - 1; ++index)
+			for (; index < loaded_section->instance_count - 1; ++index)
 			{
 				s_structure_instance_definition *definition =
-					&structure_bsp->instance_definitions[structure_bsp->instances[index + 1].definition_index];
+					&loaded_section->instance_definitions[loaded_section->instances[index + 1].definition_index];
 				if (definition->bsp.surface_count > 0)
 				{
 					return (index + 1) | k_level_key_instance_bits;

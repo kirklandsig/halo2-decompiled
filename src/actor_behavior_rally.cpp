@@ -376,6 +376,8 @@ short __stdcall actor_behavior_crouch_trigger(long actor_index, s_slot *slot)
 	return g_actor_behavior_result_none;
 }
 
+// A handler's mask names the alert states and movement modes in which its behavior may run.
+// At startup each initializer below copies the preceding global into the handler's zero mask.
 long g_actor_behavior_rally_range_trigger_mask = k_rally_and_retreat_states;
 
 s_slot_trigger_handler g_actor_behavior_rally_range =
@@ -695,7 +697,7 @@ short __stdcall actor_behavior_retreat_wait_choose(long actor_index, short level
 	return result;
 }
 
-// Chooses a child for the rally group and returns to combat if no child can continue.
+// The rally group's only listed child is at rest. If the chooser returns NONE, this function returns combat.
 // @retail 0x1a83b0
 short __stdcall actor_behavior_rally_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {

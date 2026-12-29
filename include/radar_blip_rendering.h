@@ -1,4 +1,6 @@
-/* The motion sensor draws blips, a pulse and a mask into a 64 by 64 image for the HUD. */
+/* motion_sensor_render starts a 64 by 64 image with motion_sensor_begin_blips.
+   Each blip goes through motion_sensor_draw_blip_quad. Finally, motion_sensor_finish_and_composite
+   adds the pulse and mask and draws the image on the HUD. */
 
 #ifndef RADAR_BLIP_RENDERING_H
 #define RADAR_BLIP_RENDERING_H

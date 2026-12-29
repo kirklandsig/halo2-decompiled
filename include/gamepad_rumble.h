@@ -7,6 +7,7 @@
 
 #include "base_definitions.h"
 
+/* While this is set, the main loop skips game ticks, drawing, sound and rumble. Nothing in the source sets it. */
 extern bool g_main_loop_suspended;
 
 /* Allocates game state storage for all local players and shared rumble levels. */

@@ -96,8 +96,7 @@ enum
 	_definition_use_parent_markers_bit = 4,
 	_definition_use_light_sphere_bit = 12,
 
-	/* in object_flags. A hidden placement keeps the object out of the world, such as a stowed item.
-	   Visibility has its own flag, is_hidden. */
+	/* in object_flags */
 	k_object_outside_structure_flag = 1 << _object_outside_structure_bit,
 	k_object_variant_child_flag = 1 << _object_variant_child_bit,
 

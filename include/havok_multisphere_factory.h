@@ -1,4 +1,5 @@
-/* The shape factory allocates a collision shape with its own copy of the sphere centres and radii. */
+/* The factory creates a multisphere, a collision shape made of up to eight spheres.
+   allocated_primitive_shapes.h declares the shape and its description. */
 
 #ifndef HAVOK_MULTISPHERE_FACTORY_H
 #define HAVOK_MULTISPHERE_FACTORY_H

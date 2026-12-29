@@ -110,7 +110,7 @@ public:
 	virtual void update_tree();
 	/* Returns true if this screen or its base handles the event.
 	   B and Back discard the message even after recording finishes. */
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
@@ -266,7 +266,8 @@ c_voice_message_record_screen::~c_voice_message_record_screen()
 void c_voice_message_record_screen::load(void *parameters)
 {
 	// The screen tag index is looked up and stored on the stack to match the original's code.
-	// build reads the layout separately.
+	// build looks up the screen's definition separately.
+	// The layout supplies one pane with five buttons, no list and no container.
 	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
 	c_ui_widget *buttons[k_voice_button_count] =
 	{
@@ -405,7 +406,7 @@ void c_voice_message_record_screen::update_progress()
 // B and Back discard the message even after recording finishes and close the screen.
 // Other events go to the base screen.
 // @retail 0x2c9501
-bool c_voice_message_record_screen::handle_event(s_widget_event *event)
+bool c_voice_message_record_screen::on_event(s_widget_event *event)
 {
 	bool result = false;
 
@@ -422,7 +423,7 @@ bool c_voice_message_record_screen::handle_event(s_widget_event *event)
 	}
 	if (!result)
 	{
-		result = c_ui_screen::handle_event(event);
+		result = c_ui_screen::on_event(event);
 	}
 	return result;
 }

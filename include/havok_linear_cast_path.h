@@ -7,9 +7,9 @@
 /* A linear cast sweeps one body along a straight path past another. Its input holds
    a copy of the world's pair query settings in the first four words, then the displacement
    and its length. Setting the path replaces the contact margin in the copy with the requested
-   tolerance. The pair query reads tolerance and minimum_approach as floats and adds the length to the
-   initial search tolerance. Reversing the cast copies tolerance,
-   minimum_approach and extra_tolerance as words. */
+   tolerance. havok_pair_linear_cast reads tolerance and minimum_approach as floats. It adds the path
+   length in extra_tolerance to every closest point search tolerance to include gaps the sweep can close.
+   Reversing the cast copies tolerance, minimum_approach and extra_tolerance as words. */
 class c_havok_linear_cast_path
 {
 public:

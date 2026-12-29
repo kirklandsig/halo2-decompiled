@@ -30,6 +30,7 @@ void __cdecl havok_multisphere_query_closest_points_swapped(s_havok_child_query_
 // Casts the other body against the multisphere by moving the multisphere along the reverse path.
 // The hit collector adds the original displacement times the hit fraction to the hit position.
 // The optional collector for initial contacts uses signed separation instead of the hit fraction.
+// The address of header.dispatcher passes the whole cast query, including the reversed displacement.
 // @retail 0x2e8940
 void __cdecl havok_multisphere_query_linear_cast_swapped(s_havok_child_query_body const *other_body,
 	s_havok_transform_agent_side const *multisphere_body, s_havok_linear_cast_query const *input, c_havok_collision_point_collector *collector, c_havok_collision_point_collector *start_collector)

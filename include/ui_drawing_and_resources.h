@@ -31,7 +31,8 @@ struct s_sprite_element;
 struct s_float_rect;
 struct point2f;
 
-/* Write a localized string into a 256-word buffer. NONE or unavailable text gives an empty string. */
+/* Copy a localized string from the user interface globals' string list into a 256-word buffer.
+   NONE or unavailable text gives an empty string. */
 void __fastcall ui_definition_get_string(long string_handle, word *buffer);
 
 /* Request all images in the bitmap tag without asking the cache to wait.
@@ -52,7 +53,7 @@ s_bitmap_element *__fastcall ui_get_cursor_bitmap(short frame_index, short seque
    top left with y increasing downward. Clamping the distance to the eye can also change z. */
 void __fastcall ui_project_point(point3f *point, short_rectangle2d const *window_bounds);
 
-/* Requests a change to the campaign map chosen in the menus once its copy on the hard disk is ready.
+/* Requests a change to the campaign map chosen in the menus only if its copy on the hard disk is ready.
    More than one local player makes it a cooperative game. */
 void __fastcall campaign_start_selected_map(void);
 
@@ -63,7 +64,8 @@ void __fastcall ui_draw_rectangle_outline(
 /* Draws an image that scrolls around in the destination rectangle.
    The caller must supply a full s_bitmap_element because the texture flags follow the s_sprite_element prefix.
    Opposite edges meet at split (0 to 1 on each axis). Pieces less than one pixel wide or high are left out.
-   color tints the image. mode is an e_render_blend_mode (render_pass_states.h) and selects how it blends. */
+   color tints the image. Its bytes run from alpha, red and green to blue, most significant first.
+   mode is an e_render_blend_mode (render_pass_states.h) and selects how the image blends. */
 void __fastcall ui_draw_scrolling_bitmap(
 	s_sprite_element *element, s_float_rect const *destination, point2f const *split, dword color, short mode);
 

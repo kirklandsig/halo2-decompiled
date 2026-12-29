@@ -1,5 +1,5 @@
-/* Before the drive applies forces, the vehicle locates its hover points and wheels, checks for damage
-   and moves its contact query box with the body. */
+/* Before the drive applies forces, the vehicle locates its hover points and wheels and checks for damage.
+   The friction point spheres and the box that limits the hover and suspension rays move with the body. */
 
 #ifndef VEHICLE_PHYSICS_SETUP_H
 #define VEHICLE_PHYSICS_SETUP_H

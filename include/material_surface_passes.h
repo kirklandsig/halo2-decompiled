@@ -1,6 +1,6 @@
 /* Draws a surface with the shader passes of its material: cloth, the rings of hills and bomb sites, and visible
    parts of models and levels.
-   material_draw_transparent_layers draws all transparent passes of a surface at once, in layer order.
+   material_draw_transparent_layers draws the transparent passes of a surface one after another.
    render_queue_fill_surface_record chooses the shader variant for one pass. material_pass_select
    applies a pass before the caller draws the geometry. */
 
@@ -26,12 +26,13 @@ typedef void (__stdcall *surface_render_draw)(
 void material_draw_transparent_layers(void *submission, surface_render_test fill, surface_render_draw submit);
 
 /* Selects the shader variant of one pass and fills the surface's sort record with it for drawing.
-   Returns false if the stage has no usable variant. */
+   Returns false if that variant is NONE. The pass is then skipped. */
 bool __stdcall render_queue_fill_surface_record(
 	long tag, long context, long group, long stage, long pass_index, long handle, void *record);
 
-/* Applies one pass of a material and loads its vertex program. With tag NONE the pass uses the default material,
-   but the program lookup still uses the supplied tag. */
+/* Applies one pass of a material and loads its vertex program. variant is the material_variant of the sort record.
+   tag must name a material. For NONE the pass would use the default material, but the vertex program is still
+   looked up by tag. */
 void material_pass_select(long tag, long group, long variant, long stage, long pass_index);
 
 #endif

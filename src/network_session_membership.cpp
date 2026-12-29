@@ -789,11 +789,11 @@ long session_summary_get_adjusted_level(s_session_summary *summary, long player_
 // With no previous roster, the update introduces every member and player and names the leader.
 // @retail 0x60400
 void __stdcall network_session_build_membership_update(c_network_game_session *session, const byte *current_data,
-	const byte *previous_data, byte *update_data)
+	const byte *previous_data, byte *update_bytes)
 {
 	const s_network_session_membership *current = (const s_network_session_membership *)current_data;
 	const s_network_session_membership *previous = (const s_network_session_membership *)previous_data;
-	s_membership_update *update = (s_membership_update *)update_data;
+	s_membership_update *update = (s_membership_update *)update_bytes;
 	memset(update, 0, sizeof(*update));
 	memcpy(&update->header, &session->session_id_low, sizeof(update->header));
 	update->update_version = current->version;
@@ -833,7 +833,7 @@ void __stdcall network_session_build_membership_update(c_network_game_session *s
 		long *old_index = &new_to_old[i];
 		if ((*old_index) == NONE)
 		{
-			s_membership_member_change *entry = UPDATE_MEMBER_CHANGE(update_data, (update->member_change_count)++);
+			s_membership_member_change *entry = UPDATE_MEMBER_CHANGE(update_bytes, (update->member_change_count)++);
 			entry->previous_member_index = NONE;
 			entry->new_member_index = (short)i;
 			memcpy((byte *)entry + offsetof(s_membership_member_change, machine_identity), member, sizeof(entry->machine_identity));
@@ -850,7 +850,7 @@ void __stdcall network_session_build_membership_update(c_network_game_session *s
 				changed = true;
 			if (changed || i != (*old_index))
 			{
-				s_membership_member_change *entry = UPDATE_MEMBER_CHANGE(update_data, (update->member_change_count)++);
+				s_membership_member_change *entry = UPDATE_MEMBER_CHANGE(update_bytes, (update->member_change_count)++);
 				entry->previous_member_index = (short)(*old_index);
 				entry->new_member_index = (short)i;
 				memcpy((byte *)entry + offsetof(s_membership_member_change, machine_identity), member, sizeof(entry->machine_identity));
@@ -904,7 +904,7 @@ void __stdcall network_session_build_membership_update(c_network_game_session *s
 				!memcmp(player->assigned_properties, old_player->assigned_properties, sizeof(player->assigned_properties)) &&
 				player->voice_flags == old_player->voice_flags)
 				continue;
-			s_membership_player_change *entry = UPDATE_PLAYER_CHANGE(update_data, (update->player_change_count)++);
+			s_membership_player_change *entry = UPDATE_PLAYER_CHANGE(update_bytes, (update->player_change_count)++);
 			entry->player_index = (short)i;
 			if (!old_player)
 			{

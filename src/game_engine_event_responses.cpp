@@ -1,7 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Chooses and presents messages and sounds for multiplayer events. An event can name a cause (a player
    and a team) and an effect (a player and a team). For each recipient the game looks for a response in the
-   multiplayer globals (the map's match settings) based on the event's type and subtype and the player's role.
+   multiplayer globals (the match settings that the map file brings along) by the event's type and subtype and
+   the player's role.
    The player can be the cause, the one affected, a teammate of either or anyone else.
    Start at game_engine_event_dispatch, near the end. For text substitutions, start at
    game_engine_event_format_text. It also formats player status messages that have no event. */
@@ -34,16 +35,13 @@
 #include "hud_message_display.h"
 #include "port_differences.h"
 
-#define k_empty_team_score 0x80000000 /* Lowest signed 32-bit value. The search for the best score starts here. */
-
 enum
 {
-	_match_event_allows_no_team_45 = 0x2d,
-	k_no_team_name = 8,
-	k_event_text_limit = k_engine_text_capacity - 1
+	k_no_team_name = 8, /* The name for no team follows those of the eight teams. */
+	k_event_text_limit = k_engine_text_capacity - 1 /* characters without the terminator */
 };
 
-// Audience selects the listener. Requirements and exclusions use a separate numbering.
+// Whom a response is for, by the part in the event.
 enum e_event_audience
 {
 	_audience_cause_player,
@@ -53,6 +51,7 @@ enum e_event_audience
 	_audience_anyone
 };
 
+// The participant whom a response needs in the event or whom it skips. 0 stands for nobody.
 enum e_event_condition
 {
 	_condition_cause_player = 1,
@@ -64,8 +63,8 @@ enum e_event_condition
 // Each language has its own sound tag.
 struct s_event_sound
 {
-	long group;
-	long index;
+	long group; /* tag group */
+	long index; /* tag index, or NONE */
 };
 
 // A variation can override the queue setting as well as the sound.
@@ -89,17 +88,17 @@ struct s_event_response
 		byte plural : 1;
 	} flags;
 	byte unknown01[3];
-	short subtype;
-	short audience;
+	short subtype; /* as in s_event */
+	short audience; /* e_event_audience */
 	byte unknown08[4];
-	long string_handle;
-	short required;
-	short excluded;
-	long timer_string_id;
-	long text_display_seconds;
-	long plural_string_id;
+	long message_string_id;
+	short required; /* e_event_condition */
+	short excluded; /* e_event_condition */
+	long timed_text_string_id;
+	long text_display_seconds; /* how long the timed text stays */
+	long plural_string_id; /* the message for a count above one */
 	byte unknown20[0x3c - 0x20];
-	real sound_delay;
+	real sound_delay; /* seconds, for a queued sound */
 	struct
 	{
 		byte uses_sound_queue : 1;
@@ -111,18 +110,19 @@ struct s_event_response
 	s_event_sound_permutation *permutations;
 };
 
+// The responses to all events of one type.
 struct s_event_response_block
 {
 	long count;
 	s_event_response *responses;
 };
 
-/* the part of the multiplayer globals for a running match: the tag of the event strings and the responses by
-   event type */
+/* The part of the multiplayer globals for a running match: the tag of the event strings and the responses by
+   event type. */
 struct s_event_globals
 {
 	byte unknown00[0x8c];
-	long strings;
+	long strings; /* tag index */
 	byte unknown90[0x98 - 0x90];
 	s_event_response_block blocks[k_game_event_group_count];
 };
@@ -134,7 +134,7 @@ CHECK_OFFSET(s_event_globals, blocks, 0x98);
 long game_engine_event_expand_token(s_event *event, long token_length, word const *token, word *destination, long count);
 void game_engine_event_present_response(long player_index, s_event_response *response, s_event *event);
 
-/* converts seconds to game ticks, rounded to the nearest one */
+/* Converts seconds to game ticks, rounded to the nearest one. */
 inline long game_seconds_to_ticks_round(real seconds)
 {
 	real ticks_real = (real)g_game_time_globals->ticks_per_second * seconds;
@@ -148,7 +148,7 @@ inline long game_seconds_to_ticks_round(real seconds)
 }
 
 // Returns the first response in tag order that fits the event, the audience and the player, or null if none
-// does. Callers must supply a supported group. Any other group leaves block null.
+// does. The event's type has to be one of the groups below. Any other one leaves block null.
 // @retail 0x19df10
 s_event_response *game_engine_event_find_response(s_event *event, long player_index, long audience)
 {
@@ -350,11 +350,12 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 		wcsncpy(destination, buffer.text, count);
 	}
 
-	// Two general events can name the no-team entry: a change of team and event 45, whose meaning is unknown.
+	// The text of two general events can name the entry for no team. One is a change of team. The meaning of the other,
+	// which nothing sends, is unknown.
 	else if (!wcsncmp(L"#cause_team", token, token_length) && event)
 	{
 		if (event->type == _game_event_group_general &&
-			(event->subtype == _match_event_allows_no_team_45 || event->subtype == _match_event_changed_team) ||
+			(event->subtype == _match_event_allows_no_team || event->subtype == _match_event_changed_team) ||
 			event->cause_team != NONE)
 		{
 			buffer.text[0] = 0;
@@ -367,7 +368,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 	else if (!wcsncmp(L"#effect_team", token, token_length) && event)
 	{
 		if (event->type == _game_event_group_general &&
-			(event->subtype == _match_event_allows_no_team_45 || event->subtype == _match_event_changed_team) ||
+			(event->subtype == _match_event_allows_no_team || event->subtype == _match_event_changed_team) ||
 			event->effect_team != NONE)
 		{
 			buffer.text[0] = 0;
@@ -395,7 +396,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 		long engine_type;
 
 		buffer.text[0] = 0;
-		best_score = k_empty_team_score;
+		best_score = k_lowest_score;
 		for (team = 0; team < k_variant_team_limit; team++)
 		{
 			if (game_engine_team_has_players(team) && team != event->cause_team && best_score <= statborg_get_team_score(team))
@@ -561,7 +562,7 @@ void game_engine_event_present_response(long player_index, s_event_response *res
 		(*event_reference)->type == _game_event_group_general && event->subtype == _match_event_game_over))
 	{
 		// Plural responses also format a second form so the HUD can pick one for the count.
-		if (response->string_handle != NONE && response->string_handle != 0)
+		if (response->message_string_id != NONE && response->message_string_id != 0)
 		{
 			word string[k_engine_text_capacity];
 			word plural_string[k_engine_text_capacity];
@@ -569,7 +570,7 @@ void game_engine_event_present_response(long player_index, s_event_response *res
 			word plural_text[k_engine_text_capacity];
 
 			string[0] = 0;
-			localized_text_copy(globals->strings, response->string_handle, string);
+			localized_text_copy(globals->strings, response->message_string_id, string);
 			game_engine_event_format_text(string, k_engine_text_capacity, text, event);
 			if (TEST_FIELD_BIT(response->flags.plural))
 			{
@@ -585,14 +586,14 @@ void game_engine_event_present_response(long player_index, s_event_response *res
 		}
 
 		// Timed text has its own string and lifetime.
-		if (response->timer_string_id != NONE && response->timer_string_id != 0)
+		if (response->timed_text_string_id != NONE && response->timed_text_string_id != 0)
 		{
 			long seconds = response->text_display_seconds;
 			word string[k_engine_text_capacity];
 			word text[k_engine_text_capacity];
 
 			string[0] = 0;
-			localized_text_copy(globals->strings, response->timer_string_id, string);
+			localized_text_copy(globals->strings, response->timed_text_string_id, string);
 			game_engine_event_format_text(string, k_engine_text_capacity, text, event);
 			hud_set_timed_event_text(player->user_index, text, game_seconds_to_ticks_round((real)seconds));
 		}
@@ -658,7 +659,7 @@ void game_engine_event_dispatch(s_event *event)
 }
 
 // Announces an event on this machine. The distributed host also sends it to the others.
-// A distributed client (mode 4) does nothing here, since it gets the events from the host.
+// A distributed client does nothing here, since it gets the events from the host.
 // @retail 0x19eb90
 void game_engine_event_send(s_event *event)
 {

@@ -13,6 +13,7 @@
 #include "loading_text.h"
 #include "camera_storage.h"
 
+/* A c_text_string pointer points to the first wide character of the string. */
 class c_text_string;
 
 #define k_loading_shadow_red 0.015686275f
@@ -27,7 +28,8 @@ enum
 };
 
 // Draws the loading label and the reported copy progress as a whole percentage, centered horizontally.
-// The callback drops fractional percentage points. Cleanup reports full progress even after a failed copy.
+// Drops fractional percentage points. The map copier reports 1 during cleanup, so the screen can show
+// 100 percent even after a failed or canceled copy.
 // @retail 0x2233a0
 void __stdcall loading_progress_on_frame_draw(real const *progress)
 {

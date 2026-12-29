@@ -29,7 +29,7 @@ public:
 	virtual long output_size() { return 0; }
 };
 
-// This view of a body has the fields that change when it moves to another island.
+// This view of a body has the fields that the split needs to move it to another island.
 struct s_havok_island_member
 {
 	char unknown0[0x3c];
@@ -187,7 +187,6 @@ struct s_havok_island_body_pairs : s_havok_stack_pair_array
 		: s_havok_stack_pair_array(actions * k_initial_pairs_per_action + constraints + links) {}
 };
 
-// The number of islands that the list has room for.
 inline long havok_island_array_capacity(s_havok_island_pointer_array const &list)
 {
 	return list.capacity_and_flags & k_havok_array_capacity_mask;

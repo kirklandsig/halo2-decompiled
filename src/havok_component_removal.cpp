@@ -45,6 +45,8 @@ PRIVATE __forceinline s_object_common_datum *havok_object_get_if_valid(long obje
 
 // Takes the component's joints, bodies and query volumes out of the physics world and detaches the listeners
 // from the bodies. A locked world defers removal of bodies and joints.
+// After each removal request, island recovery can give other objects fixed motion or request
+// their deletion to free physics memory.
 // A phantom is a volume that tracks the objects overlapping it and can push them. The objects in the
 // component's phantoms wake up. Some phantoms carry bipeds. A walking biped in one of those that names this
 // object as its carrier loses that link.
@@ -73,16 +75,16 @@ void havok_component_remove_from_world(s_havok_component *component)
 	{
 		s_object_common_datum *owner_object =
 			((s_object_header_datum *)g_object_headers->data)[component->object_index & k_record_pool_index_mask].object;
-		byte *tag_data = g_tag_instances[owner_object->definition_index & k_tag_index_mask].bytes;
+		byte *current_tag_bytes = g_tag_instances[owner_object->definition_index & k_tag_index_mask].bytes;
 		// The object's model links to the physics model that defines the phantoms.
-		tag_data = g_tag_instances[((s_object_definition *)tag_data)->model_tag_index & k_tag_index_mask].bytes;
-		tag_data = g_tag_instances[((s_model_tag_view *)tag_data)->physics_model_index & k_tag_index_mask].bytes;
+		current_tag_bytes = g_tag_instances[((s_object_definition *)current_tag_bytes)->model_tag_index & k_tag_index_mask].bytes;
+		current_tag_bytes = g_tag_instances[((s_model_tag_view *)current_tag_bytes)->physics_model_index & k_tag_index_mask].bytes;
 		for (long overlap_index = component->phantom_overlaps->size - 1; overlap_index >= 0; --overlap_index)
 		{
 			s_havok_component_phantom_overlap *overlap = &component->phantom_overlaps->data[overlap_index];
-			s_physics_model_material *materials = ((s_physics_model_tag *)tag_data)->materials;
+			s_physics_model_material *materials = ((s_physics_model_tag *)current_tag_bytes)->materials;
 			short rule_index = materials[overlap->material_index].phantom_force_index;
-			s_havok_phantom_force_definition *rule = &((s_physics_model_tag *)tag_data)->phantom_forces[rule_index];
+			s_havok_phantom_force_definition *rule = &((s_physics_model_tag *)current_tag_bytes)->phantom_forces[rule_index];
 			if (havok_object_get_if_valid(overlap->object_index))
 			{
 				object_set_physics_at_rest(overlap->object_index, false);

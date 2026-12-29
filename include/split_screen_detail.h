@@ -1,6 +1,6 @@
-/* Lets a PC player keep single-player wall detail in every split-screen window. The player asks for it with the
-   port's setting HALO2_PORT_SPLIT_SCREEN_DETAIL. Object detail and drawing passes still follow the split-screen
-   settings. Nothing here is in the original game or in its matching build. */
+/* The port's HALO2_PORT_SPLIT_SCREEN_DETAIL setting lets a PC player keep the single-player scale for material
+   detail in every split-screen window. It is off by default. Object models and drawing passes still use the
+   split-screen settings. Nothing here is in the original game or in its matching build. */
 
 #ifndef SPLIT_SCREEN_DETAIL_H
 #define SPLIT_SCREEN_DETAIL_H
@@ -24,9 +24,10 @@ static long g_split_screen_full_detail = NONE;
 
 /* Returns true while the screen is split and the player asked for full detail. A single view always gives false. Each of
    the two files that include this reads the setting once, at its first call.
-   render_set_split_screen_detail then keeps the detail of walls at the scale of a single view, but still limits the
-   detail of objects and leaves out the same drawing passes. light_transfer_light_object lights an object anew where a
-   window shows it at another level of detail than an earlier window did. */
+   render_set_split_screen_detail then restores the single-view scale for material detail on the level and on objects.
+   It still limits the detail of object models and leaves out the same drawing passes.
+   light_transfer_light_object lights an object anew where a window shows it at another level of detail than an
+   earlier window did. */
 static inline bool split_screen_has_full_detail()
 {
 	if (g_split_screen_full_detail == NONE)

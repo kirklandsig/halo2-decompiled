@@ -92,8 +92,8 @@ bool __fastcall new_hud_status_is_loaded(long user_index, byte *status_data);
    The stowed weapon draws both before and after the other weapons. */
 void __fastcall new_hud_status_draw(long user_index, byte *status_data);
 
-/* Advances the shared fade and each active HUD. For unused players, releases warning sounds
-   with a stored index and requests that loops stop. */
+/* Advances the shared fade and each active HUD by one tick. For slots without a player, clears stored
+   warning sound indices, asks loops to stop and lets other sounds finish on their own. */
 void __fastcall new_hud_update(void);
 
 #endif

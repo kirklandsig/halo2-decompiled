@@ -31,7 +31,8 @@ struct s_havok_point_contact
 	__m128 normal;
 };
 
-/* The first hit sets early_out. Only a smaller fourth position component replaces the saved hit.
+/* Saves the first hit and replaces it only if the fourth position component is smaller.
+   Each saved hit sets early_out to that component to limit the search.
    The bounding cast sends both starting contacts and hits along the path to this collector. */
 class c_havok_closest_point_collector : public c_havok_collision_point_collector
 {

@@ -9,6 +9,7 @@ c_havok_keyframed_motion::c_havok_keyframed_motion(void const *position, void co
 {
 	scalar_inverse_inertia = 0;
 	havok_motion_set_inverse_mass(0.0f);
-	// The fraction of the current step that the centre has covered. A new motion starts at the end of a step.
+	// The fraction of the current step that the center has covered.
+	// A keyframed motion starts at the end of a step.
 	sweep_fraction = 1.0f;
 }

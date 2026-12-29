@@ -122,7 +122,7 @@ struct s_character_physics_contact_input
 	long carrier_object_index; /* current carrier or NONE */
 	long settled_carrier_index; /* last carrier confirmed by contact, or NONE */
 	long platform_object_index; /* Moving platform that marked this object as a rider this tick or last, or NONE.
-	                               It is found apart from the two carriers. Only ragdoll mode reads it. */
+	                               It is found apart from the two carriers. Only _biped_physics_fallen reads it. */
 	long physics_mode;
 	union
 	{

@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
-// Tests for overlaps when a wrapped shape collection comes before a sphere, by querying the collection's child tree
-// with the sphere first. This query works without an agent. The sphere welder is the collision agent for this pair that
+// Tests for overlaps when a wrapped shape collection comes before a sphere. The wrapper holds a tree, and the tree
+// holds the collection. The query tests that tree with the sphere first and works without an agent.
+// The sphere welder is the collision agent for this pair that
 // filters redundant contacts between neighboring shapes. Its own query is havok_reversed_sphere_welder_penetrations.
 // The reversed collector forwards each overlapping pair with the collection side first and ignores the caller's
 // stop flag.

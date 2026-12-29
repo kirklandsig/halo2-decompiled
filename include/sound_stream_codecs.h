@@ -59,7 +59,7 @@ struct s_sound_stream
 	byte is_initialized : 2;
 	byte flushing : 1; /* suppress further submissions from the completion callback */
 	byte is_last_chunk : 1; /* completion need not request more data */
-	byte channel_flags : 4; /* includes prepared and source_mixed in the channel view */
+	byte channel_flags : 4; /* includes prepared and source_mixed in s_sound_channel (sound_driver_channel_properties.cpp) */
 	real last_interpolation; /* filter interpolation on the last update */
 	long pitch; /* device steps, 4096 per octave */
 	long gain;	/* a gain in decibels, held as real bits */
@@ -67,7 +67,7 @@ struct s_sound_stream
 	s_sound_chunk *chunks[k_maximum_stream_chunks];
 	IDirectSoundStream *stream;
 	long controller_index; /* NONE if the stream starts on its own */
-	long offset; /* requested ADPCM byte skip, reduced to leave at least 72 bytes if available */
+	long offset; /* requested ADPCM byte skip. The codec leaves at least 72 bytes (one stereo or two mono blocks) if available. */
 	c_sound_stream_codec *codec;
 };
 

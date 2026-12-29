@@ -20,7 +20,8 @@ enum
 
 struct s_matchmaking_hopper;
 
-/* A map with the rules to play on it (s_game_variant), and how often it is drawn in relation to the others */
+/* A map with the rules to play on it (s_game_variant), and how often it is drawn in relation to the others.
+   names holds a UTF-16 map name for each language. */
 struct s_matchmaking_hopper_map_entry
 {
 	long unknown000;
@@ -102,8 +103,8 @@ bool __fastcall matchmaking_hopper_index_is_valid(long index);
 /* True once the list of hoppers is there, downloaded or built in. Individual slots still need validation. */
 bool __fastcall matchmaking_is_available(void);
 
-/* True while the hopper list is downloading, including time in the queue. Only then does the function ask for the
-   optional progress, from 0 to 1. */
+/* True while the hopper list is downloading, including time in the queue. If supplied, progress receives the
+   fraction downloaded, from 0 to 1, or zero while waiting. A false result leaves progress unchanged. */
 bool __fastcall matchmaking_hopper_file_is_downloading(real *progress);
 
 /* Returns the Bungie.net access level that every player needs, or zero for an invalid hopper. The menu compares it

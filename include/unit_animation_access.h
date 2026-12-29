@@ -1,7 +1,9 @@
 /* The two animation blocks of a unit and questions about them. A unit plays its base pose on the animation state.
    Its animation control adds actions, weapon poses, flinches, speech and movement from a vehicle.
    The unit's graph is the tag that lists its animations. It finds one by a mode, such as crouched or flying,
-   a weapon class, a weapon type and a set, which names the action. */
+   a weapon class, a weapon type and a set, which names the action. All four are string IDs.
+   For the mode, weapon class and weapon type, _string_id_current selects the unit's current name
+   and _string_id_default selects the default name. */
 
 #ifndef UNIT_ANIMATION_ACCESS_H
 #define UNIT_ANIMATION_ACCESS_H
@@ -12,8 +14,9 @@
 #include "animation_playback_sampling.h"
 #include "layout_checks.h"
 
-/* The channels for overlays, animations that play on top of the base animation. The first two play actions, the
-   last a flinch or the default overlay. */
+/* Overlay channels and limits for the channel blend and sound layer.
+   Overlays play on top of the base animation. The first two channels play actions, the last a flinch
+   or the default overlay. */
 enum
 {
 	_unit_overlay_action = 0,

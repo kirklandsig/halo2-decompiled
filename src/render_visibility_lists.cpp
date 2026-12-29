@@ -290,11 +290,11 @@ void cluster_predict_visible_resources(long cluster_index)
 		// The level stores one row of bits for each cluster, rounded up to whole dwords.
 		dword const *visible = structure->cluster_visibility +
 			((structure->cluster_count + k_bit_vector_dword_mask) >> k_bit_vector_dword_shift) * (short)cluster_index;
-		predicted_resources_request(&structure->clusters[cluster_index].predicted_resources, _predicted_resources_all);
+		predicted_resources_request(&structure->clusters[cluster_index].expected_resources, _predicted_resources_all);
 		for (long i = 0; i < structure->cluster_count; ++i)
 		{
 			if (visible[i >> k_bit_vector_dword_shift] & (1 << (i & k_bit_vector_dword_mask)))
-				predicted_resources_request(&structure->clusters[i].predicted_resources, _predicted_resources_all);
+				predicted_resources_request(&structure->clusters[i].expected_resources, _predicted_resources_all);
 		}
 	}
 }
@@ -311,7 +311,7 @@ void cluster_predict_adjacent_resources(long cluster_index)
 		s_structure_bsp_tag *structure = g_loaded_level_section;
 		dword const *visible = structure->cluster_visibility +
 			((structure->cluster_count + k_bit_vector_dword_mask) >> k_bit_vector_dword_shift) * (short)cluster_index;
-		predicted_resources_request(&structure->clusters[cluster_index].predicted_resources, _predicted_resources_without_bitmaps);
+		predicted_resources_request(&structure->clusters[cluster_index].expected_resources, _predicted_resources_without_bitmaps);
 		for (long i = 0; i < structure->cluster_count; ++i)
 		{
 			if (g_visible_cluster_mask.bits[i >> k_bit_vector_dword_shift] & (1 << (i & k_bit_vector_dword_mask)))
@@ -325,7 +325,7 @@ void cluster_predict_adjacent_resources(long cluster_index)
 						!(g_visible_cluster_mask.bits[adjacent >> k_bit_vector_dword_shift] & (1 << (adjacent & k_bit_vector_dword_mask))))
 					{
 						cluster = &structure->clusters[adjacent];
-						predicted_resources_request(&cluster->predicted_resources, _predicted_resources_without_bitmaps);
+						predicted_resources_request(&cluster->expected_resources, _predicted_resources_without_bitmaps);
 					}
 				}
 			}
@@ -494,16 +494,16 @@ long shader_external_index_get(long switch_index, dword stage_mask)
 	{
 	case 0: return g_shader_input_state.color_halvings;
 	case 1: return g_shader_input_state.color_halvings;
-	case 2: return g_shader_input_state.light_definition->shader_switch_2;
-	case 3: return g_shader_input_state.light_definition->shader_switch_3;
+	case 2: return g_shader_input_state.light_projection_tag->shader_switch_2;
+	case 3: return g_shader_input_state.light_projection_tag->shader_switch_3;
 	case 4: return g_shader_input_state.secondary_color_mode;
 	case 5: return g_shader_input_state.shader_switch_5;
 	case 6:
-		if (!(g_shader_input_state.light_definition->flags_low & k_light_without_second_color_flag) &&
+		if (!(g_shader_input_state.light_projection_tag->flags_low & k_light_without_second_color_flag) &&
 			(bool)((g_render_view_storage.flags >> _view_light_has_second_color_bit) & 1) && (stage_mask & RENDER_MODE_FLAG(_render_mode_light_second_color)))
 			return 1;
 		return 0;
-	case 7: return !((g_shader_input_state.light_definition->flags >> _light_without_second_color_bit) & 1);
+	case 7: return !((g_shader_input_state.light_projection_tag->flags >> _light_without_second_color_bit) & 1);
 	default: __assume(0);
 	}
 }

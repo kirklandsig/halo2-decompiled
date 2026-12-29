@@ -57,12 +57,11 @@ struct s_havok_quaternion_rotated_vector
 		s_havok_quaternion const &rotation, s_havok_quaternion_rotated_vector const &vector);
 };
 
-/* The orientation of a component's body. The game asks for the quaternion of a rotation matrix here. */
+/* An orientation as a quaternion. set converts a rotation matrix into it. */
 class c_component_rotation
 {
 public:
 	hkVector4 value;
-	/* Stores the quaternion of the rotation matrix in value. */
 	void set(hkRotation const &rotation);
 };
 

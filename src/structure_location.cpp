@@ -57,7 +57,7 @@ void location_find_for_position(s_location *location, point3f const *point)
 	}
 	else
 	{
-		long leaf_index = bsp3d_find_leaf(g_structure_bsp3d, 0, (point3f *)point);
+		long leaf_index = bsp3d_find_leaf(g_structure_bsp3d, 0 /* root */, (point3f *)point);
 		location->leaf_index = leaf_index;
 		location->cluster_index = leaf_index != NONE ? g_loaded_level_section->leaves[leaf_index].cluster_index : NONE;
 	}

@@ -25,7 +25,7 @@ c_havok_pointer_array_service *__cdecl havok_pointer_array_service_create() { re
 c_havok_text_record_service *__cdecl havok_text_record_service_create() { return (c_havok_text_record_service *)port_make(8); }
 c_reference_name_registry *g_havok_object_name_registry;
 c_havok_startup_service *g_havok_startup_service;
-s_havok_solver_scratch_buffer *g_484b38;
+s_havok_solver_workspace *g_484b38;
 
 /* Start-up puts each service in front of the ones before it: the console's list goes from the last to the first. */
 static void port_test(void)

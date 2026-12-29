@@ -10,7 +10,7 @@
 #include "link_connection.h"
 
 // @retail 0x000ac490
-void __stdcall message_ping_encode(s_bitstream *stream, long size, s_network_message_ping *message)
+void __stdcall message_ping_encode(s_bitstream *stream, long size, s_network_message_echo_request *message)
 {
 	stream_write_checked(stream, message->identifier, k_message_identifier_bits);
 	bitstream_write_number(stream, message->timestamp, k_long_bits);
@@ -18,7 +18,7 @@ void __stdcall message_ping_encode(s_bitstream *stream, long size, s_network_mes
 }
 
 // @retail 0x000ac530
-bool __stdcall message_ping_decode(s_bitstream *stream, long size, s_network_message_ping *message)
+bool __stdcall message_ping_decode(s_bitstream *stream, long size, s_network_message_echo_request *message)
 {
 	message->identifier = (word)bitstream_read_number(stream, k_message_identifier_bits);
 	message->timestamp = bitstream_read_number(stream, k_long_bits);
@@ -29,7 +29,7 @@ bool __stdcall message_ping_decode(s_bitstream *stream, long size, s_network_mes
 // Write the pong's identifier, timestamp and state. The sender copies the identifier and
 // timestamp from the ping and sets the state to k_pong_state.
 // @retail 0x000ac580
-void __stdcall message_pong_encode(s_bitstream *stream, long size, s_network_message_pong *message)
+void __stdcall message_pong_encode(s_bitstream *stream, long size, s_network_message_echo_reply *message)
 {
 	stream_write_checked(stream, message->identifier, k_message_identifier_bits);
 	bitstream_write_number(stream, message->timestamp, k_long_bits);
@@ -37,7 +37,7 @@ void __stdcall message_pong_encode(s_bitstream *stream, long size, s_network_mes
 }
 
 // @retail 0x000ac610
-bool __stdcall message_pong_decode(s_bitstream *stream, long size, s_network_message_pong *message)
+bool __stdcall message_pong_decode(s_bitstream *stream, long size, s_network_message_echo_reply *message)
 {
 	message->identifier = (word)bitstream_read_number(stream, k_message_identifier_bits);
 	message->timestamp = bitstream_read_number(stream, k_long_bits);
@@ -85,9 +85,9 @@ bool __stdcall message_broadcast_reply_decode(s_bitstream *stream, long size, s_
 // @retail 0x000ac800
 void network_message_types_register_discovery(c_network_message_type_table *collection)
 {
-	REGISTER_MESSAGE_TYPE(collection, _network_message_type_ping, "ping", sizeof(s_network_message_ping),
+	REGISTER_MESSAGE_TYPE(collection, _network_message_type_ping, "ping", sizeof(s_network_message_echo_request),
 		message_ping_encode, message_ping_decode);
-	REGISTER_MESSAGE_TYPE(collection, _network_message_type_pong, "pong", sizeof(s_network_message_pong),
+	REGISTER_MESSAGE_TYPE(collection, _network_message_type_pong, "pong", sizeof(s_network_message_echo_reply),
 		message_pong_encode, message_pong_decode);
 	REGISTER_MESSAGE_TYPE(collection, _network_message_type_broadcast_search, "broadcast-search",
 		sizeof(s_network_message_session_query),
@@ -100,14 +100,14 @@ void network_message_types_register_discovery(c_network_message_type_table *coll
 // Write the sender's sequence number and connection flags into the connection request.
 // The observer swaps the near and far end flags because the sender's near end is the receiver's far end.
 // @retail 0x000ac8a0
-void __stdcall message_connect_request_encode(s_bitstream *stream, long size, s_network_message_connect_request *message)
+void __stdcall message_connect_request_encode(s_bitstream *stream, long size, s_network_message_connection_request *message)
 {
 	bitstream_write_number(stream, message->sequence, k_long_bits);
 	stream_write_checked(stream, message->flags, k_connection_flag_bits);
 }
 
 // @retail 0x000ac900
-bool __stdcall message_connect_request_decode(s_bitstream *stream, long size, s_network_message_connect_request *message)
+bool __stdcall message_connect_request_decode(s_bitstream *stream, long size, s_network_message_connection_request *message)
 {
 	message->sequence = bitstream_read_number(stream, k_long_bits);
 	message->flags = bitstream_read_number(stream, k_connection_flag_bits);
@@ -115,14 +115,14 @@ bool __stdcall message_connect_request_decode(s_bitstream *stream, long size, s_
 }
 
 // @retail 0x000ac940
-void __stdcall message_connect_refuse_encode(s_bitstream *stream, long size, s_network_message_connect_refuse *message)
+void __stdcall message_connect_refuse_encode(s_bitstream *stream, long size, s_network_message_connection_refusal *message)
 {
 	bitstream_write_number(stream, message->receiver_sequence, k_long_bits);
 	stream_write_checked(stream, message->reason, k_connect_refusal_bits);
 }
 
 // @retail 0x000ac9a0
-bool __stdcall message_connect_refuse_decode(s_bitstream *stream, long size, s_network_message_connect_refuse *message)
+bool __stdcall message_connect_refuse_decode(s_bitstream *stream, long size, s_network_message_connection_refusal *message)
 {
 	message->receiver_sequence = bitstream_read_number(stream, k_long_bits);
 	message->reason = bitstream_read_number(stream, k_connect_refusal_bits);
@@ -131,14 +131,14 @@ bool __stdcall message_connect_refuse_decode(s_bitstream *stream, long size, s_n
 
 // Write the connection reply by echoing the requester's sequence number first and supplying the responder's second.
 // @retail 0x000ac9e0
-void __stdcall message_connect_establish_encode(s_bitstream *stream, long size, s_network_message_connect_establish *message)
+void __stdcall message_connect_establish_encode(s_bitstream *stream, long size, s_network_message_connection_established *message)
 {
 	bitstream_write_number(stream, message->receiver_sequence, k_long_bits);
 	bitstream_write_number(stream, message->sender_sequence, k_long_bits);
 }
 
 // @retail 0x000aca00
-bool __stdcall message_connect_establish_decode(s_bitstream *stream, long size, s_network_message_connect_establish *message)
+bool __stdcall message_connect_establish_decode(s_bitstream *stream, long size, s_network_message_connection_established *message)
 {
 	message->receiver_sequence = bitstream_read_number(stream, k_long_bits);
 	message->sender_sequence = bitstream_read_number(stream, k_long_bits);
@@ -170,13 +170,13 @@ bool __stdcall message_connect_closed_decode(s_bitstream *stream, long size, s_n
 void network_message_types_register_connection(c_network_message_type_table *collection)
 {
 	REGISTER_MESSAGE_TYPE(collection, _network_message_type_connect_request, "connect-request",
-		sizeof(s_network_message_connect_request),
+		sizeof(s_network_message_connection_request),
 		message_connect_request_encode, message_connect_request_decode);
 	REGISTER_MESSAGE_TYPE(collection, _network_message_type_connect_refuse, "connect-refuse",
-		sizeof(s_network_message_connect_refuse),
+		sizeof(s_network_message_connection_refusal),
 		message_connect_refuse_encode, message_connect_refuse_decode);
 	REGISTER_MESSAGE_TYPE(collection, _network_message_type_connect_establish, "connect-establish",
-		sizeof(s_network_message_connect_establish),
+		sizeof(s_network_message_connection_established),
 		message_connect_establish_encode, message_connect_establish_decode);
 	REGISTER_MESSAGE_TYPE(collection, _network_message_type_connect_closed, "connect-closed",
 		sizeof(s_network_message_connect_closed),

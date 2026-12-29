@@ -319,7 +319,7 @@ s_damage_owner const *g_damage_owner_none = &g_damage_empty_owner;
    to the original target. Body depletion handles its own joint changes separately. */
 struct s_damage_object_result
 {
-	s_model_material *hit_material;
+	s_model_surface_material *hit_material;
 	s_damage_info *damage_info;
 	short reaction_animation_index;
 	byte unknown0a[2];
@@ -1288,7 +1288,7 @@ short *object_lookup_model_material(long object_index, long model_material_index
 
 		if (model_index != NONE)
 		{
-			s_model_material *materials =
+			s_model_surface_material *materials =
 				((s_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes)->materials;
 
 			*material = materials[model_material_index].material_index;
@@ -1974,7 +1974,7 @@ void damage_advance_region_level(s_damage_info *info, long object_index, s_damag
    The material selects the region. Without a material the model supplies the default.
    scale converts damage to a share of body capacity. Even a region with zero vitality can absorb a hit. */
 // @retail 0xdb090
-real damage_route_hit_to_region(s_damage_info *info, s_model_material const *hit_material, long object_index, s_damage_owner const *owner,
+real damage_route_hit_to_region(s_damage_info *info, s_model_surface_material const *hit_material, long object_index, s_damage_owner const *owner,
 	real damage, real scale, s_damage_object_result *accumulator)
 {
 	real region_damage = damage * scale;
@@ -2018,7 +2018,7 @@ void damage_apply_to_body(long object_index, s_damage_effect_definition const *d
 		real maximum_body = object_body_capacity(object_index, ignore_difficulty);
 		real inverse_maximum_body = maximum_body > 0.0f ? 1.0f / maximum_body : 0.0f;
 
-		s_model_material *entry = accumulator->hit_material;
+		s_model_surface_material *entry = accumulator->hit_material;
 
 		// A lethal region can zero body vitality except on player bipeds in campaign.
 		if (info && entry)
@@ -3205,8 +3205,8 @@ void __stdcall damage_apply_to_object(s_damage_event *event, long object_index, 
 				}
 				else
 				{
-					s_model_material *entry =
-						DAMAGE_MODEL_ENTRY(s_model_material, model->materials, model_material_index);
+					s_model_surface_material *entry =
+						DAMAGE_MODEL_ENTRY(s_model_surface_material, model->materials, model_material_index);
 
 					event->material_index.m_index = entry->material_index;
 					accumulator.hit_material = entry;

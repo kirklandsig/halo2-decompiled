@@ -1,8 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* The transport sends packets to individual addresses and exchanges bytes with connected peers.
-   The first local or remote address selects the socket family for an endpoint created by transport_endpoint_allocate.
-   Start at transport_endpoint_open_at_local_address for the packet link or transport_endpoint_begin_connection for a
-   peer. */
+/* An endpoint keeps the protocol and connection state of one socket. The first local or remote address
+   selects the socket family, IPv4 or IPv6.
+   The packet link gets its endpoints from transport_endpoint_allocate and sends packets to individual
+   addresses. Start at transport_endpoint_open_at_local_address.
+   The game results upload connects to a server. Start at transport_endpoint_begin_connection. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -360,7 +361,8 @@ bool transport_endpoint_begin_connection(s_transport_endpoint *endpoint, s_netwo
 		if (transport_address_to_socket_address(address, &sockaddr_length, &socket_address) &&
 			transport_endpoint_open_for_type(endpoint, address))
 		{
-			// The network library allows this only to a caller that can show it the online library's client.
+			// To request traffic without encryption, pass the network library the address of the online library's
+			// client.
 			if (endpoint->flags & _transport_endpoint_unprotected_flag)
 				transport_endpoint_set_option(endpoint, _transport_endpoint_option_unprotected, (long)g_pXo);
 			if (!transport_endpoint_set_nonblocking(endpoint))

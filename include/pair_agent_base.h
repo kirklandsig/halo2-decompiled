@@ -29,16 +29,16 @@ public:
 	   also uses this callback for ray queries. */
 	void ignore_filter_change(void const *first_argument, void const *second_argument, void const *third_argument);
 
-	/* Sweep the first body toward the second and report a hit to hit_collector as a fraction
-	   of the full movement. Before testing whether the bodies approach, send the nearest
-	   starting contact and its separation to the optional start_collector if the separation
-	   is less than the requested tolerance. */
+	/* Sweep the first body toward the second. Read cast_input as an s_havok_linear_cast_input
+	   (havok_pair_linear_cast.cpp). Report a hit to hit_collector as a fraction of its displacement.
+	   Before testing whether the bodies approach, send the nearest starting contact and its
+	   separation to the optional start_collector if the separation is below the requested tolerance. */
 	void havok_pair_agent_linear_cast(void const *first_body, void const *second_body,
 		void const *cast_input, void *hit_collector, void *start_collector);
 
-	/* Sweep the convex body against the rays. The multiray agent expects the rays first,
-	   so move them in the opposite direction and restore the original body order in
-	   the hits for both collectors. */
+	/* Sweep the convex body against the rays. Read input as an s_havok_swapped_cast_query
+	   (havok_reversed_cast.h). The multiray agent expects the rays first, so move them in
+	   the opposite direction and restore the original body order in the hits for both collectors. */
 	void havok_convex_multiray_agent_cast(void const *convex_body, void const *multiray_body,
 		void const *input, void *collector, void *start_collector);
 };

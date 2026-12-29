@@ -11,16 +11,16 @@
    network_observer_update_connection tells the owners when a connection starts or ends.
    network_observer_channel_update_qos_lookup measures the quality of service (QoS) of a new channel once.
 
-   Shared limits: network_observer_update_channel_budgets divides the upload equally among the channels
-   that the simulation uses.
+   Shared limits: network_observer_update_channel_budgets divides the shared send budget equally among the
+   channels that the simulation uses. A channel with limits of its own uses those instead.
 
    Limits of a single channel: with bandwidth control on, network_observer_control_bandwidth measures every
    established channel. Such a channel is called active. It has a budget in bits per second, a burst in bytes
-   awaiting acknowledgment and a rate in packets per second. A trial (probe) raises them to see whether delivery
-   improves without too much extra delay. Backoff lowers them for a while after packet loss.
+   awaiting acknowledgment and a rate in packets per second. A trial (probe) raises one or more of them to see
+   whether delivery improves without too much extra delay. Backoff lowers them for a while after packet loss.
    The packet methods of s_network_observer count the traffic for this.
 
-   Voice: network_observer_set_voice_restriction sends voice through one machine, the relay, to save upload.
+   Voice: network_observer_set_voice_restriction can make voice go through one machine, the relay, to save upload.
 
    A callback here is what a simulation view attaches to the connection it uses. It is active on the machine
    that runs the authoritative simulation.
@@ -94,9 +94,9 @@ bool transport_security_find_address(long key_index, long uses_local_addresses, 
 	const XNADDR *xnaddr, s_network_address_and_port *address);
 
 // Returns network time in milliseconds. While g_network_time_is_fixed is set, every caller gets the same timestamp.
-// The main loop sets it while it receives packets, while it runs the network services and while it updates the
-// sessions, this observer and the connections. Otherwise, and while a game loads, the clock follows the system
-// tick count.
+// The main loop and the loading screens set it while they receive packets, while they run the network services and
+// while they update the sessions, this observer and the connections. Otherwise, as between these updates while a
+// game loads, the clock follows the system tick count.
 // @retail 0x75870
 long network_clock_now(void)
 {
@@ -806,8 +806,8 @@ bool network_observer_channel_has_voice(long channel_index, bool test_route, lon
 	return result;
 }
 
-// Tells whether an idle connection needs a packet to keep it open. That is so when the other machine has answered
-// the handshake, the timer for reliable sends has run for host_send_idle_time and an owner accepts the channel.
+// Tells whether an idle connection needs a packet to keep it open. That is so once the other machine's handshake has
+// arrived, the timer for reliable sends has run for host_send_idle_time and an owner accepts the channel.
 // The handshake and every attempt to send a reliable packet restart the timer. A live session accepts connections
 // to or from its host. The simulation accepts every channel it owns.
 // @retail 0x77940
@@ -1250,8 +1250,9 @@ bool network_observer_initialize(s_network_observer *observer, void *packet_link
 	return true;
 }
 
-// Takes one measurement of the upload. A total delivery above the peak becomes the new peak and also raises the
-// smoothed rate, which only a sample of the send rate can start or lower (network_observer_update_bandwidth_cycle).
+// Takes one measurement of the upload. A total delivery above the peak becomes the new peak, and one above the
+// smoothed rate raises that rate. Only a sample of the send rate can start or lower the smoothed rate
+// (network_observer_update_bandwidth_cycle).
 // A channel qualifies if its packet rate meets its targets and its budget either held nothing back or still let
 // qualifying_receive_rate through. While the share of qualifying channels stays above qualifying_channel_fraction
 // for measurement_hold_time, that counts as one unconstrained period. At or below the fraction it counts as a
@@ -1745,7 +1746,7 @@ PRIVATE __forceinline long real_to_nearest_long(real value)
 
 // Undoes the channel's trial and cuts its budget by a fraction, up to a maximum and never below the minimum budget.
 // The burst shrinks in proportion, down to its own minimum, and the packet rate is chosen again for the new budget.
-// During backoff the cut applies to the limits saved for recovery, and the current ones can only get tighter.
+// During backoff the cut applies to the limits saved for recovery, and the current ones are capped at the result.
 // With pass_on set, the busiest channel may also take a cut. The next cycle update undoes the other channels' trials.
 // @retail 0x79c00
 void s_network_observer::channel_reduce_bandwidth(long channel_index, bool pass_on)
@@ -3009,10 +3010,10 @@ void __stdcall network_observer_answer_connect_request(void *observer_pointer, s
 	union
 	{
 		XNKID session_id;
-		s_network_message_connect_refuse refusal;
+		s_network_message_connection_refusal refusal;
 	} outcome;
 	s_network_observer *observer = (s_network_observer *)observer_pointer;
-	s_network_message_connect_request const *request = (s_network_message_connect_request const *)message;
+	s_network_message_connection_request const *request = (s_network_message_connection_request const *)message;
 	long refusal_reason;
 
 	// Reject an unconnected address or a request meant for a local loopback connection.

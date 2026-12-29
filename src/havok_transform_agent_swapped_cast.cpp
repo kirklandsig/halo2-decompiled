@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /GX
-// This file casts with the stored child agent when the transform shape comes second.
+// A linear cast tests one shape along a straight path past another.
+// When the transform shape comes second, Havok uses the stored child agent for the cast.
 // havok_transform_swapped_cast.cpp does the same without a stored agent.
 // Havok reverses the cast direction to query the child first.
 // Both collectors shift the point along the original displacement. The sweep collector scales it
@@ -14,10 +15,10 @@ void c_havok_transform_agent_swapped_view::havok_transform_agent_linear_cast_swa
 	c_havok_typed_shape_view **other, s_havok_transform_query_side const *transform_body,
 	s_havok_swapped_cast_query const *query, void *collector, void *start_collector)
 {
-	// The child query takes body, query and collector addresses as words.
 	s_havok_swapped_cast_query swapped;
 	havok_pair_reverse_cast_query(&swapped, query);
 	c_havok_flip_cast_collector sweep_collector(query->displacement, collector);
+	// The child query takes the other body, query and collector addresses as words.
 	if (start_collector)
 	{
 		c_havok_flip_cast_collector initial_contact_collector(query->displacement, start_collector);

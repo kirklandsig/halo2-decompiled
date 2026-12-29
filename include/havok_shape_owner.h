@@ -1,7 +1,7 @@
 /* A world object is the common base of entities and query volumes. c_havok_world_shape_owner, at the end, is the
    whole object. The broad phase searches for objects whose bounding boxes overlap.
-   A world object stores broad-phase information for tracking possible overlaps
-   and key-value properties.
+   The broad phase uses the object's handle to track possible overlaps.
+   The object also stores an array of key-value properties.
    If it has a collision shape, it holds a reference to that shape. */
 
 #ifndef HAVOK_SHAPE_OWNER_H

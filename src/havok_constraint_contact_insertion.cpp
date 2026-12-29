@@ -72,6 +72,7 @@ static __forceinline void havok_contact_copy_point_geometry(s_havok_solver_conta
 // Adds a contact point to the constraint and returns its id or k_havok_contact_id_none on overflow or rejection.
 // The first point adds the constraint to the world. Listeners can change the friction and restitution,
 // which start at the geometric means of the two bodies' values.
+// input points to the current step's s_havok_collision_step_state.
 // @retail 0x318c10
 unsigned short c_havok_contact_constraint_manager::add(s_havok_contact_entity_body const *first,
 	s_havok_contact_entity_body const *second, void const *input, s_havok_solver_contact_point const *point)
@@ -142,8 +143,8 @@ unsigned short c_havok_contact_constraint_manager::add(s_havok_contact_entity_bo
 		}
 	}
 
-	// Use the restitution left by the listeners. The bias is a distance over one solver
-	// substep. The initial impulse uses the reduced mass of the two bodies.
+	// Use the restitution left by the listeners. The bias is 1.3 times the bounce distance
+	// over one solver substep. The initial impulse uses the reduced mass of the two bodies.
 	float substep_seconds = ((s_havok_collision_step_state const *)input)->solver_timing.substep_time;
 	float bias = HAVOK_CONTACT_PROPERTY(property, restitution) * substep_seconds *
 		relative_normal_speed * k_contact_bounce_distance_scale;

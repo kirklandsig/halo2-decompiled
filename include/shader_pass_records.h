@@ -1,7 +1,7 @@
 /* What a material's shader does in each pass of drawing. Begin with s_shader_pass_tables.
    A material chooses a level of detail there, then a pass for the current stage of drawing. The variant of the pass
    selects two things: a set of fixed values among the variants of s_shader_pass_tables, and a program among the
-   variants of s_shader_pass_definition, in the tag that the pass names. The program tells the renderer which vertex
+   variants of s_shader_pass_contents, in the tag that the pass names. The program tells the renderer which vertex
    program, textures and pixel operations to use.
    The graphics device runs the pixel operations in up to eight combiner stages and a final one. A switch can select
    a different block of stages without changing the pass. */
@@ -212,14 +212,14 @@ CHECK_OFFSET(s_vertex_shader_tag, entries, 8);
 
 #pragma pack(push, 2)
 /* One variant of a shader pass. The words named range select entries of the tables in
-   s_shader_pass_definition. */
+   s_shader_pass_contents. */
 struct s_shader_pass_variant
 {
 	word texture_range;
 	word render_state_range;
 	word sampler_state_range;
 	/* The device program runs from pixel_program through pixel_constant_mappings.
-	   combiner_part_range selects entries in s_shader_pass_definition::combiner_parts.
+	   combiner_part_range selects entries in s_shader_pass_contents::combiner_parts.
 	   If the range is empty, the renderer copies the whole program. When building a program
 	   from parts it reuses only texture_modes, dot_mapping and input_texture. */
 	byte pixel_program[k_shader_pixel_program_prefix_size];
@@ -291,7 +291,7 @@ struct s_shader_combiner_block
 	byte unknown00[2];
 	byte flags;
 	byte unknown03;
-	word stage_range; /* In s_shader_pass_definition::combiner_stages. */
+	word stage_range; /* In s_shader_pass_contents::combiner_stages. */
 };
 CHECK_SIZE(s_shader_combiner_block, 0x6);
 CHECK_OFFSET(s_shader_combiner_block, flags, 0x2);
@@ -368,7 +368,7 @@ CHECK_OFFSET(s_shader_pass_tables, fixed_value_targets, 0x24);
 struct s_shader_combiner_part
 {
 	short switch_index; /* NONE always selects the first block. */
-	word block_range; /* In s_shader_pass_definition::combiner_blocks. */
+	word block_range; /* In s_shader_pass_contents::combiner_blocks. */
 };
 CHECK_SIZE(s_shader_combiner_part, 4);
 
@@ -427,7 +427,7 @@ struct s_shader_sampler_states
 CHECK_SIZE(s_shader_sampler_states, 0x18);
 
 /* The pass tag owns the variants and the tables their ranges select from. */
-struct s_shader_pass_definition
+struct s_shader_pass_contents
 {
 	long variant_count;
 	s_shader_pass_variant *variants;
@@ -446,20 +446,20 @@ struct s_shader_pass_definition
 	long input_target_count;
 	s_shader_value_target *input_targets;
 };
-CHECK_SIZE(s_shader_pass_definition, 0x40);
-CHECK_OFFSET(s_shader_pass_definition, texture_bindings, 0xc);
-CHECK_OFFSET(s_shader_pass_definition, render_states, 0x14);
-CHECK_OFFSET(s_shader_pass_definition, sampler_states, 0x1c);
-CHECK_OFFSET(s_shader_pass_definition, combiner_parts, 0x24);
-CHECK_OFFSET(s_shader_pass_definition, combiner_blocks, 0x2c);
-CHECK_OFFSET(s_shader_pass_definition, combiner_stages, 0x34);
-CHECK_OFFSET(s_shader_pass_definition, input_targets, 0x3c);
+CHECK_SIZE(s_shader_pass_contents, 0x40);
+CHECK_OFFSET(s_shader_pass_contents, texture_bindings, 0xc);
+CHECK_OFFSET(s_shader_pass_contents, render_states, 0x14);
+CHECK_OFFSET(s_shader_pass_contents, sampler_states, 0x1c);
+CHECK_OFFSET(s_shader_pass_contents, combiner_parts, 0x24);
+CHECK_OFFSET(s_shader_pass_contents, combiner_blocks, 0x2c);
+CHECK_OFFSET(s_shader_pass_contents, combiner_stages, 0x34);
+CHECK_OFFSET(s_shader_pass_contents, input_targets, 0x3c);
 
 /* The tag that s_shader_pass_entry::pass_tag names */
 struct s_shader_pass_tag
 {
 	byte unknown00[0x20];
-	s_shader_pass_definition *definition;
+	s_shader_pass_contents *definition;
 };
 CHECK_OFFSET(s_shader_pass_tag, definition, 0x20);
 

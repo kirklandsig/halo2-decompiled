@@ -37,7 +37,9 @@ struct s_havok_support_simplex
 	int count;
 };
 
-/* The result of the search: the penetration direction, the contact point in the first shape's frame and the depth.
+/* The search returns the penetration direction, the contact point in the first shape's frame
+   and a signed distance. A negative distance gives the depth of overlap with its sign reversed.
+   A contact found before hull expansion has a distance from 0 to 0.001.
    The first vertex and flat simplex cases set the weight to 0.5. The hull leaves it unchanged.
    The caller in havok_convex_feature_search.cpp does not read the weight. */
 struct s_havok_penetration_result
@@ -93,10 +95,11 @@ struct s_havok_projected_support_point
 CHECK_SIZE(s_havok_shape_pair_support_view, sizeof(s_havok_shape_pair_support));
 CHECK_OFFSET(s_havok_projected_support_point, distance, 0x30);
 
+// A one-byte result shared by havok_simplex_add_first_vertex and the hull's has_vertex_room.
+// The caller supplies storage through a hidden pointer.
 // havok_simplex_add_first_vertex returns true when the first point difference is within
 // the penetration tolerance and the function writes the contact. A false result means
-// the search needs more vertices. The caller supplies storage for the one-byte result
-// through a hidden pointer.
+// the search needs more vertices.
 class c_havok_simplex_test_result
 {
 public:
@@ -127,7 +130,8 @@ public:
 
 // Generates a repeatable offset to shift the second shape when hull expansion fails.
 // After the first retry, the attempt number seeds the three components.
-// Each retry component multiplies the sum of a pseudorandom fraction and low by (high - low).
+// low and high do not bound the result. Each component is (high - low) times the sum of low
+// and a pseudorandom fraction from 0 to 1.
 class c_havok_random_vector_generator
 {
 public:

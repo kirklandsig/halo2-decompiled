@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The trigger that makes an actor on foot dive out of the way of a hazard: a dangerous unit, a projectile, a
-   moving vehicle or a driverless vehicle with pending damage. */
+/* An actor on foot can dive away from a projectile, a moving vehicle or a driverless vehicle with pending
+   damage. A unit hazard never prompts a dive because actor_consider_unit_hazard leaves its prop reference
+   at zero. */
 
 #include "base_definitions.h"
 #include "actor_datum.h"
@@ -23,6 +24,8 @@ enum { _dialogue_dive = 0x24 };
 #define k_imminent_impact_seconds 0.25f
 
 // Tries to make an actor on foot dive out of the path of a hazard that is not attached to the actor.
+// When the actor picks a hazard, actor_set_dive_eligibility sets can_dive. For hostile or unassigned
+// projectiles and moving vehicles, it uses the character's dive chance.
 // Urgency can justify a dive that leaves the actor in danger. A successful dive request prompts a callout
 // request and returns no replacement behavior unless it proposes a retreat.
 // @retail 0x1a8c30

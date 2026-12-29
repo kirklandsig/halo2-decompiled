@@ -4,8 +4,8 @@
 #define HAVOK_TRIANGLE_MULTISPHERE_CAST_H
 
 /* Reports a closest point on each sphere whose signed surface separation is strictly below tolerance.
-   The collector moves the contact from the triangle to the sphere along the normal by that separation,
-   then reverses the normal. */
+   The query moves the contact from the triangle to the sphere along the normal by that separation,
+   then reverses the normal before passing the contact to collector. */
 void __cdecl havok_triangle_multisphere_closest_points(
 	void const *triangle_body, void const *multisphere_body, void const *input, void *collector);
 

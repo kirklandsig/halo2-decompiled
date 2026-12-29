@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// A new simulation island starts awake in the supplied world and can accept pairs directly.
+// A new simulation island starts awake in the supplied world. Other islands can process new overlaps
+// with its bodies immediately without queuing them here for the next sweep.
 // An island groups bodies that the solver advances together and that sleep together.
 // All seven arrays start empty. The body and ordered constraint lists each have one inline slot.
 #include "havok_simulation_island.h"

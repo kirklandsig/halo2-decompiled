@@ -389,6 +389,7 @@ void __stdcall actor_behavior_release_reference(long actor_index, s_slot *slot, 
 	}
 }
 
+// The mask NONE is -1, so all bits are set and the mask allows every alert and movement state.
 s_slot_action_handler g_actor_behavior_vehicle_melee =
 {
 	{

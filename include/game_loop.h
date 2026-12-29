@@ -33,8 +33,8 @@ enum
 	k_game_difficulty_count = 4
 };
 
-/* A script can choose a viewpoint to keep extra regions of the map, called clusters, active.
-   An attached object uses its root's cluster. */
+/* What keeps extra regions of the map, called clusters, active besides the players' views. A script can choose an
+   object or a camera point. An attached object uses its root's cluster. */
 enum e_game_focus
 {
 	_game_focus_none = 0,
@@ -42,39 +42,14 @@ enum e_game_focus
 	_game_focus_cluster
 };
 
-/* The campaign counts down to a revert. Multiplayer counts down to the end of the match. */
+/* The campaign counts down to a revert. Multiplayer counts down to the end of the match.
+   The one-second sound fade starts when two seconds remain in the match countdown. */
 #define k_game_revert_countdown_seconds 5.0f
 #define k_game_finish_countdown_seconds 7.0f
 #define k_game_finish_sound_fade_seconds 2.0f
 
-/* The start of the player globals, with the two flags for the revert countdown. No code uses this view.
-   game_revert_countdown_update reads the flags through s_local_player_assignments in globals.h.
-   players_update_dead_flags records deaths in g_local_player_assignments. Players awaiting their first spawn
-   count as alive. In the port a player with only a kept unit, saved for a later spawn, changes neither flag. */
-struct s_game_players_view
-{
-	byte player_count_bytes[sizeof(long)]; /* s_players_globals::player_count */
-	bool every_player_is_dead;
-	bool any_player_dead;
-	byte control_and_user_count_bytes[0xc - 0x6]; /* control_disabled through bound_gamepad_count */
-	long local_player_indices[k_local_player_limit]; /* player index by local user, or NONE */
-};
-CHECK_OFFSET(s_game_players_view, every_player_is_dead, 0x4);
-CHECK_OFFSET(s_game_players_view, any_player_dead, 0x5);
-CHECK_OFFSET(s_game_players_view, local_player_indices, 0xc);
-CHECK_SIZE(s_game_players_view, 0x1c);
-
-/* A camera's position and its location in the level. No code uses this record.
-   The menu uses the first occupied local user's camera in g_camera_observer_cameras to find visible clusters.
-   game_visible_clusters_get reads that camera through s_view_setup in camera_observer_motion.h. */
-struct s_game_local_player_location
-{
-	point3f position;
-	s_location location;
-};
-CHECK_OFFSET(s_game_local_player_location, location.cluster_index, 0x10);
-
-/* The scripted focus reads the root object's location from the object pool only when is_in_clusters is set. */
+/* The part of an object's record that says where in the level it is. The scripted focus uses the location only
+   when is_in_clusters is set. */
 struct s_object_location_view
 {
 	byte definition_index_bytes[sizeof(long)]; /* s_object_common_datum::definition_index */
@@ -106,10 +81,11 @@ void __fastcall game_loop_run_ticks(long tick_count, real *elapsed_seconds);
    world and clock. */
 void __fastcall game_loop_tick(void);
 
-/* True only for a cooperative campaign. */
-bool __fastcall game_is_cooperative();
+/* Tells whether the game is a cooperative campaign. */
+bool __fastcall game_has_coop_players();
 
-/* Returns true for synchronous and distributed play, on both clients and hosts. */
+/* Tells whether the game is played over a network. That is so in synchronous and distributed simulation, on clients
+   and hosts alike. */
 bool __fastcall game_simulation_uses_network();
 
 /* Returns true on a client that receives entity changes from the host. */

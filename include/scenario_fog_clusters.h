@@ -31,8 +31,9 @@ struct s_fog_cluster_distance
 	long ramped_entry_index; /* Index of the modified copy, or NONE to use the original. */
 };
 
-/* Fill clusters in discovery order and return the count, including the starting cluster.
-   Follow portals less than ten world units from point. Reserve k_fog_cluster_limit entries. */
+/* Fills clusters in discovery order and returns the count, including the starting cluster.
+   The search follows portals less than ten world units from point.
+   The caller must supply room for k_fog_cluster_limit entries. */
 long __fastcall scenario_fog_clusters_find(
 	long cluster_index, point3f const *point, s_fog_cluster_distance *clusters);
 

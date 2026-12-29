@@ -23,7 +23,8 @@ struct s_query_bounds
 
 /* The searches of a tree shape for nearby children. A key identifies a child in the collection. Each query
    appends candidates to keys. The first three components of sphere give its center and the fourth gives its
-   radius. query_bounds takes a box in tree coordinates.
+   radius. In query_box, matrix places the box in the tree's frame. The search expands its axis-aligned
+   bounds by tolerance on each side. query_bounds takes a box in tree coordinates.
    This view of c_havok_tree_shape names only the tree. Ray casts use the same pointer at offset 0x10. */
 struct c_havok_tree_shape_query_view
 {

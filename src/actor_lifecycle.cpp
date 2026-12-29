@@ -879,7 +879,7 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 		s_actor_creation_definition *general_settings = character_general_settings_get(character_index);
 		// Indexing squads directly changes the generated code for this optional placement.
 		s_squad_placement_definition *squad = squad_index == NONE ? NULL :
-			(s_squad_placement_definition *)(g_scenario->squad_data + (squad_index & k_record_pool_index_mask) * sizeof(s_squad_placement_definition));
+			(s_squad_placement_definition *)(g_scenario->squad_bytes + (squad_index & k_record_pool_index_mask) * sizeof(s_squad_placement_definition));
 
 		// A replacement can itself name another character to try.
 		if (substitute && squad && squad_index != NONE)

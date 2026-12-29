@@ -25,7 +25,7 @@ enum
 	k_default_region_damage_state = 0,
 	k_region_state_flags_clear = 0,
 
-	k_sky_model_cache_bytes = 0x6a8,  /* size of g_sky_render_cache, which holds the sky model's node matrices */  /* g_sky_render_cache, with the node matrices of the sky model */
+	k_sky_model_cache_bytes = 0x6a8,  /* size of g_sky_render_cache, which holds the sky model's node matrices */
 
 	/* The two parts of u_view_stamp */
 	k_view_stamp_frame_bits = 30,

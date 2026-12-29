@@ -206,14 +206,18 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 	pair_dispatch_table = new c_havok_pair_dispatch_table();
 	volume_pair_listener = new c_havok_world_volume_listener();
 
-	// The 8 by 8 table starts with empty listeners. A body has type 1 and a volume has type 2.
+	// The 8 by 8 table selects an overlap listener by the two object types. All slots start with
+	// the same listener, which does nothing. A body has type 1 and a volume has type 2.
+	// The volume listener tells each volume in the pair when the overlap begins or ends.
 	// Slots 10, 17 and 18 cover both orders of a body and a volume, and pairs of volumes.
 	pair_dispatch_table->havok_broadphase_set_pair_listener(k_havok_body_volume_slot, volume_pair_listener);
 	pair_dispatch_table->havok_broadphase_set_pair_listener(k_havok_volume_body_slot, volume_pair_listener);
 	pair_dispatch_table->havok_broadphase_set_pair_listener(k_havok_volume_volume_slot, volume_pair_listener);
 
 	c_havok_contact_constraint_factory *default_contact_factory = new c_havok_contact_constraint_factory(this);
-	// Each of the dispatcher's 64 response pairs takes a reference to the default contact factory.
+	// The dispatcher chooses collision tests by shape type and a contact factory by the two bodies'
+	// response types. The factory creates the pair's contact manager.
+	// Each of the 64 response type pairs starts with a reference to the default factory.
 	dispatcher = new s_havok_world_collision_dispatcher(havok_get_empty_pair_agent, (c_havok_referenced_object *)default_contact_factory);
 	havok_reference_remove((c_havok_reference_counted *)default_contact_factory);
 	collision_filter = new c_havok_world_default_filter();

@@ -1,4 +1,6 @@
 // @flags /O2 /Gr
+/* Unloads the current map: ends the game that runs on it and gives back the map's resources and memory.
+   What there is to release depends on g_main_map_state. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -14,6 +16,7 @@
 #include "texture_cache_bitmaps.h"
 
 // Unloads the current map, ending the running game and releasing the map's resources and memory.
+// Without a map it releases just the texture cache of the interface, if there is one.
 // A simulation or map restart keeps the simulation views for the next game.
 // Each view connects the simulation to another machine.
 // @retail 0x18eb80

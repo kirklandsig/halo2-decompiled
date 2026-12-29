@@ -117,7 +117,7 @@ struct s_pathfinding_edge
 	{
 		struct
 		{
-			word first_sector_index;
+			word sector_index_of_first_side;
 			word second_sector_index;
 		};
 		word sector_indices[k_pathfinding_edge_side_count];

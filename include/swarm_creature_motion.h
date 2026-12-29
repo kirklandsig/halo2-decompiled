@@ -1,4 +1,5 @@
-/* How swarm creatures follow scripts, wander, turn and leap, and how their leader samples their movement. */
+/* How swarm creatures follow scripts, wander, turn and leap, and how the actor that leads the swarm
+   samples their movement. */
 
 #ifndef SWARM_CREATURE_MOTION_H
 #define SWARM_CREATURE_MOTION_H
@@ -9,10 +10,11 @@ union point3f;
 union vector3f;
 struct s_object_ai_data;
 
-/* Returns true if it finds a ballistic leap and writes launch_velocity in world units per second.
-   If the required minimum speed is positive and below maximum_speed, a failed shot gets one retry
-   at that minimum plus 0.01, possibly above maximum_speed.
-   Returns false without writing launch_velocity if neither shot works. */
+/* Tries a ballistic leap from the creature to target_position at speed. If that fails and the least
+   speed that reaches the target is positive and below maximum_speed, tries once more at that minimum
+   plus 0.01, possibly above maximum_speed.
+   On success, writes launch_velocity in world units per second and returns true.
+   On failure, leaves launch_velocity untouched and returns false. */
 bool __fastcall swarm_creature_solve_launch_velocity(
 	long object_index, point3f const *target_position, real speed, real maximum_speed,
 	vector3f *launch_velocity);

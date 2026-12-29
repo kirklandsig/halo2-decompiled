@@ -1,5 +1,7 @@
 /* The profile picker for local or online sign-in shows four rows at a time.
-   Both loaders assume the screen allocation succeeds. */
+   Its class is c_profile_mode_screen in profile_select_screen.h.
+   Both loaders assume allocation succeeds. If no window accepts the request, the screen is freed
+   and the returned pointer is invalid. */
 
 #ifndef PROFILE_MODE_SCREEN_H
 #define PROFILE_MODE_SCREEN_H

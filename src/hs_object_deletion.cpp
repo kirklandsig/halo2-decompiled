@@ -37,7 +37,8 @@ PRIVATE __forceinline void object_iterator_start_by_type(s_object_table_cursor *
 
 // Requests deletion of objects of the selected types, skipping children and objects tied to players.
 // Zero and NONE both select all types. A mask with the vehicle bit set, including NONE,
-// first asks attached player units to exit.
+// first asks attached player units to exit. Otherwise the search skips any vehicle
+// that still carries a player-controlled unit.
 // @retail 0x29fe10
 void __stdcall hs_objects_delete_by_type(long type_mask)
 {

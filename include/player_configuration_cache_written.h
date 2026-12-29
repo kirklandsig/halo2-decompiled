@@ -6,10 +6,10 @@
 
 struct s_cache_property_record;
 
-/* Marks the written players as saved. Clears the changed flag (k_recent_player_changed_flag, a local change
-   that still needs a write) for each cached identity whose record on the recent players board
-   has a name and three numbers. Call this after a successful write. Only the types are checked,
-   so even changes made while the write was in progress lose the flag. */
+/* After a successful write, pass the records from player_configuration_cache_build_write_requests.
+   Clears k_recent_player_changed_flag for each cached identity whose record on the recent players
+   board has a name followed by three numbers. Only the property types are checked, so even changes
+   made during the write lose the flag. */
 void __fastcall player_configuration_cache_finish_write(s_cache_property_record *records, long count);
 
 #endif

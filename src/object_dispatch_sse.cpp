@@ -130,6 +130,7 @@ void object_dispatch_late_update(long object_index)
 }
 
 /* Returns true if a type answers whether the object is in any of the given clusters.
+   Clusters are regions of the level joined by portals. clusters points to a bit vector with one bit per cluster.
    The answer goes in the flag at visible, which the caller initializes to false.
    A machine with portals can set it for either side of a portal. */
 // @retail 0x108d30
@@ -222,7 +223,7 @@ void object_dispatch_detach_simulation_entity(long object_index)
 	}
 }
 
-// Tells each of the object's types that another object is being removed, so that it can drop its references to it.
+// Lets each of the object's types drop references to the object being removed.
 // @retail 0x108ef0
 void object_dispatch_object_removed(long object_index, long deleted_object_index)
 {

@@ -1,6 +1,6 @@
-/* The narrow phase tests pairs of bodies whose bounds overlap for contacts. It borrows stack space for the contacts
-   both when it tests the bodies' current poses and when it searches for the time of contact. If the array grows,
-   the base frees the replacement block after the derived destructor returns the stack space. */
+/* The narrow phase collects contacts in an array on the physics allocator's stack.
+   It tests pairs whose bounds overlap, both at their current poses and in the search for the time of contact.
+   If the array grows, the base frees the replacement block after the derived destructor returns the stack space. */
 
 #ifndef HAVOK_CONTACT_STACK_STORAGE_H
 #define HAVOK_CONTACT_STACK_STORAGE_H
@@ -13,6 +13,7 @@ enum
 	k_initial_contact_buffer_capacity = 0x40
 };
 
+/* One contact in the layout of s_havok_agent_contact_point in havok_collision_output.h. */
 struct s_havok_contact_buffer_entry
 {
 	char bytes[k_havok_contact_buffer_entry_size];

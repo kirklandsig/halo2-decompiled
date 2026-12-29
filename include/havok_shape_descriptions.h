@@ -1,4 +1,4 @@
-/* The common starts of the collision shape descriptions, and the settings of a swept shape. A description is
+/* What the descriptions of collision shapes have in common, and the settings of a swept shape. A description is
    a record from which the game creates a shape. Its constructor sets the defaults.
    A swept shape follows the motion of its body in collision queries. Its sweep has nothing to do with the
    broad phase sweep in havok_axis_sweep.h. */
@@ -13,10 +13,10 @@
 #define k_havok_default_sweep_speed_threshold 20.0f
 #define k_havok_default_sweep_speed_reduction 5.0f
 
-/* Every shape description starts with a user value that defaults to zero. */
+/* The start of every shape description. */
 struct s_havok_shape_description
 {
-	long user_value;
+	long user_value; /* A number for the game's own use (shape_user_value.h), zero at first. */
 
 	s_havok_shape_description();
 };
@@ -27,11 +27,10 @@ struct s_havok_convex_description : s_havok_shape_description
 	s_havok_convex_description();
 };
 
-/* The description of a convex shape with a radius around its points, edges or faces. The radius starts
-   at 0.05. */
+/* The description of a convex shape with a radius around its points, edges or faces. */
 struct s_havok_radius_description : s_havok_convex_description
 {
-	float radius;
+	float radius; /* World units, 0.05 at first. */
 
 	s_havok_radius_description();
 };
@@ -40,18 +39,14 @@ CHECK_SIZE(s_havok_shape_description, 4);
 CHECK_SIZE(s_havok_convex_description, 4);
 CHECK_SIZE(s_havok_radius_description, 8);
 
-/* The child to wrap and the two speeds of a swept shape, in world units per second. The pair agent sweeps
-   the shape only while its body moves faster than speed_threshold. The contact speed limiter can slow the
-   body on impact to speed_threshold minus speed_reduction.
-   The child field holds the child's address as a word. The constructor sets it to zero.
-   The caller must supply a child before creating a swept shape from these settings. The factory reads that
-   word as a pointer in s_havok_swept_shape_description. Export copies the five words
-   through s_havok_swept_shape_values, including the bits of both speeds. */
+/* The settings of a swept shape: the child that it wraps and two speeds, in world units per second.
+   havok_swept_shape_create.cpp and havok_swept_shape_export.cpp see the same five words through records of their own,
+   s_havok_swept_shape_description and s_havok_swept_shape_values. */
 struct s_havok_sweep_settings : s_havok_radius_description
 {
-	long child;
-	float speed_threshold;
-	float speed_reduction;
+	long child; /* The child's address, zero at first. The creation of a shape needs it. Nothing else reads it. */
+	float speed_threshold; /* The shape is swept only while its body moves faster than this. */
+	float speed_reduction; /* A contact can slow the body to speed_threshold minus this. */
 
 	s_havok_sweep_settings();
 };
@@ -59,8 +54,8 @@ struct s_havok_sweep_settings : s_havok_radius_description
 CHECK_SIZE(s_havok_sweep_settings, 0x14);
 CHECK_OFFSET(s_havok_sweep_settings, child, 8);
 
-/* The description of c_shape_reference, the base of tree shapes: the user value and the child's address.
-   The constructor clears both. */
+/* The description of c_shape_reference, the base of tree shapes: the user value and the child's address, both zero
+   at first. */
 struct s_havok_shape_reference_description : s_havok_shape_description
 {
 	long child;
@@ -70,7 +65,8 @@ struct s_havok_shape_reference_description : s_havok_shape_description
 
 CHECK_SIZE(s_havok_shape_reference_description, 8);
 
-/* Shape lists and sphere sets start with empty arrays. The high bit marks storage the array does not own. */
+/* An array in the description of a shape list or a sphere set, empty at first. The high bit of capacity_and_flags
+   says that the array does not own its memory. */
 struct s_havok_empty_shape_array
 {
 	void *data;

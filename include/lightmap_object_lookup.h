@@ -65,7 +65,9 @@ struct s_lightmap_vertex_resource
 	s_lightmap_vertex_streams *runtime;
 };
 
-/* The first vertex in the resource for an instance or for each section of a scenery model. */
+/* Locates the vertex lighting of one instance or scenery object. resource_index selects an entry in
+   s_level_lightmap::resources. first_vertices gives the starting vertex for the instance or for each
+   section of the scenery model. */
 struct s_lightmap_vertex_run
 {
 	word unknown00;

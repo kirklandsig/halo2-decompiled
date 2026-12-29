@@ -10,6 +10,8 @@ struct s_havok_transform_factory_table;
 
 /* Returns a new collision agent for a triangle followed by a capsule.
    The agent measures the triangle once and can track three contact IDs.
+   Each body starts with a pointer to its shape. contact_manager holds the address of the manager
+   that assigns the contact IDs.
    The factory ignores the capsule and the collision input. The first word of the collision input
    points to the dispatcher. */
 c_havok_triangle_capsule_agent *__cdecl havok_triangle_capsule_agent_create(

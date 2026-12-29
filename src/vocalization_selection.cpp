@@ -1200,7 +1200,7 @@ long vocalization_choose_enemy_speaker(long ai_index, s_vocalization_table *tabl
 	real chosen_player_weight = 0.0f;
 	struct
 	{
-		s_actor_iterator actor_iterator;
+		s_actor_iterator actor_walk_state;
 		s_ai_actor_iterator group_iterator;
 	} iterators;
 	// The first actor's team determines who counts as an enemy.
@@ -1208,10 +1208,10 @@ long vocalization_choose_enemy_speaker(long ai_index, s_vocalization_table *tabl
 	s_actor_datum *first = ai_actor_iterator_next(&iterators.group_iterator);
 	if (first)
 	{
-		actor_iterator_initialize(&iterators.actor_iterator, true);
+		actor_iterator_initialize(&iterators.actor_walk_state, true);
 		short team = ((s_actor_view *)first)->team;
 		s_actor_datum *actor;
-		while ((actor = (s_actor_datum *)actor_iterator_advance(&iterators.actor_iterator)) != NULL)
+		while ((actor = (s_actor_datum *)actor_iterator_advance(&iterators.actor_walk_state)) != NULL)
 		{
 			short candidate_team = ((s_actor_view *)actor)->team;
 			if (team == candidate_team || !game_is_team_hostile(team, candidate_team))

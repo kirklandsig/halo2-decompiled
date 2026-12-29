@@ -29,15 +29,16 @@ struct s_layered_fog_sheet
 			real relative_depth;
 		};
 	};
+	/* Four values for u, then four for v. Each group holds the horizontal and vertical factors,
+	   an unused zero and the texture offset. */
 	real coordinates[8];
 };
 CHECK_SIZE(s_layered_fog_sheet, 0x38);
 CHECK_OFFSET(s_layered_fog_sheet, relative_depth, 0x14);
 CHECK_OFFSET(s_layered_fog_sheet, coordinates, 0x18);
 
-/* Rows 1 to 4 hold one fog sheet each. Row 0 is unused. Each row starts with a bitmap index stored
-   as a long, an animation fraction, three blend weights and the sheet's relative depth from 0 to 1.
-   The last eight values map screen positions to texture coordinates. scale adjusts for target size,
+/* Rows 1 to 4 each hold one s_layered_fog_sheet. Row 0 is unused. The plain real array preserves the
+   generated code in fog_sheets_blend_vertex. The sheets draw into a 320 by 240 target at scale 0.5.
    aspect stretches the sheets and multiplier scales the blend weights. */
 struct s_layered_fog
 {

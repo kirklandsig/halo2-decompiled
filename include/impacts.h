@@ -31,7 +31,7 @@ public:
 /* Names one entry of a physics model. The type selects a block of the model and the index an entry in it.
    Some keys name a shape, such as a sphere or box, others a joint. The two number their types separately, so the
    place of a key tells which it is. In an impact it names a joint. */
-struct s_physics_model_shape_key
+struct s_physics_model_element_key
 {
 	short type;
 	short index;
@@ -65,7 +65,7 @@ struct s_impact_data
 	long friction_point_index; /* NONE for ordinary contacts and joints. */
 	bool is_shared_sound;
 	byte unknown39;
-	s_physics_model_shape_key joint; /* Both parts are NONE for ordinary contacts and friction points. */
+	s_physics_model_element_key joint; /* Both parts are NONE for ordinary contacts and friction points. */
 };
 
 /* The number of impacts that can exist at once, and of the component lists that hold them. */
@@ -146,7 +146,7 @@ struct s_impact
 	byte unknown92[2];
 	long last_impulse_time;
 	real last_impulse_scale;
-	s_physics_model_shape_key joint; // Both parts are NONE for ordinary contacts and friction points.
+	s_physics_model_element_key joint; // Both parts are NONE for ordinary contacts and friction points.
 };
 
 CHECK_SIZE(s_impact, 0xa0);
@@ -176,12 +176,12 @@ void impact_data_set(
 	s_impact_data *impact_data, bool from_contact_creation, long component_a, long rigid_body_index_a,
 	c_surface_material_index material_a, long component_b, long rigid_body_index_b,
 	c_surface_material_index material_b, point3f const *position, vector3f const *normal,
-	long friction_point_index, s_physics_model_shape_key const *joint);
+	long friction_point_index, s_physics_model_element_key const *joint);
 
 /* Returns the joint block and writes its stride in bytes. The caller checks the index.
    Types 0 through 5 are hinge, limited hinge, ragdoll, spring, ball and socket and prismatic. */
 s_physics_model_block *physics_model_constraint_block_get(
-	byte *physics_model, s_physics_model_shape_key const *key, long *element_size);
+	byte *physics_model, s_physics_model_element_key const *key, long *element_size);
 
 /* Allocates the pools for impacts and component lists. A component gets its list with its first impact. */
 void __fastcall impacts_initialize(void);

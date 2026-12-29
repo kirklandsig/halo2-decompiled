@@ -283,7 +283,8 @@ void c_replication_entity_channel::write_terminator(long key, s_bitstream *strea
 
 // Applies a received message. A creation can displace old occupants even if another
 // member of the chain prevents the new creation. Accepted creations take ownership of their payloads.
-// An update needs no check here because read_blocks accepts it only with the full handle of a known entity.
+// An update is applied without another check. read_blocks took it with the full handle of a known entity, but an
+// earlier block of the same packet can still remove or replace that entity.
 // @retail 0x98fb0
 void c_replication_entity_channel::apply_block(s_replication_entity_block *block)
 {
@@ -296,15 +297,15 @@ void c_replication_entity_channel::apply_block(s_replication_entity_block *block
 	{
 		// Check every slot, even after a conflict rules out this chain.
 		// Each member occupies two consecutive payload items, creation data followed by state.
-		bool can_create = true;
+		bool may_create = true;
 		for (long validation_index = 0; validation_index < block->info.count; validation_index++)
 		{
 			if (!replication_entity_replace_older(this, block->info.handles[validation_index],
 				block->info.entity_type_list[validation_index],
 				&block->data.payloads[validation_index * k_items_per_creation]))
-				can_create = false;
+				may_create = false;
 		}
-		if (!can_create)
+		if (!may_create)
 			return;
 
 		// A single entity takes its slot here. replication_table_add_chain installs all the linked slots.

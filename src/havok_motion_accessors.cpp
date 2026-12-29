@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /GL-
 // The setters that all rigid body motions inherit, for mass, velocities and pose, and the step of a
-// keyframed motion. A pose change keeps the body transform and world centre of mass in sync. The sweep
-// tracks the centre and angular travel over a step.
+// keyframed motion. A pose change keeps the body transform and world center of mass in sync. The sweep
+// tracks the center and angular travel over a step.
 // Keyframed bodies follow prescribed velocities. write_state supplies them to the solver.
 // integrate and read_state advance the pose independently of the solver's results.
 

@@ -1,5 +1,5 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* Builds the HUD for one local player from the unit, its seat and its weapons.
+/* Fills one local player's HUD status record from the unit, its seat and its weapons.
    The score, game timer and voice indicator can still appear when the player has no unit. */
 
 #include "object_kinds.h"
@@ -242,7 +242,7 @@ void hud_player_status_build(s_hud_player_status *status, long local_player_inde
 			memset(status_data + offsetof(s_hud_player_status, updates_score_lead), 0,
 				sizeof(s_hud_player_status) - offsetof(s_hud_player_status, updates_score_lead));
 			status->updates_score_lead = true;
-			status->game_mode = game_is_cooperative() ? _hud_game_mode_cooperative : _hud_game_mode_campaign;
+			status->game_mode = game_has_coop_players() ? _hud_game_mode_cooperative : _hud_game_mode_campaign;
 		}
 	}
 }

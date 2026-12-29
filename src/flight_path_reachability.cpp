@@ -112,13 +112,13 @@ bool __stdcall path_group_has_reachable_point(long group_index, point3f const *o
 // Each link names a particular point, but any cached point in its group will do.
 // tested_groups has a bit for each of 64 groups, so that no group is tested twice.
 // @retail 0x29df30
-bool __stdcall firing_position_has_reachable_waypoint(point3f const *origin, long ignored_object_index, s_reference firing_position, s_flight_point_list *flight_point_cache)
+bool __stdcall firing_position_has_reachable_waypoint(point3f const *origin, long ignored_object_index, s_reference firing_spot, s_flight_point_list *flight_point_cache)
 {
 	bool is_reachable = false;
-	short zone_index = firing_position.block_or_type;
+	short zone_index = firing_spot.block_or_type;
 	if (!(zone_index & k_dynamic_firing_position_flag))
 	{
-		s_firing_position_definition_view *position_definition = firing_position_resolve_reference(firing_position);
+		s_firing_position_definition_view *position_definition = firing_position_resolve_reference(firing_spot);
 		if (position_definition && zone_index >= 0)
 		{
 			s_loaded_scenario *scenario = g_scenario;

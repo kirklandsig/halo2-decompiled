@@ -4,8 +4,8 @@
    The red, green and blue fields of depth_range hold the near, reference and far depths. The renderer
    measures the near and far limits from the reference depth.
 
-   The PC version has them in the window manager alone. In the matching build they stay apart, because joining them moves
-   the manager's data and changes the code. */
+   With GAME_BUILD, each name refers to a field of g_window_manager. The matching build keeps a separate
+   variable for each because joining them moves the manager's data and changes the code. */
 
 #ifndef WINDOW_MANAGER_VARIABLES_H
 #define WINDOW_MANAGER_VARIABLES_H

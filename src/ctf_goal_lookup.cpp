@@ -1,5 +1,5 @@
 /* Finds the team that a goal marker belongs to, for the message that a bomb was planted. */
-#include "game_engine_markers.h"
+#include "ctf_assault_engine.h"
 #include "globals.h"
 #include "ctf_goal_lookup.h"
 
@@ -31,7 +31,8 @@ static inline long team_for_base(long slot)
 	return NONE;
 }
 
-// Returns the team whose goal the marker is, or -1. NONE can match an empty goal slot.
+// Returns the team of the first base with this marker in either goal slot, or NONE if there is no match or no team.
+// Passing NONE matches the first base with a missing goal.
 // @retail 0x242b60
 long ctf_goal_get_team(long marker_index)
 {

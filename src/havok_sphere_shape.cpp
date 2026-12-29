@@ -1,6 +1,10 @@
 // @flags /O2 /GL-
-// Collision queries can construct a temporary sphere with the layout of a sphere stored in a tag.
-// Both use the same collision queries and store the radius at the same offset.
+// Collision queries use this temporary sphere for a capsule end cap, a sphere of a multisphere
+// or a small sphere around a query point.
+// It has the same layout and radius offset as c_physics_sphere_shape in character and physics model tags.
+// The casts let it reuse the methods of that class and its base, c_radius_part.
+// Naming the class in each call prevents virtual dispatch back to the method here.
+// havok_multisphere_agent_cast.cpp defines type().
 #include "physics_part_tables.h"
 #include "havok_swept_shape.h"
 #include "havok_referenced_objects.h"

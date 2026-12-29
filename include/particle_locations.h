@@ -24,9 +24,9 @@ struct s_effect_particle_system_definition;
 struct s_particle_location_datum
 {
 	short salt;
-	byte for_first_person;  /* The location is on a first person weapon. Only emitter-space particles
-	                           then need the camera transform. */
-	byte random; /* Drawn once at creation, 0 to 254. */
+	byte for_first_person;  /* The location is on a first person weapon or arms. Only emitter-space
+	                           particles then need the camera transform. */
+	byte random; /* Drawn once at creation, 0 to 254. Particle properties use this value divided by 255. */
 	union
 	{
 		struct

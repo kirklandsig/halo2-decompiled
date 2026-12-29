@@ -10,7 +10,8 @@ struct s_havok_contact_manifold_point;
 struct s_havok_world_contact_list;
 class c_havok_manifold_contact_owner;
 
-/* Drops the saved points that have separated or slid too far and appends the others to out_list in world space.
+/* Drops saved points that lie too deep, separate too far or slide too far.
+   Appends the remaining points to out_list in world space.
    Recomputes signed separation along the saved normal. Keeps points strictly between minimum_distance
    and the input's contact margin whose tangential offset is below the input's slide limit. Appends each weighted
    world point with its new separation, saved normal and ID. Releases the IDs of the dropped points, fills gaps

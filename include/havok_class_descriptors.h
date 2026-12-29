@@ -13,7 +13,7 @@ extern s_havok_object_class_descriptor g_havok_entity_type;
 /* Returns the base class descriptor shared by entities and query volumes. */
 s_havok_object_class_descriptor *__cdecl havok_world_object_get_class();
 
-/* Returns the base class descriptor for volumes that track overlaps. */
+/* Returns the type descriptor of query volumes, which track overlapping bodies. */
 s_havok_volume_class *__cdecl havok_query_volume_get_class();
 
 /* Returns the query shape class descriptor that includes a transform field. */

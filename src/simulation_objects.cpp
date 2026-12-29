@@ -109,7 +109,8 @@ enum
 
 // Writes what a client needs to create an object: its definition, its placement in the scenario (13 bits),
 // the index of its map item plus one (7 bits, 0 for none) and its emblem settings, which are left out when all three
-// bytes are 0. A map item is an entry of g_scenario->equipment, where a multiplayer game places items and vehicles.
+// bytes are 0. A map item is an entry of g_scenario->netgame_equipment, where a multiplayer game places items and
+// vehicles.
 // @retail 0xa6660
 void __stdcall simulation_object_write_creation(s_entity_info const *info, s_bitstream *stream, c_object_type_definition const *definition)
 {

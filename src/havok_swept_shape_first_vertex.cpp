@@ -5,7 +5,8 @@
 
 #include "havok_swept_shape.h"
 
-// This view extends the child base through the first vertex query. Only the last slot is called.
+// The child as this query sees it. The slots before get_first_vertex hold the places of the child's other virtual
+// functions.
 struct c_havok_first_vertex_shape
 {
 	virtual void destructor_slot() = 0;

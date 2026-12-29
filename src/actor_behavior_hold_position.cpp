@@ -181,7 +181,8 @@ bool __stdcall actor_behavior_hold_position_move(long actor_index, s_slot *slot)
 	}
 	if (!actor->is_passenger)
 	{
-		// Check whether the squad still offers the current post.
+		// Check whether the squad still offers the current post. Once the search for a threat
+		// is over, skip default areas if the active order list has preferred areas.
 		bool restrict_default_areas = actor->threat_level <= _threat_search_complete;
 		if (!state->needs_new_position_flag && state->position_mode == _hold_position_default_mode)
 		{
@@ -206,7 +207,8 @@ bool __stdcall actor_behavior_hold_position_move(long actor_index, s_slot *slot)
 				state->needs_new_position_flag = true;
 		}
 
-		// Keep the usage flags supplied by combat. For any other group, choose them by alertness.
+		// A position earns a bonus if all its usage flags fit the mask.
+		// Keep combat's mask. Otherwise use 0x02 when alert and 0xff when quiet.
 		if (actor->can_update_path && (state->needs_new_position_flag || !actor->has_reached_firing_position))
 		{
 			long displaced_actor_index = NONE;

@@ -1,18 +1,22 @@
 // @flags /O2 /GL-
-// An island groups bodies that advance together. Actions apply per-step effects to bodies.
-// An island runs its actions before advancing its bodies. If the constraint list is empty,
-// the island skips the solver and integrates each body's motion directly.
+// Advances one island of the physics world by one step. An island is a group of bodies that are simulated together.
+// First its actions run, which are effects on bodies that repeat in every step. Then the bodies move. If joints or
+// contacts connect them, the solver works out their velocities. If not, each body moves by itself.
 #include "havok_timer_marks.h"
 #include "havok_island_step.h"
+#include "havok_solver_dispatch.h"
 
+// The input of a step, which the world keeps (s_havok_collision_step_state in havok_world_step.h), in the parts that
+// the island passes on. havok_island_constraint_solver.cpp names the records of the last three.
 struct s_havok_island_step_input
 {
-	char unknown0[0x10];
+	char collision_input[0x10];
 	char step_timing[0x10];
 	char solver_parameters[0x30];
 	char constraint_input[0x10];
 };
 
+// An action, of which only the call for each step matters here. The slots keep the place of its other functions.
 class c_havok_integrated_action
 {
 public:
@@ -27,6 +31,8 @@ public:
 	virtual void apply_action(void *step) {}
 };
 
+// The motion of a body, with the two calls that move a body without the solver (c_motion_dispatch in
+// havok_motion_base.h).
 class c_havok_integrated_motion
 {
 public:
@@ -35,24 +41,23 @@ public:
 	virtual void apply_accumulated(void *step, void *gravity) {}
 };
 
+// A body, of which only the motion matters here (c_havok_rigid_body).
 struct s_havok_integrated_entity
 {
-	char unknown0[0x3c];
+	char body_before_motion[0x3c];
 	c_havok_integrated_motion *motion;
 };
 
+// The world, of which only the gravity matters here (c_havok_world).
 struct s_havok_integration_world
 {
-	char unknown0[0xe0];
+	char world_before_gravity[0xe0];
 	char gravity[0x10];
 };
 
-void __cdecl havok_island_solve_constraints(void *step_timing, void *solver_parameters, void *constraint_input, void *gravity,
-	void *island, void *bodies, long body_count, long constraints, long constraint_count);
-
 // Runs the island's actions and advances its bodies, using the solver only when the island has constraints.
-// The direct path visits bodies in reverse order. Dynamic motions apply gravity and accumulated forces
-// and torque before integrating their poses.
+// Without the solver the bodies move in reverse order. A dynamic motion first takes up gravity and the forces and
+// torque that have gathered, then moves the body.
 // @retail 0x316a20
 void c_havok_island_integrator::havok_island_integrate(s_havok_island_step_input *step)
 {

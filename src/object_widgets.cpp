@@ -37,7 +37,6 @@ enum { k_object_widget_capacity = 0x40 };
 enum { _sort_group_queued_surface = 0 };
 #define k_widget_screen_size 640.0f // In pixels. The size selects the level of detail of the material.
 
-// One widget of an object.
 struct s_widget
 {
 	word salt; // The pool's mark that tells this use of the slot from others (data_array.h). Zero in a free slot.
@@ -181,7 +180,8 @@ void object_widgets_on_map_unload(void)
 	g_object_widgets->valid = 0;
 }
 
-// Updates all widget types. Cloth takes one step regardless of elapsed time.
+// Updates all widget types. The long holds the bits of a real giving the frame time in seconds.
+// Cloth takes one step regardless of elapsed time.
 // @retail 0xd4db0
 void __stdcall object_widgets_update_frame(long elapsed_seconds_bits)
 {
@@ -323,7 +323,9 @@ void object_widget_delete(long object_index, long handle)
 	}
 }
 
-// Fills the surface's sort record and returns true if the selected shader variant is not NONE.
+// Fills the sort record for one shader pass of a surface. Returns true if the selected shader variant is not NONE.
+// group selects the material's level of detail, stage the render mode and pass_index the pass within that mode.
+// t_record_fill in render_queue.h calls these arguments pass, stage and entry.
 // The lightmap stage always uses the object lightmap variant. The shadow caster stage uses the
 // single-object variant for an object shadow in the small shadow map and the model variant otherwise.
 // Both stages override the material's choice. Other stages keep it.
@@ -391,7 +393,7 @@ void __stdcall object_widgets_submit_for_draw(long object_index, short group, dw
 		{
 			if (type->draw_pass_function)
 			{
-				render_queue_add_surface(group, type->get_material(widget->handle), NONE, k_widget_screen_size,
+				render_queue_add_surface(group, type->get_widget_material(widget->handle), NONE, k_widget_screen_size,
 					(t_record_fill)render_queue_fill_surface_record, type->draw_pass_function, type->draw_transparent_layers,
 					(void *)widget->handle, &object->bounds_center);
 			}

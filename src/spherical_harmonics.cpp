@@ -23,8 +23,8 @@ enum
 /* The next larger float after k_spherical_harmonics_pi. The original's code has both. */
 #define k_directional_light_pi 3.141593f
 
-/* The light that a matte surface facing the light collects from two bands, and from three, as a part of pi. The fourth
-   band adds nothing to matte surfaces. Dividing by it gives such a surface exactly the light's color. */
+/* Relative brightness of a matte surface facing the light for two bands and for three. The fourth band adds
+   nothing. Scaling the coefficients by pi divided by this brightness gives the surface the light's color. */
 #define k_linear_light_normalization 0.75f
 #define k_higher_order_light_normalization 1.0625f
 

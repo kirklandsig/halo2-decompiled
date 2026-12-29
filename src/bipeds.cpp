@@ -327,15 +327,16 @@ PRIVATE inline real biped_tick_length()
 	return g_game_time_globals->seconds_per_tick;
 }
 
-// The globals tag, a record of game settings, stores the speed penalties for a stunned player.
+// The globals tag, a record of game settings, has the share of the speed that a fully stunned player loses. The second
+// counts for jumps here and for turning the view in player_control_gamepad_input.cpp.
 struct s_biped_player_information
 {
 	byte unknown00[0x78];
 	real walking_stun_penalty;
-	real jump_stun_penalty;
+	real turn_and_jump_stun_penalty;
 };
 CHECK_OFFSET(s_biped_player_information, walking_stun_penalty, 0x78);
-CHECK_OFFSET(s_biped_player_information, jump_stun_penalty, 0x7c);
+CHECK_OFFSET(s_biped_player_information, turn_and_jump_stun_penalty, 0x7c);
 
 // Each placement in the scenario (the level definition) selects a biped tag from the palette.
 // The biped type supplies both block offsets and the placement stride to scenario creation.
@@ -924,7 +925,7 @@ struct s_biped_vitality_flags
 	word : 1;
 	word body_depleted : 1;
 	word : 4;
-	word is_damage_immune : 1;
+	word is_invulnerable : 1;
 };
 
 // Updates movement and animation each tick and returns true to keep the biped awake.
@@ -2015,7 +2016,7 @@ real biped_get_speed_scale(long biped_object_index)
 	{
 		real sprint = 0.0f;
 		// The sprint and rest counters share these settings.
-		s_player_look_settings *globals = (s_player_look_settings *)g_globals_tag->player_control;
+		s_player_look_settings *globals = (s_player_look_settings *)g_globals_tag->player_control_bytes;
 		s_player_datum *player = PLAYER_DATUM_AT(biped->player_index);
 		long delay = real_to_long(g_game_time_globals->ticks_per_second * globals->sprint_delay);
 		long duration = real_to_long(g_game_time_globals->ticks_per_second * globals->sprint_duration);
@@ -2988,7 +2989,7 @@ PRIVATE inline void biped_rotate(vector3f *direction, vector3f const *axis, real
 /* Turns the biped toward its facing goal or, in a lunge, turns its aim toward the target.
    Returns true to keep the biped awake. That is so in every mode except fallen physics, even without a turn.
    A fallen biped does not turn. A flyer steers after it recovers. Vertical animation and the
-   stance _unit_mode_ignores_facing skip the ordinary turn toward the facing goal.
+   animation mode _unit_mode_ignores_facing skip the ordinary turn toward the facing goal.
    Step and airborne animations use moving turn speed. The definition can select it for all
    animations. Otherwise idle and turn animations can request a turn in place by changing
    the requested set. Tight turns use a separate threshold.
@@ -3031,12 +3032,12 @@ bool __stdcall biped_update_facing(long biped_object_index, long *animation_requ
 			}
 			else if (biped->physics_mode != _biped_physics_vertical_animation)
 			{
-				long stance_name = state->current_mode;
+				long mode_name = state->current_mode;
 				bool skip_idle_turn = false;
 
-				if (stance_name != _unit_mode_ignores_facing)
+				if (mode_name != _unit_mode_ignores_facing)
 				{
-					if (stance_name == _unit_mode_skip_idle_turn)
+					if (mode_name == _unit_mode_skip_idle_turn)
 					{
 						skip_idle_turn = true;
 					}
@@ -3744,7 +3745,7 @@ void biped_check_fatal_descent(long biped_object_index)
 	s_biped_definition *definition = BIPED_DEFINITION(biped);
 	bool immune = (TEST_FIELD_BIT((biped->unit_flags >> _unit_fall_immune_bit) & 1)) ||
 		(TEST_FIELD_BIT((definition->biped.flags >> _biped_definition_fall_immune_bit) & 1)) ||
-		TEST_FIELD_BIT(((s_biped_vitality_flags *)&biped->vitality_flags)->is_damage_immune);
+		TEST_FIELD_BIT(((s_biped_vitality_flags *)&biped->vitality_flags)->is_invulnerable);
 	vector3f velocity;
 	real falling;
 	real crouch_vertical_speed;
@@ -4269,7 +4270,7 @@ bool __stdcall biped_apply_takeoff_velocity(long biped_object_index)
 	{
 		s_biped_player_information *player_settings = (s_biped_player_information *)g_globals_tag->player_information;
 
-		jump = (1.0f - player_settings->jump_stun_penalty * biped->stun_strength) * jump;
+		jump = (1.0f - player_settings->turn_and_jump_stun_penalty * biped->stun_strength) * jump;
 	}
 	object_root_read_velocities(biped_object_index, &root_velocity, NULL);
 	velocity = root_velocity;

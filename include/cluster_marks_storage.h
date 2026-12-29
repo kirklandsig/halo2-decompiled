@@ -8,10 +8,10 @@
 #include "structure_geometry.h"
 #include "globals.h"
 
-/* For each kind of walk: a flag that is set while one runs, the stamp of the current walk, which goes up by
-   one for each, and the stamp of the last walk that visited each cluster or instance. A cluster or instance
-   whose stamp is the current one has been visited. Both kinds are in one struct to match the original's
-   code. */
+/* Cluster walks and geometry instance walks have separate flags and stamps. The caller increments the current
+   stamp and sets the flag before a walk, then clears the flag afterward. Each array entry holds the stamp of
+   the last walk to visit that cluster or instance. A match with the current stamp means it has already been
+   visited. Both kinds are in one struct to match the original's code. */
 struct s_cluster_marks_storage
 {
 	byte unknown_0;

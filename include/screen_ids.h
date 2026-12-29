@@ -4,7 +4,7 @@
 #ifndef SCREEN_IDS_H
 #define SCREEN_IDS_H
 
-enum e_screen_id
+enum e_menu_screen
 {
 	_screen_menu_background = 0x5,
 	_screen_top_menu = 0x6,

@@ -1566,7 +1566,7 @@ address,name,description
 0046e48c,g_async_file_max_write_bytes,Caps the maximum number of bytes written in a single asynchronous file task step.
 0046e490,g_network_heap_small_bucket_table,Defines the small allocation size classes (4 to 960 bytes) for the network paged heap allocator.
 0046e690,g_network_heap_large_bucket_table,Defines the large allocation size classes (1 KB to 64 KB) for the network paged heap allocator.
-0046e7a0,g_network_heap_bucket_scale_table,Supplies four power-of-four scaling factors passed to the network paged heap allocator.
+0046e7a0,g_network_heap_bit_vector_sizes,"Gives the lengths, in 32-bit words, of the bit vectors in which the allocator of the network heap marks the blocks of a page."
 0046e7b8,g_online_player_data,
 0046eeb8,g_actor_behavior_handler_table,Maps each actor behavior type index to its handler descriptor.
 0046f348,g_actor_behavior_decision_stamp,Tracks the decision step counter used to mark rejected or disabled behavior handlers.
@@ -1581,7 +1581,7 @@ address,name,description
 0046f3b4,g_actor_behavior_melee_mask,Holds the allowed actor state bitmask for the melee attack behavior.
 0046f3b8,g_actor_behavior_leap_melee_mask,Holds the allowed actor state bitmask for the leap melee attack behavior.
 0046f3bc,g_actor_behavior_vehicle_ram_mask,Holds the allowed actor state bitmask for the vehicle ramming behavior.
-0046f3c0,g_actor_behavior_vehicle_charge_mask,Holds the allowed actor state bitmask for the vehicle charge pursuit behavior.
+0046f3c0,g_actor_behavior_vehicle_charging_mask,Holds the allowed actor state bitmask for the vehicle charge pursuit behavior.
 0046f3c4,g_actor_behavior_cover_mask,Holds the allowed actor state bitmask shared by the take-cover and peek behaviors.
 0046f3c8,g_actor_behavior_vehicle_reposition_mask,Holds the allowed actor state bitmask for the vehicle reposition behavior.
 0046f3cc,g_actor_behavior_rally_range_trigger_mask,Holds the allowed actor state bitmask for the rally range trigger.
@@ -1601,7 +1601,7 @@ address,name,description
 0046f66c,g_actor_behavior_formation_mask,Holds the allowed actor state bitmask for the joint formation behavior.
 0046f670,g_actor_behavior_standby_child_table,Lists the five child behaviors evaluated by the standby actor behavior group.
 0046f6d4,g_actor_behavior_standby_mask,Holds the allowed actor state bitmask for the standby behavior group.
-0046f6d8,g_actor_behavior_tracking_mask,Holds the allowed actor state bitmask for the target tracking behavior.
+0046f6d8,g_actor_behavior_track_target_mask,Holds the allowed actor state bitmask for the target tracking behavior.
 0046f6dc,g_actor_behavior_enemy_body_mask,Holds the allowed actor state bitmask for the visit-enemy-body behavior.
 0046f6e0,g_actor_behavior_ally_body_mask,Holds the allowed actor state bitmask for the visit-ally-body behavior.
 0046f6e4,g_actor_behavior_postcombat_child_table,Lists the two child behaviors evaluated during the initial postcombat phase.
@@ -1620,8 +1620,8 @@ address,name,description
 0046f7f0,g_actor_behavior_retreat_group_child_table,Lists the four child behaviors evaluated by the retreat actor behavior group.
 0046f840,g_actor_behavior_retreat_group_mask,Holds the allowed actor state bitmask for the retreat behavior group.
 0046f848,g_actor_behavior_root_child_table,Lists the 26 top-level child behaviors evaluated by the root actor behavior group.
-0046fa50,g_actor_behavior_search_child_table,Lists the five child behaviors evaluated by the target search actor behavior group.
-0046fab4,g_actor_behavior_search_mask,Holds the allowed actor state bitmask for the target search behavior group.
+0046fa50,g_actor_behavior_target_search_child_table,Lists the five child behaviors evaluated by the target search actor behavior group.
+0046fab4,g_actor_behavior_target_search_mask,Holds the allowed actor state bitmask for the target search behavior group.
 0046fab8,g_actor_behavior_after_search_mask,Holds the allowed actor state bitmask for the after-search reposition behavior.
 0046fabc,g_actor_behavior_share_sightings_mask,Holds the allowed actor state bitmask for the joint share-sightings behavior.
 0046fac0,g_actor_behavior_search_area_mask,Holds the allowed actor state bitmask for the search-area behavior.
@@ -1632,7 +1632,7 @@ address,name,description
 0046fad8,g_actor_behavior_cover_group_child_table,Lists the eight child behaviors and triggers evaluated by the cover actor behavior group.
 0046fb78,g_actor_behavior_cover_group_mask,Holds the allowed actor state bitmask for the cover behavior group.
 0046fb7c,g_actor_behavior_impulse_mask,Holds the allowed actor state bitmask for the impulse reaction behavior.
-0046fb80,g_actor_behavior_suppress_mask,Holds the allowed actor state bitmask for the suppressive fire behavior.
+0046fb80,g_actor_behavior_suppressive_fire_mask,Holds the allowed actor state bitmask for the suppressive fire behavior.
 0046fb84,g_actor_behavior_stalk_mask,Holds the allowed actor state bitmask for the joint stalking behavior.
 0046fb88,g_actor_behavior_inspect_mask,Holds the allowed actor state bitmask for the position inspection behavior.
 0046fb8c,g_actor_behavior_vehicle_crouch_trigger_mask,Holds the allowed actor state bitmask for the vehicle crouch trigger.
@@ -1652,7 +1652,7 @@ address,name,description
 0046fbd4,g_actor_behavior_support_ally_mask,Holds the allowed actor state bitmask for the support-ally behavior.
 0046fbd8,g_actor_behavior_vehicle_board_mask,Holds the allowed actor state bitmask for the vehicle boarding behavior.
 0046fbdc,g_actor_behavior_deploy_max_range,Sets the maximum distance from an actor when searching for a weapon deployment firing position.
-0046fbe0,g_actor_behavior_prop_spacing_mask,Holds the allowed actor state bitmask for the behavior that keeps spacing from its target prop.
+0046fbe0,g_actor_behavior_close_approach_mask,Holds the allowed actor states for the behavior that brings an actor close to its target.
 0046fbe4,g_actor_behavior_result_none,Holds the sentinel return code (-1) indicating no behavior was chosen or the current one ended.
 0046fbe8,g_actor_behavior_result_continue,Holds the sentinel return code (-2) indicating the currently running child behavior should continue.
 0046fbec,g_actor_behavior_result_abort,Holds the sentinel return code (-3) signaling that a child ended and its parent group should exit.
@@ -1968,7 +1968,7 @@ address,name,description
 0047eeb8,g_actor_behavior_vehicle_board,Defines the behavior that boards an enemy vehicle to strike or eject the rider.
 0047ef08,g_actor_behavior_vehicle_melee,Defines the behavior that hovers above a target vehicle and performs a melee strike.
 0047ef58,g_actor_behavior_deploy_weapon,"Defines the behavior that moves to a firing position, deploys a weapon and mounts it."
-0047efa8,g_actor_behavior_keep_distance,Defines the behavior that keeps an actor at a safe standoff distance from enemy targets.
+0047efa8,g_actor_behavior_close_approach,Defines the behavior that brings an actor close to its target.
 0047eff8,g_actor_behavior_path_recovery,Defines the behavior that probes clear headings to recover an actor stuck off path.
 0047f044,g_havok_timing_recorder,Points to the optional timing recorder that captures per-step Havok performance marks.
 0047f048,g_havok_bsp_rigid_body,Points to the fixed Havok rigid body representing the active structure BSP geometry.
@@ -2108,7 +2108,7 @@ address,name,description
 00480b90,g_havok_constraint_type,Describes the base class of constraints.
 00480bb8,g_havok_shared_deactivator,Holds the one deactivator shared by all entities that never go to sleep.
 00480bc0,g_havok_joint_base_type,Describes the class between constraints and the six kinds of joints.
-00480be8,g_havok_entity_deactivator_type,Describes the parent class of the motion deactivator and the shared deactivator.
+00480be8,g_havok_rigid_body_deactivator_type,Describes the parent class of the motion deactivator and the shared deactivator.
 00480c10,g_havok_deactivator_base_type,Describes the class at the root of the deactivators.
 00480c38,g_havok_shared_deactivator_type,Describes the class of the deactivator that never lets a body sleep.
 00484b40,g_havok_pointer_array_service,"Holds the shared object that owns a list of pointers, made at startup."
@@ -2133,7 +2133,7 @@ address,name,description
 00485a46,g_object_shadows_rendering,Is true while the shadows of the objects in the view are drawn.
 00485a58,g_shader_input_context,"Points to the function values and lighting of the object whose shader inputs are read, or null."
 00485a5c,g_render_model_transform_table,"Points to the node transforms of the model being drawn, with the range each section uses."
-00485a74,g_bloom_mask_drawn,"Is true once the pass that marks glowing parts has begun, so that the bloom also uses the alpha."
+00485a74,g_bloom_mask_pass_started,"Is true once the pass that marks glowing parts has begun, so that the bloom also uses the alpha."
 00485a75,g_transparent_objects_rendering,"Is true while a batch of see-through objects is drawn, which keeps passes from clearing the target."
 00485a76,g_first_person_rendering,Is true while the first person arms and weapon are drawn over the view.
 00485a77,g_light_shader_rendering,Is true while a light's own shader is drawn into the target that then serves as its bitmap.
@@ -2782,8 +2782,8 @@ address,name,description
 0055caf0,g_postgame_players,"Holds a row for each of 16 players of the postgame screen: name, place, score, kills and medals."
 0055dc30,g_postgame_teams,"Holds a row for each team of the postgame screen: name, score, place and color."
 0055e470,g_polygon2d_full_turn_radians,Holds two pi radians for wrapping negative turn angles when selecting the next convex hull vertex.
-0055e484,g_camera_minimum_field_of_view,"Holds the narrowest first person field of view, 1 degree."
-0055e488,g_camera_maximum_field_of_view,"Holds the widest first person field of view, 110 degrees."
+0055e484,g_first_person_camera_minimum_fov,"Holds the narrowest first person field of view, 1 degree."
+0055e488,g_first_person_camera_maximum_fov,"Holds the widest first person field of view, 110 degrees."
 0055e4d0,g_game_engine_table,"Lists the game engine object of each multiplayer game type, by engine index."
 0055e4fc,g_havok_island_recovery_pending,Is true when a simulation island used overflow memory and must be recovered.
 0055e500,g_havok_island_merge_start_overflow_bytes,Holds the overflow bytes in use when the current merge of two islands began.

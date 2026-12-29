@@ -168,7 +168,8 @@ struct s_havok_collision_dispatcher : c_havok_dispatcher_base
 	void havok_agent_table_check_overrides(s_havok_agent_override_check override_check);
 
 	/* Install the handlers for this pair and for types that use either member of the pair as an alternate.
-	   Install those other types first. Each pair records the registered types for override warnings.
+	   The function installs those other types first by calling itself with level increased by one.
+	   Registration starts at level 0. Each pair records the registered types for override warnings.
 	   The level counts substitutions and wildcards so the dispatcher can detect a less specific override. */
 	void havok_agent_table_install_pair(
 		s_havok_agent_callbacks const *handlers, long first_type, long second_type, long registered_first_type,

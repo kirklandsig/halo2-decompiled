@@ -9,8 +9,8 @@ struct s_slot_action_handler;
 
 extern s_slot_action_handler g_actor_behavior_flee_projectile;
 
-/* What this behavior and the smashing of an obstacle return when they are over (NONE). The original reads it
-   from memory. */
+/* This behavior returns NONE when it ends. The obstacle smash trigger always returns NONE so movement
+   continues even when the actor strikes. The original reads this value from memory. */
 extern short g_actor_behavior_flee_projectile_done;
 
 #endif

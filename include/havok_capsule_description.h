@@ -9,8 +9,9 @@
 #include "layout_checks.h"
 #include <xmmintrin.h>
 
-/* The callbacks copy the radius bits as a word. s_havok_capsule_description sets float
-   defaults and s_havok_rounded_primitive_settings reads the endpoints as first and second. */
+/* The get and set callbacks use this layout of the capsule description and copy the radius bits
+   as a word. Two other views of the same record use a float radius. s_havok_capsule_description
+   sets the defaults. s_havok_rounded_primitive_settings names the endpoints first and second. */
 struct s_havok_capsule_values : s_havok_shape_export_values
 {
 	char endpoint_alignment_padding[8];
@@ -18,6 +19,7 @@ struct s_havok_capsule_values : s_havok_shape_export_values
 	__m128 endpoint_b;
 };
 
+/* The live capsule shape as the get and set callbacks see it. */
 class c_havok_capsule_description_view : public c_havok_shape_export_view
 {
 public:

@@ -3,7 +3,7 @@
    The host tries to choose a juggernaut at random when nobody holds the role.
    After a juggernaut's suicide it draws immediately and excludes the victim.
    The host sends the player mask to distributed clients.
-   The masks have one bit for each player_slot, the low 16 bits of the full player_index. The high 16 bits are the
+   The player mask has one bit for each player_slot, the low 16 bits of the full player_index. The high 16 bits are the
    salt, which tells one user of a slot from the next.
    Start at c_juggernaut_engine::on_player_kill for scoring and c_juggernaut_engine::update for replacements. */
 
@@ -69,7 +69,7 @@ public:
 	{
 		return _match_engine_juggernaut;
 	}
-	virtual bool initialize_for_map();
+	virtual bool set_up_for_map();
 	virtual void on_player_joined(long player_index);
 	virtual void on_player_ready(long player_index);
 	virtual void on_player_left(long player_index);
@@ -86,7 +86,7 @@ public:
 	{
 		return _simulation_entity_juggernaut_globals;
 	}
-	virtual void initialize_mode_state(long, s_engine_settings *mode_update);
+	virtual void initialize_mode_state(long, s_match_state_update *mode_update);
 	virtual void build_mode_update(dword *flags, long, long update_address);
 	virtual bool apply_mode_update(dword flags, long, long update_address);
 };
@@ -204,7 +204,7 @@ void juggernaut_choose_random(long excluded_player_index)
 // Clears the juggernaut player and team masks for the new map and returns true.
 // Each game mode uses the same storage for its own round state.
 // @retail 0x1921d0
-bool c_juggernaut_engine::initialize_for_map()
+bool c_juggernaut_engine::set_up_for_map()
 {
 	g_juggernaut_globals = (s_juggernaut_globals *)&g_multiplayer_match_state->game_type_state;
 	memset(g_juggernaut_globals, 0, sizeof(s_juggernaut_globals));
@@ -301,8 +301,9 @@ void c_juggernaut_engine::update_player(long player_index)
 }
 
 // Keeps the list of juggernauts current and tries to fill the role if nobody holds it.
-// Each tick the host removes players who left and ready players who are queued to respawn
-// or out of lives. If the mask is empty, the host tries to choose a replacement at random.
+// Each tick the host clears the bits of players who left. Once a player's machine is ready,
+// the host also clears that player's bit if the player is queued to respawn or out of lives.
+// If the mask is empty, the host tries to choose a replacement at random.
 // @retail 0x192530
 void c_juggernaut_engine::update()
 {
@@ -491,19 +492,19 @@ long c_juggernaut_engine::get_player_status_message(long player_index, byte *all
 
 // Sets the shared defaults and clears the player mask for comparison with the first simulation update.
 // The caller must supply space for a full s_juggernaut_globals_update.
-// The parameter points to the shared settings at the start of that record.
+// The parameter points to the shared state at the start of that record.
 // @retail 0x192870
-void c_juggernaut_engine::initialize_mode_state(long, s_engine_settings *mode_update)
+void c_juggernaut_engine::initialize_mode_state(long, s_match_state_update *mode_update)
 {
-	// The virtual method takes the shared settings at the start of the full Juggernaut update.
+	// The virtual method takes the shared state at the start of the full Juggernaut update.
 	s_juggernaut_globals_update *update = (s_juggernaut_globals_update *)mode_update;
 
 	memset(update, 0, sizeof(s_juggernaut_globals_update));
-	((c_game_engine_interface *)this)->initialize_shared_settings((s_engine_settings *)mode_update);
+	((c_game_engine_interface *)this)->initialize_shared_state(mode_update);
 }
 
-// Writes the requested fields to a simulation update if they have changed. In flags, bits 0 through 4 select
-// shared settings and bit 5 selects the player mask. Only bits for fields that actually changed remain set
+// Writes the requested fields to a simulation update if they have changed. In flags, bits 0 through 4 select the groups
+// of the shared state and bit 5 selects the player mask. Only bits for fields that actually changed remain set
 // on return.
 // @retail 0x1928b0
 void c_juggernaut_engine::build_mode_update(dword *flags, long, long update_address)
@@ -513,7 +514,7 @@ void c_juggernaut_engine::build_mode_update(dword *flags, long, long update_addr
 	dword mask = *flags & k_match_update_mask;
 
 	if (mask)
-		((c_game_engine_interface *)this)->build_shared_settings(mask, &changed, (s_engine_settings *)update_address);
+		((c_game_engine_interface *)this)->build_shared_update(mask, &changed, (s_match_state_update *)update_address);
 
 	if (*flags & k_juggernaut_players_flag)
 	{
@@ -529,7 +530,7 @@ void c_juggernaut_engine::build_mode_update(dword *flags, long, long update_addr
 	*flags = changed;
 }
 
-// Applies the host's changes and returns true if the shared settings are accepted or none are sent.
+// Applies the host's changes and returns true if the shared update is accepted or none is sent.
 // The client updates the juggernaut player mask independently of that result.
 // It rebuilds the team mask if the players change.
 // @retail 0x192900
@@ -540,7 +541,7 @@ bool c_juggernaut_engine::apply_mode_update(dword flags, long, long update_addre
 	dword mask = flags & k_match_update_mask;
 
 	if (mask)
-		result = ((c_game_engine_interface *)this)->apply_shared_settings(mask, (s_engine_settings *)update_address) != false;
+		result = ((c_game_engine_interface *)this)->apply_shared_update(mask, (s_match_state_update *)update_address) != false;
 
 	if (flags & k_juggernaut_players_flag)
 	{

@@ -38,6 +38,7 @@ long __fastcall online_team_answer_recruit(XUID const *team, long controller_ind
 long __fastcall online_team_member_remove(long controller_index, XUID const *team, XUID const *member);
 
 /* Get the IDs of the clans a user belongs to, including partial results.
+   Pass the task index from online_teams_enumerate in online_teams_enumerate.h.
    Supply the capacity of teams in count. Receive the number available so far,
    or zero while disconnected or without results. */
 void __fastcall online_teams_enumerate_get_results(long task_index, DWORD *count, XUID *teams);

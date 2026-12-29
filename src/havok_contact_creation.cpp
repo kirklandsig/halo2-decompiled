@@ -47,10 +47,11 @@ PRIVATE __forceinline void havok_entity_get_body_indices(hkEntity *entity, long 
 	*rigid_body_index = havok_entity_property_get(entity, HAVOK_PROPERTY_RIGID_BODY_INDEX);
 }
 
-// Records a contact in own_body's component and links it to an impact when possible. Returns its index or NONE.
-// The component must track contacts and have no boundary exit recorded. A biped (a walking character) without
-// room for another contact drops its least upward-facing one. The second body gets the reversed normal.
-// The other body need not have a component.
+// Records a contact in own_body's component and links it to an impact when possible.
+// Returns the contact's index in the component, or NONE if no contact was added.
+// The component must track contacts and have no boundary exit recorded. A biped (a character on foot or in
+// flight) without room for another contact drops its least upward-facing one. The second body gets the
+// reversed normal. The other body need not have a component.
 // @retail 0x277b80
 long __stdcall havok_component_record_contact_and_impact(void *listener, bool is_second_body, real mass_scale,
 	c_havok_contact_manager_view *contact_manager, short contact_id, s_havok_material_body *own_side,

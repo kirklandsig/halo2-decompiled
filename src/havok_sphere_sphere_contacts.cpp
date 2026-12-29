@@ -10,7 +10,7 @@
 #include <xmmintrin.h>
 #include <math.h>
 
-// The positive x axis supplies the normal when the centres coincide.
+// The positive x axis supplies the normal when the centers coincide.
 extern __declspec(align(16)) const float g_havok_identity_transform[16];
 
 // The fourth component of the position holds the signed gap between the surfaces.
@@ -56,7 +56,7 @@ void c_havok_sphere_pair_agent::process_contacts(s_havok_sphere_contact_body con
 	{
 		s_havok_sphere_kept_contact &contact = results->contacts->next_slot();
 		float gap;
-		// Distinct centres give the direction from the second to the first.
+		// Distinct centers give the direction from the second to the first.
 		if (distance_squared > 0.0f)
 		{
 			float inverse = 1.0f / (float)sqrt(distance_squared);

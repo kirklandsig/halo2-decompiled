@@ -158,13 +158,14 @@ public:
 	virtual void get_support(__m128 const *direction, __m128 *out) const = 0;
 	virtual void gather(unsigned short const *indices, int count, __m128 *out) const = 0;
 	virtual void get_first_vertex(s_havok_first_shape_vertex *out) const = 0;
-	/* NONE lets the convex search use any number of vertices. */
+	/* NONE means that this shape sets no limit of its own on the vertices in the convex search. */
 	virtual long vertex_limit() const { return NONE; }
 };
 
 /* The heap-allocated convex hull. It owns the arrays of its points and planes and keeps a local bounding box. */
 struct c_shape_arrays : c_allocated_convex_shape
 {
+	/* The constructor uses this alias. The class of the same name in havok_shape_base.h is distinct. */
 	typedef c_allocated_convex_shape c_havok_rounded_shape_base;
 	HAVOK_REFERENCED_NEW(_havok_memory_tag_shape)
 	s_havok_hull_bounds_vector half_extents;

@@ -1,6 +1,8 @@
 /* The AI's records of the players. The original saves two. With three or four campaign players the PC version keeps the
-   others at the end of the saved memory, so that these two and all that follows keep their places. globals.h includes this
-   header behind s_ai_player. */
+   others at the end of the saved memory, so that these two and all that follows keep their places.
+   globals.h includes this header after s_ai_player and declares g_ai_player_records with the type AI_PLAYER_RECORDS.
+   MAXIMUM_AI_PLAYERS is the number of slots to search. On the PC it calls campaign_ai_player_count,
+   which returns two normally and four with extra players. */
 
 #ifndef CAMPAIGN_AI_PLAYERS_H
 #define CAMPAIGN_AI_PLAYERS_H

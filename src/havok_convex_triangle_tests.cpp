@@ -27,7 +27,6 @@ static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] =
 };
 static __declspec(align(16)) const float g_havok_vector_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
-// Returns the cross product of a and b.
 inline __m128 havok_convex_triangle_cross3(__m128 const &a, __m128 const &b)
 {
 	__m128 b_yzx = _mm_shuffle_ps(b, b, k_shuffle_yzx);
@@ -53,9 +52,9 @@ inline void havok_triangle_swap_edge_dots(float &first, float &second)
 }
 
 // An edge in the search's workspace: two of the shape's four working vertices, then their sources.
-// A source is the vertex in its shape's own frame, with its ID in the fourth lane.
 // Either shape can supply the segment. The reduction moves each endpoint with its source.
-// Only the second shape needs the source to recover the ID, because the transform overwrites it in ends.
+// A source of the second shape is the vertex in that shape's own frame, with its ID in the fourth lane. The
+// transform overwrites the ID in ends. The first shape needs no sources, and nothing fills them.
 struct s_havok_search_segment
 {
 	__m128 ends[k_segment_endpoint_count];
@@ -85,7 +84,7 @@ inline __m128 havok_convex_segment_lerp(__m128 const &from, __m128 const &to, __
 	return _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_vector_ones, fraction), from), _mm_mul_ps(fraction, to));
 }
 
-// Returns a mask of the triangle edges that enclose the projected point, with each bit opposite its corner.
+// Returns a mask. Bit i is set if the projected point lies on the inner side of the edge opposite corner i.
 // Always replaces the saved edge dots. If requested, saves the normal and reverses an enclosing triangle
 // whose normal points against the vector from a[0] to b[0].
 // @retail 0x303360

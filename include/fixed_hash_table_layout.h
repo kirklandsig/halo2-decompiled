@@ -32,7 +32,8 @@ typedef bool (__stdcall *hash_table_compare_proc)(const void *key_a, const void 
    Consecutive nodes are offsetof(hash_node, data) + data_size bytes apart.
    s_firing_position_owner_table in globals.h is a view of the start of this header. Its two callbacks
    take the key as a long, because the keys of that table are firing position references.
-   The AI restores these callbacks (game_state_module_callbacks.cpp). */
+   The table is part of the game state. After a load, firing_position_owners_after_load restores
+   its callbacks (game_state_module_callbacks.cpp). */
 struct hash_table
 {
 	char name[k_hash_table_name_length];

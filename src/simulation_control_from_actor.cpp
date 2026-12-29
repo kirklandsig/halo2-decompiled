@@ -59,7 +59,7 @@ void simulation_control_from_actor_state(const byte *input_data, s_simulation_co
 		output->weapons.bits = input->weapons.bits;
 	output->zoom_level = input->magnification_step;
 
-	// Fill in the trigger, dry fire and aim target fields from the unit's weapons.
-	// Both hands share one aim target. It is sent only with a fire request.
+	// Fill in the trigger and dry fire fields from the unit's weapons. The actor supplies the aim target.
+	// Both hands share it, and it is sent only with a fire request.
 	simulation_control_read_weapon_triggers(object_index, (s_object_aim_target *)&input->aim_target, output);
 }

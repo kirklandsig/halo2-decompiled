@@ -89,7 +89,8 @@ void campaign_advance_to_next_map(void)
 					game_options_store_players(&snapshot.options);
 					players_save_loadouts(&snapshot.options);
 
-					/* A live session's nonleaders also get success and wait for the leader's choice. */
+					/* A live party returns true even for nonleaders. Only the leader sets the map or asks
+					   the host to set it. Without a live party, request the map change locally. */
 					if (!network_session_interface_set_map_selection(snapshot.options.campaign_id,
 						next_map_id, next_map_path))
 						main_request_map_change(&snapshot.options);

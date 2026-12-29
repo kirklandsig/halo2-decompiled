@@ -1,7 +1,7 @@
 /* The loaders of the campaign, multiplayer, settings and Xbox Live screens. Except for screen_load_none, each creates
-   its screen, queues it in the window that the parameters name and returns it. The window must fit the channel (the
-   screen layer in e_window_channel, such as menus, submenus or dialogs): if the window manager finds none, it frees
-   the screen, and the pointer that the loader still returns leads nowhere.
+   its screen, queues it and returns it. The parameters specify a channel (a screen layer in e_window_channel,
+   such as menus, submenus or dialogs) and a window slot in that channel.
+   If the window manager rejects the request, it frees the screen. The loader still returns the invalid pointer.
    Most of the loaders are in menu_screens.cpp. session_lobby_screen_load is in session_lobby_screen.cpp. The loaders
    for sending a message are in xbox_live_message_send_screen.cpp. */
 

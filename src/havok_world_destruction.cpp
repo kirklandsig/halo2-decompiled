@@ -83,7 +83,8 @@ c_havok_world::~c_havok_world()
 	}
 	fixed_island_bodies = 0;
 
-	// The world normally compacts these entities' lists at the end of integration.
+	// The world normally closes gaps in each queued entity's listener, constraint and action lists
+	// at the end of integration. The queue holds a reference to each entity until then.
 	for (int i = 0; i < pending_compactions.size; i++)
 	{
 		((c_havok_entity_list_compactor *)pending_compactions.data[i])->havok_entity_compact_reference_lists();

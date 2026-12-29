@@ -1,4 +1,4 @@
-/* Contact mass scales limit the effect of extreme mass ratios. */
+/* At extreme mass ratios, a contact can make body A act heavier even when it already outweighs B. */
 
 #ifndef HAVOK_CONTACT_MASS_SCALING_H
 #define HAVOK_CONTACT_MASS_SCALING_H

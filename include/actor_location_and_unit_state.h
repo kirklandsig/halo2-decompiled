@@ -13,12 +13,13 @@
 bool __fastcall actor_update_bsp_locations(long actor_index);
 
 /* Return true if the actor still counts as engaged in combat.
-   It must be awake and above _threat_search_complete, with at most 20 seconds
-   of combat inactivity. Running the retreat group rules out engagement. */
+   The actor must be awake, with a threat level above _threat_search_complete and at most
+   20 seconds of combat inactivity. Any _behavior_retreat_group on its behavior stack rules out engagement. */
 bool __fastcall actor_is_engaged_in_combat(long actor_index);
 
 /* Request death for the unit or the whole swarm. With silent set, the death suppresses the normal
-   damage reaction. Unless keep_actor is set, unlink the actor immediately and count it as a casualty. */
+   damage reaction. Unless keep_actor is set, free the actor immediately and count it as a casualty.
+   This invalidates actor_index. */
 void __fastcall actor_request_death(long actor_index, bool silent, bool keep_actor);
 
 /* Enable the unit's camouflage, or begin fading it out if enable is false.

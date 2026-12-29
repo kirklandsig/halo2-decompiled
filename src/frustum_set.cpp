@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // The sphere test that the visibility query uses to check an item against the view frustums of a visible cluster.
-// A cluster is a region of the level. Each frustum bounds the part seen through one window of a camera view.
+// A cluster is a region of the level. A window is the whole camera view or the part left after clipping
+// through openings between clusters. Its bounding rectangle defines a frustum stored as an s_view_volume.
 // Each visible cluster has a separate run of view volumes for each camera.
 
 #include "frustum_set.h"

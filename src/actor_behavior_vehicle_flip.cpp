@@ -176,9 +176,9 @@ bool vehicle_flip_choose_side(s_vehicle_flip_place *place, long actor_index, s_v
 	long prop_ref_index = actor_resolve_object_prop(place->vehicle_index, actor_index, false);
 	if (prop_ref_index != NONE)
 	{
-		s_prop_observation_view *prop_state = prop_node_observation(prop_node_get(prop_ref_index));
+		s_prop_observation_view *prop_sighting = prop_node_observation(prop_node_get(prop_ref_index));
 		prop_update_path_location(prop_ref_index);
-		if (prop_state->sector_index != NONE)
+		if (prop_sighting->sector_index != NONE)
 		{
 			// Use the side axis if the roof points nearly straight up or down.
 			// Keep byte addressing so the cross product uses the same scalar loads.
@@ -192,25 +192,25 @@ bool vehicle_flip_choose_side(s_vehicle_flip_place *place, long actor_index, s_v
 				direction.j = vehicle->forward.i * vehicle_up->k - vehicle->forward.k * vehicle_up->i;
 				direction.k = vehicle->forward.j * vehicle_up->i - vehicle->forward.i * vehicle_up->j;
 			}
-			path_node_vector_from_world(prop_state->path_position.binding_index, &direction, &direction);
-			s_path_node_position push_position;
+			path_node_vector_from_world(prop_sighting->path_position.binding_index, &direction, &direction);
+			s_path_node_position flip_push_place;
 			long push_sector_index;
-			is_found = vehicle_flip_trace_position(place->vehicle_index, actor_index, &prop_state->path_position,
-				prop_state->sector_index, &direction, place->place_index,
-				shared->required_count > k_flip_solo_count, &push_position, &push_sector_index);
+			is_found = vehicle_flip_trace_position(place->vehicle_index, actor_index, &prop_sighting->path_position,
+				prop_sighting->sector_index, &direction, place->place_index,
+				shared->required_count > k_flip_solo_count, &flip_push_place, &push_sector_index);
 			// The opposite side may have more room.
 			if (!is_found)
 			{
 				direction.i = direction.i * -1.0f;
 				direction.j = direction.j * -1.0f;
 				direction.k = direction.k * -1.0f;
-				is_found = vehicle_flip_trace_position(place->vehicle_index, actor_index, &prop_state->path_position,
-					prop_state->sector_index, &direction, place->place_index,
-					shared->required_count > k_flip_solo_count, &push_position, &push_sector_index);
+				is_found = vehicle_flip_trace_position(place->vehicle_index, actor_index, &prop_sighting->path_position,
+					prop_sighting->sector_index, &direction, place->place_index,
+					shared->required_count > k_flip_solo_count, &flip_push_place, &push_sector_index);
 			}
 			if (is_found)
 			{
-				place->approach_goal = push_position;
+				place->approach_goal = flip_push_place;
 				place->sector_index = push_sector_index;
 				shared->push_direction.i = direction.i * -1.0f;
 				shared->push_direction.j = direction.j * -1.0f;

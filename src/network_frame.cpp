@@ -1,8 +1,9 @@
 // @flags /O2 /Gr
 /* The network's work for one frame. The main loop and the loading screens call network_update_services, which updates
    the services around the game, and network_send_frame_updates, which updates the sessions and sends what waits.
-   The transport, which runs the console's network libraries while the network cable is connected, calls the two
-   functions before them. They open and close the packet link as the connection comes and goes. */
+   The transport runs the console's network libraries while the network cable is connected.
+   It calls network_link_on_transport_startup to open the packet link and network_link_on_transport_shutdown
+   to close it. */
 
 #include "base_definitions.h"
 #include "session_channel_observer.h"

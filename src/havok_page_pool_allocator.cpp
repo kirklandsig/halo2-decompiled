@@ -256,8 +256,9 @@ void c_havok_page_pool_allocator::release_block(void *address, long size, long m
 	}
 }
 
-/* Writes four numbers: total page bytes including overhead, bytes counted at full class sizes
-   including failed refills, and the last two pool counters, which stay zero. */
+/* Writes four numbers. The first gives total page bytes including overhead.
+   The second counts blocks in use at their full class sizes, including requests whose refills fail.
+   The last two pool counters stay zero. */
 // @retail 0x22ca70
 void c_havok_page_pool_allocator::get_statistics(long statistics_out)
 {

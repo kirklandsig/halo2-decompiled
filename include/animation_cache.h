@@ -1,5 +1,6 @@
-/* Animation graphs can request a clip in advance or wait for it on demand. The cache stores the
-   bytes in pages, tracks one read per block and queues requests that still need space. */
+/* Animation graphs can request a clip in advance or wait for it on demand. Each cache block holds
+   one resource in consecutive 2 KB pages. The cache tracks one read per block and queues advance
+   requests until their reads can start. */
 
 #ifndef ANIMATION_CACHE_H
 #define ANIMATION_CACHE_H

@@ -747,9 +747,9 @@ long __stdcall actor_initialize_unit_controller(long character_index, long squad
 			short entry_team = k_actor_team_unspecified;
 			if (resolved_squad != NONE)
 			{
-				// squad_data supplies the bytes of g_scenario->squads.
+				// squad_bytes supplies the bytes of g_scenario->squads.
 				// Byte addressing of the squad placement preserves the code around the null test.
-				s_squad_placement_definition *entry = (s_squad_placement_definition *)(g_scenario->squad_data +
+				s_squad_placement_definition *entry = (s_squad_placement_definition *)(g_scenario->squad_bytes +
 					(resolved_squad & k_record_pool_index_mask) * (long)sizeof(s_squad_placement_definition));
 				if (entry)
 					entry_team = entry->team;
@@ -826,9 +826,9 @@ long __stdcall actor_create_with_swarm_support(long character_index, long squad_
 			short entry_team = k_actor_team_unspecified;
 			if (squad_index != NONE)
 			{
-				// squad_data supplies the bytes of g_scenario->squads.
+				// squad_bytes supplies the bytes of g_scenario->squads.
 				// Byte addressing of the squad placement preserves the code around the null test.
-				s_squad_placement_definition *entry = (s_squad_placement_definition *)(g_scenario->squad_data +
+				s_squad_placement_definition *entry = (s_squad_placement_definition *)(g_scenario->squad_bytes +
 					((squad_index & k_record_pool_index_mask)) * (long)sizeof(s_squad_placement_definition));
 				if (entry)
 					entry_team = entry->team;

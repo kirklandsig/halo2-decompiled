@@ -1,5 +1,5 @@
-/* How many nodes of a model are drawn. A level can have a model whose drawn form has more nodes than the model itself
-   says. The console makes room for the model's own number and writes the others over the rest of the object. The PC
+/* How many nodes an object needs room for. A level can have a model whose drawn form has more nodes than the model
+   itself says. The console counts only those of the model and writes the others over the rest of the object. The PC
    version makes room for all of them (object_new_from_placement). */
 
 #ifndef DRAWN_NODE_COUNT_H

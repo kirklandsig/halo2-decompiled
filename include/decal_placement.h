@@ -21,7 +21,8 @@ extern bool g_decal_placement_enabled;
    one for projection but stays zero for the nearby search. NONE for sequence_index selects a random
    sequence. Deterministic placement makes permanent decals, seeds the choices from point and restores
    the previous seed afterward.
-   A nonzero quad_points addresses four corners. On the initial hit only, it bypasses the limit
+   quad_points is zero or the address of four writable point3f corners. For an instance hit,
+   supply them in the instance's local coordinates. On the initial hit only, a nonzero value bypasses the limit
    on similar decals nearby and skips recording the attempt.
    If clipping on the initial instance yields any polygons, the points move to world space in place
    even if decal creation fails. */

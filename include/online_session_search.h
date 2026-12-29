@@ -10,9 +10,9 @@
 /* What a search does (s_session_search::state). */
 enum e_session_search_state
 {
-	_session_search_state_ended,
+	_session_search_state_ended,             /* the search exhausts the allowed ranges or reaches the result limit */
 	_session_search_state_running,
-	_session_search_state_stopped,
+	_session_search_state_stopped,           /* session_search_stop interrupts a running search */
 	_session_search_state_query_failed = 4,  /* the query of the online service did not start */
 	_session_search_state_probe_failed = 5   /* Never set. The search tests for a zero handle, but qos_lookup fails with NONE. */
 };
@@ -37,8 +37,9 @@ CHECK_SIZE(s_search_session, 0x44);
    properties stay zero. Returns false without changing result if no session is available. */
 bool __fastcall online_match_get_found_session(long task_index, s_online_match_session_info *result);
 
-/* Deletes the host's listing by ID. Returns the deletion task or NONE. Sets unavailable only for an
-   unknown session, so the host can discard the listing immediately. */
+/* Deletes the host's listing by ID. Returns the deletion task or NONE. Writes true to unavailable if
+   the service reports an unknown session and false otherwise. If true, the host can discard the listing
+   immediately. */
 long __fastcall online_match_session_delete(s_online_match_session_info const *session, bool *unavailable);
 
 /* Keeps the search from choosing a session again. During an active search, marks the first measured result matching

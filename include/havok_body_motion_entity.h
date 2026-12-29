@@ -57,7 +57,8 @@ public:
 	long island_index;  /* Position of this body in the island's body list. */
 	short contact_report_delay;
 	char unknown5e[2];
-	/* The entity constructor and destructor in havok_entity_lifetime.cpp manage these lists. */
+	/* The entity constructor and destructor in havok_entity_lifetime.cpp manage these lists.
+	   contact_listeners starts with room for one listener in inline_contact_listener. */
 	s_havok_growable_array contact_listeners;
 	long inline_contact_listener;
 	s_havok_growable_array activation_listeners;

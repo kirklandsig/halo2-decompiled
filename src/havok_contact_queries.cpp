@@ -150,7 +150,7 @@ public:
 	virtual void get_bounds_slot() {}
 	virtual void add_body_slot() {}
 	virtual void remove_body_slot() {}
-	virtual void overlaps_changed_slot() {}
+	virtual void on_overlap_refilter_slot() {}
 	virtual void cast_bodies_slot() {}
 	virtual void query_closest_points(c_query_collector *collector) {}
 };

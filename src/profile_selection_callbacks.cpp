@@ -89,7 +89,7 @@ bool g_online_auto_signin_attempted;
 extern "C" unsigned long __stdcall XGetAutoLogonFlag(void);
 
 // Tries to delete the unreadable profile after confirmation and always returns true to close the dialog.
-// Adjusts the slots' file indices and clears the pending index even if deletion fails.
+// Updates the profile file indices of signed-in players and clears the pending index even if deletion fails.
 // @retail 0x24aad1
 bool __stdcall dialog_callback_delete_unreadable_profile(long unused)
 {

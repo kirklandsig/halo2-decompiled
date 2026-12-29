@@ -1,7 +1,7 @@
 /* The numbers of the multiplayer game types. Each of the seven playable types has one number for the save file,
-   one for its default rules and one for the engine that runs the match. This file also has the starting weapons of a
-   game variant, the rules of a multiplayer game, and the size and field offsets of a variant that sessions and the
-   lobby store as bytes. */
+   one for its default rules and one for the engine that runs the match. A game variant is the rules of a multiplayer
+   game. This file also has the choices for its starting weapons, and the size and field offsets of a variant that
+   sessions and the lobby store as bytes. */
 
 #ifndef SAVED_GAME_VARIANT_TYPES_H
 #define SAVED_GAME_VARIANT_TYPES_H

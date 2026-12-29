@@ -1,5 +1,5 @@
 /* Factories create collision agents for a sphere and triangle in either order.
-   Each agent caches the barycentric terms used to project the sphere centre onto the triangle.
+   Each agent caches the barycentric terms used to project the sphere center onto the triangle.
    havok_sphere_triangle_get_contact tests one such pair for a contact. It needs only the terms, not the agent.
    The sphere welder (havok_sphere_contact_welding.cpp) calls it for each triangle near a sphere. */
 
@@ -17,7 +17,8 @@ struct s_havok_contact_query_input;
 struct s_havok_sphere_triangle_test_contact;
 
 /* Creates an agent for a sphere and a triangle in the order given by the factory's arguments.
-   Both factories use only the triangle and contact owner. The triangle must have nonzero area.
+   Both factories use only the triangle and contact_owner, the address of the contact manager
+   that assigns contact IDs. The triangle must have nonzero area.
    The new agent starts without a contact. */
 c_havok_sphere_triangle_agent *__cdecl havok_sphere_triangle_agent_create(
 	s_havok_transform_agent_side const *sphere_body, s_havok_sphere_query_triangle const **triangle_body,
@@ -39,7 +40,7 @@ enum e_havok_sphere_triangle_contact
    with the same local corners in the same order.
    A gap at or above tolerance returns 0 and leaves contact untouched. A face projection returns 1
    if all three barycentric weights (one per corner) exceed -0.001. An edge or corner hit returns 2.
-   The world point holds the signed gap in w. The normal points toward the sphere centre.
+   The world point holds the signed gap in w. The normal points toward the sphere center.
    At zero face distance the corner order determines the normal. */
 int __cdecl havok_sphere_triangle_get_contact(
 	s_havok_sphere_triangle_test_body const *sphere_body, s_havok_sphere_triangle_test_body const *triangle_body,

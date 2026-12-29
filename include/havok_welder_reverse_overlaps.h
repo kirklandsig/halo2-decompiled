@@ -4,7 +4,7 @@
 #ifndef HAVOK_WELDER_REVERSE_OVERLAPS_H
 #define HAVOK_WELDER_REVERSE_OVERLAPS_H
 
-/* Tests the wrapped tree for overlaps and reports each overlapping tree part first.
+/* Tests the wrapped tree for overlap with the other body. The tree part comes first in each reported pair.
    The tree query takes the unwrapped tree second. That tree keeps the wrapper's key and placement.
    The collector restores the caller's body order. It does not copy the caller's stop flag back
    to the tree query, so the query goes on after the caller asks to stop. */

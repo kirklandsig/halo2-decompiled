@@ -70,9 +70,9 @@ public:
 	virtual void focus_previous_sibling() {}
 	/* Passes input to the list and returns true if the list or a parent handles it.
 	   This is slot 10 in ui_list_navigation.cpp. */
-	virtual bool handle_event(s_widget_event *event)
+	virtual bool on_event(s_widget_event *event)
 	{
-		return ((c_ui_item_list *)(void *)this)->c_ui_item_list::handle_event(event);
+		return ((c_ui_item_list *)(void *)this)->c_ui_item_list::on_event(event);
 	}
 	virtual long get_screen_channel() { return 0; }
 	virtual long get_screen_window_slot() { return 0; }
@@ -189,7 +189,7 @@ struct s_list_skin
 	short down_arrow_x;
 	short down_arrow_y;
 	byte unknown14[4];
-	/* Array of s_list_item_animation indexed by e_list_item_animation. */
+	/* Array of s_list_item_animation indexed by e_list_row_animation. */
 	byte *item_animations;
 };
 

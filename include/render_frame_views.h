@@ -37,7 +37,8 @@ struct s_render_frame_view
 	real histogram_range[k_exposure_range_count][k_exposure_measure_count];
 	real *histogram; /* Shared buffer for the fractions of pixels at 256 brightness levels. */
 	long histogram_index; /* View index, clamped to 0 or 1 when selecting the exposure curve. */
-	dword frame_count; /* Measurement modes sample every eighth frame. screen_effects_draw uses reset mode. */
+	dword frame_count; /* Counts exposure updates, including the last reset. Measurement modes sample every
+	                      eighth update. screen_effects_draw uses reset mode. */
 };
 CHECK_SIZE(s_render_frame_view, 0x118);
 CHECK_OFFSET(s_render_frame_view, camera, 0xc);

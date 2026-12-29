@@ -3,7 +3,8 @@
    The motion tests allow sleep when position and rotation stay close to a reference pose.
    The strict and relaxed tests keep separate poses and update them only on failure.
    An island is a group of bodies that sleep together. It sleeps after six rounds in which all its bodies
-   pass the strict test, or after one such round of the relaxed test. By default the strict test has
+   pass the strict test, or after one such round of the relaxed test. A failed round leaves the strict
+   count unchanged. By default the strict test has
    tighter limits and runs every 0.2 seconds. The relaxed test runs every 10 seconds.
    Game objects can override either test to keep a body awake. */
 

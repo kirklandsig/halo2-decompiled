@@ -50,6 +50,7 @@ void c_havok_swept_shape::get_support(__m128 const *direction, __m128 *out) cons
 }
 
 // Looks up the child's vertices by ID and moves every result to the end of the sweep.
+// Despite its type, vertex_indices points to an array of 16-bit vertex IDs.
 // The child determines the meaning of each ID. A box uses corner tags and a capsule uses byte offsets.
 // @retail 0x2dbdb0
 void c_havok_swept_shape::gather_vertices(__m128 const *vertex_indices, int count, __m128 *out) const

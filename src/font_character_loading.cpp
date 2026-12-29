@@ -187,7 +187,7 @@ void font_cache_update(void)
 		s_font_prediction *prediction = (s_font_prediction *)iterator.datum;
 		long datum_index = iterator.datum_index;
 		long character = prediction->character;
-		s_font_cache_flags flags = { false, true };
+		s_font_cache_flags flags = { false /* wait */, true /* create */ };
 		long character_index = font_cache_get_character(prediction->font_slot, character, flags);
 
 		if (character_index != NONE && font_cache_character_load_pixels(character_index, flags))
@@ -299,7 +299,7 @@ s_font_character_header *font_cache_get_character_header(long font_slot, long ch
 // @retail 0x140960
 bool font_cache_character_copy_pixels(long datum_index, void *destination)
 {
-	s_font_cache_flags flags = { true, true };
+	s_font_cache_flags flags = { true /* wait */, true /* create */ };
 	bool result = font_cache_character_load_pixels(datum_index, flags);
 
 	if (result)
@@ -813,7 +813,7 @@ PRIVATE long font_cache_read(long file_index, void *buffer, long size, dword off
 bool font_cache_predict_character(s_font_prediction_argument font_slot, s_font_prediction_argument character)
 {
 	bool result = false;
-	s_font_cache_flags flags = { false, true };
+	s_font_cache_flags flags = { false /* wait */, true /* create */ };
 
 	if (!font_cache_get_character_header(font_slot, character, flags))
 	{

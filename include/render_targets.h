@@ -36,8 +36,8 @@ enum e_render_target
 	/* What the shader of a light or the first extra shader of a material draws, 256 by 256, in the memory of
 	   _render_target_shadow_map */
 	_render_target_shader_texture = 13,
-	/* The brightness of the view, which fullscreen_passes.cpp measures, and the curve of 64 by 64 pixels that
-	   exposure_curve_build writes there to stretch that brightness to the full range */
+	/* For a picture of the view's brightness and a curve of 64 by 64 pixels that stretches it to the full range
+	   (exposure_update). The game only resets the exposure, so it fills neither. */
 	_render_target_exposure_sample = 14,
 	_render_target_exposure_curve = 15,
 	/* Two small textures of 64 by 64, for lens flares, the crosshair and the second extra shader */

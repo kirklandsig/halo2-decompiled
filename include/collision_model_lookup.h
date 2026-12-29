@@ -19,7 +19,7 @@ struct s_collision_model_lookup
 {
 	long object_index;
 	s_model_tag_view *model_tag_data;
-	s_collision_model_regions_view *collision_model_definition;
+	s_collision_model_regions_view *found_collision_tag;
 	signed char *region_permutations; /* one for each region of the model */
 	transform4x3f *matrices_by_node; /* one for each node of the model */
 
@@ -28,11 +28,15 @@ struct s_collision_model_lookup
 	bool initialize(long object_handle);
 };
 
-/* The walk skips regions with a missing or out-of-range permutation or no BSPs in that permutation.
+/* Walks the BSPs selected by the object's region choices. collision_model_bsp_iterator_initialize
+   prepares the walk. Each successful advance() selects the next BSP.
+   Unlike s_collision_model_lookup, this record uses the collision model's region and permutation
+   indices in region_permutations.
+   The walk skips regions with a missing or out-of-range permutation or no BSPs in that permutation.
    The key packs node, BSP, permutation and region from low byte to high. NONE also marks the start. */
 struct s_collision_model_walk
 {
-	s_collision_model_regions_view *collision_model;
+	s_collision_model_regions_view *collision_tag;
 	signed char region_permutations[k_model_region_limit];
 	union
 	{
@@ -67,7 +71,7 @@ s_bsp3d *__fastcall collision_model_object_resolve_bsp_key(s_collision_model_loo
    The s_collision_walk_start view in havok_bsp_surface_keys.cpp stores the address and key as longs.
    Its s_collision_permutation_choices field lets the initializer copy all region choices at once. */
 void __fastcall collision_model_bsp_iterator_initialize(
-	dword collision_model, s_collision_walk_start *iterator, s_model_collision_mappings *model_tag_data,
+	dword collision_tag, s_collision_walk_start *iterator, s_model_collision_mappings *model_tag_data,
 	signed char *region_permutations);
 
 #endif

@@ -1,15 +1,17 @@
 // @flags /O2 /GL-
 // Sets the shared contact normal for two boxes. If the pair has a saved normal in the second
-// box's frame, havok_box_prune_misaligned_contacts then drops contacts that point too far away.
+// box's frame, the caller then uses havok_box_prune_misaligned_contacts to drop contacts
+// whose normals differ from the new one by more than about 18 degrees.
 #include "havok_box_contact_candidate.h"
 #include "havok_box_manifold_entry.h"
 #include "havok_box_pair_query.h"
 #include <xmmintrin.h>
 
-// Sets the shared contact normal from a signed face axis of either box or the edge contact normal. The
-// search leaves that normal unset for an existing edge pair. Otherwise it points from the second box toward
-// the first in the first box's frame. Only face contacts use index, the first word of the key.
-// The builder copies the edge normal even when the search left it unset. It ignores is_new_contact.
+// Sets the shared normal from the second box toward the first in the first box's frame.
+// For a face, index points to the first word of the key. It selects the axis (0 to 2 on the
+// first box, 3 to 5 on the second), which the builder multiplies by -face_sign.
+// For two edges, the builder copies feature->normal even though the search leaves it unset
+// for an existing edge pair. The builder ignores is_new_contact.
 // @retail 0x3059e0
 void c_havok_box_normal_builder::havok_box_set_manifold_normal(__m128 *out, unsigned short const *index, s_havok_box_contact_candidate const *feature, s_havok_new_contact_flag is_new_contact) const
 {

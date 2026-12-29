@@ -10,7 +10,8 @@ struct s_havok_child_query_body;
 struct s_havok_distance_query_input;
 
 /* Finds the closest points between the sphere and the wrapped collection's child tree.
-   Each point moves to the sphere and its normal reverses. The signed gap stays the same.
+   Each reported point lies on the sphere. Its normal points from the sphere toward the collection.
+   The signed gap stays the same.
    output_collector holds the address of the caller's point collector. */
 void __cdecl havok_sphere_welder_reverse_proximity(
 	s_havok_child_query_body const *wrapped_body, s_havok_child_query_body const *sphere_body,

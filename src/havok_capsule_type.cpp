@@ -17,6 +17,7 @@ struct s_havok_capsule_type
 	c_havok_type_descriptor fields;
 };
 
+// The first zero means the type has no name. The last four mean it declares no items or members of its own.
 s_havok_capsule_type g_havok_capsule_type = {
 	c_havok_type_descriptor(0, (long)&g_havok_rounded_shape_type, g_havok_capsule_callback_table,
 		k_capsule_description_size, 0, 0, 0, 0)

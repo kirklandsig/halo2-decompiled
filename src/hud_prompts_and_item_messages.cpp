@@ -157,6 +157,7 @@ enum e_hud_prompt_key
 	k_prompt_key_board_with_grenade = 0x10000
 };
 
+/* Respawn message handles. The high byte holds the string length and the low three bytes hold its table index. */
 enum
 {
 	_hud_string_respawn_blocked_by_unit = 0x1a0006a6,

@@ -201,7 +201,7 @@ static __forceinline long cluster_link_next_object(s_record_pool *array, long *n
 	return result;
 }
 
-// Collects the objects in a list of clusters, each only once, and returns the number stored.
+// Collects object indices from the listed clusters, each only once, and returns the number stored.
 // Bit 0 selects collidable objects and bit 1 the others. Zero selects both. The list stops at maximum.
 // @retail 0xbb430
 short objects_find_in_clusters(long mask, short cluster_count, short const *clusters, short maximum, long *objects)

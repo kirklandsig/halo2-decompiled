@@ -64,6 +64,8 @@ void object_render_request_submit(s_object_render_request const *record, bool fi
 				else
 					section_index = NONE;
 				dword batch_flags = record->batch.flags;
+				// Camouflage can override the depth group's projected bounds. Unbounded covers the whole
+				// screen and empty covers none of it.
 				bool has_unbounded_bounds = false;
 				bool has_empty_bounds = false;
 				if (batch_flags & k_render_batch_camouflage_flag)

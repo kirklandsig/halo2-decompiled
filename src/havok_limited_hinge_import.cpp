@@ -6,8 +6,9 @@
 #include "havok_solver_rows.h"
 
 // The space for one step of the solver. The terms are the rows, the operations tell the solver how to use them.
-// The operations start with a header. Each alignment or pivot row has a one-word operation, the angle limit one
-// with its range and friction one with its limit. The pivot rows are linear and the others angular.
+// The operations start with a header. Each alignment or pivot row has a one-word operation.
+// The angle limit operation holds the range. The friction operation holds the impulse limit.
+// The pivot rows are linear and the others angular.
 // The limited hinge reserves its friction row even when friction is zero.
 enum
 {
@@ -58,7 +59,7 @@ s_havok_solver_result *c_havok_limited_hinge::runtime()
 	return results;
 }
 
-// Reports the space that the limited hinge needs in the solver.
+// The island uses term_bytes to track the largest joint. Contacts can report a separate maximum.
 // @retail 0x313520
 void c_havok_limited_hinge::info(s_havok_constraint_info *output) const
 {
@@ -75,7 +76,7 @@ s_havok_solver_result *c_havok_hinge::runtime()
 	return results;
 }
 
-// Reports the space that the free hinge needs in the solver.
+// The island uses term_bytes to track the largest joint. Contacts can report a separate maximum.
 // @retail 0x313c90
 void c_havok_hinge::info(s_havok_constraint_info *output) const
 {

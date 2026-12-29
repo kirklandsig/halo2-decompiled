@@ -1,7 +1,9 @@
 // @flags /O2 /Gr /arch:SSE
 // Keeps track of the impacts that the vehicle's ground force update uses for slip effects and sounds.
 // An impact is the record of a contact between two materials that plays its effect and sound (impacts.h).
-// Each friction point has its own effect. Points with the same pair of materials can share a sound.
+// A friction point is a ground contact such as a wheel. The ground force update calls vehicle_update_contact_impact
+// twice for each point it updates. The first call handles the point's own effect. The second sets is_shared_sound
+// to use a sound that points with the same pair of materials can share.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -33,8 +35,8 @@ long vehicle_update_contact_impact(long const *object_index, s_impact_data const
 	if (impact_index == NONE)
 	{
 		real camera_distance_squared = impact_distance_squared_to_nearest_player(&contact->position, _impact_quiet);
-		// On the individual pass, release a reference even from shared sounds for this point,
-		// whether or not the new impact fits.
+		// For the point's own effect, drop one reference from each impact that still has one for this point,
+		// including shared sounds, even if the new impact does not fit. For a shared sound, skip this step.
 		vehicle_release_contact_impacts(object_index, contact->friction_point_index, contact->is_shared_sound);
 		if (!havok_component_impact_make_room(NONE, component, camera_distance_squared))
 			goto done;

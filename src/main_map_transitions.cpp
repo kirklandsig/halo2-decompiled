@@ -50,7 +50,7 @@ bool g_main_map_failure_recovery_active;
 // The game sets up objects, lights and players before it activates the starting BSP.
 // Then it allows the simulation to open views, each of which connects it to another machine.
 // It also starts the multiplayer rules (the game engine) and wakes the script that d:\launch.txt can name.
-// If the starting BSP fails to load, the game ends the map before any of this and returns false.
+// If the starting BSP fails to load, the game ends the map and returns false.
 // @retail 0x18f000
 bool main_start_loaded_map(s_game_options const *options)
 {
@@ -58,7 +58,7 @@ bool main_start_loaded_map(s_game_options const *options)
 	game_map_begin(options);
 	object_placement_spawn_map_objects(false);
 	lights_create_from_scenario(g_current_game->game_mode);
-	game_add_from_options();
+	game_add_players_from_options();
 	short starting_bsp = options->starting_bsp_index;
 	if (structure_change(starting_bsp, true))
 	{

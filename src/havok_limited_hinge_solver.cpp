@@ -45,13 +45,13 @@ void c_havok_limited_hinge::build(s_havok_solver_input const *input, s_havok_sol
 	{
 		s_havok_angular_alignment_input angular;
 		angular.axis = world_a[_limited_hinge_body_a_perpendicular];
-		angular.error_a = world_a[_limited_hinge_body_a_reference];
-		angular.error_b = world_b[_limited_hinge_body_b_axle];
+		angular.direction_a = world_a[_limited_hinge_body_a_reference];
+		angular.direction_b = world_b[_limited_hinge_body_b_axle];
 		havok_solver_add_angular_correction(&angular, (s_havok_constraint_row_input const *)input,
 			(s_havok_solver_output_cursors *)output);
 		angular.axis = world_a[_limited_hinge_body_a_reference];
-		angular.error_a = world_a[_limited_hinge_body_a_perpendicular];
-		angular.error_b = _mm_xor_ps(world_b[_limited_hinge_body_b_axle], *(__m128 const *)joint_sign_bits);
+		angular.direction_a = world_a[_limited_hinge_body_a_perpendicular];
+		angular.direction_b = _mm_xor_ps(world_b[_limited_hinge_body_b_axle], *(__m128 const *)joint_sign_bits);
 		havok_solver_add_angular_correction(&angular, (s_havok_constraint_row_input const *)input,
 			(s_havok_solver_output_cursors *)output);
 	}
@@ -60,21 +60,23 @@ void c_havok_limited_hinge::build(s_havok_solver_input const *input, s_havok_sol
 		range.axis = world_a[_limited_hinge_body_a_axle];
 		range.minimum = angle_min;
 		range.maximum = angle_max;
-		// Measure the angle between the two reference directions around the hinge axle.
+		// Measure the turn from B's reference to A's around the hinge axle.
+		// Crossing B's reference with its axle gives B's perpendicular.
+		// The dot product of the two perpendiculars gives the cosine.
 		float sine = joint_dot(world_b[_limited_hinge_body_b_reference], world_a[_limited_hinge_body_a_perpendicular]);
 		float cosine = joint_dot(joint_cross(world_b[_limited_hinge_body_b_reference], world_b[_limited_hinge_body_b_axle]),
 			world_a[_limited_hinge_body_a_perpendicular]);
-		range.current = havok_approximate_atan2(sine, cosine);
+		range.measured = havok_approximate_atan2(sine, cosine);
 		// Adding or subtracting a full turn keeps the angle continuous at plus or minus pi radians.
-		if (previous_angle - range.current > k_pi)
+		if (previous_angle - range.measured > k_pi)
 		{
-			range.current += k_two_pi;
+			range.measured += k_two_pi;
 		}
-		else if (range.current - previous_angle > k_pi)
+		else if (range.measured - previous_angle > k_pi)
 		{
-			range.current -= k_two_pi;
+			range.measured -= k_two_pi;
 		}
-		previous_angle = range.current;
+		previous_angle = range.measured;
 		havok_solver_add_angular_limits(&range, (s_havok_constraint_row_input const *)input,
 			(s_havok_solver_output_cursors *)output);
 	}

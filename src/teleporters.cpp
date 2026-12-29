@@ -38,8 +38,7 @@ enum
 	k_teleporter_message_capacity = 0x100,
 	k_teleporter_message_length = k_teleporter_message_capacity - 1,
 	_teleporter_marker_entrance = 7,
-	_teleporter_marker_exit = 8,
-	_match_event_teleported = 0x16
+	_teleporter_marker_exit = 8
 };
 
 #define k_teleporter_blocked_message_seconds 4
@@ -192,10 +191,10 @@ bool teleporter_exit_blocked(s_teleporter *teleporter, long player_index)
 }
 
 /* Tries to teleport the nearest player on foot within the entrance radius. While the teleporter recharges, it
-   only counts down. A player who has traveled cannot travel again before a tick away from every ready entrance.
-   If that player is the nearest, the others must wait.
-   The unit's heading changes by the difference in marker angles. An exit that stays
-   blocked skips four seconds of blocked ticks between messages, even if the nearest player changes. */
+   only counts down. After a trip, the player must go one tick without a mark from any ready entrance.
+   If that player is still the nearest, the others must wait.
+   The unit's heading changes by the difference in marker angles. After a blocked exit message, the teleporter
+   skips four seconds of blocked ticks before sending another, even if the nearest player changes. */
 // @retail 0x19cf20
 void __stdcall teleporter_update(s_teleporter *teleporter)
 {

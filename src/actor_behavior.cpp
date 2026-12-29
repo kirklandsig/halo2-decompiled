@@ -110,7 +110,7 @@ enum
 #define k_settle_distance 1.25f
 
 extern s_slot_group_handler g_actor_behavior_wait;
-extern s_slot_action_handler g_actor_behavior_keep_distance;
+extern s_slot_action_handler g_actor_behavior_close_approach;
 extern s_slot_group_handler g_actor_behavior_default;
 extern s_slot_action_handler g_actor_behavior_point_circuit;
 
@@ -178,7 +178,7 @@ s_slot_action_handler g_actor_behavior_idle =
 
 // Behavior numbers index this table directly. Empty entries keep later handlers at their assigned indices.
 // Triggers share the handler's first five fields, so their entries cast the trigger itself to a handler.
-// The default, wait and close approach (keep_distance) handlers start with zero masks, which allow no state.
+// The default, wait and close approach handlers start with zero masks, which allow no state.
 // Startup supplies their allowed alert states and movement modes. See the mask initializers in port_startup_values.h.
 s_slot_handler *g_actor_behavior_handler_table[k_slot_type_count] =
 {
@@ -203,7 +203,7 @@ s_slot_handler *g_actor_behavior_handler_table[k_slot_type_count] =
 	/* 0x12 */ &g_actor_behavior_stalk.base.head,
 	/* 0x13 */ (s_slot_handler *)&g_actor_behavior_infantry_grenade,
 	/* 0x14 */ (s_slot_handler *)&g_actor_behavior_vehicle_grenade,
-	/* 0x15 */ &g_actor_behavior_keep_distance.head,
+	/* 0x15 */ &g_actor_behavior_close_approach.head,
 	/* 0x16 */ (s_slot_handler *)&g_actor_behavior_squad_area_trigger,
 	/* 0x17 */ NULL,
 	/* 0x18 */ (s_slot_handler *)&g_actor_behavior_lone_aggression,
@@ -517,7 +517,7 @@ s_slot_group_handler g_actor_behavior_default =
 // only if it can update its path. Otherwise it makes no movement request.
 // If the goal fails, the actor drops its claim and seeks a new position if path_exclusion_mask
 // exceeds 4 or its team is hostile to the player's team. Bit i of the mask excludes saved link i of an
-// earlier path. The mask counts up by one when the actor is stuck on its path.
+// earlier path. The mask counts up by one when the actor is stuck on its path. A failed search turns 0 into 32.
 // @retail 0x1b0110
 void __stdcall actor_behavior_retreat_update_controls(long actor_index, s_slot *slot)
 {
@@ -889,7 +889,7 @@ void actor_behavior_record_deployed_weapon(long actor_index, long deployed_weapo
 // Gives the close approach high priority when it is enabled for the actor, otherwise none.
 // The behavior brings the actor close to its target. Beyond 5 units the actor moves
 // toward the target. Within 1.75 units it looks for a firing position away from enemies.
-// A squad order or a script enables it. Its handler is still called g_actor_behavior_keep_distance.
+// A squad order or a script enables it.
 // In the PC version the actor also needs a target. Without one the console takes the behavior up all the same, and the
 // callbacks below read a target that is not there.
 // @retail 0x1c1590
@@ -1098,7 +1098,7 @@ void __stdcall actor_behavior_release_prop(long actor_index, s_slot *slot, long 
 	}
 }
 
-s_slot_action_handler g_actor_behavior_keep_distance =
+s_slot_action_handler g_actor_behavior_close_approach =
 {
 	{
 		_behavior_close_approach, _slot_action, 0, k_initial_decision_stamp, 0,

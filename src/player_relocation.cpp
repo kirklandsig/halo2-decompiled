@@ -198,9 +198,9 @@ void player_reserve_unit_for_respawn(long player_index, long target_object_index
 		object_hide_or_show(unit_index, true);
 		if (target_object_index != NONE)
 			player->previous_unit_index = target_object_index;
-		// Prevent a countdown to a revert, the return to the last checkpoint. In the port campaign_keep_unit
-		// sets both flags again. After the initial spawn it counts a player with only a kept unit as neither
-		// alive nor dead, so every_player_is_dead can still become true if nobody else has a unit.
+		// Prevent a countdown to a revert, the return to the last checkpoint. In a port campaign with extra players,
+		// campaign_keep_unit sets both flags again. After the initial spawn a player with only a kept unit counts as
+		// neither alive nor dead, so every_player_is_dead can still become true if nobody else has a unit.
 		s_local_player_assignments *state = g_local_player_assignments;
 		state->every_player_is_dead = false;
 		state->any_player_dead = false;
@@ -262,7 +262,7 @@ bool __stdcall player_teleport_near_target(long player_index, long target_object
 			? k_vehicle_minimum_radius : k_unit_minimum_radius;
 
 		// Search opposite the target root's horizontal motion, or behind it if still.
-		// Use its up axis instead of forward if it faces more than 45 degrees upward.
+		// Use its up axis instead of forward if it faces at least 45 degrees upward.
 		vector3f direction = target->linear_velocity;
 		// On success, this root also supplies the arriving unit's facing goal.
 		target_object_index = target_root;

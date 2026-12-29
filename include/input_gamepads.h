@@ -78,7 +78,8 @@ struct s_saved_game_drive
 };
 
 /* The input system tracks open pads, samples, motor speeds and mounted drives.
-   Bits 1 through 8 correspond to the eight memory unit drive letters. */
+   In memory_units, bit 0 represents the built-in drive. Bits 1 through 8 correspond to the eight letters
+   in memory_unit_drive_letters. */
 struct s_input_globals
 {
 	bool initialized;

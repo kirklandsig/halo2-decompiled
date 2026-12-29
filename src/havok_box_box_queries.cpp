@@ -2,9 +2,9 @@
 // Havok (third-party physics library): collision between two boxes. An agent is the object kept for one pair of
 // shapes. The box agent keeps a manifold, a set of up to eight saved contacts for the pair. The queries can also
 // run without an agent. Each query first grows the half extents of both boxes by the boxes' radii.
-// A side is one body of the pair: its shape, the key of that shape and its placement in the world. The record comes
-// from the transform agent, so the functions here cast its shape pointer to a box.
-// The timing mark TtBoxBox starts a timer and Et ends it.
+// A side is one body of the pair: its shape, the key of that shape and its placement in the world. Its record,
+// s_havok_transform_agent_side, declares the shape as a transform shape, so the functions here cast the pointer to a
+// box. The timing mark TtBoxBox starts a timer and Et ends it.
 #include "havok_box_pair_query.h"
 #include "havok_transform_agent.h"
 #include "havok_timer_marks.h"
@@ -51,8 +51,11 @@ void *__cdecl havok_box_box_agent_create(long first_side, long second_side, long
 	return havok_convex_agent_create(first_side, second_side, collision_input, contact_manager);
 }
 
-// Refreshes saved contacts and searches for new ones if the manifold is incomplete or its normal is stale. In this
-// function and the queries below, the inner block is there to match the original's code.
+// Refreshes saved contacts. If the manifold is incomplete or its shared normal is stale, the agent tests
+// for overlap before searching for new contacts. The normal is stale if fewer than two contacts remain
+// or the normals saved in the two boxes' frames differ by more than about 11 degrees in a common frame.
+// The queries below pass 0 for the collision input, contact manager and contact output because they save no contacts.
+// In this function and the queries below, the inner block is there to match the original's code.
 // @retail 0x2ef3b0
 void c_havok_box_pair_agent::havok_box_box_agent_update(s_havok_transform_agent_side const *first_side, s_havok_transform_agent_side const *second_side, s_havok_box_pair_input const *input, long contact_output)
 {

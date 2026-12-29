@@ -273,7 +273,7 @@ class Floors:
         for point in q.get("held", ()):
             search.held_at(point)
         for foot, top in self.level.get("carried", {}).get(st, ()):
-            search.add_column(foot, top)
+            search.add_lift(foot, top)
         return search
 
     def first_way(self, search, start, goals, q):

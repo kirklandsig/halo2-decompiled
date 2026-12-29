@@ -218,7 +218,7 @@ PRIVATE inline bool object_is_placed_in_structure(long object_index)
 }
 
 // Returns true if the unit or at least one swarm member has a root object inside the structure
-// whose placement is not hidden.
+// that has not been removed from the world.
 // @retail 0x1e13f0
 bool actor_can_activate(long actor_index)
 {

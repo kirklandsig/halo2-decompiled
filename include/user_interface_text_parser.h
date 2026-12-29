@@ -100,7 +100,7 @@ enum e_text_token
 	/* The driver is the user who opens the online menu. The target is the player the menu acts on. */
 	_text_token_driver_gamertag = 0xe420,
 	_text_token_driver_clan_name = 0xe421,
-	_text_token_hud_quantity = 0xe422,
+	_text_token_hud_quantity = 0xe422,  /* Count in the current HUD message, such as rounds picked up. */
 	_text_token_round_time_left = 0xe423,
 	_text_token_target_gamertag = 0xe424,
 	_text_token_game_player_count = 0xe425,

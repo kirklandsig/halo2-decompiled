@@ -8,9 +8,9 @@
 
 class c_voice_observer;
 
-/* Plays the cutoff sound for local players on the same side as a dead remote player in the world whose voice
-   last arrived by radio less than 0.3 seconds ago. Each call checks this afresh. A mute in either direction
-   suppresses the sound. The time of arrival is cleared even if nobody hears the sound, so it plays once.
+/* Plays the cutoff sound for local players in the world on the same side as a dead remote player in the world.
+   Each call checks whether the router last chose radio for that player's voice less than 0.3 seconds ago.
+   A mute in either direction suppresses the sound. The radio timestamp is cleared even if nobody hears it.
    Only during the first 0.3 seconds of play does a cleared timestamp pass again. */
 void __stdcall voice_observer_play_death_cutoff(c_voice_observer *observer);
 

@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
 // Handles distance and sweep queries for the contact welder when the wrapped tree comes first.
-// A contact welder filters out contacts hidden by neighboring parts of a wrapped tree.
+// The welder drops contacts hidden by neighboring parts when it updates contacts.
+// These queries use the ordinary tree search without that test.
 // The tree search takes the child of the wrapper as its second body.
 #include "havok_wrapped_shape_queries.h"
 #include "havok_reversed_cast.h"

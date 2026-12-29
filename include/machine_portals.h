@@ -1,4 +1,5 @@
-/* The machines that open and close the portals of a level. */
+/* When a section of the map (BSP) loads, each machine gets the portals it controls.
+   A portal is an opening between two regions of the level. */
 
 #ifndef MACHINE_PORTALS_H
 #define MACHINE_PORTALS_H

@@ -73,7 +73,9 @@ void c_havok_sphere_triangle_agent::process_contacts(void const *sphere_body, vo
 		float const radii = sphere->radius + triangle->radius;
 		if (radii + input->tolerance > closest.distance)
 		{
-			// The triangle radius shifts the contact along the normal.
+			// Move from the face projection or the nearest point on an edge or corner
+			// one triangle radius along the normal. The fourth component of the position
+			// holds the signed gap after subtracting both radii.
 			__m128 const single = _mm_set_ss(triangle->radius - closest.distance);
 			__m128 const scale = _mm_shuffle_ps(single, single, k_shuffle_splat_x);
 			contact->position = _mm_add_ps(*centre, _mm_mul_ps(scale, closest.normal));

@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* The retreat group holds on to the threat that an actor withdraws from. While it runs, it chooses among
-   its children: throw a grenade, retreat, rally or wait. Its handler, g_actor_behavior_retreat_group, stands
-   at the end and names the callbacks above it. */
+/* The retreat group holds on to the threat that an actor withdraws from. Its own priority is zero,
+   but a trigger can select it at high priority (see actor_behavior_retreat_triggers.cpp).
+   The group chooses among four children: throw a grenade, retreat, rally or wait.
+   Its handler, g_actor_behavior_retreat_group, stands at the end and names the callbacks above it. */
 
 #include "base_definitions.h"
 #include "slot_handler.h"
@@ -31,7 +32,8 @@ short __stdcall actor_behavior_retreat_group_evaluate(long actor_index, s_slot *
 	return result;
 }
 
-// Starts the retreat from the threat in the request, or from the current target if there is no request.
+// A trigger can set has_retreat_request and supply the threat and dialogue line in the slot.
+// Without that request, the actor retreats from its current target.
 // With a threat, the actor asks to speak the requested line or the usual one for a retreat. Always returns true.
 // @retail 0x1b5700
 bool __stdcall actor_behavior_retreat_group_start(long actor_index, s_slot *slot)

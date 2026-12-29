@@ -1,7 +1,7 @@
 /* Pressing Y on Xbox Live opens the friends, clan and recent players tabs.
    c_online_y_menu_screen owns the tabs and their lists. The tabs share the user's pending messages.
    Start at c_online_y_menu_screen::load to see how the menu sets up the tabs.
-   See c_y_menu_tab_bar::handle_event for how the player moves between them.
+   See c_y_menu_tab_bar::on_event for how the player moves between them.
    The friends and clan lists supply the recipient buffers for outgoing messages. */
 
 #ifndef ONLINE_Y_MENU_H
@@ -151,7 +151,7 @@ public:
 	/* Return true for X (friends options) and B, Y or Back (close the menu).
 	   Friends options borrows the list's records, gamertag buffer and recipient buffer.
 	   Pass other events to the base screen. */
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	virtual void load(void *parameters);
 	/* Return screen_load_none, which opens nothing and returns null. The menu creates
 	   the tabs itself. The original shares this code with c_postgame_team_standings_tab
@@ -171,7 +171,7 @@ public:
 	/* Return true for X (clan options) and B, Y or Back (close the menu).
 	   X sounds an error without a cached clan. Clan options borrows the list's records,
 	   gamertag buffer and recipient buffer. Pass other events to the base screen. */
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	/* Initialize the tab and its child widgets. The original shares this code with the friends tab. */
 	virtual void load(void *parameters) { c_ui_widget::initialize(); }
 	virtual screen_load_proc get_load_proc() { return screen_load_none; }
@@ -188,7 +188,7 @@ public:
 
 	/* Close the menu and return true for B, Y and Back.
 	   Pass other events, including X, to the base screen and return its result. */
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	/* Initialize the tab and its child widgets. The original shares this code with the friends tab. */
 	virtual void load(void *parameters) { c_ui_widget::initialize(); }
 	virtual screen_load_proc get_load_proc() { return screen_load_none; }
@@ -209,7 +209,7 @@ public:
 	   Left and Right skip hidden tabs and wrap at the ends. Both count as handled even if
 	   focus stays put. When focus is set, at least one tab must be visible.
 	   Forward other events to the base widget. */
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 
 	c_ui_widget *focused; /* The tab that shows, or NULL before initialization. */
 };

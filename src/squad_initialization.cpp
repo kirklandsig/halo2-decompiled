@@ -26,7 +26,7 @@ void squad_initialize_orders_and_activity(long squad_index)
 	// Both lookups use byte offsets to match the original's code.
 	s_squad_datum *squad = (s_squad_datum *)(g_squads->data + (squad_index & k_record_pool_index_mask) * sizeof(s_squad_datum));
 	s_squad_placement_definition *definition = (s_squad_placement_definition *)(
-		g_scenario->squad_data + (squad_index & k_record_pool_index_mask) * sizeof(s_squad_placement_definition));
+		g_scenario->squad_bytes + (squad_index & k_record_pool_index_mask) * sizeof(s_squad_placement_definition));
 	if (!(squad->flags & k_squad_orders_initialized_flag))
 	{
 		s_squad_group_datum *group = NULL;

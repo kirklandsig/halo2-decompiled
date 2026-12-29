@@ -42,7 +42,9 @@ public:
 	char const *first_label;
 	char const *second_label;
 
-	/* Appends a complete block. If the save stops early, the store keeps any labels already copied. */
+	/* Copies new labels, then appends all marks in the timing buffer as one block.
+	   An unknown tag, less than 1 KiB free in bytes or too little room for the whole block stops the save.
+	   The store keeps any labels already copied. */
 	void havok_timing_save_marks();
 };
 

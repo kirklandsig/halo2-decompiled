@@ -1,5 +1,5 @@
-/* The physics entity, the base class of a rigid body. An entity has a material, a delay between its contact
-   reports and an optional name in the object registry. */
+/* The physics entity, the base class of a rigid body: an object in the physics world. It has a material, a delay
+   between its contact reports and an optional name in the object registry. */
 
 #ifndef HAVOK_PHYSICS_ENTITY_H
 #define HAVOK_PHYSICS_ENTITY_H
@@ -12,19 +12,21 @@
 
 struct s_havok_body_description;
 
-/* The rigid body supplies the fields after the vtable in havok_body_motion_entity.h.
-   The constructor and destructor in havok_entity_lifetime.cpp also need the base and the entity's member arrays. */
+/* This declaration has no fields. c_havok_rigid_body in havok_body_motion_entity.h lists them behind the pointer to the
+   virtual functions, and havok_entity_lifetime.cpp has a longer view of this class for the constructor and the
+   destructor, with the arrays that they set up and release. */
 class c_havok_physics_entity
 {
 public:
 	HAVOK_REFERENCED_NEW(k_havok_entity_allocation_tag)
 
-	/* Initializes the entity with the response type and contact report delay from description.
-	   The delay counts calls to process contacts to skip between reports.
+	/* Sets up the entity with the response type and the contact report delay from description. The delay is how many
+	   times the contacts are processed without a report between two reports. Of two bodies in contact, the shorter
+	   delay counts.
 	   The entity starts outside any simulation island, a group of bodies simulated together. */
 	c_havok_physics_entity(s_havok_body_description const *description);
-	/* Notifies listeners that the entity is being destroyed before releasing the deactivator.
-	   The deactivator decides when the entity can sleep. */
+	/* Tells the listeners, constraints and actions that the entity is being destroyed. Then releases the deactivator,
+	   the object that decides when the entity can sleep. */
 	virtual ~c_havok_physics_entity();
 	HAVOK_ENTITY_REGISTRY
 };

@@ -26,6 +26,7 @@ public:
 	{
 		((c_havok_convex_contact_welder *)this)->havok_convex_welder_update_contacts(first_body, second_body, input, collector);
 	}
+	// The parameter types match the reversed agent, which gets the wrapped tree first. Here it comes second.
 	virtual void update_filter(s_havok_tree_body_view const *first_body, s_havok_tree_type_view **second_body, s_havok_tree_filter_context const *context)
 	{
 		havok_welder_update_filter((s_havok_tree_type_view **)first_body, (s_havok_tree_body_view const *)second_body, context);

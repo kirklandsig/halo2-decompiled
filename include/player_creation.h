@@ -22,7 +22,7 @@ void __fastcall players_prepare_for_map_reset();
 /* Updates player locations and death flags after a structure BSP loads.
    A switch trigger can move each vehicle or player on foot by the same offset, then regroup
    everyone except the triggering player. Even without a trigger, the function clears each player's
-   cluster (the region of the level that the player is in) and updates death flags. */
+   last known cluster (a region of the level) and records whether any or all players are dead. */
 void players_relocate_after_bsp_load();
 
 #endif

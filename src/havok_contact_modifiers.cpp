@@ -75,8 +75,8 @@ static __forceinline void store_modifier_sign(float *out, float value)
 }
 
 // Installs a surface velocity bias on a contact that has no modifier yet. The sign is negative for body A
-// and positive for body B. The solver gets the velocity from body A's surface velocity property and
-// ignores the saved pointer.
+// and positive for body B. The modifier stores the sign in scale_b. The builder reads body A's surface
+// velocity property and ignores the saved pointer.
 // @retail 0x3153c0
 void __cdecl havok_contact_set_velocity(void *manager, void *body, void const *velocity)
 {

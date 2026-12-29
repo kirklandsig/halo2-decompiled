@@ -30,8 +30,8 @@
 /* s_physics_rigid_body::flags_word. Only the first body of the group is tested here. */
 #define k_rigid_body_unknown_flag_0 1
 /* Bit 1 forces the group into the override layer (2). The world filter disables
-			collisions between this layer and bipeds, vehicles, crates and machines.
-			It also excludes the unassigned layer (13) and the creature layer (15). */
+   collisions between this layer and bipeds, vehicles, crates and machines.
+   It also excludes the unassigned layer (13) and the creature layer (15). */
 #define k_rigid_body_override_layer_bit 1
 
 /* s_biped_movement::flags. */
@@ -50,7 +50,9 @@ struct s_physics_body_groups;
 struct s_havok_shape_wrapper;
 class c_havok_rigid_body;
 
-// Builds one rigid body for a node and its eligible linked nodes, fills result and returns true.
+// Builds one rigid body from the model parts that move together, fills result and returns true.
+// physics_model_build_group_shape follows links that still hold after damage and pass the motion tests.
+// It skips neighbors without bodies, those already visited and those whose first body is keyframed.
 // Marks the nodes visited. NONE selects bodies without a node. An empty group gives no body and returns false.
 // For crates the group's highest body level helps select the collision layer.
 // @retail 0x1d5bf0
@@ -124,7 +126,7 @@ bool havok_component_build_model_body(s_havok_component *component, s_physics_mo
 }
 
 /* The capsule or placed sphere of a character. Only shape_kind is called here. The functions before it keep
-			its place in the virtual function table. */
+   its place in the virtual function table. */
 class c_havok_character_shape
 {
 public:
@@ -137,7 +139,7 @@ public:
 };
 
 /* The motion of a character's body, for one call. The functions before set_inverse_inertia keep its place in
-			the virtual function table of c_motion_dispatch in havok_motion_base.h. */
+   the virtual function table of c_motion_dispatch in havok_motion_base.h. */
 class c_havok_character_motion
 {
 public:
@@ -166,18 +168,18 @@ struct s_character_shape_reference
 // Entry 0 is the standing shape and entry 1 the crouched shape.
 // Capsules take precedence over the corresponding transformed spheres.
 PRIVATE __forceinline s_character_shape_reference character_physics_get_living_shape(
-	s_biped_movement *character_physics, long is_crouched)
+	s_biped_movement *character_movement_settings, long is_crouched)
 {
 	long shape_index = (byte)is_crouched != 0;
 	s_character_shape_reference reference;
 	// The tag arrays hold untyped addresses. Both kinds expose the same shape_kind slot.
 	// Indexing either array directly changes the code generated for the character body.
-	if (character_physics->pill_shapes.count)
+	if (character_movement_settings->pill_shapes.count)
 		reference.living_collider = (c_havok_character_shape *)
-			((byte *)character_physics->pill_shapes.address + shape_index * (long)sizeof(s_physics_capsule_element) +
+			((byte *)character_movement_settings->pill_shapes.address + shape_index * (long)sizeof(s_physics_capsule_element) +
 				(long)offsetof(s_physics_capsule_element, capsule));
 	else reference.living_collider = (c_havok_character_shape *)
-		((byte *)character_physics->sphere_shapes.address + shape_index * (long)sizeof(s_physics_transformed_sphere) +
+		((byte *)character_movement_settings->sphere_shapes.address + shape_index * (long)sizeof(s_physics_transformed_sphere) +
 			(long)offsetof(s_physics_transformed_sphere, placement));
 	return reference;
 }
@@ -208,13 +210,13 @@ CHECK_OFFSET(s_character_body_state, tracked_point, 0x10);
 // k_character_physics_fallen_layer_bit puts both states in the layer of fallen characters (10).
 // With k_character_physics_without_body_bit there is no body and the component's main body index becomes NONE.
 // @retail 0x1d6d00
-void __stdcall havok_component_add_character_body(s_havok_component *component, s_biped_movement *character_physics, byte *physics_state,
+void __stdcall havok_component_add_character_body(s_havok_component *component, s_biped_movement *character_movement_settings, byte *physics_state,
 	long living_layer, long fallen_layer, bool is_crouched, bool is_fallen)
 {
 	// Living characters ignore pushes from moving surfaces.
 	if (!is_fallen) component->flags |= k_havok_component_ignores_surface_velocity_flag;
 	else component->flags &= ~k_havok_component_ignores_surface_velocity_flag;
-	dword physics_flags = character_physics->flags;
+	dword physics_flags = character_movement_settings->flags;
 	if ((bool)((physics_flags >> k_character_physics_fallen_layer_bit) & 1))
 		fallen_layer = living_layer = _havok_collision_layer_biped_fallen;
 	if ((bool)((physics_flags >> k_character_physics_without_body_bit) & 1))
@@ -235,9 +237,9 @@ void __stdcall havok_component_add_character_body(s_havok_component *component, 
 	c_havok_character_shape *shape;
 	// The fallen state selects a sphere from the dead_sphere_shapes tag array.
 	if (is_fallen) shape = (c_havok_character_shape *)
-		&((s_physics_transformed_sphere *)character_physics->dead_sphere_shapes.address)[
+		&((s_physics_transformed_sphere *)character_movement_settings->dead_sphere_shapes.address)[
 			((s_character_body_state *)physics_state)->fallen.sphere_shape_index].placement;
-	else shape = character_physics_get_living_shape(character_physics, is_crouched).living_collider;
+	else shape = character_physics_get_living_shape(character_movement_settings, is_crouched).living_collider;
 	hkRotation zero_inverse_inertia;
 	zero_inverse_inertia.m_col0 = working_vector;
 	zero_inverse_inertia.m_col1 = working_vector;
@@ -298,10 +300,11 @@ void __stdcall havok_component_add_character_body(s_havok_component *component, 
 	real friction;
 	if (is_fallen) { collision_layer = fallen_layer; friction = 1.0f; }
 	else { collision_layer = living_layer; friction = 0.0f; }
-	// The factory leaves the shape as it is: the option to fold its placement into the body's pose is off, and so is
-	// the one to keep a search tree.
+	// The factory does not fold a sphere's placement into the body's pose. The option to keep a search tree
+	// makes no difference here, since character shapes have none. The pose keeps its identity rotation, so the factory
+	// also uses that matrix for the initial inertia.
 	hkRigidBody *body = (hkRigidBody *)havok_component_create_rigid_body(component, (s_havok_shape_wrapper *)shape, false, false,
-		&working_vector, friction, 0.0f, &transform.rotation_part(), character_physics->mass,
+		&working_vector, friction, 0.0f, &transform.rotation_part(), character_movement_settings->mass,
 		motion_kind, &transform, collision_layer, false, 0.0f, 0.0f);
 	// Zero inverse inertia prevents collisions from turning the body.
 	if (!body->m_fixed) ((c_havok_character_motion *)body->m_motion)->set_inverse_inertia(&zero_inverse_inertia);

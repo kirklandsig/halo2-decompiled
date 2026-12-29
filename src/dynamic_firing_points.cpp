@@ -45,7 +45,7 @@ enum
 	_marker_cover_right = 0x110006c1,
 	_marker_cover_center = 0x0b0006c2,
 	k_ring_count = 2,
-	k_ring_spoke_count = 8  /* points in one ring */
+	k_ring_spoke_count = 8  /* points in one ring, at most */
 };
 
 // The alignment limits are cosines of the angle between an axis now and when the set was made.

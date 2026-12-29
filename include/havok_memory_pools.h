@@ -253,7 +253,10 @@ enum e_havok_memory_phase
 	_havok_memory_phase_runtime = 2
 };
 
-/* Pool initialization sets startup (1), structure simulation sets runtime (2) and disposal sets inactive (0). */
+/* Startup uses only the startup pool. Runtime tries the page pool, then the scratch and physical pools.
+   Pool initialization selects startup (1). Unless g_havok_memory_mode_locked is set, starting the
+   simulation selects runtime (2) after world creation and stopping it restores startup.
+   Pool disposal selects inactive (0). */
 extern long g_havok_memory_phase;
 extern c_havok_abstract_allocator *g_havok_startup_pool;
 extern c_havok_abstract_allocator *g_havok_runtime_pool;
@@ -276,7 +279,9 @@ void __fastcall havok_memory_allocate_block(void);
 void __fastcall havok_scratch_pool_initialize(void);
 
 /* Relieve high or critical memory pressure by evicting objects and rebuilding the simulation as needed.
-   Skip nested cleanup. An island is a group of bodies simulated together.
+   Skip nested cleanup. The first attempt considers objects on the garbage list. The second also allows
+   crates. The third also allows bipeds and vehicles without a controlling player.
+   An island is a group of bodies simulated together.
    Search fixed and inactive islands before active ones.
    If pressure stays high or critical, rebuild every eight evictions within an attempt.
    A failed eviction on the first attempt also triggers a rebuild unless one ran in the last ten ticks. */

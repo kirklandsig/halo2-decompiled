@@ -127,7 +127,7 @@ struct s_particle_shader_pass_lookup
 	word const *stage_range;
 	s_shader_pass_entry const *pass_entry;
 	s_shader_pass_tag const *pass_tag;
-	s_shader_pass_definition const *pass_definition;
+	s_shader_pass_contents const *pass_definition;
 	s_shader_pass_variant const *variant;
 	long program;
 	s_vertex_shader_tag const *vertex_shader;
@@ -157,7 +157,8 @@ void __stdcall particle_render_model_pass(s_interface_definition *definition, lo
 		lookup.material_reference = lookup.render_tag->data;
 	}
 
-	// Find the requested stage and pass in the first group, its second variant, and the mesh vertex shader entry.
+	// Find the requested stage and pass at the material's first level of detail.
+	// The pass's second variant names the vertex shader. Use its mesh entry.
 	lookup.material_template = (s_material_shader_template const *)g_tag_instances[
 		*lookup.material_reference & k_tag_index_mask].bytes;
 	lookup.tables = lookup.material_template->tables;

@@ -12,10 +12,12 @@ struct s_visibility_query;
    casting and the second requests only a shadow from the ordinary model. */
 void __fastcall visibility_submit_objects(s_visibility_query *query, bool includes_children);
 
-/* Prepares one object of the query for drawing and submits it with what is attached to it.
-   Returns whether the batch selected first-person models, even if no models are submitted. A fully faded object gets
-   k_visible_item_is_faded_out_flag. Light and shadow passes skip camouflaged batches.
-   group_index starts the object in a depth group or is NONE. Overlays can advance *group_counter.
+/* Prepares the object at list_index in the query's object list. Its batch (s_object_render_batch) holds
+   the models and overlays to draw together. only_casts_shadow requests the ordinary model's shadow alone.
+   Returns whether the batch selected first-person models, even if no models are submitted. A fully faded object
+   gets k_visible_item_is_faded_out_flag and is skipped. Light and shadow passes skip camouflaged batches.
+   A depth group keeps transparent surfaces together in draw order. group_index gives the initial group or is NONE.
+   Overlays can advance *group_counter. An object function sets the strength of a function overlay's material.
    includes_children requests attached objects. Function and camouflage overlays request them even when it is false.
    Shield overlays and first-person batches skip the walk through attachments. */
 bool __fastcall visibility_submit_object(

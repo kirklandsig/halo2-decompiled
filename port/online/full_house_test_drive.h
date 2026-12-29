@@ -66,7 +66,7 @@ static long drive_puts;			/* how often the host put somebody beside a vehicle */
 static bool drive_flies(long vehicle)
 {
 	const s_unit_record *object = unit_data(vehicle);
-	const s_unit_definition *definition = object ? unit_definition(object) : NULL;
+	const s_unit_definition *definition = object ? unit_tag_record(object) : NULL;
 	return definition && static_cast<const s_vehicle_tag_definition *>(definition)->hint_type == _vehicle_hint_tricks;
 }
 

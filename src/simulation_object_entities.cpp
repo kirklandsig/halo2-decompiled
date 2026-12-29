@@ -830,7 +830,7 @@ void c_projectile_impact_effect_event::encode(long data_size, void const *payloa
 {
 	s_projectile_impact_payload const *event = (s_projectile_impact_payload const *)payload;
 	scenario_definition_index_encode(event->definition_index, stream);
-	write_seven_bit_fraction(stream, event->effect_scale);
+	write_seven_bit_fraction(stream, event->effect_strength);
 	write_seven_bit_fraction(stream, event->remaining_target_vitality);
 	bitstream_write_direction(stream, &event->direction);
 	simulation_write_position(stream, event->position.n, k_impact_position_bits, true);
@@ -844,7 +844,7 @@ void c_projectile_object_impact_effect_event::encode(long data_size, void const 
 {
 	s_projectile_impact_payload const *event = (s_projectile_impact_payload const *)payload;
 	scenario_definition_index_encode(event->definition_index, stream);
-	write_seven_bit_fraction(stream, event->effect_scale);
+	write_seven_bit_fraction(stream, event->effect_strength);
 	write_seven_bit_fraction(stream, event->remaining_target_vitality);
 	bitstream_write_direction(stream, &event->direction);
 	simulation_write_position(stream, event->position.n, k_impact_position_bits, true);
@@ -860,7 +860,7 @@ bool c_projectile_impact_effect_event::decode(long data_size, void *payload, s_b
 {
 	s_projectile_impact_payload *event = (s_projectile_impact_payload *)payload;
 	event->definition_index = read_impact_definition(stream);
-	event->effect_scale = read_impact_scale(stream);
+	event->effect_strength = read_impact_scale(stream);
 	event->remaining_target_vitality = read_impact_scale(stream);
 	long packed_direction = bitstream_read_number(stream, k_direction_bits);
 	direction_unpack_unit_vector(packed_direction, &event->direction);
@@ -878,7 +878,7 @@ bool c_projectile_object_impact_effect_event::decode(long data_size, void *paylo
 {
 	s_projectile_impact_payload *event = (s_projectile_impact_payload *)payload;
 	event->definition_index = read_impact_definition(stream);
-	event->effect_scale = read_impact_scale(stream);
+	event->effect_strength = read_impact_scale(stream);
 	event->remaining_target_vitality = read_impact_scale(stream);
 	long packed_direction = bitstream_read_number(stream, k_direction_bits);
 	direction_unpack_unit_vector(packed_direction, &event->direction);
@@ -927,12 +927,12 @@ bool c_projectile_impact_effect_event::apply(long entity_count, long const *enti
 {
 	s_projectile_impact_payload const *event = (s_projectile_impact_payload const *)payload;
 	if (event->definition_index != NONE && cache_tag_get_in_group(_tag_code_projectile, event->definition_index) &&
-		!(event->effect_scale < 0.0f || event->effect_scale > 1.0f ||
+		!(event->effect_strength < 0.0f || event->effect_strength > 1.0f ||
 		event->remaining_target_vitality < 0.0f || event->remaining_target_vitality > 1.0f))
 	{
 		// The last four arguments leave the effects at the point of impact. They are not attached, there is no object
 		// and no node, and the projectile's attached effect is not requested.
-		projectile_play_impact_effects(event->definition_index, event->effect_scale, event->remaining_target_vitality,
+		projectile_play_impact_effects(event->definition_index, event->effect_strength, event->remaining_target_vitality,
 			&event->direction, &event->position.xyz, &event->normal, event->material_index, false, NONE, NONE, false);
 	}
 	return true;

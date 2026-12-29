@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Computes the next move of a character from its physics state and input: the code of the current mode sets
-   the velocity and the movement animation. The character can stand if the new collision shape fits.
+   the velocity and the movement animation. When a crouching biped tries to stand, the move also
+   reports whether its standing collision shape fits.
    Some characters also move immediately by one tick of velocity. */
 #include "character_physics_records.h"
 #include "havok_shape_type_names.h"
@@ -77,7 +78,7 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 	if (state->lunge_countdown > 0)
 		--state->lunge_countdown;
 
-	// Each mode computes velocity from its own part of the input and from its state behind the header.
+	// Each mode computes velocity from its own part of the input.
 	switch (state->mode)
 	{
 	case _biped_physics_walking:
@@ -110,7 +111,8 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 	character_physics_select_animation_direction((byte *)state, (s_biped_physics_move *)output, input);
 
 	// A crouching biped requests its standing shape when crouch is released.
-	// If the body or its swept shape's child already has that shape, no clearance test is needed.
+	// No clearance test is needed if the body already has the requested shape, directly or
+	// inside a swept shape. The swept shape adds the body's motion to some collision queries.
 	c_shape_kind_view *requested = movement_input->requested_shape;
 	if (requested)
 	{

@@ -45,7 +45,7 @@ PRIVATE __forceinline s_squad_datum *ai_bsp_next_squad(s_squad_pool_iterator *it
 // Binds squads to the new BSP, reassigns actors, rebuilds pathfinding bindings and creates flocks.
 // A squad qualifies if a current member or an unassigned actor meant for that squad can activate here.
 // An actor can activate if the root object of its unit, or of a creature in its swarm, is inside the structure
-// and its placement is not hidden. This differs from being awake.
+// and has not been removed from the world. This differs from being awake.
 // A returning awake actor can wake its suspended squad and the other members.
 // @retail 0x1c7bb0
 void ai_reassign_squads_and_flocks()

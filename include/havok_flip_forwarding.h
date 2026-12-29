@@ -4,7 +4,8 @@
    Each macro casts this to a flip collector, so the class that uses it must have the same layout.
    The original virtual tables use the add methods of c_havok_flip_body_pair_collector,
    c_havok_flip_point_collector and c_havok_flip_cast_collector in the slots of add_pair and add_hit.
-   The matching build needs only the address of the virtual table, so its methods are empty. */
+   The checker leaves GAME_BUILD undefined when it compares functions with the original.
+   It needs only the address of the virtual table, so these macros expand to nothing. */
 
 #ifndef HAVOK_FLIP_FORWARDING_H
 #define HAVOK_FLIP_FORWARDING_H

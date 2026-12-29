@@ -1,5 +1,5 @@
 /* Finds where a sphere meets a rounded box: a box whose faces, edges and corners are moved out by a
-   radius. Start at havok_sphere_box_compute_contact. It works in the box's frame. For a centre outside
+   radius. Start at havok_sphere_box_compute_contact. It works in the box's frame. For a center outside
    the box the nearest point of the box gives the normal, for one inside the nearest face does.
    The masks at the top pick the sign or the magnitude of a float and the x, y and z lanes of a vector.
    Many other Havok files include this header only for them. */
@@ -21,7 +21,7 @@ enum
 	k_havok_model_shape_size = 0xc
 };
 
-/* The sphere shape supplies the radius. Its body supplies the centre. */
+/* The sphere shape supplies the radius. Its body supplies the center. */
 struct s_havok_sphere_radius_view
 {
 	char model_shape[k_havok_model_shape_size]; // c_model_shape includes the user value.
@@ -109,7 +109,7 @@ inline __m128 havok_sphere_box_broadcast_scalar(float value)
 /* Write the contact of the sphere and the rounded box and return true, or return false and leave
    contact untouched if the gap between their surfaces exceeds the tolerance. Each body is an
    s_havok_sphere_box_body and query an s_havok_sphere_box_input.
-   The centre is tested against the box before rounding. Outside, the gap is the distance to the
+   The center is tested against the box before rounding. Outside, the gap is the distance to the
    nearest point less both radii. Inside or on the box there is always a contact, on the nearest
    rounded face. */
 __forceinline bool havok_sphere_box_compute_contact(void const *sphere_body, void const *box_body,
@@ -141,7 +141,7 @@ __forceinline bool havok_sphere_box_compute_contact(void const *sphere_body, voi
 		{
 			return false;
 		}
-		// Restore the signs of the local coordinates to get the direction from the centre to the box.
+		// Restore the signs of the local coordinates to get the direction from the center to the box.
 		// Reverse it to point out of the box, then rotate it into world space.
 		__m128 const sign = _mm_and_ps(local.value, *(__m128 const *)g_havok_sign_mask);
 		__m128 const direction = _mm_xor_ps(_mm_mul_ps(inverse, outside), sign);

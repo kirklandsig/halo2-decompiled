@@ -251,6 +251,7 @@ void __cdecl havok_contact_manifold_insert(void const *body_a, void const *body_
 }
 
 // Returns saved contact IDs to their owner from last to first and leaves the contact count at zero.
+// The single-contact and manifold owner types give two views of the same contact manager.
 // @retail 0x3029d0
 void __cdecl havok_contact_manifold_clear(s_havok_contact_manifold_point *entries, int *count, c_havok_single_contact_owner *owner)
 {

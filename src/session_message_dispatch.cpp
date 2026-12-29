@@ -66,9 +66,9 @@ c_network_game_session *network_session_manager_find_session(s_network_session_l
 // Answers a ping with a pong that repeats its identifier and time. Here and in the abort handler below, address points
 // to the sender's s_network_address_and_port. It is passed as a long because the out-of-band queue takes one.
 // @retail 0x93f60
-void network_message_reply_to_ping(const s_network_message_ping *request, c_session_message_dispatcher *handler, long address)
+void network_message_reply_to_ping(const s_network_message_echo_request *request, c_session_message_dispatcher *handler, long address)
 {
-	s_network_message_pong reply;
+	s_network_message_echo_reply reply;
 	reply.identifier = request->identifier;
 	reply.timestamp = request->timestamp;
 	reply.state = k_pong_state;
@@ -137,7 +137,7 @@ void __stdcall network_message_answer_search(c_session_message_dispatcher *handl
 }
 
 // Passes a join request to the named session if the version matches and this machine hosts it.
-// message points to the header of a full s_network_message_join_request.
+// message points to the header of a full s_network_message_joining_request.
 // @retail 0x94100
 void c_session_message_dispatcher::receive_session_join_request(const s_network_message_session_query *message, const s_network_address_and_port *address)
 {
@@ -150,7 +150,7 @@ void c_session_message_dispatcher::receive_session_join_request(const s_network_
 }
 
 // Fills in the answer to a cancellation: the session ID and an e_join_refusal that tells whether it worked.
-PRIVATE __forceinline void network_message_abort_reply_fill(s_network_message_join_refuse *reply,
+PRIVATE __forceinline void network_message_abort_reply_fill(s_network_message_join_refusal *reply,
 	const s_session_id *session_id, long reason)
 {
 	memset(reply, 0, sizeof(*reply));
@@ -176,7 +176,7 @@ void network_message_handle_join_abort(c_session_message_dispatcher *handler, lo
 			reason = _join_refusal_canceled;
 		else
 			reason = _join_refusal_cancel_failed;
-		s_network_message_join_refuse reply;
+		s_network_message_join_refusal reply;
 		network_message_abort_reply_fill(&reply, message, reason);
 		network_message_out_of_band_queue(handler->gateway, address, _network_message_type_join_refuse, sizeof(reply), &reply);
 	}
@@ -619,7 +619,7 @@ static __forceinline void link_connection_close_refused(s_link_connection *conne
 // The local sequence is the number this machine gave its latest handshake on the connection. An answer to an
 // earlier handshake names an older number and is ignored. The peer sequence is the other machine's number.
 // @retail 0x94ae0
-void network_message_handle_connect_refuse(long connection_index, const s_network_message_connect_refuse *message)
+void network_message_handle_connect_refuse(long connection_index, const s_network_message_connection_refusal *message)
 {
 	s_link_connection *connection = CONNECTION(connection_index);
 	long state_or_sequence_or_reason = connection->state;
@@ -640,7 +640,7 @@ void network_message_handle_connect_refuse(long connection_index, const s_networ
 // A changed peer sequence during or after establishment triggers a reconnect at the same
 // address. If no route can be installed, the connection stays closed.
 // @retail 0x94b40
-void network_message_handle_connect_establish(long connection_index, const s_network_message_connect_establish *message)
+void network_message_handle_connect_establish(long connection_index, const s_network_message_connection_established *message)
 {
 	s_link_connection *connection = CONNECTION(connection_index);
 	long state = connection->state;
@@ -810,7 +810,7 @@ void c_session_message_dispatcher::dispatch_connection_message(
 		return;
 	// The connection itself. The handshake can finish before the channel accepts session traffic.
 	case _network_message_type_connect_establish:
-		network_message_handle_connect_establish(connection_index, (const s_network_message_connect_establish *)message);
+		network_message_handle_connect_establish(connection_index, (const s_network_message_connection_established *)message);
 		return;
 
 	// Separate the join fragment from its header before checking its size.
@@ -837,7 +837,7 @@ void c_session_message_dispatcher::dispatch_message_from_address(
 	{
 	// Discovery can start before either machine has a session.
 	case _network_message_type_ping:
-		network_message_reply_to_ping((const s_network_message_ping *)message, this, (long)address);
+		network_message_reply_to_ping((const s_network_message_echo_request *)message, this, (long)address);
 		return;
 	case _network_message_type_broadcast_search:
 		network_message_answer_search(this, message);
@@ -891,12 +891,12 @@ void c_session_message_dispatcher::dispatch_message_from_address(
 	case _network_message_type_connect_refuse:
 		connection_index = network_link_find_connection(packet_link, _link_endpoint_connection, address);
 		if (connection_index != NONE)
-			network_message_handle_connect_refuse(connection_index, (const s_network_message_connect_refuse *)message);
+			network_message_handle_connect_refuse(connection_index, (const s_network_message_connection_refusal *)message);
 		return;
 	case _network_message_type_connect_establish:
 		connection_index = network_link_find_connection(packet_link, _link_endpoint_connection, address);
 		if (connection_index != NONE)
-			network_message_handle_connect_establish(connection_index, (const s_network_message_connect_establish *)message);
+			network_message_handle_connect_establish(connection_index, (const s_network_message_connection_established *)message);
 		return;
 	case _network_message_type_connect_closed:
 		connection_index = network_link_find_connection(packet_link, _link_endpoint_connection, address);

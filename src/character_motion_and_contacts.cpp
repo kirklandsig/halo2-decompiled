@@ -50,7 +50,7 @@
 #define k_flight_jitter_max_fraction 0.2f /* of the speed limit on that axis */
 
 /* What a character remembers for its physics. The state of the current mode follows the header.
-   Walking stores the surface underfoot. Ragdoll mode tracks a fallen body. Animation tracking
+   Walking stores the surface underfoot. Fallen mode tracks a dead or knocked down body. Animation tracking
    moves the body toward the position requested by the animation. */
 struct s_character_physics_component
 {

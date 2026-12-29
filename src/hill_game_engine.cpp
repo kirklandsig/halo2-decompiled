@@ -33,8 +33,7 @@ enum
 	_hill_event_team_contested = 6
 };
 
-// The whole King of the Hill state: the outline, the team timers, the hill in use, the time until it moves,
-// the players inside and the colors. It is the same record as s_hill_state in hill_and_territories.cpp.
+// The King of the Hill state, the same record as s_hill_state in hill_and_territories.cpp.
 // This view keeps the occupant bits unsigned. Each bit stands for one player slot.
 struct s_hill_state_unsigned_view
 {
@@ -87,7 +86,7 @@ long hill_choose_next(long excluded_hill)
 // Clears the hill state and lists the hills that the map has, each once, in the order of their first markers.
 // Always returns true, even if the map has no hill.
 // @retail 0x2bd140
-bool c_hill_game_engine::initialize_for_map()
+bool c_hill_game_engine::set_up_for_map()
 {
 	s_loaded_scenario *scenario = g_scenario;
 	byte *state = (byte *)&g_multiplayer_match_state->game_type_state;
@@ -123,7 +122,7 @@ bool c_hill_game_engine::initialize_for_map()
 	return true;
 }
 
-// Puts the first hill in use, sets the timer for its first move and always returns true.
+// Puts hill 0 in use, sets the timer for its first move and always returns true.
 // The outline can still be invalid. The variant gives the move interval in seconds.
 // Zero keeps the hill in place.
 // @retail 0x2bd200
@@ -224,6 +223,7 @@ void c_hill_game_engine::update_player(long player_index)
 
 // Return a mask of the teams represented by the selected players.
 // Each input bit selects a player slot. Occupants on the same team share one output bit.
+// In individual games each player's slot serves as the team number. Players without a team contribute no bit.
 // @retail 0x2bd330
 long hill_get_team_mask(word player_mask)
 {

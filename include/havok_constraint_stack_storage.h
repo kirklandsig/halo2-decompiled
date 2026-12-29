@@ -1,4 +1,5 @@
-/* A body changing motion type borrows stack space for its detached constraints.
+/* When a body stops being fixed, this list holds the addresses of its constraints from the fixed
+   island until the new island takes them. It starts on the Havok allocator's stack.
    Extraction and reinsertion view the same words as pointers to their own constraint types. */
 
 #ifndef HAVOK_CONSTRAINT_STACK_STORAGE_H
@@ -27,6 +28,8 @@ struct s_havok_detached_constraint_array
 	}
 };
 
+/* stack_block keeps the original block from the allocator's stack even if the array grows.
+   The destructor returns that block. The base frees any larger storage. */
 struct s_havok_constraint_stack_array : s_havok_detached_constraint_array
 {
 	long *stack_block;

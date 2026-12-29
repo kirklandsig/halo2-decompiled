@@ -92,7 +92,7 @@ bool actor_update_bsp_locations(long actor_index)
 		while ((prop = s_prop_step::next(&prop_ref_index)) != NULL)
 		{
 			// The observation lookup takes the full reference behind the list node.
-			s_actor_object_observation *known_prop = prop_observation_get_from_ref((s_prop_ref *)prop);
+			s_actor_object_observation *observation = prop_observation_get_from_ref((s_prop_ref *)prop);
 			s_prop_tracking_view *view = NULL;
 			if (prop->tracking_index != NONE)
 			{
@@ -100,23 +100,23 @@ bool actor_update_bsp_locations(long actor_index)
 				if (tracking)
 					view = &tracking->view;
 			}
-			point.x = known_prop->position.x + g_real_math_up3d->i * k_location_sample_height;
-			point.y = known_prop->position.y + g_real_math_up3d->j * k_location_sample_height;
-			point.z = known_prop->position.z + g_real_math_up3d->k * k_location_sample_height;
+			point.x = observation->position.x + g_real_math_up3d->i * k_location_sample_height;
+			point.y = observation->position.y + g_real_math_up3d->j * k_location_sample_height;
+			point.z = observation->position.z + g_real_math_up3d->k * k_location_sample_height;
 			if (g_scenario_loaded_structure == NONE)
 			{
-				known_prop->location.leaf_index = NONE;
-				known_prop->location.cluster_index = NONE;
+				observation->location.leaf_index = NONE;
+				observation->location.cluster_index = NONE;
 			}
 			else
 			{
 				// Start at node zero, the root of the BSP tree.
 				long leaf = bsp3d_find_leaf(g_structure_bsp3d, 0, &point);
-				known_prop->location.leaf_index = leaf;
-				known_prop->location.cluster_index = leaf != NONE ? g_loaded_level_section->leaves[leaf].cluster_index : NONE;
+				observation->location.leaf_index = leaf;
+				observation->location.cluster_index = leaf != NONE ? g_loaded_level_section->leaves[leaf].cluster_index : NONE;
 			}
-			known_prop->location.bsp_index = g_scenario_loaded_structure;
-			known_prop->sector_index = NONE;
+			observation->location.bsp_index = g_scenario_loaded_structure;
+			observation->sector_index = NONE;
 
 			// Repeat the reset from actor_clear_bsp_locations for any remaining investigation points.
 			if (view && view->search_mode == _search_investigation_point)

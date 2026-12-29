@@ -80,7 +80,7 @@ PRIVATE inline real planar_distance(point2f const *first, point2f const *second)
 // @retail 0x19f680
 void hill_ring_draw(long material_tag, long group, long stage, long pass, void *sort_record,
 	point2f const *vertices, long count, point3f const *center, real radius,
-	real perimeter, point3f const *rgb_color, real height)
+	real perimeter, point3f const *ring_color, real height)
 {
 	// fade first holds the camera's distance beyond the radius. It then becomes a fraction,
 	// one inside the radius and zero at 2.5 radii from the center.
@@ -166,7 +166,7 @@ void hill_ring_draw(long material_tag, long group, long stage, long pass, void *
 			point3f bottom = { vertices[index].x, vertices[index].y, center->z };
 			point3f top = bottom;
 			top.z += height;
-			D3DDevice_SetVertexData4f(_ring_color_register, rgb_color->x, rgb_color->y, rgb_color->z, alpha);
+			D3DDevice_SetVertexData4f(_ring_color_register, ring_color->x, ring_color->y, ring_color->z, alpha);
 			if (uv_register != NONE)
 				D3DDevice_SetVertexData2f(uv_register, texture_position, 1.0f);
 			D3DDevice_SetVertexData4f(_ring_position_register, bottom.x, bottom.y, bottom.z, 1.0f);

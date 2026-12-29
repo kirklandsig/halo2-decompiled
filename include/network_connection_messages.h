@@ -1,5 +1,7 @@
-/* System Link searches and connection requests can reach a machine before a connection exists.
-   These are the messages the gateway passes to the browser, observer and packet link. */
+/* Messages for answering pings, finding System Link games and opening or closing connections.
+   The gateway carries them outside any connection. The browser collects search replies.
+   The observer handles connection requests. The packet link finds the connection for a reply
+   or close notice by the sender's address. */
 
 #ifndef NETWORK_CONNECTION_MESSAGES_H
 #define NETWORK_CONNECTION_MESSAGES_H
@@ -46,24 +48,24 @@ enum e_connect_refusal
 };
 
 /* The game answers a ping but never sends one. */
-struct s_network_message_ping
+struct s_network_message_echo_request
 {
 	word identifier;
 	byte unknown02[2];
 	long timestamp;
 	bool ignored_flag;  /* sent after the timestamp, ignored when replying */
 };
-CHECK_SIZE(s_network_message_ping, 0xc);
+CHECK_SIZE(s_network_message_echo_request, 0xc);
 
 /* The answer repeats the identifier and the time of the ping. */
-struct s_network_message_pong
+struct s_network_message_echo_reply
 {
 	word identifier;
 	byte unknown02[2];
 	long timestamp;
 	long state;                     /* the game sends k_pong_state and accepts 0 through 2 */
 };
-CHECK_SIZE(s_network_message_pong, 0xc);
+CHECK_SIZE(s_network_message_echo_reply, 0xc);
 
 /* A search for sessions on the local network. The ID is a random one that the replies repeat. A request to
    join starts with the same two fields and has the ID of the session. */
@@ -88,7 +90,7 @@ CHECK_SIZE(s_network_message_search_reply, 0x720);
 /* Each machine gives a new connection its next sequence number, skipping NONE. Retries use the same
    number so a reply to an earlier connection with the same machine can be recognized.
    link_connection.cpp sends the signed local sequence. The codec reads all 32 bits as a dword. */
-struct s_network_message_connect_request
+struct s_network_message_connection_request
 {
 	dword sequence;
 	dword flags;                    /* e_link_connection_flags of the sender */
@@ -96,7 +98,7 @@ struct s_network_message_connect_request
 
 /* A refusal echoes the sequence of the rejected request. An invalid request ends the attempt.
    An unknown machine or an address that is not ready leaves the attempt open for a retry. */
-struct s_network_message_connect_refuse
+struct s_network_message_connection_refusal
 {
 	long receiver_sequence;
 	long reason;                    /* an e_connect_refusal */
@@ -104,7 +106,7 @@ struct s_network_message_connect_refuse
 
 /* The accepting machine echoes the requester's sequence in receiver_sequence and supplies its own
    in sender_sequence. */
-struct s_network_message_connect_establish
+struct s_network_message_connection_established
 {
 	long receiver_sequence;
 	long sender_sequence;

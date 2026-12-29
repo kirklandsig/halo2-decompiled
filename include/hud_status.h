@@ -31,7 +31,8 @@ enum e_score_display_type
 };
 
 /* The local player's score and rival, clock and objectives, passed from the game rules to the HUD.
-   The score or number of rounds needed to fill the HUD bar is its limit.
+   name holds the game variant's name. limit is the score or number of rounds that fills the HUD bar.
+   charge_fraction measures bomb charge in Assault or progress toward neutralizing or capturing a territory in Territories.
    The zones are the territories of a Territories game that have a map marker. For a held territory zone_progress is
    the fraction left to defend. For a neutral one it is the progress of the player furthest along. */
 struct s_player_score_display
@@ -156,7 +157,7 @@ struct s_hud_weapon_record
 	bool is_locking_on;
 	bool has_target_lock;
 	byte unknown27[0x1];
-	real target_fraction;
+	real target_fraction; /* Progress toward a target lock. Zero again once the target is locked. */
 	point3f target_position; /* World point projected for the lock indicator. */
 };
 CHECK_SIZE(s_hud_weapon_record, 0x38);

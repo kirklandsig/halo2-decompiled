@@ -5,7 +5,9 @@
 
 class c_havok_list_description_storage;
 
-/* The cleanup callback destroys the description in place and leaves its memory to the caller. */
+/* The cleanup callback destroys the description in place and leaves its memory to the caller.
+   c_havok_list_description_storage is a view of s_havok_shape_list_info that gives each
+   array a destructor. */
 void __cdecl havok_shape_list_release_description(c_havok_list_description_storage *object);
 
 #endif

@@ -61,8 +61,9 @@ void __stdcall camera_effects_on_damage(
 	long user_index, long tag_index, void *owner, void *direction, long unused, real flash_scale, real feedback_scale,
 	bool lights_indicators);
 
-/* Applies scripted shake to the view matrix, or the player's kick and shake if no script is shaking
-   the camera. Leaves the matrix alone for NONE. */
+/* Adds scripted shake to the caller's adjustment in view space, or the player's kick and shake
+   if no script is shaking the camera. The caller applies the adjustment to the finished view.
+   Leaves the matrix alone for NONE. */
 void __stdcall camera_effects_apply_motion(long local_index, transform4x3f *matrix);
 
 #endif

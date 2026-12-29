@@ -498,11 +498,11 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 	// Final standings compare rounds won, then total plus round score, then optionally
 	// kills, fewer deaths and assists. The host adds the last round to the total without
 	// clearing its score during the countdown, so the comparison can count it twice.
-	s_score_display display;
-	game_engine_build_standings(&display, g_current_game->finish_countdown_started != false, true);
-	long total_rows = display.team_count + display.player_count + k_heading_rows;
-	long scoreboard_height = (display.team_count ? k_team_section_gap : 0) +
-		(display.team_count + display.player_count) * k_scoreboard_row_height + k_heading_height;
+	s_standings standings;
+	game_engine_build_standings(&standings, g_current_game->finish_countdown_started != false, true);
+	long total_rows = standings.team_count + standings.player_count + k_heading_rows;
+	long scoreboard_height = (standings.team_count ? k_team_section_gap : 0) +
+		(standings.team_count + standings.player_count) * k_scoreboard_row_height + k_heading_height;
 
 	// Hide scores in one-point rounds until the finish countdown.
 	// A single-round game with that target shows no scores until then. It never shows rounds won.
@@ -619,12 +619,12 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 
 	// List teams in rank order. Keep empty teams visible in a dimmer color.
 	// A rank is twice the count of teams or players ahead, plus one for a tie. The count stops at the first
-	// team or player behind. It can miss a better player on a tied team because the display orders tied teams
+	// team or player behind. It can miss a better player on a tied team because the standings order tied teams
 	// by index and the rank comparison ignores that index. Divide the rank by two to drop the tie bit,
 	// then add one to get the place to show.
-	for (long team_row = 0; team_row < display.team_count; ++team_row)
+	for (long team_row = 0; team_row < standings.team_count; ++team_row)
 	{
-		long team = display.teams[team_row];
+		long team = standings.teams[team_row];
 		real row_fraction = (real)row_number / (real)total_rows;
 		real row_alpha = PIN((alpha - row_fraction * k_row_fade_delay) * k_row_fade_rate, 0.0f, 1.0f);
 		s_event_name_buffer name;
@@ -643,22 +643,22 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 		if (game_engine_is_team_game() && team >= 0 && team < k_variant_team_limit)
 			active = (g_multiplayer_match_state->playing_teams & (1 << team)) != 0;
 		game_engine_team_row_build(&row_position, (s_team_row_columns const *)panel, &color, row_alpha, name.text,
-			display.team_ranks[team_row] / 2 + 1, SCOREBOARD_TEAM_SCORES(scores, team)->rounds_won, score_value,
+			standings.team_ranks[team_row] / 2 + 1, SCOREBOARD_TEAM_SCORES(scores, team)->rounds_won, score_value,
 			!active, &panel->teams[team_row]);
 	}
-	panel->team_count = display.team_count;
+	panel->team_count = standings.team_count;
 
 	// Separate the two lists only when there are teams.
 	if (panel->team_count)
 		row_position.y += k_team_section_gap;
-	for (long player_row = 0; player_row < display.player_count; ++player_row)
+	for (long player_row = 0; player_row < standings.player_count; ++player_row)
 	{
-		long row_player = display.players[player_row];
+		long row_player = standings.players[player_row];
 		s_player_datum *player = PLAYER_DATUM_AT(row_player);
 		real row_fraction = (real)row_number / (real)total_rows;
 		real row_alpha = PIN((alpha - row_fraction * k_row_fade_delay) * k_row_fade_rate, 0.0f, 1.0f);
 		++row_number;
-		long place = display.player_ranks[player_row] / 2 + 1;
+		long place = standings.player_ranks[player_row] / 2 + 1;
 		bool dim = false;
 
 		// Use the team's place if listed in team standings. Read team and appearance by
@@ -666,10 +666,10 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 		char const &team = *(char *)((byte *)player + offsetof(s_player_datum, team));
 		if (game_engine_is_team_game() && team != NONE)
 		{
-			for (long team_row = 0; team_row < display.team_count; ++team_row)
-				if (team == display.teams[team_row])
+			for (long team_row = 0; team_row < standings.team_count; ++team_row)
+				if (team == standings.teams[team_row])
 				{
-					place = display.team_ranks[team_row] / 2 + 1;
+					place = standings.team_ranks[team_row] / 2 + 1;
 					break;
 				}
 		}
@@ -695,7 +695,7 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 			&color, dim, &panel->players[player_row].row, columns);
 		panel->players[player_row].is_viewing_player = row_player == player_index;
 	}
-	panel->player_count = display.player_count;
+	panel->player_count = standings.player_count;
 }
 
 #undef SCOREBOARD_TEAM_SCORES

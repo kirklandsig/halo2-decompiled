@@ -89,7 +89,7 @@ public:
 	char solver_usage[sizeof(c_havok_island_solver_usage)];
 };
 
-// The whole island. The removal is a method of its second base, the pair listener.
+// The island from its start. The removal is a method of its second base, the pair listener.
 class c_havok_collision_cache_island : public c_havok_pair_island_prefix, public c_havok_island_pair_cache
 {
 };
@@ -154,7 +154,7 @@ void c_havok_island_pair_cache::havok_island_remove_pair(s_havok_cached_pair_key
 		}
 		{
 			s_havok_pair_agent_record *found = next;
-			// The extra references match the original's code. Advancing next alone omits it from the output.
+			// The extra references match the original's code. Advancing next without copying skips the matching record.
 			s_havok_pair_agent_record *&ended = found;
 			havok_cached_agent_end(ended->agent);
 		}
@@ -197,8 +197,8 @@ void c_havok_island_pair_cache::havok_island_remove_pair(s_havok_cached_pair_key
 	}
 
 	{
-		// The island that added the pair holds its record, and that can be the other body's island.
-		// Search the other island's records, or this island's if both bodies belong to it. Preserve their order.
+		// The other body's island can hold the record. Search that island's records, or this island's if both
+		// bodies belong to it. Preserve their order.
 		c_havok_collision_cache_island *island = havok_collidable_get_island(first);
 		if (island == static_cast<c_havok_collision_cache_island *>(this))
 		{

@@ -55,8 +55,9 @@ static inline long sound_play_unpositioned(s_sound_label_play const *play)
 }
 
 /* Plays a sound at a fixed point of the world beside the first assigned local player's camera, if that camera is
-   active. The point lies at the sound's minimum distance and at an angle in degrees from the camera's forward toward
-   its left. With no assigned player, NONE indexes the memory before the cameras. */
+   active. The distance is the sound's minimum distance times the camera scale. The angle runs in degrees from the
+   camera's forward toward its left. The scale argument selects the lower gain, pitch and skip chance at 0 and the
+   upper values at 1. With no assigned player, NONE indexes the memory before the cameras. */
 // @retail 0x189b20
 void sound_play_at_camera_angle(long tag_index, real angle_degrees, real scale)
 {

@@ -10,6 +10,6 @@ extern s_slot_action_handler g_actor_behavior_suppressive_fire;
 
 /* Returns 1 if sight is blocked near the target and its recorded location is less than three units from the
    last sighting. Returns zero without tracking or if either test fails. */
-short __stdcall actor_behavior_suppress_priority(long actor_index);
+short __stdcall actor_behavior_suppressive_fire_priority(long actor_index);
 
 #endif

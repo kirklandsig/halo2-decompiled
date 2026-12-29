@@ -36,7 +36,7 @@ static inline long network_session_time_since(long time)
 
 /* Processes queued requests to join the session. A machine that is not the host, or a host that cannot take
    joins now, refuses the whole queue.
-   Otherwise it handles requests that do not reserve places first. The client mode determines whether
+   Otherwise it first handles requests that do not reserve places. The client mode determines whether
    to hold the rest, refuse them or try to admit the highest-scoring party and score the queue again. */
 // @retail 0x6d4c0
 void __stdcall session_client_update_requests(void *session_client)
@@ -137,7 +137,8 @@ void __stdcall session_client_update_requests(void *session_client)
 		s_session_request *best = NULL;
 		summary = (s_session_summary *)session_get_roster_summary(session);
 		/* The hopper is the matchmaking playlist. Its rules determine which parties can join.
-		   Each admission can change which party sizes fit or can fill a missing team.
+		   Each admission can change the allowed party sizes in ratings.add_mask.
+		   ratings.group_mask marks sizes that can supply a missing team.
 		   Both masks use bit zero for a party of one. */
 		s_matchmaking_ratings ratings;
 		bool valid = matchmaking_session_rate_players(session, &ratings);

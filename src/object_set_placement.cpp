@@ -20,6 +20,9 @@
 // Sets an object's position and orientation and returns true if the position is accepted or omitted.
 // A null position or forward preserves that part of the placement. A new forward requires up.
 // An out-of-bounds position on a parentless object returns false but leaves the other updates in effect.
+// update refreshes nodes and bounds. physics asks the bodies to follow. A machine's bodies require force.
+// Unless keep_partition is set, an object in clusters rejoins them using location. If location is null,
+// the search tries the bounding sphere's center first, then the object's position.
 // Rejoining clusters can mark the object for deletion.
 // @retail 0xb7430
 bool __stdcall object_set_placement(long object_index, point3f const *position, vector3f const *forward,

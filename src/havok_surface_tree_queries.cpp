@@ -24,7 +24,7 @@
 
 // The full grid divides each step of the root cell into 2 to the power of this.
 enum { k_havok_grid_fraction_bits = 16 };
-// The reach of a sphere along a diagonal of all three axes, in radii. The sphere walk tells why it is generous.
+// The three-axis split test uses this many radii on either side of the projected center.
 #define k_havok_grid_diagonal_radius_scale 4
 
 // havok_tree_query_transformed_box reads each mask as a vector of four words.
@@ -547,7 +547,7 @@ void c_havok_tree_box_query::havok_tree_query_transformed_box(void const *tree_,
 	bounds.maximum = _mm_add_ps(bounds.maximum, matrix->position);
 	bounds.minimum = _mm_add_ps(bounds.minimum, matrix->position);
 
-	// Each vector is rounded one coordinate at a time in the full grid.
+	// Subtracting one full grid unit from both rounded ends shifts the box without changing its size.
 	float const *minimum = bounds.minimum.m128_f32;
 	float const *maximum = bounds.maximum.m128_f32;
 	lower[0] = havok_tree_round_bounds_coordinate((minimum[0] - tree->origin[0]) * tree->scale) - 1;
@@ -583,7 +583,7 @@ void c_havok_tree_bounds_query::havok_tree_query_bounds(void const *tree_, const
 	keys = keys_;
 	tree = (s_havok_surface_tree const *)tree_;
 
-	// Each vector is rounded one coordinate at a time in the full grid.
+	// Subtracting one full grid unit from both rounded ends shifts the box without changing its size.
 	float const *minimum = bounds->minimum.m128_f32;
 	float const *maximum = bounds->maximum.m128_f32;
 	lower[0] = havok_tree_round_bounds_coordinate((minimum[0] - tree->origin[0]) * tree->scale) - 1;
@@ -672,8 +672,8 @@ void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk
 		long const op = code;
 		switch (op)
 		{
-		// The center lies at position along the sum or difference that the command splits, and the sphere
-		// reaches extent to either side of it. The first child ends at first_maximum and the second begins
+		// The center lies at position along the sum or difference that the command splits, and the test
+		// covers extent to either side of it. The first child ends at first_maximum and the second begins
 		// at second_minimum.
 		// Enlarge the radius by half and one step for the diagonal test. Along a sum or difference
 		// of two coordinates a sphere reaches the square root of two (about 1.41) times its radius.
@@ -1024,7 +1024,7 @@ void c_havok_tree_sphere_query::havok_tree_query_sphere(void const *tree_, const
 	s_havok_surface_tree const *tree = (s_havok_surface_tree const *)tree_;
 	unsigned char const *const &nodes = tree->nodes;
 	keys = keys_;
-	// The centre and radius share a vector but only the centre needs the origin offset.
+	// The center and radius share a vector but only the center needs the origin offset.
 	float const *sphere_components = sphere->m128_f32;
 	centre[0] = havok_tree_round_sphere_value((sphere_components[0] - tree->origin[0]) * tree->scale) - 1;
 	centre[1] = havok_tree_round_sphere_value((sphere_components[1] - tree->origin[1]) * tree->scale) - 1;

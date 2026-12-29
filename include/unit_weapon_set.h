@@ -8,7 +8,8 @@
 
 #pragma pack(push, 2)
 /* The unit accepts a choice only for the current inventory version. Each hand names a slot
-   from 0 to 3, with NONE (0xff in the unsigned view) for an empty hand.
+   from 0 to 3, or NONE for an empty hand. In player_action.h, weapon_index_byte reads the primary
+   slot as an unsigned byte, with 0xff for NONE.
    The two hands cannot select the same occupied slot. */
 struct s_unit_weapon_set
 {

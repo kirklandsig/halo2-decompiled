@@ -1,5 +1,6 @@
 /* Makes new particles, at a given point or from the shape of an emitter, together with the particle
-   systems that are attached to each particle. */
+   systems that are attached to each particle. The caller supplies a cache for the system and location
+   with the shared inputs (k_particle_inputs_shared) ready. Both functions fill in the new particle's inputs. */
 
 #ifndef PARTICLE_SPAWNING_H
 #define PARTICLE_SPAWNING_H

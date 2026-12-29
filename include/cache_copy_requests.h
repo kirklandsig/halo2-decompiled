@@ -55,9 +55,11 @@ long __fastcall map_location_get(char const *map_name);
    The game adds .map before truncating the path. */
 bool __fastcall map_names_equal(char const *map_name, char const *other_map_name);
 
-/* Returns true for a cached map or an accepted request. An existing request gets the new e_map_copy_priority.
-   Rejects a failed map or a new map below the waiting priority. A waiting copy of equal or higher priority
-   stops the active copy if it has not reached cleanup, even when this request is refused. */
+/* Requests a map copy at the given e_map_copy_priority. Returns true for a cached map or an accepted request.
+   An existing request gets the new priority. A new request replaces the waiting request unless the waiting
+   priority is higher. Rejects maps that reach the failure limit.
+   A waiting copy of equal or higher priority stops the active copy if it has not reached cleanup,
+   even when this request is refused. */
 bool __fastcall map_copy_request(char const *map_name, long priority);
 
 #endif

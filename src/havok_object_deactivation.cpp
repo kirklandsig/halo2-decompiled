@@ -11,7 +11,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
 // End ragdoll mode when needed and rebuild any physics component last built while the object was active.
-// A biped with an active ragdoll that uses ragdoll physics first leaves ragdoll mode. The false argument
+// A biped first leaves ragdoll mode if its ragdoll is active and it uses fallen physics. The false argument
 // tells biped_exit_ragdoll not to look for a clear spot. biped_exit_ragdoll also rebuilds the component in
 // the same slot, and that refreshes the active-at-build bit.
 // The game rebuilds the bodies again only if the bit is still set.

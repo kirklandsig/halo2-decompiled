@@ -53,7 +53,8 @@ void player_control_reset_users(void);
    deflection, clamped to 1. Supply at least one sample, evenly spaced from center to full deflection. */
 real __fastcall player_control_sample_response_curve(short count, real const *samples, real deflection);
 
-/* Returns the higher of the two scores of a local player's aim target. */
+/* Returns the higher of the local player's aim assist scores for the primary and offhand weapons.
+   Each score ranges from 0 to 1. Both are zero without a target. */
 real __fastcall player_control_get_aim_score(long user_index);
 
 /* Returns the handle of the player being aimed at, including the slot's identifier.

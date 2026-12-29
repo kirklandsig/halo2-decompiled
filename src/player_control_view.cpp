@@ -167,7 +167,7 @@ void player_control_set_unit(long user_index, long unit_index)
 }
 
 // Gives the unit definition at a tag index. A tag keeps its data and the addresses of its blocks without a type,
-// so the code here casts them, as it does with player_control in the globals tag.
+// so the code here casts them, as it does with player_control_bytes in the globals tag.
 #define PLAYER_CONTROL_UNIT_DEFINITION(index) ((s_unit_definition *)g_tag_instances[(index) & k_tag_index_mask].bytes)
 
 // Finds the local player's camera and eye position. A rider uses the seat's camera.
@@ -637,7 +637,7 @@ void __stdcall player_control_apply_look_delta(long user_index, real yaw_delta, 
 {
 	s_player_control_action_state *entry = player_control_local_state(user_index);
 	real minimum = -k_view_pitch_limit;
-	s_player_look_settings const *settings = (s_player_look_settings const *)g_globals_tag->player_control;
+	s_player_look_settings const *settings = (s_player_look_settings const *)g_globals_tag->player_control_bytes;
 	real maximum = k_view_pitch_limit;
 	s_player_control_camera camera;
 	s_object_marker marker;

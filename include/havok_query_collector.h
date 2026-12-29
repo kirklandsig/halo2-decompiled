@@ -22,7 +22,8 @@ public:
 	real maximum_distance; // Ground and closest point queries start with FLT_MAX.
 };
 
-// The capacity has its high bit set while the array uses the eight slots in the caller.
+// data points to s_havok_stored_contact records. The high bit of capacity marks the caller's
+// eight slots as borrowed. The destructor frees only storage the array owns.
 struct s_query_collector_entries
 {
 	void *data;
@@ -51,7 +52,8 @@ public:
 		((c_havok_contact_array_writer *)this)->havok_contact_array_append((s_havok_found_contact const *)contact);
 	}
 	byte gap_before_entries[8]; // The array starts at 0x10 in both views.
-	// The closest point query has its own inline destructor for the entries.
+	// havok_component_closest_point.cpp defines the macro and the entries view below.
+	// Its inline destructor uses sizeof(s_havok_stored_contact) to match the original's code.
 #ifdef HAVOK_DISTANCE_CONTACT_ENTRIES
 	s_query_collector_entries_view entries;
 #else

@@ -7,6 +7,8 @@
 // Writes the report as one line of text (file, line number, ID, title and message) and calls the function
 // for its level. Level 0 reports an error. Levels 0 through 3 receive the text.
 // Other levels call a function without it.
+// Passing true to the stream constructor clears the buffer and reserves the last byte for a terminating zero.
+// The stream discards text beyond the first 511 bytes.
 // @retail 0x2d8080
 void c_havok_default_error_handler::show(long level, char const *title, long id,
 	char const *message, char const *file, long line, s_havok_boolean_flag unused_flag)

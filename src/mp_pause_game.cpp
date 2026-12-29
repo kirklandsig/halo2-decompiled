@@ -59,7 +59,7 @@ public:
 	c_mp_pause_game_screen(long channel, long window_slot, word user_flags);
 
 	virtual void update_tree();
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
@@ -95,7 +95,7 @@ screen_load_proc c_mp_pause_game_screen::get_load_proc()
 /* Handles pause screen input and returns true if the event is handled. B or Back starts
    the closing animation, just as on the campaign pause screen. The base screen handles
    other events. */
-bool c_mp_pause_game_screen::handle_event(s_widget_event *event)
+bool c_mp_pause_game_screen::on_event(s_widget_event *event)
 {
 	bool result;
 
@@ -106,7 +106,7 @@ bool c_mp_pause_game_screen::handle_event(s_widget_event *event)
 	}
 	else
 	{
-		result = c_ui_screen::handle_event(event);
+		result = c_ui_screen::on_event(event);
 	}
 	return result;
 }
@@ -210,7 +210,7 @@ void mp_pause_game_list_choose_quit(c_ui_screen *screen, s_widget_event_header *
 		{
 			if (player_slot_count_guests(controller_index) > 0)
 			{
-				dialog_ok_show(screen->get_channel(), _dialog_guests_still_signed_in, screen->get_window_slot(), 1 << controller_index, 0, 0);
+				dialog_ok_show(screen->get_window_channel(), _dialog_guests_still_signed_in, screen->get_window_slot(), 1 << controller_index, 0, 0);
 				return;
 			}
 			dialog_id = _dialog_quit_one_of_several_accounts;
@@ -256,7 +256,7 @@ void mp_pause_game_list_choose_quit(c_ui_screen *screen, s_widget_event_header *
 	{
 		dialog_id = is_party_leader ? _dialog_quit_network_game_as_leader : _dialog_quit_network_game_as_member;
 	}
-	dialog_confirm_show(screen->get_channel(), screen->get_window_slot(), 1 << (*controller)->controller_index, mp_pause_game_quit_confirmed, dialog_id);
+	dialog_confirm_show(screen->get_window_channel(), screen->get_window_slot(), 1 << (*controller)->controller_index, mp_pause_game_quit_confirmed, dialog_id);
 	screen->start_animation(_widget_animation_close);
 }
 
@@ -295,13 +295,13 @@ void mp_pause_game_list_choose_settings(c_ui_screen *screen, s_widget_event_head
 	if (mp_pause_game_controller_settings_only((*controller)->controller_index))
 	{
 		window = screen->get_window_slot();
-		channel = screen->get_channel();
+		channel = screen->get_window_channel();
 		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, channel, window, (long)mp_controller_settings_screen_load);
 	}
 	else
 	{
 		window = screen->get_window_slot();
-		channel = screen->get_channel();
+		channel = screen->get_window_channel();
 		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, channel, window, (long)mp_player_settings_screen_load);
 	}
 	parameters.load(&parameters);
@@ -318,7 +318,7 @@ void mp_pause_game_list_choose_handicap(c_ui_screen *screen, s_widget_event_head
 	screen->start_animation(_widget_animation_close);
 	parameters.unused0c = 0;
 	window = screen->get_window_slot();
-	channel = screen->get_channel();
+	channel = screen->get_window_channel();
 	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, channel, window, (long)handicap_settings_screen_load);
 	parameters.load(&parameters);
 }
@@ -355,7 +355,7 @@ void mp_pause_game_list_choose_change_teams(c_ui_screen *screen, s_widget_event_
 
 		parameters.unused0c = 0;
 		window = screen->get_window_slot();
-		channel = screen->get_channel();
+		channel = screen->get_window_channel();
 		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, channel, window, (long)mp_change_teams_screen_load);
 		parameters.load(&parameters);
 	}
@@ -371,7 +371,7 @@ void mp_pause_game_list_choose_squad_privacy(c_ui_screen *screen, s_widget_event
 
 	parameters.unused0c = 0;
 	window = screen->get_window_slot();
-	channel = screen->get_channel();
+	channel = screen->get_window_channel();
 	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, channel, window, (long)squad_privacy_screen_load);
 	parameters.load(&parameters);
 }
@@ -385,7 +385,7 @@ void mp_pause_game_list_choose_end_game(c_ui_screen *screen, s_widget_event_head
 
 	if (network_session_manager_is_leader() && mode != _lobby_mode_matchmaking)
 	{
-		dialog_confirm_show(screen->get_channel(), screen->get_window_slot(), 1 << (*controller)->controller_index, mp_pause_game_end_game_confirmed, _dialog_end_game);
+		dialog_confirm_show(screen->get_window_channel(), screen->get_window_slot(), 1 << (*controller)->controller_index, mp_pause_game_end_game_confirmed, _dialog_end_game);
 		screen->start_animation(_widget_animation_close);
 	}
 }
@@ -399,14 +399,14 @@ c_mp_pause_game_list_item::c_mp_pause_game_list_item()
    Start, B and Back start the menu's closing animation. The base list entry
    handles other events. */
 // @retail 0x2326ce
-bool c_mp_pause_game_list_item::handle_event(s_widget_event *event)
+bool c_mp_pause_game_list_item::on_event(s_widget_event *event)
 {
 	if (event->type == _widget_event_button && (event->param == _gamepad_button_start || event->param == _gamepad_button_back || event->param == _gamepad_button_b))
 	{
 		get_screen()->start_animation(_widget_animation_close);
 		return true;
 	}
-	return c_ui_list_entry::handle_event(event);
+	return c_ui_list_entry::on_event(event);
 }
 
 /* Builds the pause menu rows and connects them to the selection handler.
@@ -441,8 +441,8 @@ c_mp_pause_game_list::c_mp_pause_game_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
-/* Runs the action chosen by the player. The selected list entry stores the action number,
-   which can differ from its position in the list. */
+/* Runs the chosen action. item points to the selected row's datum index or to NONE for an empty row.
+   The record stores the action number, which can differ from the row's position in the list. */
 // @retail 0x2328b5
 void c_mp_pause_game_list::handle_item(s_widget_event_header **controller, long *item)
 {

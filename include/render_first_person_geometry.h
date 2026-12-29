@@ -13,8 +13,8 @@ struct s_planar_camera_source;
 void __fastcall visibility_build_for_camera(
 	s_planar_camera_source const *camera_source, byte const *projection, long object_index, long cluster_index);
 
-/* Lights first-person geometry in the given depth layer (e_depth_layer_mode), skipping empty light lists
-   and disabling shadows. Always returns true. */
+/* Lights first-person geometry without shadows. Skips cached lights with no first-person geometry.
+   mode (e_depth_layer_mode) selects the near layer, the far layer or both. Always returns true. */
 bool __fastcall first_person_geometry_draw_lights(long mode);
 
 /* Queues the visible first-person parts and particles of the depth layer (e_depth_layer_mode) and draws

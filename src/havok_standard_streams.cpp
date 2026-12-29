@@ -7,8 +7,8 @@
 #include "havok_reference.h"
 #include "havok_service_replacement.h"
 
-// Releases one reference and deletes the stream at zero unless it belongs to the cache.
-// Streams in the cache keep one reference when the last user releases them.
+// Releases one reference and deletes the stream at zero. A stream in the loaded map's tag memory
+// keeps one reference instead.
 static void release_stream_reference(c_havok_referenced_object *stream)
 {
 	--stream->reference_count;

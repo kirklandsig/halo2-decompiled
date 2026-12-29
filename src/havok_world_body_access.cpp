@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
-// Havok uses these accessors to anchor constraints, restore body motion, check collision pairs
-// and find the listener that runs last after a simulation step.
-// If entity construction fails, the release routine returns the memory to the game's allocator.
+// These accessors return the world's fixed body, a body's saved motion, the final post-simulation
+// listener and the filter for first contact searches.
+// The release routine returns an entity's memory to the game's allocator.
 #include "globals.h"
 #include "havok_entity_registry.h"
 #include "havok_world.h"
@@ -13,7 +13,8 @@ struct s_havok_entity_allocation_header
 	unsigned short size;
 };
 
-// Frees the entity's block through the game allocator using its stored size and allocation tag 0x28.
+// The entity's operator delete from HAVOK_REFERENCED_NEW releases the block the same way,
+// with its stored size and tag 0x28. It runs on deletion or if construction fails.
 // @retail 0x30c150
 void __cdecl havok_entity_free_block(s_havok_entity_allocation_header *block)
 {

@@ -28,10 +28,9 @@ struct s_havok_null_pair_listener : c_havok_broadphase_pair_listener
 	virtual void pair_removed(void const *) {}
 };
 
-/* The world selects a listener by the kinds of the first and second endpoints, the two collidables of a pair, in
-   that order.
+/* The world sets the listeners. The first collidable's kind selects the row and the second's selects the column.
    c_havok_overlap_dispatcher in havok_overlap_dispatcher.h is a view of this table. Its function
-   havok_broadphase_dispatch_pair_changes calls the listeners. */
+   havok_broadphase_dispatch_pair_changes looks up and calls the listener for each overlap it reports. */
 class c_havok_pair_dispatch_table
 {
 public:

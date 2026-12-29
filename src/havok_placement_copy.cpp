@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // A linear cast copies the placement so it can move the copy without moving the body.
-// The first two vectors hold the previous and current positions of a moving body or the
+// The first two vectors hold the previous and current centers of mass of a moving body or the
 // bounds of a placed query volume. The last four hold the transform.
 
 #include "havok_pair_linear_cast.h"

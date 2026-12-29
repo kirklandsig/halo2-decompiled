@@ -8,12 +8,13 @@ struct s_havok_component;
 /* Builds bodies and joints for the version of each model region that the object currently uses.
    These versions are called the active region permutations.
    An object outside the active set (its header lacks k_object_header_active) gets only fixed bodies,
-   unless it is a machine. all_fixed takes precedence.
+   unless it is a machine. all_fixed makes every body fixed and overrides all_keyframed.
    all_keyframed makes bodies follow prescribed motion. It leaves fixed bodies unchanged and lets
    bodies keep their motion if their node has a flag for it.
    uses_sweep requests shapes that test the space movable bodies cross in one tick.
-   A body without a node is preferred as the main body, then the lowest node index. If the first
-   joint to the world holds the chosen body, the component has no main body.
+   The main body supplies the object's pose. The first model body in each group determines its
+   node. A group without a node wins, otherwise the lowest node index wins. If the first joint
+   to the world holds the chosen body, the component has no main body.
    Returns the highest level among the model bodies used, or zero if the model is unavailable.
    The model gives each body a level. A phantom, a volume that tracks the objects in it and can
    push them, acts only on a range of levels and on level zero. */

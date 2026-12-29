@@ -41,8 +41,9 @@ struct s_havok_constraint_body_view : hkRigidBody
 };
 
 /* Replaces a linear row's correction with the spring's rest length minus its measured length,
-   multiplied by the solver's error scale. rows_back is 1 for the last row written. */
-void __cdecl havok_solver_set_spring_error(float length_error, __m128 const *solver_input,
+   multiplied by inverse_substep_time to turn distance into speed. solver_input points to
+   s_havok_constraint_row_input. rows_back is 1 for the last row written. */
+void __cdecl havok_solver_set_spring_error(float missing_length, __m128 const *solver_input,
 	s_havok_joint_operation_cursors const *output, long rows_back);
 
 /* Starts a contact modifier, such as one that changes the masses of the bodies for their contacts.

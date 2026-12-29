@@ -1,7 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
 /* A script command moves units whose actors cannot activate to squad starting locations.
-   An actor cannot activate while its unit's root (the outermost parent, or the unit itself) is hidden
-   or outside the level structure.
+   An actor cannot activate while its unit's root (the outermost parent, or the unit itself) is removed
+   from the world or outside the level structure.
    The command includes unassigned actors waiting to join a selected squad. */
 
 #include "squads.h"
@@ -43,7 +43,8 @@ __forceinline real point3d_distance_squared(point3f const *from, point3f const *
 	return dz * dz + dy * dy + dx * dx;
 }
 
-/* Transforms a squad start from its node's coordinates to world coordinates. If the node is
+/* A squad start can move with an object node, such as a lift's platform.
+   Convert the start to world coordinates. If it has no binding or the node is
    unavailable, use the stored coordinates, just as in the distance test below.
    The original inlines path_point_get_world_position here. */
 __forceinline void squad_start_get_world_position(s_path_node_position const *start_position, point3f *world_position)
@@ -69,11 +70,11 @@ void ai_relocate_disabled_units(long ai_index)
 	if (ai_index_get_type(ai_index) == _ai_index_type_squad || ai_index_get_type(ai_index) == _ai_index_type_squad_group)
 	{
 		// Visit the requested squad or all squads in the group.
-		s_ai_squad_iterator squad_iterator;
-		ai_squad_iterator_new_inline(&squad_iterator, ai_index);
-		while (ai_squad_iterator_next(&squad_iterator))
+		s_ai_squad_iterator squad_walk_state;
+		ai_squad_iterator_new_inline(&squad_walk_state, ai_index);
+		while (ai_squad_iterator_next(&squad_walk_state))
 		{
-			s_squad_placement_definition *squad = &g_scenario->squads[squad_iterator.squad_index & k_ai_index_value_mask];
+			s_squad_placement_definition *squad = &g_scenario->squads[squad_walk_state.squad_index & k_ai_index_value_mask];
 			if (squad->count > 0)
 			{
 				long candidate_count = 0;
@@ -82,9 +83,9 @@ void ai_relocate_disabled_units(long ai_index)
 				long candidates[k_maximum_actors];
 
 				// Collect both lists before moving anyone. A move can change squad membership.
-				// A unit cannot activate if its root is hidden or outside the structure.
+				// A unit cannot activate if its root is removed from the world or outside the structure.
 				s_squad_actor_iterator member_iterator;
-				squad_actors_begin(&member_iterator, squad_iterator.squad_index);
+				squad_actors_begin(&member_iterator, squad_walk_state.squad_index);
 				// Both candidate walks and the move use s_actor_view to match the original's code.
 				s_actor_view *candidate_actor;
 				while ((candidate_actor = (s_actor_view *)squad_actors_next(&member_iterator)) != NULL)
@@ -101,7 +102,7 @@ void ai_relocate_disabled_units(long ai_index)
 					long candidate_index = unassigned_actor_index;
 					s_actor_view *candidate_actor = (s_actor_view *)actor_datum_get(candidate_index);
 					if (!actor_can_activate(candidate_index) && candidate_actor->unit_index != NONE &&
-						candidate_actor->intended_squad_index == squad_iterator.squad_index)
+						candidate_actor->intended_squad_index == squad_walk_state.squad_index)
 						candidates[candidate_count++] = candidate_index;
 					unassigned_actor_index = candidate_actor->next_actor_index;
 				}
@@ -168,17 +169,18 @@ void ai_relocate_disabled_units(long ai_index)
 						object_set_position_and_axes(actor->unit_index, &nearest_start, NULL, NULL, NULL, false);
 						used_starts[start_index >> (long)k_start_word_shift] |= 1UL << (start_index & (long)k_start_bit_mask);
 						moved_count++;
+						// The update returns whether the actor can activate at the new location.
 						if (actor_update_bsp_locations(actor_index))
 						{
-							if (actor->intended_squad_index == squad_iterator.squad_index)
+							if (actor->intended_squad_index == squad_walk_state.squad_index)
 							{
 								actor_remove_from_unassigned_list(actor_index);
-								squad_add_actor(actor_index, (short)squad_iterator.squad_index, true);
+								squad_add_actor(actor_index, (short)squad_walk_state.squad_index, true);
 							}
 						}
-						else if (actor->squad_index == squad_iterator.squad_index)
+						else if (actor->squad_index == squad_walk_state.squad_index)
 						{
-							actor->intended_squad_index = squad_iterator.squad_index;
+							actor->intended_squad_index = squad_walk_state.squad_index;
 							squad_remove_actor(actor_index, false);
 							if (g_ai_shared_state->active)
 							{
@@ -195,7 +197,7 @@ void ai_relocate_disabled_units(long ai_index)
 				}
 
 				if (moved_count > 0)
-					squad_initialize_orders_and_activity(squad_iterator.squad_index);
+					squad_initialize_orders_and_activity(squad_walk_state.squad_index);
 			}
 		}
 	}

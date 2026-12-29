@@ -1,8 +1,8 @@
 /* Lists the types of network message and declares the table that describes them. The connection streams and the
    gateway, which exchanges messages without a connection, share the table. They use it to check message sizes
    and select the functions that write and read each message.
-   The functions after the registration functions pack and unpack session settings, player actions and results,
-   which can also travel as parts of larger messages. */
+   The remaining functions pack and unpack parts of messages, compare player actions and read the session
+   clock for time synchronization. */
 
 #ifndef NETWORK_MESSAGE_TYPES_H
 #define NETWORK_MESSAGE_TYPES_H
@@ -14,6 +14,7 @@
 /* The eight-bit type in a message header is the index into the table, so the order matters. */
 enum e_network_message_type
 {
+	/* Pings and searches for System Link games. */
 	_network_message_type_ping,
 	_network_message_type_pong,
 	_network_message_type_broadcast_search,
@@ -29,6 +30,10 @@ enum e_network_message_type
 	_network_message_type_leave_acknowledge,
 	_network_message_type_session_disband,
 	_network_message_type_session_boot,
+	/* The host proposes a successor with host_handoff. Peers echo the choice with peer_handoff.
+	   host_transition tells the successor to take over. The new host sends host_reestablish and
+	   peers reply with peer_reestablish. A machine that denies being the host can name the host
+	   in host_decline. A peer announces itself on a new channel with peer_establish. */
 	_network_message_type_host_handoff,
 	_network_message_type_peer_handoff,
 	_network_message_type_host_transition,
@@ -36,9 +41,13 @@ enum e_network_message_type
 	_network_message_type_host_decline,
 	_network_message_type_peer_reestablish,
 	_network_message_type_peer_establish,
+	/* Peers vote for a new host when they lose contact with the old one. */
 	_network_message_type_election,
 	_network_message_type_election_refuse,
+	/* A peer requests the session time and the host replies with the same message type. */
 	_network_message_type_time_synchronize,
+	/* The host sends membership_update and player_refuse. The other membership messages carry
+	   requests and reports to the host. */
 	_network_message_type_membership_update,
 	_network_message_type_peer_properties,
 	_network_message_type_delegate_leader,
@@ -47,10 +56,13 @@ enum e_network_message_type
 	_network_message_type_player_refuse,
 	_network_message_type_player_remove,
 	_network_message_type_player_properties,
+	/* The host sends session settings. Peers request changes, control the countdown and acknowledge mode changes. */
 	_network_message_type_parameters_update,
 	_network_message_type_parameters_request,
 	_network_message_type_countdown_timer,
 	_network_message_type_mode_acknowledge,
+	/* A simulation view represents one remote machine. In a synchronous game clients send their
+	   actions to the host and the host sends the ticks that all machines run. */
 	_network_message_type_view_establishment,
 	_network_message_type_player_acknowledge,
 	_network_message_type_synchronous_update,

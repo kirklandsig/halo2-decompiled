@@ -750,7 +750,7 @@ void cluster_request_resources_at_point(real world_x, real world_y, real world_z
 	point.z = world_z;
 	location_find_for_position(&location, &point);
 	if (location.cluster_index >= 0 && location.cluster_index < bsp->cluster_count)
-		predicted_resources_request(&bsp->clusters[location.cluster_index].predicted_resources,
+		predicted_resources_request(&bsp->clusters[location.cluster_index].expected_resources,
 			_predicted_resources_without_bitmaps);
 }
 
@@ -1860,8 +1860,9 @@ extern s_hs_builtin_signature const g_hs_object_physics_signature =
 	{ _hs_type_object, _hs_type_boolean }
 };
 
-// [64, 65] Set whether a machine's phantoms push with full force even without power, or wake the object.
-// A phantom is a volume that can push the objects inside it. machine_tick reads the flag.
+// [64, 65] Set whether the phantoms of a machine or vehicle push with full force even without power,
+// or wake the object. A phantom is a volume that can push the objects inside it.
+// machine_tick and vehicle_on_simulation_tick read the flag.
 // Waking clears the rest flag and can activate physics bodies for units,
 // machines, crates and creatures.
 // @retail 0x2a1850
@@ -2978,9 +2979,9 @@ extern s_hs_builtin_signature const g_hs_flag_distance_signature =
 struct s_shader_resource_view
 {
 	byte unknown00[0x2c];
-	s_predicted_resource_block predicted_resources;
+	s_predicted_resource_block expected_resources;
 };
-CHECK_OFFSET(s_shader_resource_view, predicted_resources, 0x2c);
+CHECK_OFFSET(s_shader_resource_view, expected_resources, 0x2c);
 
 /* [117, 118] Request resources that the game expects to need for a cluster or a shader.
    The point selects the cluster that contains it. The cluster request skips bitmaps.
@@ -3015,7 +3016,7 @@ void __stdcall hs_evaluate_shader_resources(short function_index, long thread_in
 		long definition_index = arguments[0].long_integer;
 		if (definition_index != NONE)
 			predicted_resources_request(
-				&((s_shader_resource_view *)g_tag_instances[definition_index & k_tag_index_mask].bytes)->predicted_resources,
+				&((s_shader_resource_view *)g_tag_instances[definition_index & k_tag_index_mask].bytes)->expected_resources,
 				_predicted_resources_all);
 		hs_thread_return_value(thread_index, 0);
 	}

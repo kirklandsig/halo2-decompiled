@@ -140,13 +140,13 @@ s_recorded_field *g_recorded_animation_version_fields_table[k_recorded_animation
 	g_recorded_animation_version_4_fields
 };
 
-// Clears the unit's controls and fills them from the recording's field lists through control_version.
-// Version zero uses the first layout. Layouts without a zoom level leave it at NONE.
+// Clears the unit's controls, then reads the fields of versions 1 through control_version from the recording.
+// Version zero counts as version 1. Before version 4 the zoom level stays at NONE.
 // The cursor advances past skipped fields as well as those copied.
 // @retail 0x2c4e10
 void recorded_animation_read_unit_control(s_playback_unit_control_view *control, byte const **cursor, byte control_version)
 {
-	// Both event decoders pass the same unit control buffer.
+	// Both event decoders pass a complete s_unit_control_input as an s_playback_unit_control_view.
 	memset(control, 0, sizeof(s_unit_control_input));
 	((s_unit_control_input *)control)->magnification_step = NONE;
 

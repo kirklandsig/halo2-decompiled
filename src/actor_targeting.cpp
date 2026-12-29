@@ -149,8 +149,8 @@ PRIVATE inline long grenade_type_projectile_index(s_unit_action_grenade const *g
 // Return true if the solver, projectile_solve_launch_trajectory, finds an arc or aims straight.
 // Straight aim succeeds even at zero speed. A fallback arc alone does not count as success.
 // If the first attempt fails and the solver gives a positive minimum speed below the requested speed,
-// try again just above that minimum. The gravity output is zero for a projectile that does not fall.
-// Any other projectile reports its own gravity, even if the solver aims straight.
+// try again just above that minimum. The gravity output is zero unless the projectile has aims_with_gravity
+// and a positive gravity_scale. Then it is the projectile's gravity, even if the solver aims straight.
 // Requesting velocity requires speed_out.
 // @retail 0x1ff200
 bool actor_solve_grenade_trajectory(short grenade_type, point3f const *origin, real speed, point3f const *target,

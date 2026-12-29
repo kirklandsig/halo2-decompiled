@@ -27,8 +27,9 @@ dword const *__fastcall node_masks_combine(dword const *mask, dword const *other
    store keep their values. Weights at or below k_animation_epsilon leave the pose untouched but still
    fetch the clip data.
 
-   A NULL node_mask selects all nodes. Supply the node map in inheritance to remap an inherited clip.
-   NULL uses the same node indices in both poses. */
+   A NULL node_mask selects all nodes. For a clip inherited from another animation graph,
+   inheritance maps that graph's nodes to destination nodes.
+   A NULL inheritance uses the same node indices in both poses. */
 void __fastcall animation_graph_sample_frame(
 	s_graph_tag *graph, c_animation_in_graph animation_id, long node_count, real frame, real weight,
 	s_graph_inheritance *inheritance, dword const *node_mask, real_quaternion_transform *transforms,
@@ -39,7 +40,8 @@ void __fastcall animation_sample_by_ratio(
 	s_graph_tag *graph, c_animation_in_graph animation_id, long node_count, real ratio, real weight,
 	s_graph_inheritance *inheritance, dword const *node_mask, real_quaternion_transform *transforms);
 
-/* Intersect two full masks in place, replacing mask. */
+/* Intersect two masks in place, replacing mask. Both must point to arrays of
+   k_animation_node_mask_words words. Neither can be NULL. */
 void __fastcall node_mask_and(dword *mask, dword const *other);
 
 #endif

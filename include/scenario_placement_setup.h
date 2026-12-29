@@ -1,4 +1,5 @@
-/* Object placement remembers the last structure BSP to tell when the player changes sections. */
+/* Object placement remembers the last structure BSP index to detect a change in the loaded
+   section of the level. */
 
 #ifndef SCENARIO_PLACEMENT_SETUP_H
 #define SCENARIO_PLACEMENT_SETUP_H

@@ -5,7 +5,8 @@
 #include "havok_simple_contact_manager.h"
 
 // Reports to the world and both entities that a contact has ended. The event carries the contact ID, this manager and
-// the two entities stored by it. The event for a new contact has the two contact bodies in place of those entities.
+// the two entities stored by it. A new contact reports the two contact bodies instead. Each identifies
+// the shape, key and placement on one side of the contact.
 // @retail 0x318980
 void c_havok_simple_contact_manager::remove(unsigned short id)
 {

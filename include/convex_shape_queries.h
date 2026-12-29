@@ -37,8 +37,8 @@ struct s_havok_convex_ray_result
 };
 
 /* A view of a shape as its header and what follows it.
-   The first vector holds a triangle's first corner or a box's half extents. For a sphere set,
-   the same offset marks the start of the vertex data. */
+   The first vector holds a triangle's first corner or a box's half extents. For a capsule or
+   a sphere set, the same offset marks the start of the vertex data. */
 struct c_shape_first_vector
 {
 	char header[k_convex_shape_header_size];
@@ -49,7 +49,7 @@ struct c_shape_first_vector
 	};
 
 	void get_first_vertex(__m128 *out) const;
-	/* Returns the start of the whole block regardless of index. */
+	/* Returns the start of the vertex data immediately after the header, regardless of index. */
 	long *get_vertex_storage(long index);
 };
 

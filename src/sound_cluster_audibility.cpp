@@ -20,7 +20,8 @@ enum
 #define k_cluster_distance_intervals 253.0f
 #define k_initial_cluster_distance 255.0f
 
-// Finds a door in the audibility table by its machine's first portal reference, or returns NONE.
+// Returns the first matching door index in the audibility table, or NONE. A door is a machine that opens and closes
+// portals. Its first portal reference is the start of its range in s_machine_portal_references::portal_indices.
 // @retail 0x249e20
 long sound_find_door_by_portal_reference(s_structure_bsp_tag *bsp, long first_portal_reference)
 {
@@ -188,6 +189,8 @@ void sound_cluster_get_door_mask(s_structure_bsp_tag *bsp, dword *bits, long clu
 }
 
 /* Returns the distance sound travels between two clusters in world units, or zero within a cluster.
+   In the audibility table, code 0 means zero distance and 255 means out of hearing.
+   Codes 1 through 254 divide the range from distance_lower to distance_upper into 253 equal steps.
    Without an audibility table it uses the packed distance independently of the blocked bit.
    The cluster indices are compared twice to match the original's code. */
 // @retail 0x249d60

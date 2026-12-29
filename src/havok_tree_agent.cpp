@@ -407,12 +407,12 @@ struct s_havok_tree_pair_side
 };
 
 // Clearing this flag forces a new tree search even when the bounds have barely moved.
+// havok_world_step clears it before advancing the world. Nothing sets it again.
 bool g_havok_tree_agent_reuse_enabled = true;
 
 // The mask clears the sign bit in each of the four lanes.
 extern __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[k_havok_matrix_lane_count];
 
-// The answer of the test below, true if the two corners are close enough.
 struct s_havok_closeness_result
 {
 	bool value;

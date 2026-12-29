@@ -10,7 +10,7 @@
 struct s_upload_storage
 {
 	dword buffer;          /* Address of the allocation, zero if absent. */
-	long capacity;         /* Bytes allocated. */
+	long capacity;         /* Bytes requested, even if allocation fails. */
 	long bytes_written;    /* Includes the eight-byte header once the file is ready. */
 	byte upload_pending;   /* Stays set during retries. */
 	byte unknown_d[0x3];

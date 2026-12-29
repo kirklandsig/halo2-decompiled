@@ -241,7 +241,6 @@ bool __stdcall map_copy_request_by_mode(char const *map_name, long mode)
 
 	if (location != _map_location_cached && location != _map_location_failed)
 	{
-		// Raise the priority if this request is more urgent than the pending one.
 		bool wait = false;
 		long priority;
 
@@ -258,6 +257,7 @@ bool __stdcall map_copy_request_by_mode(char const *map_name, long mode)
 			wait = true;
 			break;
 		}
+		// Request the copy if none is pending, or raise its priority if this request is more urgent.
 		if (cache_copy_priority_inlined(map_name) < priority)
 		{
 			map_copy_request(map_name, priority);
@@ -307,7 +307,8 @@ bool __stdcall map_copy_request_by_mode(char const *map_name, long mode)
 					progress = 0.0f;
 				}
 
-				// Requeue the awaited map if another request displaced it.
+				// The next background copy can displace the awaited map from the only waiting slot.
+				// If it does, ask for the awaited map again.
 				map_load_request_update();
 				if (map_location_get(map_name) == _map_location_none)
 				{
@@ -361,7 +362,7 @@ bool __stdcall map_copy_request_by_mode(char const *map_name, long mode)
 // Reports whether the map copy is missing, pending, ready or failed.
 // A queued copy and one already reading from disc both count as pending.
 // @retail 0x163b20
-long map_location_progress_get(char const *map_name)
+long map_copy_state_get(char const *map_name)
 {
 	long result;
 

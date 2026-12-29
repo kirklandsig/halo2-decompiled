@@ -1259,7 +1259,7 @@ void projectile_play_material_effects(long definition_index, point3f const *poin
    object node. With use_attached_effect the projectile's attached effect, if it has one,
    replaces all other effects and sounds. */
 // @retail 0xfd0e0
-void projectile_play_impact_effects(long definition_index, real effect_scale, real remaining_target_vitality,
+void projectile_play_impact_effects(long definition_index, real effect_strength, real remaining_target_vitality,
 	vector3f const *direction, point3f const *point, vector3f const *normal, word material_index, bool attached,
 	long object_index, long node_index, bool use_attached_effect)
 {
@@ -1290,7 +1290,7 @@ void projectile_play_impact_effects(long definition_index, real effect_scale, re
 			parameters.object_index = object_index;
 			parameters.node_index = node_index;
 		}
-		parameters.scale_a = effect_scale;
+		parameters.scale_a = effect_strength;
 		parameters.markers = markers;
 		parameters.scale_b = remaining_target_vitality;
 		parameters.marker_count = NUMBEROF(markers);
@@ -2336,7 +2336,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 	s_projectile_definition *definition = PROJECTILE_DEFINITION_GET(projectile->tag_index);
 	c_surface_material_index material_index(collision->material_type);
 	vector3f direction = *velocity;
-	real effect_scale = 1.0f;
+	real effect_strength = 1.0f;
 	real remaining_target_vitality = 0.0f;
 	real speed = normalize3d(&direction);
 	long sounds[k_material_effect_layers];
@@ -2635,11 +2635,11 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 	switch (scale_effects_by)
 	{
 	case _scale_effects_by_angle:
-		effect_scale = angle * k_inverse_right_angle;
-		effect_scale = PIN(effect_scale, 0.0f, 1.0f);
+		effect_strength = angle * k_inverse_right_angle;
+		effect_strength = PIN(effect_strength, 0.0f, 1.0f);
 		break;
 	case _scale_effects_by_damage:
-		effect_scale = damage_scale;
+		effect_strength = damage_scale;
 		break;
 	}
 
@@ -2653,7 +2653,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 
 	vector3f_normalize_or_default(&forward, g_real_math_down3d);
 	effect_markers_from_impact(&collision->point, &forward, markers, &collision->plane.n);
-	effect_scale = PIN(effect_scale, 0.0f, 1.0f);
+	effect_strength = PIN(effect_strength, 0.0f, 1.0f);
 	remaining_target_vitality = PIN(remaining_target_vitality, 0.0f, 1.0f);
 
 	{
@@ -2661,7 +2661,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 
 		projectile_effect_parameters_initialize(&parameters);
 		parameters.markers = markers;
-		parameters.scale_a = effect_scale;
+		parameters.scale_a = effect_strength;
 		parameters.scale_b = remaining_target_vitality;
 		parameters.marker_count = NUMBEROF(markers);
 		// Use the collision record for distance checks and decal placement.
@@ -2746,7 +2746,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 				if ((use_attached_effect || playback_requested) && g_current_game->simulation_mode != _simulation_distributed_client &&
 					projectile->replication_entity_index != NONE && (detonates || attaches))
 					simulation_event_send_projectile_impact(projectile_index, &forward, collision, use_attached_effect,
-						effect_scale, remaining_target_vitality);
+						effect_strength, remaining_target_vitality);
 			}
 			if (!field_bit_test(projectile->projectile.flags, _projectile_timer_started_bit) &&
 				(field_bit_test(projectile->projectile.flags, _projectile_near_rest_bit) ||

@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Waits for reads from the cache files, the copies of maps on the hard disk, and deletes such files. */
+/* Waits for reads from cache files and deletes cache files.
+   Each cache file holds a copy of a map on the hard disk. */
 
 #include "base_definitions.h"
 #include "async.h"
@@ -10,7 +11,8 @@
 
 enum { k_cache_file_path_capacity = 0x100 };
 
-// Waits for all work in each map read category in turn, including recent player writes.
+// Waits for all work in each map read category in turn.
+// The tag category includes writes to the recent players file.
 // Earlier categories are not checked again.
 // @retail 0x213890
 void cache_files_wait_for_reads(void)

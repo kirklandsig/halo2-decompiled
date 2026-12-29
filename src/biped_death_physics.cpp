@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 
-// Switches a dying or knocked-down biped to fallen-body physics.
+// Switches a dying or dead biped to fallen-body physics.
+// For a knockdown, biped_start_stun in bipeds.cpp sets this mode directly.
 // The full ragdoll, a limp body of jointed parts, can start later once the body has settled.
 
 #include "unit_record.h"

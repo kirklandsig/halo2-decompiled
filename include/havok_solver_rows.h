@@ -1,10 +1,13 @@
-/* Joint and contact builders describe constraints as rows. Each row gives the solver a direction
-   in which to measure relative velocity and the effect of an impulse along that direction.
-   The error field holds a correction, a limit measurement or a saved friction error for one iteration.
-   A stream of operations tells the solver how to use the rows.
+/* What the builders of joints and contacts write for the physics solver: rows and operations. A row is one direction in
+   which two bodies act on each other. The solver measures how fast they move along it, and the row tells what an
+   impulse along it does to them.
+   Each row also has an error, a distance or an angle given as the velocity that would cover it in one iteration of the
+   solver. It is how far the bodies are from where they should be. A row that keeps a limit holds the negative of what
+   it measures instead, and a row of friction the error that the last step left.
+   A stream of operations beside the rows tells the solver how to use them.
    Start with s_havok_angular_jacobian_row and s_havok_linear_jacobian_row for the two layouts.
    The functions that write the rows and operations of joints stand at the end. havok_contact_build, declared in
-   havok_constraint_dependencies.h, writes those of contacts. */
+   havok_contact_row_builder.h, writes those of contacts. */
 
 #ifndef HAVOK_SOLVER_ROWS_H
 #define HAVOK_SOLVER_ROWS_H
@@ -63,10 +66,10 @@ struct s_havok_solver_output_cursors
 /* A row that only turns the bodies. a holds the axis for body A and b holds the reversed axis for body B.
    Each uses the same coordinates as that body's angular velocity. When uses_world_angular_axes is set,
    the builder keeps the axis in world coordinates.
-   The fourth component of a holds the reciprocal of the angular velocity response per unit
-   impulse plus a small allowance in the denominator. Angular limits halve this mass.
-   Spin friction divides it by the contact radius.
-   The fourth component of b holds the negative alignment dot product, the negative limit
+   The fourth component of a holds the row's mass: the impulse that changes the angular velocity along the row by one.
+   It is a reciprocal with a small allowance in the denominator, so that bodies that nothing can turn have one, too.
+   Angular limits halve this mass. Spin friction divides it by the contact radius.
+   The fourth component of b holds the row's error: the negative alignment dot product, the negative limit
    measurement or the saved friction error, divided by the iteration time. */
 struct s_havok_angular_jacobian_row
 {
@@ -76,7 +79,7 @@ struct s_havok_angular_jacobian_row
 
 /* A row along a world axis stored in linear. a and b tell how an impulse along it turns body A and body B.
    Each uses the same coordinates as that body's angular velocity, as in an angular row.
-   The fourth components hold the scaled error in linear, the mass in a and its reciprocal in b.
+   The fourth components hold the row's error in linear, its mass in a and the reciprocal of the mass in b.
    When an impulse on one row affects another, the solver can take the rows together.
    Then b holds the factor for the row's own error and the operation holds the factor for
    the other row's error. The solver adds the two products before applying limits. */
@@ -149,14 +152,14 @@ struct s_havok_linear_jacobian_row
 #define k_havok_bounded_impulse_operation_size 16
 #define k_havok_scales_operation_size 12
 
-/* Friction of one row. value is the largest impulse of one iteration in either direction. */
+/* Friction of one row. maximum is the largest impulse of one iteration in either direction. */
 struct s_havok_friction_limit_operation
 {
 	unsigned long opcode;
-	float value;
+	float maximum;
 };
 
-/* Limits of an angular row. The builder multiplies both limits and the current value by the negative
+/* Limits of an angular row. The builder multiplies both limits and the measured value by the negative
    s_havok_constraint_row_input::inverse_substep_time. This puts minimum at or above maximum.
    softness is the fraction of the error beyond a limit that one iteration corrects, in place of
    s_havok_solver_step::error_scale. Despite the name, a larger value makes the limit harder. */
@@ -225,15 +228,16 @@ struct s_havok_callback_operation
 	unsigned long data[1];
 };
 
-/* The bodies turn around axis until error_a and error_b stand at a right angle. */
+/* The bodies turn around axis until direction_a, which is fixed to body A, and direction_b, which is fixed to body B,
+   stand at a right angle. */
 struct s_havok_angular_alignment_input
 {
-	__m128 error_a;
-	__m128 error_b;
+	__m128 direction_a;
+	__m128 direction_b;
 	__m128 axis;
 };
 
-/* The row keeps current, which measures the rotation around axis, between minimum and maximum.
+/* The row keeps measured, which tells how far the bodies are turned around axis now, between minimum and maximum.
    A hinge measures the angle in radians. A ragdoll uses a cosine for its cone limit,
    a sine for its plane limits and an angle in radians for its twist limits. */
 struct s_havok_angular_limit_input
@@ -241,7 +245,7 @@ struct s_havok_angular_limit_input
 	__m128 axis;
 	float minimum;
 	float maximum;
-	float current;
+	float measured;
 };
 
 /* The saved solver result of one row, initially zero: the sum of its impulses and the error that is left.
@@ -310,9 +314,10 @@ CHECK_SIZE(s_havok_bounded_impulse_operation, k_havok_bounded_impulse_operation_
 CHECK_SIZE(s_havok_scales_operation, k_havok_scales_operation_size);
 CHECK_OFFSET(s_havok_callback_operation, data, 8);
 
-/* Each builder writes rows at output->terms and operations at output->operations, then advances both pointers. */
+/* The builders. Each writes rows at output->terms and operations at output->operations, then advances both pointers.
+   pair has the two bodies and the times of one iteration. */
 
-/* Write one row that turns the bodies until the two error vectors stand at a right angle. */
+/* Write one row that turns the bodies until the two directions stand at a right angle. */
 void __cdecl havok_solver_add_angular_correction(s_havok_angular_alignment_input const *input,
 	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output);
 

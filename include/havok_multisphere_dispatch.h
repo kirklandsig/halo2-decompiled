@@ -1,5 +1,7 @@
 /* The collision dispatcher selects a handler by the two shape types.
-   Each table has 32 entries per row. Multisphere queries use the sphere type for the first index. */
+   Each table has 32 entries per row. Multisphere queries use the sphere type for the first index.
+   The handlers and queries receive input through the dispatcher pointer, the first field of
+   s_havok_collision_input in havok_multisphere_agents.h. */
 
 #ifndef HAVOK_MULTISPHERE_DISPATCH_H
 #define HAVOK_MULTISPHERE_DISPATCH_H
@@ -19,7 +21,8 @@ typedef void (__cdecl *havok_cast_handler_proc)(
 	s_havok_child_query_body const *first_body, s_havok_child_query_body const *second_body,
 	s_havok_dispatch *const *input, void *collector, void *start_collector);
 
-/* These four tables are the dispatcher handlers indexed by first and second shape type. */
+/* A view of s_havok_collision_dispatcher in havok_agent_table.h with typed handlers.
+   The first and second shape types index each table. */
 struct s_havok_dispatch
 {
 	char prefix[k_dispatch_handler_offset];

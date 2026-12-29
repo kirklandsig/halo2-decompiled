@@ -244,7 +244,7 @@ void __stdcall shader_pass_apply(s_shader_pass_state *shader, long tag, long gro
 	word pass_range = tables->stage_ranges[SHADER_RANGE_FIRST(stage_range) + stage];
 	s_shader_pass_entry *pass = TABLE_ENTRY(s_shader_pass_entry, tables->passes, SHADER_RANGE_FIRST(pass_range) + pass_index);
 	s_shader_pass_tag *pass_tag = (s_shader_pass_tag *)g_tag_instances[pass->pass_tag & k_tag_index_mask].bytes;
-	s_shader_pass_definition *pass_definition = pass_tag->definition;
+	s_shader_pass_contents *pass_definition = pass_tag->definition;
 	s_shader_pass_variant *variant_record = TABLE_ENTRY(s_shader_pass_variant, pass_definition->variants, variant);
 	bool pass_definition_or_variant_changed = variant_record != shader->variant || pass_definition != shader->pass_definition;
 	long previous_tag = shader->material_tag;
@@ -1632,7 +1632,7 @@ void __stdcall shader_apply_animated_sampler_states(s_shader_pass_state *shader,
 // @retail 0x19ca0
 void shader_load_input_pixel_colors(s_shader_pass_state *shader, word const *range)
 {
-	s_shader_pass_definition const *pass_definition = shader->pass_definition;
+	s_shader_pass_contents const *pass_definition = shader->pass_definition;
 	s_shader_value_target const *target = TABLE_ENTRY(s_shader_value_target, pass_definition->input_targets, SHADER_RANGE_FIRST(*range));
 	word part_range = shader_combiner_part_range(shader)->packed;
 	real values[4] = { 0.0f, 0.0f, 0.0f, 0.0f };

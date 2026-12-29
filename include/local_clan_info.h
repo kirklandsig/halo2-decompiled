@@ -13,7 +13,8 @@ enum { k_local_clan_data_size = 0x69e - sizeof(XUID) };
 
 /* The game's view of the online service's XONLINE_TEAM. The clan lookup writes that record straight into the
    controller slot (player_slots_update.cpp), and player_slot_get_clan copies it from there. Invitations use
-   the name at the start of the clan data. The name view spans the rest of that data as well. */
+   the name at the start of the clan data. The name view spans the rest of that data as well.
+   xuid identifies the clan. clan_id reads the qwUserID part of that identifier. */
 #pragma pack(push, 2)
 struct s_local_clan_info
 {

@@ -1364,8 +1364,8 @@ long __stdcall light_create_from_placement(long tag_index, long placement_index,
 	return result;
 }
 
-// Two values of s_current_game.game_type that have no name in e_game_loop_state, and the value of a light
-// definition's game_type_restriction that allows its lights only in these two
+// Two values of s_current_game.game_mode that have no name in e_game_mode, and the value of a light
+// definition's game_mode_restriction that allows its attachment lights only in these two
 enum
 {
 	k_light_game_mode_4 = 4,

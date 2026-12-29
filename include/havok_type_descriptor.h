@@ -9,6 +9,7 @@
 #include "havok_shared_deactivator.h"
 #include "layout_checks.h"
 
+/* The physics allocator uses this tag for type descriptor blocks. */
 enum { k_havok_type_descriptor_tag = 0x19 };
 
 /* The six callbacks of a type, in this order: create an object from a description, set a description to its

@@ -183,13 +183,13 @@ c_xbox_live_message_send_screen::c_xbox_live_message_send_screen(long channel, l
 /* Returns true if the screen handles the event. Before a send attempt the usual screen handler decides.
    After a send attempt the screen consumes every event without acting on it, even while the task runs. */
 // @retail 0x2b81b9
-bool c_xbox_live_message_send_screen::handle_event(s_widget_event *event)
+bool c_xbox_live_message_send_screen::on_event(s_widget_event *event)
 {
 	if (send_attempted)
 	{
 		return send_attempted;
 	}
-	return c_ui_screen::handle_event(event);
+	return c_ui_screen::on_event(event);
 }
 
 /* Updates the title, the text and the recording's meter, which is full at 15 seconds. After a send attempt, only a

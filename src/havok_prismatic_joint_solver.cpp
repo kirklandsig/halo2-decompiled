@@ -28,20 +28,20 @@ void c_havok_prismatic::build(s_havok_solver_input const *input, s_havok_solver_
 		frame.havok_rotation_multiply((hkRotation const *)havok_constraint_get_body_transform(first)->axes,
 			(hkRotation const *)relative_rotation);
 		s_havok_angular_alignment_input angular;
-		angular.error_a = frame.columns.m_col0.m_quad;
-		angular.error_b = second_frame->axes[1];
+		angular.direction_a = frame.columns.m_col0.m_quad;
+		angular.direction_b = second_frame->axes[1];
 		angular.axis = frame.columns.m_col2.m_quad;
 		havok_solver_add_angular_correction(&angular, (s_havok_constraint_row_input const *)input,
 			(s_havok_solver_output_cursors *)output);
 		s_havok_angular_alignment_input other;
-		other.error_a = frame.columns.m_col1.m_quad;
-		other.error_b = second_frame->axes[2];
-		other.axis = angular.error_a;
+		other.direction_a = frame.columns.m_col1.m_quad;
+		other.direction_b = second_frame->axes[2];
+		other.axis = angular.direction_a;
 		havok_solver_add_angular_correction(&other, (s_havok_constraint_row_input const *)input,
 			(s_havok_solver_output_cursors *)output);
-		other.axis = other.error_a;
-		other.error_a = angular.axis;
-		other.error_b = second_frame->axes[0];
+		other.axis = other.direction_a;
+		other.direction_a = angular.axis;
+		other.direction_b = second_frame->axes[0];
 		havok_solver_add_angular_correction(&other, (s_havok_constraint_row_input const *)input,
 			(s_havok_solver_output_cursors *)output);
 	}

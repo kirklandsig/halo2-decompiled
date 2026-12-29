@@ -22,7 +22,7 @@
 
 #define k_wind_sample_magnitude_mask 0x7fffffff /* all bits of a real but the sign */
 
-#define k_wind_random_step 0.01f /* what an update adds to or takes from a source's strength fraction, yaw and pitch */
+#define k_wind_random_step 0.01f /* one update's step in the strength fraction and the yaw and pitch variations */
 #define k_wind_sample_step 0.125f /* one of the eight samples of a noise row, as a part of the row */
 #define k_wind_samples_per_unit 8.0f /* noise samples along one unit of distance */
 #define k_wind_rounding_bias 8388608.0f /* 2 to the power of 23. The sum has the whole number in its low bits. */
@@ -275,13 +275,13 @@ void level_wind_initialize_noise(void)
 }
 
 /* Adds up one vector from each band of the noise table and scales the sum by a third of scale. The tick, the
-   band's frequency, the noise rate and one coordinate of the position choose the vector. Adding 2 to the power of 23
+   band's speed, the noise rate and one coordinate of the position choose the vector. Adding 2 to the power of 23
    to the absolute value puts the low six bits of the rounded sample number in the index for that band. */
 // @retail 0x211fd0
 void level_wind_sample_noise(vector3f *out, real const *position, real scale, real noise_rate)
 {
-	// Each band advances along one coordinate, in x, y, z order.
-	real frequencies[k_wind_band_count] = { 0.1f, 0.2f, 0.07f };
+	// The sample positions advance along x, y and z at these speeds in world units per tick when noise_rate is 1.
+	real distances_per_tick[k_wind_band_count] = { 0.1f, 0.2f, 0.07f };
 	short i;
 
 	*out = *g_real_math_zero_vector3d;
@@ -289,7 +289,7 @@ void level_wind_sample_noise(vector3f *out, real const *position, real scale, re
 
 	for (i = 0; i < k_wind_band_count; i++)
 	{
-		real sample = ((real)g_level_wind.cell_field.tick * frequencies[i] * noise_rate + position[i]) * k_wind_samples_per_unit;
+		real sample = ((real)g_level_wind.cell_field.tick * distances_per_tick[i] * noise_rate + position[i]) * k_wind_samples_per_unit;
 		short index;
 
 		// Clearing the sign bit takes the absolute value before rounding.

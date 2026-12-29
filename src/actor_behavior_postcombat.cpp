@@ -456,7 +456,8 @@ short __stdcall actor_behavior_postcombat_priority(long actor_index)
 	return result;
 }
 
-// Forgets the stored destination sector when the actor's locations in the level are cleared.
+// Clearing the actor's level locations resets the sector in the phase's own slot.
+// Neither phase stores a destination there. A body visit keeps its sector in a separate slot.
 // @retail 0x1b4480
 void __stdcall actor_behavior_postcombat_reset(long actor_index, s_slot *slot)
 {

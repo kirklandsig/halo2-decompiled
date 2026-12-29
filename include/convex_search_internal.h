@@ -345,7 +345,7 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 		   test still orients its normal from the first shape toward the second.
 		   If two edges face the point, test the edge to the previous corner first. Test the other
 		   edge only if the point lies behind the common corner along the first edge. Repeat the
-		   search with the surviving vertices. If only one edge faces the point, drop its opposite
+		   reduction with the surviving vertices. If only one edge faces the point, drop its opposite
 		   corner and continue into the edge test below. */
 		case _search_tetrahedron_point:
 		{

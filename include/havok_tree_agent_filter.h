@@ -52,7 +52,8 @@ struct s_havok_tree_child_collection
 
 /* This view serves two levels of wrapping. In a tree, inner points to the child collection.
    In a wrapper around a tree (_havok_shape_type_child_wrapper), inner points to the tree itself.
-   The agent for such a wrapper, the welder, filters contacts between neighboring children. */
+   Against a convex shape, such a wrapper gets a welder, an agent that discards contacts hidden by
+   contacts on neighboring children. */
 struct s_havok_tree_collection_wrapper
 {
 	char shape_base[0xc]; // Reference header and user value.
@@ -60,6 +61,7 @@ struct s_havok_tree_collection_wrapper
 };
 
 /* The parent body supplies the collection and world placement for the child test.
+   placement holds the address of an s_havok_query_placement (havok_query_transform.h).
    A body's first field points to its shape. The filter and factory receive the other
    body's address as a pointer to that first field. */
 struct s_havok_tree_body_view
@@ -116,8 +118,8 @@ struct s_havok_tree_filter_context
 	s_havok_tree_child_filter *filter;
 };
 
-/* A child that remains accepted keeps its agent. On rejection the tree releases the agent
-   and puts the shared empty agent in its place. */
+/* When the collision filter changes, the tree calls refresh on each child agent it keeps.
+   If the filter rejects a child, the tree releases its agent and puts the shared empty agent in its place. */
 struct s_havok_tree_child_agent
 {
 	virtual void unused_destructor_slot() {}

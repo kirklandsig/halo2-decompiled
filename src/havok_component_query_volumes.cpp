@@ -51,7 +51,7 @@ void havok_component_build_vehicle_bodies(s_havok_component *component)
 				s_vehicle_contact_geometry *shape = physics->geometry;
 				if (shape->sphere_set_count > 0)
 				{
-					// Map loading places the list at the start of the record. A lone sphere set
+					// Map loading builds a list of sphere sets at the start of the record. A lone sphere set
 					// serves as the shape by itself. It follows the record, where children[0].sphere_set
 					// points. The byte step matches the original calculation. Incrementing the typed
 					// pointer changes the code.

@@ -63,11 +63,11 @@ real __stdcall new_hud_function_evaluate(long context, long name)
 	case _hud_function_appearance_bit_1_sign:
 	case _hud_function_appearance_bit_2_sign:
 		{
-			s_new_hud_globals *hud_globals = g_new_hud_state;
-			if (hud_globals->player_index != NONE)
-				player_get_function_value(hud_globals->player_index, name, &result);
+			s_new_hud_globals *hud_state = g_new_hud_state;
+			if (hud_state->player_index != NONE)
+				player_get_function_value(hud_state->player_index, name, &result);
 			else
-				player_appearance_get_function_value(name, &hud_globals->appearance, &result);
+				player_appearance_get_function_value(name, &hud_state->appearance, &result);
 		}
 		break;
 	}

@@ -15,9 +15,10 @@ struct s_fog_accumulator;
    must allow use as a default. */
 long __fastcall cluster_choose_fog_sky(s_level_cluster const *cluster, long *sky_index);
 
-/* Computes weighted fog sums for all three layers in the given view direction.
-   Resets all three accumulators, weights the first sample on each side of each light by view angle
-   and adds base fog. The first two layers share the product of their remaining weights. The third
+/* Computes weighted fog sums for the sky's two distance layers and its color layer, in that order.
+   Resets all three accumulators. For each sky light, weights the first fog sample toward the light
+   and the first toward the opposite side of the horizon by view angle, then adds base fog.
+   The first two layers share the product of their remaining weights. The third
    uses its own. An absent base layer still adds its share to the total weight. The caller divides
    each sum by its total weight when positive. */
 void __fastcall sky_get_fog_for_direction(

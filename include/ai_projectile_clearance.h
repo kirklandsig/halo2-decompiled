@@ -26,8 +26,9 @@ struct s_ai_capsule_view
 	real radius; /* Collision radius plus 0.15 world units for friendly fire. */
 };
 
-/* Return true if the first 90 percent of flight clears both traces and friendly capsules.
-   Only traces honor the object and vehicle exclusions. Steps last at most 0.2 seconds.
+/* Return true if the first 90 percent of the flight clears obstacles and friendly capsules.
+   Follow the arc in straight steps of at most 0.2 seconds. Trace each step for obstacles and test it
+   separately against the capsules. Only the traces honor ignored_object_index and ignore_vehicles.
    Give flight_time in seconds, velocity in world units per second and signed vertical gravity
    in world units per second squared. Negative gravity bends the throw downward. */
 bool __fastcall ai_projectile_path_is_clear(

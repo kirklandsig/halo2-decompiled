@@ -12,8 +12,9 @@
 #include "player_datum.h"
 #include "game_engine_event_responses.h"
 
-/* Each group selects a block of responses in the multiplayer globals. Groups 5 and 7 have no
-   lookup case. k_game_event_group_count includes those gaps. */
+/* Each group selects a block of responses in the multiplayer globals. Never use groups 5 and 7.
+   game_engine_event_find_response reads through a null pointer for either group.
+   k_game_event_group_count includes both gaps. */
 enum e_game_event_group
 {
 	_game_event_group_general = 0,
@@ -28,6 +29,51 @@ enum e_game_event_group
 	k_game_event_group_count
 };
 
+/* The events of the general group. No code sends the numbers that are left out. */
+enum e_match_event
+{
+	_match_event_kill = 0,
+	_match_event_suicide = 1,
+	_match_event_betrayal = 2,
+	_match_event_left = 11, /* A player left the game. */
+	_match_event_joined = 12,
+	_match_event_no_attacker = 13, /* A player died and nobody caused it. */
+	_match_event_thirty_minutes = 14, /* These five tell the time left in the round. */
+	_match_event_fifteen_minutes = 15,
+	_match_event_five_minutes = 16,
+	_match_event_one_minute = 17,
+	_match_event_time_up = 18,
+	_match_event_game_over = 19,
+	_match_event_respawn_countdown = 20, /* The sounds of this event and the next can repeat at once. */
+	_match_event_respawning = 21,
+	_match_event_teleported = 22,
+	_match_event_changed_team = 23,
+	_match_event_rejoined = 24,
+	_match_event_player_took_lead = 25,
+	_match_event_team_took_lead = 26,
+	_match_event_player_lost_lead = 27,
+	_match_event_team_lost_lead = 28,
+	_match_event_player_tied_lead = 29,
+	_match_event_team_tied_lead = 30,
+	_match_event_round_end = 31,
+	_match_event_thirty_seconds = 32, /* left in the round */
+	_match_event_ten_seconds = 33,
+	_match_event_fatal_fall = 34,
+	_match_event_collision = 35, /* 35, 36 and 41 to 43 are kills of a special kind. */
+	_match_event_melee = 36,
+	_match_event_round_clock_adjusted = 37, /* The game type changed the time left, as overtime does. */
+	_match_event_player_booted = 38,
+	_match_event_flag_carrier_killed = 39,
+	_match_event_bomb_carrier_killed = 40,
+	_match_event_stuck = 41, /* A grenade stuck to the victim. */
+	_match_event_sniper_kill = 42,
+	_match_event_stealth = 43, /* a melee kill from behind */
+	_match_event_boarding = 44,
+	_match_event_allows_no_team = 45, /* Nothing sends it and its meaning is unknown. As for a change of team, its text can
+	                                     name the team that stands for no team. */
+	_match_event_teleporter_blocked = 46 /* A player stood in the way of a teleporter for too long. */
+};
+
 /* One event of a match. The cause is the player or team that acted. The effect is the player or team that
    the event affects. The game rules give this record to the announcer (game_engine_event_dispatch) and the
    simulation (simulation_event_send_game_engine). A missing player or team
@@ -35,7 +81,7 @@ enum e_game_event_group
 struct s_event
 {
 	long type;  /* e_game_event_group */
-	long subtype;  /* event within the group, as in ctf_assault.h or, for group 0, game_engine_shared_rules.cpp */
+	long subtype;  /* event within the group: e_match_event for the general group, ctf_assault.h for flags and bombs */
 	long recipient_player_index;  /* NONE announces it to everyone */
 	long cause_player_index;
 	long cause_team;

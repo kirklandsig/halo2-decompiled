@@ -132,9 +132,9 @@ void actor_on_path_arrival(long actor_index, bool allow_flight_landing)
 		{
 			real radius = actor_get_arrival_radius(actor_index);
 
-			s_path_node_position *firing_position =
+			s_path_node_position *firing_spot =
 				&firing_position_resolve_reference(actor->firing_position_reference)->point;
-			if (path_point_world_distance(firing_position, &actor->position) <= radius + k_firing_position_arrival_margin)
+			if (path_point_world_distance(firing_spot, &actor->position) <= radius + k_firing_position_arrival_margin)
 				actor->has_reached_firing_position = true;
 		}
 		else if (actor->is_cover_goal)
@@ -423,7 +423,8 @@ static __forceinline bool actor_resolve_goal_destination(long actor_index, s_act
 }
 
 // Plan a path to the actor's goal and return true for a usable route or when no move is needed.
-// Reuse a supplied search for sector or flight routes.
+// Pass zero for a fresh search or the address of an s_path_search_state.
+// A sector route uses the results of a completed search. A flight route uses only its flight point cache.
 // Passengers give up their goals and return false.
 // @retail 0x1f8a70
 bool __stdcall actor_plan_path(long actor_index, long existing_search)

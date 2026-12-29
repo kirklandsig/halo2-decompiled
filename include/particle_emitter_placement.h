@@ -1,4 +1,5 @@
-/* Placing a particle emitter by its source, and the settings that decide where new particles start. */
+/* Placing a particle emitter relative to its source and choosing where new particles start.
+   The source can be an effect marker or the particle that a child system follows. */
 
 #ifndef PARTICLE_EMITTER_PLACEMENT_H
 #define PARTICLE_EMITTER_PLACEMENT_H

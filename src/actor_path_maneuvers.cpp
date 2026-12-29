@@ -67,7 +67,7 @@ enum
 {
 	// Evasion passes this query mask to collision_bsp_trace_segment without shifting it. The level collision
 	// tree (BSP) reads bits 0 through 4 as its own test flags. With this mask it tests entry into solid space
-	// but not exit. It skips surfaces with k_surface_bit_1_flag.
+	// but not exit. It skips surfaces with k_surface_shot_pass_through_flag.
 	// It also skips crossings between two leaves marked for two-sided surfaces. Entry into solid
 	// from either leaf can still count as a hit.
 	k_evasion_bsp_mask = k_collision_path_clearance_mask,

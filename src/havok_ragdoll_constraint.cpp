@@ -21,7 +21,8 @@ enum
 };
 
 // Import replaces the priority, pivots, axes, limits and friction. The joint keeps its two bodies.
-// Friction changes leave the owner's solver totals unchanged.
+// Import can change the solver space the joint needs without updating the simulation island's totals.
+// c_havok_ragdoll::set_friction updates those totals when it changes friction.
 // @retail 0x3128e0
 void __cdecl havok_import_ragdoll(c_havok_ragdoll *object, s_havok_ragdoll_description const *description)
 {

@@ -146,7 +146,10 @@ struct s_havok_solver_iteration_factors
 /* Releases the world's storage if construction fails. The allocation header supplies the block size. */
 void __cdecl havok_world_free_storage(s_havok_block_header *object);
 
-/* The world owns the collision system, the fixed island and the lists of active and sleeping islands. */
+/* The world owns the collision system, the fixed island and the lists of active and sleeping islands.
+   broadphase finds overlapping bounding boxes. pair_dispatch_table selects the listener for each
+   pair of endpoint types when an overlap starts or ends. dispatcher selects the collision tests
+   for each pair of shape types. */
 class c_havok_world : public c_havok_object_base
 {
 public:
@@ -219,6 +222,10 @@ public:
 	s_havok_pointers pending_deactivations;
 	s_havok_references pending_compactions;
 	s_havok_pointers volumes;
+
+	/* is_locked and locked share a byte. The world locks during collision detection, integration
+	   and body insertion. is_detecting_collisions clears while the island's post-collision
+	   listeners run, but the world stays locked. */
 	union
 	{
 		struct

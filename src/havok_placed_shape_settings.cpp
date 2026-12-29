@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// The placed query volume's callbacks copy its filter, properties and pose to and from a description.
+// The type descriptor of a transform query volume (havok_class_descriptors.cpp) uses these callbacks to copy the
+// volume's filter, properties and pose to and from a description.
 // Export expects an empty property list and also records the collision shape and broad phase type.
 // Applying the description leaves those two settings alone.
 #include "placed_query_shape.h"
@@ -12,7 +13,8 @@ void __cdecl havok_placed_shape_get_description(c_havok_placed_query_volume cons
 }
 
 // Applies the description's filter, properties and pose to the placed query volume.
-// The pose changes only when the new transform differs by more than the tolerance and requires a world to change.
+// The pose changes only if an x, y or z component of a rotation column or the translation differs by more than
+// 0.0001. The shape must then belong to a world so it can update its bounds and overlaps.
 // @retail 0x30b600
 void __cdecl havok_placed_shape_apply_description(c_havok_placed_query_volume *object, s_havok_placed_shape_description const *description)
 {

@@ -24,7 +24,7 @@ public:
 	virtual void update_tree();
 	/* Returns true for button presses so the player cannot dismiss the screen. Returns false
 	   for other events. */
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	/* Builds the screen's one pane. The parameters go unused. */
 	virtual void load(void *parameters);
 	/* Returns progress_screen_load, which opens the screen. */

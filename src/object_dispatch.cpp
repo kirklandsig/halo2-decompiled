@@ -33,6 +33,8 @@ bool object_dispatch_parent_destroyed(long object_index)
 }
 
 // Lets each of the object's types adjust the sampled node orientations before pose blending.
+// node_mask points to a bit vector that selects nodes, or is zero for all nodes.
+// orientations points to the array of node orientations.
 // @retail 0x109050
 void object_dispatch_adjust_node_orientations(long object_index, long node_mask, long node_count, long orientations)
 {

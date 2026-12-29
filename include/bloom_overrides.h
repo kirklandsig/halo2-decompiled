@@ -5,11 +5,13 @@
 
 #include "base_definitions.h"
 
-/* The game state keeps these settings for the bloom pass. A real value of -1 keeps the incoming
-   setting. The renderer clamps the other values except the pass count to [0, 1]. */
+/* During a cutscene, render_filter_bloom can use these settings from the game state.
+   A real value of -1 keeps the corresponding argument or, for composite_alpha and
+   blur_alpha_boost, the default. Both blending flags override their arguments together.
+   The renderer clamps all real values except the pass count to [0, 1]. */
 struct s_bloom_overrides
 {
-	bool is_enabled; /* While clear, the bloom pass ignores the values below. */
+	bool is_enabled; /* While clear, the bloom pass ignores all overrides except reset_requested. */
 	bool reset_requested; /* The next cutscene bloom pass clears all overrides. */
 	byte unknown02[2];
 	real blur_pass_count; /* A fraction narrows the last pass. Negative counts other than -1 become zero. */

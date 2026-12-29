@@ -29,8 +29,8 @@
 
 s_record_pool *g_object_lighting_cache_pool;
 double g_render_time;
-// Keeps the sky model's node matrices from sky_model_build_nodes to sky_model_render. They start at byte 0x20
-// (s_node_matrix_cache in render_lights_shadows_sky.cpp).
+// Keeps the sky model's node matrices from sky_model_build_nodes to sky_model_render, in an s_node_matrix_cache
+// at byte 0x20 (render_lights_shadows_sky.cpp).
 byte g_sky_render_cache[k_sky_model_cache_bytes];
 
 // Tells whether the object can be drawn. A hidden object or one pending deletion also hides its descendants.

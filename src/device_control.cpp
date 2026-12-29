@@ -1,7 +1,9 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Controls, the devices that a unit switches by touch: a toggle switch, an on button, an off button and a
-   call button, which asks for a set value. A control passes the value on to a device group.
-   Placement also supplies flags and a text override. The prompt lookup uses the definition alone. */
+   call button, which asks for a set value. A control asks its position group to change the target
+   shared by all devices that follow it.
+   Placement supplies flags and a HUD prompt override. Nothing reads the override after placement.
+   The prompt always comes from the control's definition. */
 
 #include "base_definitions.h"
 #include "globals.h"

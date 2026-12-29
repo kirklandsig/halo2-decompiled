@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// Havok releases each shared service before storing its replacement without taking another reference.
+// Each setter releases the old service, then takes over the caller's reference to the replacement.
+// Passing null clears the service.
 // The allocator uses a 32-bit reference count. The error handler, output stream pair and stream factory
 // use the 16-bit count in the header that also stores the allocation size.
 #include "havok_memory_pools.h"

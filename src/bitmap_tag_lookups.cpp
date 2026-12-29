@@ -8,7 +8,7 @@
 #include "tag_links.h"
 #include "bitmap_tag_lookups.h"
 
-// Gets an image of a bitmap tag, or null for an empty slot or an out-of-range index.
+// Gets an image of a bitmap tag, or null if the tag has no data or bitmap_index is out of range.
 // Requires a valid bitmap_tag_index.
 // @retail 0x137550
 struct s_bitmap_element *bitmap_tag_get_bitmap(long bitmap_tag_index, short bitmap_index)

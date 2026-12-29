@@ -94,9 +94,10 @@ void c_havok_world_settings_reader::havok_world_get_description(s_havok_world_se
 	out->cast_tolerance = collision_input->step_settings->linear_cast_tolerance;
 	out->cast_iteration_count = collision_input->step_settings->linear_cast_iteration_count;
 	out->uses_contact_threshold = uses_contact_threshold;
-	// Contact threshold testing rejects new contacts whose signed separation is below a limit.
-	// Export the registration option at 0x23f, unset until threshold testing is first enabled.
-	// The current registration state is c_havok_world::is_listener_registered at 0x240.
+	// The threshold listener flags new contacts for rejection if their signed separation is below a limit.
+	// The option at 0x23f controls whether the world registers the listener. The world leaves it
+	// uninitialized until it first enables the test.
+	// c_havok_world::is_listener_registered at 0x240 gives the current registration state.
 	out->uses_threshold_listener = uses_threshold_listener;
 	out->penetration_limit = penetration_limit;
 	out->penetration_step_ratio = penetration_increment / penetration_limit;

@@ -9,8 +9,9 @@ void __fastcall havok_scenery_map_allocate(void);
 
 /* Clears the table, then enters the scenery objects that lie in a cluster and come from a scenario placement with a
    nonzero mapping index. A cluster is an area within the BSP. The mapping index minus one is the slot that gets the
-   object. Objects pending deletion are skipped. The placement's flag that prevents automatic creation
-   (k_scenario_placement_skip_automatic_flag) is ignored, but its BSP rules still apply, including any explicit mask. */
+   object. Objects pending deletion are skipped. An explicit BSP mask decides which BSPs allow the placement.
+   Without a mask, an unnamed placement from another BSP must qualify for automatic creation at map load.
+   The flag k_scenario_placement_skip_automatic_flag rules it out in that case. */
 void __fastcall havok_scenery_map_rebuild();
 
 #endif

@@ -51,9 +51,10 @@ __forceinline s_object_ai_data *swarm_creature_get_ai_state(s_object_controller_
 	return creature;
 }
 
-// Returns the new creature's object index or NONE on failure. A creature that cannot join the swarm
-// is marked for deletion. The angle flag takes priority over the throw flag, which launches the
-// creature upward at 15 to 90 degrees. With neither flag, the creature gets a random heading.
+// Creates a creature and adds it to the swarm. Returns its object index or NONE on failure.
+// A creature that cannot join is marked for deletion. The angle flag takes priority over the throw
+// flag, which launches the creature upward at 15 to 90 degrees. With neither flag, the creature
+// gets a random heading and, unless is_first is set, a random horizontal offset.
 // @retail 0x28dbd0
 long swarm_spawn_creature(long swarm_handle, long character_index, long object_definition_index, s_swarm_placement const *placement, bool is_first)
 {

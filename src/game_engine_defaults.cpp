@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* Implements the default multiplayer rules and updates to match and player state.
-   Start with c_game_engine::build_shared_settings and apply_shared_settings for match updates.
+   Start with c_game_engine::build_shared_update and apply_shared_update for match updates.
    For Slayer scoring, start with c_kill_scoring_engine::on_player_kill.
    For Oddball, start with c_ball_possession_engine::update. This file handles carriers and markers
    on the heads-up display (HUD). team_ball_scoring.cpp scores possession. */
@@ -307,7 +307,7 @@ void __stdcall callback_ignore_argument(dword unused)
 {
 }
 
-// Returns the type of record that carries Slayer match settings between machines.
+// Returns the type of record that carries the match state of Slayer between machines.
 // @retail 0x99810
 long c_game_engine::get_simulation_entity_type()
 {
@@ -416,107 +416,107 @@ void c_game_engine::initialize_player_state(long player_slot, long state_size, s
 // Initializes the match state sent to clients. No base has a team assigned.
 // All other fields are zero.
 // @retail 0x24e320
-void c_game_engine::initialize_shared_settings(s_engine_settings *settings)
+void c_game_engine::initialize_shared_state(s_match_state_update *update)
 {
-	memset(settings, 0, sizeof(s_engine_settings));
+	memset(update, 0, sizeof(s_match_state_update));
 	// All bits set gives every base the team index NONE.
-	memset(&settings->team_designators, 0xff, sizeof(settings->team_designators));
+	memset(&update->team_designators, 0xff, sizeof(update->team_designators));
 }
 
 // Compares settings, the saved copy, with the match for each group that mask requests (k_match_update_...).
 // Copies a group that differs into settings and adds its bit to *changed, which marks it for transmission.
 // Bits already set in *changed stay set.
 // @retail 0x24e360
-void c_game_engine::build_shared_settings(byte mask, dword *changed, s_engine_settings *settings)
+void c_game_engine::build_shared_update(byte mask, dword *changed, s_match_state_update *update)
 {
 	s_multiplayer_match_state *match = g_multiplayer_match_state;
 
 	// Team changes travel with the full set of base assignments.
 	if (mask & k_match_update_teams)
 	{
-		if (settings->chosen_teams != match->chosen_teams || settings->assigned_bases != match->assigned_bases ||
-			settings->selectable_teams != match->selectable_teams ||
-			settings->playing_teams != match->playing_teams || settings->participating_teams != match->participating_teams ||
-			memcmp(&settings->team_designators, &match->base_teams, sizeof(s_team_designator_map)) != 0)
+		if (update->chosen_teams != match->chosen_teams || update->assigned_bases != match->assigned_bases ||
+			update->selectable_teams != match->selectable_teams ||
+			update->playing_teams != match->playing_teams || update->participating_teams != match->participating_teams ||
+			memcmp(&update->team_designators, &match->base_teams, sizeof(s_team_designator_map)) != 0)
 		{
-			settings->chosen_teams = match->chosen_teams;
-			settings->assigned_bases = match->assigned_bases;
-			settings->selectable_teams = match->selectable_teams;
-			settings->playing_teams = match->playing_teams;
-			settings->participating_teams = match->participating_teams;
-			settings->team_designators = match->base_teams;
+			update->chosen_teams = match->chosen_teams;
+			update->assigned_bases = match->assigned_bases;
+			update->selectable_teams = match->selectable_teams;
+			update->playing_teams = match->playing_teams;
+			update->participating_teams = match->participating_teams;
+			update->team_designators = match->base_teams;
 			*changed |= k_match_update_teams;
 		}
 	}
 	// Round state and game over have separate update bits.
 	if (mask & k_match_update_round_state)
 	{
-		if (settings->round_state != match->round_state)
+		if (update->round_state != match->round_state)
 		{
-			settings->round_state = (byte)match->round_state;
+			update->round_state = (byte)match->round_state;
 			*changed |= k_match_update_round_state;
 		}
 	}
 	if (mask & k_match_update_game_finished)
 	{
-		if ((bool)settings->game_finished != match->has_finished)
+		if ((bool)update->game_finished != match->has_finished)
 		{
-			settings->game_finished = match->has_finished != 0;
+			update->game_finished = match->has_finished != 0;
 			*changed |= k_match_update_game_finished;
 		}
 	}
 	if (mask & k_match_update_round_number)
 	{
-		if (settings->current_round != match->current_round_index)
+		if (update->current_round != match->current_round_index)
 		{
-			settings->current_round = match->current_round_index;
+			update->current_round = match->current_round_index;
 			*changed |= k_match_update_round_number;
 		}
 	}
-	if (mask & k_match_update_round_clock)
+	if (mask & k_match_update_round_timer)
 	{
-		if (settings->round_timer != match->round_time)
+		if (update->round_timer != match->round_time)
 		{
-			settings->round_timer = match->round_time;
-			*changed |= k_match_update_round_clock;
+			update->round_timer = match->round_time;
+			*changed |= k_match_update_round_timer;
 		}
 	}
 }
 
-// Applies the selected match settings from the host and always returns true.
+// Applies the selected groups of the shared match state from the host and always returns true.
 // Receiving the finish flag starts the countdown if it has not already started,
 // regardless of the value sent with the flag.
 // @retail 0x24e490
-bool c_game_engine::apply_shared_settings(byte mask, s_engine_settings *settings)
+bool c_game_engine::apply_shared_update(byte mask, s_match_state_update *update)
 {
 	if (mask & k_match_update_teams)
 	{
 		s_multiplayer_match_state *match = g_multiplayer_match_state;
-		match->chosen_teams = settings->chosen_teams;
-		match->assigned_bases = settings->assigned_bases;
-		match->selectable_teams = settings->selectable_teams;
-		match->playing_teams = settings->playing_teams;
-		match->participating_teams = settings->participating_teams;
-		match->base_teams = settings->team_designators;
+		match->chosen_teams = update->chosen_teams;
+		match->assigned_bases = update->assigned_bases;
+		match->selectable_teams = update->selectable_teams;
+		match->playing_teams = update->playing_teams;
+		match->participating_teams = update->participating_teams;
+		match->base_teams = update->team_designators;
 		players_reapply_configurations();
 		game_results_mark_active_teams();
 	}
 	s_multiplayer_match_state *match = g_multiplayer_match_state;
 	if (mask & k_match_update_round_state)
 	{
-		if (match->round_state != settings->round_state)
+		if (match->round_state != update->round_state)
 		{
-			game_engine_on_round_state_changed(settings->round_state);
+			game_engine_on_round_state_changed(update->round_state);
 			match = g_multiplayer_match_state;
-			match->round_state = settings->round_state;
+			match->round_state = update->round_state;
 		}
 	}
 	if (mask & k_match_update_game_finished)
 		game_finish_countdown_start();
 	if (mask & k_match_update_round_number)
-		match->current_round_index = settings->current_round;
-	if (mask & k_match_update_round_clock)
-		match->round_time = settings->round_timer;
+		match->current_round_index = update->current_round;
+	if (mask & k_match_update_round_timer)
+		match->round_time = update->round_timer;
 	return true;
 }
 
@@ -671,7 +671,7 @@ void c_kill_scoring_engine::on_player_kill(long killer, long victim, bool kill_u
 // Clears the Oddball state, looks for up to three home markers and always returns true.
 // The search can find fewer markers than the number of balls in the variant.
 // @retail 0x2bc2e0
-bool c_ball_possession_engine::initialize_for_map()
+bool c_ball_possession_engine::set_up_for_map()
 {
 	s_game_type_state_prefix *state = &g_multiplayer_match_state->game_type_state;
 	memset(state, 0, sizeof(s_game_type_state_prefix));

@@ -95,7 +95,7 @@ void network_session_interface_update_map_status(void)
 			}
 			else
 			{
-				long copy_state = map_location_progress_get((char const *)scenario_path);
+				long copy_state = map_copy_state_get((char const *)scenario_path);
 				progress = map_load_get_progress(scenario_path, _map_load_progress_fraction,
 					campaign_id == NONE ? _map_type_multiplayer : _map_type_campaign);
 				switch (copy_state)

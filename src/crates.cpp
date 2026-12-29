@@ -44,7 +44,8 @@ struct s_crate_object_view
 	dword crate_flags;
 };
 
-// The scenario placement ends after the four tint colors. Creation receives the expanded placement.
+// One crate placement in the scenario. Only its size is used here, in g_object_type_crate.
+// object_placement_build_from_scenario fills the s_object_placement_data that crate_create receives.
 struct s_scenario_crate_view
 {
 	byte unknown00[0x38];

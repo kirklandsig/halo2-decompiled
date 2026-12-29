@@ -32,7 +32,7 @@ public:
 	virtual void set_inverse_inertia() {}
 	virtual void inverse_inertia_local() {}
 	virtual void inverse_inertia_world() {}
-	// Sets the centre of mass.
+	// Sets the center of mass.
 	virtual void set_local_centre(__m128 const *center) {}
 	virtual void store_position() {}
 	virtual void set_rotation() {}

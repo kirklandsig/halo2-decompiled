@@ -11,8 +11,9 @@
 s_camera_mode_globals g_camera_modes;
 s_camera_scripting_storage *g_camera_scripting_globals;
 
-// Clears the local camera entries and allocates the scripted camera's state and its enable flag. Both lie in
-// the game state, so they are saved and restored with the game.
+// Clears the whole local camera table, including the control mode. Allocates the scripted camera's state
+// and a separate enable flag. Both are saved and restored with the game. camera_scripting_set_enabled
+// sets both the separate flag and the state's is_enabled field.
 // @retail 0x1552e0
 void camera_initialize(void)
 {
@@ -25,7 +26,8 @@ void camera_initialize(void)
 		"unknown", "unknown", sizeof(s_camera_scripting_storage));
 }
 
-// Resets the local camera entries and disables scripted camera control when leaving a map.
+// Clears the whole local camera table and the separate scripting enable flag when leaving a map.
+// Leaves the scripted camera's state, including is_enabled, intact.
 // @retail 0x155490
 void camera_clear_map_state(void)
 {

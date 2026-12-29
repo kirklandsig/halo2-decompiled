@@ -26,6 +26,7 @@ void particle_location_update_emitters(s_particle_location_datum *location, bool
 	location->for_first_person = for_first_person;
 
 	// Test the near and far fade ranges at each sampled camera's zoom level.
+	// Sampling a camera requires a loaded structure. Otherwise viewer stays null.
 	// During a cutscene or in the sky, each sampled camera contributes full visibility.
 	if (!for_first_person)
 	{

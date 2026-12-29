@@ -1,7 +1,8 @@
 // @flags /O2 /GL- /GX
-// A MOPP stores a collision tree as a sequence of commands. Its queries use the tree as the second body.
-// Closest-point queries can reverse the pair, while linear casts sweep the moving body's bounding box
-// through the tree's grid.
+// A MOPP stores a collision tree as a sequence of commands.
+// The closest-point query takes the tree first and swaps the bodies for the search.
+// The linear cast takes the tree second and sweeps the moving body's bounding box
+// through the tree of cells that the sweep calls the grid.
 #include "havok_query_transform.h"
 #include "havok_shuffle_orders.h"
 #include "havok_timer_marks.h"

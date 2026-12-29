@@ -8,7 +8,9 @@
 #include "geometry_cache_memory.h"
 #include "game_memory_stage_callbacks.h"
 
+// geometry_cache_initialize creates the allocator with no pages.
 s_page_cache_allocator *g_geometry_cache_physical_memory;
+// The memory stage supplies the pages. Disposal clears the base address but leaves the size unchanged.
 dword g_geometry_cache_memory;
 long g_geometry_cache_memory_size;
 

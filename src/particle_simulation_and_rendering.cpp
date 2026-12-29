@@ -718,7 +718,7 @@ long particle_system_create(s_effect_particle_system_definition *definition, lon
 					g_particle_system_pool_exhausted_time = game_time;
 			}
 			if (particle_system_index != NONE && effect_index != NONE && TAG_GROUP(source_tag_index) == _tag_code_effect)
-				effect_add_event_slot(effect_index, (long)definition, particle_system_index);
+				effect_new_slot_for_particle_system(effect_index, (long)definition, particle_system_index);
 		}
 	}
 	return particle_system_index;

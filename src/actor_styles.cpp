@@ -38,7 +38,7 @@ s_ai_style *scenario_order_get_style(s_scenario_order *order)
 // Returns the actor's style from its command script or squad order, or NULL if neither supplies one.
 // A script override takes precedence if its style tag resolves. The volatile read matches the original's code.
 // @retail 0x272a00
-s_ai_style *actor_get_style(long actor_index)
+s_ai_style *actor_find_style(long actor_index)
 {
 	s_ai_style *result = 0;
 	s_actor_view *actor = actor_get(actor_index);
@@ -78,7 +78,7 @@ s_ai_style *actor_get_style(long actor_index)
 short actor_get_style_default_index(long actor_index)
 {
 	short result = 0;
-	s_ai_style *style = actor_get_style(actor_index);
+	s_ai_style *style = actor_find_style(actor_index);
 
 	if (style)
 		result = style->default_index;

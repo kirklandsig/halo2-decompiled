@@ -37,8 +37,9 @@ struct s_havok_broad_phase_world
 	s_havok_broad_phase_collision_input *get_collision_input() const { return collision_input; }
 };
 
-// Each record holds two endpoint addresses, the collision agent that tests them for
-// contact and the step for the contact time search.
+// This view of s_havok_island_agent_entry in havok_simulation_island.h records an overlapping pair.
+// first and second point to the bodies' broad phase handles. If the pair has a collision agent,
+// search_step gives the initial step for the contact time search or disables it.
 struct s_havok_island_cache_entry
 {
 	long first;
@@ -78,7 +79,7 @@ public:
 	s_havok_sweep_island_member **members;
 	long member_count;
 	char unknown44[0x68 - 0x44];
-	s_havok_island_overlap_array entries; // The island's agents.
+	s_havok_island_overlap_array entries; // The overlap records that c_havok_simulation_island calls agents.
 	s_havok_overlap_pair *deferred_pairs; // Pairs that other islands queued for this island's next sweep.
 	long deferred_pair_count;
 	char unknown7c[0x98 - 0x7c];

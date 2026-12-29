@@ -1,5 +1,7 @@
-/* The lobby tracks the local map copy. The active session's playlist selects the level shown for
-   each local player. The party's playlist selects the level and rating used for matchmaking. */
+/* Track this machine's progress loading the selected map and refresh local player levels and ratings.
+   Use the party's map and playlist for a regular game and the match's from matchmaking through
+   post-match. That playlist selects the displayed level. The party's playlist always selects
+   the level and rating used for matchmaking. */
 
 #ifndef NETWORK_SESSION_MAP_STATUS_H
 #define NETWORK_SESSION_MAP_STATUS_H

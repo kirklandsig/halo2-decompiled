@@ -267,7 +267,7 @@ void __stdcall machine_place(long machine_index, s_scenario_machine_placement *s
 	if (scenario_machine->flags & k_scenario_machine_not_automatic_flag)
 		machine->flags |= k_machine_not_automatic_flag;
 	if (scenario_machine->flags & k_scenario_machine_disable_automatic_closing_flag)
-		machine->flags |= k_machine_disable_automatic_closing_flag;
+		machine->flags |= k_machine_never_closes_flag;
 	if (scenario_machine->flags & k_scenario_machine_one_sided_flag)
 		machine->flags |= k_machine_one_sided_flag;
 	if (scenario_machine->flags & k_scenario_machine_one_sided_for_player_flag)
@@ -577,7 +577,7 @@ bool __stdcall machine_tick(long machine_index)
 		}
 
 		// The close timer runs only while fully open, even with automatic opening off.
-		if (machine->position == 1.0f && !(machine->flags & k_machine_disable_automatic_closing_flag) &&
+		if (machine->position == 1.0f && !(machine->flags & k_machine_never_closes_flag) &&
 			g_current_game->simulation_mode != _simulation_distributed_client)
 		{
 			if ((real)++machine->door_open_ticks * g_game_time_globals->seconds_per_tick > definition->door_open_seconds &&

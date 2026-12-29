@@ -31,7 +31,7 @@ inline __declspec(noinline) long y_menu_recent_players_list_is_current(c_online_
 // @retail 0x2b3a9d
 void c_y_menu_recent_players_list::bind_item_row(c_ui_widget *item, long unused)
 {
-	// The row belongs to a list inside a tab, three parents below the Y menu.
+	// The Y menu is three parents above this list, past the tab and the tab bar.
 	if (!(byte)y_menu_recent_players_list_is_current((c_online_y_menu_screen *)parent->parent->parent) || !data)
 		return;
 	c_ui_widget *name = item->find_child(_ui_widget_label, _row_label_name, false);
@@ -144,7 +144,8 @@ void c_y_menu_recent_players_list::bind_item_row(c_ui_widget *item, long unused)
 			else
 				voice->is_visible = false;
 		}
-		// The party icon distinguishes players on the leader's console.
+		// The session icon distinguishes players on the party leader's console, other party members
+		// and players in the session but outside the party.
 		if (session)
 		{
 			if (is_in_party)

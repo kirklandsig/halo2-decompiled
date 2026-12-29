@@ -10,7 +10,7 @@
 
    For matchmaking, start at matchmaking_session_rate_players, the long function at the end. It checks the players of a
    match against its playlist and works out which party sizes may still join. If that succeeds, the host adds the
-   bandwidth that network_session_choose_best_host gives for the member best placed to host.
+   bandwidth that network_session_estimate_hosting_capacity gives for the member best placed to host.
    session_players_share_clan tells whether a whole party belongs to one clan.
 
    The functions at the top, and transport_get_title_address further down, belong to the transport, the layer that sends
@@ -742,14 +742,15 @@ bool transport_get_title_address(XNADDR *xnaddr, s_network_address_and_port *add
 	return g_transport_and_bandwidth_globals.has_own_address;
 }
 
-// Chooses the member that should host. Gives its index, its download and upload rates and the number of players that
-// the upload rate supports, never less than the configured minimum. Each output may be NULL.
+// Tells what the member best placed to host could carry: its download and upload rates and the number of players that the
+// upload rate supports, never less than the configured minimum. host_out gets its index. This makes nobody the host, and
+// no caller asks for the index. Each output may be NULL.
 // The current host is the default, even if it fails the tests below. Without one (NONE) the result can be NONE too.
 // A replacement must reach every member, meet both bandwidth minimums and beat the best upload rate so far by the
 // configured margin. A configuration that restricts strict NATs also rules out the members behind one. A NAT (network
 // address translation) is a router that hides the machines behind it. A strict one lets few others reach them.
 // @retail 0x7e100
-void network_session_choose_best_host(long current_host, const s_network_session_membership *membership,
+void network_session_estimate_hosting_capacity(long current_host, const s_network_session_membership *membership,
 	long *host_out, long *download_out, long *upload_out, long *player_limit_out)
 {
 	long best_host = NONE;

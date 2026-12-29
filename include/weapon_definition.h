@@ -177,7 +177,7 @@ struct s_weapon_barrel_definition
 	real minimum_angle;
 	real spread_minimum;
 	real spread_maximum;
-	/* World units by which a player's shot starts forward, left and up of the muzzle, as seen along the aim. */
+	/* World units by which the start of a player's shot moves forward, left and up, as seen along the aim. */
 	real aim_offsets[k_weapon_aim_offset_count];
 	byte damage_reporting_type;  /* one of the _damage_ names in damage.h, for the damage of area_damage_index */
 	byte unknown89[0x90 - 0x89];
@@ -201,8 +201,8 @@ struct s_weapon_barrel_definition
 	byte unknownb8[8];
 	short kick_transition;  /* _transition_curve_* in curve_tables.h */
 	byte unknownc2[2];
-	/* Changes per second of the values from 0 to 1 that a barrel keeps, such as its firing level. They rise while it
-	   fires and decay while it does not. */
+	/* Changes per second of the values from 0 to 1 that a barrel keeps, such as its firing level. Those with a rise
+	   grow while it fires and decay while it does not. shot_output and shot_pulse decay all the time. */
 	real kick_rise;
 	real kick_decay;
 	real shot_output_decay;

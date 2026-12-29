@@ -103,7 +103,7 @@ public:
 	virtual void update_tree();
 	/* Returns true when the screen handles the event. Until a send attempt the usual screen handler
 	   decides. After that the screen consumes every event and returns true. */
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	/* Returns the loader for this message type and addressing mode, or null for an unknown type. */
 	virtual screen_load_proc get_load_proc();
 

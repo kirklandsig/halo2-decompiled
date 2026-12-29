@@ -1,4 +1,5 @@
-/* A stored contact pairs each root body with the shape key of the part that touched. */
+/* Contacts found by a physics query. Each side keeps the outermost body in the parent chain
+   and the shape key of the part the query reports. */
 
 #ifndef HAVOK_CONTACT_ARRAY_H
 #define HAVOK_CONTACT_ARRAY_H
@@ -24,6 +25,8 @@ struct s_havok_stored_contact
 
 HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_stored_contact_array, s_havok_stored_contact);
 
+/* A view of c_query_array_collector in havok_query_collector.h that exposes its entry array.
+   Appending a contact follows both parent chains to find the root bodies. */
 class c_havok_contact_array_writer
 {
 public:

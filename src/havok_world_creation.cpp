@@ -136,7 +136,7 @@ enum
 // The dot product of the contact normals must reach this threshold to discard a hidden contact.
 #define k_havok_world_weld_alignment 0.995f
 
-// The library's default distances are in metres. A world unit is 3.048 metres long.
+// The library's default distances are in meters. A world unit is 3.048 meters long.
 #define k_havok_world_units_per_meter 0.328f
 
 extern hkWorld *g_physics_simulation_world;

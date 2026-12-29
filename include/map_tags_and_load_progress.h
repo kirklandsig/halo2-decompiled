@@ -1,6 +1,8 @@
 /* Loads the tags of a map from the map cache, finds tags by group and estimates the progress of a map copy.
    The map cache holds copies of maps on the hard disk. s_cache_header is the header of a map file.
-   cache_file_globals describes the loaded map. Its tag index, the table of its tags, is loaded once.
+   A tag holds game data such as a weapon definition. Its group identifies the kind of data.
+   cache_file_globals describes the loaded map. cache_files_load_map loads its tag index, the table of tags,
+   once. A tag_index identifies one tag. Its low 16 bits give the slot in that table.
    A structure BSP is a section of the level, also called a structure or a section here. The game switches
    structure BSPs and their lightmaps, the baked lighting, as the player moves.
    The loading screen counts the map and its shared files when estimating copy progress. */
@@ -79,8 +81,8 @@ struct s_current_map
 };
 
 /* The 0x800-byte header starts with 'head' and ends with 'foot'. The copy uses FILETIME
-   fields in s_copy_header_view. At startup s_cache_initial_header in disc_error_overlay.cpp
-   supplies constructors for the four strings. */
+   fields in s_copy_header_view. At startup the string constructors in s_cache_initial_header
+   (disc_error_overlay.cpp) empty map_file_path, build_version, name and current_map.map_name in each slot. */
 struct s_cache_header
 {
 	long header_signature;
@@ -208,7 +210,8 @@ bool __fastcall cache_header_verify(s_cache_header const *header);
 
 /* Loads the tags from an existing cache slot and returns true on success, even if the tag index has no scenario.
    A bad header, incompatible build, allocation failure, failed read or invalid tag index releases the slot
-   and returns false. A failed read or invalid tag index also causes the next startup to discard all cached maps. */
+   and returns false. The caller then releases the map's memory stage, including any tag memory.
+   A failed read or invalid tag index also causes the next startup to discard all cached maps. */
 bool __fastcall cache_files_load_map(char const *map_name);
 
 /* Releases the loaded map's cache slot and clears the cache's tag pointers. Pending reads finish first.
@@ -221,8 +224,8 @@ void __fastcall cache_files_dispose_map(void);
    Only success replaces the tag addresses. */
 bool __fastcall cache_files_load_structure_bsp(s_structure_bsp_reference *bsp);
 
-/* Clears the tag addresses of a structure and its lightmap. The geometry cache must release each tag's streamed
-   blocks before its address is cleared. */
+/* Unloads a structure and its optional lightmap. For each tag, it calls the geometry cache to release the
+   streamed blocks before clearing the tag's address. */
 void __fastcall cache_files_unload_structure_bsp(s_structure_bsp_reference *bsp);
 
 /* Returns the address of a tag if it belongs to the group, or NULL. The full tag index must match the entry in the

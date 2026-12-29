@@ -17,6 +17,9 @@
 #include "globals.h"
 #include "multiplayer_globals.h"
 
+/* k_variant_header_flag_mask applies to s_game_variant::flags. k_variant_rule_mask and
+   k_variant_teams_flag apply to rule_flags. The remaining masks apply to engine_flags.
+   Capture the Flag and Assault share k_variant_flag_mode_mask. */
 enum
 {
 	k_variant_name_capacity = 0x20,
@@ -52,7 +55,7 @@ enum
 	k_variant_max_vehicle_choice_3_5 = 4,
 	k_variant_max_vehicle_choice_6_7 = 6,
 	k_variant_max_pickup_palette = 19,     /* k_random_weapon_set */
-	k_variant_max_starting_weapon = 20,    /* _starting_weapon_for_slot_17 (multiplayer_starting_weapons.cpp) */
+	k_variant_max_starting_weapon = 20,    /* _starting_weapon_for_slot_17 (saved_game_variant_types.h) */
 	k_variant_max_speed = 2,
 	k_variant_max_carrier_damage = 1,
 	k_variant_max_marker_mode = 3,
@@ -333,7 +336,9 @@ CHECK_OFFSET(s_game_variant, ball.ball_count, k_game_variant_mode_parameter_offs
 CHECK_OFFSET(s_game_variant, territories.capture_time, k_game_variant_mode_parameter_offset);
 CHECK_OFFSET(s_game_variant, king.mode_parameter, k_game_variant_mode_parameter_offset);
 
-/* Fills and returns variant using an e_variant_defaults index, including the localized default name. */
+/* Fills and returns variant using an e_variant_defaults index, including the localized default name.
+   To match the original code, callers use this wrapper for an out-of-line call and
+   variant_defaults_initialize below for inline expansion. */
 s_game_variant *__stdcall game_variant_initialize_defaults(s_game_variant *variant, long defaults_index);
 
 /* Returns true if the variant passes validation without any correction.

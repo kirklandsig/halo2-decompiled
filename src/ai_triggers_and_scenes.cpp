@@ -389,22 +389,22 @@ void __stdcall ai_scene_enumerate_assignments(s_ai_scene *scene, s_ai_scene_assi
 	}
 	if (role_ai_index == NONE)
 		return;
-	s_ai_actor_iterator actor_iterator;
-	s_ai_actor_iterator *iterator = &actor_iterator;
+	s_ai_actor_iterator actor_walk_state;
+	s_ai_actor_iterator *iterator = &actor_walk_state;
 	// Keep the reference so the original compiler leaves the iterator pointer on the stack.
 	s_ai_actor_iterator *const &iterator_reference = iterator;
 	ai_actor_iterator_new(role_ai_index, iterator_reference);
-	while (ai_actor_iterator_next(&actor_iterator))
+	while (ai_actor_iterator_next(&actor_walk_state))
 	{
 		if (*assignment_count >= maximum_count)
 			break;
 		long dialogue_name;
 		short model_variant_index;
-		real score = ai_scene_score_candidate(actor_iterator.actor_index, role, assignment,
+		real score = ai_scene_score_candidate(actor_walk_state.actor_index, role, assignment,
 			role_index, &dialogue_name, &model_variant_index);
 		if (score > 0.0f)
 		{
-			assignment->actor_indices[role_index] = actor_iterator.actor_index;
+			assignment->actor_indices[role_index] = actor_walk_state.actor_index;
 			assignment->dialogue_names[role_index] = dialogue_name;
 			assignment->scores[role_index] = score;
 			assignment->model_variant_indices[role_index] = model_variant_index;

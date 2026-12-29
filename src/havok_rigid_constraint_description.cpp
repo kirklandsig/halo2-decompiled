@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// A rigid constraint inherits the base description's defaults of two null bodies and zero priority.
+// This description holds the settings common to all joints. It adds no fields to the base description,
+// whose constructor sets both body pointers to null and the priority to zero.
 #include "havok_contact_row_builder.h"
 
 // @retail 0x31b950

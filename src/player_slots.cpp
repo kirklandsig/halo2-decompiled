@@ -440,6 +440,7 @@ void __stdcall player_slot_store_profile(long index, s_player_profile_settings *
 		{
 			player_slot_set_profile(index, settings, profile_index);
 			if (profile_index != NONE)
+				// Zero requests a single save outside a batch.
 				player_game_store_profile(index, profile_index, settings, 0);
 			slot->flags &= ~_player_slot_flag_profile_unsaved;
 		}

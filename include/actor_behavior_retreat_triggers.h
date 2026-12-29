@@ -1,4 +1,5 @@
-/* What makes an actor retreat, throw a grenade during the retreat, or rally when the way is blocked. */
+/* Triggers that request a retreat, plan a grenade throw during retreat or request a rally.
+   The rally trigger fires if retreat still has high priority but is disabled for this decision. */
 
 #ifndef ACTOR_BEHAVIOR_RETREAT_TRIGGERS_H
 #define ACTOR_BEHAVIOR_RETREAT_TRIGGERS_H

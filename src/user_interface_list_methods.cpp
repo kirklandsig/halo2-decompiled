@@ -27,7 +27,7 @@ long c_matchmaking_list::get_item_count()
 
 // Returns true if the base list class handles the event.
 // @retail 0x230f31
-bool c_xbox_live_menu_list::handle_event(s_widget_event *event)
+bool c_xbox_live_menu_list::on_event(s_widget_event *event)
 {
-	return c_ui_item_list::handle_event(event);
+	return c_ui_item_list::on_event(event);
 }

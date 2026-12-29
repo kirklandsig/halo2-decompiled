@@ -94,7 +94,8 @@ struct s_object_render_request
 	long cleared_on_setup; /* Cleared when the visibility pass builds the request. */
 	bool is_in_sky;
 	byte unknown1a9[3];
-	/* Function and camouflage overlays move the part flags into geometry_flags.
+	/* Both fields hold _visible_entry_*_bit flags (visible_geometry_entries.h).
+	   Function and camouflage overlays move the part flags into geometry_flags.
 	   Shield overlays keep both sets of flags. Submission combines them. */
 	dword geometry_flags;
 	dword part_visibility_flags;
@@ -106,7 +107,7 @@ struct s_object_render_request
 	/* A depth group sorts an object's transparent overlay or camouflage surfaces together.
 	   Overlays allocate a group index from depth_group_counter. */
 	long depth_group_index;
-	long depth_group_type;
+	long depth_group_type;  /* e_depth_group_type (visible_geometry_list.h), NONE without a group */
 	long *depth_group_counter;
 	bool has_depth_group;
 	byte unknown1cd[3];
@@ -130,7 +131,8 @@ CHECK_OFFSET(s_object_render_request, distance_opacity, 0x1bc);
    otherwise a level from 0 (least detail, far away) upward based on the scaled camera distance. That level
    stops at 4 if the vertex lighting data is loaded, or else at g_render_object_detail_level_limit (4 for one
    view, 3 for two or three, 2 for four). With no models, detail_level is untouched.
-   Nonzero query_mode skips vertex lighting and all overlays except camouflage. */
+   query_mode selects the camera (0), a light (1) or a shadow (2). See e_visibility_query_mode.
+   Light and shadow queries skip vertex lighting and all overlays except camouflage. */
 short __fastcall object_render_batch_setup(
 	byte *batch_storage, long object_index, real distance, long query_mode,
 	bool *uses_first_person_models, bool ignores_first_person, signed char *detail_level);

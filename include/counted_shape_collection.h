@@ -13,7 +13,8 @@ struct s_bsp3d;
 struct c_vertex_shape;
 struct transform4x3f;
 
-/* A vector of four components. The level collection fills its center and half extents one component at a time.
+/* A vector of four components. c_havok_level_surface_collection in havok_bsp_rigid_body.h fills its
+   center and half extents one component at a time.
    The fields are volatile to match the original's code. */
 struct s_shape_four_values
 {

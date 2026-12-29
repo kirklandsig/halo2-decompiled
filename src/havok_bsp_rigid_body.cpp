@@ -63,7 +63,7 @@ struct s_havok_body_observer_list;
 volatile byte g_havok_bsp_wrap_shape_enabled = 1;
 
 // Creates the level's fixed body with no object component (NONE). k_havok_bsp_shape_marker marks the tree
-// shape and its wrapper for havok_collision_body_shape_key_get. The body keeps its own reference.
+// shape and its wrapper for havok_collision_body_shape_key_get. The body retains its collision shape.
 // @retail 0x1c3b70
 void havok_bsp_create_fixed_body()
 {

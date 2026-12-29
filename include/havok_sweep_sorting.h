@@ -16,6 +16,7 @@ struct s_havok_endpoint_order;
 void __cdecl havok_sweep_sort_slots(unsigned short *entries, int low, int high, s_havok_slot_order order);
 
 /* Sorts the box indices in entries[low] through entries[high], both included, by the lower x coordinate of each box.
+   Each entry holds the lower x coordinate in key and the old box index in id.
    The caller uses the sorted indices to move the boxes. */
 void __cdecl havok_sweep_sort_box_order(
 	s_havok_sweep_sort_entry *entries, int low, int high, s_havok_endpoint_order order);

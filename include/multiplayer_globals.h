@@ -32,8 +32,8 @@ struct s_multiplayer_globals
 	long universal_count;
 	s_multiplayer_globals_element *universal;
 	long runtime_count;
-	/* The first runtime block, under two names because two records describe it. Item placement reads the lists
-	   in data, and the announcements read the event responses in globals. */
+	/* Two views of the first runtime block. Item placement reads the lists in data, and announcements
+	   read the event responses in globals. Teleporters and player spawning have their own views. */
 	union
 	{
 		s_multiplayer_globals_data *data; /* multiplayer_starting_weapons.h */

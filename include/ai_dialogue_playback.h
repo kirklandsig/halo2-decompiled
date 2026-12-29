@@ -1,4 +1,5 @@
-/* Scripts can play a named line in an actor's voice or use the first recorded variant on an object.
+/* A line can have a different sound for each voice. line_name is a string handle.
+   Scripts use the voice named in the actor's unit dialogue tag or the first variant on an object.
    Both look only in the scenario's first dialogue tag. If duration_seconds is not NULL, it receives
    the length of the line in seconds, or zero if nothing plays. It is cleared before the search. */
 

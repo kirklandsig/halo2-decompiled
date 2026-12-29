@@ -67,11 +67,11 @@ long interface_globals_tag_at(short index);
 /* Returns the first image of a bitmap tag, or null if the tag has none. */
 PRIVATE __forceinline s_bitmap_element *bitmap_tag_get_first_bitmap(long tag_index)
 {
-	s_bitmap_tag *bitmap_group = g_tag_instances[tag_index & k_tag_index_mask].bitmap;
+	s_bitmap_tag *blip_bitmap_tag = g_tag_instances[tag_index & k_tag_index_mask].bitmap;
 	s_bitmap_element *first_bitmap = NULL;
-	if (bitmap_group && bitmap_group->bitmap_count > 0)
+	if (blip_bitmap_tag && blip_bitmap_tag->bitmap_count > 0)
 	{
-		first_bitmap = bitmap_group->bitmaps;
+		first_bitmap = blip_bitmap_tag->bitmaps;
 	}
 	return first_bitmap;
 }

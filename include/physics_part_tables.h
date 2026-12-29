@@ -203,7 +203,7 @@ public:
    creature physics tables hold such elements, and so does the sphere block of a physics model. */
 struct s_physics_transformed_sphere
 {
-	byte tag_header[k_physics_model_shape_header_size];
+	byte shape_header_bytes[k_physics_model_shape_header_size];
 	c_physics_sphere_shape sphere;
 	c_physics_transform_shape placement;
 };
@@ -212,7 +212,7 @@ struct s_physics_transformed_sphere
    so does the capsule block of a physics model. */
 struct s_physics_capsule_element
 {
-	byte tag_header[k_physics_model_shape_header_size];
+	byte shape_header_bytes[k_physics_model_shape_header_size];
 	c_physics_capsule_shape capsule;
 };
 

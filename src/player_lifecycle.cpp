@@ -482,8 +482,7 @@ enum
 	k_switch_flags = 0xf0
 };
 
-/* Buttons of s_player_action::buttons. Holding one of k_latched_buttons counts as a single press.
-   The melee modes at the end have the same names in unit_actions.cpp. */
+/* Buttons of s_player_action::buttons. Holding one of k_latched_buttons counts as a single press. */
 enum
 {
 	k_grenade_button = 1 << _input_throw_grenade_bit,
@@ -1946,7 +1945,7 @@ void __stdcall player_initialize_from_record(long player_index, bool initial_spa
 	memcpy((byte *)player + (long)offsetof(s_player_datum, key), &record->id, sizeof(record->id));
 	player->machine_index = (short)machine_index;
 	memcpy(&player->machine_address, &record->machine, sizeof(record->machine));
-	player->machine_user_index = record->index;
+	player->machine_user_index = record->machine_user_index;
 	player->machine_controller_index = record->controller;
 	player->outside_world_ticks = 0;
 	player->sprint_rest_ticks = 0;
@@ -1986,7 +1985,7 @@ void __stdcall player_initialize_from_record(long player_index, bool initial_spa
 	if (player->machine_index != NONE &&
 		player->machine_index == ((s_players_globals *)g_local_player_assignments)->local_machine_index)
 	{
-		player_set_local_user(player_index, record->index);
+		player_set_local_user(player_index, record->machine_user_index);
 		// This is player_update_controller_binding written out, as in the original's code.
 		long controller = record->controller;
 		s_player_datum *current = (s_player_datum *)player_appearance_slot_get(player_index);
@@ -2531,8 +2530,7 @@ enum
 {
 	k_maximum_outside_ticks = 254,
 	k_world_check_interval_ticks = 16,
-	k_bsp_switch_timeout_ticks = 12,
-	_event_teleporter_blocked = 0x2e
+	k_bsp_switch_timeout_ticks = 12
 };
 
 #define k_outside_world_grace_seconds 0.5f
@@ -2675,7 +2673,7 @@ void players_late_update(void)
 					if (g_current_game->simulation_mode != _simulation_distributed_client)
 					{
 						s_event event;
-						game_engine_event_initialize_inline(&event, _game_event_group_general, _event_teleporter_blocked);
+						game_engine_event_initialize_inline(&event, _game_event_group_general, _match_event_teleporter_blocked);
 						event.effect_player_index = index;
 						simulation_event_send_game_engine(&event);
 						game_engine_event_dispatch(&event);
@@ -2820,7 +2818,7 @@ void __stdcall players_update_spawns_and_actions(byte const *input)
 			PORT_CONTINUE_IF((flags & k_player_initial_spawn_flag) && player->kept_unit_index != NONE && cutscene_is_playing());
 			if (flags & k_player_initial_spawn_flag)
 				player_spawn_unit(index);
-			else if (game_is_cooperative() && game_allows_cooperative_respawn())
+			else if (game_has_coop_players() && game_allows_cooperative_respawn())
 				players_start_countdown();
 		}
 	}

@@ -43,7 +43,8 @@ struct c_box_shape : c_convex_shape
 	/* Writes the count corners that the tags name, with each tag packed as in get_support. */
 	virtual void gather(const unsigned short *tags, int count, __m128 *out) const;
 
-	/* Returns NONE here. The vertex layout supplies the corner count. */
+	/* The box sets no limit on how many corners the closest-point search can add.
+	   The vertex layout supplies the corner count. */
 	virtual long vertex_limit() const { return NONE; }
 };
 

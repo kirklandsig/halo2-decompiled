@@ -29,8 +29,9 @@ inline float havok_simplex_support_length3(__m128 const &v)
 }
 
 // Find the farther support vertex along either direction of the axis and store it in out.
-// Measure from the supplied origin. Store the projection in out->distance. It scales with
-// the length of the direction vector. A tie favors the supplied direction.
+// Callers supply the first simplex vertex as the origin for measuring both projections.
+// Store the larger projection in out->distance. It scales with the length of the direction vector.
+// A tie favors the supplied direction.
 // @retail 0x3093e0
 void c_havok_simplex_support_search::havok_simplex_choose_farther_support(__m128 const *direction, __m128 const *origin, s_havok_projected_support_point *out)
 {

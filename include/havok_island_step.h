@@ -45,7 +45,10 @@ struct s_havok_deactivation_vote
 CHECK_SIZE(s_havok_deactivation_vote, 1);
 
 /* Views the island's sleep timers. The strict and relaxed sleep tests check each body against separate
-   motion limits and have their own timers in seconds. A true vote means the island can go to sleep. */
+   motion limits and have their own timers in seconds. havok_island_can_deactivate advances both timers
+   by the step. Each test is due when its timer exceeds its period. The strict test takes precedence.
+   The island can sleep after one unanimous relaxed vote or six unanimous strict votes.
+   successful_strict_check_count counts the first five strict successes. A failed vote leaves it unchanged. */
 class c_havok_island_deactivation_timers
 {
 public:

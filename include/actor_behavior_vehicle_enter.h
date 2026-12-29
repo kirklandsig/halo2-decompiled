@@ -1,5 +1,9 @@
-/* Actors choose vehicles and reserve seats together. The driver can bring the vehicle and its riders into the
-   same squad. Other triggers let drivers patrol, travel to squad areas or crouch under fire.
+/* In vehicle_enter, actors choose a vehicle and reserve seats together. Three triggers can start it.
+   vehicle_seek chooses a nearby vehicle and requests a flip if it is overturned.
+   player_vehicle looks for a free seat in a nonhostile player's vehicle.
+   vehicle_reentry looks for the vehicle the actor left overturned once it is upright again.
+   The driver can bring the vehicle and its riders into the same squad. Other triggers let drivers patrol,
+   travel to squad areas or crouch under fire.
    The functions below also answer questions about vehicles and seats for other files, such as who steers,
    which seat an actor can take and how well it can reach that seat. */
 

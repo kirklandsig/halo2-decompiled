@@ -36,11 +36,16 @@ enum
 	k_single_connection_capacity = 1
 };
 
-// The block sizes of the network heap, for the allocator of a library that is linked into the game. Each row is
-// one size and starts with it in bytes. The first table covers 4 to 960 bytes and the second 1 to 64 KB. A row of
-// zeros ends each table.
-// The game never reads the other three numbers of a row, and its code does not show what they mean. The port's
-// own allocator (port/library/pages.c) takes the third as the bytes to fetch from the page heap at a time.
+// The lengths of the blocks that the network heap hands out, for the allocator of a library that is linked into the game.
+// All blocks of one length make up a bucket. A request goes to the bucket with the shortest length that holds it. The
+// first table covers 4 to 960 bytes and the second 1 to 64 KB. A row of zeros ends each table.
+// Each row has four numbers:
+// - the length of the blocks in bytes;
+// - how many blocks of this length are kept ready outside their pages, here none;
+// - the size of a chunk in bytes. Blocks do not cross from one chunk into the next, so what is left of a chunk is lost;
+// - the size in bytes of a page, the piece of memory that is divided into blocks of this length.
+// The game itself reads none of them. halo2-xbox-libs (README.md), the project for the console's libraries, has the
+// allocator. The port has one of its own (port/library/pages.c) and reads only the first and the third number.
 dword g_network_heap_small_bucket_table[] =
 {
 	4, 0, 0x20, 0x200,
@@ -98,8 +103,9 @@ dword g_network_heap_large_bucket_table[] =
 	0, 0, 0, 0
 };
 
-// Handed to the allocator with the two tables. The game's code does not show what the four factors scale.
-dword g_network_heap_bucket_scale_table[] =
+// The lengths of the bit vectors that the allocator keeps, in words of 32 bits. Each page has one, with two bits for each
+// of its blocks. The allocator takes the shortest of the four that is long enough.
+dword g_network_heap_bit_vector_sizes[] =
 {
 	1, 4, 16, 64
 };
@@ -146,8 +152,8 @@ public:
 	}
 };
 
-// The entity table in its first state, without a world. It lists the things in the game that the host keeps the same
-// on all machines. The simulation binds it and the event dispatcher below to a distributed world during map
+// The entity database in its first state, without a world. It lists the things in the game that the host keeps the
+// same on all machines. The simulation binds it and the event dispatcher below to a distributed world during map
 // initialization.
 class c_entity_database_storage : public c_simulation_entity_database
 {
@@ -182,7 +188,7 @@ public:
 
 #undef WORLD_BINDING_OFFSET
 
-// The replication data of a distributed world. Constructing it puts the entity table and the event dispatcher into
+// The replication data of a distributed world. Constructing it puts the entity database and the event dispatcher into
 // their first state. Disposal needs only their virtual tables, exposed by s_simulation_distribution_dispatchers.
 struct s_simulation_distribution_storage
 {
@@ -196,13 +202,22 @@ CHECK_SIZE(s_simulation_distribution_storage, sizeof(s_simulation_distribution))
 // The library's allocator, which hands out blocks of memory from pages. Its methods are not part of this source.
 // The empty slot gives each class its own virtual table.
 // Both declarations of v0 match the library stand-in in src/stubs/page_allocator.cpp.
-// The constructor's numbers have no names here because nothing in the game shows what the library does with them.
-// port/library/docs/network_pages.md lists all thirteen arguments and what the port makes of each.
+// The arguments of the constructor, as the library uses them:
+// - small_sizes and large_sizes: the two tables above, small_step and large_step the steps in bytes between the entries of
+//   its own tables that lead from a size to a row;
+// - page_list_count: the number of lists in the table that finds the page of an address. recent_page_count is the size of a
+//   second table for the pages looked up last, which is in use after recent_page_delay look-ups;
+// - kept_free_bytes: how much empty memory it keeps instead of giving the pages back to heap;
+// - bit_vector_sizes: the table above; heap: the c_page_heap that the pages come from;
+// - reuses_freed_blocks: whether a freed block may be handed out again at once;
+// - shares_pages: whether other heaps may free its blocks; needs_locks: whether several threads use it.
+// port/library/docs/network_pages.md tells what the port makes of each.
 class c_paged_heap_allocator
 {
 public:
-	c_paged_heap_allocator(void *small_buckets, void *large_buckets, long, long, long, long,
-		void *bucket_scales, void *heap, long, long, long, long, long);
+	c_paged_heap_allocator(void *small_sizes, void *large_sizes, long recent_page_count, long recent_page_delay,
+		long page_list_count, long kept_free_bytes, void *bit_vector_sizes, void *heap, long reuses_freed_blocks,
+		long shares_pages, long small_step, long large_step, long needs_locks);
 	virtual void v0()
 	{
 	}
@@ -220,7 +235,7 @@ public:
 
 	__forceinline c_network_page_allocator(void *heap) :
 		c_paged_heap_allocator(g_network_heap_small_bucket_table, g_network_heap_large_bucket_table,
-			0x800, 0, 0x400, 0x100000, g_network_heap_bucket_scale_table,
+			0x800, 0, 0x400, 0x100000, g_network_heap_bit_vector_sizes,
 			heap, 1, 0, 4, 0x400, 0)
 	{
 	}

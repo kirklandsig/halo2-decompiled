@@ -21,7 +21,7 @@ struct s_havok_sphere_set_hit
 	s_havok_sphere_set_hit(bool hit) : value((char)hit) {}
 };
 
-/* The model stores each local centre with the sphere radius in the fourth lane. */
+/* The model stores each local center with the sphere radius in the fourth lane. */
 struct c_sphere_set_shape : c_model_shape
 {
 	long sphere_count;

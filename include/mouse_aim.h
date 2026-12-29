@@ -80,8 +80,9 @@ inline void restore_tracking_target(s_object_aim_target *target)
 	}
 }
 
-/* Prepares a shot's aim target in source that both builds share. Without GAME_BUILD, in the matching
-   build, it is the console's plain conversion (below). */
+/* Prepares a shot's aim target for sending. With GAME_BUILD the macro calls send_shot_target.
+   The checker leaves GAME_BUILD undefined to compare functions with the original. It uses the
+   console's plain conversion below. */
 #define SEND_SHOT_TARGET(player_index, source, result) send_shot_target(player_index, source, result)
 
 #else

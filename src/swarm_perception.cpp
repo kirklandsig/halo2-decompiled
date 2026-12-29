@@ -15,6 +15,7 @@
 
 // Steps to the next creature of a swarm. The walk through the creature links is inlined here to match the original's
 // code. swarm_creature_iterator_next is an out-of-line call.
+// Controller type zero means a swarm controls the creature. Any other type ends the walk after this step.
 __forceinline s_object_controller_view *swarm_perception_iterator_next(s_swarm_creature_iterator *iterator)
 {
 	s_object_controller_view *object = NULL;

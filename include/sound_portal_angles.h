@@ -35,8 +35,10 @@ struct s_sound_environment
 CHECK_SIZE(s_sound_environment, 0x1c);
 CHECK_OFFSET(s_sound_environment, angles, 0xc);
 
-/* Writes the arc from which the listener hears an environment through a portal. environment_radius is measured in
-   world units from the portal disk. reverse is set inside the environment, where the arc faces away from the portal.
+/* Writes the arc from which the listener hears an environment through a portal.
+   listener supplies the listener's axes and point its world position.
+   environment_radius is measured in world units from the portal disk. reverse is set inside the environment,
+   where the arc faces away from the portal.
    Within range, scale and offset depend on the portal center's absolute height in listener space.
    Scale is one minus that height and can be negative. For portal_index NONE or a portal at least environment_radius
    away, gives a full circle with offset zero and scale 1 inside, 0 outside. */

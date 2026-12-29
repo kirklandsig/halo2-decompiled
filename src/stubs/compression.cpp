@@ -1,5 +1,7 @@
-// Empty stand-ins for the functions of the compression library that the stream reader and the block writer
-// call. The library itself is not part of this source.
+// Empty stand-ins for four functions of the compression library zlib, which is not part of this source. The stream
+// reader (zlib_inflate_loop.cpp, zlib_inflate_streams.cpp) and the block writer (zlib_deflate_block.cpp) call them.
+// The checksum here is always 0. The other three always return -2, the library's code for a stream that it cannot work
+// with (_zlib_stream_error).
 // They are compiled on their own, so that link-time optimization cannot change how arguments are passed.
 
 struct s_inflate_stream;

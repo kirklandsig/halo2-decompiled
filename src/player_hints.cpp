@@ -125,7 +125,7 @@ long player_hint_get_string_id(long index)
 		entry = &entry_table->hints[index];
 	}
 	if (entry)
-		result = entry->string_id;
+		result = entry->hint_string_id;
 	return result;
 }
 

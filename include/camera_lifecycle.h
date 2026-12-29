@@ -44,8 +44,8 @@ struct s_camera_point_state
 	vector3f right;
 };
 
-/* The state of the pan mode: where the pan ends, and when it started. It starts from the camera point that
-   was set last. */
+/* The pan ends at the given position and rotation. It starts at the last camera point set.
+   start_time is the game tick when the pan begins. */
 struct s_camera_pan_state
 {
 	point3f position;
@@ -54,8 +54,8 @@ struct s_camera_pan_state
 	s_camera_velocity_profile profile;
 };
 
-/* The state of the animation mode: which animation of a graph moves the camera, since when, and the cutscene flag
-   that it is placed by, or NONE. */
+/* The animation that moves the camera, the game tick when it starts and the cutscene flag that
+   places it, or NONE. */
 struct s_camera_animation_state
 {
 	long start_time;

@@ -1,7 +1,8 @@
 // @flags /O2 /Gr
 /* What saved game storage does when a map unloads, when the main menu starts and when the game shuts down. The
-   menu supplies the string list that holds the labels of the save types and rebuilds the built-in file list,
-   starting with the default profile. Map unload clears the string list. Shutdown waits until storage is idle
+   menu supplies the string list that determines which save names get a type label. The label text comes
+   from saved_game_storage.cpp. The menu rebuilds the built-in file list starting with the default profile.
+   Map unload drops the reference to the string list. Shutdown waits until storage is idle
    before it drops the file cache. The start is saved_game_storage_initialize in saved_game_storage.cpp. */
 
 #include "base_definitions.h"
@@ -11,7 +12,7 @@
 #include "saved_game_locations.h"
 #include "async.h"
 
-// Clears the string list that holds the labels of the save types, because it belongs to the map that unloads.
+// Drops the reference to the map's string list. Without it, save names omit the type label.
 // Entry 9 of g_game_subsystem_callback_table calls this.
 // @retail 0x215720
 void saved_game_on_map_unload(void)

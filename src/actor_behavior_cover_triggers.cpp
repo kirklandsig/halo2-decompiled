@@ -204,7 +204,7 @@ short __stdcall actor_behavior_search_area_evaluate(long actor_index, s_slot *sl
 	return result;
 }
 
-// Return zero ticks of cover for a group ready to regroup.
+// Return zero ticks of cover for an actor ready to regroup.
 // Keep the local in the inline helper for the original compiler.
 PRIVATE __forceinline long actor_cover_finished_ticks(void)
 {
@@ -502,7 +502,7 @@ bool __stdcall actor_behavior_cover_group_start(long actor_index, s_slot *slot)
 }
 
 // Choose a child behavior by priority. Aggressive pursuit returns NONE immediately.
-// If the priority check chooses no child, mark the group ready to regroup
+// If the priority check chooses no child, mark the actor ready to regroup
 // and return the rest behavior.
 // @retail 0x1b76d0
 short __stdcall actor_behavior_cover_group_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)

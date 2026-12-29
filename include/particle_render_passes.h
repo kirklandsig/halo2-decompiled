@@ -9,8 +9,8 @@
 /* the start of a particle or particle model tag (include/particle_tag_views.h) */
 struct s_interface_definition;
 
-/* Draw the particles at one location as models. Select the mesh variant for this shader
-   stage and pass. Skip drawing if the geometry cache cannot supply the model. */
+/* Draw the particles at one location as models. Use the second variant of the shader pass
+   and the mesh entry of its vertex shader. Skip drawing if the geometry cache cannot supply the model. */
 void __stdcall particle_render_model_pass(
 	s_interface_definition *definition, long system_address, long location_address,
 	long stage, long pass);

@@ -1,6 +1,6 @@
 /* Each rigid body writes its motion to the solver once per physics step, as an s_havok_motion_output. Its seven rows
-   can be read by index or as velocities, inertia, centre and axes. Once the solver has built its own rows for the
-   joints and contacts, sums of the linear and angular velocities take the place of the centre and the first axis.
+   can be read by index or as velocities, inertia, center and axes. Once the solver has built its own rows for the
+   joints and contacts, sums of the linear and angular velocities take the place of the center and the first axis.
    s_havok_solver_motion_result is the same record as the body reads it back after that. */
 
 #ifndef MOTION_DISPATCH_H
@@ -41,7 +41,8 @@ struct s_havok_motion_step
 
 /* A body's record after the solver has finished. The first pair holds the final velocities. The accumulated ones are
    sums over the solver's iterations, and the body multiplies them by a scale to get the mean velocities for its
-   sweep through the step. Angular velocities use body axes for diagonal inertia. */
+   sweep through the step. Angular velocities use body axes for diagonal inertia.
+   unknown00 covers the kind and axis flag of s_havok_motion_output. unknown60 covers its last two axes. */
 struct s_havok_solver_motion_result
 {
 	char unknown00[0x10];

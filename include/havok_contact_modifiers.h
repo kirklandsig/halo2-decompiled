@@ -8,7 +8,7 @@
 #include "havok_constraint_builders.h"
 
 /* The fields of a contact constraint that installing a modifier reads or changes. The contact starts at
-   offset 0x10 in the manager. Its owner reserves space for extra solver operations before the modifier
+   offset 0x10 in c_havok_contact_constraint_manager. Its owner reserves space for extra solver operations before the modifier
    replaces the contact's virtual table. */
 struct s_havok_contact_modifier_view
 {
@@ -26,7 +26,8 @@ struct s_havok_contact_modifier_view
 	float scale_b; // For velocity this holds the sign, -1 for body A or +1 for B
 };
 
-/* Each of the two sliding friction rows has a linear direction and two angular terms.
+/* A solver row describes force or torque in one direction. Each contact normal and each of the two
+   sliding friction directions uses a row with a linear direction and two angular terms.
    The separate row for turning friction has only angular terms. */
 struct s_havok_contact_solver_row
 {

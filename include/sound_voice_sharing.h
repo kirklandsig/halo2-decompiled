@@ -4,6 +4,8 @@
 #ifndef SOUND_VOICE_SHARING_H
 #define SOUND_VOICE_SHARING_H
 
+/* sound_voice_sharing.cpp reads s_sound_driver_counts through the first type and
+   s_sound_playback through the second. */
 struct s_sound_voice_settings;
 struct s_voice_playing_sound;
 

@@ -12,6 +12,8 @@ void __cdecl havok_type_descriptor_get_description(c_havok_type_descriptor_value
 	object->get(out);
 }
 
+// Builds a descriptor from all eight fields and shares the record's item and member lists.
+// The record has the same layout as s_havok_type_description, which the export fills.
 // @retail 0x2da070
 c_havok_type_descriptor *__cdecl havok_type_descriptor_create(s_havok_type_descriptor_settings const &values)
 {

@@ -1,7 +1,9 @@
 // @flags /O2 /GL-
 // Havok's contact constraint manager collects live contact ids and looks up points and properties by id.
 // The ids stay the same while the points change places. Both lookups require a live id because they use
-// its table entry directly as an array index. After removal, shifted points await the next refresh.
+// its table entry directly as an array index. Removal shifts later properties and updates their
+// indices but leaves the geometry in place. Until processed refreshes it, point can return
+// another contact's position and normal.
 #include "havok_constraint_manager.h"
 
 enum

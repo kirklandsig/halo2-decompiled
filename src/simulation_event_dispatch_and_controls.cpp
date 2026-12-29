@@ -201,8 +201,9 @@ void c_simulation_event_dispatcher::encode_event(long event_type, long data_size
 
 // Gets the event's priority for this recipient and estimates the size of its payload in bits.
 // The event channel adds the header and entity references. Both outputs are zero if the event
-// does not apply or an entity handle is stale. A local entity must be known to the recipient unless
-// it is marked for deletion and the event permits pending deletion.
+// does not apply or an entity handle is stale. A current handle suffices for an entity another machine owns.
+// A local entity must be known to the recipient if unmarked. If marked for deletion, it passes only when
+// the event permits pending deletion, whether the recipient knows it or not.
 // @retail 0x8b2a0
 void c_simulation_event_dispatcher::rate_event(s_simulation_event_header *event, s_replication_observer_set *observers,
 	real *priority, long *estimated_bits)
@@ -552,8 +553,9 @@ void simulation_aim_target_to_object(const s_entity_aim_target *source, s_object
 	}
 }
 
+// First copies the latest control waiting in the authority's channel into the actor's cache, if any.
 // Returns true if it supplies the actor's unit index and unexpired controls.
-// Caches new controls from the authority as they arrive. Returns false if the cache is empty or expired.
+// Returns false without changing either output if the cache is empty or expired.
 // @retail 0x8b660
 bool __stdcall simulation_world_actor_get_control(s_simulation_world_actor *actor, long *object_index, s_unit_control_input *output)
 {

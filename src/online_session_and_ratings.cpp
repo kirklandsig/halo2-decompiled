@@ -530,7 +530,7 @@ CHECK_OFFSET(s_match_player_rating_collection, player_counters,
 	offsetof(s_game_results, counters.player_counters) - offsetof(s_game_results, valid));
 CHECK_OFFSET(s_match_player_rating_collection, team_counters,
 	offsetof(s_game_results, counters.team_counters) - offsetof(s_game_results, valid));
-CHECK_SIZE(s_match_player_rating_collection, offsetof(s_game_results, samples) - offsetof(s_game_results, valid));
+CHECK_SIZE(s_match_player_rating_collection, offsetof(s_game_results, events) - offsetof(s_game_results, valid));
 
 // Gets how much a player's rating changes: the average of the points won from or lost to each opponent, or zero if
 // there is none. An opponent is an active player, no guest, with a known adjusted level in the results' hopper and
@@ -1320,7 +1320,7 @@ void matchmaking_session_build_description(c_session_listing *listing, s_session
 	if (matchmaking_session_rate_players(session, (s_matchmaking_ratings *)ratings))
 	{
 		// The live roster starts at the session's membership version.
-		network_session_choose_best_host(host_member_index,
+		network_session_estimate_hosting_capacity(host_member_index,
 			(const s_network_session_membership *)&session->membership_version, NULL,
 			&output->host_downstream_bandwidth, &output->host_upstream_bandwidth, NULL);
 		output->public_player_count = RATINGS_LONG(ratings, player_count);

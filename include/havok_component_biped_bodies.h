@@ -14,8 +14,9 @@ struct s_havok_component;
    (_biped_definition_disable_ragdoll_bit) is set.
    That bit also prevents an active ragdoll from starting. If the model yields no bodies, the
    fallback requests the ordinary fallen layer (10) even when frozen. A frozen biped that
-   skips the model requests the depleted biped layer (11). Physics flag bit 6 can still
-   force the ordinary fallen layer. */
+   skips the model requests the depleted biped layer (11). Other fallen bipeds that skip
+   the model request layer 10. Bit 6 of s_biped_movement::flags forces layer 10 for the
+   single body, even for a living biped. */
 void __fastcall havok_component_build_biped_bodies(s_havok_component *component);
 
 #endif

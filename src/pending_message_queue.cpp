@@ -367,6 +367,8 @@ void pending_messages_start_transfers(void)
 							break;
 						}
 						pending_message_finish(index, result);
+						// The next message, if any, moves into this slot. Stepping back has no effect
+						// because failed stops the loop.
 						if (slot < k_pending_queue_length - 1)
 							slot--;
 						failed = true;

@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok's hkSerializable is the base type descriptor for world objects, shapes and constraints.
-// It has a name but no parent, callbacks or members.
+// hkSerializable is the base type of Havok world objects, shapes and constraints.
+// Its descriptor has a name but no parent, callbacks or members.
 #include "havok_type_descriptor.h"
 #include "havok_base_type_descriptor.h"
 

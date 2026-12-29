@@ -45,7 +45,8 @@ CHECK_SIZE(s_storage_request, 0x2f4);
 
 enum { k_saved_game_batch_size = 8 };
 
-/* A batch of saves behind one progress screen. The screen releases completed entries as it polls and waits for
+/* A batch of saves behind one progress screen. The caller sets start_time to the window manager time
+   and clears all entries before use. The screen releases completed entries as it polls and waits for
    the rest on cleanup. */
 class c_saved_game_request_group
 {

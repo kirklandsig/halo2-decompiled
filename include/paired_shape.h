@@ -20,6 +20,7 @@ void __cdecl havok_shape_block_free(void *block);
 
 /* The pair releases one reference to each shape on destruction. The description constructor adds
    both references. The two-pointer constructor takes over the caller's references.
+   The ray methods use target to call the child shape's ray methods.
    Collision agents use s_havok_bounding_volume_shape to read the two pointers without the interfaces. */
 struct c_pair_shape : c_shape_query_base
 {

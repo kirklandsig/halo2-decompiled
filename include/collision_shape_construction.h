@@ -18,7 +18,8 @@ struct s_collision_bsp_edge;
 struct s_collision_bsp_vertex;
 struct transform4x3f;
 
-/* The shape builders read signed plane indices and follow edges to the vertices of each face.
+/* A collision tree (BSP) as the shape builders read it. The high bit of a surface's plane index
+   reverses the plane. The builders follow edges to the vertices of each face.
    The level's s_bsp3d in structure_geometry.h has the same layout. */
 struct s_collision_bsp_geometry
 {

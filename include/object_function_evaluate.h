@@ -11,6 +11,6 @@ struct s_object_function_definition;
    The output is zero when off and clamped to [0, 1] when on.
    A script can supply a value that changes over time for the input name. This blend becomes the
    output directly, bypasses the curve, enable tests and clamp, and makes the function return true. */
-bool __fastcall object_function_evaluate(s_object_function_definition const *function, long object_index, real *output_value);
+bool __fastcall object_function_evaluate(s_object_function_definition const *function, long object_index, real *function_value_out);
 
 #endif

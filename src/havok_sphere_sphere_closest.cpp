@@ -47,7 +47,7 @@ public:
 
 // Finds the contact point of two spheres, or returns false if they are too far apart.
 // Comparing squared distances skips the square root for pairs outside the tolerance.
-// The first axis of the identity transform supplies the normal when the centres coincide.
+// The first axis of the identity transform supplies the normal when the centers coincide.
 static __forceinline bool __cdecl havok_sphere_sphere_get_contact(s_havok_sphere_contact_body const *a, s_havok_sphere_contact_body const *b, s_havok_contact_query_input const *input, s_havok_sphere_contact_point &contact)
 {
 	s_havok_sphere_contact_shape const *sphere_a = a->shape;
