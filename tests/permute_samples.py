@@ -100,6 +100,7 @@ struct s_thing
 
 extern s_thing *g_thing;
 long helper(long a, short b);
+void use(long a);
 bool test(long a);
 void store(long a, bool b);
 #define TEST_FIELD_BIT(field) ((bool)(field))

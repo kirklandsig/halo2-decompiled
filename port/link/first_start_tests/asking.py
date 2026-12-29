@@ -1,7 +1,6 @@
 """Each way that a player names the copy on Linux: a folder dropped on the start file, the desktop's windows, a terminal."""
 
 import os
-import pty
 import shutil
 import subprocess
 
@@ -177,6 +176,7 @@ def in_terminal(p, typed):
     """A start in a terminal, with a line typed for each question. One question more gets Enter alone: the start then ends, or
     plays from the image, and does not wait for good. Returns (the status, the output, what the terminal showed)."""
     questions = b"nothing to end:", b"nothing to play from the image:"
+    import pty    # (not on Windows, where the tests that need no terminal still run)
     master, slave = pty.openpty()
     child = subprocess.Popen([str(p.image)], env=p.environment("ask", {}), stdin=slave, stdout=subprocess.PIPE, stderr=slave,
                              close_fds=True, start_new_session=True, cwd=str(p.base))
