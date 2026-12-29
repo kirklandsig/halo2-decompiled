@@ -79,8 +79,9 @@ def check_windows_folder(check, folder, packed, files):
     check("windows: line ends", files["make-report.cmd"] == b"@rem a line\r\n" and
           all(files[n].count(b"\n") == files[n].count(b"\r\n") > 0 for n in texts))
     check("windows: no folders in it, which update.cmd does not put in place", not any("/" in name for name in files), sorted(files))
-    check("windows: the page on a newer version", "Double-click update.cmd. It says which build this folder has" in
-          " ".join(files[maker.PAGE].decode().split()))
+    page = " ".join(files[maker.PAGE].decode().split())
+    check("windows: the page on a newer version", "Double-click update.cmd." in page and
+          'cannot verify the publisher, choose "Run". The file says which build this folder has' in page)
     # the launcher starts the start file with the folder it puts the copy in and the saves' given, and nobody at a keyboard
     launcher = json.loads(files["recomplauncher.json"])
     begins, drives = launcher["start"], launcher["start"]["env"].get("HALO2_PORT_ROOT", "")
