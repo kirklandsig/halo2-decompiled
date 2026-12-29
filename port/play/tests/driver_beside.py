@@ -9,13 +9,14 @@ from unittest.mock import patch
 import run
 from driver import beside, watches
 from harness import outcome, script_copy
-from tests.common import HERE, ROOT, capture, check, line, load_drive, refused, scratch
+from tests.common import HERE, ROOT, capture, check, check_rejected, line, load_drive, refused, scratch
 
 
 @check
 def driver_dry_run():
     """link.py gets the driver as its sample module, with the run's own copy of the script, the watches and the
-    options; a dry run writes none of the files."""
+    options; a dry run writes none of the files. The driver replaces the 22 steps that tutorial.txt has between its
+    hand-over marks: 4 for volume 5, 14 for volume 0 and 4 for volume 3."""
     out = os.path.join(scratch(), "drive-dry")
     code, text = capture(["--script", "tutorial", "--name", "drv", "--seconds", "90", "--out", out, "--drive",
                           "--drive-opt", "charge=2", "--dry-run"])
@@ -60,16 +61,6 @@ def driver_refused():
         refused(["--name", "drv", "--out", out, "--dry-run", *bad])
 
 
-def check_rejected(parse, inputs):
-    """Require the parser to raise ValueError for each invalid input."""
-    for bad in inputs:
-        try:
-            parse(bad)
-        except ValueError:
-            continue
-        raise AssertionError("taken: %r" % bad)
-
-
 @check
 def hand_over_marks():
     """The marks between which the driver takes over come in pairs; a script without them stays whole."""
@@ -80,7 +71,9 @@ def hand_over_marks():
 
 @check
 def beside_words():
-    """The words that link.py hands on to the driver."""
+    """Check how the driver parses the arguments from link.py.
+    It collects repeated --opt values and accepts a missing --held.
+    It rejects a missing --log, an option without a value and an unknown option."""
     assert beside.split_words(["--script", "S", "--log", "G", "--opt", "a=1", "--opt", "b=2"]) == {
         "--script": "S", "--log": "G", "--held": None, "--opt": ["a=1", "b=2"]}
     check_rejected(beside.split_words, (["--script", "S"], ["--script", "S", "--log"],
@@ -169,14 +162,16 @@ def beside_loaded_again():
     r.errors = ["port runtime: gamepad script: 8.00 s (line 3): start-button down"]
     first = r.sample()
     first.s["kept"] = 5
-    was = first.beside_me()[0]
+    was = first.make_followers()[0]
     was.trail, was.falls = [(1.0, 2.0, 3.0)], 4
+    was.last_tick, was.boarding = 120, {"handle": 7, "step": "held"}
     r.change_driver("\nMARK = 1\n", 1)
     r.errors, r.seconds = [], 2.0
     second = r.sample()
     assert second is not first and second.s["kept"] == 5 and r.beside.made == 3
-    now = second.beside_me()[0]
+    now = second.make_followers()[0]
     assert now is not was and (now.trail, now.falls) == ([(1.0, 2.0, 3.0)], 4), vars(now)
+    assert now.last_tick == 120 and now.boarding == {"handle": 7, "step": "held"}, vars(now)
     assert now.log == second.log != was.log, vars(now)
     r.sample()
     r.sample()

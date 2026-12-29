@@ -1,5 +1,6 @@
 /* Stand in for the game while Test.java exercises the JNI bridge.
-   Check incoming settings and pad state, and supply a fixed run and log. */
+   Check incoming settings and pad state, and supply a fixed run and log.
+   The last function serves DiscTest.java instead: it gives the number of an open file. */
 #include "app.h"
 #include "../../../runtime/host_waits.h"
 #include <assert.h>
@@ -14,7 +15,8 @@ static const uint64_t WAIT_START_NS = 1000000000;
 static const uint64_t PREPARATION_DUE_NS = 3000000000;
 
 /* Bridge.start supplies the game folder, save folder and online setting.
-   The second start adds the player's choices for tilting, the picture, the way of drawing and the controller shown. */
+   The second start adds the player's choices for tilting, the picture, the way of drawing, the second core for it and
+   the controller shown. */
 static const struct port_setting_pair expected_settings[] = {
 	{"HALO2_PORT_DRIVE_D", "/game/🎮"},
 	{"HALO2_PORT_ROOT", "/saves"},
@@ -26,6 +28,7 @@ static const struct port_setting_pair expected_settings[] = {
 	{"HALO2_PORT_WIDESCREEN", "1"},
 	{"HALO2_PORT_WINDOW_FIT", "stretch"},
 	{"HALO2_PORT_VULKAN_LIGHT", "0"},
+	{"HALO2_PORT_SECOND_THREAD", "1"},
 	{"HALO2_PORT_GAMEPAD_KIND", "slim"}
 };
 enum { bridge_settings = 3, all_settings = sizeof(expected_settings) / sizeof(expected_settings[0]) };
@@ -50,7 +53,6 @@ int port_start(const struct port_setting_pair *settings, size_t count)
 	return 0;
 }
 
-struct port_progress port_status(void) { return status; }
 int port_film(int tap)
 {
 	/* The first tap reaches the two-second wait for the preparation
@@ -77,14 +79,34 @@ int port_resume(void)
 	return 0;
 }
 
+/* Request a close while the game is running. Return 0 on success or -1 otherwise.
+   Each successful request restarts the count. The third call to port_status after the latest request
+   puts the game in PORT_STOPPING.
+   port_stop puts it in PORT_ENDED. */
+static int looks_until_end;
+int port_close(void)
+{
+	if (status.state != PORT_RUNNING)
+		return -1;
+	looks_until_end = 3;
+	return 0;
+}
+
 int port_stop(void)
 {
-	assert(status.state == PORT_RUNNING);
+	assert(status.state == PORT_RUNNING || status.state == PORT_STOPPING);
 	status.state = PORT_ENDED;
 	status.result = 2;
 	status.may_look = 0;
 	status.pictures.first_ns = 3500000000;
 	return 0;
+}
+
+struct port_progress port_status(void)
+{
+	if (looks_until_end && !--looks_until_end)
+		status.state = PORT_STOPPING;
+	return status;
 }
 
 void port_pad(unsigned slot, const struct port_pad_state *pad)

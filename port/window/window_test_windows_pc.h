@@ -15,7 +15,9 @@
    their own input map (PC_MAP in wine_test.py). */
 static struct
 {
-	void *context;                       /* the awareness asked for, and whether it is refused */
+	void *context;                       /* the density awareness asked for */
+	/* refused: the newer density calls and MapVirtualKeyA fail. contexts and
+	   plain_aware count the newer and the older call for density awareness. */
 	int refused, contexts, plain_aware;
 	uint32_t window_density, first_density, last_density;
 	int adjusts, disable_ghosting_calls;
@@ -24,14 +26,14 @@ static struct
 	uint32_t raw_flags;
 	int32_t raw_x, raw_y;
 	int raw_fails;
-	int takes, leaves;
+	int takes, leaves;                   /* calls of SetCapture and of ReleaseCapture */
 	int clips, room_fails;
 	struct test_rect room;               /* the pointer's room, as the system has it */
 	int gone;                            /* no display shows a place left of the origin */
 	uint32_t later;                      /* the clock's jump */
 	int saver;                           /* screen saver and display-off commands that reach pc_default */
 	uint32_t key_time;                   /* the time the key messages carry; 0: their own */
-	int sizes;                           /* the displays' sizes given (pc_metric) */
+	int sizes;                           /* 1 while pc_metric gives fixed display sizes, 0 for Wine's */
 } pc;
 
 static intptr_t (TEST_SYSTEM_CALL *system_send)(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam);
@@ -183,7 +185,9 @@ static int TEST_SYSTEM_CALL pc_peek(struct test_message *message, void *window, 
 
 /* Gives fixed sizes for the main display and desktop during the mouse tests
    so they can convert absolute positions to pixels. Otherwise gives Wine's sizes
-   so the window can tell when to retry a resize that Wine cut short. */
+   so the window can tell when to retry a resize that Wine cut short.
+   The fixed desktop is not pc_desktop, which is wider and only serves as
+   the bounds of a free pointer. */
 static int TEST_SYSTEM_CALL pc_metric(int index)
 {
 	if (!pc.sizes)
@@ -237,6 +241,7 @@ static void pc_stand_ins(int old)
 		{"ReleaseCapture", (void *)pc_leave, 0}, {"DisableProcessWindowsGhosting", (void *)pc_no_ghost, 0},
 		{"GetTickCount64", (void *)pc_ticks, 0}, {"DefWindowProcA", (void *)pc_default, 0},
 		{"PeekMessageA", (void *)pc_peek, 0}, {"GetSystemMetrics", (void *)pc_metric, 0},
+		{"wine_get_version", PORT_WINDOW_SYSTEM_LACKS, 0},
 	};
 	void *user = dlopen("user32.dll", RTLD_NOW);
 	unsigned i, taken = 0;
@@ -304,7 +309,9 @@ static void pc_post(unsigned virtual_key, int scan, int down)
 	post_key_message(virtual_key, scan, down, 0);
 }
 
-/* the left control key and the right alt key, queued one after the other */
+/* Queue the left Ctrl key and then the right Alt key, both down or both up.
+   The lock makes them reach the window's own thread together (settling_wait
+   in window_test_windows.c). */
 static void pc_control_and_alt(int down)
 {
 	pthread_mutex_lock(&settle_lock);
@@ -313,7 +320,9 @@ static void pc_control_and_alt(int down)
 	pthread_mutex_unlock(&settle_lock);
 }
 
-/* Check keys without hardware scan codes and text injected by another program. */
+/* Check keys without hardware scan codes and text injected by another program.
+   OLD says that MapVirtualKeyA has no scan code for any key, so a key without
+   a scan code must then do nothing. */
 static void pc_check_virtual_keys(int old)
 {
 	pc_post('W', 0, 1);
@@ -371,7 +380,8 @@ static void pc_check_shared_codes(void)
 static void pc_check_right_alt(void)
 {
 	/* Windows gives the Ctrl it adds for right Alt the same timestamp.
-	   A separate Ctrl press comes 1 ms earlier in this test (pc_stamp). */
+	   A separate Ctrl press comes 1 ms earlier in this test. An odd key_time
+	   asks for that (pc_stamp). */
 	pc.key_time = 1000;
 	pc_control_and_alt(1);
 	read_pad();
@@ -834,7 +844,7 @@ static void mode_pc_old(void)
 	pc_post(TEST_VIRTUAL_SHIFT, SCAN_LEFT_SHIFT, 1);
 	pc_post(TEST_VIRTUAL_SHIFT, SCAN_RIGHT_SHIFT, 1);
 	system_post(test_window, MESSAGE_LEFT_DOWN, 0, 0);
-	pc.later += 2000;
+	pc.later += 2000; /* past the next check of the pointer's bounds */
 	read_pad();
 	test_check("pc", "a system that lacks the calls: the keys and the buttons it can tell",
 		analog_is(0, 0, 0, 0, 0, 0, 0, 255) && sticks_are(0, 0, 0, 0));
@@ -877,7 +887,11 @@ static void mode_pc_refused(void)
    The system may end the program once its window has answered the message
    that says the session ends. So the answer waits for the program's own
    end: the exit-time function here takes a second, and must be over
-   before the answer. */
+   before the answer.
+
+   wine_test.py looks for both checks by their words (wine_session_end).
+   The last check of mode_session_end always fails. The program reaches it
+   only if it did not end before the answer. */
 static int session_answered;
 
 static void session_exit_checks(void)
@@ -945,7 +959,9 @@ static int TEST_SYSTEM_CALL text_window_to_front(void *window)
 
 enum { PC_FRONT_RETRY_MS = 250, PC_FRONT_LIMIT_MS = 30000 };
 
-/* Count requests to bring the game to the front over one second. */
+/* Put the window FRONT in front, then present four frames over one second of
+   the simulated clock. Return how often the game asked to come to the front
+   in that time. */
 static int text_window_asks(void *front)
 {
 	const int before = text_window.asked;

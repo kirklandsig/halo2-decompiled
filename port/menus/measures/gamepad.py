@@ -16,15 +16,17 @@ from runner.memory import read_block, read_word
 from runner.screens import POOL_DATA
 from runner.session import PLAYER_SLOTS, SLOT_SIZE
 
-# new views a sweep of the look or the turn needs for a speed (15 to 90 on a machine that keeps up)
+# A sweep is one full push of a stick axis. To give a speed, a sweep that turns or tilts the view needs this many
+# readings in which the view has changed. A machine that keeps up gives 15 to 90.
 VIEWS_LEAST = 12
-SWEEPS_MOST = 3             # times a sweep is made for them
+SWEEPS_MOST = 3             # the most tries to get that many readings
 RUMBLE_AT = 0x19c                                       # s_input_globals::rumble, two words a gamepad
 VOICE_PORTS, VOICE_READY = 0x130, 0x140
 VOICE_READ_SIZE = 0x14
 # The map's look settings (player_control_read_gamepad) hold the stick response curve's count and address.
 # The yaw and pitch ramps each give the time to reach full speed and the speed multiplier.
 MAP_LOOK, LOOK_CURVE, LOOK_HOLDS = 0xf4, 0x74, (0x4c, 0x54)
+# a full push along each stick axis as (stick, x, y), in the order of a row of AXES in layout.py
 AXIS_STEPS = (("left", 1, 0), ("left", 0, 1), ("right", 1, 0), ("right", 0, 1))
 
 
@@ -66,6 +68,12 @@ def aim_view(probe, look, pitch):
         yield probe.ticks(6)
 
 
+def controlled_unit(probe):
+    """Return the unit controlled by the measured gamepad, or -1 if absent or unreadable."""
+    control = probe.control()
+    return control.unit if control else -1
+
+
 def read_without_hands(probe, got, profile):
     """Add the level contents, voice, subtitles, appearance and variant to GOT without moving the controls."""
     got["level"] = level_census(probe)
@@ -81,7 +89,7 @@ def read_without_hands(probe, got, profile):
     got["same language"] = same_language
     pool = read_word(probe.mem, probe.at(PLAYERS))
     data = read_word(probe.mem, pool + POOL_DATA) if pool else None
-    unit = (probe.control() or (-1,))[0]
+    unit = controlled_unit(probe)
 
     # Match the controlled unit to its player record. Fall back to the gamepad number if there is no match.
     mine = [i for i in range(PLAYERS_MOST) if data and unit != -1 and
@@ -112,9 +120,10 @@ def sweep_axis(probe, axis, drives, look, likely):
         def sample():
             control = probe.control()
             if control:
-                moves[:] = control[3:5]
-                if not path or control[1:3] != path[-1][1:]:
-                    path.append((probe.now,) + control[1:3])
+                moves[:] = control.ahead, control.side
+                view = control.yaw, control.pitch
+                if not path or view != path[-1][1:]:
+                    path.append((probe.now, *view))
         # (the turn goes on for longer, past its run-up; the look comes to its limit)
         yield probe.seconds(3.0 if drives == "turn" else 1.5, sample)
         probe.pad_line("stick %s 0 0" % stick)
@@ -139,7 +148,7 @@ def walk_ahead(probe, stick, look):
     def walked():
         nonlocal levelled
         control = probe.control()
-        if control and control[-1]:
+        if control and control.can_level:
             levelled = True
         return abs(probe.pitch()) < abs(before) / 2
     yield probe.until(walked, 200)
@@ -188,12 +197,13 @@ def fire_weapon(probe, button):
 def profile_measurement(probe):
     """For {probe NAME}, yield waits while testing each stick axis, the buttons in TRIED and vibration.
     Record the responses alongside the player's profile and the game's active preferences."""
-    began, most = probe.now, probe.now + PROBE_MOST
-    yield lambda: (probe.control() or (-1,))[0] != -1 or probe.now > most
+    began, deadline = probe.now, probe.now + PROBE_MOST
+    yield lambda: controlled_unit(probe) != -1 or probe.now > deadline
     yield probe.ticks(45)
+    # The JSON table includes "second" even though this measurement records only the game tick.
     got = {"name": probe.name, "second": None, "tick": probe.tick, "pad": probe.pad + 1}
     probe.results.append(got)
-    probe.others, probe.stirred, probe.beside = {}, set(), set()
+    probe.others, probe.stirred, probe.watched_pads = {}, set(), set()
     profile = got["profile"] = read_pad_profile(probe, probe.pad)
     got["preferences"] = read_preferences(read_block(
         probe.mem, probe.at(GAMEPAD_PREFERENCES) + probe.pad * PREFERENCES_SIZE, PREFERENCES_SIZE))
@@ -201,6 +211,7 @@ def profile_measurement(probe):
     read_without_hands(probe, got, profile)
     wanted = wanted_preferences(profile)
     names = AXES[wanted["sticks"]]
+    # The yaw speed to expect: the profile's, times the mean of the initial and the maximum multiplier.
     likely = wanted["across"] * sum((got["quickest"] or [[1.0, 1.0]])[0]) / 2
     look = AXIS_STEPS[names.index("look")][0], -1 if wanted["inverted"] else 1
     got["axes"] = []
@@ -211,9 +222,9 @@ def profile_measurement(probe):
     for button in TRIED:
         got["buttons"][button] = yield from try_button(probe, button)
     # (one of them throws a grenade, and a wall near by can send it back: the player has to be there to fire)
-    yield probe.until(lambda: (probe.control() or (-1,))[0] != -1, 600)
+    yield probe.until(lambda: controlled_unit(probe) != -1, 600)
     yield probe.ticks(20)
     got["motors"] = yield from fire_weapon(probe, BUTTONS[wanted["actions"][FIRE]])
     got["took"] = round(probe.now - began, 1)
     probe.others = None
-    got["others"] = {"gamepads": sorted(p + 1 for p in probe.beside), "stirred": sorted(probe.stirred)}
+    got["others"] = {"gamepads": sorted(p + 1 for p in probe.watched_pads), "stirred": sorted(probe.stirred)}

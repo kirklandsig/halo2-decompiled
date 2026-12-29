@@ -73,11 +73,20 @@ extern "C" {
    the sound goes, on each film and on the player's map packs, and then
    the log's tail, with a zero, when size > 0.
    PORT_LAST_BYTES get all of it, and fewer its end. Save it before
-   another start. The Android log tag is halo2-port. */
+   another start. The Android log tag is halo2-port.
+   Close asks the game to end as the close of a PC's window does
+   (port/window/docs/closing.md): a campaign level that one player plays
+   is left first, which saves it at its last checkpoint. That takes some
+   seconds, 36 at most while pictures come, and the game is silent
+   meanwhile. Anything else ends at the next frame. It wakes a paused game
+   and returns at once, 0 when it has asked. Then poll status until
+   PORT_STOPPING or PORT_ENDED, and call stop in any case. Leave the
+   window attached until then to show the game's own screens. */
 int port_start(const struct port_setting_pair *settings, size_t count);
 struct port_progress port_status(void);
 int port_pause(void);
 int port_resume(void);
+int port_close(void);
 int port_stop(void);
 void port_last(char *text, size_t size);
 #if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)

@@ -2,7 +2,9 @@
    game starts, and the window that shows how far a copy is.
 
    first_start.c asks for the player's copy of the game through it, and
-   whether an image's files are to be copied.
+   whether an image's files are to be copied. Start at port_ask_for_copy and
+   port_ask_to_copy. Each is there twice: first for Windows, then for the
+   other systems.
 
    How it asks: on Windows with the system's own windows. On Linux with the
    desktop's program for it, zenity or kdialog, which works where the system
@@ -37,12 +39,38 @@ extern char **environ;
 
 #define TITLE "Halo 2 (native port)"
 #define FILE_CHOOSER_TITLE "Your copy of the game: its disc image, or default.xbe in its folder"
+#define FILE_URI_PREFIX "file://"
 
 enum
 {
 	NAME = 4096,
 	TEXT = 3 * NAME
 };
+
+#ifdef _WIN32
+/* Changes nothing: a name dropped into Windows's text window has none of the marks below. */
+static size_t join_marked_parts(char *text, size_t length)
+{
+	(void)text;
+	return length;
+}
+#else
+/* Turns each '\'' of a text into one '. A terminal puts ' around the name of a dropped file and writes a ' within it so, as
+   a shell needs it: the marks end, \' follows, and they begin again. Returns the text's new length. */
+static size_t join_marked_parts(char *text, size_t length)
+{
+	static const char between[] = "'\\''";
+	const size_t size = sizeof(between) - 1;
+	size_t from, to = 0;
+	for (from = 0; from < length; from++)
+	{
+		if (length - from >= size && memcmp(text + from, between, size) == 0)
+			from += size - 1;
+		text[to++] = text[from];
+	}
+	return to;
+}
+#endif
 
 void port_bare_name(char *name)
 {
@@ -52,7 +80,11 @@ void port_bare_name(char *name)
 	while (first < length && strchr(" \t", name[first]))
 		first++;
 	if (length - first >= 2 && (name[first] == '"' || name[first] == '\'') && name[length - 1] == name[first])
+	{
 		first++, length--;
+		if (name[first - 1] == '\'')
+			length = first + join_marked_parts(name + first, length - first);
+	}
 #ifndef _WIN32
 	else
 	{
@@ -62,8 +94,9 @@ void port_bare_name(char *name)
 				name[to++] = name[from];
 		length = to;
 	}
-	if (length - first > 7 && strncmp(name + first, "file://", 7) == 0)
-		first += 7;
+	const size_t scheme_length = sizeof(FILE_URI_PREFIX) - 1;
+	if (length - first > scheme_length && strncmp(name + first, FILE_URI_PREFIX, scheme_length) == 0)
+		first += scheme_length;
 #endif
 	memmove(name, name + first, length - first);
 	name[length - first] = 0;
@@ -100,8 +133,8 @@ enum
 	OFN_DONTADDTORECENT = 0x2000000
 };
 
-/* what the system's window for choosing a file is given (a 32-bit
-   program's layout, 88 bytes) */
+/* What GetOpenFileNameA takes, the system's window for choosing a file (a
+   32-bit program's layout, 88 bytes) */
 struct file_window
 {
 	unsigned long size;
@@ -266,13 +299,13 @@ static int answer_of(const char *const *words, char *output, size_t size)
 }
 
 /* the question whether to copy, in a window of one of the desktop's programs: PORT_ANSWER_NAME for yes */
-static enum port_answer ask_to_copy_window(int kde, const char *text, char *unused, size_t size)
+static enum port_answer ask_to_copy_window(int kde, const char *text, char *output, size_t size)
 {
 	const char *const zenity[] = {"zenity", "--question", "--no-markup", "--default-cancel", "--width=560", "--title=" TITLE,
 		"--ok-label=Copy the files", "--cancel-label=Play from the image", "--text", text, NULL};
 	const char *const kdialog[] = {"kdialog", "--title", TITLE, "--yes-label", "Copy the files", "--no-label",
 		"Play from the image", "--yesno", text, NULL};
-	const int status = answer_of(kde ? kdialog : zenity, unused, size);
+	const int status = answer_of(kde ? kdialog : zenity, output, size);
 	return status == 0 ? PORT_ANSWER_NAME : status == 1 ? PORT_ANSWER_END : PORT_ANSWER_NO_WAY;
 }
 
@@ -370,13 +403,15 @@ int port_ask_to_copy(const char *text)
 	return answer == PORT_ANSWER_NO_WAY ? -1 : answer == PORT_ANSWER_NAME && strcasecmp(given, "copy") == 0;
 }
 
-/* Opens a progress window if zenity and a display are available.
-   port_progress_say ignores SIGPIPE while writing to the window so closing
-   it cannot end the game. If the write fails and zenity exits with
-   status 1, port_progress_say tells the copy to stop. */
+#define MARKED_AMPERSAND "&amp;"
+
+/* Opens a progress window if zenity and a display are available. Without a
+   window port_progress_say and port_progress_end do nothing. */
 void port_progress_begin(const char *text)
 {
-	static char marked[5 * TEXT];
+	/* The longest replacement is &amp; (five bytes). Keep a margin that also covers the final zero. */
+	enum { MARKUP_RESERVE = 8 };
+	static char marked[(sizeof(MARKED_AMPERSAND) - 1) * TEXT];
 	const char *const words[] = {"zenity", "--progress", "--auto-close", "--width=520", "--title=" TITLE,
 		"--percentage=0", "--text", marked, NULL};
 	const char *part;
@@ -384,16 +419,19 @@ void port_progress_begin(const char *text)
 	size_t used = 0;
 	/* This window of zenity's takes its text as markup, whatever --no-markup says, and a backslash as the start of a
 	   sign: with a name such as "A & B.iso" it would show "Running..." and none of the text. */
-	for (; *text && used < sizeof(marked) - 8; text++, used += strlen(part))
+	for (; *text && used < sizeof(marked) - MARKUP_RESERVE; text++, used += strlen(part))
 	{
 		one[0] = *text;
-		part = *text == '&' ? "&amp;" : *text == '<' ? "&lt;" : *text == '\\' ? "\\\\" : one;
+		part = *text == '&' ? MARKED_AMPERSAND : *text == '<' ? "&lt;" : *text == '\\' ? "\\\\" : one;
 		strcpy(marked + used, part);
 	}
 	if (has_display() && is_there("zenity"))
 		progress_pipe = start(words, 1, &progress_program);
 }
 
+/* Shows the number in the progress window. Returns 1 when the copy is to stop:
+   the write failed and zenity exited with status 1. Ignores SIGPIPE while
+   writing, so closing the window cannot end the game. */
 int port_progress_say(int hundredths)
 {
 	struct sigaction ignored, before;

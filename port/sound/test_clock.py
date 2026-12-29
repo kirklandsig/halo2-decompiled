@@ -81,7 +81,7 @@ def clock_part(bench, check):
     going = {kind: play(kind) for kind in bench.outputs}
     going["dry"], going["whole"] = play(first, **without), play(first, HALO2_PORT_SOUND_QUEUE_MS=WHOLE_QUEUE_MS, **without)
     runs = {name: started.finish() for name, started in going.items()}
-    beside = runs["whole"]
+    without_clock = runs["whole"]  # the long queue keeps the same work for the CPU comparison
     for kind in bench.outputs:
         run, spells = runs[kind], runs[kind].spells(kind)
         wall_us, frames = run.number("WALL_US"), len(run.data) // 4
@@ -90,7 +90,7 @@ def clock_part(bench, check):
             run.pace_problems() + reported(run, kind)
         if frames < wall_us * 48 // 1000 * 95 // 100:       # at least 95% of the elapsed time, including the open and close
             problems.append(f"{frames} frames taken in {wall_us // 1000} ms")
-        cost = f"the process {run.cpu_us // 1000} ms of CPU against {beside.cpu_us // 1000} without the clock"
+        cost = f"the process {run.cpu_us // 1000} ms of CPU against {without_clock.cpu_us // 1000} without the clock"
         if bench.system == "linux":
             thread = run.value("CLOCK_THREAD")
             share = int(thread[0]) / wall_us if thread != ["none"] else 1
@@ -99,7 +99,11 @@ def clock_part(bench, check):
                 problems.append(f"the clock's thread: {thread}")
         check(f"{kind} through the default queue, the game's calls {PAUSES_MS} ms apart ({frames} frames, "
               f"{hold_up_text(spells)}, the three sounds whole, completions at the game's work call only, its longest "
-              f"{run.number('WORK_US')} us against {beside.number('WORK_US')} without the clock; {cost})", problems)
+              f"{run.number('WORK_US')} us against {without_clock.number('WORK_US')} without the clock; {cost})", problems)
+    # Without the clock the default queue has to run dry: at least PAUSES - 2 long dry spells, some frames dropped and
+    # two problems with the sounds. The host counts gaps only after its first write, which can come
+    # after the first pause. If the queue and host hold 300 ms between them, the last 500 ms pause
+    # leaves just the 200 ms threshold for a long gap.
     run = runs["dry"]
     long_ones, _ = split_dry_spells(run.spells(first))
     problems, incomplete = sound_problems(run.data)
@@ -107,9 +111,9 @@ def clock_part(bench, check):
     check(f"{first} without the clock runs dry at the pauses ({len(long_ones)} long dry spells, {dropped} frames dropped, "
           f"{incomplete} of 3 sounds cut)", pause_problems(run) +
           (["it does not"] if len(long_ones) < PAUSES - 2 or not dropped or len(problems) < 2 else []))
-    playback, _ = sound_problems(beside.data)
+    playback, _ = sound_problems(without_clock.data)
     check(f"{first} without the clock through a {WHOLE_QUEUE_MS} ms queue keeps the sounds whole",
-          pause_problems(beside) + playback)
+          pause_problems(without_clock) + playback)
 
 
 def pause_problems(run, moved=0):
@@ -147,6 +151,7 @@ def clock_edges_part(bench, check):
               ([f"{sounding} frames of the last {ROOMS_LAST_S} s not silent"] if sounding else []) +
               (["they cost more"] if last_ns > loud_ns else []))
     # with an output playing, the clock's thread looks every 10 ms, so a long jump is a program that was stopped
+    # WANTED: the frames rendered for the jump and for the next 10 ms, then whether the 2 s sound and a looped one still play
     for label, settings, wanted, text in (
             ("no output", {}, [JUMP_MOST_FRAMES, 480, 0, 1], f"renders {JUMP_MOST_FRAMES // 48000} s of sound and goes on"),
             ("an output playing", {"HALO2_PORT_SOUND_OUTPUT": "alsa"}, [0, 480, 1, 1],
@@ -176,7 +181,7 @@ def order_sounds():
 
 
 def silence_end(data, start=0):
-    """The frame's byte at which the silence from START on ends"""
+    """Return the byte offset of the first frame from START on that is not silent, or the end of the data."""
     end = len(data) - len(data[start:].lstrip(b"\0"))
     return end - (end - start) % 4
 
@@ -207,7 +212,9 @@ def split_devices(data):
 
 
 def threads_match(threads, live):
-    """Check that only a live first device starts threads and the third keeps the same count."""
+    """Return true if the first and third devices have the same thread count
+    and the count rises from the initial count exactly when the output is live.
+    Also return true if the host cannot report any of the three counts."""
     before, first, third = threads
     if first != third:
         return False
@@ -250,7 +257,7 @@ def order_part(bench, check):
     bench.program("order_test")
     auto = "pulse" if bench.system == "linux" else "windows"
     going = [("auto", auto)] + [(kind, kind) for kind in bench.outputs if kind != auto]
-    going = [(output, kind, bench.start("order_test", ["order"], HALO2_PORT_SOUND_OUTPUT=output, SOUND_STAND_IN_APPEND="1"))
+    going = [(output, kind, bench.start("order_test", [], HALO2_PORT_SOUND_OUTPUT=output, SOUND_STAND_IN_APPEND="1"))
              for output, kind in going]
     for output, kind, started in going:
         run = started.finish()
@@ -259,6 +266,7 @@ def order_part(bench, check):
             said = [line for line in run.stderr if line.startswith("sound: auto output: ")]
             run.stderr = [line for line in run.stderr if line not in said]
             problems += [] if said == [f"sound: auto output: {kind}"] else [f"auto said {said}"]
+        # The three devices share one recording. Each device's close line gives the frames it took, which is where to cut.
         close = ENDED[kind][-1].split()[0]
         totals = [int(call.split()[1]) for call in run.plain_calls() if re.fullmatch(close + r" \d+", call)]
         if run.plain_calls() != [call.format(n) for n in totals for call in OPENED[kind] + ENDED[kind]]:
@@ -277,11 +285,13 @@ def order_wave_part(bench, check):
     Also check that a failed open leaves the next device free to append to the file."""
     bench.program("order_test")
     wave = bench.folder / "order.wav"
-    run = bench.start("order_test", ["order"], HALO2_PORT_SOUND_WAV=str(wave)).finish()
+    run = bench.start("order_test", [], HALO2_PORT_SOUND_WAV=str(wave)).finish()
     problems, words = order_problems(run, split_devices(wave_data(wave)), False)
     wave.unlink()
     check(f"a wave file keeps the three devices' frames one after another ({words}, no thread)",
           problems + [f"said {line}" for line in run.stderr])
+    # Each device in wave_file_test.c prepares 256 frames with its number in every sample.
+    # The second cannot open the file, so only blocks 1 and 3 reach it.
     bench.program("wave_file_test", ("wave_file",))
     run = bench.start("wave_file_test", [wave, bench.folder / "aside.wav"]).finish()
     opened, frames = run.value("OPENED"), wave_samples(wave)

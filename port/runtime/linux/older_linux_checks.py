@@ -14,8 +14,10 @@ NEWEST_LIBRARY = 34
 
 
 def with_runtime(source, program):
-    """Build a 32-bit program from source and the whole runtime. Link the
-    runtime's objects in the same order as port/link.py.
+    """Build a 32-bit program from source and the C files directly under
+    port/runtime. Link their objects in the same order as port/link.py.
+    Compile the objects only if OUT/runtime does not exist. Later calls
+    reuse them. linux/test.py clears OUT before the checks begin.
     Return the compiler's or linker's error output, or "" on success."""
     folder = OUT / "runtime"
     files = sorted((ROOT / "port/runtime").glob("*.c"))

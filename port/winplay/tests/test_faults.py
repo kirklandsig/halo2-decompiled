@@ -40,10 +40,11 @@ def make_file_drives(folder):
 
 @check
 def files_trace():
-    """The file trace's reader on lines of Wine's file channel (the channel names the system's open call where these lines
-    say OpenFile; the reader takes any name): opens by drive (Z: the host's root, another drive by the prefix's link), an
-    open and its answer with another thread's lines between, failed opens and opens for writing; the system's own files only
-    counted."""
+    """Check files_opened.traced_files(), the reader of Wine's file log, on made-up lines.
+    It lists each file by drive and path. Z: is the host's root, and another drive goes by the prefix's link.
+    It pairs an open with its answer when another thread's lines stand between them. It counts failed opens and opens
+    for writing. The system's own files are only counted.
+    The log names the system's open call where these lines say OpenFile. The reader takes any name."""
     write = "GENERIC_READ GENERIC_WRITE  creation 4"
     with scratch_folder() as d:
         data, prefix = make_file_drives(d)
@@ -122,7 +123,7 @@ def traced_run():
     return "2 files by game path"
 
 
-# Sizes in bytes for the 32-bit ELF files written below.
+# For the 32-bit ELF files written below: the sizes in bytes of three headers, then type numbers and a symbol's layout.
 ELF_HEADER, PROGRAM_HEADER, SECTION_HEADER = 52, 32, 40
 ELF_X86, SHARED_LIBRARY = 3, 3
 ELF_SYMBOL = struct.Struct("<IIIBBH")
@@ -143,7 +144,8 @@ def elf_header(kind, programs, sections_at=0, sections=0):
 
 @check
 def extended_program_count():
-    """An extended segment count is stored in the first section even when there is only one section."""
+    """Check that EXTENDED_COUNT as a header's number of segments makes the reader take the number from the first section.
+    It does so even when the file has only one section."""
     header = elf_header(elf.CORE, elf.EXTENDED_COUNT, ELF_HEADER + 2 * PROGRAM_HEADER, 1)
     part = struct.pack("<8I", elf.NOTES, 0, 0, 0, 0, 0, 0, 4)
     section = struct.pack("<10I", 0, 0, 0, 0, 0, 0, 0, 2, 0, 0)
@@ -176,7 +178,9 @@ def mixed_segments():
 def fault_file(path, threads, signal_code, address, ranges, files, call_page=0xf7f00000):
     """A made-up record of a fault as a 32-bit host writes it: THREADS as (instruction, stack pointer) or (instruction, stack
     pointer, {register: value}), each with a thread id of its own (the first thread's the highest: the newest thread faults),
-    RANGES as (start, end, flags, bytes kept), FILES as (start, end, offset, name)."""
+    RANGES as (start, end, flags, bytes kept), FILES as (start, end, offset, name).
+    A range's flags add up 4 for read, 2 for write and 1 for run. A SIGNAL_CODE above 0 is a fault of the thread's own,
+    and 0 is a signal that a process sent."""
     def note(kind, desc):
         return pack_note(b"CORE", kind, desc)
     notes = b""

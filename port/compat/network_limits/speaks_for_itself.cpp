@@ -1,9 +1,9 @@
 // Two messages that anybody on the network can send to a member of a game: a request to join, and a proposal for a new
 // host. The game may act on the first only for the machine that it comes from, and on the second only when a member sent it.
 
-#include "../../../src/network_session_state_queries.cpp"
-#include "../../../src/network_session_leave_query.cpp"
-#include "../../../src/network_session_host_and_peers.cpp"
+#include "../../../src/network/network_session_state_queries.cpp"
+#include "../../../src/network/network_session_leave_query.cpp"
+#include "../../../src/network/network_session_host_and_peers.cpp"
 #include "limits.h"
 
 enum { HOST_PLACE, OWN_PLACE, OTHER_PLACE, MEMBERS };
@@ -39,7 +39,8 @@ public:
 	virtual bool session_client_player_may_join(const XUID *) { return true; }
 };
 
-/* Give each machine a distinct identity by repeating one byte. */
+/* Returns the identity of a machine, which is one byte repeated. Each machine has a byte of its own: the member at place i
+   of the session has i + 1, and a stranger has the first byte after the members'. */
 static s_session_member_identity machine_of(byte identity_byte)
 {
 	s_session_member_identity identity;
@@ -74,7 +75,7 @@ static bool host_takes_request_for(byte identity_byte)
 {
 	static c_counting_listener listener;
 	c_network_game_session *session = session_of_three(_network_session_state_hosting, HOST_PLACE);
-	s_network_message_join_request message;
+	s_network_message_joining_request message;
 	s_network_address_and_port address;
 
 	memset(&message, 0, sizeof(message));
@@ -86,7 +87,8 @@ static bool host_takes_request_for(byte identity_byte)
 	return listener.requests == 1;
 }
 
-/* Whether a member whose host is silent begins an election when the sender proposes one, and why it refuses the proposal. */
+/* Returns true if a member whose host is silent begins an election on the sender's proposal.
+   Stores the reason for refusal in *refusal, or NONE if the member gives no reason. */
 static bool member_begins_election(long *refusal)
 {
 	c_network_game_session *session = session_of_three(_network_session_state_established, OWN_PLACE);

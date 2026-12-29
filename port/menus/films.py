@@ -19,6 +19,8 @@ import time
 from runner.memory import read_word
 
 FILM = "g_movie_player_state"                   # the film's record (s_bink_globals)
+# Byte offsets in that record: the loader's permission to skip, the flags, and the open movie (0 when there is none).
+# The line after them has two bits of the flags (include/rendering/movie_player.h).
 FILM_CAN_SKIP, FILM_FLAGS, FILM_PLAYS = 0x3, 0x8, 0xc
 SKIPPABLE, ALLOW_DURING_MAP_COPY = 0x2, 0x100
 BUTTON = "x-button"                 # one that no screen behind a film has a use for
@@ -30,7 +32,7 @@ AGAIN = 2.0                         # seconds until a film that still plays is t
 def read_film(mem, address):
     """Return None if no playing film is detected, "may end" if a button can skip it, or "goes on".
     For a film allowed during a map copy, the loader can enable skipping while the film plays
-    by setting loader_allows_skip (src/loading.cpp)."""
+    by setting loader_allows_skip (src/maps/loading.cpp)."""
     if address is None or not read_word(mem, address, 1) or not read_word(mem, address + FILM_PLAYS, 4):
         return None
     flags = read_word(mem, address + FILM_FLAGS, 4) or 0

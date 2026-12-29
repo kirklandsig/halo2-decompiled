@@ -24,7 +24,8 @@ static void half_in(int half, int device_type)
 	switch_pad_in(half);
 }
 
-/* each key of a whole pad, pressed on the half that has it */
+/* Presses each key of a whole pad on the half that has it. Returns true if
+   the game reads each one as expected and reads none once they are let go. */
 static bool halves_buttons(HANDLE pad, int left, int right)
 {
 	enum { LEFT_HALF_KEYS = 0xff2900, RIGHT_HALF_KEYS = 0x0016ff };
@@ -41,7 +42,8 @@ static bool halves_buttons(HANDLE pad, int left, int right)
 	return switch_keys_released(pad) && good;
 }
 
-/* both sticks from end to end, each on its own half */
+/* Moves both sticks from end to end, each on its own half. Returns true if
+   the game reads every position as expected and then both sticks at rest. */
 static bool halves_sticks(HANDLE pad, int left, int right)
 {
 	bool good = true;
@@ -87,7 +89,9 @@ static bool half_waits(int half, long orders, DWORD milliseconds)
 	return half_was_asked(half, orders) && nothing_changes(milliseconds);
 }
 
-/* a left half, and then a right one. Gives the game's handle */
+/* Checks that one half alone, and two left halves, get no port, and that a
+   left and a right half together get the first one. Returns the game's handle
+   for it, or NULL if the port does not open. */
 static HANDLE check_halves_start()
 {
 	half_in(FAKE_HALF_LEFT, 1);
@@ -282,8 +286,9 @@ static int run_halves(const char *, void *library)
 	return test_done();
 }
 
-/* whether the game's gamepad PAD has the keys of two halves, one key tried on
-   each: the direction pad's right one and A */
+/* Returns true if the game's gamepad PAD has the keys of both halves. Tries
+   one key on each: the direction pad's right key on the left half, and B on
+   the right half, which is the game's A. */
 static bool halves_are_of(HANDLE pad, int left, int right)
 {
 	bool are = pad != NULL;
@@ -296,9 +301,9 @@ static bool halves_are_of(HANDLE pad, int left, int right)
 	return are;
 }
 
-/* "halves-together": two players' halves are all there at the start. The second
-   of the first pair and the first of the second are slower to answer, and the
-   pairs are still those of the system's list */
+/* "halves-together" checks two players' halves that are all there at the
+   start. The right half of the first pair and the left half of the second
+   answer later. The halves still pair up in the order of the system's list. */
 static int run_halves_together(const char *, void *library)
 {
 	if (!switch_pads_there(library))
@@ -415,6 +420,23 @@ static int run_halves_grip(const char *, void *library)
 	half_in(FAKE_GRIP_SIDE, 13);
 	TEST_CHECK("XGetDeviceChanges", "something in it that is no half plays with nobody", gone && half_waits(FAKE_GRIP_SIDE, 5, 2000));
 
+	/* A half goes out of the grip before it has told which one it is, and another one is put in later. The side stays silent
+	   for 3 seconds. By then the three tries of the order that it missed are over, and the start-up greets the side anew
+	   (port_switch_is_lost, gamepad_nintendo.c) */
+	const long closed = empty.closed;
+	switch_pad_out(FAKE_GRIP_SIDE);
+	switch_count_reaches(empty.closed, closed + 1);
+	empty.leaves = 1;
+	half_in(FAKE_GRIP_SIDE, 2);
+	switch_count_reaches(empty.stays, 1);
+	const bool out = nothing_changes(3000);
+	empty.greeted = empty.line = empty.stays = empty.leaves = 0;
+	empty.mute = empty.quiet = 0;
+	TEST_CHECK("XGetDeviceChanges", "a half taken out in the middle of its start, and one put in later, which is greeted and plays",
+		out && changes_are(1, 0) && empty.greeted >= 2);
+	switch_pad_out(FAKE_GRIP_SIDE);
+	changes_are(0, 1);
+
 	late.mute = 1;
 	const DWORD start = GetTickCount();
 	half_in(FAKE_HALF_RIGHT, 2);
@@ -457,11 +479,13 @@ static void press_halves(int copy, int place)
 
 /* "halves-beside" tests an Xbox copy of a Joy-Con pair. When both
    appear at start-up, the pair needs a press of its own to get a port.
-   A copy that arrives later takes the pair's port after matching presses. */
+   A copy that arrives later takes the pair's port after matching presses.
+   Whether two presses are one goes by the milliseconds between them. */
 static int run_halves_beside(const char *, void *library)
 {
 	if (!switch_pads_there(library))
 		return 1;
+	take_clock_of_switch_pads();
 	DWORD seen_in, seen_out;
 	g_fake[0].plugged_in = 1;
 	half_in(FAKE_HALF_LEFT, 1);
@@ -477,7 +501,6 @@ static int run_halves_beside(const char *, void *library)
 	bool changed = changes_are(0, 1);
 	g_fake[2].plugged_in = 1;
 	changed = changes_are(1, 0) && changed;
-	/* (a busy host may hold a press back so long that the count starts over) */
 	seen_in = seen_out = 0;
 	int presses = 0;
 	for (; presses < 40 && !seen_in; presses++)
@@ -486,6 +509,6 @@ static int run_halves_beside(const char *, void *library)
 		wait_for_changes(0, 0, 20, &seen_in, &seen_out);
 	}
 	TEST_CHECK("XGetDeviceChanges", "a copy of the two that comes later has their port after twelve shared presses, and its first one is empty",
-		changed && presses >= 12 && seen_in == 2 && seen_out == 3);
+		changed && presses == 12 && seen_in == 2 && seen_out == 3);
 	return test_done();
 }

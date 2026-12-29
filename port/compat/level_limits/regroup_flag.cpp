@@ -1,10 +1,11 @@
 // Tests where cooperative players regroup when the next part of a level loads.
-// A level can put a flag inside a wall. The game then tries the first player's position
+// The level marks the places with two flags, one for players on foot and one for vehicles.
+// It can put a flag inside a wall. The game then tries the first player's position
 // for players on foot or drops the destination for vehicles.
-// @with src/record_pool.cpp
+// @with src/base/record_pool.cpp
 
-#include "../../../src/player_creation.cpp"
-#include "../../../src/data_iterator.cpp"
+#include "../../../src/players/player_creation.cpp"
+#include "../../../src/base/data_iterator.cpp"
 #include "record_pools.h"
 
 enum { PLAYERS = 2, WALKERS = 0, VEHICLES = 1, NO_DESTINATION = -1000 };
@@ -77,7 +78,7 @@ static void port_test(void)
 	trigger.destination_flag_index = NONE;
 	trigger.regroup_flag_index = WALKERS;
 	trigger.alternate_flag_index = VEHICLES;
-	scenario.relocations = (byte *)&trigger;
+	scenario.bsp_switch_triggers = &trigger;
 	scenario.cutscene_flags = flags;
 	g_scenario = &scenario;
 

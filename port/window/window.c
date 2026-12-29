@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <time.h>
 
 #include "window_parts.h"
@@ -131,14 +132,16 @@ static struct
 	/* the last frame's size, and the last picture's place */
 	unsigned frame_width, frame_height;
 	struct port_window_picture picture;
+	/* what this program last switched to (the desktop may have switched the window since: is_full in
+	   window_backend.h), and whether the settings ask for full screen from the first frame */
 	int fullscreen, fullscreen_at_start;
 	/* the window changed or was uncovered: the frame is to be shown again */
 	int redraw;
 	/* HALO2_PORT_WINDOW_VSYNC: the wait for the display's refresh asked for; whether the
 	   backend's drawing waits now, and the rate in hertz it told (0: not known) */
 	int refresh_wanted, refresh_wait, refresh_hertz;
-	/* a read took the events since the last frame's (port_window_events); when anybody
-	   last took them */
+	/* Whether a gamepad read handled events since the last frame, and the time of
+	   the last pass through port_window_events, even if it skipped the backend's pump. */
 	int read_took;
 	double pumped_at;
 	/* the close hid the window (the backend said so) */
@@ -155,6 +158,22 @@ double port_window_clock(void)
 	struct timespec now;
 	clock_gettime(CLOCK_MONOTONIC, &now);
 	return (double)now.tv_sec + (double)now.tv_nsec * 1e-9;
+}
+
+int port_window_devices_changed(const char *folder)
+{
+#ifdef __APPLE__
+	return 0; /* a Mac has no such folder, and names a file's time otherwise */
+#else
+	static struct timespec seen;
+	struct stat now;
+	int changed;
+	if (stat(folder, &now) != 0)
+		return 0;
+	changed = now.st_mtim.tv_sec != seen.tv_sec || now.st_mtim.tv_nsec != seen.tv_nsec;
+	seen = now.st_mtim;
+	return changed;
+#endif
 }
 
 const struct port_window_backend *port_window_backend_used(void)
@@ -189,8 +208,10 @@ static void port_window_fullscreen(int on)
 	pthread_mutex_unlock(&port_window_lock);
 }
 
-/* The switch of the full screen that the last keys asked for, once each time: an even
-   number of presses in one turn of the events leaves the window as it was */
+/* Switches to full screen or back if the last keys asked for it, once each time. An even
+   number of presses in one turn of the events leaves the window as it was. The desktop may
+   have switched the window itself since the last time, so the backend is asked how it is
+   (is_full). Where it has no such call, what this program last switched to counts */
 void port_window_on_switch(void)
 {
 	int on;
@@ -199,6 +220,8 @@ void port_window_on_switch(void)
 	pthread_mutex_lock(&port_window_lock);
 	on = !port_window.fullscreen;
 	pthread_mutex_unlock(&port_window_lock);
+	if (port_window.backend->is_full)
+		on = !port_window.backend->is_full();
 	port_window_fullscreen(on);
 }
 
@@ -414,9 +437,11 @@ static void port_window_limit_scale(unsigned width, unsigned height, unsigned ma
 	}
 }
 
-/* The window's first size: the first frame's size times the scale. With auto that is the
-   largest scale, up to PORT_WINDOW_SCALE_MOST, whose window fits the display's free room
-   (1 when none fits or the room is not known) */
+/* Computes the window's first inside size from the frame height, the scale and
+   the picture's shape. With auto, choose the largest scale up to PORT_WINDOW_SCALE_MOST
+   that fits the available display space. Use 1 if none fits or the space is unknown.
+   For either setting, reduce the scale until both dimensions fit within
+   PORT_WINDOW_LARGEST window units or the scale reaches 1. */
 void port_window_first_size(unsigned free_width, unsigned free_height, unsigned *width, unsigned *height)
 {
 	unsigned frame_width = port_window.opening_width, frame_height = port_window.opening_height;
@@ -675,7 +700,7 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
 	int state;
 	if (!port_window_wanted())
 		return 0;
-	if (format != PORT_WINDOW_FORMAT_LINEAR_A && format != PORT_WINDOW_FORMAT_LINEAR_B)
+	if (format != PORT_WINDOW_FORMAT_LINEAR_ARGB8888 && format != PORT_WINDOW_FORMAT_LINEAR_XRGB8888)
 	{
 		port_window_note("a frame of a format the window does not show (only the device's linear 32-bit colour "
 			"formats) was left out");

@@ -39,6 +39,27 @@ def armoured_grenades():
 
 
 @check
+def armoured_stocks_up():
+    """In the quiet before a place that sends in the next enemies the unit fetches grenades with nobody armoured about, until
+    it has enough. It leaves them with somebody near, after a hit, and before any other place."""
+    field, before = Field(), min(goal for goal in armoured.CLEAR if isinstance(goal, int))
+    near, far = (Actor(5, 62, 3, (0.0, 3.0 * (armoured.MUCH_NEARER + more), 0.0), 0, 1.0) for more in (-0.1, 0.1))
+    field.lay(20, (3.0, 0.0, 0.0), sort=armoured.EQUIPMENT_KIND)
+    handle, = (handle for handle, listed, *_ in field.unit().pool(field.reads) if listed)
+    for name, change, fetches in (
+            ("quiet", {}, True), ("one short", {"grenades": (2, armoured.GRENADES_STOCK - 3)}, True),
+            ("enough", {"grenades": (armoured.GRENADES_STOCK, 0)}, False),
+            ("somebody near", {"actors": [near]}, False), ("somebody farther off", {"actors": [far]}, True),
+            ("just hit", {"hit": True}, False), ("another place", {"goal": 1}, False), ("not read", {"grenades": None}, False),
+            ("taken a while ago", {"bombs_went": {handle: 90}}, False),
+            ("taken in the life before", {"bombs_went": {handle: 900}}, True)):
+        unit = field.unit(**{"grenades": (0, 0), "actors": [], "goal": 0, "bombs_looked": -100, **change})
+        unit.goals = (before, 1)
+        unit.later_sample(0.0, 100, field.reads, None, HERE, HERE)
+        assert bool(unit.s["bomb"]) == fetches, (name, unit.s["bomb"])
+
+
+@check
 def armoured_grenade_given_up():
     """A straight walk to a grenade behind a rim is given up once it comes no nearer, and the grenade is left there. One that
     comes nearer goes on, and so does one that a fight on the way has held up."""
@@ -80,20 +101,25 @@ def armoured_fight():
     assert n == 6 and f.seen == [[5, 6]] * n + [[6]] * (8 - n) and d.s["actors"] == [f.foe, f.soft], f.seen
     assert sum("blows took nothing from actor 5" in l for l in d.said) == 1 and not any("actor 6" in l for l in d.said), d.said
     assert f.away == [2.2] * 8 and table == {"there": (62,)}, f.away
+    # With ammunition the fight is shown the enemy again, keeps farther from it and finds it off the driver's table.
     d.s["rounds"] = (30, 0)
     f.go(3090)
     assert f.seen[-1] == [5, 6] and (f.away[-1], f.listed[-1]) == (armoured.KEEP_APART, ()), (f.seen[-1], f.away, f.listed)
     assert table == {"there": (62,)} and d.o["step_away"] == 2.2 and f.listed[-2] == (62,), (table, f.listed)
+    # Out of ammunition, and the blows are forgotten: the squad stays marked.
     d.s["rounds"] = (0, 0)
     f.go(3090 + armoured.BLOWS_KEPT)
     assert f.seen[-1] == [6] and d.s["armoured"] == {62}, "forgotten"
+    # On the way to volume 9001 the unit runs past the enemy, and again only after RUN_PAUSE.
     d.s["goal"], n, d.calls[:] = 2, len(f.seen), []
     got = f.go(6000, 6010, 6000 + armoured.RUN_TICKS + armoured.RUN_PAUSE)
     assert got == [False, True, False] and d.calls == ["run", "run"] and len(f.seen) == n + 1 and table[9001] == (62,), (got, d.calls)
     assert d.s["actors"] == [f.foe, f.soft]
+    # A third member of the squad clears the mark.
     d.s["actors"] = [f.foe, f.soft, Actor(7, 62, 3, (9.0, 0.0, 0.0), 0, 1.0), Actor(8, 62, 3, (9.0, 1.0, 0.0), 0, 1.0)]
     f.go(6900)
     assert d.s["armoured"] == set() and table == {"there": (), 9001: ()} and f.seen[-1] == [5, 6, 7, 8], (d.s["armoured"], table)
+    # So does a loss of HARM or more between two looks, but not a smaller one.
     d.s["armoured"], d.s["actors"] = {62}, [f.foe, f.soft]
     for tick, left, marked in ((6910, 0.8, {62}), (6920, 0.7, {62}), (6930, 0.3, set())):
         f.change("foe", left=left)

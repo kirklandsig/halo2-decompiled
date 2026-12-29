@@ -116,7 +116,9 @@ def check_what_is_not_kept(trial):
 
 
 def check_folders(trial):
-    """Several folders for the kept objects, and one that cannot be used."""
+    """Check that the compiler finds an object in the trial's cache and puts a new one in the first folder.
+    The variable second names the first folder in the search list.
+    Check that it can also compile without a usable cache folder."""
     second = trial.kept.with_name("a second")
     both = "%s%s%s" % (second, os.pathsep, trial.kept)
     trial.compile("-DNUMBERS=4")

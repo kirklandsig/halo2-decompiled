@@ -60,7 +60,8 @@ class MainTable:
 
     def window(self, label, a, b):
         """Return frame counts, rates and processor use for the window from A to B seconds.
-        "main busy" and "others" come from samples. "device" measures device threads separately from host ticks."""
+        "main busy" and "others" come from samples. "device" comes from the host's
+        processor tick counts for device threads. Samples from those threads also count in "others"."""
         frames, draws, triangles = self.run.added(a, b)
         samples = self.run.between(a, b)
         main = [s for s in samples if s[1] == self.run.main_thread]
@@ -111,7 +112,7 @@ class MainTable:
 
     def host_counts(self, a, b):
         """Show the busiest threads by total CPU time for the whole run, then group their activity from A to B seconds.
-        The waiting column shows how much time runnable threads spend waiting for a processor."""
+        The waiting column shows the mean share of that time in which a thread at work waited for a processor."""
         threads, main = self.run.threads, self.run.main_thread
         if not threads:
             return []

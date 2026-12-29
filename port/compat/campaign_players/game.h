@@ -49,7 +49,8 @@ extern long spawn_tried;              /* mask of players who try to spawn a new 
 /* the four arguments that the next script call gets */
 extern script_value arguments[4];
 
-/* Each test defines campaign_test(). A failed check makes the program fail. */
+/* Each test defines campaign_test(). A failed check makes the program fail.
+   The failure message gives what was checked, the campaign limit (asked) and the number of players. */
 void campaign_test();
 void check(bool right, char const *what, long asked = 4, long players = 4);
 
@@ -70,7 +71,7 @@ void script_calls(s_hs_builtin_signature const &function);
 /* Ask the script to place the unit at a flag and bring its partner along if it has one.
    The flag stands at x = the flag's number. Either unit can fail to find room. */
 void script_places(long number, short flag);
-/* where a unit is */
+/* Return the x coordinate of the unit in this slot. */
 real place_of(long number);
 /* Return the player number at this zero-based position in a fresh script list, or -1 past the end. */
 long script_player(long place);

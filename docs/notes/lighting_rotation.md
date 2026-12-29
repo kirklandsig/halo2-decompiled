@@ -2,7 +2,8 @@
 
 `spherical_harmonics_rotate` takes the result first, then the rotation, coefficients and order.
 The renderer calls it separately for red, green and blue. Each coefficient weights a
-function of direction. Functions of the same degree form a band. The constant coefficient
+function of direction. Functions of the same degree form a band. The order counts
+the bands, including the constant band of degree 0. The constant coefficient
 at index 0 survives unchanged. The remaining coefficients mix only within their band.
 
 | Band | Indices | Matrix | When applied |
@@ -25,7 +26,7 @@ these rows.
 ```
 
 The next two matrices use quadratic and cubic terms. The same 49 slots hold each matrix in turn.
-`square_matrix_multiply_vector` writes one row's dot product before reading the next row. Keep
-the output separate from the input or later rows will read values already rotated.
+`square_matrix_multiply_vector` adds up each row's dot product in the output itself. Keep the
+output separate from the input or the rows will read values already overwritten.
 
-[matrix4x3.cpp](../../src/matrix4x3.cpp) · [spherical_harmonics.cpp](../../src/spherical_harmonics.cpp)
+[matrix4x3.cpp](../../src/base/math/matrix4x3.cpp) · [spherical_harmonics.cpp](../../src/rendering/spherical_harmonics.cpp)

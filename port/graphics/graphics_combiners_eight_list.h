@@ -1,6 +1,11 @@
 /* port/graphics/graphics_combiners_eight_list.h: a draw's program for eight
    pixels as a list of steps, for where no machine code is written. PORT_W(steps)
-   in graphics_pixel_lanes.h runs it. A part of graphics_combiners_eight.c. */
+   in graphics_pixel_lanes.h runs it. A part of graphics_combiners_eight.c.
+
+   Two records are called steps. A struct port_mix_step makes one value of
+   the program or stores one part of the color. A struct port_mix_do is an
+   instruction in the list. One instruction can cover two steps of the
+   program. */
 
 #define PORT_MIX_DO_MOST 400
 
@@ -12,8 +17,9 @@ struct port_mix_list
 	unsigned long long lent;     /* the places of the numbers put there for one step */
 };
 
-/* Appends a step for work and returns it with its other fields cleared.
-   If the list is full, sets m->failed and returns the last step in the list. */
+/* Appends an instruction for work (PORT_DO_ADD and so on) and returns it with its
+   other fields cleared.
+   If the list is full, sets m->failed and returns the last instruction in the list. */
 static struct port_mix_do *port_mix_do(struct port_mix_list *list, int work)
 {
 	struct port_mix_do *step = list->at;
@@ -28,7 +34,9 @@ static struct port_mix_do *port_mix_do(struct port_mix_list *list, int work)
 	return step;
 }
 
-/* the vector a value is in; a number is put in one of its own for this step */
+/* Returns the number of the vector that holds value AT, counted from the span's
+   registers on. For a constant it first takes a free slot and appends an instruction
+   that puts the constant there. The slot is noted in lent and serves this step only. */
 static unsigned short port_mix_vector(struct port_mix_list *list, int at)
 {
 	struct port_mix_value const *v = &list->m->v[at];
@@ -194,7 +202,9 @@ static int port_mix_list_value(struct port_mix_list *list, int i)
 	return count;
 }
 
-/* the steps in their order into STEPS; how many bytes, 0 when they do not fit */
+/* Writes the program's steps in order into STEPS as a list of instructions that ends
+   with PORT_DO_END. Returns the bytes used, or 0 when the list or the kept slots have
+   no room. */
 static unsigned port_mix_write_list(struct port_mix *m, struct port_mix_do *steps, size_t bytes)
 {
 	struct port_mix_list list = { m, steps, steps + bytes / sizeof(*steps), 0 };

@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""port/online/system_link_game_parts_test.py: what the parts of the system
-link game test do without the game. Two things:
+"""port/online/system_link_game_parts_test.py: checks the parts of the system
+link game test, its headers system_link_game_test_*.h, without the game. Two things:
 
-- compare the names of calls in the tests' frame (frame in system_link_game_test_run.h)
-  with those in the game's main loop (main_loop_run_frame in src/main_loop_frame.cpp).
-  They must appear in the same order in the source. Skip the game's drawing call
-  and the tests' call to look_at_streams.
-- when something goes wrong round a test, it says so and does not pass, in a
-  made-up world (system_link_game_parts_test.cpp).
+- frame_is_the_games compares the names of calls in the tests' frame (frame in
+  system_link_game_test_run.h) with those in the game's main loop
+  (main_loop_run_frame in src/main/main_loop_frame.cpp). They must appear in the same
+  order in the source. It skips the game's drawing call and the tests' call to
+  look_at_streams.
+- failure_tests_pass builds and runs system_link_game_parts_test.cpp, which calls
+  the headers in a made-up world. When something goes wrong round a test, the test
+  must say so and not pass. The program also checks how the tests measure walks,
+  places, seats, aim and voice.
 
     python3 port/online/system_link_game_parts_test.py                # needs no game data, some seconds
     python3 port/online/system_link_game_parts_test.py --online DIR   # the game test's files from DIR
@@ -23,8 +26,9 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, HERE)
-sys.path.append(os.path.join(ROOT, "port"))
+sys.path += [os.path.join(ROOT, "port"), os.path.join(ROOT, "tools")]
 import build_test  # noqa: E402
+import source_tree  # noqa: E402  (tools/source_tree.py)
 NAME = "system_link_game_parts_test"
 # the game's drawing, which the tests leave out, and the look at the message streams that they add
 GAMES_ALONE, TESTS_ALONE = "render_draw_and_present_frame", "look_at_streams"
@@ -40,7 +44,7 @@ def calls_of(path, function):
         text = f.read()
     text = re.sub(r"//[^\n]*", "", re.sub(r"/\*.*?\*/", "", text, flags=re.S))
     text = re.sub(r"^#if GAME_BUILD\n(.*?)(?:^#else\n.*?)?^#endif\n", r"\1", text, flags=re.S | re.M)
-    # PORT_OR_CONSOLE(the port's form, the console's), include/port_differences.h
+    # PORT_OR_CONSOLE(the port's form, the console's), include/base/port_differences.h
     text = re.sub(r"\bPORT_OR_CONSOLE\((\w+\([^()]*\)), \w+\([^()]*\)\)", r"\1", text)
     body = re.search(r"^(?:static )?void %s\(void\)\n\{\n(.*?)^\}" % function, text, flags=re.S | re.M)
     if body is None:
@@ -49,7 +53,7 @@ def calls_of(path, function):
 
 
 def frame_is_the_games(online):
-    games = calls_of(os.path.join(ROOT, "src", "main_loop_frame.cpp"), "main_loop_run_frame")
+    games = calls_of(os.path.join(ROOT, source_tree.path_of("main_loop_frame.cpp")), "main_loop_run_frame")
     header = os.path.join(online, "system_link_game_test_run.h")
     tests = calls_of(header, "frame")
     if not games or not tests:

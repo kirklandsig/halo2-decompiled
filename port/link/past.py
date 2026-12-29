@@ -25,9 +25,11 @@ import collections
 import concurrent.futures
 import struct
 
-import inside
+import object_files
 import whole
 
+# A reference outside a variable: the object and section it stands in, the variable's name and size
+# in bytes, and the byte offset from the variable's start that it leads to (at).
 Place = collections.namedtuple("Place", "object section name size at")
 
 ABSOLUTE, RELATIVE, BASED = 1, 2, 9          # the relocations that name a place in memory: by its address, from
@@ -38,7 +40,7 @@ def read(data):
     """Read a 32-bit ELF object from bytes and return (sizes, references).
     sizes maps externally visible variable names to their sizes in bytes.
     Each reference gives (section, symbol name, signed byte offset, is code)."""
-    _, strings, heads = inside.read_elf_sections(data)
+    _, strings, heads = object_files.read_elf_sections(data)
 
     def text(table, at):
         return whole.elf_string(data, heads[table], at).decode("latin-1")

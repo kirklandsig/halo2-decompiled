@@ -1,8 +1,9 @@
-// The friends that a character must not hit when it fires. A level can put more than 32 of them together, and the
-// players come on top.
-// @with src/quaternion_and_segment_math.cpp src/record_pool.cpp
+// Tests that a character sees the friends in its line of fire, even the players behind 32 others. The game collects up
+// to 32 friends that the character must not hit, and a level can put more of them together. The players come on top,
+// and the console has no places left for them.
+// @with src/base/math/quaternion_and_segment_math.cpp src/base/record_pool.cpp
 
-#include "../../../src/ai.cpp"
+#include "../../../src/ai/ai.cpp"
 #include "record_pools.h"
 
 enum { FRIENDS = k_maximum_friendly_fire_capsules, PLAYERS = k_local_player_limit,
@@ -37,7 +38,7 @@ static long hit_by_shot_at(real east, long friends, long excluded)
 {
 	point3f origin = { east, -5.0f, 0.0f };
 	vector3f direction = { 0.0f, 10.0f, 0.0f };
-	long blocker = NONE - 1;
+	long blocker = NONE - 1;	/* The game never gives this value, so a blocked shot without an answer fails the check. */
 
 	actors[friends].next_clump_actor_index = NONE;
 	bool clear = ai_firing_line_is_clear(0, excluded, &origin, &direction, &blocker);

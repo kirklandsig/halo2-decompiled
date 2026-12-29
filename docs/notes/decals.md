@@ -2,7 +2,9 @@
 
 A decal is a picture laid over a surface. `decal_place_at_point` returns immediately if
 placement is disabled. If the caller supplies no hit or supplies an object hit, the
-function traces along the supplied vector from 0.01 units behind the requested point.
+function traces the full length of the supplied vector. It starts 0.01 units behind the
+requested point. For a vector shorter than 0.0001 units, the starting offset is 0.01
+times the vector's length.
 It places decals on the level itself or on instances of its geometry.
 
 Deterministic placement makes a permanent decal. It seeds the random choices from the
@@ -18,8 +20,9 @@ the previous random choices.
 
 When folding a decal over neighboring faces, the game picks one edge per group of faces
 that lie in roughly the same plane. For each edge it measures both endpoints' distances
-from the decal plane. A new edge replaces the current choice only if both its smaller
-and its larger distance are at most the corresponding distances of the current edge.
+from the decal plane. A new edge replaces the current choice only if its nearer endpoint is no farther
+from the plane than the current edge's nearer endpoint, and the same holds for the
+farther endpoints.
 
 `decal_place_chain` reports whether clipping produces any polygons in the chain.
 It can return true even when creation fails.
@@ -34,7 +37,9 @@ level itself. They stop as soon as a level hit produces polygons.
 A separate test limits how many decals of the same kind can lie close together.
 It keeps up to 24 recent attempts. A zero `nearby_limit` skips both the test and
 recording. Supplying four corner points in `quad_points` skips both on the initial
-hit only.
+hit only. The points do not shape the decal. For an instance hit, supply four writable
+points in the instance's local coordinates. If clipping produces polygons, the function
+converts the points to world coordinates in place, even if creation fails.
 
 The test counts live entries with the same tag and a positive radius. It multiplies
 `maximum_radius` by `nearby_scale`, treating a zero scale as one. It adds the stored
@@ -46,8 +51,9 @@ At the exact expiry time the entry stops counting, but its slot becomes availabl
 for reuse as an expired slot only after that time.
 
 The game fills the first empty or expired slot. If there is none, it selects the
-lowest frame number, taking the last slot in a tie. A selected frame number of zero
-lets the next slot replace it regardless of age. The game records the attempt before
+lowest frame number, taking the last slot in a tie. There is one exception. If the
+current choice has frame number zero, the next slot always replaces it.
+The game records the attempt before
 texture checks and clipping, so even a failed placement can count.
 
-[decal_placement.cpp](../../src/decal_placement.cpp) · [decal_quad_creation.cpp](../../src/decal_quad_creation.cpp) · [decal_records.h](../../include/decal_records.h)
+[decal_placement.cpp](../../src/effects/decal_placement.cpp) · [decal_quad_creation.cpp](../../src/effects/decal_quad_creation.cpp) · [decal_records.h](../../include/effects/decal_records.h)

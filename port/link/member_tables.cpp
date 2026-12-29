@@ -28,9 +28,9 @@
 #define PORT_LINK_REPLACES(name) \
 	extern "C" { extern const char port_link_replaces_##name; const char port_link_replaces_##name = 1; }
 
-/* The game's table, declared as src/virtual_memory.cpp declares
+/* The game's table, declared as src/memory/virtual_memory.cpp declares
    it: two pairs of functions, each in the order of c_data_allocator's (allocate,
-   deallocate, include/data_array.h). The first pair, null_allocate and null_free, gives
+   deallocate, include/base/data_array.h). The first pair, null_allocate and null_free, gives
    no memory and is g_null_memory_allocator's; the second gives whole pages and is
    g_virtual_memory_allocator's. */
 struct s_memory_callbacks

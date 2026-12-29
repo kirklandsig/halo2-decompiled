@@ -255,11 +255,12 @@ static int port_evdev_stick(const struct port_evdev_pad *pad, int code)
 	return 0;
 }
 
-/* Whether the device has not told of its sticks yet. Until it does the kernel
-   says 0 for each axis. That is the middle for some, and for others the far
-   left and up: a pad that is plugged in and that nobody has touched would walk
-   and scroll the menus by itself. It counts as silent while all of them read 0,
-   and for one of them that is no middle */
+/* Return 1 if the pad appears to be waiting for its first stick readings.
+   The kernel reports 0 for each axis until then. On some pads that means
+   the center. On others it means far left and up, so an untouched pad
+   could move the player and scroll
+   the menus. Treat the pad as silent if every readable stick axis reads 0
+   and at least one has a nonnegative minimum and a positive maximum. */
 static int port_evdev_is_silent(const struct port_evdev_pad *pad)
 {
 	int code, ends = 0;
@@ -368,7 +369,9 @@ static void port_evdev_sync_axes(struct port_evdev_pad *pad)
 void port_evdev_sync(struct port_evdev_pad *pad)
 {
 	unsigned char keys[KEY_MAX / 8 + 1];
-	static const int codes[] = {BTN_A, BTN_B, BTN_X, BTN_Y, BTN_C, BTN_Z, BTN_TL, BTN_TR, BTN_TL2, BTN_TR2,
+	/* BTN_C and BTN_Z come after the bumpers: on a pad without bumpers they are black and white, and a bumper that the pad
+	   lacks reads as up, which would let them go */
+	static const int codes[] = {BTN_A, BTN_B, BTN_X, BTN_Y, BTN_TL, BTN_TR, BTN_C, BTN_Z, BTN_TL2, BTN_TR2,
 		BTN_DPAD_UP, BTN_DPAD_DOWN, BTN_DPAD_LEFT, BTN_DPAD_RIGHT, BTN_START, BTN_THUMBL, BTN_THUMBR};
 	size_t i;
 	int j;
@@ -387,9 +390,11 @@ void port_evdev_sync(struct port_evdev_pad *pad)
 	port_evdev_sync_axes(pad);
 }
 
-/* Builds the state up; a report hands what there is to the game */
-void port_evdev_event(struct port_evdev_pad *pad, const struct input_event *event)
+/* Builds the state up; a report hands what there is to the game. Returns 1 if the event was the report after lost ones
+   (SYN_DROPPED), at which the device was asked for its keys and axes, else 0. */
+int port_evdev_event(struct port_evdev_pad *pad, const struct input_event *event)
 {
+	int asked = 0;
 	pad->when = pad->timed ? (uint64_t)event->input_event_sec * 1000000000u + (uint64_t)event->input_event_usec * 1000u : 0;
 	if (event->type == EV_SYN)
 	{
@@ -400,6 +405,7 @@ void port_evdev_event(struct port_evdev_pad *pad, const struct input_event *even
 			if (pad->dropping)
 			{
 				pad->dropping = 0;
+				asked = 1;
 				port_evdev_sync(pad);
 			}
 			else if (pad->silent ? !port_evdev_is_silent(pad) : port_evdev_rest(pad))
@@ -407,10 +413,10 @@ void port_evdev_event(struct port_evdev_pad *pad, const struct input_event *even
 			port_evdev_look(pad);
 			port_evdev_publish(pad);
 		}
-		return;
+		return asked;
 	}
 	if (pad->dropping)
-		return;
+		return 0;
 	if (!pad->is_virtual && pad->port >= 0 && pad->port < PORT_EVDEV_PORTS)
 		port_evdev_last[pad->port].spoke = 1;
 	if (event->type == EV_KEY)
@@ -427,4 +433,5 @@ void port_evdev_event(struct port_evdev_pad *pad, const struct input_event *even
 		else
 			port_evdev_abs(pad, event->code, event->value);
 	}
+	return 0;
 }

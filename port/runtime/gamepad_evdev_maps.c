@@ -152,8 +152,10 @@ static void port_evdev_maps_add_file(const char *name)
    layer over SDL 3, and the list is in that one. */
 #define PORT_EVDEV_LIBRARY "libSDL2-2.0.so.0"
 
-/* one line of the list. Of a pad with Nintendo's letters there are two, by
-   the letters and by the places. The port goes by the places */
+/* Keeps one line of the library's list. A pad with Nintendo's letters has two
+   lines there, by the letters and by the places. The port goes by the places:
+   it skips the first line and cuts the condition off the second, so that the
+   line holds whatever the setting says */
 static void port_evdev_library_line(const char *line, const char *end)
 {
 	static const char by_letters[] = "hint:SDL_GAMECONTROLLER_USE_BUTTON_LABELS:";
@@ -171,7 +173,9 @@ static int port_evdev_library_text(struct dl_phdr_info *library, size_t size, vo
 	int i;
 	(void)size;
 	(void)unused;
-	for (i = 0; strstr(library->dlpi_name, "libSDL") && i < library->dlpi_phnum; i++)
+	if (!strstr(library->dlpi_name, "libSDL"))
+		return 0;
+	for (i = 0; i < library->dlpi_phnum; i++)
 	{
 		const ElfW(Phdr) *part = &library->dlpi_phdr[i];
 		const char *text = (const char *)(library->dlpi_addr + part->p_vaddr), *end = text + part->p_filesz, *stop;
@@ -193,7 +197,9 @@ static void port_evdev_load_known_pads(void)
 		dl_iterate_phdr(port_evdev_library_text, NULL);
 }
 
-/* the player's lines and the device lists, once, when the backend starts */
+/* Loads the player's and a launcher's lines and the device lists. Called once,
+   when the backend starts. The port's own settings come after SDL's, so their
+   lines win a tie (port_evdev_find_map) */
 void port_evdev_load_maps(void)
 {
 	port_evdev_maps_add_file("SDL_GAMECONTROLLERCONFIG_FILE");
@@ -206,9 +212,10 @@ void port_evdev_load_maps(void)
 	port_evdev_excepted_count = port_map_ids("SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT", port_evdev_excepted);
 }
 
-/* the hats that slide, a bit each. A hat has nine places, and the kernel gives
-   a real one -1, 0 and 1. A touch pad or a trigger that comes as a hat's axis
-   has many, and the driver says how fine they are or how far they tremble */
+/* Returns a bit for each hat that slides. Such a hat is no direction switch:
+   its axes are those of a touch pad or a trigger. A real hat has nine places,
+   and the kernel gives it -1, 0 and 1. A sliding one has many places, and the
+   driver says how fine they are or how far they tremble */
 static unsigned char port_evdev_slides(int fd, const unsigned char *axes)
 {
 	unsigned char slides = 0;
@@ -283,9 +290,11 @@ int port_evdev_ignored_device(const struct port_evdev_description *description)
 }
 
 /* Returns the highest scoring mapping for the device, or NULL if none fits.
-   The last line read wins a tie. The bus and the vendor and product must
-   match. Without vendor and product numbers, the name in the GUID must
-   match instead. A nonzero crc field must match the device name's checksum.
+   The last line read wins a tie. The bus, the vendor, the product and the
+   driver bytes must match. port_evdev_describe leaves a device's driver bytes
+   at zero, so a line with others never fits. Without vendor and product
+   numbers, the bus and the name in the GUID must match instead. A nonzero
+   crc field must match the device name's checksum.
 
    A matching version or a match by name earns 4 points. A nonzero crc
    field earns 2. The checksum inside the GUID earns 1 if it is zero or
@@ -388,7 +397,12 @@ static int port_evdev_stick_axes(const struct port_evdev_description *descriptio
 /* Returns a built-in mapping for a recognized vendor and control layout,
    or NULL if neither layout fits. The two wireless layouts cover a Switch
    Pro Controller on a kernel that predates its driver and an Xbox One
-   controller with its original firmware. */
+   controller with its original firmware.
+
+   LAST is the code of the last button. The codes run from BTN_A without a
+   gap, so it also tells how many buttons there are: BTN_TR2 is the tenth,
+   BTN_SELECT the eleventh, BTN_MODE the thirteenth and BTN_THUMBL the
+   fourteenth. */
 static const char *port_evdev_maker_map(const struct port_evdev_description *description, int last)
 {
 	const unsigned vendor = description->who.id.vendor;
@@ -402,12 +416,14 @@ static const char *port_evdev_maker_map(const struct port_evdev_description *des
 	return NULL;
 }
 
-/* by the number of buttons: with thirteen or fourteen it is most likely the
-   PlayStation pads' order, by place. Of the pads with so many that SDL has a
-   line for, all 25 models have it whose triggers are axes beside the sticks',
-   and 22 of 32 whose triggers are buttons. (The order that Android's pads
-   follow needs fifteen for two sticks to press.) The axes say where the
-   triggers are: on the two beside the right stick's, or on buttons 7 and 8 */
+/* Returns a map with the PlayStation pads' order of buttons, by place, for a
+   pad with thirteen or fourteen buttons. Returns NULL for another number of
+   buttons, or if the axes fit neither of the two layouts below. This is the
+   most likely order. Of the pads with so many buttons that SDL has a line
+   for, all 25 models have it whose triggers are axes beside the sticks', and
+   22 of 32 whose triggers are buttons. (The order that Android's pads follow
+   needs fifteen for two sticks to press.) The axes say where the triggers
+   are: on the two beside the right stick's, or on buttons 7 and 8 */
 static const char *port_evdev_likely_map(const struct port_evdev_description *description, int last)
 {
 	const int axes = port_evdev_stick_axes(description);

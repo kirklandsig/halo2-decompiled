@@ -4,12 +4,11 @@ carry an objective. a_vehicle_is_tried_from_every_side simulates the search
 for the driver's seat. The seat and carrier tests also check the game's source."""
 import itertools
 import math
-import os
 import re
 import struct
 import types
 
-from measures.game import ASSAULT, CTF, NEAR_BY, NEAR_RULES, ODDBALL, SLAYER, Level
+from measures.game import ASSAULT, CTF, NEAR_BY, NEAR_RULES, ODDBALL, SLAYER, Carried, Level
 from measures.layout import CONTROL, CONTROL_FIRST, CONTROL_SIZE, HEADER_SIZE, OBJECTS, PROBE_MOST, TICKS
 from measures.places import MapPlace
 from measures.probe import Probe
@@ -18,11 +17,10 @@ from measures.variant import FIELDS
 from measures.vehicles import (
     OFFER, OFFERS_SEAT, RIDES, SEATS_LISTED, SEAT_SIZE, STEERS, Boarding, board_vehicle, drive_vehicle, offered)
 from measures.walking import Walker
-from runner import ROOT
 from runner.facts import TAGS
 from runner.screens import POOL_DATA
 from runner.source_numbers import source_in_numbers
-from tests.common import check, place_read, read_file, replaced
+from tests.common import check, place_read, read_source, replaced
 from tests.made_up import PlayedGame, advance_steps, walking_sticks
 from tests.things_carried import failed_measurement_names
 
@@ -35,10 +33,12 @@ FIRST_VEHICLE, LOWER_VEHICLE = 0x10001, 0x10002
 
 class MadeUpRoad:
     """Simulate one player and one vehicle. The runner's stick commands move the player or the vehicle.
-    WAIT sets the replacement delay in seconds for a map location with a 20-second default. A negative value
-    disables replacement. STAYS keeps the old vehicle when its replacement arrives. BARS prevents boarding.
-    A positive LEFT selects abandonment instead and gives its expected delay. GOES_AFTER lets the simulation use
-    a different delay."""
+    VARIANT holds the settings that the runner reads. The other arguments say what the simulated game does, so a
+    case can break the rule that the settings ask for. The map gives the vehicle's place a delay of 20 seconds.
+    WAIT is the replacement delay in seconds. A negative value disables replacement. STAYS keeps the old vehicle
+    when its replacement arrives. BARS prevents boarding. WALL keeps the player too far from the vehicle to board.
+    A positive LEFT selects abandonment instead and gives its expected delay in seconds. GOES_AFTER lets the
+    simulation use a different delay."""
 
     def __init__(self, engine, variant, wait=20, stays=False, bars=False, left=0, goes_after=None, wall=False):
         self.wall = wall        # (between the player and the vehicle)
@@ -54,7 +54,7 @@ class MadeUpRoad:
         self.respawn_on_destruction, self.index = int(left > 0), 3
         self.game.put(0x200 + NEAR_RULES, "<I", 0xa00)
         self.game.put(0xa00 + NEAR_BY, "<f", self.near)
-        probe.mem, probe.pad_line, probe.control = self.game, self.line, lambda pad=None: (1, 0.0, 0.0)
+        probe.mem, probe.pad_line, probe.control = self.game, self.handle_input, lambda pad=None: (1, 0.0, 0.0)
 
     def within_boarding_distance(self):
         """Return whether the player is close enough for a seat offer or a boarding attempt."""
@@ -66,7 +66,8 @@ class MadeUpRoad:
             return None
         return FIRST_VEHICLE, not self.bars
 
-    def line(self, text, pad=None):
+    def handle_input(self, text, pad=None):
+        """Read the left stick and handle boarding and dismounting on button release."""
         words = text.split()
         if words[0] == "stick" and words[1] == "left":
             self.ahead = float(words[3])
@@ -113,9 +114,9 @@ class MadeUpRoad:
 
     # Stand-ins for the methods of measures.game.Level and measures.vehicles.Vehicle.
     def carried(self, unit):
-        return (1.0, 0.0, [0, 0], [], (self.me[0], self.me[1], 0.0))
+        return Carried(1.0, 0.0, [0, 0], [], (self.me[0], self.me[1], 0.0))
 
-    def place(self, index):
+    def position_of(self, index):
         return tuple(self.objects[index]) + (0.0,) if index in self.objects else None
 
     def places(self, kinds):
@@ -133,14 +134,14 @@ class MadeUpRoad:
         Return the probe results and the final tick number."""
         wait = lambda: True
 
-        class Stood:
+        class SeenVehicle:
             """The vehicle as it stood when the step first looked."""
             def __init__(this, level, index):
                 this.first, this.home = self.vehicle_now, self.home
                 for name in ("remove_old_vehicle", "abandonment_seconds", "respawn_on_destruction",
                              "index", "is_vehicle", "now"):
                     setattr(this, name, getattr(self, name))
-        with replaced(Level=lambda probe: self, Vehicle=Stood, is_there=lambda level, index: index in self.objects,
+        with replaced(Level=lambda probe: self, Vehicle=SeenVehicle, is_there=lambda level, index: index in self.objects,
                       sits_in=lambda level, unit: FIRST_VEHICLE if self.sits else -1,
                       seat_of=lambda level, unit: "driver" if self.sits else None, feet=walking_sticks,
                       player_at=lambda probe, pad=None: 0, carries_something=lambda got, player: True,
@@ -160,7 +161,9 @@ class MadeUpRoad:
 
 
 class BoardingTrial:
-    """Simulate one approach to a vehicle at the origin, with another vehicle on the floor below."""
+    """Simulate one approach to a vehicle at the origin, with another vehicle on the floor below.
+    DRIVER_SIDE and PASSENGER_SIDE are the directions from the vehicle, in radians, in which each seat is offered.
+    None means that the vehicle has no such seat. LOW lets the player walk onto the vehicle, where no seat is offered."""
 
     BELOW = (9.0, 9.0, -2.5)
 
@@ -174,9 +177,9 @@ class BoardingTrial:
 
     def carried(self, unit):
         """Return the player position with empty weapon slots."""
-        return (1.0, 0.0, [0, 0], [], (self.x, self.y, 0.0))
+        return Carried(1.0, 0.0, [0, 0], [], (self.x, self.y, 0.0))
 
-    def place(self, index):
+    def position_of(self, index):
         """Locate the vehicle on this floor or the one below."""
         return self.BELOW if index == LOWER_VEHICLE else (0.0, 0.0, 0.0)
 
@@ -187,7 +190,7 @@ class BoardingTrial:
     def vehicle_at(self, index):
         """Return the vehicle at this map location, parked at its starting point."""
         first = LOWER_VEHICLE if index == 4 else FIRST_VEHICLE
-        return types.SimpleNamespace(first=first, home=self.place(first), index=index, is_vehicle=lambda: True)
+        return types.SimpleNamespace(first=first, home=self.position_of(first), index=index, is_vehicle=lambda: True)
 
     def offered_seat(self):
         """Return the seat within reach, giving the passenger seat priority when both are near."""
@@ -236,7 +239,10 @@ class BoardingTrial:
         self.nearest_below = min(self.nearest_below, math.dist(self.BELOW[:2], (self.x, self.y)))
 
     def run(self, total):
-        """Run the boarding search and check that it respects the try limit and ignores the vehicle downstairs."""
+        """Run the boarding search and check that the player ends in the driver's seat exactly when there is one.
+        TOTAL is the search's limit on all its tries, or None. The search must end within BOARD_SIMULATION_TICKS
+        and make at most ATTEMPTS_PER_VEHICLE tries. It must stay away from the vehicle downstairs. Without a TOTAL
+        it must never board as a passenger."""
         probe = Probe(None, lambda name: None, lambda mem: None)
         probe.pad_line, probe.control = self.handle_input, lambda pad=None: (1, self.yaw, 0.0)
         probe.tick, probe.now, wait, drives = 0, 0.0, lambda: True, None
@@ -307,9 +313,7 @@ def the_seat_a_player_is_offered_is_read():
         game.put(record, "<hhi", kind, seat, thing)
         assert offered(probe, Level(probe)) == want, (kind, seat, thing, offered(probe, Level(probe)))
 
-    def text(*path):
-        return read_file(os.path.join(ROOT, *path))
-    builder, interaction = "src/player_control_action_builder.cpp", "src/player_interaction.cpp"
+    builder, interaction = "player_control_action_builder.cpp", "player_interaction.cpp"
     offer = re.search(r"player_find_interaction_target\(\w+, &?(\w+->\w+)\);", source_in_numbers(builder)).group(1)
     assert place_read(builder, offer, "s_player_control_action_state") == OFFER, offer
     code = source_in_numbers(interaction)
@@ -319,15 +323,15 @@ def the_seat_a_player_is_offered_is_read():
     seat = re.search(r"(?:\*\(short \*\)&)?(candidate\.\w+) = \(short\)seat_index;", code).group(1)
     assert [place_read(interaction, words, "s_target_candidate")
             for words in ("candidate.priority", seat, "candidate.object_index")] == [0, 2, 4], seat
-    code = text("include", "units.h")
+    code = read_source("units.h")
     assert (re.search(r"struct s_seat_definition_flags\s*\{\s*dword hides_rider : 1;"
                       r"\s*dword \w+ : 1;\s*dword can_steer : 1;", code)
             and STEERS == 1 << 2)
     assert "CHECK_SIZE(s_unit_seat_definition, 0x%x);" % SEAT_SIZE in code
     assert ("CHECK_OFFSET(s_unit_definition, unit.seats.address, 0x%x);" % SEATS_LISTED
-            in text("include", "object_tag_definitions.h"))
+            in read_source("object_tag_definitions.h"))
     assert ("#define UNIT_SEATS(definition) (*(s_unit_seat_definition **)((definition) + "
-            "offsetof(s_unit_definition, unit.seats.address)))" in text("src", "unit_object_type.cpp"))
+            "offsetof(s_unit_definition, unit.seats.address)))" in read_source("unit_object_type.cpp"))
 
 
 def check_drive(road, wrong, *case):
@@ -357,6 +361,8 @@ def the_vehicle_steps_judge_a_made_up_level():
     road.step(int(TICKS))
     assert road.count == 0, road.count
 
+    # VALUE is setting 0x4b, the respawn of vehicles: 0 the map's own 20 seconds, 1 never, 2 half the time, 3 twice
+    # the time (respawn_seconds in measures/places.py). WRONG lists the measurements that must fail.
     for value, wait, stays, wrong in ((0, 20, False, []), (2, 10, False, []), (3, 40, False, []), (1, -1, False, []),
                                       (0, 40, False, ["the wait", "the next vehicle"]),
                                       (1, 20, False, ["the wait", "the next vehicle"]),
@@ -376,15 +382,16 @@ def the_vehicle_steps_judge_a_made_up_level():
             expected = [] if right else ["the driver's seat"]
             assert results and failed_measurement_names(results) == expected, (engine, on, bars, results)
     # (a carrier that never comes to a vehicle has not been kept out of one)
-    road = MadeUpRoad(ODDBALL, {0x2e: 0}, bars=True, wall=True)
+    road = MadeUpRoad(ODDBALL, {RIDES[ODDBALL]: 0}, bars=True, wall=True)
     results, ticks = road.play(board_vehicle(road.probe, 4))
     assert (failed_measurement_names(results) == ["the driver's seat"]
             and "0 tries" in str(results)), (ticks, results)
-    code = read_file(os.path.join(ROOT, "src", "game_engine_shared_rules.cpp"))
+    code = read_source("game_engine_shared_rules.cpp")
     code = code[code.index("static inline bool game_engine_carrier_barred_from_vehicles()"):][:500]
     order = [code.index(words) for words in (
             "mode == _match_engine_capture_the_flag || mode == _match_engine_assault",
             "!g_current_game->flag_and_bomb_rules.carrier_can_use_vehicles", "mode == _match_engine_oddball",
             "!g_current_game->oddball_rules.carrier_can_use_vehicles")]
     assert order == sorted(order), order
+    # The bit of carrier_can_use_vehicles in flag_and_bomb_rules (twice) and in oddball_rules (include/main/globals.h).
     assert [FIELDS[RIDES[e]][2] for e in (CTF, ASSAULT, ODDBALL)] == [4, 4, 0]

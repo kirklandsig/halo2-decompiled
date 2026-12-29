@@ -1,11 +1,14 @@
 /* port/checks/races_windows.h: what races.c has of Windows: memory, the log, a value for each thread, and the system's calls
-   where threads meet.
+   where threads meet. What each function that races.c asks for has to do is said in races.c, under "what the system's own file
+   has for this one".
 
    The port's threads, mutexes and waits are its own on Windows (port/runtime/host_windows_threads.c). They are made of the
    system's slim locks and condition variables, so those are followed here, and the port's own code around them is looked at
    like all other. Each of these functions stands in the place of the system's: the port's files reach a system call through
    a pointer that the linker takes from the system's list, __imp__NAME, unless the program has one of that name itself. */
 
+/* Begins the function that stands in the place of the system's call "name". bytes: the size of its parameters, which is the
+   end of the pointer's name for the linker (__imp__NAME@BYTES). */
 #define RACES_SYSTEM(result, name, bytes, parameters) \
 	static RACES_OWN result __stdcall races_##name parameters; \
 	result (__stdcall *races_pointer_##name) parameters __asm__("__imp__" #name "@" #bytes) = races_##name; \
@@ -17,7 +20,7 @@
 
 __declspec(dllimport) void *__stdcall LoadLibraryA(const char *name);
 __declspec(dllimport) void *__stdcall GetProcAddress(void *library, const char *name);
-__declspec(dllimport) void __cdecl free(void *block);
+__declspec(dllimport) size_t __cdecl _msize(void *block);
 __declspec(dllimport) unsigned long __stdcall GetCurrentProcessId(void);
 __declspec(dllimport) void *__stdcall GetCurrentProcess(void);
 __declspec(dllimport) int __stdcall TerminateProcess(void *process, unsigned int status);
@@ -37,7 +40,7 @@ enum
 };
 
 /* The place of a call in the system's library, or in the C library that the program is linked with: there are two, and memory
-   goes back to the one it came from, so it is the one that has the program's free. */
+   goes back to the one it came from, so it is the one that has the program's _msize. */
 static RACES_OWN __attribute__((noinline)) void *races_find(void *volatile *place, int where, const char *name)
 {
 	void *library;
@@ -46,7 +49,7 @@ static RACES_OWN __attribute__((noinline)) void *races_find(void *volatile *plac
 	library = LoadLibraryA("kernel32.dll");
 	if (where == RACES_C_LIBRARY)
 		((int (__stdcall *)(unsigned long, void *, void **))GetProcAddress(library, "GetModuleHandleExA"))(
-			RACES_HOLDS_ADDRESS, (void *)free, &library);
+			RACES_HOLDS_ADDRESS, (void *)_msize, &library);
 	return *place = GetProcAddress(library, name);
 }
 
@@ -176,8 +179,10 @@ struct races_start
 };
 
 void *__cdecl malloc(size_t size);
+void __cdecl free(void *block);
 
-/* the start of a thread that knows what the one knew which started it */
+/* What a new thread is handed: its argument, and what the calling thread knows now. NULL when there is no memory. The caller
+   puts the routine in, and frees this when no thread starts. */
 static RACES_OWN struct races_start *races_new_start(void *argument)
 {
 	struct races_start *start = malloc(sizeof(*start));
@@ -189,8 +194,9 @@ static RACES_OWN struct races_start *races_new_start(void *argument)
 	return start;
 }
 
-/* The new thread's side of it. (The program's start-up is called for each thread before this, so the thread may have its number
-   by now, and what races_parent takes a thread to know whose start it did not see.) */
+/* Takes over, in the new thread, what races_new_start made: gives the thread what its starter knew, frees data and returns a
+   copy of it. (The program's start-up is called for each thread before this. So the thread may have its number by now, and with
+   it the clock that races_parent gives to a thread whose start it did not see.) */
 static RACES_OWN struct races_start races_take_start(void *data)
 {
 	struct races_start start = *(struct races_start *)data;
@@ -312,6 +318,14 @@ RACES_SYSTEM(int, InitOnceExecuteOnce, 16, (void **once, int (__stdcall *routine
 
 /* ---- the C library's memory, and its reads of files ---- */
 
+/* Memory that the library hands out has no story yet, and what it takes back has none any more: a library that the program
+   loads, such as the films' decoder, may get it next and hand it to the program. */
+static RACES_OWN void races_over_and_done(void *block)
+{
+	if (block)
+		races_forget((uintptr_t)block, _msize(block));
+}
+
 #define RACES_FRESH(name, parameters, arguments, size) \
 	RACES_OWN void *__cdecl name parameters \
 	{ \
@@ -323,7 +337,22 @@ RACES_SYSTEM(int, InitOnceExecuteOnce, 16, (void **once, int (__stdcall *routine
 	}
 RACES_FRESH(malloc, (size_t size), (size), size)
 RACES_FRESH(calloc, (size_t count, size_t size), (count, size), count * size)
-RACES_FRESH(realloc, (void *block, size_t size), (block, size), size)
+RACES_OWN void *__cdecl realloc(void *block, size_t size)
+{
+	RACES_REAL(RACES_C_LIBRARY, void *, __cdecl, realloc, (void *, size_t));
+	void *result;
+	races_over_and_done(block);
+	result = real(block, size);
+	if (result)
+		races_forget((uintptr_t)result, size);
+	return result;
+}
+RACES_OWN void __cdecl free(void *block)
+{
+	RACES_REAL(RACES_C_LIBRARY, void, __cdecl, free, (void *));
+	races_over_and_done(block);
+	real(block);
+}
 
 /* what is read from a file is written by the thread that asks */
 RACES_OWN int __cdecl _read(int file, void *to, unsigned int size)

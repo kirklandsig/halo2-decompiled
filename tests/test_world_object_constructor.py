@@ -1,4 +1,4 @@
-"""Compare the Havok world-object constructor and a placed shape's bounds
+"""Compare the physics library's world object constructor and a placed shape's bounds
 query with their retail counterparts in Unicorn.
 
 Run pytest tests/test_world_object_constructor.py with the solver_images fixture.
@@ -20,10 +20,10 @@ BOUNDS = STOP + 0x10
 
 def symbol(mapping, name):
     """Return the compiled address, selecting the constructor that takes
-    a c_havok_referenced_object pointer and a long.
+    a c_physlib_referenced_object pointer and a long.
     """
     found = {s.va for s in mapping.find(name)
-             if name != 'c_havok_world_object::c_havok_world_object' or 'PAVc_havok_referenced_object@@J@Z' in s.name}
+             if name != 'c_physlib_world_object::c_physlib_world_object' or 'PAVc_physlib_referenced_object@@J@Z' in s.name}
     assert len(found) == 1, (name, found)
     return found.pop()
 
@@ -129,9 +129,9 @@ def execute(uc, ctor, bounds, table, seed, precision):
 @pytest.mark.parametrize('precision', [0x7f, 0x27f, 0x37f])
 def test_world_object_constructor_and_bounds(solver_images, precision):
     retail, compiled, mapping = solver_images
-    ctor = symbol(mapping, 'c_havok_world_object::c_havok_world_object')
-    bounds = symbol(mapping, 'c_havok_placed_query_shape::havok_query_shape_get_bounds')
-    tables = {s.va for s in mapping.symbols if s.name.startswith('??_7c_havok_world_object@@')}
+    ctor = symbol(mapping, 'c_physlib_world_object::c_physlib_world_object')
+    bounds = symbol(mapping, 'c_physlib_placed_query_volume::physlib_query_shape_get_bounds')
+    tables = {s.va for s in mapping.symbols if s.name.startswith('??_7c_physlib_world_object@@')}
     assert len(tables) == 1
     for seed in range(128):
         actual = execute(compiled, ctor, bounds, next(iter(tables)), seed, precision)

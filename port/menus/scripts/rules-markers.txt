@@ -1,12 +1,12 @@
-# port/menus/scripts/rules-markers.txt: a scripted gamepad (port/runtime's
-# format) for the markers over a flag, a bomb and a ball: one player and two
-# variants each of three types, in the first of which the game marks the thing
-# for the player and in the second does not. A ball that the player has itself
-# is not marked either. The pause screen ends each game. Each step's comment
-# names the screen the press is meant for and, in brackets, the screen id the
-# game source gives it, with the row in focus; what stands in braces is a
-# reading the runner makes before the step (port/menus/README.md). Needs the
-# player's executable for the physics library's start-up values.
+# port/menus/scripts/rules-markers.txt checks which markers one player sees.
+# The loose ball has a marker with 2f-0 and none with 2f-2.
+# The marker disappears when the player takes the ball.
+# The player's flag at home has a marker with 3a-1 and none with 3a-0.
+# The neutral bomb has a marker with 43-0 and none with 43-3.
+# The pause screen ends each game. Brackets give the screen ID and focused row.
+# With --ready, {variant puts} writes settings before B saves. Before a tap,
+# {game takes} uses the gamepad and {game marks} checks the view (port/menus/docs/measuring.md).
+# Needs the player's executable for the physics library's start-up values.
 # menus: --seconds 2400 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

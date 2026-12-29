@@ -26,6 +26,12 @@ struct port_census_key
 {
 	DWORD width, height, mask, modes[PORT_TEXTURE_STAGES];
 	int pixel, program, stages, fog, blend, alpha_test, depth, writes_depth, stencil, kill;
+	/* For each stage, all 0 without an active sampler:
+	   kinds     the sampler's kind plus one
+	   filters   the magnifying filter, the minifying one << 4 and the mip
+	             filter << 8 (0 where the stage reads level 0 alone)
+	   layouts   a sum of 1 swizzled, 2 coordinates in texels, 4 a cube map,
+	             8 a volume, 16 more than one level */
 	int kinds[PORT_TEXTURE_STAGES], filters[PORT_TEXTURE_STAGES], layouts[PORT_TEXTURE_STAGES];
 	DWORD source_factor, destination_factor, operation, alpha_function, depth_function;
 };
@@ -138,7 +144,9 @@ static int port_census_order(void const *a, void const *b)
 	return x->cpu_ns < y->cpu_ns ? 1 : x->cpu_ns > y->cpu_ns ? -1 : 0;
 }
 
-/* the table: one line a shape, tab-separated, the costliest first */
+/* Writes the report: one line a shape, tab-separated, the costliest first.
+   The lines go to a .part file beside it, which replaces the last report
+   only when every write went through. */
 static void port_census_write(void)
 {
 	int wrong = 0;   /* a write that did not go through */
@@ -153,7 +161,8 @@ static void port_census_write(void)
 	if (!path || !port_census_rows)
 		return;
 	length = strlen(path);
-	/* Keep the two spare bytes in the census path limit. */
+	/* Skip the report unless TEMPORARY can hold the path, the suffix
+	   and its terminating zero with two bytes to spare. */
 	if (length > sizeof(temporary) - sizeof(suffix) - 2)
 		return;
 	for (i = 0; i < PORT_CENSUS_ROWS; i++)

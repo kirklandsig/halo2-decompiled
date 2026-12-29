@@ -133,7 +133,7 @@ def global_sizes(compile_cmd, out, items, jobs):
     cands = dict((m, list(srcs)[:GLOBAL_TRIES]) for m, q, srcs in items)
     qualified = dict((m, q) for m, q, srcs in items)
 
-    def one(job):
+    def measure_file(job):
         src, names, k = job
         unit = udir / (stem_of(src) + ("" if k == 0 else ".%d" % (k + 1)) + ".cpp")
         return sizes_in(compile_cmd, src, unit, [(m, qualified[m]) for m in names])
@@ -149,7 +149,7 @@ def global_sizes(compile_cmd, out, items, jobs):
         if not by_file:
             break
         with concurrent.futures.ThreadPoolExecutor(max(1, jobs)) as ex:
-            for got in ex.map(one, [(f, ms, k) for f, ms in sorted(by_file.items())]):
+            for got in ex.map(measure_file, [(f, ms, k) for f, ms in sorted(by_file.items())]):
                 sizes.update(got)
     return sizes
 
@@ -200,7 +200,7 @@ def declared_at(link, ident, users, measured_in):
     if not users:
         return "", ""
     index = link.index
-    file, line = index.visible_decl(ident, measured_in or users[0], False)
+    file, line = index.visible_decl(ident, measured_in or users[0], is_def=False)
     if not line:
         site, decls = index.declared_port.get(ident), index.var_decls.get(ident)
         file, line = site.rsplit(":", 1) if site else decls[0][:2] if decls else ("", 0)
@@ -215,8 +215,9 @@ def declared_at(link, ident, users, measured_in):
 
 def stand_in_size(measured, top, users, tried):
     """Return the stand-in's size in bytes and an explanation of the estimate.
-    measured is the result from global_sizes or (None, None, None). Use the whole
-    variable's size when available. Otherwise cover the element at the highest
+    measured is one entry from global_sizes, (bytes, 'whole' or 'element', game file),
+    or (None, None, None) if the measurement fails. Use the whole variable's size
+    when available. Otherwise cover the element at the highest
     constant offset, or allow UNMEASURED_ACCESS_BYTES there if the element size
     is unknown. Both estimates reserve at least GLOBAL_FLOOR bytes.
     top is the highest constant offset or None. Treat a missing offset as zero.
@@ -266,6 +267,6 @@ def stand_in_globals(link, missing):
         found.append((mangled, size))
         rows.append((groups.get(mangled, "unknown"), plain, mangled, size, how, *declared_at(link, ident, users, measured[2]),
                      len(users), ", ".join(users[:6])))
-    link.list("globals.tsv", ("group", "symbol", "mangled", "bytes", "sized by", "declared at", "declaration", "game files",
-                              "first files"), rows)
+    link.write_list("globals.tsv", ("group", "symbol", "mangled", "bytes", "sized by", "declared at", "declaration", "game files",
+                                    "first files"), rows)
     return found

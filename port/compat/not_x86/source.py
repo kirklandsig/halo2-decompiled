@@ -49,6 +49,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.append(str(ROOT / "tools"))
+import source_tree  # noqa: E402
 
 # (what it does, the block, the call). In the block and the call $1 is the first name in the block, $2 the second. A
 # long block stands as its number of instructions and a checksum of them, which the errors print.
@@ -105,24 +107,25 @@ LONG = 10       # a block of more instructions than this stands as a checksum
 
 # (the file, a pattern of the passage, what stands there instead, what the passage is)
 VOLATILE = [
-    ("src/game_time.cpp", r"^\tglobals->active = true;$", r"\t*(volatile bool *)&globals->active = true;",
+    ("game_time.cpp", r"^\tglobals->active = true;$", r"\t*(volatile bool *)&globals->active = true;",
      "the script thread reads the tick and scale after it sees that the level has started"),
-    ("include/cache_copy_globals.h", r"^\tbool done;$", r"\tvolatile bool done;",
+    ("cache_copy_globals.h", r"^\tbool done;$", r"\tvolatile bool done;",
      "the member that says that the copy of a map has finished: the file thread sets it once the size and the bytes are there"),
-    ("include/animation_cache.h", r"^\tbool done;$", r"\tvolatile bool done;",
+    ("animation_cache.h", r"^\tbool done;$", r"\tvolatile bool done;",
      "the file thread has finished reading an animation"),
-    ("src/geometry_cache_blocks.cpp", r"^\tbool done;$", r"\tvolatile bool done;",
+    ("geometry_cache_blocks.cpp", r"^\tbool done;$", r"\tvolatile bool done;",
      "the file thread has finished reading a geometry block"),
-    ("src/texture_cache_bitmaps.cpp", r"^\tbool resident;$", r"\tvolatile bool resident;",
+    ("texture_cache_bitmaps.cpp", r"^\tbool resident;$", r"\tvolatile bool resident;",
      "the file thread has finished reading the pixels"),
     # Keep the queue's signature, as sound_cache.cpp does. It passes the pointer straight on to the
     # worker, which takes it as volatile.
-    ("src/animation_cache.cpp", r"NULL, &load->done,", r"NULL, (bool *)&load->done,", "the animation read"),
-    ("src/geometry_cache_blocks.cpp", r"NULL, &cache_block->done,", r"NULL, (bool *)&cache_block->done,", "the geometry read"),
-    ("src/texture_cache_bitmaps.cpp", r"NULL, &entry->resident,", r"NULL, (bool *)&entry->resident,", "the texture read"),
-    ("src/sound_stream_codecs.cpp", r"if \((\w+)\[(\w+)\] != XMEDIAPACKET_STATUS_PENDING\)$",
+    ("animation_cache.cpp", r"NULL, &load->done,", r"NULL, (bool *)&load->done,", "the animation read"),
+    ("geometry_cache_blocks.cpp", r"NULL, &cache_block->done,", r"NULL, (bool *)&cache_block->done,", "the geometry read"),
+    ("texture_cache_bitmaps.cpp", r"NULL, &entry->resident,", r"NULL, (bool *)&entry->resident,", "the texture read"),
+    ("sound_stream_codecs.cpp", r"if \((\w+)\[(\w+)\] != XMEDIAPACKET_STATUS_PENDING\)$",
      r"if (((volatile dword *)\1)[\2] != XMEDIAPACKET_STATUS_PENDING)",
-     "the look at whether a music decoder's packet is still waiting: the sound's thread sets each when its bytes are there"),
+     "the look at whether a packet of music is still waiting: the sound's thread sets its status once it has read all of the "
+     "packet, and only then may the decoder write over it"),
 ]
 
 # On ARM a copy constructor makes the caller pass the address of a copy.
@@ -133,16 +136,16 @@ WORLD_OPTION_COPY = (
 )
 
 KINDS = [
-    ("src/havok_transform_shape_bounds.cpp", r"^(\tvirtual void \w+\(\w+ const \*\w+, )long( \w+, long \w+\) = 0;)$",
+    ("physlib_transform_shape_bounds.cpp", r"^(\tvirtual void \w+\(\w+ const \*\w+, )long( \w+, long \w+\) = 0;)$",
      r"\1float\2", "the bounds function of the shape under a placed one: its second argument, the tolerance, is a float in "
      "every class that has the function"),
-    ("src/havok_transform_shape_bounds.cpp", r"^(\t\w+->\w+\(&\w+, )(\w+)(, \w+\);)$", r"\1*(float const *)&\2\3",
+    ("physlib_transform_shape_bounds.cpp", r"^(\t\w+->\w+\(&\w+, )(\w+)(, \w+\);)$", r"\1*(float const *)&\2\3",
      "the call of that function, which hands the tolerance over as a whole number"),
-    ("src/havok_tree_overlap.cpp", r"if \(\(\((\w+ \*)\)(\(\([^;\n]*->\w+\(\s*&(\w+), \w+, [^;\n]*\))\)->(\w+\(\)\))$",
+    ("physlib_tree_overlap.cpp", r"if \(\(\((\w+ \*)\)(\(\([^;\n]*->\w+\(\s*&(\w+), \w+, [^;\n]*\))\)->(\w+\(\)\))$",
      r"if (((\1)(\2, &\3))->\4", "the collision filter's answer: a small class, which the function writes where its first "
      "argument points, and which the source reads through the number the function returns"),
-    ("src/havok_world_creation.cpp", *WORLD_OPTION_COPY),
-    ("src/havok_world_object_dispatch.cpp", *WORLD_OPTION_COPY),
+    ("physlib_world_creation.cpp", *WORLD_OPTION_COPY),
+    ("physlib_world_object_dispatch.cpp", *WORLD_OPTION_COPY),
 ]
 
 SKIPPED = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|//[^\n]*|/\*.*?\*/', re.S)
@@ -196,7 +199,7 @@ OPERAND = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*|\d\w*")
 
 def numbered(instructions):
     """(the block as CALLS has it, its names in their order). An instruction keeps its name, and so do the estimates of
-    an inverse (include/estimate_instructions.h)"""
+    an inverse (include/base/math/estimate_instructions.h)"""
     names, lines = [], []
 
     def number(m):
@@ -245,7 +248,7 @@ def changed(name, text, places=None, used=None):
         return text.count("\n", 0, at) + 1
 
     for file, pattern, new, what in VOLATILE + KINDS:
-        if file != name:
+        if file != Path(name).name:
             continue
         found = list(re.finditer(pattern, text, re.M))
         if len(found) != 1:
@@ -295,9 +298,9 @@ def write(out, root=ROOT, places=None):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, errors="surrogateescape")
 
-    for path in sorted([*root.glob("src/**/*.cpp"), *root.glob("src/**/*.h"), *root.glob("include/**/*.h")]):
-        name, text = path.relative_to(root).as_posix(), path.read_text(errors="surrogateescape")
-        names.pop(name, None)
+    for name in source_tree.headers(root) + source_tree.sources(root):
+        text = (root / name).read_text(errors="surrogateescape")
+        names.pop(Path(name).name, None)
         try:
             new = changed(name, text, places, used)
         except Unknown as unknown:
@@ -305,7 +308,7 @@ def write(out, root=ROOT, places=None):
             continue
         if new != text:
             put(out / name, new)
-            roots.append({"type": "file", "name": str(path), "external-contents": str((out / name).resolve())})
+            roots.append({"type": "file", "name": str(root / name), "external-contents": str((out / name).resolve())})
     left += ["%s is not there. It had %s. If the file has another name now (docs/RENAMES.tsv), correct it in VOLATILE or "
              "KINDS" % row for row in sorted(names.items())]
     if not left:

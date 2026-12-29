@@ -1,146 +1,168 @@
 file	mark	what stopped the reader
-include/actor_behavior.h	3	a name; a comment that is wrong; a function's comment
-include/actor_datum.h	3	
-include/actor_firing_update.h	3	a comment that is wrong; a name
-include/actor_grenade_preparation.h	3	a comment that is wrong
-include/actor_lifecycle.h	3	a comment that is wrong; a name; a function's comment
-include/actor_path_maneuvers.h	3	a function's comment; a comment that is wrong
-include/actor_props.h	3	a comment that is wrong; a function's comment; two subjects in one file
-include/actor_threat_assessment.h	3	a comment that is wrong; a number without a meaning
-include/actor_unit_management.h	3	a comment that is wrong; a function's comment
-include/ai.h	3	a comment that is wrong
-include/ai_clumps.h	3	a comment that is wrong
-include/ai_script_commands.h	3	a comment that is wrong; a function's comment
-include/aim_assist.h	3	a comment that is wrong; a function's comment
-include/animation_graph_lookups.h	3	a comment that is wrong; a function's comment
-include/animation_playback_sampling.h	3	a comment that is wrong
-include/animation_state.h	3	a comment that is wrong; a function's comment
-include/biped_lunge_and_ragdoll.h	3	a comment that is wrong
-include/bipeds.h	3	a comment that is wrong
-include/bitmap_texture_fetch.h	4	a comment that is wrong
-include/bitstream.h	3	a name; a comment that is wrong
-include/breakable_surface_groups.h	3	a comment that is wrong; a name
-include/camera_director_and_spectator.h	3	a comment that is wrong
-include/camera_modes.h	3	a comment that is wrong; a function's comment
-include/character_physics_records.h	3	a comment that is wrong; a name
-include/collision_queries.h	3	a comment that is wrong; a function's comment
-include/command_scripts.h	3	a comment that is wrong; a function's comment
-include/damage.h	3	a comment that is wrong; a name; a function's comment
-include/decal_records.h	3	a comment that is wrong; a name; a function's comment
-include/dynamic_firing_points.h	3	a comment that is wrong; a function's comment
-include/dynamic_lights.h	3	a comment that is wrong; a function's comment
-include/effect_instances.h	3	a comment that is wrong
-include/effects.h	3	a comment that is wrong; a name
-include/event_definitions.h	3	a comment that is wrong
-include/firing_position_ownership.h	3	a comment that is wrong
-include/firing_position_scoring.h	3	a comment that is wrong; a name
-include/first_person_users.h	3	a comment that is wrong
-include/frame_storage.h	3	a comment that is wrong; a name
-include/friends_and_clan_lists.h	3	a comment that is wrong; a name; a function's comment
-include/fullscreen_passes.h	3	a comment that is wrong; a function's comment
-include/game_engine_interface.h	3	the file's first comment; a function's comment; a comment that is wrong
-include/game_engine_shared_rules.h	3	a function's comment; a name; a comment that is wrong
-include/game_havok_world.h	3	a comment that is wrong
-include/game_results_record_and_updates.h	3	a comment that is wrong
-include/game_state_module_callbacks.h	4	a comment that is wrong; a function's comment
-include/geometry_cache.h	3	a comment that is wrong
-include/globals.h	3	a name; a comment that is wrong
-include/havok_agent_queries.h	3	a comment that is wrong; a function's comment; a name
-include/havok_axis_sweep.h	3	a comment that is wrong; a function's comment
-include/havok_box_contact_candidate.h	3	a comment that is wrong; a function's comment
-include/havok_component_body_creation.h	3	a comment that is wrong; a function's comment
-include/havok_components.h	3	a comment that is wrong; a name; a function's comment
-include/havok_making_room.h	4	a comment that is wrong
-include/havok_motion_base.h	3	a comment that is wrong; a function's comment
-include/havok_penetration_hull.h	3	a comment that is wrong; a function's comment
-include/havok_shape_list_swapped.h	4	a function's comment; a comment that is wrong
-include/havok_shape_method_bodies.h	4	a function's comment; a name
-include/havok_simulation_island.h	3	a comment that is wrong; a function's comment
-include/havok_solver_rows.h	3	a comment that is wrong; a name; a function's comment
-include/havok_tree_shape.h	3	a comment that is wrong; a function's comment
-include/hs_game_evaluators.h	3	a name; a comment that is wrong; a function's comment
-include/hud_widgets.h	3	a comment that is wrong
-include/impact_damage_events.h	3	a comment that is wrong
-include/impacts.h	3	a comment that is wrong; a function's comment
-include/item_and_device_entities.h	3	a comment that is wrong; a function's comment
-include/link_endpoints_and_routes.h	3	a comment that is wrong
-include/looping_sounds.h	3	a comment that is wrong; a name
-include/main_requests.h	3	a name; a comment that is wrong; a function's comment
-include/map_copy_pace.h	3	a comment that is wrong; a name
-include/multiplayer_mode_classes.h	3	a comment that is wrong; a function's comment; a name
-include/network_session_host_and_peers.h	3	a comment that is wrong; a number without a meaning; a name
-include/network_session_membership.h	3	a comment that is wrong
-include/network_session_records.h	3	a comment that is wrong; a name
-include/network_streams.h	3	a comment that is wrong; a function's comment; a name
-include/network_voice.h	3	a comment that is wrong
-include/object_attachment.h	3	a comment that is wrong; two subjects in one file
-include/object_baked_lighting.h	4	two subjects in one file; a comment that is wrong
-include/object_drawing_state.h	3	a comment that is wrong; a function's comment
-include/object_memory_and_update.h	3	a comment that is wrong; a function's comment
-include/object_surface_lighting.h	3	a comment that is wrong
-include/object_transforms.h	3	a comment that is wrong; a function's comment
-include/online_player_actions.h	3	a comment that is wrong
-include/online_y_menu.h	3	a comment that is wrong; a name
-include/party_and_match_sessions.h	3	a comment that is wrong; a name; a function's comment
-include/path.h	3	a comment that is wrong
-include/path_sector_traces.h	3	a name; a comment that is wrong; a function's comment
-include/path_transitions.h	3	a comment that is wrong; a function's comment
-include/physics_model_blocks.h	3	a comment that is wrong; a name
-include/physics_shape_list.h	4	a comment that is wrong
-include/player_betrayal_prompt.h	3	a comment that is wrong
-include/player_interaction.h	3	a function's comment; a comment that is wrong
-include/player_lifecycle.h	3	a comment that is wrong; a function's comment
-include/player_slot_sign_in.h	3	a comment that is wrong
-include/player_slot_state.h	3	a comment that is wrong
-include/port_startup_values.h	3	a comment that is wrong; a name
-include/projectiles.h	3	a comment that is wrong; a function's comment
-include/quaternion_and_segment_math.h	4	the file's first comment; a comment that is wrong; a function's comment
-include/render_device.h	3	a comment that is wrong; a function's comment
-include/render_filters_and_visibility.h	3	a comment that is wrong
-include/render_lights_shadows_sky.h	3	a comment that is wrong
-include/render_pass_states.h	3	a comment that is wrong; a number without a meaning
-include/render_queue.h	3	a comment that is wrong; a name; a function's comment
-include/render_visibility_lists.h	3	a comment that is wrong
-include/resource_requests.h	3	a function's comment; a comment that is wrong
-include/scenery.h	3	a comment that is wrong; an offset or a cast where a named field exists
-include/screen_widgets.h	3	a comment that is wrong; a function's comment
-include/session_channel_observer.h	3	a comment that is wrong; a function's comment
-include/session_lobby.h	3	a comment that is wrong; a function's comment
-include/session_parameters_update.h	3	a comment that is wrong; a name
-include/session_states.h	3	a comment that is wrong; a name; a function's comment
-include/shader_pass_records.h	3	a comment that is wrong; a function's comment; a name
-include/simulation_entity_table.h	3	a comment that is wrong; a function's comment
-include/simulation_event_dispatch_and_controls.h	3	a comment that is wrong; a function's comment; a name
-include/simulation_event_shots.h	3	a comment that is wrong
-include/simulation_objects.h	3	a comment that is wrong; a name; a function's comment
-include/simulation_session_tracking.h	3	a comment that is wrong; a function's comment
-include/simulation_world_and_updates.h	3	a comment that is wrong; a function's comment
-include/slot_handler.h	3	a comment that is wrong; a function's comment; a name
-include/sound_driver_channel_properties.h	3	a comment that is wrong
-include/sound_driver_channels.h	3	a comment that is wrong
-include/sound_driver_voices_and_fades.h	4	a comment that is wrong
-include/sound_playback.h	3	a comment that is wrong; a name
-include/sound_portal_paths.h	3	a comment that is wrong
-include/sound_transmission_and_effects.h	3	a comment that is wrong; a function's comment
-include/squad_management.h	3	a comment that is wrong
-include/texture_cache_bitmaps.h	3	a comment that is wrong
-include/ui_widget_base.h	3	a comment that is wrong; a name
-include/unit_actions.h	3	a comment that is wrong
-include/unit_animation_control.h	3	a comment that is wrong; a name; a number without a meaning
-include/unit_cameras.h	3	a comment that is wrong; a name
-include/unit_object_type.h	3	a comment that is wrong; a function's comment
-include/unit_player_and_surface_entities.h	3	a name; a comment that is wrong; a function's comment
-include/unit_requests.h	3	a comment that is wrong; a name
-include/unit_script_functions.h	3	a comment that is wrong; a function's comment
-include/unit_spoken_lines.h	3	a comment that is wrong
-include/user_interface_lists.h	3	a comment that is wrong; a name; a function's comment
-include/view_projection_and_weather.h	3	a comment that is wrong; a function's comment
-include/visible_geometry_add.h	4	a comment that is wrong
-include/vocalization_selection.h	3	a comment that is wrong; two subjects in one file
-include/weapon_definition.h	3	a comment that is wrong; a name
-include/weapons.h	3	a comment that is wrong; a name; a function's comment
-include/window_channels.h	3	a comment that is wrong
-include/window_manager.h	3	a comment that is wrong; a function's comment
+include/ai/behaviors/actor_behavior.h	3	a name; a comment that is wrong; a function's comment
+include/ai/behaviors/actor_behavior_slots.h	3	a comment that is wrong
+include/ai/actor_datum.h	3	
+include/ai/actor_firing_update.h	3	a comment that is wrong; a name
+include/ai/actor_grenade_preparation.h	3	a comment that is wrong
+include/ai/actor_lifecycle.h	3	a comment that is wrong; a name; a function's comment
+include/ai/movement/actor_path_maneuvers.h	3	a function's comment; a comment that is wrong
+include/ai/actor_props.h	3	a comment that is wrong; a function's comment; two subjects in one file
+include/ai/actor_threat_assessment.h	3	a comment that is wrong; a number without a meaning
+include/ai/actor_unit_management.h	3	a comment that is wrong; a function's comment
+include/ai/ai.h	3	a comment that is wrong
+include/ai/ai_clumps.h	3	a comment that is wrong
+include/scripts/ai_script_commands.h	3	a comment that is wrong; a function's comment
+include/players/aim_assist.h	3	a comment that is wrong; a function's comment
+include/characters/aim_origin_modes.h	3	a comment that is wrong
+include/animation/animation_graph_lookups.h	3	a comment that is wrong; a function's comment
+include/animation/animation_playback_sampling.h	3	a comment that is wrong
+include/animation/animation_state.h	3	a comment that is wrong; a function's comment
+include/characters/biped_lunge_and_ragdoll.h	3	a comment that is wrong
+include/characters/bipeds.h	3	a comment that is wrong
+include/rendering/bitmap_texture_fetch.h	4	a comment that is wrong
+include/base/bitstream.h	3	a name; a comment that is wrong
+include/network/simulation/breakable_surface_groups.h	3	a comment that is wrong; a name
+include/cameras/camera_director_and_spectator.h	3	a comment that is wrong
+include/cameras/camera_modes.h	3	a comment that is wrong; a function's comment
+include/characters/character_physics_records.h	3	a comment that is wrong; a name
+include/physics/collision_queries.h	3	a comment that is wrong; a function's comment
+include/ai/squads/command_scripts.h	3	a comment that is wrong; a function's comment
+include/game_rules/ctf_assault_engine.h	3	a comment that is wrong; a function's comment
+include/weapons/damage.h	3	a comment that is wrong; a name; a function's comment
+include/effects/decal_records.h	3	a comment that is wrong; a name; a function's comment
+include/rendering/depth_groups_layout_checks.h	4	a comment that is wrong
+include/objects/drawn_node_count.h	4	a comment that is wrong
+include/ai/fighting_places/dynamic_firing_points.h	3	a comment that is wrong; a function's comment
+include/rendering/dynamic_lights.h	3	a comment that is wrong; a function's comment
+include/effects/effect_instances.h	3	a comment that is wrong
+include/effects/effects.h	3	a comment that is wrong; a name
+include/network/simulation/event_definitions.h	3	a comment that is wrong
+include/ai/fighting_places/firing_position_ownership.h	3	a comment that is wrong
+include/ai/fighting_places/firing_position_scoring.h	3	a comment that is wrong; a name
+include/cameras/first_person_limits.h	3	a comment that is wrong
+include/cameras/first_person_users.h	3	a comment that is wrong
+include/rendering/frame_storage.h	3	a comment that is wrong; a name
+include/network/online/friends_and_clan_lists.h	3	a comment that is wrong; a name; a function's comment
+include/rendering/fullscreen_passes.h	3	a comment that is wrong; a function's comment
+include/game_rules/game_engine_interface.h	3	the file's first comment; a function's comment; a comment that is wrong
+include/game_rules/game_engine_shared_rules.h	3	a function's comment; a name; a comment that is wrong
+include/physics/game_physlib_world.h	3	a comment that is wrong
+include/game_rules/game_results_record_and_updates.h	3	a comment that is wrong
+include/saves/game_state_module_callbacks.h	4	a comment that is wrong; a function's comment
+include/rendering/geometry_cache.h	3	a comment that is wrong
+include/main/globals.h	3	a name; a comment that is wrong
+include/physics_library/contacts/physlib_agent_queries.h	3	a comment that is wrong; a function's comment; a name
+include/physics_library/overlaps/physlib_axis_sweep.h	3	a comment that is wrong; a function's comment
+include/physics/physlib_body_states.h	3	a comment that is wrong
+include/physics_library/contacts/physlib_box_contact_candidate.h	3	a comment that is wrong; a function's comment
+include/physics/physlib_component_body_creation.h	3	a comment that is wrong; a function's comment
+include/physics/physlib_components.h	3	a comment that is wrong; a name; a function's comment
+include/physics_library/constraints/physlib_contact_row_builder.h	4	a comment that is wrong
+include/physics/physlib_making_room.h	4	a comment that is wrong
+include/physics_library/dynamics/physlib_motion_base.h	3	a comment that is wrong; a function's comment
+include/physics_library/compound_contacts/physlib_multiray_agent_views.h	4	a comment that is wrong
+include/physics_library/contacts/physlib_penetration_hull.h	3	a comment that is wrong; a function's comment
+include/physics_library/dynamics/physlib_entity.h	3	a comment that is wrong; a function's comment
+include/physics_library/shapes/physlib_shape_descriptions.h	4	a comment that is wrong
+include/physics_library/compound_contacts/physlib_shape_list_swapped.h	4	a function's comment; a comment that is wrong
+include/physics_library/shapes/physlib_shape_method_bodies.h	4	a function's comment; a name
+include/physics_library/dynamics/physlib_simulation_island.h	3	a comment that is wrong; a function's comment
+include/physics_library/constraints/physlib_solver_rows.h	3	a comment that is wrong; a name; a function's comment
+include/physics_library/shapes/physlib_tree_shape.h	3	a comment that is wrong; a function's comment
+include/scripts/hs_game_evaluators.h	3	a name; a comment that is wrong; a function's comment
+include/menus_and_screens/hud/hud_marker.h	3	a comment that is wrong
+include/menus_and_screens/hud/hud_widgets.h	3	a comment that is wrong
+include/weapons/impact_damage_events.h	3	a comment that is wrong
+include/weapons/impacts.h	3	a comment that is wrong; a function's comment
+include/network/simulation/item_and_device_entities.h	3	a comment that is wrong; a function's comment
+include/maps/level_data_fit.h	4	a comment that is wrong
+include/rendering/light_transfer_other_detail.h	4	a comment that is wrong
+include/network/link_endpoints_and_routes.h	3	a comment that is wrong
+include/sound/looping_sounds.h	3	a comment that is wrong; a name
+include/objects/machine_pathfinding_policy.h	4	a comment that is wrong
+include/main/main_requests.h	3	a name; a comment that is wrong; a function's comment
+include/maps/map_copy_pace.h	3	a comment that is wrong; a name
+include/network/online/matchmaking_progress.h	3	a comment that is wrong
+include/effects/material_effect_events.h	3	a comment that is wrong
+include/rendering/material_surface_passes.h	3	a comment that is wrong
+include/game_rules/multiplayer_mode_classes.h	3	a comment that is wrong; a function's comment; a name
+include/network/network_session_host_and_peers.h	3	a comment that is wrong; a number without a meaning; a name
+include/network/network_session_membership.h	3	a comment that is wrong
+include/network/network_session_records.h	3	a comment that is wrong; a name
+include/network/network_streams.h	3	a comment that is wrong; a function's comment; a name
+include/sound/network_voice.h	3	a comment that is wrong
+include/objects/object_attachment.h	3	a comment that is wrong; two subjects in one file
+include/objects/object_baked_lighting.h	4	two subjects in one file; a comment that is wrong
+include/rendering/object_drawing_state.h	3	a comment that is wrong; a function's comment
+include/objects/object_memory_and_update.h	3	a comment that is wrong; a function's comment
+include/objects/object_placement_flags.h	4	a comment that is wrong; a name; an offset or a cast where a named field exists
+include/rendering/object_surface_lighting.h	3	a comment that is wrong
+include/objects/object_transforms.h	3	a comment that is wrong; a function's comment
+include/menus_and_screens/online_player_actions.h	3	a comment that is wrong
+include/menus_and_screens/online_y_menu.h	3	a comment that is wrong; a name
+include/network/party_and_match_sessions.h	3	a comment that is wrong; a name; a function's comment
+include/ai/movement/path.h	3	a comment that is wrong
+include/ai/movement/path_sector_traces.h	3	a name; a comment that is wrong; a function's comment
+include/ai/movement/path_transitions.h	3	a comment that is wrong; a function's comment
+include/physics/physics_model_blocks.h	3	a comment that is wrong; a name
+include/physics_library/shapes/physics_shape_list.h	4	a comment that is wrong
+include/game_rules/player_betrayal_prompt.h	3	a comment that is wrong
+include/players/player_interaction.h	3	a function's comment; a comment that is wrong
+include/players/player_lifecycle.h	3	a comment that is wrong; a function's comment
+include/network/online/player_slot_sign_in.h	3	a comment that is wrong
+include/players/player_slot_state.h	3	a comment that is wrong
+include/base/port_startup_values.h	3	a comment that is wrong; a name
+include/weapons/projectiles.h	3	a comment that is wrong; a function's comment
+include/base/math/quaternion_and_segment_math.h	4	the file's first comment; a comment that is wrong; a function's comment
+include/rendering/render_device.h	3	a comment that is wrong; a function's comment
+include/rendering/render_filters_and_visibility.h	3	a comment that is wrong
+include/rendering/render_lights_shadows_sky.h	3	a comment that is wrong
+include/rendering/render_mode_pass.h	3	a name; a comment that is wrong
+include/rendering/render_modes.h	3	a comment that is wrong
+include/rendering/render_pass_states.h	3	a comment that is wrong; a number without a meaning
+include/rendering/render_queue.h	3	a comment that is wrong; a name; a function's comment
+include/rendering/render_visibility_lists.h	3	a comment that is wrong
+include/maps/resource_requests.h	3	a function's comment; a comment that is wrong
+include/objects/scenery.h	3	a comment that is wrong; an offset or a cast where a named field exists
+include/menus_and_screens/screen_widgets.h	3	a comment that is wrong; a function's comment
+include/ai/squads/script_order_checks.h	4	a comment that is wrong
+include/network/session_channel_observer.h	3	a comment that is wrong; a function's comment
+include/menus_and_screens/session_lobby.h	3	a comment that is wrong; a function's comment
+include/network/session_parameters_update.h	3	a comment that is wrong; a name
+include/network/session_states.h	3	a comment that is wrong; a name; a function's comment
+include/rendering/shader_pass_records.h	3	a comment that is wrong; a function's comment; a name
+include/network/simulation/simulation_entity_table.h	3	a comment that is wrong; a function's comment
+include/network/simulation/simulation_event_dispatch_and_controls.h	3	a comment that is wrong; a function's comment; a name
+include/network/simulation/simulation_event_shots.h	3	a comment that is wrong
+include/network/simulation/simulation_objects.h	3	a comment that is wrong; a name; a function's comment
+include/network/simulation/simulation_session_tracking.h	3	a comment that is wrong; a function's comment
+include/network/simulation/simulation_world_and_updates.h	3	a comment that is wrong; a function's comment
+include/ai/behaviors/slot_handler.h	3	a comment that is wrong; a function's comment; a name
+include/sound/sound_driver_channel_properties.h	3	a comment that is wrong
+include/sound/sound_driver_channels.h	3	a comment that is wrong
+include/sound/sound_driver_voices_and_fades.h	4	a comment that is wrong
+include/sound/sound_playback.h	3	a comment that is wrong; a name
+include/sound/sound_portal_paths.h	3	a comment that is wrong
+include/sound/sound_transmission_and_effects.h	3	a comment that is wrong; a function's comment
+include/ai/squads/squad_management.h	3	a comment that is wrong
+include/rendering/texture_cache_bitmaps.h	3	a comment that is wrong
+include/menus_and_screens/ui_widget_base.h	3	a comment that is wrong; a name
+include/characters/unit_actions.h	3	a comment that is wrong
+include/characters/unit_animation_control.h	3	a comment that is wrong; a name; a number without a meaning
+include/cameras/unit_cameras.h	3	a comment that is wrong; a name
+include/characters/unit_object_type.h	3	a comment that is wrong; a function's comment
+include/network/simulation/unit_player_and_surface_entities.h	3	a name; a comment that is wrong; a function's comment
+include/characters/unit_requests.h	3	a comment that is wrong; a name
+include/scripts/unit_script_functions.h	3	a comment that is wrong; a function's comment
+include/ai/speech/unit_spoken_lines.h	3	a comment that is wrong
+include/menus_and_screens/user_interface_lists.h	3	a comment that is wrong; a name; a function's comment
+include/rendering/view_projection_and_weather.h	3	a comment that is wrong; a function's comment
+include/rendering/visible_geometry_add.h	4	a comment that is wrong
+include/ai/speech/vocalization_selection.h	3	a comment that is wrong; two subjects in one file
+include/weapons/weapon_definition.h	3	a comment that is wrong; a name
+include/weapons/weapons.h	3	a comment that is wrong; a name; a function's comment
+include/menus_and_screens/window_channels.h	3	a comment that is wrong
+include/menus_and_screens/window_manager.h	3	a comment that is wrong; a function's comment
 port/android/app/bridge.c	4	a name
 port/android/app/java/Copy.java	4	a name
 port/android/app/java/GameFiles.java	3	a number without a meaning; a function's comment
@@ -1044,7 +1066,6 @@ port/runtime/save_search.c	4	one thing written twice
 port/runtime/saves.c	3	a function's comment; one thing written twice; a name; a comment that is wrong
 port/runtime/saves_test.cpp	4	a number without a meaning; one thing written twice
 port/runtime/saves_test.py	3	something left over; one thing written twice; a number without a meaning
-port/runtime/saves_test_folder.h	3	a comment that is wrong; a number without a meaning; one thing written twice
 port/runtime/saves_test_game.h	4	a function's comment; one thing written twice
 port/runtime/saves_test_names.h	3	a function's comment; one thing written twice; a comment that is wrong; code that is harder than what it does; a number without a meaning; a name
 port/runtime/saves_test_scanner.h	4	a number without a meaning
@@ -1124,7 +1145,6 @@ port/sound/reverb.c	4	a comment that is wrong
 port/sound/routing.c	3	one thing written twice; a comment that is wrong; a function's comment
 port/sound/routing.h	4	a comment that is wrong
 port/sound/samples.c	4	one thing written twice
-port/sound/sources_test.cpp	4	one thing written twice; a number without a meaning
 port/sound/startup_test.cpp	4	a number without a meaning
 port/sound/state.h	4	one thing written twice
 port/sound/stream.c	3	a comment that is wrong; one thing written twice
@@ -1356,216 +1376,216 @@ port/winplay/tests/test_ways.py	4	a number without a meaning; one thing written 
 port/winplay/tests/worlds.py	4	code that is harder than what it does
 port/winplay/title_times.py	4	a number without a meaning
 port/winplay/watched.py	4	a number without a meaning
-src/actor_aim_and_gaze.cpp	3	a comment that is wrong; a function's comment; a name
-src/actor_behavior.cpp	3	a comment that is wrong; a function's comment
-src/actor_behavior_choice.cpp	3	a name; a comment that is wrong; a function's comment
-src/actor_behavior_combat.cpp	3	a number without a meaning; a comment that is wrong
-src/actor_behavior_cover_wait.cpp	3	a comment that is wrong
-src/actor_behavior_formation.cpp	3	a name; a function's comment; a comment that is wrong
-src/actor_behavior_melee.cpp	3	a comment that is wrong; a name; a number without a meaning
-src/actor_behavior_path_recovery.cpp	3	a comment that is wrong; a name; a number without a meaning
-src/actor_behavior_take_cover.cpp	3	a comment that is wrong; a name; an offset or a cast where a named field exists
-src/actor_behavior_target_search.cpp	3	a comment that is wrong; a function's comment
-src/actor_behavior_track_target.cpp	3	a comment that is wrong; a name; a function's comment
-src/actor_behavior_vehicle_enter.cpp	3	a comment that is wrong; a name; a number without a meaning
-src/actor_behavior_vehicle_flip.cpp	3	a comment that is wrong; a name
-src/actor_biped_steering.cpp	3	a function's comment; a comment that is wrong; a name
-src/actor_lifecycle.cpp	3	a comment that is wrong; a name
-src/actor_path_maneuvers.cpp	3	a comment that is wrong; a name
-src/actor_props.cpp	3	a comment that is wrong; a function's comment; an offset or a cast where a named field exists
-src/actor_targeting.cpp	3	a comment that is wrong
-src/actor_threat_assessment.cpp	3	a comment that is wrong; a name
-src/actor_unit_management.cpp	3	a function's comment; a comment that is wrong; a name
-src/actor_vehicle_turns.cpp	3	a comment that is wrong; a number without a meaning
-src/ai.cpp	3	a comment that is wrong; an offset or a cast where a named field exists; a function's comment
-src/ai_bsp_initialization.cpp	4	a comment that is wrong
-src/ai_clumps.cpp	3	a comment that is wrong; a long function without named steps
-src/ai_joint_behaviors.cpp	3	a comment that is wrong
-src/ai_script_commands.cpp	3	a comment that is wrong; a function's comment; an offset or a cast where a named field exists; a name
-src/aim_assist.cpp	3	a comment that is wrong; a name; a number without a meaning
-src/animation_cache.cpp	3	a name; a comment that is wrong; a number without a meaning
-src/animation_graph_lookups.cpp	3	a comment that is wrong; a function's comment
-src/animation_node_sampling.cpp	3	a comment that is wrong; a number without a meaning; a name
-src/animation_playback_sampling.cpp	3	a comment that is wrong; a number without a meaning
-src/animation_state.cpp	3	a comment that is wrong; a function's comment
-src/avoidance_search.cpp	3	a comment that is wrong
-src/biped_lunge_and_ragdoll.cpp	3	a comment that is wrong; a name
-src/bipeds.cpp	3	a comment that is wrong; a name; an offset or a cast where a named field exists; a number without a meaning
-src/camera_director_and_spectator.cpp	3	a comment that is wrong
-src/camera_effects.cpp	3	a comment that is wrong; a name; a function's comment
-src/camera_modes.cpp	3	a comment that is wrong; a name; a function's comment
-src/camera_observer_motion.cpp	3	a comment that is wrong; a name
-src/character_motion_and_contacts.cpp	3	a comment that is wrong; a name
-src/character_physics_walking.cpp	3	a comment that is wrong; a name
-src/collision_bsp_queries.cpp	3	a function's comment; a comment that is wrong; a number without a meaning
-src/collision_queries.cpp	3	a comment that is wrong; a function's comment
-src/collision_shape_tests.cpp	3	a comment that is wrong; a name
-src/command_scripts.cpp	3	a comment that is wrong
-src/contrail_points.cpp	3	a comment that is wrong; a function's comment; a number without a meaning
-src/creature_object_type.cpp	3	a comment that is wrong; a number without a meaning
-src/ctf_assault.cpp	3	a comment that is wrong; a name; a function's comment
-src/cutscene_camera_motion.cpp	3	a comment that is wrong
-src/damage.cpp	3	a comment that is wrong
-src/decal_placement.cpp	3	a comment that is wrong; a name; a function's comment
-src/decal_records.cpp	3	a comment that is wrong; a number without a meaning; a function's comment
-src/devices.cpp	3	a comment that is wrong; a function's comment; a number without a meaning
-src/dynamic_firing_points.cpp	3	a comment that is wrong; a name
-src/dynamic_lights.cpp	3	a comment that is wrong; a function's comment; a number without a meaning; a name
-src/effect_instances.cpp	3	a comment that is wrong; a name; a function's comment; a number without a meaning
-src/firing_position_ownership.cpp	3	a comment that is wrong
-src/firing_position_scoring.cpp	3	a comment that is wrong; a number without a meaning
-src/firing_position_search.cpp	3	a comment that is wrong; a name
-src/first_person_users.cpp	3	a comment that is wrong
-src/first_person_weapon_lookup.cpp	4	a name
-src/flexible_surface.cpp	3	a comment that is wrong
-src/fog_state.cpp	3	a comment that is wrong; a function's comment
-src/friends_and_clan_lists.cpp	3	a comment that is wrong; a name
-src/fullscreen_passes.cpp	3	a comment that is wrong; a name; a number without a meaning
-src/game_engine_defaults.cpp	3	a comment that is wrong; a function's comment
-src/game_engine_entity_definitions.cpp	3	a comment that is wrong; a name
-src/game_engine_scoreboard.cpp	3	a comment that is wrong; an offset or a cast where a named field exists
-src/game_engine_shared_rules.cpp	3	a comment that is wrong; a number without a meaning; a function's comment
-src/game_engine_shared_updates.cpp	4	a comment that is wrong; a name
-src/game_event_sounds.cpp	4	a comment that is wrong; a name
-src/game_results_queries.cpp	3	a comment that is wrong; a name
-src/game_results_record_and_updates.cpp	3	a comment that is wrong; a name
-src/game_state_module_callbacks.cpp	3	a comment that is wrong; a name; a function's comment
-src/game_variant_fields.cpp	3	a comment that is wrong; a function's comment; a name
-src/geometry_cache_blocks.cpp	3	a comment that is wrong; a function's comment; a name
-src/havok_body_motion_selection.cpp	3	a comment that is wrong; a function's comment
-src/havok_box_contact_generation.cpp	3	a comment that is wrong; a function's comment
-src/havok_box_contact_insertion.cpp	3	a comment that is wrong; a function's comment
-src/havok_bsp_surface_keys.cpp	3	a comment that is wrong; a function's comment
-src/havok_capsule_triangle_queries.cpp	3	a comment that is wrong; a name
-src/havok_collision_listeners.cpp	3	a comment that is wrong; a name
-src/havok_components.cpp	3	a comment that is wrong; a name
-src/havok_contact_speed_limiter.cpp	4	a comment that is wrong; a name
-src/havok_convex_feature_search.cpp	3	a comment that is wrong; a name; an offset or a cast where a named field exists
-src/havok_convex_penetration_query.cpp	3	a comment that is wrong; a name; a function's comment
-src/havok_island_merging.cpp	3	a comment that is wrong
-src/havok_object_names.cpp	4	a comment that is wrong; a function's comment; two subjects in one file
-src/havok_solver_rows.cpp	3	a comment that is wrong; a function's comment
-src/havok_surface_tree_raycast.cpp	3	a comment that is wrong; a name
-src/havok_sweep_casts.cpp	3	a comment that is wrong
-src/havok_sweep_queries.cpp	4	a comment that is wrong
-src/havok_triangle_distance_queries.cpp	4	a comment that is wrong; a function's comment
-src/havok_world.cpp	3	a comment that is wrong; a name; an offset or a cast where a named field exists; a number without a meaning; a function's comment
-src/havok_world_creation.cpp	3	a comment that is wrong; a name; a function's comment
-src/havok_world_step.cpp	4	a name; a comment that is wrong; a function's comment
-src/hill_and_territories.cpp	3	a comment that is wrong
-src/hs_game_evaluators.cpp	3	a name; a function's comment; a comment that is wrong
-src/hs_script_execution.cpp	3	a comment that is wrong
-src/hud_message_display.cpp	3	a comment that is wrong; a function's comment; a name; a number without a meaning
-src/impact_damage_events.cpp	3	a comment that is wrong; a function's comment; a name
-src/impacts.cpp	3	a comment that is wrong
-src/items.cpp	3	a comment that is wrong; a name
-src/link_connection.cpp	3	a comment that is wrong; a function's comment
-src/link_endpoints_and_routes.cpp	3	a comment that is wrong
-src/location_queries.cpp	4	a comment that is wrong
-src/looping_sounds.cpp	3	a name; a function's comment; a comment that is wrong
-src/machine_object_type.cpp	3	a name; a comment that is wrong
-src/main_requests.cpp	3	a comment that is wrong; a name; a function's comment
-src/multiplayer_score_tracking.cpp	3	a comment that is wrong; a name
-src/network_session_client.cpp	3	a comment that is wrong
-src/network_session_codecs.cpp	3	an offset or a cast where a named field exists; a comment that is wrong
-src/network_session_host_and_peers.cpp	3	a comment that is wrong
-src/network_session_membership.cpp	3	a comment that is wrong
-src/network_session_screens.cpp	3	a comment that is wrong
-src/network_streams.cpp	3	a comment that is wrong; a name; a function's comment
-src/network_voice.cpp	3	a comment that is wrong; a function's comment
-src/new_hud_state_and_layouts.cpp	3	a comment that is wrong
-src/object_attachment.cpp	3	a comment that is wrong; an offset or a cast where a named field exists; a name
-src/object_baked_lighting.cpp	3	two subjects in one file; a name; a comment that is wrong
-src/object_camera.cpp	3	a comment that is wrong; a name; a function's comment
-src/object_looping_sound_playback.cpp	3	a comment that is wrong
-src/object_memory_and_update.cpp	3	a comment that is wrong
-src/object_surface_lighting.cpp	3	a number without a meaning; a comment that is wrong; an offset or a cast where a named field exists
-src/object_transforms.cpp	3	a comment that is wrong; a number without a meaning
-src/online_player_actions.cpp	3	a comment that is wrong; a function's comment; a name
-src/online_session_and_ratings.cpp	3	a function's comment; a comment that is wrong
-src/online_session_search.cpp	3	a comment that is wrong; a name
-src/online_storage.cpp	3	a comment that is wrong; a function's comment
-src/online_y_menu_selected_player.cpp	3	a comment that is wrong
-src/packed_game_results.cpp	3	a comment that is wrong; a name; a function's comment
-src/particle_simulation_and_rendering.cpp	3	a comment that is wrong; a name
-src/party_and_match_sessions.cpp	3	a comment that is wrong; a name
-src/path.cpp	3	a comment that is wrong; a function's comment
-src/path_node_bindings.cpp	3	a comment that is wrong
-src/path_obstacles_and_smoothing.cpp	3	a comment that is wrong; a name; a function's comment
-src/path_transitions.cpp	3	a comment that is wrong; a function's comment
-src/physics_model_body_assembly.cpp	3	a comment that is wrong; a name
-src/player_betrayal_prompt.cpp	3	a comment that is wrong; a name
-src/player_control_view.cpp	3	a comment that is wrong; an offset or a cast where a named field exists; a function's comment; a name
-src/player_hint_drawing.cpp	3	a comment that is wrong; a name; a function's comment; a number without a meaning
-src/player_interaction.cpp	3	a comment that is wrong; a number without a meaning
-src/player_lifecycle.cpp	3	a comment that is wrong; a name; an offset or a cast where a named field exists
-src/player_relocation.cpp	3	the file's first comment; a function's comment; a comment that is wrong; a name
-src/player_slot_sign_in.cpp	3	a comment that is wrong
-src/player_slot_state.cpp	3	a comment that is wrong; a name; a number without a meaning; a function's comment
-src/polygon2d_geometry.cpp	3	a comment that is wrong; a name
-src/profile_and_variant_screens.cpp	3	a comment that is wrong; a name
-src/projectiles.cpp	3	a function's comment; a comment that is wrong; a name
-src/quaternion_and_segment_math.cpp	4	a comment that is wrong; a function's comment; a name
-src/render_device.cpp	3	a comment that is wrong; a name
-src/render_filters_and_visibility.cpp	3	a comment that is wrong; a function's comment; a number without a meaning
-src/render_light_setup.cpp	3	a comment that is wrong; a name
-src/render_lights_shadows_sky.cpp	3	a comment that is wrong; a name
-src/render_queue.cpp	3	a comment that is wrong; a function's comment
-src/render_visibility_lists.cpp	3	a comment that is wrong; a function's comment; a name
-src/replication_event_channel.cpp	3	a comment that is wrong; a function's comment
-src/resource_requests.cpp	3	a function's comment; a name; a comment that is wrong
-src/saved_game_file_tasks.cpp	3	a name; a comment that is wrong; a function's comment
-src/scenario_flocks.cpp	3	a comment that is wrong; a name
-src/scenario_object_placement.cpp	3	a comment that is wrong; a function's comment
-src/scenario_value_interpolation.cpp	3	a comment that is wrong; a number without a meaning
-src/scenery.cpp	3	a comment that is wrong; an offset or a cast where a named field exists; a name
-src/screen_text_entry.cpp	3	a comment that is wrong
-src/screen_widget_core.cpp	3	a comment that is wrong
-src/session_channel_observer.cpp	3	a comment that is wrong; a name
-src/session_lobby.cpp	3	a function's comment; a comment that is wrong
-src/session_local_users.cpp	3	a comment that is wrong; a function's comment
-src/session_message_dispatch.cpp	3	a comment that is wrong
-src/session_states.cpp	3	a comment that is wrong; a function's comment; a number without a meaning
-src/settings_and_options_screens.cpp	3	a comment that is wrong; a number without a meaning; an offset or a cast where a named field exists; a function's comment
-src/shader_pass_parameters.cpp	3	a comment that is wrong
-src/simulation_entity_table.cpp	3	a comment that is wrong; a function's comment
-src/simulation_event_shots.cpp	3	a comment that is wrong; a name
-src/simulation_item_events.cpp	3	a function's comment; a comment that is wrong; a name
-src/simulation_object_entities.cpp	3	a comment that is wrong; a name
-src/simulation_remote_machine_view.cpp	3	a comment that is wrong; a function's comment; an offset or a cast where a named field exists
-src/simulation_session_tracking.cpp	3	a comment that is wrong
-src/simulation_unit_entity_update.cpp	3	a comment that is wrong
-src/simulation_unit_events.cpp	3	a comment that is wrong
-src/simulation_world_and_updates.cpp	3	a comment that is wrong; a number without a meaning
-src/sound_driver_channel_properties.cpp	3	a name; a comment that is wrong
-src/sound_driver_channels.cpp	3	a comment that is wrong; a number without a meaning
-src/sound_effect_playback.cpp	3	a comment that is wrong; a name; an offset or a cast where a named field exists
-src/sound_effect_tracks.cpp	3	a comment that is wrong; an offset or a cast where a named field exists
-src/sound_looping_paths.cpp	3	a name; a comment that is wrong; a function's comment
-src/sound_playback.cpp	3	a comment that is wrong; a name; an offset or a cast where a named field exists
-src/sound_source_updates.cpp	3	a function's comment; a comment that is wrong; a name
-src/sound_stream_codecs.cpp	3	a comment that is wrong; a function's comment
-src/sound_transmission_and_effects.cpp	3	a comment that is wrong; a name; a function's comment
-src/squad_management.cpp	3	a comment that is wrong; a number without a meaning; a name
-src/structures.cpp	3	a comment that is wrong; a name
-src/swarm.cpp	3	a comment that is wrong
-src/swarm_behaviors.cpp	3	a comment that is wrong; a number without a meaning; an offset or a cast where a named field exists
-src/text_layout.cpp	3	a comment that is wrong; a name
-src/texture_cache_bitmaps.cpp	3	a comment that is wrong
-src/ui_drawing_and_resources.cpp	3	a comment that is wrong; a function's comment; a number without a meaning
-src/ui_widgets.cpp	3	a comment that is wrong
-src/unit_actions.cpp	3	a comment that is wrong; a number without a meaning
-src/unit_animation_control.cpp	3	a comment that is wrong
-src/unit_object_type.cpp	3	a comment that is wrong; a number without a meaning
-src/unit_script_functions.cpp	3	a comment that is wrong
-src/user_interface_text_parser.cpp	3	a function's comment; a comment that is wrong; a name
-src/vehicle_ground_forces.cpp	3	a comment that is wrong; a function's comment; a name
-src/vehicles.cpp	3	a comment that is wrong; a number without a meaning; a name
-src/view_projection_and_weather.cpp	3	a comment that is wrong; a function's comment; a name
-src/visibility_query.cpp	3	a comment that is wrong
-src/visible_object_submit.cpp	3	a comment that is wrong
-src/vocalization_selection.cpp	3	a name; a comment that is wrong; a number without a meaning
-src/weapons.cpp	3	a name; a comment that is wrong
-src/window_channels.cpp	3	a comment that is wrong
-src/window_manager.cpp	3	a comment that is wrong
-src/window_manager_events.cpp	3	a comment that is wrong
+src/ai/actor_aim_and_gaze.cpp	3	a comment that is wrong; a function's comment; a name
+src/ai/behaviors/actor_behavior.cpp	3	a comment that is wrong; a function's comment
+src/ai/behaviors/actor_behavior_choice.cpp	3	a name; a comment that is wrong; a function's comment
+src/ai/behaviors/actor_behavior_combat.cpp	3	a number without a meaning; a comment that is wrong
+src/ai/behaviors/actor_behavior_cover_wait.cpp	3	a comment that is wrong
+src/ai/behaviors/actor_behavior_formation.cpp	3	a name; a function's comment; a comment that is wrong
+src/ai/behaviors/actor_behavior_melee.cpp	3	a comment that is wrong; a name; a number without a meaning
+src/ai/behaviors/actor_behavior_path_recovery.cpp	3	a comment that is wrong; a name; a number without a meaning
+src/ai/behaviors/actor_behavior_take_cover.cpp	3	a comment that is wrong; a name; an offset or a cast where a named field exists
+src/ai/behaviors/actor_behavior_target_search.cpp	3	a comment that is wrong; a function's comment
+src/ai/behaviors/actor_behavior_track_target.cpp	3	a comment that is wrong; a name; a function's comment
+src/ai/behaviors/actor_behavior_vehicle_enter.cpp	3	a comment that is wrong; a name; a number without a meaning
+src/ai/behaviors/actor_behavior_vehicle_flip.cpp	3	a comment that is wrong; a name
+src/ai/movement/actor_biped_steering.cpp	3	a function's comment; a comment that is wrong; a name
+src/ai/actor_lifecycle.cpp	3	a comment that is wrong; a name
+src/ai/movement/actor_path_maneuvers.cpp	3	a comment that is wrong; a name
+src/ai/actor_props.cpp	3	a comment that is wrong; a function's comment; an offset or a cast where a named field exists
+src/ai/actor_targeting.cpp	3	a comment that is wrong
+src/ai/actor_threat_assessment.cpp	3	a comment that is wrong; a name
+src/ai/actor_unit_management.cpp	3	a function's comment; a comment that is wrong; a name
+src/ai/movement/actor_vehicle_turns.cpp	3	a comment that is wrong; a number without a meaning
+src/ai/ai.cpp	3	a comment that is wrong; an offset or a cast where a named field exists; a function's comment
+src/ai/ai_bsp_initialization.cpp	4	a comment that is wrong
+src/ai/ai_clumps.cpp	3	a comment that is wrong; a long function without named steps
+src/ai/behaviors/ai_joint_behaviors.cpp	3	a comment that is wrong
+src/scripts/ai_script_commands.cpp	3	a comment that is wrong; a function's comment; an offset or a cast where a named field exists; a name
+src/players/aim_assist.cpp	3	a comment that is wrong; a name; a number without a meaning
+src/animation/animation_cache.cpp	3	a name; a comment that is wrong; a number without a meaning
+src/animation/animation_graph_lookups.cpp	3	a comment that is wrong; a function's comment
+src/animation/animation_node_sampling.cpp	3	a comment that is wrong; a number without a meaning; a name
+src/animation/animation_playback_sampling.cpp	3	a comment that is wrong; a number without a meaning
+src/animation/animation_state.cpp	3	a comment that is wrong; a function's comment
+src/ai/movement/avoidance_search.cpp	3	a comment that is wrong
+src/characters/biped_lunge_and_ragdoll.cpp	3	a comment that is wrong; a name
+src/characters/bipeds.cpp	3	a comment that is wrong; a name; an offset or a cast where a named field exists; a number without a meaning
+src/cameras/camera_director_and_spectator.cpp	3	a comment that is wrong
+src/effects/camera_effects.cpp	3	a comment that is wrong; a name; a function's comment
+src/cameras/camera_modes.cpp	3	a comment that is wrong; a name; a function's comment
+src/cameras/camera_observer_motion.cpp	3	a comment that is wrong; a name
+src/characters/character_motion_and_contacts.cpp	3	a comment that is wrong; a name
+src/characters/character_physics_walking.cpp	3	a comment that is wrong; a name
+src/physics/collision_bsp_queries.cpp	3	a function's comment; a comment that is wrong; a number without a meaning
+src/physics/collision_queries.cpp	3	a comment that is wrong; a function's comment
+src/physics/collision_shape_tests.cpp	3	a comment that is wrong; a name
+src/ai/squads/command_scripts.cpp	3	a comment that is wrong
+src/effects/contrail_points.cpp	3	a comment that is wrong; a function's comment; a number without a meaning
+src/characters/creature_object_type.cpp	3	a comment that is wrong; a number without a meaning
+src/game_rules/ctf_assault.cpp	3	a comment that is wrong; a name; a function's comment
+src/scripts/cutscene_camera_motion.cpp	3	a comment that is wrong
+src/weapons/damage.cpp	3	a comment that is wrong
+src/effects/decal_placement.cpp	3	a comment that is wrong; a name; a function's comment
+src/effects/decal_records.cpp	3	a comment that is wrong; a number without a meaning; a function's comment
+src/objects/devices.cpp	3	a comment that is wrong; a function's comment; a number without a meaning
+src/ai/fighting_places/dynamic_firing_points.cpp	3	a comment that is wrong; a name
+src/rendering/dynamic_lights.cpp	3	a comment that is wrong; a function's comment; a number without a meaning; a name
+src/effects/effect_instances.cpp	3	a comment that is wrong; a name; a function's comment; a number without a meaning
+src/ai/fighting_places/firing_position_ownership.cpp	3	a comment that is wrong
+src/ai/fighting_places/firing_position_scoring.cpp	3	a comment that is wrong; a number without a meaning
+src/ai/fighting_places/firing_position_search.cpp	3	a comment that is wrong; a name
+src/cameras/first_person_users.cpp	3	a comment that is wrong
+src/cameras/first_person_weapon_lookup.cpp	4	a name
+src/effects/flexible_surface.cpp	3	a comment that is wrong
+src/rendering/fog_state.cpp	3	a comment that is wrong; a function's comment
+src/network/online/friends_and_clan_lists.cpp	3	a comment that is wrong; a name
+src/rendering/fullscreen_passes.cpp	3	a comment that is wrong; a name; a number without a meaning
+src/game_rules/game_engine_defaults.cpp	3	a comment that is wrong; a function's comment
+src/network/simulation/game_engine_entity_definitions.cpp	3	a comment that is wrong; a name
+src/menus_and_screens/hud/game_engine_scoreboard.cpp	3	a comment that is wrong; an offset or a cast where a named field exists
+src/game_rules/game_engine_shared_rules.cpp	3	a comment that is wrong; a number without a meaning; a function's comment
+src/network/simulation/game_engine_shared_updates.cpp	4	a comment that is wrong; a name
+src/sound/game_event_sounds.cpp	4	a comment that is wrong; a name
+src/game_rules/game_results_queries.cpp	3	a comment that is wrong; a name
+src/game_rules/game_results_record_and_updates.cpp	3	a comment that is wrong; a name
+src/saves/game_state_module_callbacks.cpp	3	a comment that is wrong; a name; a function's comment
+src/game_rules/game_variant_fields.cpp	3	a comment that is wrong; a function's comment; a name
+src/rendering/geometry_cache_blocks.cpp	3	a comment that is wrong; a function's comment; a name
+src/physics_library/dynamics/physlib_body_motion_selection.cpp	3	a comment that is wrong; a function's comment
+src/physics_library/contacts/physlib_box_contact_generation.cpp	3	a comment that is wrong; a function's comment
+src/physics_library/contacts/physlib_box_contact_insertion.cpp	3	a comment that is wrong; a function's comment
+src/physics/physlib_bsp_surface_keys.cpp	3	a comment that is wrong; a function's comment
+src/physics_library/contacts/physlib_capsule_triangle_queries.cpp	3	a comment that is wrong; a name
+src/physics/physlib_collision_listeners.cpp	3	a comment that is wrong; a name
+src/physics/physlib_components.cpp	3	a comment that is wrong; a name
+src/physics/physlib_contact_speed_limiter.cpp	4	a comment that is wrong; a name
+src/physics_library/contacts/physlib_convex_feature_search.cpp	3	a comment that is wrong; a name; an offset or a cast where a named field exists
+src/physics_library/contacts/physlib_convex_penetration_query.cpp	3	a comment that is wrong; a name; a function's comment
+src/physics_library/dynamics/physlib_island_merging.cpp	3	a comment that is wrong
+src/physics_library/base/physlib_object_names.cpp	4	a comment that is wrong; a function's comment; two subjects in one file
+src/physics_library/constraints/physlib_solver_rows.cpp	3	a comment that is wrong; a function's comment
+src/physics_library/shapes/physlib_surface_tree_raycast.cpp	3	a comment that is wrong; a name
+src/physics_library/overlaps/physlib_sweep_casts.cpp	3	a comment that is wrong
+src/physics_library/overlaps/physlib_sweep_queries.cpp	4	a comment that is wrong
+src/physics_library/contacts/physlib_triangle_distance_queries.cpp	4	a comment that is wrong; a function's comment
+src/physics/physlib_world.cpp	3	a comment that is wrong; a name; an offset or a cast where a named field exists; a number without a meaning; a function's comment
+src/physics/physlib_world_creation.cpp	3	a comment that is wrong; a name; a function's comment
+src/physics/physlib_world_step.cpp	4	a name; a comment that is wrong; a function's comment
+src/game_rules/hill_and_territories.cpp	3	a comment that is wrong
+src/scripts/hs_game_evaluators.cpp	3	a name; a function's comment; a comment that is wrong
+src/scripts/hs_script_execution.cpp	3	a comment that is wrong
+src/menus_and_screens/hud/hud_message_display.cpp	3	a comment that is wrong; a function's comment; a name; a number without a meaning
+src/weapons/impact_damage_events.cpp	3	a comment that is wrong; a function's comment; a name
+src/weapons/impacts.cpp	3	a comment that is wrong
+src/weapons/items.cpp	3	a comment that is wrong; a name
+src/network/link_connection.cpp	3	a comment that is wrong; a function's comment
+src/network/link_endpoints_and_routes.cpp	3	a comment that is wrong
+src/maps/location_queries.cpp	4	a comment that is wrong
+src/sound/looping_sounds.cpp	3	a name; a function's comment; a comment that is wrong
+src/objects/machine_object_type.cpp	3	a name; a comment that is wrong
+src/main/main_requests.cpp	3	a comment that is wrong; a name; a function's comment
+src/game_rules/multiplayer_score_tracking.cpp	3	a comment that is wrong; a name
+src/network/network_session_client.cpp	3	a comment that is wrong
+src/network/network_session_codecs.cpp	3	an offset or a cast where a named field exists; a comment that is wrong
+src/network/network_session_host_and_peers.cpp	3	a comment that is wrong
+src/network/network_session_membership.cpp	3	a comment that is wrong
+src/menus_and_screens/network_session_screens.cpp	3	a comment that is wrong
+src/network/network_streams.cpp	3	a comment that is wrong; a name; a function's comment
+src/sound/network_voice.cpp	3	a comment that is wrong; a function's comment
+src/menus_and_screens/hud/new_hud_state_and_layouts.cpp	3	a comment that is wrong
+src/objects/object_attachment.cpp	3	a comment that is wrong; an offset or a cast where a named field exists; a name
+src/objects/object_baked_lighting.cpp	3	two subjects in one file; a name; a comment that is wrong
+src/cameras/object_camera.cpp	3	a comment that is wrong; a name; a function's comment
+src/sound/object_looping_sound_playback.cpp	3	a comment that is wrong
+src/objects/object_memory_and_update.cpp	3	a comment that is wrong
+src/rendering/object_surface_lighting.cpp	3	a number without a meaning; a comment that is wrong; an offset or a cast where a named field exists
+src/objects/object_transforms.cpp	3	a comment that is wrong; a number without a meaning
+src/menus_and_screens/online_player_actions.cpp	3	a comment that is wrong; a function's comment; a name
+src/network/online/online_session_and_ratings.cpp	3	a function's comment; a comment that is wrong
+src/network/online/online_session_search.cpp	3	a comment that is wrong; a name
+src/network/online/online_storage.cpp	3	a comment that is wrong; a function's comment
+src/menus_and_screens/online_y_menu_selected_player.cpp	3	a comment that is wrong
+src/network/online/packed_game_results.cpp	3	a comment that is wrong; a name; a function's comment
+src/effects/particle_simulation_and_rendering.cpp	3	a comment that is wrong; a name
+src/network/party_and_match_sessions.cpp	3	a comment that is wrong; a name
+src/ai/movement/path.cpp	3	a comment that is wrong; a function's comment
+src/ai/movement/path_node_bindings.cpp	3	a comment that is wrong
+src/ai/movement/path_obstacles_and_smoothing.cpp	3	a comment that is wrong; a name; a function's comment
+src/ai/movement/path_transitions.cpp	3	a comment that is wrong; a function's comment
+src/physics/physics_model_body_assembly.cpp	3	a comment that is wrong; a name
+src/game_rules/player_betrayal_prompt.cpp	3	a comment that is wrong; a name
+src/players/player_control_view.cpp	3	a comment that is wrong; an offset or a cast where a named field exists; a function's comment; a name
+src/menus_and_screens/hud/player_hint_drawing.cpp	3	a comment that is wrong; a name; a function's comment; a number without a meaning
+src/players/player_interaction.cpp	3	a comment that is wrong; a number without a meaning
+src/players/player_lifecycle.cpp	3	a comment that is wrong; a name; an offset or a cast where a named field exists
+src/players/player_relocation.cpp	3	the file's first comment; a function's comment; a comment that is wrong; a name
+src/network/online/player_slot_sign_in.cpp	3	a comment that is wrong
+src/players/player_slot_state.cpp	3	a comment that is wrong; a name; a number without a meaning; a function's comment
+src/base/math/polygon2d_geometry.cpp	3	a comment that is wrong; a name
+src/menus_and_screens/profile_and_variant_screens.cpp	3	a comment that is wrong; a name
+src/weapons/projectiles.cpp	3	a function's comment; a comment that is wrong; a name
+src/base/math/quaternion_and_segment_math.cpp	4	a comment that is wrong; a function's comment; a name
+src/rendering/render_device.cpp	3	a comment that is wrong; a name
+src/rendering/render_filters_and_visibility.cpp	3	a comment that is wrong; a function's comment; a number without a meaning
+src/rendering/render_light_setup.cpp	3	a comment that is wrong; a name
+src/rendering/render_lights_shadows_sky.cpp	3	a comment that is wrong; a name
+src/rendering/render_queue.cpp	3	a comment that is wrong; a function's comment
+src/rendering/render_visibility_lists.cpp	3	a comment that is wrong; a function's comment; a name
+src/network/simulation/replication_event_channel.cpp	3	a comment that is wrong; a function's comment
+src/maps/resource_requests.cpp	3	a function's comment; a name; a comment that is wrong
+src/saves/saved_game_file_tasks.cpp	3	a name; a comment that is wrong; a function's comment
+src/ai/swarms/scenario_flocks.cpp	3	a comment that is wrong; a name
+src/maps/scenario_object_placement.cpp	3	a comment that is wrong; a function's comment
+src/scripts/scenario_value_interpolation.cpp	3	a comment that is wrong; a number without a meaning
+src/objects/scenery.cpp	3	a comment that is wrong; an offset or a cast where a named field exists; a name
+src/menus_and_screens/screen_text_entry.cpp	3	a comment that is wrong
+src/menus_and_screens/screen_widget_core.cpp	3	a comment that is wrong
+src/network/session_channel_observer.cpp	3	a comment that is wrong; a name
+src/menus_and_screens/session_lobby.cpp	3	a function's comment; a comment that is wrong
+src/network/session_local_users.cpp	3	a comment that is wrong; a function's comment
+src/network/session_message_dispatch.cpp	3	a comment that is wrong
+src/network/session_states.cpp	3	a comment that is wrong; a function's comment; a number without a meaning
+src/menus_and_screens/settings_and_options_screens.cpp	3	a comment that is wrong; a number without a meaning; an offset or a cast where a named field exists; a function's comment
+src/rendering/shader_pass_parameters.cpp	3	a comment that is wrong
+src/network/simulation/simulation_entity_table.cpp	3	a comment that is wrong; a function's comment
+src/network/simulation/simulation_event_shots.cpp	3	a comment that is wrong; a name
+src/network/simulation/simulation_item_events.cpp	3	a function's comment; a comment that is wrong; a name
+src/network/simulation/simulation_object_entities.cpp	3	a comment that is wrong; a name
+src/network/simulation/simulation_remote_machine_view.cpp	3	a comment that is wrong; a function's comment; an offset or a cast where a named field exists
+src/network/simulation/simulation_session_tracking.cpp	3	a comment that is wrong
+src/network/simulation/simulation_unit_entity_update.cpp	3	a comment that is wrong
+src/network/simulation/simulation_unit_events.cpp	3	a comment that is wrong
+src/network/simulation/simulation_world_and_updates.cpp	3	a comment that is wrong; a number without a meaning
+src/sound/sound_driver_channel_properties.cpp	3	a name; a comment that is wrong
+src/sound/sound_driver_channels.cpp	3	a comment that is wrong; a number without a meaning
+src/sound/sound_effect_playback.cpp	3	a comment that is wrong; a name; an offset or a cast where a named field exists
+src/sound/sound_effect_tracks.cpp	3	a comment that is wrong; an offset or a cast where a named field exists
+src/sound/sound_looping_paths.cpp	3	a name; a comment that is wrong; a function's comment
+src/sound/sound_playback.cpp	3	a comment that is wrong; a name; an offset or a cast where a named field exists
+src/sound/sound_source_updates.cpp	3	a function's comment; a comment that is wrong; a name
+src/sound/sound_stream_codecs.cpp	3	a comment that is wrong; a function's comment
+src/sound/sound_transmission_and_effects.cpp	3	a comment that is wrong; a name; a function's comment
+src/ai/squads/squad_management.cpp	3	a comment that is wrong; a number without a meaning; a name
+src/rendering/structures.cpp	3	a comment that is wrong; a name
+src/ai/swarms/swarm.cpp	3	a comment that is wrong
+src/ai/swarms/swarm_behaviors.cpp	3	a comment that is wrong; a number without a meaning; an offset or a cast where a named field exists
+src/menus_and_screens/text/text_layout.cpp	3	a comment that is wrong; a name
+src/rendering/texture_cache_bitmaps.cpp	3	a comment that is wrong
+src/menus_and_screens/ui_drawing_and_resources.cpp	3	a comment that is wrong; a function's comment; a number without a meaning
+src/menus_and_screens/ui_widgets.cpp	3	a comment that is wrong
+src/characters/unit_actions.cpp	3	a comment that is wrong; a number without a meaning
+src/characters/unit_animation_control.cpp	3	a comment that is wrong
+src/characters/unit_object_type.cpp	3	a comment that is wrong; a number without a meaning
+src/scripts/unit_script_functions.cpp	3	a comment that is wrong
+src/menus_and_screens/text/user_interface_text_parser.cpp	3	a function's comment; a comment that is wrong; a name
+src/vehicles/vehicle_ground_forces.cpp	3	a comment that is wrong; a function's comment; a name
+src/vehicles/vehicles.cpp	3	a comment that is wrong; a number without a meaning; a name
+src/rendering/view_projection_and_weather.cpp	3	a comment that is wrong; a function's comment; a name
+src/rendering/visibility_query.cpp	3	a comment that is wrong
+src/rendering/visible_object_submit.cpp	3	a comment that is wrong
+src/ai/speech/vocalization_selection.cpp	3	a name; a comment that is wrong; a number without a meaning
+src/weapons/weapons.cpp	3	a name; a comment that is wrong
+src/menus_and_screens/window_channels.cpp	3	a comment that is wrong
+src/menus_and_screens/window_manager.cpp	3	a comment that is wrong
+src/menus_and_screens/window_manager_events.cpp	3	a comment that is wrong

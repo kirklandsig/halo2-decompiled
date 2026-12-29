@@ -58,6 +58,7 @@ mov ecx, 2
 add eax, ecx
 mov ebx, esi
 #NO_APP"""
+        # None means that the value survives. The search skips esi because the compiler sets it to esp.
         self.assertEqual(assembly.judge(listing), [
             ("example", "eax", None), ("example", "ecx", "the compiler writes it in between: mov ecx, 2")])
 
@@ -91,6 +92,7 @@ mov ebx, esi
         self.assertEqual(program.shared(write, read), read[0])
 
     def test_conflict_description(self):
+        # The description names at most four places in sorted order, so z is left out.
         self.assertEqual(evaluation.shown([]), "")
         places = [(None, "z"), (("given", 0), "field x"), (("local", "s"), ""), (None, "a"), (None, "b")]
         self.assertEqual(evaluation.shown(places), "a, b, the variable s, what it is given, field x")
@@ -185,6 +187,7 @@ class DriverTests(unittest.TestCase):
 
     def test_replacement_build_failure(self):
         compiler = SimpleNamespace(command=lambda source, folder: ["clang", source])
+        # The report keeps the last 600 characters of the output: 595 times x and the word error.
         steps = [subprocess.CompletedProcess([], 0), subprocess.CompletedProcess([], 1, "x" * 600, "error")]
         with patch.object(game_tests, "Compiler", return_value=compiler), patch.object(subprocess, "run", side_effect=steps), \
                 contextlib.redirect_stdout(io.StringIO()) as output:
@@ -230,10 +233,11 @@ class DriverTests(unittest.TestCase):
 
     def test_console_result_helpers(self):
         source = Path(__file__).with_name("console_results_helpers_test.cpp")
+        folders = [word for folder in game_tests.source_tree.include_folders()
+                   for word in ("-iquote", game_tests.ROOT / folder)]
         with tempfile.TemporaryDirectory() as folder:
             program = Path(folder, "helpers")
-            subprocess.run(["clang++", "-std=c++11", "-fms-extensions", "-iquote", game_tests.ROOT / "include",
-                            source, "-o", program], check=True)
+            subprocess.run(["clang++", "-std=c++11", "-fms-extensions", *folders, source, "-o", program], check=True)
             subprocess.run([program], check=True)
 
     def test_stack_fill_is_a_call(self):
@@ -248,7 +252,8 @@ class DriverTests(unittest.TestCase):
 
     @staticmethod
     def two_part_stream(first, second):
-        """What a test with the parts a and b prints: for each its letter, a count of 1 and its two numbers."""
+        """Return the records for parts a and b. Each holds the letter, 1 for a known console result,
+        the console result and the result of this build."""
         return struct.pack("8I", ord("a"), 1, *first, ord("b"), 1, *second)
 
     def run_two_forms(self, run, parts, status):

@@ -50,13 +50,23 @@ typedef struct port_launch_dashboard
 extern "C" {
 #endif
 
-/* settings */
+/* The console's settings, as numbers.
+   - XGetLanguage: 1 English, 2 Japanese, 3 German, 4 French, 5 Spanish,
+     6 Italian, 7 Korean, 8 Chinese, 9 Portuguese. The game's
+     language_from_console_setting maps Portuguese and unknown values to English.
+   - XGetVideoStandard: 3 is PAL. The game treats every other number alike.
+   - XGetVideoFlags: 1 wide screen, 8 480p, 0x10 letterbox, 0x40 60 Hz on PAL.
+   - XGetGameRegion: one of the XC_GAME_REGION_ values. */
 DWORD WINAPI XGetLanguage(void);
 DWORD WINAPI XGetVideoStandard(void);
 DWORD WINAPI XGetVideoFlags(void);
 DWORD WINAPI XGetGameRegion(void);
 
-/* launching (narrow-character form): the port rejects paths and exits on a dashboard request */
+/* Launching (narrow-character form). XGetLaunchInfo returns ERROR_SUCCESS if
+   the program was started with launch data, else an error code.
+   XLaunchNewImage starts the program at path, or the dashboard if path is
+   NULL. The port rejects a path: it sets ERROR_FILE_NOT_FOUND and returns.
+   For the dashboard it ends the program. */
 DWORD WINAPI XGetLaunchInfo(DWORD *type, LAUNCH_DATA *data);
 void WINAPI XLaunchNewImage(const char *path, PLAUNCH_DATA data);
 

@@ -17,4 +17,4 @@ to emit a particle only if the resulting point lies inside the face or on its bo
 The game combines the bounds of all affected faces in world space and plays the optional
 sound at the center of that box.
 
-[breakable_surface_effects.cpp](../../src/breakable_surface_effects.cpp)
+[breakable_surface_effects.cpp](../../src/effects/breakable_surface_effects.cpp)

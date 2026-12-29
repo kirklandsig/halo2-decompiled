@@ -8,7 +8,9 @@ animation, the game subtracts the adjusted movement blend fraction from 1. The c
 effect uses the unrounded strength. The biped multiplies it by 127, drops the fractional
 part and saves the byte in `footstep_scale`.
 
-A timed pivot uses the saved strength in units of 1/127. A turn can also trigger a pivot
+`biped_play_pivot_effect` starts a timer during a step or while the biped is airborne.
+During idle or a turn, once the timer exceeds 0.1 seconds, it requests a pivot effect
+at the saved strength in units of 1/127. A turn can also trigger a pivot
 at full strength on frame zero or without a valid base animation. Both paths clear the
 saved byte after requesting the effect.
 
@@ -29,7 +31,8 @@ node. A downward probe from 0.1 units above that node must hit a surface.
 ## Movement and support
 
 `biped_get_physics_mode` reads the byte at `0x3dc`. `biped_walker_is_airborne` calls
-`biped_is_airborne` only in walking mode 1. The latter also accepts ragdoll mode 3.
+`biped_is_airborne` only in walking mode 1. `biped_is_airborne` also accepts fallen
+mode 3, whether or not the ragdoll is active.
 
 Both tests require the airborne flag, no parent and a body that is not at rest. The
 airborne counter must reach 0.18 seconds rounded to whole ticks.
@@ -38,4 +41,4 @@ airborne counter must reach 0.18 seconds rounded to whole ticks.
 index. It must match `carrier_object_index`, the current support, unless a platform carries
 the biped on this tick or carried it on the previous tick.
 
-[machine_object_type.cpp](../../src/machine_object_type.cpp) · [biped_footstep_events.cpp](../../src/biped_footstep_events.cpp) · [bipeds.cpp](../../src/bipeds.cpp) · [biped_airborne.cpp](../../src/biped_airborne.cpp) · [unit_actions.cpp](../../src/unit_actions.cpp) · [biped_airborne_walker.cpp](../../src/biped_airborne_walker.cpp) · [biped_platform_contact.cpp](../../src/biped_platform_contact.cpp)
+[machine_object_type.cpp](../../src/objects/machine_object_type.cpp) · [biped_footstep_events.cpp](../../src/characters/biped_footstep_events.cpp) · [bipeds.cpp](../../src/characters/bipeds.cpp) · [biped_airborne.cpp](../../src/characters/biped_airborne.cpp) · [unit_actions.cpp](../../src/characters/unit_actions.cpp) · [biped_airborne_walker.cpp](../../src/characters/biped_airborne_walker.cpp) · [biped_platform_contact.cpp](../../src/characters/biped_platform_contact.cpp)

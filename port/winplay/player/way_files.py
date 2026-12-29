@@ -12,8 +12,9 @@ Unless the line specifies another frame, X Y Z are relative to the start frame, 
 
   goals V V/W sN sN/V ..        pursue these goals in order. V/W accepts either volume. sN means reach structure N.
                                 sN/V requires the change to N through volume V.
+                                A structure is the part of the level that is loaded. See structures.py.
   once V ..                     skip goal V once the player passes it or a later goal
-  over V  global G is|not N ..  count goal V as passed when the tests succeed, even if a script still asks for it
+  over V  global G is|not N ..  leave goal V out while the tests succeed, even if a script still asks for it
                                 Both rules apply only when the file lists goals.
   hold V  global G is|not N ..  [most SECONDS]
                                 stand until the tests succeed or the time limit expires
@@ -74,6 +75,7 @@ def complete(ways):
 
 
 def volume(word):
+    """The number in WORD. A colon may follow it: "way 7: 1 2 3" is the same as "way 7 1 2 3"."""
     return int(word.rstrip(":"))
 
 
@@ -150,14 +152,14 @@ def many_line(name):
 
 
 def one_line(name):
-    """A line with one place for a volume."""
+    """A line with one place for a volume. Several such lines for a volume add up."""
     def line(got, words):
         got[name].setdefault(volume(words[0]), []).append(place(words[1:]))
     return line
 
 
 def only_line(name):
-    """The one place of its kind for a volume."""
+    """A line with the only place of its kind for a volume. A later line for that volume replaces it."""
     def line(got, words):
         got[name][volume(words[0])] = place(words[1:])
     return line

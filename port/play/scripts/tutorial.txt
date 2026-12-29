@@ -1,40 +1,40 @@
-# port/play/scripts/tutorial.txt: a scripted gamepad (port/runtime's format,
-# with steps in the game's reads and ticks too) that takes the game
-# through the menus to the first campaign level (campaign-timed.txt's presses
-# at its times), lets the first level's opening play to its end, and then plays
-# the second level's tutorial (the second level begins as the opening ends,
-# its game time started again) through its look, walk, place and device
-# tests, onto the lift and off it through trigger volume 3, which starts
-# the car ride that ends the level, and walks the next level's first three
-# trigger volumes (run.py --xbe names the player's executable). With --drive
-# the driver takes the menus, the look tests and the handed-over parts, and all
-# that comes after the last step here (port/play/docs/driver.md, "The driver").
-# Look tests: four, up, down, up, down (the game's look threshold is 15
-# degrees, so none passes by itself), each answered by a full push begun at a
-# time in seconds, from 670 s: the first test begins about 640 s into the run
-# whatever the pace (its guide's lines). A push before a test begins goes
-# unanswered or inverts the look; the tests wait for the player, so a late push
-# is safe. The first three are let go after 8, 12 and 12 ticks (the next test
-# begins 12 to 29 ticks after a pass and wants the other way, so a push held on
-# into it resets the count), the last is held 3.5 s.
-# Walk test: a step forward at 825 s. From there on every step is timed in the
-# game's ticks: the player moves by them, so a leg goes the same way at any
-# pace, where one counted in the game's reads goes half as far when the game
-# runs one tick a read and not two. The steps: a route round a table and behind
-# a console into the box in front of the control (trigger volume 5); the view
-# taken to its bottom stop and back up to about 12 degrees below level at half
-# deflection (these looks stay in seconds: the view turns about 4.5 degrees a
-# second at any pace); the action button (X) held every 2 s or so while still,
-# then steps along the console (to the side, then forward into it), seven left,
-# twelve right and five left, with X after each; then the route through the
-# doorway onto the lift (trigger volume 0: the next script waits for the player
-# in it), a wait for the lift (it takes the player up about 4.0), a step right
-# on its top and a step back off it into trigger volume 3, where the script
-# waits for the player and the second character together; it then runs the car
-# (device 0) to its end and the level ends. The next level begins some 1,060 s
-# after this one (its steps are at the end of this file).
-# Times are seconds after the game's input start-up unless they end in r
-# (the game's reads) or t (the game's ticks).
+# port/play/scripts/tutorial.txt: play the tutorial and start the third level.
+# 1. Follow campaign-timed.txt's menu presses and times. Let the first
+#    level's opening finish. The game clock restarts for the tutorial.
+# 2. Pass the look, walk, place and device tests. Ride the lift and step
+#    off into trigger volume 3, the area that starts the car ride.
+# 3. At `level5 mark`, walk through the third level's volumes 27, 28 and 12.
+#    The runtime counts the menus and the third level's opening separately.
+#
+# Use run.py --xbe to name the player's executable if needed. Without the
+# physics start-up values a level stops as it begins. With --drive the driver
+# takes the menus, look tests, marked sections and all play after this script
+# (port/play/docs/driver.md). See port/runtime/docs/gamepad_script.md for the format.
+#
+# Times and holds are in seconds unless they end in t for game ticks.
+# A leading + counts from the previous step. Absolute seconds count from
+# input start-up. A walk timed in ticks covers the same distance whether
+# the game advances one tick or two per gamepad read.
+#
+# Look tests run up, down, up, down. Use a full push to pass the
+# 15-degree threshold. The guide's lines put the first test around 640 s
+# at any pace. Start at 670 s because an early push can be ignored or
+# invert the look. A late push is safe because the tests wait for it.
+# Release after 8, 12 and 12 ticks. The next test wants the opposite
+# direction 12 to 29 ticks later and a held push resets the count.
+# Hold the final push for 3.5 s.
+#
+# Walk forward at 825 s, round the table and behind the console into
+# volume 5 in front of the control. At half deflection the view turns about
+# 4.5 degrees a second at any pace. Look all the way down, then back up
+# to about 12 degrees below level. Press X 14 times while standing still,
+# 16 to 23 ticks apart. Step along the console seven times left, twelve
+# right and five left. Push forward into the console and press X after each.
+#
+# Go through the doorway into volume 0 to start the lift. It rises about
+# 4 units. Step right, then back into volume 3. Once both characters are
+# inside, the car (device 0) runs to the end of the level. The third level
+# begins about 1,060 s after the second began.
 30    press start-button 8    # title screen: start
 55    press a-button 8        # choose profile: A on the new profile (the first entry)
 80    press start-button 8    # profile name keyboard: start (ends it with the offered name)
@@ -63,8 +63,8 @@
 +42t    stick left 0 0             # stop
 +9t     stick left 0 -1            # back, past the console's far side
 +33t    stick left 0 0             # stop
-# drive: hand over volume 5 (run.py --drive: the driver steps into volume 5 by the game's reads
-# in place of the two legs to the next line, then gives the lines after it back; a run without it plays them)
+# drive: hand over volume 5 (with --drive the driver replaces the next two legs,
+# aiming each push from the player's position and timing it in ticks)
 +5t     stick left 1 0             # strafe right: the control and the guide ahead
 +18t     stick left 0 0             # stop (where the route ends varies by up to 0.67 along
                                    # the console's face: 18 ticks centre that on the box)
@@ -332,7 +332,7 @@
 +55t    stick left 0 0             # stop inside volume 3 (0.95 into its 1.74; the script wants the player in it with the second character)
 # drive: given back
 
-# The next level. The car ride ends the level by itself; the next level's
+# The third level. The car ride ends the tutorial. The third level's
 # opening scene plays (about 6,400 ticks) and the level begins again (its game
 # time from 1), with the player at its start. The runtime counts both starts:
 # the opening is the fourth level it counts in a run of this file (the menus,

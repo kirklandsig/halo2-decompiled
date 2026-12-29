@@ -12,12 +12,15 @@
 
 #include "graphics_shader_internal.h"
 
-/* what a corner hands on: its colours, its four places, and its fog factor */
+/* The vertex shader writes seven outputs besides position for each corner.
+   They are the color, the specular color, four sets of texture coordinates
+   and the fog factor, in that order. The fragment shader skips the texture
+   coordinates of stages whose mode is zero. */
 #define PORT_LIGHT_PARTS 7
 #define PORT_LIGHT_FOG 6
 
-/* a name for a result that may be worked out in half precision (RelaxedPrecision):
-   colours, never places */
+/* Marks a result so that the card may work it out in half precision (RelaxedPrecision).
+   Only colors may be marked, never coordinates. */
 static void port_light_relax(struct port_spirv *s, uint32_t id)
 {
 	PORT_OP(s, &s->notes, OP_DECORATE, id, DECORATION_RELAXED_PRECISION);
@@ -48,12 +51,12 @@ uint32_t *port_shader_light_vertex(size_t *count)
 	PORT_OP(&s, &s.code, OP_FUNCTION, s.t_void, function, 0, s.t_function);
 	PORT_OP(&s, &s.code, OP_LABEL, port_new_id(&s));
 	first = port_binary_int(&s, OP_IMUL, port_load(&s, s.t_int, vertex),
-		port_const_index(&s, PORT_PIXEL_CORNER_FLOATS / 4));
+		port_const_int(&s, PORT_PIXEL_CORNER_FLOATS / 4));
 	for (i = 0; i <= PORT_LIGHT_PARTS; i++)
 	{
 		uint32_t pointer = port_new_id(&s);
-		PORT_OP(&s, &s.code, OP_ACCESS, p_vector, pointer, corners, port_const_index(&s, 0),
-			port_binary_int(&s, OP_IADD, first, port_const_index(&s, i)));
+		PORT_OP(&s, &s.code, OP_ACCESS, p_vector, pointer, corners, port_const_int(&s, 0),
+			port_binary_int(&s, OP_IADD, first, port_const_int(&s, i)));
 		PORT_OP(&s, &s.code, OP_STORE, outputs[i], port_load(&s, s.t_vec4, pointer));
 	}
 	PORT_OP(&s, &s.code, OP_RETURN);
@@ -76,21 +79,24 @@ int port_light_filters(struct port_fragment const *f, DWORD stage)
 static uint32_t port_light_image_type(struct port_fragment *f, int kind, int *dimensions)
 {
 	struct port_spirv *s = &f->s;
-	*dimensions = kind == PORT_LIGHT_FLAT ? 2 : 3;
-	if (kind == PORT_LIGHT_FLAT)
+	*dimensions = kind == PORT_IMAGE_FLAT ? 2 : 3;
+	if (kind == PORT_IMAGE_FLAT)
 		return f->sampled_types[0];
 	if (!f->light_types[kind])
 	{
 		uint32_t t_image = port_new_id(s);
+		/* a cube or 3D, then no depth compare, not arrayed, one sample, read through a sampler, no format */
 		PORT_OP(s, &s->globals, OP_IMAGE, t_image, s->t_float,
-			kind == PORT_LIGHT_CUBE ? 3u : 2u /* 3D */, 0, 0, 0, 1, 0);
+			kind == PORT_IMAGE_CUBE ? 3u : 2u /* 3D */, 0, 0, 0, 1, 0);
 		f->light_types[kind] = port_new_id(s);
 		PORT_OP(s, &s->globals, OP_SAMPLED_IMAGE, f->light_types[kind], t_image);
 	}
 	return f->light_types[kind];
 }
 
-/* a stage's variable of that type */
+/* Declares the variable through which the shader samples a stage's image and returns its ID.
+   port_light_image_type gives the type for the kind of image in the key.
+   The caller adds the set and the binding. */
 uint32_t port_light_sampler(struct port_fragment *f, DWORD stage)
 {
 	struct port_spirv *s = &f->s;
@@ -110,20 +116,20 @@ void port_light_sample(struct port_fragment *f, DWORD stage, uint32_t const coor
 {
 	struct port_spirv *s = &f->s;
 	int const kind = PORT_LIGHT_KIND_OF(f->key->fixed[stage]);
-	uint32_t place[3] = { coord[0], coord[1], wanted == PORT_LIGHT_FLAT ? 0 : coord[2] };
+	uint32_t place[3] = { coord[0], coord[1], wanted == PORT_IMAGE_FLAT ? 0 : coord[2] };
 	uint32_t vector = port_new_id(s), texel, type;
 	int dimensions, c;
 	type = port_light_image_type(f, kind, &dimensions);
-	if (wanted == PORT_LIGHT_FLAT && kind == PORT_LIGHT_VOLUME)
+	if (wanted == PORT_IMAGE_FLAT && kind == PORT_IMAGE_VOLUME)
 		place[2] = port_const_f(s, 0.0f);
-	else if (wanted != PORT_LIGHT_CUBE && kind == PORT_LIGHT_CUBE)
+	else if (wanted != PORT_IMAGE_CUBE && kind == PORT_IMAGE_CUBE)
 	{
 		uint32_t const one = port_const_f(s, 1.0f), two = port_const_f(s, 2.0f);
 		place[0] = one;
 		place[1] = port_sub(s, one, port_mul(s, coord[1], two));
 		place[2] = port_sub(s, one, port_mul(s, coord[0], two));
 	}
-	else if (wanted == PORT_LIGHT_CUBE && kind != PORT_LIGHT_CUBE)
+	else if (wanted == PORT_IMAGE_CUBE && kind != PORT_IMAGE_CUBE)
 	{
 		uint32_t valid;
 		port_shader_cube_place(s, coord, place, &valid);
@@ -157,8 +163,10 @@ void port_light_sample(struct port_fragment *f, DWORD stage, uint32_t const coor
 	s->relaxed = 0;
 }
 
-/* a flat texture at u, v: for one whose coordinates are in texels, over its
-   size (the draw's number; 1 for the others) */
+/* Samples a flat texture at u, v with the card's filter and puts the four channels in out.
+   The card takes fractions of the size. The draw's uniforms give a factor for each axis:
+   one over the size where u and v are in texels, else 1.
+   A place in f->level_place is scaled by the same factors. */
 void port_light_flat(struct port_fragment *f, DWORD stage, uint32_t u, uint32_t v, uint32_t out[4])
 {
 	struct port_spirv *s = &f->s;
@@ -168,13 +176,14 @@ void port_light_flat(struct port_fragment *f, DWORD stage, uint32_t u, uint32_t 
 	int c;
 	for (c = 0; c < 2 && f->level_place[0]; c++)
 		f->level_place[c] = port_mul(s, f->level_place[c], over[c]);
-	port_light_sample(f, stage, coord, PORT_LIGHT_FLAT, out);
+	port_light_sample(f, stage, coord, PORT_IMAGE_FLAT, out);
 }
 
-/* a shadow map at u, v: the four depths round the place in one read (a gather),
-   each compared with the reference, and the four answers weighed as the filter
-   weighs texels. The gather is made at the corner the four share, so that they
-   are the ones the weights belong to however the card rounds a place */
+/* Put the filtered shadow comparison at u, v in all four channels of out.
+   Read the four surrounding depths in one operation called a gather.
+   Compare each depth with the reference and weight the four results as the
+   filter weights texels. Gather at the corner the four texels share so the
+   card's rounding cannot change which texels the weights apply to. */
 void port_light_shadow(struct port_fragment *f, DWORD stage, uint32_t u, uint32_t v, uint32_t out[4])
 {
 	struct port_spirv *s = &f->s;
@@ -183,7 +192,7 @@ void port_light_shadow(struct port_fragment *f, DWORD stage, uint32_t u, uint32_
 	uint32_t place[2], weight[2], corner = port_new_id(s), four = port_new_id(s), tap[4], top, bottom, lit;
 	int const at = PORT_U_TEXEL + 3 * (int)stage;
 	int dimensions, k, c;
-	uint32_t const type = port_light_image_type(f, PORT_LIGHT_FLAT, &dimensions);
+	uint32_t const type = port_light_image_type(f, PORT_IMAGE_FLAT, &dimensions);
 	for (k = 0; k < 2; k++)
 	{
 		uint32_t size = port_uniform(f, at, k);
@@ -195,7 +204,7 @@ void port_light_shadow(struct port_fragment *f, DWORD stage, uint32_t u, uint32_
 	}
 	PORT_OP(s, &s->code, OP_CONSTRUCT, s->t_vec2, corner, place[0], place[1]);
 	PORT_OP(s, &s->code, OP_IMAGE_GATHER, s->t_vec4, four, port_load(s, type, f->samplers[stage]), corner,
-		port_const_index(s, 0));
+		port_const_int(s, 0));
 	for (c = 0; c < 4; c++)
 	{
 		int always;
@@ -267,7 +276,10 @@ static int port_light_chooses(struct port_shader_key const *key)
 
 /* Return 1 if the color or alpha half has the weights and destination used for an average.
    The third result must have a destination. Both weights must be one if the output
-   scale halves the result, or one half otherwise. This test does not check whether
+   scale halves the result, or one half otherwise. The weights are the inputs B and D,
+   the second and fourth bytes from the top. Byte 0x20 is one less register zero, so one.
+   Byte 0xa0 is one half less register zero, so one half (port_shader_map_input).
+   This test does not check whether
    the stage adds the products or selects one, or whether it uses dot products. */
 static int port_light_mean(DWORD inputs, DWORD outputs)
 {

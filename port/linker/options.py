@@ -25,8 +25,7 @@ def add_build_options(ap):
     add = ap.add_argument
     add("--tag", default="link", help="the link's folder under build/port (default: link)")
     add("--jobs", type=int, default=8, help="files compiled at once (default: 8; 0: one for each processor)")
-    add("--files", nargs="+", default=["src/*.cpp"],
-        help="source files or globs, from the repository's root (default: src/*.cpp)")
+    add("--files", nargs="+", help="source files or globs, from the repository's root (default: every game file)")
     add("--compiler", choices=("gcc", "clang"), default="clang", help="game compiler (default: clang)")
     add("--target", choices=("msvc-elf", "linux"), default="msvc-elf",
         help="clang's target, as port/probe.py names it: the port's compiler (the default), or the PC's own names and calls")
@@ -148,7 +147,8 @@ def add_windows_options(ap):
     add("--windows-source", action="append", default=[], metavar="PORTFILE=FILE",
         help="--source for the Windows program, whose start-up's files may be named too (repeatable)")
     add("--windows-run", nargs="?", type=float, const=30.0, default=None, metavar="SECONDS",
-        help="run the first Windows program under Wine for SECONDS (default 30; windows/run.txt), before the Linux run")
+        help="with --windows: run the first Windows program under Wine for SECONDS (default 30; windows/run.txt), before "
+        "the Linux run")
     add("--windows-desktop", nargs="?", const=WINDOWS_DESKTOP_SIZE, default=None, metavar="WxH",
         help="with --windows-run: on a desktop of Wine's own that no display shows (default %s)" % WINDOWS_DESKTOP_SIZE)
 
@@ -196,8 +196,9 @@ def check_samples(args):
 
 
 def check_runs(args):
-    """Validate the run folder, the Linux stack limit and the Wine desktop size.
-    A stack limit requires --run. A desktop size requires both --windows and --windows-run."""
+    """Validate the run folder, the Linux stack limit, the Windows program's run and the Wine desktop size.
+    --stack-limit requires --run. --windows-run requires --windows. --windows-desktop requires --windows-run,
+    and so --windows too."""
     root = args.port_root
     stop_unless(root is None or root and (os.path.isdir(root) or not os.path.exists(root)),
                 "--port-root: %s (it names the folder the run's console drives map to)" % (
@@ -206,8 +207,10 @@ def check_runs(args):
         stop_unless(args.run is not None, "--stack-limit goes with --run: it is the run's stack limit")
         stop_unless(args.stack_limit >= STACK_LIMIT_LEAST,
                     "--stack-limit %d: the least is %d KB" % (args.stack_limit, STACK_LIMIT_LEAST))
+    stop_unless(args.windows or args.windows_run is None,
+                "--windows-run goes with --windows: it runs the program that --windows makes")
     if args.windows_desktop is not None:
-        stop_unless(args.windows and args.windows_run is not None,
+        stop_unless(args.windows_run is not None,
                     "--windows-desktop goes with --windows and --windows-run: it says where that run starts the image")
         stop_unless(WINDOWS_DESKTOP_SIZE_RE.match(args.windows_desktop),
                     "--windows-desktop %s: the desktop's size is WIDTHxHEIGHT in pixels, for example %s" % (

@@ -97,7 +97,7 @@ static void note_vehicle_places(void)
 }
 
 /* how high the lowest vehicle first stood */
-static __forceinline real lowest_first_place(void)
+static real lowest_first_place(void)
 {
 	real lowest = 0.0f;
 	for (long k = 0; k < first_count; k++)
@@ -106,7 +106,9 @@ static __forceinline real lowest_first_place(void)
 	return lowest;
 }
 
-/* the vehicles a seat try may use, and how many. No player rides them, they
+/* Lists the vehicles a seat try may use in out, which needs room for
+   MAXIMUM_VEHICLES, and returns how many. Also raises vehicles_seen to the most
+   vehicles found at once, usable or not. No player rides the listed ones, they
    stand upright and within SEAT_HOME of their first place, and that place was no
    more than SEAT_RAISED above the lowest vehicle's: a raised one is seldom
    entered from the ground */
@@ -167,7 +169,7 @@ static long counted_at[SEAT_FIRST_PLACES];	/* and those of the game that count *
 static long seat_window = NONE;		/* the window under way, counted from FIRST_CYCLE_TICK, or NONE */
 static long unentered_tries;		/* the tries set apart in this game, */
 static long unentered_windows;		/* the windows that had some, */
-static long unentered_vehicle = NONE;	/* and the first vehicle of such a try */
+static long unentered_place = NONE;	/* and the first vehicle of such a try, by the number of its first place */
 static long unentered_counted;		/* the tries at a vehicle nobody got into that count */
 
 /* the host's line for each vehicle at the end of a game's seat tries */
@@ -222,7 +224,7 @@ static void place_by_free_vehicles(long this_try)
 	}
 
 	/* one to a vehicle, as far as either goes */
-	bool moving[SAMPLED_PLAYERS] = {false, false, false, false};
+	bool moving[SAMPLED_PLAYERS] = {};
 	real given[SAMPLED_PLAYERS][3];
 	long given_count = 0;
 	for (long j = 0; j < waiting && j < count; j++)
@@ -276,8 +278,8 @@ static void close_seat_window(void)
 		else if (tries)
 		{
 			apart += tries;
-			if (unentered_vehicle == NONE)
-				unentered_vehicle = k;
+			if (unentered_place == NONE)
+				unentered_place = k;
 		}
 	}
 	if (apart)
@@ -296,8 +298,10 @@ struct s_vehicle_facing
 	vector3f forward;
 };
 
-/* Finds the nearest candidate strictly within SEAT_NEAR on the horizontal
-   plane. Keep the first on a tie and skip one too close to face. */
+/* Finds the listed vehicle nearest to position. Returns it with its distance
+   and the direction to it, both on the horizontal plane. The vehicle is NONE if
+   none is strictly within SEAT_NEAR. On a tie the first in the list is kept.
+   One at 0.01 or less is skipped as too close to face. */
 static s_vehicle_facing nearest_vehicle_from(const real *position, const long *vehicles, long count)
 {
 	s_vehicle_facing best = {NONE, SEAT_NEAR, {}};
@@ -330,7 +334,8 @@ static long face_nearest_vehicle(long own, long local_index, const long *vehicle
 	return best.vehicle;
 }
 
-/* Turns toward the nearest vehicle eligible for a seat try, or returns NONE. */
+/* Turns the local player toward the nearest vehicle eligible for a seat try.
+   Returns that vehicle's index, or NONE if the player cannot face one. */
 static long face_seat_vehicle(long own, long local_index)
 {
 	long vehicles[MAXIMUM_VEHICLES];
@@ -344,18 +349,10 @@ static long face_seat_vehicle(long own, long local_index)
    discards that half and returns the low half. */
 static long own_player(long *local_index = NULL)
 {
+	long slot = g_local_player_assignments ? local_player_next_inline(NONE) : NONE;
 	if (local_index)
-		*local_index = NONE;
-	if (!g_local_player_assignments)
-		return NONE;
-	for (long i = 0; i < 4; i++)
-		if (g_local_player_assignments->entries[i] != NONE)
-		{
-			if (local_index)
-				*local_index = i;
-			return g_local_player_assignments->entries[i] & 0xffff;
-		}
-	return NONE;
+		*local_index = slot;
+	return slot == NONE ? NONE : g_local_player_assignments->players_by_user[slot] & k_record_pool_index_mask;
 }
 
 #endif

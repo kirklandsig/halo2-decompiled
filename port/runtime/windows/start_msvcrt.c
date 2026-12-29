@@ -30,8 +30,7 @@ typedef struct port_c_file port_c_file;
 port_c_file *__cdecl __iob_func(void);
 #define PORT_MSVCRT_STREAM_BYTES 32
 
-int __cdecl port_windows_c_library_start(int *argc, char ***argv, char ***environment);
-
+/* Fills in the arguments and environment. Returns 0 on success or -1 on failure. */
 int __cdecl port_windows_c_library_start(int *argc, char ***argv, char ***environment)
 {
 	struct port_msvcrt_start_info info = { 0 };
@@ -42,8 +41,6 @@ int __cdecl port_windows_c_library_start(int *argc, char ***argv, char ***enviro
 
 /* the standard output: the table's second stream, the one printf writes
    to */
-port_c_file *__cdecl port_windows_c_library_stdout(void);
-
 port_c_file *__cdecl port_windows_c_library_stdout(void)
 {
 	return (port_c_file *)((char *)__iob_func() + PORT_MSVCRT_STREAM_BYTES);

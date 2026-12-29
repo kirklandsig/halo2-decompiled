@@ -1,8 +1,8 @@
-// The name of a territory in a line such as "Ann took the bridge". A message has four bits for its number, and a level
-// has names for eight.
-// @with src/unicode_strings.cpp
+// Tests that the game looks up a name only for the eight territories that a level can have. The name stands in a line
+// such as "Ann took the bridge". A message has four bits for the territory's number, so it can name index 14.
+// @with src/base/unicode_strings.cpp
 
-#include "../../../src/hill_and_territories.cpp"
+#include "../../../src/game_rules/hill_and_territories.cpp"
 #include "limits.h"
 
 enum { TERRITORY_STRING_LIST_INDEX = 9, ROOM = 64 };

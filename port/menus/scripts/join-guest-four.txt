@@ -1,29 +1,29 @@
-# port/menus/scripts/join-guest-four.txt: a scripted gamepad in port/runtime's
-# format for the joining copy of a two-copy system link game on one machine
-# with four local players (run with join-host-waits.txt, which hosts, at the
-# same time: python3 port/menus/run.py join-host-waits join-guest-four
-# --parallel; this copy is on base 51600 and names the host's, 51500; never
-# with the other join scripts, which take the same bases). The slow presses to
-# the main menu (those of port/play's campaign-slow.txt, at 60, 105 and 150 s,
-# once the title screen is up), gamepads plugged into ports 2, 3 and 4, the
-# online account choice and system link; on its sign-in each other gamepad in
-# turn signs in with a new profile (as split-screen-four.txt: its A opens its
-# own profile choice, A on the new profile its name keyboard, start makes the
-# profile and the game opens its edit menu, 0x26, whose B, that player's,
-# closes it), then the first gamepad's A goes on to the games list, where one
-# down and A join the host's game: its lobby as a member with four players of
-# its own (the host's session: two members, five players). There the fourth,
-# third and second players' B each sign that player out (more than one signed
-# in: session_lobby_back_pressed, session_lobby_remove_controller), and the first player's B, with the
-# host's copy still in, asks whether to leave (two members: choice dialog
-# 0x8b); up and A leave, and B goes back out of the games list and the sign-in,
-# B on the main menu opens the sign-out dialog and B keeps the profile signed
-# in. A step for another gamepad has "pad N" (port/menus/docs/writing_a_path.md,
-# "Writing a path"). Times are seconds after the game's input start-up; each step's
-# comment names the screen the press is meant for and, in brackets, the screen
-# id the game source gives it (port/menus/README.md). A d-pad move is a tap:
-# down for exactly one of the game's reads, so it moves the focus once at any
-# frame rate.
+# Join a system link lobby with four local players, then leave one
+# at a time (run with join-host-waits.txt on the same machine).
+#     python3 port/menus/run.py join-host-waits join-guest-four --parallel
+# The guest uses port base 51600 and the host uses 51500. Run this pair
+# alone because the other join scripts use the same bases.
+#
+# After the opening presses from port/play's campaign-slow.txt, plug in
+# gamepads 2 to 4. At sign-in these three players each create a profile
+# as in split-screen-four.txt. Each uses their own B button to close
+# the edit menu (0x26). "pad N" names gamepad N. [any] accepts any screen.
+#
+# The first player joins the host's game from the games list. There are
+# now two copies of the game in the session and five players. With more
+# than one local player, B signs out just the player who pressed it
+# (session_lobby_back_pressed calls session_lobby_remove_controller).
+#
+# Players four, three and two leave in that order. The first player's B
+# now opens the leave dialog (ID 0x8b on screen 0x7). Up and A leave.
+# The host waits until 840 s, after the guest leaves at 782 s.
+# Back at the main menu, cancel sign-out and check that the menu responds.
+#
+# Times count seconds from the start of gamepad input. A d-pad tap lasts
+# one read, so the focus moves once at any frame rate.
+# [0xd 1/2] means screen 0xd with row 1 of 2 in focus before the press.
+# In 1/? the row count is unchecked. 0/? requires no row in focus.
+# See port/menus/docs/screens.md and port/menus/docs/writing_a_path.md.
 # menus: --seconds 940 --tag menus-d --online-loopback 51600,51500
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

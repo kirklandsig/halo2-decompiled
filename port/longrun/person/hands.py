@@ -1,4 +1,8 @@
-"""The player's hands: a press, the wait for the screen it is meant for, and the way through a list."""
+"""The player's hands: a press, the wait for the screen it is meant for, and the way through a list.
+
+A method that waits is a generator, so call it with "yield from". Each bare yield hands control back to the loop that runs the
+steps (Run.play in starts/linux.py). That loop looks at the game again before the next step. The look also sets self.now, the
+seconds since the start (Notes.look)."""
 
 from person import screens
 from person.reading import CAMPAIGN, MENU, SHARED
@@ -15,13 +19,14 @@ class Hands:
         self.pad_file, self.gamepads = pad_file, gamepads
         self.presses = self.lost = 0
         if gamepads:
-            gamepads.read = self.was_read
+            gamepads.was_read = self.was_read
 
     def was_read(self, pad, button):
         """Whether the game has BUTTON down on any port. Beside the keyboard a gamepad's port is not its number."""
         return any(self.game.held(port, button) for port in (1, 2, 3, 4))
 
     def say(self, *lines):
+        """Give the gamepad script LINES to make, and write them down."""
         if self.gamepads:
             self.gamepads.do(*lines)
         else:
@@ -39,12 +44,14 @@ class Hands:
         self.say("+0 %stap %s" % (self.pad_prefix(pad), button))
 
     def wait(self, seconds):
+        """Let SECONDS of the run go by."""
         end = self.now + seconds
         while self.now < end:
             yield
 
     def tick_wait_over(self, start, advance):
-        """Stop waiting when the game pauses, its tick goes backwards or it advances by enough ticks."""
+        """Return whether a wait for ADVANCE ticks from tick START is over.
+        It is over when they have passed, when the game is paused or when its tick is below START."""
         return self.game.paused or not start <= (self.game.tick or 0) < start + advance
 
     def settle(self, seconds=1.5):
@@ -56,6 +63,7 @@ class Hands:
         yield from self.until(lambda: self.tick_wait_over(tick, RATE * seconds), 15)
 
     def until(self, true, seconds):
+        """Wait until TRUE() holds, or for SECONDS. Return whether it holds."""
         end = self.now + seconds
         while not true():
             if self.now >= end:

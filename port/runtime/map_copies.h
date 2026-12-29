@@ -8,7 +8,7 @@ struct port_file; /* save_files.h */
 
 /* the copies, and the length the game gives each file
    (g_cache_file_limits_table and cache_file_path_from_slot,
-   src/cache_file_slots.cpp) */
+   src/maps/cache_file_slots.cpp) */
 #define PORT_MAP_COPIES 6
 struct port_map_copy
 {
@@ -31,14 +31,17 @@ void port_copies_start(void);
    Leave the actual length visible if the first three header words cannot
    be read or if the header shows that the map itself is incomplete. */
 void port_copy_promise(struct port_file *file);
-/* Called by SetEndOfFile. Return 1 if the runtime records the requested
-   length without extending the file, 0 if the caller must resize it. */
+/* Returns 1 if the runtime records the requested length without extending
+   the file. Returns 0 if the caller must resize it. SetEndOfFile calls this. */
 int port_copy_length_promised(struct port_file *file, off_t length);
 /* At the physical end of the file, supply zeros up to the promised length.
    Advance the file position and return the number of bytes supplied. */
 DWORD port_promised_read(struct port_file *file, char *buffer, DWORD size);
 
-/* ---- its way to the disk ---- */
+/* ---- its way to the disk ----
+
+   While the game writes an unbuffered file, a thread of the runtime flushes it in batches, beside the game. "Behind" in
+   these names are the bytes written since the last flush began. The disk may not have them yet. */
 
 /* Returns the descriptor by which an unbuffered file that is open for writing is flushed beside the game. On Windows it is
    a second one, or -1 if there is none to be had, and the caller closes it with the file. Elsewhere it is DESCRIPTOR
@@ -50,8 +53,8 @@ void port_behind_move(struct port_file *file, int descriptor);
    when enough bytes accumulate. The caller holds the file by HANDLE.
    This call may wait for a flush or flush the file itself. */
 void port_behind_add(HANDLE handle, struct port_file *file, DWORD size);
-/* Wait for both the game's flush and any background flush of this file.
-   Return the game's flush error or 0. Either flush can fail the next write. */
+/* Flushes an unbuffered file when the game asks for it, and waits for any background flush of the file too.
+   Returns 0 or the errno of its own flush. Either flush can make the next write fail. */
 int port_behind_flush(struct port_file *file);
 /* After a failed write, discard pending flush errors for this copy.
    A flush still running must not fail the next copy in the same file. */

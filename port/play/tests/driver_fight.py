@@ -1,7 +1,11 @@
 """Check when the driver fights, which enemy it targets and how it moves and attacks.
 Start with fight_begins_and_ends for a complete fight. The next checks cover turns, steps,
 blows, grenades and when to break off. The later checks cover threats near particular volumes,
-target choice, enemies hidden from view and weapon changes."""
+target choice, enemies hidden from view and weapon changes.
+
+An Actor is written as (record, squad, team, place, sight, left), see driver/enemies.py. A sight of 0 or -1 means
+that it does not see the unit, None that its sight is not read. On the third level, where most checks play, the
+unit is on team 1, team 2 is friendly and any other team is an enemy."""
 import math
 import struct
 
@@ -23,15 +27,18 @@ def turns(sent):
 
 
 def feet(sent):
-    """The walks that the move stick is pushed for."""
-    return [walk_of(*l.split()[3:5]) for l in sent if " stick left " in l and not l.endswith(" 0 0")]
+    """The walks that the move stick is pushed for, without the lines that set it anew as the view turns."""
+    return [walk_of(*l.split()[3:5]) for l in sent if l.startswith("+0 stick left ") and not l.endswith(" 0 0")]
 
 
 @check
 def fight_begins_and_ends():
-    """With one enemy, no fight without a hit or the enemy very near. The walk's steps are dropped, the view goes to
-    the enemy, and the trigger is held once it is on it and no friend stands in the line. The fight ends when no enemy
-    is near."""
+    """Play a whole fight with one enemy and check what follows it.
+    With one enemy in range, a recent hit or a very close enemy can start the fight.
+    The rest after a fight can delay the next one.
+    The driver cancels the walk and turns toward the enemy. It holds the trigger once it aims at the
+    enemy and no friend blocks the shot. The fight ends when no enemy is near.
+    Then check the rest after the fight, a return to an earlier tick and the stand at the end of a retreat."""
     d, sent, log = fighter([Actor(0, 60, 3, (0.0, 6.0, 0.25)), Actor(1, 61, 2, (3.0, 0.0, 0.0))])
     assert not d.fight(1.0, 100, ORIGIN, AHEAD) and not sent
     assert d.enemy(3) and not d.enemy(2) and not d.enemy(1)
@@ -107,9 +114,23 @@ def fight_steps():
 
 
 @check
+def step_back_turns():
+    """A blocked retreat tries both sides and cycles back to the first turn. A clear step resets the cycle."""
+    d, _, _ = fighter([])
+    f = {"steps": 0}
+    for attempt, degrees in enumerate((0, 90, -90, 0, 0, 90)):
+        tick = 10 * attempt
+        d.step_back(f, (-1.0, 0.0, 0.0), ORIGIN, tick)
+        assert math.degrees(f["step"]["way"]) == degrees, f
+        d.step_over(f, ORIGIN if attempt < 5 else AHEAD, tick + 10)
+    assert f["blocked"] == 0, f
+
+
+@check
 def fight_step_ends():
     """The stick is let go of in the first look after a step under fire that no other follows, and only there: each look
-    takes back what the one before it had still to send, the step's own end too."""
+    takes back what the one before it had still to send, the step's own end too. In the rows, moves is True for a push
+    of the move stick, False for the stick let go, and None for no line of that stick."""
     d, sent, _ = fighter([Actor(0, 60, 3, (6.0, 0.0, 0.25))])
     for tick, hit, moves in ((1000, 1000, True), (1008, 1000, True), (1017, 880, False), (1021, 880, None)):
         d.s["hit_at"] = hit
@@ -180,9 +201,11 @@ def fight_steps_on_known_floor():
 def fight_blows():
     """Check when the driver strikes an enemy and when it moves closer for a blow.
     It strikes an enemy in front and in reach once every 25 ticks and fires bursts between blows.
-    It moves closer if the enemy survives the full bursts. It goes at once if both weapons are
-    empty, unless it just picked up a weapon that may still fire. If three enemies see the unit,
-    it moves in only when both weapons are empty."""
+    It moves closer if the enemy survives the full bursts. With both weapons empty it normally
+    goes at once. It waits if a weapon it just picked up may still fire. With empty guns and prior
+    damage in the fight, it waits for two bursts without further damage.
+    If three enemies see the unit, it moves in only with empty weapons or a blade worth keeping.
+    With that blade it can also move in without waiting for the two bursts."""
     d, sent, _ = fighter([Actor(0, 60, 3, (1.0, 0.0, 0.25))], step_away=0)
     for tick, blow in ((1000, True), (1010, False), (1026, True)):
         del sent[:]
@@ -209,7 +232,8 @@ def fight_blows():
         d.s["fight"]["worked"] = 50
         d.fight(1.1, 1016, ORIGIN, AHEAD)
         assert ("up to it for a blow" in " ".join(log)) == goes, (others, rounds, log)
-    # with both dry after two bursts without harm, a grenade's harm or not; and it is not left alone then
+    # With both weapons dry and some harm done before, by a grenade for example, the unit goes up to the enemy only
+    # after two bursts without harm. The enemy is not left alone then.
     d, sent, log = fighter([Actor(0, 60, 3, (4.0, 0.0, 0.25), 3, 2.0)])
     d.s.update({"vitality": Vitality(30.0, 70.0, 1.0, 0.9), "hit_at": 880, "rounds": (0, 0)})
     assert d.fight(1.0, 1000, ORIGIN, AHEAD)
@@ -283,7 +307,8 @@ def fight_begins_before_a_hit():
 
 @check
 def samples_come_quicker():
-    """In a fight, and with an enemy within 12 that has seen the unit lately; not for one whose sight is not read."""
+    """Samples come at the run's shortest interval in a fight, and for 150 ticks after an enemy within 12 saw the unit.
+    Otherwise they come every second here. An enemy whose sight is not read does not count."""
     d, _, _ = fighter([Actor(k, 13, 3, (5.8 + k, 0.5 * k, 0.0), 3) for k in range(3)])
     d.sampler = type("Every", (), {"every": 0.12})()
 
@@ -303,7 +328,8 @@ def samples_come_quicker():
 
 @check
 def fight_leaves_alone():
-    """An enemy that stands still under eight full bursts with no recent hit on the unit is left alone while it stays there."""
+    """An enemy that stands still under eight full bursts with no recent hit on the unit is left alone while it stays there.
+    Once it counts as an enemy again it gets eight more. One that has moved is fought again."""
     d, sent, log = fighter([Actor(0, 60, 3, (3.0, 0.0, 0.25))])
     d.s["goal"] = level3.GOALS.index(45)
     for k in range(8):
@@ -313,8 +339,12 @@ def fight_leaves_alone():
     for k in range(3):
         d.fight(1.0, 1140 + 10 * k, ORIGIN, AHEAD)
     assert not d.s["fight"]["on"] and not fires(sent) and not d.fight(1.0, 1500, ORIGIN, AHEAD), sent
+    d.s.pop("left_alone")                   # (as forget_spent does with nobody else to go to: it is an enemy again)
+    for k in range(8):
+        assert d.fight(1.0, 1600 + 16 * k, ORIGIN, AHEAD) and "left_alone" not in d.s, k
+    assert d.fight(1.0, 1728, ORIGIN, AHEAD) and "left alone" in log[-1], log[-2:]
     d.s["actors"] = [Actor(0, 60, 3, (3.0, 1.0, 0.25))]
-    assert d.fight(1.0, 1510, ORIGIN, AHEAD)
+    assert d.fight(1.0, 1740, ORIGIN, AHEAD)
 
 
 @check
@@ -510,14 +540,20 @@ def fight_changes_weapon():
 
 @check
 def feet_relative_to_yaw():
-    """A step and a walking shot point the stick the same way and let go at their own times."""
+    """Check that a step and a walking shot push the stick the same way and release it at their own times.
+    When the view turns more than 5 degrees horizontally, the driver adjusts the stick every other tick
+    to keep the unit walking straight.
+    Without these adjustments the unit can follow a curve and walk off a bridge."""
     d, _, _ = fighter([])
     d.s["pending"] = {"t0": 100, "n": 7, "target": AHEAD}
     f = {"step": {"t0": 100, "way": 0.0}}
     right = (0, "stick left 1.000 0.000")
-    assert d.step_lines(f, 103, 90) == [right, (7, "stick left 0 0")]
-    assert d.walk_on(103, ORIGIN, 90) == [right, (4, "stick left 0 0")]
-    assert d.walk_on(107, ORIGIN, 90) == [(0, "stick left 0 0")]
+    still, turns = (90.0, 90.0, 3), (0.0, 90.0, 3)
+    assert d.step_lines(f, 103, still) == [right, (7, "stick left 0 0")]
+    assert d.walk_on(103, ORIGIN, still) == [right, (4, "stick left 0 0")]
+    assert d.walk_on(107, ORIGIN, still) == [(0, "stick left 0 0")]
+    lines = d.step_lines(f, 103, turns)
+    assert [k for k, _ in lines] == [0, 2, 4, 7] and lines[0] != lines[1] != lines[2] == (4, right[1]), lines
 
 
 @check

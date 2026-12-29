@@ -1,14 +1,18 @@
 /* port/runtime/save_folders.h: what the files about the folders of the saves
    share. Include after the host file and thread declarations and runtime.h.
 
-   A saved game is a folder in the root's drive, named by 8 hex digits (the
-   port's choice), holding the game's files and one more, savename.port, with
-   the display name (the game's 16-bit text, as given).
+   A saved game is a folder under the save root. The port gives new
+   folders names of eight uppercase hex digits. A copied folder can
+   have a different name if its console path fits the game's limit
+   (PORT_SAVE_DIRECTORY_KEPT). Each folder holds the game's files and
+   savename.port, which stores the display name as the game supplies
+   it in 16-bit text.
 
      save_folders.c     the game's calls that make, find and delete a save
      save_search.c      the game's search for saves
      save_names.c       their display names, and two saves of one name
      save_contents.c    what a save's folder holds
+     save_known.c       the saves that the game has, and one that goes meanwhile
      save_renames.c     a save that takes another's place, and one that goes
      saves.c            the files inside a save, written and mended
      save_full_disk.c   the same on a disk with no room for a second file
@@ -27,7 +31,7 @@
 extern pthread_mutex_t port_save_lock;
 
 /* Begin takes port_save_lock, tries to lock the root against other programs
-   and checks for interrupted renames. End releases the locks held. */
+   and checks for interrupted deletes and renames. End releases the locks held. */
 void port_save_begin(const char *root);
 void port_save_end(void);
 /* the host folder of a root ("u:\"): 0, or -1 with the last error set */
@@ -54,12 +58,30 @@ size_t port_save_name_length(const WCHAR *name);
    Return 0 on success or -1 with errno set on failure. If the file
    opens but the write, flush or close fails, try to remove it. */
 int port_save_file_make(const char *folder, const char *file_name, const void *bytes, size_t size);
+/* Whether NAME, of a file in a save's folder, is FILE or a newer form of it that waits beside it (saves.c), in capitals
+   too: an old disk or program may have made it so, and the game opens it all the same. */
+int port_save_is_file(const char *name, const char *file);
+/* whether that file is the save's own: its profile, game type or playlist, by the names that the game opens */
+int port_save_is_own_file(const char *name);
+/* a save's own file, as it is on the disk now: the one with the name inside */
+struct port_save_own
+{
+	char path[PORT_PATH_SIZE + 512];
+	size_t name_at; /* where the name begins in it */
+	ssize_t size;   /* 0 for a save without one */
+	unsigned char bytes[0x400]; /* more than a profile or a game type has */
+};
+/* Reads the own file of the save in FOLDER: 0, or -1 when it cannot be read
+   just now, or is a link (save_names.c) */
+int port_save_own_read(const char *folder, struct port_save_own *own);
 /* Of two saves with one name, whether the name stands for the one in FOLDER_A:
    the one that the game has had longer, else the first by folder name; under
    the lock. */
 int port_save_comes_first(const char *folder_a, const char *folder_b);
-/* Tries to give each of these saves that the game does not have yet a name of
-   its own, the same beside its file and inside, on the disk; under the lock.
+/* Tries to give the second of two saves of one name a name of its own, and
+   mends a save whose two names differ: the one in savename.port then goes into
+   the save's main file too. Changes the files on the disk and the list. Call it
+   under the lock.
    The saves that the game has keep their names, which it remembers. ALL_READ:
    these are all saves, with none whose name cannot be read now. Else none gets
    a new name.
@@ -69,6 +91,14 @@ int port_save_comes_first(const char *folder_a, const char *folder_b);
    still has the name of another is taken out of the list, and each later search
    tries again to give it a name. */
 size_t port_save_names_apart(XGAME_FIND_DATA *saves, size_t count, int all_read, int late, const char *host_root);
+
+/* ---- save_folders.c ---- */
+
+/* Whether a call for a save on this root is to be made once more, since its disk was lost in the middle of it and is back.
+   FAULT is errno's number for what failed, ENOENT if only a save or its name was not found, or 0 if nothing was amiss. Not
+   under the lock, because it waits for the disk.
+   *TRIES is 0 at first (lost_files.h). */
+int port_save_again(const char *root, int fault, int *tries);
 
 /* ---- save_search.c ---- */
 
@@ -82,6 +112,8 @@ void port_save_search_start(const char *host_root);
    an unfinished save or a folder that is none, and -1 with errno set where it
    cannot be read just now. */
 int port_save_name(const char *folder, WCHAR *name, size_t count);
+/* whether the game has no use for a file of this name in a save's folder */
+int port_save_file_is_unknown(const char *name);
 /* Whether the folder contains player data. Ignore the display name and
    picture. A campaign copied during a rename may belong to another save.
    What cannot be read just now counts as player data. */
@@ -90,24 +122,47 @@ int port_save_has_files(const char *folder);
    not changed for a day (0 too for one that cannot be looked at) */
 int port_save_is_bare(const char *folder);
 /* What a save's main file is, leaving out the campaign and numbered side files:
-   not to be read just now, no such file or a damaged one, a nonempty file of
-   zeros that awaits a rename's final write, or one with a valid signature. */
-enum port_save_main { PORT_SAVE_MAIN_UNREAD = -1, PORT_SAVE_MAIN_UNRECOGNIZED, PORT_SAVE_MAIN_ZERO_FILLED, PORT_SAVE_MAIN_SIGNED };
+   not to be read just now, none or an empty one, a damaged one, a file of
+   zeros that awaits a rename's final write or the rest of a copy, or one with
+   a valid signature. A file that the game does not know is none: a sync
+   program may have it there, the first part of one that is still to come or
+   the other PC's form of one. */
+enum port_save_main { PORT_SAVE_MAIN_UNREAD = -1, PORT_SAVE_MAIN_MISSING, PORT_SAVE_MAIN_DAMAGED, PORT_SAVE_MAIN_ZERO_FILLED,
+	PORT_SAVE_MAIN_SIGNED };
 int port_save_state(const char *folder);
+/* The size of a save's campaign and the signature it ends in, which is not checked. Returns 1; 0 where there is none or one
+   too short, such as the empty file that the game makes as it looks for one; or -1 where it cannot be read just now. */
+int port_save_campaign_mark(const char *folder, long long *size, unsigned char mark[PORT_SAVE_SIGNATURE]);
 /* how far a folder's last change is from now, in milliseconds */
 int64_t port_save_change_apart(const struct stat *status);
+
+/* ---- save_known.c; under the lock, but for port_save_bring_back (save_files.h) ---- */
+
 /* The saves that the game has, by the names of their folders: those that the
    program's start found, and since then each that a search gave it or that it
    made. The game keeps their display names in its memory. */
 int port_save_known(const char *folder_name);
 size_t port_save_known_place(const char *folder_name);
 void port_save_known_note(const char *folder_name);
+/* Keeps the name and the own file of a save that the game has, as they are on
+   the disk now, to bring it back should it go while the game uses it. CHANGED:
+   the folder's time, for a search, which reads nothing if it is as before; or
+   NULL */
+void port_save_known_keep(const char *folder, const FILETIME *changed);
+/* If the save in FOLDER is one that the game has, and its name or its own file
+   is gone, makes these anew from what was kept: 1. Else 0 */
+int port_save_known_mend(const char *folder);
 void port_save_known_forget(const char *folder_name);
 void port_save_known_forget_all(void);
 
 /* ---- save_renames.c; all under the lock ---- */
 
-/* the folder's entries on the disk */
+/* the name file of a save that is to go: this and the folder of the save that
+   takes its place, or "00000000" for a delete */
+#define PORT_SAVE_OLD "savename.old-"
+
+/* Asks the system to flush the folder's entries to the disk. Does nothing on
+   Windows, which has no such call. */
 void port_save_folder_flush(const char *folder);
 /* Remove a save from the game's list before removing its files.
    Return 0 once the name is gone, even if some files remain. A delete

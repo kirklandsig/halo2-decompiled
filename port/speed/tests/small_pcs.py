@@ -1,4 +1,5 @@
-"""Tests how the speed tools choose processors, find the game, read its memory, set up a run and report its results."""
+"""Tests of small_pc.py and the parts of measure/ that it uses: how they choose processors, find the game, count the
+frames in its memory, set up a run and report its results."""
 import argparse
 import os
 import shutil
@@ -116,6 +117,7 @@ def frames_in_memory():
           "| 10 s | 10 to 20 | 30.0 | 10.0 ms |" in text and refused, text)
 
     # Give every possible counter offset a distinct value so the read identifies its position in port_graphics.
+    # Nothing is mapped at address 16, so a read there gives None, as does a read after the program has ended.
     program = compiled("count", "#include <unistd.h>\nunsigned port_graphics[1024]; int main(void) { int i; for (i = 0; "
                        "i < 1024; i++) port_graphics[i] = 5000 + i; usleep(9000000); return 0; }\n", "-O1", "-no-pie")
     if not program:

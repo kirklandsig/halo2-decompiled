@@ -7,8 +7,10 @@
    specific to builds with Linux names. t_host_names groups the other tests
    that compare results with the PC's own library.
 
-   The compiler writes the structure copy and registers a static object's destructor.
-   With Linux names it can copy inline and registers through __cxa_atexit.
+   The compiler itself writes some of the calls. t_memcpy assigns a structure, which
+   becomes a call of memcpy or, with Linux names, can be an inline copy. t_atexit covers
+   two static objects, whose destructors are registered through atexit or, with Linux
+   names, through __cxa_atexit.
 
    Each line reports whether a function does what the game relies on, a call count
    and a stack check. For compiler-generated calls, the tests supply the expected
@@ -48,6 +50,7 @@ static void report(const char *name, int calls, bool good, bool same_sp, const c
 /* Calls a function with 16 bytes of arguments and the stack pointer 4 bytes past
    a 16-byte boundary, as in the game's code. Returns the value in EDX:EAX.
    If TOP is nonnull, stores the value from the top of the x87 stack there.
+   The 28 bytes taken below the boundary are 12 of padding and the 16 of arguments.
    A function that assumes its arguments are aligned can fault here.
    Such a fault ends this program. */
 static unsigned long long off_boundary_call(unsigned long function, const unsigned long *arguments, double *top)
@@ -87,145 +90,136 @@ static const char *volatile v_two_words = "halo two", *volatile v_too = "halo to
 struct port_test_block { unsigned char bytes[1024]; };
 static port_test_block block_a, block_b;
 
+/* Check the stack pointer across one statement, keeping any earlier mismatch.
+   Both readings must be in the caller, even in an unoptimised build. */
+#define CHECK_STACK(differs, statement) \
+	do { \
+		long sp_a_, sp_b_; \
+		PORT_TEST_SP(sp_a_); \
+		statement; \
+		PORT_TEST_SP(sp_b_); \
+		if (sp_a_ != sp_b_) \
+			(differs) = true; \
+	} while (0)
+
 static void t_memset(void)
 {
 	static unsigned char buffer[64];
-	long a, b;
+	bool sp_differs = false;
 	buffer[37] = 7;
-	PORT_TEST_SP(a);
-	void *r = memset(buffer, 0x5a, (size_t)v_count);
-	PORT_TEST_SP(b);
+	void *r;
+	CHECK_STACK(sp_differs, r = memset(buffer, 0x5a, (size_t)v_count));
 	bool good = r == buffer && buffer[0] == 0x5a && buffer[36] == 0x5a && buffer[37] == 7;
-	report("memset", 1, good, a == b, "");
+	report("memset", 1, good, !sp_differs, "");
 }
 
 static void t_memcpy(void)
 {
-	long a, b;
+	bool sp_differs = false;
 	for (int i = 0; i < 1024; i++)
 		block_a.bytes[i] = (unsigned char)(i * 7);
-	PORT_TEST_SP(a);
-	block_b = block_a;          /* the compiler's own copy: memcpy or an inline copy */
-	PORT_TEST_SP(b);
+	CHECK_STACK(sp_differs, block_b = block_a);          /* the compiler's own copy: memcpy or an inline copy */
 	bool good = block_b.bytes[0] == 0 && block_b.bytes[1023] == (unsigned char)(1023 * 7) &&
 		block_b.bytes[500] == (unsigned char)(500 * 7);
-	report("memcpy", 1, good, a == b, "");
+	report("memcpy", 1, good, !sp_differs, "");
 }
 
 static void t_memmove(void)
 {
 	static char text[16] = "abcdefgh";
-	long a, b;
-	PORT_TEST_SP(a);
-	void *r = memmove(text + 2, text, (size_t)(v_count - 31));
-	PORT_TEST_SP(b);
+	bool sp_differs = false;
+	void *r;
+	CHECK_STACK(sp_differs, r = memmove(text + 2, text, (size_t)(v_count - 31)));
 	bool good = r == text + 2 && text[0] == 'a' && text[1] == 'b' && text[2] == 'a' && text[7] == 'f';
-	report("memmove", 1, good, a == b, "overlapping, upward");
+	report("memmove", 1, good, !sp_differs, "overlapping, upward");
 }
 
 static void t_memcmp(void)
 {
-	long a, b, c, d;
-	PORT_TEST_SP(a);
-	int same = memcmp(v_two_words, v_two_words, 8);
-	PORT_TEST_SP(b);
-	PORT_TEST_SP(c);
-	int other = memcmp(v_two_words, v_too, 8);
-	PORT_TEST_SP(d);
-	report("memcmp", 2, same == 0 && other != 0, a == b && c == d, "zero for equal blocks only");
+	bool sp_differs = false;
+	int same, other;
+	CHECK_STACK(sp_differs, same = memcmp(v_two_words, v_two_words, 8));
+	CHECK_STACK(sp_differs, other = memcmp(v_two_words, v_too, 8));
+	report("memcmp", 2, same == 0 && other != 0, !sp_differs, "zero for equal blocks only");
 }
 
 static void t_strcmp(void)
 {
-	long a, b, c, d;
-	PORT_TEST_SP(a);
-	int same = strcmp(v_version, v_version);
-	PORT_TEST_SP(b);
-	PORT_TEST_SP(c);
-	int other = strcmp(v_version, v_version2);
-	PORT_TEST_SP(d);
-	report("strcmp", 2, same == 0 && other != 0, a == b && c == d, "zero for equal text only");
+	bool sp_differs = false;
+	int same, other;
+	CHECK_STACK(sp_differs, same = strcmp(v_version, v_version));
+	CHECK_STACK(sp_differs, other = strcmp(v_version, v_version2));
+	report("strcmp", 2, same == 0 && other != 0, !sp_differs, "zero for equal text only");
 }
 
 static void t_strlen(void)
 {
-	long a, b;
-	PORT_TEST_SP(a);
-	size_t n = strlen(v_halo);
-	PORT_TEST_SP(b);
-	report("strlen", 1, n == 4, a == b, "");
+	bool sp_differs = false;
+	size_t n;
+	CHECK_STACK(sp_differs, n = strlen(v_halo));
+	report("strlen", 1, n == 4, !sp_differs, "");
 }
 
 static void t_strncpy(void)
 {
 	static char field[8];
-	long a, b, c, d;
+	bool sp_differs = false;
 	for (int i = 0; i < 8; i++)
 		field[i] = 'x';
-	PORT_TEST_SP(a);
-	strncpy(field, v_halo + 2, 5);
-	PORT_TEST_SP(b);
+	CHECK_STACK(sp_differs, strncpy(field, v_halo + 2, 5));
 	bool padded = field[0] == 'l' && field[1] == 'o' && !field[2] && !field[3] && !field[4] && field[5] == 'x';
-	PORT_TEST_SP(c);
-	char *r = strncpy(field, v_two_words, 5);
-	PORT_TEST_SP(d);
+	char *r;
+	CHECK_STACK(sp_differs, r = strncpy(field, v_two_words, 5));
 	bool full = r == field && field[4] == ' ' && field[5] == 'x';
-	report("strncpy", 2, padded && full, a == b && c == d, "pads with zeros; a full field gets none");
+	report("strncpy", 2, padded && full, !sp_differs, "pads with zeros; a full field gets none");
 }
 
 static void t_strrchr(void)
 {
 	static const char *volatile path = "maps\\ui\\main";
-	long a, b;
-	PORT_TEST_SP(a);
-	const char *r = strrchr(path, '\\');
-	PORT_TEST_SP(b);
-	report("strrchr", 1, r == path + 7, a == b, "the last separator");
+	bool sp_differs = false;
+	const char *r;
+	CHECK_STACK(sp_differs, r = strrchr(path, '\\'));
+	report("strrchr", 1, r == path + 7, !sp_differs, "the last separator");
 }
 
 static void t_strspn(void)
 {
-	long a, b;
-	PORT_TEST_SP(a);
+	bool sp_differs = false;
 	static const char *volatile text = " \t x y", *volatile delimiters = " \t";
-	size_t n = strspn(text, delimiters);
-	PORT_TEST_SP(b);
-	report("strspn", 1, n == 3, a == b, "");
+	size_t n;
+	CHECK_STACK(sp_differs, n = strspn(text, delimiters));
+	report("strspn", 1, n == 3, !sp_differs, "");
 }
 
 static void t_strpbrk(void)
 {
 	static const char *volatile text = "abc,def;g", *volatile delimiters = ";,";
-	long a, b;
-	PORT_TEST_SP(a);
-	const char *r = strpbrk(text, delimiters);
-	PORT_TEST_SP(b);
-	report("strpbrk", 1, r == text + 3, a == b, "");
+	bool sp_differs = false;
+	const char *r;
+	CHECK_STACK(sp_differs, r = strpbrk(text, delimiters));
+	report("strpbrk", 1, r == text + 3, !sp_differs, "");
 }
 
 static void t_strstr(void)
 {
 	static const char *volatile text = "objects\\scenery\\crate", *volatile part = "scenery", *volatile none = "vehicle";
-	long a, b, c, d;
-	PORT_TEST_SP(a);
-	const char *r = strstr(text, part);
-	PORT_TEST_SP(b);
-	PORT_TEST_SP(c);
-	const char *n = strstr(text, none);
-	PORT_TEST_SP(d);
-	report("strstr", 2, r == text + 8 && n == 0, a == b && c == d, "the first place, or null");
+	bool sp_differs = false;
+	const char *r, *n;
+	CHECK_STACK(sp_differs, r = strstr(text, part));
+	CHECK_STACK(sp_differs, n = strstr(text, none));
+	report("strstr", 2, r == text + 8 && n == 0, !sp_differs, "the first place, or null");
 }
 
 #define PORT_TEST_MATH(name, call, check, detail) \
 	static void t_##name(void) \
 	{ \
-		long a, b; \
+		bool sp_differs = false; \
 		char text[96]; \
-		PORT_TEST_SP(a); \
-		double r = call; \
-		PORT_TEST_SP(b); \
+		double r; \
+		CHECK_STACK(sp_differs, r = call); \
 		snprintf(text, sizeof(text), "%.17g %s", r, detail); \
-		report(#name, 1, check, a == b, text); \
+		report(#name, 1, check, !sp_differs, text); \
 	}
 
 PORT_TEST_MATH(sqrt, sqrt(v_two + v_one / 4), r == 1.5, "")
@@ -238,20 +232,19 @@ PORT_TEST_MATH(ceil, ceil(-v_three / v_two), r == -1.0, "toward plus infinity")
 #define PORT_TEST_MATH2(name, x_value, y_value, check, detail) \
 	static void t_##name(void) \
 	{ \
-		long a, b; \
+		bool sp_differs = false; \
 		char text[128]; \
 		union { double d[2]; unsigned long u[4]; } arguments; \
 		double off = 0.0; \
 		double (__cdecl *function)(double, double) = name; \
 		arguments.d[0] = x_value; \
 		arguments.d[1] = y_value; \
-		PORT_TEST_SP(a); \
-		double r = name(arguments.d[0], arguments.d[1]); \
-		PORT_TEST_SP(b); \
+		double r; \
+		CHECK_STACK(sp_differs, r = name(arguments.d[0], arguments.d[1])); \
 		off_boundary_call((unsigned long)function, arguments.u, &off); \
 		snprintf(text, sizeof(text), "%.17g %s%sagain from a stack 4 bytes off 16, %s", r, detail, \
 			detail[0] ? "; " : "", off == r ? "the same" : "differs"); \
-		report(#name, 2, (check) && off == r, a == b, text); \
+		report(#name, 2, (check) && off == r, !sp_differs, text); \
 	}
 
 PORT_TEST_MATH2(pow, v_two, v_ten, r == 1024.0, "")
@@ -259,17 +252,14 @@ PORT_TEST_MATH2(fmod, -v_ten + v_three, v_three, r == -1.0, "the sign of the fir
 
 static void t_time(void)
 {
-	long a, b, c, d;
+	bool sp_differs = false;
 	long stored = 0;
-	PORT_TEST_SP(a);
-	long now = (long)time(0);
-	PORT_TEST_SP(b);
-	PORT_TEST_SP(c);
-	long again = (long)time((time_t *)&stored);
-	PORT_TEST_SP(d);
+	long now, again;
+	CHECK_STACK(sp_differs, now = (long)time(0));
+	CHECK_STACK(sp_differs, again = (long)time((time_t *)&stored));
 	char text[64];
 	snprintf(text, sizeof(text), "%ld", now);
-	report("time", 2, now > 0 && again >= now && again - now < 5 && stored == again, a == b && c == d, text);
+	report("time", 2, now > 0 && again >= now && again - now < 5 && stored == again, !sp_differs, text);
 }
 
 /* atexit: the destructors of these two are registered in this order before main starts,
@@ -334,16 +324,12 @@ static const char *const host_names[n_count] = { HOST_FUNCTIONS(HOST_NAME) };
 static int game_calls[n_count], game_bad_line[n_count];
 static bool game_sp_differs[n_count];
 
-/* one call of a name by the game file, the stack pointer read around it */
+/* Count each wrapped statement and check the stack pointer around it.
+   The guard calls and destructor registrations have separate expected counts. */
 #define RECORD_CALL(calls, differs, n, statement) \
 	do { \
-		long sp_a_, sp_b_; \
-		PORT_TEST_SP(sp_a_); \
-		statement; \
-		PORT_TEST_SP(sp_b_); \
+		CHECK_STACK(differs[n], statement); \
 		calls[n]++; \
-		if (sp_a_ != sp_b_) \
-			differs[n] = true; \
 	} while (0)
 /* keeps the line of a name's first check that fails */
 #define RECORD_CHECK(bad_line, n, condition) \
@@ -484,8 +470,10 @@ static void close_file_pair(FILE *mine, FILE *host)
 	CHECK(n_fclose, r == 0 && port_test_host_fclose(host) == 0);
 }
 
-/* the launch file (src/game_loop.cpp): two words skipped, the third line
-   read with its end; then a number scanned, a short read, and the end */
+/* Checks fscanf, fgets and fclose the way the game reads its launch file
+   (src/main/game_loop.cpp): it skips two words and reads the third line with its end.
+   Then come a scanned number, a read cut short, the end of the file, an empty file
+   and files that end before the third line. */
 static void t_launch_file(void)
 {
 	static const char *volatile skip = "%*s\n%*s\n", *volatile number = "%ld";
@@ -635,8 +623,8 @@ static void check_debug_reads(FILE *mine, FILE *host)
 }
 
 /* Compares the debug file writer's and reader's calls with the PC's own on a second file
-   (src/havok_stdio_writer.cpp, src/havok_stdio_reader.cpp). Checks the file position
-   after seeks, what a reader sees after a flush and what a read past the end returns. */
+   (src/physics_library/base/physlib_stdio_writer.cpp, src/physics_library/base/physlib_stdio_reader.cpp).
+   Checks the file position after seeks, what a reader sees after a flush and what a read past the end returns. */
 static void t_debug_files(void)
 {
 	FILE *mine = port_test_host_fopen("runtime-debug-a.bin", "wb");
@@ -657,7 +645,8 @@ static void t_debug_files(void)
 }
 
 /* Formats text in a buffer by passing a variable argument list to vsprintf, as the game
-   does (src/havok_string_format_and_compare.cpp). host_format does the same with the PC's own vsprintf. */
+   does (src/physics_library/base/physlib_string_format_and_compare.cpp). host_format does the same with
+   the PC's own vsprintf. */
 static int __cdecl game_format(char *buffer, const char *format, ...)
 {
 	va_list arguments;
@@ -713,7 +702,9 @@ static void t_print(void)
 		same_bytes(mine, "halo|-2|c|   ab|%", 18));
 }
 
-/* Report the first failed check in preference to the function's success message. */
+/* Prints the report's line for one compared function. counted says whether its number
+   of calls is right. failed_line is the line of its first failed check, or 0 if none
+   failed. A failed check takes the place of the success message. */
 static void report_comparison(const char *name, int calls, bool counted, bool sp_differs, int failed_line,
 	const char *success = 0)
 {
@@ -875,17 +866,14 @@ static bool initialized_once(int first, int second)
 
 static void t_guard(void)
 {
-	long a, b, c, d;
-	PORT_TEST_SP(a);
-	int first = port_test_guarded();
-	PORT_TEST_SP(b);
-	PORT_TEST_SP(c);
-	int second = port_test_guarded();
-	PORT_TEST_SP(d);
+	bool sp_differs = false;
+	int first, second;
+	CHECK_STACK(sp_differs, first = port_test_guarded());
+	CHECK_STACK(sp_differs, second = port_test_guarded());
 	linux_calls[l_guard_acquire] = linux_calls[l_guard_release] = 1;
 	LINUX_CHECK(l_guard_acquire, initialized_once(first, second));
 	LINUX_CHECK(l_guard_release, initialized_once(first, second));
-	if (a != b || c != d)
+	if (sp_differs)
 		linux_sp_differs[l_guard_acquire] = linux_sp_differs[l_guard_release] = true;
 }
 

@@ -12,6 +12,12 @@ port/link.py asks two questions about both Linux (ELF) and Windows (COFF) object
   explicitly gives the name to the port. set_aside turns the unwanted definition into a reference in a
   copy of the object.
 
+The file also holds the readers of both object formats: the constants and records, elf_sections,
+read_elf_symbols, Elf and Coff. inside.py, past.py, saved_state.py, player_folder.py, port/linker/objects.py
+and several tests use them too, so some constants have no use here.
+
+Begin with Program and choose for the two questions, and with elf_pieces and coff_pieces for the formats.
+
 The search is conservative. It can count an entire table when only one entry is used, or follow a call
 that a condition always prevents. A reachable missing name therefore needs review.
 """
@@ -65,7 +71,9 @@ class Pieces:
             self.names.setdefault((section, at), name)
 
     def near_calls(self, section, raw, covered):
-        """Possible calls and jumps to a piece's start in the same section, whose distance the compiler has filled in."""
+        """Add the possible calls and jumps to a piece's start in the same section, whose distance the compiler has filled in.
+        raw is the section's bytes. covered holds the offsets of the object's references. A four-byte distance at
+        one of them is skipped. A short jump to the section's first byte is skipped too."""
         starts = self.starts.get(section, ())
         for m in BRANCH_REL32.finditer(raw):
             at = m.end()
@@ -98,10 +106,13 @@ ELF_SYMBOL = struct.Struct("<IIIBBH")
 ELF_REL = struct.Struct("<II")
 ELF_RELA = struct.Struct("<IIi")
 
+# Kinds of a section. ELF_REFERENCES is a table of references whose addends lie in the referenced fields.
+# ELF_WITH_ADDED is one that holds the addends itself.
 ELF_PROGBITS, ELF_STRING_TABLE = 1, 3
 ELF_SYMBOLS, ELF_WITH_ADDED, ELF_DYNAMIC, ELF_NO_BYTES, ELF_REFERENCES = 2, 4, 6, 8, 9
 ELF_IN_PROGRAM, ELF_CODE, ELF_MERGE, ELF_STRINGS = 2, 4, 0x10, 0x20   # flags of a section
 ELF_GLOBAL, ELF_WEAK = 1, 2                                             # symbol binding
+# Types of a symbol. ELF_SECTION and ELF_FILE mark the symbols that stand for a section and for the source file.
 STT_NOTYPE, STT_OBJECT, STT_FUNC, ELF_SECTION, ELF_FILE = 0, 1, 2, 3, 4
 ELF_DISTANCES = (2, 4)                                               # R_386_PC32 and R_386_PLT32
 
@@ -115,6 +126,7 @@ COFF_SECTION_HEADER = struct.Struct("<8sIIIIIIHHI")
 COFF_SYMBOL = struct.Struct("<8sIhHBB")
 COFF_REFERENCE = struct.Struct("<IIH")
 COFF_GROUP, COFF_CODE = 0x1000, 0x20                                  # flags of a section
+COFF_MANY_REFERENCES = 0x1000000        # another one: it has more references than its header can count
 COFF_EXTERNAL, COFF_STATIC, COFF_WEAK = 2, 3, 105                     # storage classes
 COFF_FUNCTION = 0x20                                                 # symbol type
 
@@ -173,7 +185,8 @@ class Elf:
                       if symbol.title else "" for symbol in self.symbols]
 
     def named_symbols(self):
-        """Pair names with symbols in table order. Object comparisons require a symbol table."""
+        """Pair names with symbols in table order. Raise StopIteration if the object has no symbol table,
+        because object comparisons require one."""
         if self.table is None:
             raise StopIteration
         return zip(self.names, self.symbols)
@@ -279,8 +292,14 @@ class Coff:
             i += 1 + more
 
     def references(self, section):
-        """Yield (offset, symbol index, relocation type) for the references in one COFF section."""
-        for i in range(section.reference_count):
+        """Yield (offset, symbol index, relocation type) for each reference in a COFF section.
+        If the count is too large for the section header, the first record holds the count.
+        The count includes that record. Skip it when yielding references."""
+        first, end = 0, section.reference_count
+        if section.flags & COFF_MANY_REFERENCES:
+            first = 1
+            end, _, _ = COFF_REFERENCE.unpack_from(self.data, section.references)
+        for i in range(first, end):
             yield COFF_REFERENCE.unpack_from(self.data, section.references + COFF_REFERENCE.size * i)
 
 
@@ -538,7 +557,7 @@ def choose(program, starts, doubles, missing, known, settled=None):
 def set_aside(rows, copies, read, write, load, spell=lambda name: name):
     """The definition each row does not keep becomes a reference to the other one, in a copy of its object. copies:
     {key: the object the link would take}; read(path) gives its bytes and write(key, path, bytes) the new path; load
-    is inside.py's Elf or Coff. Returns {key: the new path}."""
+    is object_files.py's Elf or Coff. Returns {key: the new path}."""
     changes = collections.defaultdict(list)
     for r in rows:
         loser = r.port if r.kept == GAME else r.game

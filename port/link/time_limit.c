@@ -13,8 +13,8 @@
    holds a lock needed during shutdown. Writing one byte to the pipe lets
    the handler return and the interrupted thread continue.
 
-   A second signal can end the process immediately. On x86 the runtime
-   gives exit 15 seconds (port_host_end_limit).
+   A second signal can end the process immediately. The runtime gives exit
+   15 seconds (port_host_end_limit).
 
    On Windows the file is empty: the start-up there has all this itself
    (port/runtime/windows/start.c). */
@@ -99,12 +99,15 @@ static const char *port_link_signal_words(int signal_number)
 /* the thread that ends the run: its kernel id, 0 while none does */
 static volatile int port_link_exit_thread;
 
-/* The program's exit, in front of the C library's. Several threads can come here: the
-   one below, a thread of the game's (it launches the dashboard so), and the main thread
-   when the game's main returns. The C library would hand each of them the next function
-   of its one list: the second would get start.cpp's end of the run while the first is
-   still closing the sound, and end the program under it with its own status. So the
-   first thread that comes goes on, and any other waits here for the process to end. */
+/* Ends the program through the C library's exit, on one thread alone: the first thread
+   that comes goes on, and any other waits here for the process to end. The first starts
+   the runtime's limit on the end and ends the graphics backend before it calls the C
+   library's exit.
+   Several threads can come here: the one below, a thread of the game's (it launches the
+   dashboard so), and the main thread when the game's main returns. The C library would
+   hand each of them the next function of its one list: the second would get start.cpp's
+   end of the run while the first is still closing the sound, and end the program under
+   it with its own status. */
 __attribute__((noreturn)) void exit(int status)
 {
 	void (*real)(int);
@@ -160,22 +163,31 @@ static void *port_link_time_thread(void *data)
 }
 
 /* Asks the waiting thread to end the run on a signal from outside. Restores the
-   default actions so a second signal ends the process at once. Makes only calls
-   that are safe in a signal handler. */
+   default actions so a second signal ends the process at once, but for a hang-up:
+   as a terminal's window is closed the shell sends one to its programs, and the
+   system sends them another as the shell ends. Neither may cut a save off.
+   Makes only calls that are safe in a signal handler. */
 static void port_link_signal_handler(int signal_number)
 {
 	int saved = errno, i;
 	unsigned char byte = (unsigned char)signal_number;
 	struct sigaction plain;
-	/* from here on another one of these signals ends the process at once */
+	/* from here on another one of these signals ends the process at once, but a hang-up does nothing */
 	memset(&plain, 0, sizeof(plain));
-	plain.sa_handler = SIG_DFL;
 	sigemptyset(&plain.sa_mask);
 	for (i = 0; i < PORT_LINK_END_SIGNALS; i++)
+	{
+		plain.sa_handler = port_link_end_signals[i] == SIGHUP ? SIG_IGN : SIG_DFL;
 		if (port_link_signal_taken[i])
 			sigaction(port_link_end_signals[i], &plain, 0);
+	}
 	if (__sync_lock_test_and_set(&port_link_time_asked, 1))
 	{
+		if (signal_number == SIGHUP)
+		{
+			errno = saved;
+			return;
+		}
 		/* somebody asked for the end before: this signal ends the process now. It is
 		   held back until the handler returns, and has its default action then */
 		raise(signal_number);
@@ -239,13 +251,16 @@ void port_link_time_ready(void)
 
 /* Asks the waiting thread to end the run through exit when the time limit expires.
    Returns 1 if the handler in port/linker/missing_code.s can return after its report,
-   or 0 if it must end the program at once. Makes only calls that are safe in a signal handler. */
+   or 0 if it must end the program at once. Returns 1 after a hang-up too, since the run
+   ends through exit already: a desktop's session that ends sends a hang-up and a
+   termination request, and that request is the time limit's signal.
+   Makes only calls that are safe in a signal handler. */
 int port_link_time_end(void)
 {
 	int pipe_end = port_link_time_pipe[1];
 	char byte = PORT_LINK_TIME_BYTE;
 	if (pipe_end < 0 || __sync_lock_test_and_set(&port_link_time_asked, 1))
-		return 0;
+		return port_link_signal_asked == SIGHUP;
 	return write(pipe_end, &byte, 1) == 1;
 }
 

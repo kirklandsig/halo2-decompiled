@@ -5,7 +5,7 @@
 
 #include "gamepad_script_screens.h" /* port_script_long */
 
-/* The game's pointer to its time globals (include/globals.h,
+/* The game's pointer to its time globals (include/main/globals.h,
    s_game_time_globals), null until the game's start-up has made them. Their
    first byte (active) is set while a level runs, and the long at +8
    (game_time) counts the level's ticks: game_time_globals_initialize sets
@@ -19,21 +19,27 @@
    built has another name for the pointer, so there this one stays null. */
 volatile port_game_address port_script_game_time __asm__("?g_game_time_globals@@3PAUs_game_time_globals@@A")
 	__attribute__((weak)) = 0;
-#define PORT_SCRIPT_GAME_TICK 8 /* game_time's offset in the globals */
-#define PORT_SCRIPT_GAME_RATE 2 /* the ticks a second (a short) */
-#define PORT_SCRIPT_GAME_SCALE 12 /* the game's speed scale (a float) */
+/* where the script finds each value: offsets in the globals, in bytes */
+#define PORT_SCRIPT_GAME_TICK 8 /* game_time (a long) */
+#define PORT_SCRIPT_GAME_RATE 2 /* ticks_per_second (a short) */
+#define PORT_SCRIPT_GAME_SCALE 12 /* scale, the game's speed (a float) */
 /* A level's start: its first second, at the game's own 30 ticks a second. A
    tick count that goes back into these ticks is a level begun again: after an
    opening scene the game restores the state it saved in the level's first
    ticks. In a full run the only such restore takes the count from 6,416
-   back to 1. Without the extra allowance, whether a restore to ticks 2 to 4
-   counts as a new level can depend on when the script checks the clock. */
+   back to 1. These ticks are allowed on top of port_script_ticks_within.
+   Without them, whether a restore to ticks 2 to 4 counts as a new level can
+   depend on when the script checks the clock. */
 #define PORT_SCRIPT_LEVEL_START_TICKS 30
 
-/* the game's ticks and levels as the script has counted them: whether it has
-   looked for them at all; whether a level runs now; the levels, with one that
-   ran already at the first look; the ticks since that look; what they were at
-   the level's tick 0; and the level's tick last seen */
+/* the game's ticks and levels as the script has counted them:
+   - port_script_has_looked: the script has looked for them at least once;
+   - port_script_in_level: a level ran at the last look;
+   - port_script_levels: the levels so far, with one that ran already at the
+     first look;
+   - port_script_ticks: the ticks since the first look, over all levels;
+   - port_script_level_base: what port_script_ticks was at the level's tick 0;
+   - port_script_level_tick: the level's own tick when last seen. */
 static int port_script_has_looked, port_script_in_level, port_script_levels;
 static double port_script_ticks, port_script_level_base;
 static long port_script_level_tick;
@@ -41,7 +47,7 @@ static long port_script_level_tick;
 static double port_script_last_look;
 
 /* Estimate the most ticks the game can run in SECONDS of host time.
-   Follow game_time_compute_frame_ticks in src/game_time.cpp.
+   Follow game_time_compute_frame_ticks in src/main/game_time.cpp.
    - Multiply the elapsed time by the game's ticks per second and speed
      scale. Use 30 ticks per second if either value is missing or zero.
    - Add one tick for the fraction a frame carries into the next.
@@ -62,14 +68,14 @@ static double port_script_ticks_within(const unsigned char *globals, double seco
 enum port_script_beginning
 {
 	PORT_SCRIPT_GOES_ON,          /* none began */
-	PORT_SCRIPT_SET_UP,           /* the globals set up after none ran */
+	PORT_SCRIPT_SET_UP,           /* a level runs, and none did at the last look */
 	PORT_SCRIPT_END_NOT_SEEN,     /* a new level, the last one's end not seen */
 	PORT_SCRIPT_START_RESTORED    /* a state saved at the level's start restored */
 };
 
 /* A level began, seen at its tick TICK: its ticks so far count, but not those
    of a level that ran before the script started. SINCE: the seconds since the
-   last look. The lock is held. */
+   last look. The caller holds port_script_lock (gamepad_script.c). */
 static void port_script_level_begins(enum port_script_beginning how, long tick, double now, double since)
 {
 	const long before = port_script_level_tick;
@@ -103,7 +109,7 @@ static void port_script_level_begins(enum port_script_beginning how, long tick, 
      PORT_SCRIPT_LEVEL_START_TICKS above that.
    A tick count that grows adds to the ticks. One that goes back to a later
    place is a checkpoint restored: it adds nothing, and the log says so. The
-   lock is held. */
+   caller holds port_script_lock (gamepad_script.c). */
 static void port_script_game_look(double now)
 {
 	const port_game_address address = __atomic_load_n(&port_script_game_time, __ATOMIC_ACQUIRE);

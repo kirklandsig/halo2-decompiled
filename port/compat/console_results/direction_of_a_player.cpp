@@ -1,7 +1,7 @@
 // Apply a player's action and capture the controls sent to the unit. Check the direction derived from yaw and
 // pitch.
 
-#include "../../../src/player_interaction.cpp"
+#include "../../../src/players/player_interaction.cpp"
 #include "check.h"
 #include "directions.h"
 #include "players.h"

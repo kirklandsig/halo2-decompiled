@@ -17,7 +17,7 @@ import threading
 import time
 from pathlib import Path
 
-from .case import ROOT, failed, fresh, interrupt_as_before, passed, rel, source, verdict
+from .case import ROOT, default_interrupt, failed, fresh, passed, read_test_symbols, rel, source, verdict
 
 
 # These programs register two functions at different times so check_exit can tell which ones run.
@@ -107,7 +107,9 @@ def check_link_killed(out):
 
     def there(pid):
         try:
-            return (Path("/proc") / pid / "stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
+            # The state follows the parenthesized name. A zombie (Z) has exited and awaits collection by its parent.
+            stat = (Path("/proc") / pid / "stat").read_text()
+            return stat.rsplit(")", 1)[1].split()[0] != "Z"
         except OSError:
             return False
     got = {}
@@ -136,6 +138,7 @@ def check_link_killed(out):
 EXIT_WAIT = EXIT_COMMON + r"""
 extern "C" char *__cdecl getenv(const char *name);
 extern "C" unsigned int __cdecl sleep(unsigned int seconds);
+extern "C" int __cdecl atoi(const char *text);
 volatile int port_test_spins;
 """
 
@@ -166,15 +169,20 @@ void port_vulkan_end(void)
 """
 
 
+# A run still going at the limit has no status until after the signal. The handler reports the signal number.
+# killed means link.py had to stop the program by force. The last four flags record messages on stderr
+# from main, the exit function, the static destructor and the thread that calls exit at the time limit, respectively.
 TimeEnd = collections.namedtuple("TimeEnd", "status_before_signal signal status_after_signal killed ready later destructor line")
 
 
 def time_end(link, run):
-    """(how a run ended at its limit or at Ctrl+C, as a TimeEnd; what its two late functions said, in their order)"""
+    """Return the TimeEnd and the messages from graphics shutdown and the exit function in the order they ran."""
     fault = link.FAULT_RE.search(run.err)
-    return TimeEnd(run.status, int(fault.group(1), 16) if fault else None, run.ended.get("status"), run.ended.get("killed"),
-                   "ready" in run.err, "later ran" in run.err, "destructor ran" in run.err, bool(link.TIME_LINE_RE.search(run.err))), \
-        re.findall(r"port test: (graphics ended|later ran)", run.err)
+    end = TimeEnd(status_before_signal=run.status, signal=int(fault.group(1), 16) if fault else None,
+                  status_after_signal=run.ended.get("status"), killed=run.ended.get("killed"),
+                  ready="ready" in run.err, later="later ran" in run.err, destructor="destructor ran" in run.err,
+                  line=bool(link.TIME_LINE_RE.search(run.err)))
+    return end, re.findall(r"port test: (graphics ended|later ran)", run.err)
 
 
 def check_time_end(case, link, out):
@@ -194,7 +202,8 @@ def check_time_end(case, link, out):
     limit, graphics = case.host_built(folder, ROOT / "port/link/time_limit.c"), case.host_built(folder, folder / "graphics-end.c")
     images = dict((name, case.linked(folder / (name + ".elf"), objects + more)) for name, more in (
         ("end", [limit]), ("graphics", [limit, graphics]), ("control", [])))
-    ends = TimeEnd(None, link.TIME_SIGNAL, link.TIME_STATUS, False, True, True, False, True)
+    ends = TimeEnd(status_before_signal=None, signal=link.TIME_SIGNAL, status_after_signal=link.TIME_STATUS,
+                   killed=False, ready=True, later=True, destructor=False, line=True)
     stops = ends._replace(status_after_signal=link.STOP_EXIT, later=False, line=False)
     runs, faults = {}, []
     for what, name, env, want, order in (
@@ -202,16 +211,18 @@ def check_time_end(case, link, out):
             ("with a graphics backend's end", "graphics", {}, ends, ["graphics ended", "later ran"]),
             ("without time_limit.c", "control", {}, stops, [])):
         runs[what] = run = link.Run(images[name], folder, 2, env=env).go()
-        if time_end(link, run) != (want, order):
-            faults.append("%s: %s, expected %s" % (what, time_end(link, run), (want, order)))
+        got = time_end(link, run)
+        if got != (want, order):
+            faults.append("%s: %s, expected %s" % (what, got, (want, order)))
     run = link.Run(images["end"], folder, INTERRUPT_LIMIT)
     took = interrupted_run(link, run, INTERRUPT_AFTER)
     if took is None:
         return failed("time end: Ctrl+C %.1f s into a run went past Run.go (the run is killed)" % INTERRUPT_AFTER)
     at = run.ended.get("interrupted")
-    if time_end(link, run) != (ends, ["later ran"]) or at is None or not -0.5 <= at - INTERRUPT_AFTER <= 5 or took > INTERRUPT_AFTER + 15:
+    got = time_end(link, run)
+    if got != (ends, ["later ran"]) or at is None or not -0.5 <= at - INTERRUPT_AFTER <= 5 or took > INTERRUPT_AFTER + 15:
         faults.append("Ctrl+C %.1f s into a run with a %d s limit: interrupted at %s, %.1f s in all, %s" % (
-            INTERRUPT_AFTER, INTERRUPT_LIMIT, at, took, time_end(link, run)))
+            INTERRUPT_AFTER, INTERRUPT_LIMIT, at, took, got))
     seconds = tuple(r.ended.get("seconds") or 0 for r in (runs["spinning"], runs["waiting"], run))
     return verdict("time end", faults, "at the time limit the handler reports the signal and the run ends through exit with %d "
                    "(spinning: %.2f s after the signal; waiting in a system call: %.2f s; at Ctrl+C: %.2f s), the exit-time "
@@ -220,7 +231,8 @@ def check_time_end(case, link, out):
                        link.time_end_note(runs["spinning"].ended, runs["spinning"].err),)))
 
 
-THREADSTACK_KB = 256        # the stack of the threads that use theirs up; the thread of an exit at the time limit has 64
+THREADSTACK_KB = 256        # Stack size the host and library request when they create the threads that overflow it.
+END_STACK_KB = 64           # Stack of the thread that calls exit in time_limit.c (PORT_LINK_END_STACK).
 
 
 class ThreadStacks:
@@ -238,12 +250,12 @@ class ThreadStacks:
             (folder / "host.c", "port/link"), (ROOT / "port/link/time_limit.c", "port/link"),
             (ROOT / "port/runtime/sse_fixup.c", "port/runtime"))]
         self.library = folder / "library.so"
-        p = link.run(case.asm + ["-shared", "-fPIC", "-pthread", "-o", rel(self.library), rel(folder / "library.c")])
+        p = link.run(case.cc + ["-shared", "-fPIC", "-pthread", "-o", rel(self.library), rel(folder / "library.c")])
         if p.returncode:
             raise SystemExit("the stand-in for a host's library does not build: %s" % p.stderr[-500:])
         self.images, self.faults = {}, []
         for name, more in (("wrapped", [case.host_built(folder, ROOT / "port/link/thread_start.c")]), ("plain", [])):
-            tables = dict((rel(o), link.read_symbols(o)) for o in port + more)
+            tables = read_test_symbols(link, [rel(obj) for obj in port + more])
             wrap, takes = link.thread_wrap_on(tables), link.thread_library_on(tables)
             image = self.images[name] = case.linked(folder / (name + ".elf"), objects + port + more, ["-pthread"] + (
                 ["-Wl,--wrap=" + link.THREAD_WRAP] if wrap else []) + ([link.THREAD_EXPORT_FLAG] if takes else []))
@@ -262,8 +274,8 @@ class ThreadStacks:
         fields, _ = link.progress_fields(file, self.folder)
         run = link.Run(file, self.folder, limit, env=dict(env, **{"PORT_TEST_LIBRARY_THREAD": str(self.library)} if library else {}),
                        fields=fields, table=link.thread_table(file)).go()
-        run.line, counts = link.progress_summary(fields, run.progress)[:2] if fields else ("", [])
-        run.counts = dict((c[0], c[2]) for c in counts)
+        run.line, counts = link.progress_summary(fields, run.progress) if fields else ("", [])
+        run.counts = {label: last for label, _, last in counts}
         run.overflows, run.signals = link.runtime_overflows(run.err), [int(f.group(1), 16) for f in link.FAULT_RE.finditer(run.err)]
         run.note = link.time_end_note(run.ended, run.err) if run.ended else ""
         return run
@@ -294,12 +306,13 @@ def check_thread_stack(link, thread_stacks):
     for signals so the handlers can report the fault.
     Without port/link/thread_start.c or with HALO2_PORT_FAULT_STACK=0, the fault ends the
     program without either report."""
-    t, (started, given), theirs = thread_stacks, link.THREAD_LABELS, link.THREAD_LIBRARY_LABELS
+    t, (started, given) = thread_stacks, link.THREAD_LABELS
     wrapped, plain, off = t.run("wrapped"), t.run("plain"), t.run("wrapped", HALO2_PORT_FAULT_STACK="0")
+    library_counts = [wrapped.counts.get(label) for label in link.THREAD_LIBRARY_LABELS]
     faults = list(t.faults)
     for what, run, right in (
             ("wrapped", wrapped, t.reported(wrapped) and wrapped.counts.get(started) and
-             wrapped.counts.get(given) == wrapped.counts[started] and [wrapped.counts.get(label) for label in theirs[:2]] == [0, 0]),
+             wrapped.counts.get(given) == wrapped.counts[started] and library_counts == [0, 0]),
             ("without the file", plain, t.silent(plain) and not plain.counts),
             ("switched off", off, t.silent(off) and off.counts.get(given) == 0 and off.counts.get(started))):
         if not right:
@@ -312,7 +325,7 @@ def check_library_thread_stack(link, thread_stacks):
     """Check that a stack overflow in a thread started by a host library gets reported.
     The program exports its own thread start, so the library's calls go through it.
     Try this also when the library blocks all signals before it starts the thread."""
-    t, (started, given) = thread_stacks, link.THREAD_LIBRARY_LABELS[:2]
+    t, (started, given) = thread_stacks, link.THREAD_LIBRARY_LABELS
     blocked = {"PORT_TEST_LIBRARY_BLOCKED": "1"}
     runs = dict((what, t.run(image, library=True, **env)) for what, image, env in (
         ("wrapped", "wrapped", {}), ("without the file", "plain", {}), ("switched off", "wrapped", {"HALO2_PORT_FAULT_STACK": "0"}),
@@ -383,7 +396,7 @@ def check_exit_faults(link, thread_stacks):
     Only the stack overflow must produce a runtime overflow report. The summary must say
     that a fault ended the run during exit."""
     faults, notes = [], []
-    for what, overflow in (("null", []), ("deep", [(False, 64)])):
+    for what, overflow in (("null", []), ("deep", [(False, END_STACK_KB)])):
         run = thread_stacks.run("plain", limit=2, PORT_TEST_EXIT_FAULT=what)
         notes.append(run.note)
         if run.status is not None or run.ended.get("status") != link.STOP_EXIT or run.signals != [link.TIME_SIGNAL, signal.SIGSEGV] or \
@@ -416,7 +429,7 @@ def interrupted_run(link, run, after):
     """Runs a Run with press_ctrl_c `after` seconds in: the seconds it took, or None when the interrupt went past it."""
     timer = threading.Timer(after, press_ctrl_c, [link])
     # A shell may start a background process with Ctrl+C ignored.
-    with interrupt_as_before():
+    with default_interrupt():
         t0 = time.monotonic()
         timer.start()
         try:
@@ -429,7 +442,7 @@ def interrupted_run(link, run, after):
 
 
 # a signal from outside (port/link/time_limit.c's handler): the game's main registers an exit-time function, says it is ready
-# and spins; with PORT_TEST_EXIT_WAIT set the exit-time function then waits 30 s (a second signal must not wait for it)
+# and spins; with PORT_TEST_EXIT_WAIT set the exit-time function then waits so many seconds
 SIGNALEND_SOURCE = EXIT_WAIT + r"""
 static void __cdecl port_test_later(void)
 {
@@ -437,7 +450,7 @@ static void __cdecl port_test_later(void)
 	if (getenv("PORT_TEST_EXIT_WAIT"))
 	{
 		write(2, "port test: later waits\n", 23);
-		sleep(30);
+		sleep(atoi(getenv("PORT_TEST_EXIT_WAIT")));
 		write(2, "port test: later done\n", 22);
 	}
 }
@@ -509,26 +522,35 @@ def signal_end_run(image, cwd, err_path, sends, ignore_interrupt=False, env=None
             proc.wait()
 
 
-# One end by a signal from outside. what: the case in words; program: which of check_signal_end's three; sends: (signal, the line
-# to wait for before it) each; what must come of it: status, line (the signal that the thread's line names, or None for no such
-# line), limit (whether the time limit's line comes) and later (whether the exit-time function ran). ignored: Ctrl+C is ignored
-# from the start, as in link.py's own runs; settings: the run's environment.
-SignalEnd = collections.namedtuple("SignalEnd", "what program sends status line limit later ignored settings", defaults=(False, None))
+# Each case names a program and pairs each signal with the line to wait for before sending it.
+# Expect the exit status, the signal number the exit thread reports (None for no report),
+# whether the time limit line appears and whether the exit function runs.
+# ignored starts the program with Ctrl+C ignored as in link.py. settings supplies its environment.
+SignalEnd = collections.namedtuple("SignalEnd", "what program sends status named_signal limit_line later ignored settings",
+                                   defaults=(False, None))
 
 
 def signal_ends(limit_status):
-    """check_signal_end's cases; limit_status: the time limit's."""
+    """Return the signal cases. limit_status is for a termination request that ends the run as the time limit does."""
     INT, TERM, HUP = signal.SIGINT, signal.SIGTERM, signal.SIGHUP
     return (
-        SignalEnd("Ctrl+C", "end", [(INT, None)], -INT, INT, False, True),
-        SignalEnd("a hang-up", "end", [(HUP, None)], -HUP, HUP, False, True),
-        SignalEnd("a termination request without the stand-ins", "plain", [(TERM, None)], -TERM, TERM, False, True),
-        SignalEnd("a termination request with the stand-ins", "end", [(TERM, None)], limit_status, None, True, True),
-        SignalEnd("an ignored Ctrl+C, then a termination request", "end", [(INT, None), (TERM, None)], limit_status, None, True, True,
-                  ignored=True),
+        SignalEnd("Ctrl+C", "end", [(INT, None)], -INT, INT, limit_line=False, later=True),
+        SignalEnd("a hang-up", "end", [(HUP, None)], -HUP, HUP, limit_line=False, later=True),
+        SignalEnd("a second hang-up while the exit-time function waits", "end", [(HUP, None), (HUP, "port test: later waits")],
+                  -HUP, HUP, limit_line=False, later=True, settings={"PORT_TEST_EXIT_WAIT": "1"}),
+        SignalEnd("a hang-up, then a termination request with the stand-ins", "end", [(HUP, None), (TERM, "port test: later waits")],
+                  -HUP, HUP, limit_line=False, later=True, settings={"PORT_TEST_EXIT_WAIT": "1"}),
+        SignalEnd("a termination request with the stand-ins, then a hang-up", "end", [(TERM, None), (HUP, "port test: later waits")],
+                  limit_status, None, limit_line=True, later=True, settings={"PORT_TEST_EXIT_WAIT": "1"}),
+        SignalEnd("a termination request without the stand-ins", "plain", [(TERM, None)],
+                  -TERM, TERM, limit_line=False, later=True),
+        SignalEnd("a termination request with the stand-ins", "end", [(TERM, None)],
+                  limit_status, None, limit_line=True, later=True),
+        SignalEnd("an ignored Ctrl+C, then a termination request", "end", [(INT, None), (TERM, None)],
+                  limit_status, None, limit_line=True, later=True, ignored=True),
         SignalEnd("a second Ctrl+C while the exit-time function waits", "end", [(INT, None), (INT, "port test: later waits")],
-                  -INT, INT, False, True, settings={"PORT_TEST_EXIT_WAIT": "1"}),
-        SignalEnd("Ctrl+C without time_limit.c", "control", [(INT, None)], -INT, None, False, False))
+                  -INT, INT, limit_line=False, later=True, settings={"PORT_TEST_EXIT_WAIT": "30"}),
+        SignalEnd("Ctrl+C without time_limit.c", "control", [(INT, None)], -INT, None, limit_line=False, later=False))
 
 
 def signal_end_fault(link, end, status, errors, took, held):
@@ -537,20 +559,24 @@ def signal_end_fault(link, end, status, errors, took, held):
         return "the run never said it was ready (status %s)" % status
     named = [int(line[0]) for line in link.SIGNAL_END_LINE_RE.findall(errors)]
     got = (status, named, bool(link.TIME_LINE_RE.search(errors)), "later ran" in errors, "destructor ran" in errors)
-    want = (end.status, [end.line] if end.line else [], end.limit, end.later, False)
+    want = (end.status, [end.named_signal] if end.named_signal else [], end.limit_line, end.later, False)
     if got != want:
         return "%s, expected %s (the status, the signals the thread's lines name, the time limit's line, the exit-time function, " \
             "the static destructor)" % (got, want)
     if end.ignored and not held:
         return "the run ended at the ignored interrupt"
-    if len(end.sends) == 2 and not end.ignored and ("later done" in errors or took > 10):
+    hung_up = signal.SIGHUP in [number for number, _ in end.sends]
+    if len(end.sends) == 2 and not end.ignored and not hung_up and ("later done" in errors or took > 10):
         return "the second signal waited for the exit-time function (%.1f s)" % took
+    if len(end.sends) == 2 and hung_up and "later done" not in errors:
+        return "the second signal ended the run in the exit-time function"
     return ""
 
 
 def check_signal_end(case, link, out):
     """Ctrl+C, a hang-up and a termination request end a run through exit, then by the same signal (port/link/time_limit.c); a
-    second Ctrl+C ends it at once. The stand-ins take a termination request themselves, as the time limit. The control has no
+    second Ctrl+C ends it at once. Where the first or the second signal is a hang-up, the exit-time function still runs to its
+    end. The stand-ins (case.handler) take a termination request themselves, as the time limit. The control has no
     time_limit.c: Ctrl+C ends it with no exit-time function."""
     folder, faults, took = fresh(out / "signal-end"), [], []
     objects, handler = case.with_start(folder, case.compiled(folder, "game.cpp", SIGNALEND_SOURCE)), case.handler(folder)

@@ -1,28 +1,39 @@
 # Decompiling a function
 
-This guide covers one function at a time. Here, *retail* means the original
-Xbox executable (XBE), and `<va>` is the function's starting address in
-that executable, in hexadecimal.
+This guide shows how to change a function and check that the original
+compiler still produces the same machine code. It also covers writing
+an unfinished function in a fork.
+
+Here, *retail* means the original Xbox executable (XBE). Replace `<va>`
+in commands with the hexadecimal address from the function's `@retail`
+marker or the `va` column of `config/functions.csv`, for example `163ba0`.
+Run the commands from the repository root.
 
 ## Before you start
 
 - **Provenance:** follow [PROVENANCE.md](../PROVENANCE.md). Nothing from
   leaked symbols, linker maps or internal builds (names, strings, comments or
   code) may be copied into the repository; name things by what they do.
-- **Setup:** follow [Start here](START_HERE.md#1-set-up-once).
-- **Pick a function:** all game and Havok functions match, so choose one you
-  want to improve. In a fork with unfinished functions, run
-  `python tools/matching/ready.py` (or, for Havok,
-  `python tools/matching/ready.py --owner third:havok`; see [Havok](#havok)).
-  The tool treats mutually recursive functions as a group. Outside the
-  group, each known callee with the same owner either matches or has source.
-  A callee with source can still differ from retail.
-- **In a git worktree,** `orig/` and `sdk/` are not there: set `RETAIL_XBE`
-  to the retail XBE and `XDK_DIR` to the SDK's `xbox` folder.
+- **Setup:** in a git worktree, set `RETAIL_XBE` to the retail XBE and
+  `XDK_DIR` to the SDK's `xbox` folder before you start. Git leaves out
+  `orig/` and `sdk/`. Follow [Start here](START_HERE.md#1-set-up-once).
+- **Pick a function:** all game and physics library functions match, so choose
+  one you want to improve. [Reading the source](READING_THE_SOURCE.md#where-to-start)
+  shows how to find it. In a fork, to list up to 20 functions without source,
+  smallest first, run
+  `python tools/matching/ready.py` (or, for the physics library,
+  `python tools/matching/ready.py --owner third:physics_library`; see [the
+  physics library](#the-physics-library)). The tool treats mutually recursive
+  functions as a group. Outside the group, each known callee with the same
+  owner either matches or has source. A callee with source can still differ
+  from retail.
+
 
 ## Steps
 
-1. **Read the retail code** with `python tools/disasm.py <va>`.
+1. **Read the retail code** with `python tools/disasm.py <va>`. The first
+   line gives the address, size, owner, optimization style, evidence for
+   that style and name or `-`. The instructions follow.
    - `config/functions.csv` gives the function's size in bytes. Its `calls`
      column lists the targets of direct calls and tail jumps.
      Its `name` column holds only library functions' names, from their
@@ -40,15 +51,24 @@ that executable, in hexadecimal.
    - the structures in `include/`.
 3. **Write the function** in the `src/` file it belongs to. Group functions by
    what you can see in the executable: neighbouring addresses, shared data,
-   and type or callback tables. Name a file after what its code does.
-   - Put `// @retail 0x<va>` on the line above it.
+   and type or callback tables. Name a file after what its code does, and put a
+   new one in the folder of its subject, its header under the same folder of
+   `include/`. No two files may share a name: the tools find a file by its name
+   alone. Give it a line in the folder's `README.md`.
+   - Keep the existing `@retail` marker. For a new definition, put
+     `// @retail 0x<va>` on the line above it. If a stub already stands
+     for that address, remove the stub. The checker rejects two markers
+     for one address.
    - Use `PRIVATE` for functions intended only for this file. The macro in
-     `include/base_definitions.h` expands to nothing, so the function still
+     `include/base/base_definitions.h` expands to nothing, so the function still
      has external linkage.
-4. **Set the file's flags** with a `// @flags <flags>` line among the first 30
-   lines of the source (`config/files.json` is only a fallback for files
-   without one; the default is `/O2 /Gr`). `/GL` and `/Gr` are always added.
-   Choose by the `style` column:
+4. **Check the file's flags.** Keep an existing file's flags. For a new
+   file, put `// @flags <flags>` among the first 30 lines. Without that
+   line the build uses the file's entry in `config/files.json` or the
+   default there. The build puts `/GL` and `/Gr` before the file's flags,
+   so a later `/GL-` turns off LTCG.
+   For `owner` `third:physics_library`, follow [the physics library](#the-physics-library).
+   For a new game file, start with the `style` column of `config/functions.csv`:
    - `speed`: `// @flags /O2 /Gr`
    - `size`: `// @flags /O1 /Gr`
    - `unknown`: try `/O2` first. If it does not match and the `evidence`
@@ -75,9 +95,13 @@ that executable, in hexadecimal.
      LTCG gives the push-buffer functions their calling conventions by the
      order in which it reaches them. The first build extracts them from your
      SDK into `build/d3d8ltcg/`.
-6. **Run** `python tools/check.py --fast <va>` after each edit (see
-   [The fast check](#the-fast-check)), and `python tools/check.py <va>`
-   before you keep a change. Repeat until it prints `MATCH`.
+6. **Run** `python tools/check.py --fast <va>` after each source edit.
+   Include the addresses of matched callers and callees in the same command.
+   After a header edit or a branch switch, run `python tools/check.py <va>`
+   first. See [The fast check](#the-fast-check).
+   Before keeping a change, run `python tools/check.py <va>` for the same
+   addresses. Trust this plain check if the two disagree. Look for `MATCH`
+   beside each address.
    `DIFF` gives the offset of the first difference. The fast check records
    it in `build/report-fast.json`, the plain check in `build/report.json`.
    `MISSING` means the checker cannot find the function in the linked image.
@@ -93,7 +117,7 @@ that executable, in hexadecimal.
    - **bit tests:**
      - Retail's `shr reg, N; test reg8, 1` before a branch comes from a
        one-bit value converted to `bool`: `TEST_FIELD_BIT` on a one-bit
-       field (`include/base_definitions.h`), or `(bool)((x >> n) & 1)`.
+       field (`include/base/base_definitions.h`), or `(bool)((x >> n) & 1)`.
      - A mask (`x & 0x1000`) or a bare `(x >> n) & 1` in a condition
        compiles to `test reg, mask` instead.
      - To find candidates, look for `shr reg, N` followed by `test reg8, 1`
@@ -101,17 +125,23 @@ that executable, in hexadecimal.
 7. **Stop after 20 tries,** or when only register choice or operand order
    differs. If the function matched before your edit, restore the match.
    For an unfinished function in a fork, leave its marker and run the plain
-   check to record `near` or `todo` and the first difference.
+   check to record the first difference and the status
+   [`near` or `todo`](#what-a-match-means).
    `python tools/matching/near.py` groups the `near` rows in
    `config/functions.csv` by source file, with counts and sizes. It needs
    no XBE. If a call passes arguments in the wrong registers, check the
    callee first. See
    [Calling conventions under LTCG](#calling-conventions-under-ltcg).
+8. **Check the whole program** with `python tools/check.py` before you
+   finish. Every previous match must still match. The expected totals and
+   the reason this check exits 1 are in [Start here](START_HERE.md#1-set-up-once).
+   Check that the run reached the `address targets in ...` summary.
 
 ## The fast check
 
-The plain check rebuilds and links the whole program, which takes one to
-three minutes. While you iterate, check on a reduced image instead:
+The plain check builds and links the whole program even when you give it
+one address. The fast check links a smaller program, called the reduced
+image, for just the functions you ask it to check:
 
     python tools/check.py --fast <va> [<va> ...]
 
@@ -127,22 +157,19 @@ The last full build helps it find three more things:
   and stubs that call either;
 - objects from libraries compiled without LTCG.
 
-It prints the full check's
-`MATCH` and `DIFF` lines and listing, then where the time went: on a busy
-machine about 8 seconds for one function, 12 to 40 for twenty, and about
-1.5 when nothing changed since the last run.
+It prints the same kinds of results and instruction listings as the plain
+check, then the time spent preparing, compiling, linking and comparing.
 
 - The fast check writes its results to `build/report-fast.json`. It leaves
-  `config/functions.csv` and `build/report.json` alone. Run
-  `python tools/check.py <va>` before you keep a change and the full
-  `python tools/check.py` before you finish.
+  `config/functions.csv` and `build/report.json` alone. Each fast check
+  replaces the previous fast report.
 - Without a full build in `build/`, the fast check warns you and skips the
   three lookups above. Any plain check supplies a full build. Run one after
   switching branches or editing a header so the fast check uses the current
   program's symbols and calls.
-- A function whose callees go a few hundred sources deep takes about as long
-  as a full link (25 to 30 seconds). Several functions from one file or area
-  share most of their image, so check them together.
+- If the calls lead to hundreds of source files, the reduced link can take
+  as long as a full link. Check functions from the same file or area together
+  so they share one link.
 
 A `CAVEAT` line follows a function when the reduced image may build it
 differently from the full one:
@@ -151,19 +178,22 @@ differently from the full one:
   function it calls, comes out different from the last full build although
   its source has not changed since. Code outside the reduced image decides
   it (such as a callee that takes a `float` in `xmm4` only in the full image);
-  trust only the plain check for this function. In a 212-function comparison
-  every disagreement with the full check carried this caveat.
+  trust only the plain check for this function.
 - *calls or global references reach what the reduced image leaves out*: a
   function the full build may inline, or a global defined in a source the
-  image leaves out. Usually harmless; run the plain check when a result
-  surprises you.
+  image leaves out. Run the plain check to settle the result.
+- *not in the last full build*: the checker could not identify the function
+  there, so it cannot tell which sources took its address. Run a plain
+  check to bring the full build up to date.
 
-The first caveat compares with the last full build, so it says nothing about
-a function whose source you changed since (only its unchanged callees are
-compared), and nothing at all after a header change until the next plain
-check.
+For the first caveat, the checker compares a function only if its object
+file and those of its direct callees predate the last full executable.
+It tests each direct callee the same way. After an edit, the absence of
+this warning does not tell you that the two builds agree.
 
-**The score.** For an instruction listing, add the number of `!!` lines
+### The score
+
+For an instruction listing, add the number of `!!` lines
 to the absolute difference in length in bytes. If the bytes match but
 address targets differ, the score is the number of differing fields.
 A match scores 0. A missing function has no score.
@@ -174,11 +204,10 @@ those entries, so the report can contain results from several runs.
 The score shows progress without deciding the status. A function that
 goes from 40 differing instructions to 3 is still `todo`.
 
-- Keep whichever version of a near miss scores lowest, even if it reads less
-  naturally, and note what still differs in a comment that starts
-  `// score N (was M):`.
-- Commit each improvement, not only finished matches, so a lower score is
-  never lost.
+In a fork with unfinished functions, keep the lowest-scoring version that
+preserves the function's meaning and all existing matches. Use the plain
+checker's score in the [near miss note](#near-misses).
+Commit each improvement so a lower score is never lost.
 
 ## Calling conventions under LTCG
 
@@ -208,7 +237,7 @@ goes from 40 differing instructions to 3 is still `todo`.
   parameter, a local or data reached through a pointer, never on a global
   (see [What not to do](#what-not-to-do)), and it needs a comment saying why.
   These idioms change how a value travels, never which value; see the
-  permuter's [false matches](#near-functions-the-permuter).
+  permuter's [false matches](#false-matches).
 - **Aligned locals block register arguments.** A local declared
   `__declspec(align(N))`, an `__m128` local or an `_mm_*` store makes the
   compiler align the frame (`ebp` keeps the old `esp`, then `and esp, -N`).
@@ -216,80 +245,79 @@ goes from 40 differing instructions to 3 is still `todo`.
   realignment is optimised away. If retail's prologue aligns the same way,
   keep it. If it doesn't, write the stores as plain `float` stores, or through
   a helper that takes a pointer, and the register arguments come back.
-  The mark is on the function whose own body declares the aligned local, and
-  it is set before inlining. It also costs that function's callees their `ebx`
-  arguments: every function it calls directly, and on through each `/Ob1`
-  callee in turn to that callee's own callees (a callee compiled with `/Ob2`
-  stops it). So a body with an `__m128` local can break matched functions it
-  never names (0x279410's body did this to 0x182b90 through 0x1cfd10). Where
+  Before inlining, the compiler marks the function that declares the aligned
+  local. Its direct callees also lose their `ebx` arguments. The effect
+  travels through each `/Ob1` callee to its own callees and stops at an
+  `/Ob2` callee. For example, changing `0x279410` can affect `0x182b90`
+  through `0x1cfd10`. Where
   retail's frame is aligned and its callees still take `ebx` arguments, move
   the aligned locals into an inline helper: the helper's locals join the frame
   only after inlining and the caller's code stays the same. The helper is then
   the marked function, and a function the helper itself calls still loses its
   `ebx` arguments, so keep the calls that need `ebx` out of the helper
-  (`src/havok_contact_impact.cpp`).
+  (`src/physics/physlib_contact_impact.cpp`).
 - **Link order.** `config/source_order.txt` lists the sources in the order in
   which they compile and link; a file it does not list comes after those, by
-  name. The code LTCG generates for some functions depends on that order. When
-  you rename a file, change its line there and leave the line where it is, then
-  run the full check. [Which file a function may stand in](C2_ORDER_RULES.md#4-which-file-a-function-may-stand-in)
+  name. A file's folder plays no part in it. The code LTCG generates for some
+  functions depends on that order. When you rename a file, change its line there
+  and leave the line where it is, then run the full check. [Which file a function may stand in](C2_ORDER_RULES.md#4-which-file-a-function-may-stand-in)
   has the rules for cutting files and moving functions.
 
 ### When the signature and the call disagree
 
 Compare these two uses of an unused parameter.
 
-- [The box edge helper](../src/box3f_points_and_edges.cpp) always writes twelve pairs.
+- [The box edge helper](../src/base/math/box3f_points_and_edges.cpp) always writes twelve pairs.
   The source keeps the capacity parameter of `box3f_get_edges`. LTCG drops
   it and the callee pops eight bytes. A stack listing alone misses the
   parameter.
-- [The screen vertex callback](../src/quad_vertex_copy.cpp) ignores its middle argument
-  too. But [the draw](../src/render_device.cpp) passes the address of
+- [The screen vertex callback](../src/rendering/quad_vertex_copy.cpp) ignores its middle argument
+  too. But [the draw](../src/rendering/render_device.cpp) passes the address of
   `screen_quad_fill_vertices` to `push_buffer_draw_vertices`. The callback
   keeps three stack arguments. Compiling it without that caller lets LTCG
   remove the unused argument and pass the others in registers. Check how
   the program uses the address before adding a `standard` marker.
 
-A change in a different file can also move arguments. In the antenna
-example, including `antenna_chain_create` changes the registers assigned
-to [the cache slot comparison](../src/cache_file_slots.cpp). The definition
+A change in a different file can also move arguments. Including
+[`antenna_chain_create`](../src/effects/flexible_chain.cpp) in the link changes the registers assigned
+to [the cache slot comparison](../src/maps/cache_file_slots.cpp). The definition
 of `cache_file_slot_is_worse_than` and its caller agree on current best
 first, candidate second. Check the full link even when the two files
-share no calls. The [screen rectangle](notes/screen_quads.md) provides
-another example. In an isolated build, an extra translation unit with
-graphics headers changes the code for the player count parser.
+share no calls.
 
 ### Calls, storage and rounding
 
-- [Animation placement](../src/path_transitions.cpp) keeps the local,
+- [Animation placement](../src/ai/movement/path_transitions.cpp) keeps the local,
   inverse and source matrices together. With separate buffers LTCG can
   merge the inputs around the assembly body of `matrix4x3_concatenate`
   and remove the inverse calculation. Check the input addresses as well
   as the call instruction.
 - A call can leave a scratch register live when LTCG sees that the
-  callee preserves it. The sprint rate in
-  [`player_perform_action_requests`](../src/player_lifecycle.cpp) stays in
+  callee preserves it. The sprint rest scale (`rest_scale`) in
+  [`player_perform_action_requests`](../src/players/player_lifecycle.cpp) stays in
   `xmm2` across several calls in the retail listing.
 - A store through a pointer can make a global lookup necessary again.
-  In [player actions](../src/player_lifecycle.cpp), the secondary pickup
+  In [player actions](../src/players/player_lifecycle.cpp), the secondary pickup
   sets `flags_word` and passes the same player pointer to
   `player_clear_weapon_view`. Looking up the player again after that store
   can introduce another load if the compiler cannot rule out aliasing.
 - [Quad alpha](notes/screen_quads.md) uses a single precision reciprocal.
-  [`pack_alpha`](../src/color_packing.cpp) multiplies by 255 on the x87
+  [`pack_alpha`](../src/base/math/color_packing.cpp) multiplies by 255 on the x87
   stack and converts with `fistp`. Rounding the product to a float before
   conversion can change the integer at a rounding boundary.
 - The linker can give two functions one address. The always true
-  `looping_sound_tracking_data_equal` in [looping sounds](../src/looping_sounds.cpp)
+  `looping_sound_tracking_data_equal` in [looping sounds](../src/sound/looping_sounds.cpp)
   and `c_object_type_definition::can_create_for_view` in
-  [object simulation](../src/simulation_object_entities.cpp) share the same
+  [object simulation](../src/network/simulation/simulation_object_entities.cpp) share the same
   body in the link map. Check the map before assigning another retail marker.
 
 ## Stand-ins: marking functions
 
-Each function marked `// @retail 0x<va>` gets a stand-in caller that keeps it
-in the image and out of line. The build compiles the source as
-`build/gen/<stem>_tu.cpp`: an `#include` of the source, then
+For each `@retail` marker except `vcall` and `adjustor`, the build generates
+a caller to keep a separate copy of the function in the linked program.
+This caller is the stand-in. The build compiles `build/gen/<stem>_tu.cpp`,
+where `<stem>` is the source file's name without `.cpp`. It contains an
+`#include` of the source, then
 `#pragma auto_inline(off)`, `#pragma inline_depth(0)` and the stand-ins. They
 share the source's translation unit, so:
 
@@ -316,34 +344,44 @@ share the source's translation unit, so:
 
   The checker compares it with the compiler's `??_G`/`??_E`.
 - **Implicit destructors:** when retail keeps a class's implicit (non-deleting) destructor out of line, mark it with a standalone `// @retail 0x<va> destructor <class>` line. The marker only names the compiler-generated `<class>::~<class>`; the checker compares its bytes like any other function.
-- **Pointers to virtual member functions:** taking `&T::method` of a virtual method makes the compiler emit a thunk that calls through its vtable slot (`mov eax, [ecx] ; jmp [eax + 0x5c]`). No source function corresponds to it. When retail holds such a thunk, mark it with a standalone `// @retail 0x<va> vcall <vtable offset>` line in the source that takes the pointer. The checker compares it with the compiler's own thunk for that offset (`??_9`); it gets no stand-in, so if nothing in the source takes such a pointer the checker reports it missing. 0x234c5f (`src/postgame_statistics.cpp`) is the model case.
+- **Pointers to virtual member functions:** taking `&T::method` of a virtual
+  method makes the compiler emit a short function called a thunk. It jumps
+  through the method's vtable slot (`mov eax, [ecx] ; jmp [eax + 0x5c]`).
+  In the source that takes the pointer, mark the thunk on a line of its own.
+  Give the byte offset in hex with the `0x` prefix, as in
+  [postgame_statistics.cpp](../src/menus_and_screens/postgame_statistics.cpp):
+  `// @retail 0x234c5f vcall 0x5c`.
+  The checker looks for the compiler's thunk for that offset (`??_9`).
+  If nothing takes the pointer, expect `MISSING`.
 - **Adjustor thunks:** a call through a base class can require a short
   compiler-generated function that adjusts `this` before entering the method.
   Mark it with `// @retail 0x<va> adjustor <class>::<method> <offset>`.
   For a deleting destructor, give just the class and offset, as in
-  `// @retail 0x31bab0 adjustor c_havok_constraint 8`. The vtable supplies
+  `// @retail 0x31bab0 adjustor c_physlib_constraint 8`. The vtable supplies
   the thunk. It gets no stand-in.
 - **Functions called from library code:** callers compiled without LTCG
   can require a game function to keep its standard convention. The build
   looks for callers in `config/functions.csv` whose owner is neither `game`
   nor `eh` and whose `source` is empty. For a marked game function or method
   they call, it stores the address in a generated global. Callers with source,
-  including decompiled Havok functions, do not trigger this rule.
+  including decompiled physics library functions, do not trigger this rule.
 - **Standard convention with no visible reason (last resort):** a few retail functions keep the standard stack convention (`__stdcall`, `ret N`) although nothing in retail's image holds their address and every caller is LTCG code. Under LTCG such a function gets a register convention unless its address escapes. For these, and only these, mark the function with `// @retail 0x<va> standard`. The build then gives it the same generated address global as a function called from library code. That global is data, so the checker never compares it.
   - **When it is allowed:** only after the body matches retail byte for byte with the standard convention, and the ordinary idioms have failed. Write the function `__stdcall` (or as the method it is) as Bungie would have. Never use the marker to steer a function whose retail convention is a register one, and never on stubs or destructors; the build rejects those.
   - **Before the body matches (frame alignment):** the marker may go on an unmatched function when retail's own bytes show the case: its prologue self-aligns its frame (`and esp, -8`), which our build does for such a function only when its address escapes, and it takes no arguments, or retail's callers push every argument as the standard convention does. Its evidence comment says the body doesn't match yet and names the callers the marker lets match. 0x217c40 is the model case.
-  - **Constructors:** C++ cannot take a constructor's address, so for a constructor marked `standard` the build instead compiles a caller without LTCG (as it compiles the stubs): `build/gen/<stem>_standard.cpp`, made of the source's `#include` lines and one function that constructs the class into a volatile buffer, linked as `standard_<stem>.obj` after the stubs. A function that code outside LTCG calls keeps the standard (`thiscall`) convention. The class must be declared in a header the source includes; the constructor's body stays in the source's own LTCG object, and nothing else changes for any other function. The evidence rules below apply as for any function. 0x2c4ea0 (`src/profile_and_variant_screens.cpp`) is the model case: in retail it lies on a call cycle and LTCG keeps the default convention for a cycle member it reaches through a back edge.
+  - **Constructors:** C++ cannot take a constructor's address, so for a constructor marked `standard` the build instead compiles a caller without LTCG (as it compiles the stubs): `build/gen/<stem>_standard.cpp`, made of the source's `#include` lines and one function that constructs the class into a volatile buffer, linked as `standard_<stem>.obj` after the stubs. A function that code outside LTCG calls keeps the standard (`thiscall`) convention. The class must be declared in a header the source includes; the constructor's body stays in the source's own LTCG object, and nothing else changes for any other function. The evidence rules below apply as for any function. 0x2c4ea0 (`profile_and_variant_screens.cpp`) is the model case: in retail it lies on a call cycle and LTCG keeps the default convention for a cycle member it reaches through a back edge.
   - **Abstract classes:** placement new cannot construct an abstract class.
     Use `abstract` instead of `standard` for its constructor, as in
-    `// @retail 0x31bbd0 abstract` in `src/havok_rigid_constraint.cpp`.
-    The stand-in calls the constructor explicitly on the buffer
-    (`p->c::c(...)`, which MSVC accepts). Derived classes call it as usual.
+    `// @retail 0x31bbd0 abstract` in
+    `src/physics_library/constraints/physlib_rigid_constraint.cpp`. The stand-in calls
+    the constructor explicitly on the buffer (`p->c::c(...)`, which MSVC accepts).
+    Derived classes call it as usual.
   - **Evidence for `standard`:** put a comment above the function that records three things:
     1. Retail's body matches only with the standard convention: the build with the marker matches, and without it LTCG moves the arguments into registers.
     2. Retail holds no reference to the function's address: no data or code in retail holds it, and its callers (list them) are all LTCG code that pushes every argument.
     3. Which idioms were tried and what each gave, for example taking a parameter's address (which keeps the arguments on the stack but changes the body) or `/GL-`.
 
-  0x218850 (the sound cache request, `src/sound_cache.cpp`) is the model case.
+  [The sound cache request](../src/sound/sound_cache.cpp) at `0x218850`
+  shows the marker and the `__stdcall` declaration.
 - **Function pointers in data:** a table or struct of function pointers belongs in the source only when retail's data holds those addresses. Write it as that data, named by its retail address. Never use a global, or a dummy parameter, only to steer a calling convention; the `standard` marker above is the only way to do that, and the build, not the source, holds the address.
 
 Stand-ins read arguments from a volatile buffer. For a class or struct
@@ -352,31 +390,33 @@ cannot take a volatile argument.
 
 ## The Bungie-code boundary
 
-Bungie's code ends where the Xbox SDK's D3DX zlib code begins (`0x2cb510`,
-zlib's `compress2`, which `d3dx8.lib` defines; the last game function is
-`0x2cb4e2`). Everything above it in `.text` is libraries and third-party
-code (zlib, XAPI, Havok, CRT, Rockall, voice, WMA, Bink, DSOUND, compiler stubs).
-`config/owners.json` records this: `tools/inventory.py` applies it last, so
-`game` rows in `.text` at or above `game_end` become `other:library`, and each
-entry of `ranges` (`{"start", "end", "owner", "note"}`) sets its rows' owner
-outright. The checker's game totals count only `game` rows.
+The last game function starts at `0x2cb4e2`. The first library function
+starts at `0x2cb510`. Its definition here is
+[`zlib_pack_buffer`](../src/base/zlib_deflate_block.cpp). Its bytes differ
+from retail's, which is why the full check exits 1 even when every game
+and physics library function matches. From `0x2cb510` on, `.text` holds
+libraries and third-party
+code (zlib, XAPI, the physics library, CRT, Rockall, voice, WMA, Bink, DSOUND,
+compiler stubs). `config/owners.json` records this: `tools/inventory.py` applies
+it last, so `game` rows in `.text` at or above `game_end` become `other:library`,
+and each entry of `ranges` (`{"start", "end", "owner", "note"}`) sets its rows'
+owner outright. The checker's game totals count only `game` rows.
 
-## Havok
+## The physics library
 
-Havok, the physics library linked into the game, is decompiled too: its rows
-in `config/functions.csv` have the `owner` `third:havok` (1,436 functions,
-mostly `0x2d0000`–`0x31ffff`), and all of them match. `python tools/check.py`
-counts them on their own line. The rules below still apply when a Havok file
-changes, for example for the whole-game build. Havok was easier than the game
-code in one way: it was a prebuilt library, compiled without LTCG, so its
-conventions don't depend on the rest of the program.
+The physics library linked into the game is decompiled too: its rows in
+`config/functions.csv` have the `owner` `third:physics_library` (1,436
+functions, mostly `0x2d0000`–`0x31ffff`), and all of them match.
+`python tools/check.py` counts them on their own line. Check the `owner`
+column before applying the rules below. Even in `src/physics_library/`,
+a `physlib_` file can contain game code. The library was compiled without
+LTCG, so its calling conventions don't depend on the rest of the program.
 
-- **Flags:** start new Havok library files with `// @flags /O2 /GL-`.
-  Keep the flags of existing files. Some also use `/Ob1` or `/GX`, and
-  `src/havok_tree_overlap.cpp` uses `/Od`. Check the owner before applying
-  this rule. Some `havok_` files contain game code. Leave `/arch:SSE` off
-  for the library. Its `__m128` code needs no such flag, and its scalar
-  code uses x87.
+- **Flags:** start new files of the physics library with `// @flags /O2 /GL-`. Keep the flags of
+  existing files. Some also use `/Ob1` or `/GX`, and
+  `src/physics_library/compound_contacts/physlib_tree_overlap.cpp` uses `/Od`.
+  Leave `/arch:SSE` off new library files. The library's `__m128` code
+  needs no such flag, and its scalar code uses x87.
 - **Conventions:** standard ones. Member functions are `thiscall`. Write free
   functions `__cdecl` explicitly, because the build adds `/Gr` to every file.
   A small struct returned by value comes back through a hidden pointer
@@ -386,39 +426,35 @@ conventions don't depend on the rest of the program.
     `__m128` locals realign their frame (`and esp, -16`), as retail does.
   - Scalars use plain `float`.
   - Every function is 16-byte aligned, with `int3` fill.
-- **Files:** group neighbouring functions in a file named `havok_` and what
+- **Files:** group neighbouring functions in a file named `physlib_` and what
   they do. A new file links after those of `config/source_order.txt`; leave it
   there.
-- **Calls:** Havok calls back into the game through ordinary `cdecl` calls and
-  through a game-provided object's vtable. A Havok function's game callees
-  never change its convention.
-- **Provenance:** name Havok code only by what it does, as with the game's.
-  Never use Havok SDK headers, documentation, samples or source, even versions
-  that were once free to download (see
+- **Calls:** the physics library calls back into the game through ordinary
+  `cdecl` calls and through a game-provided object's vtable. The game
+  functions that the library calls never change its convention.
+- **Provenance:** name the library's code only by what it does, as with the
+  game's. Never use headers, documentation, samples or source from the
+  library's SDK, even versions that were once free to download (see
   [CONTRIBUTING.md](../CONTRIBUTING.md#contribution-provenance)).
 
 ## The whole-program inlining threshold
 
-The compiler's link-time inliner makes some decisions differently once the
-whole program passes a certain size. While developing the build we observed
-that adding about 30 KB of LTCG code anywhere in `src/`, in any link order,
-made small helpers stop inlining across the image. Pull request #28 lost 18
-matches that way, such as `online_task_from_index`'s callers and Bink's allocator.
+The compiler lowers its inlining limit as the program grows. Adding code
+in one file can make the compiler stop expanding calls in another.
+[The inlining limit](INLINE_LIMIT.md#2-the-limit) explains how the compiler
+uses the size of the whole program.
 
 `tools/build.py` keeps the result stable as code is added:
 - It generates `build/gen/ltcg_ballast.cpp` and links the resulting
   `build/obj/ltcg_ballast.obj`. Its 9,000 small functions keep the program
   above the size threshold. The linker drops them because nothing calls them.
-- The ballast is compiled with the compiler's `/d2inlT` inlining-threshold
-  option (`INLINE_THRESHOLD`), set to the value at which the matched code was
-  found. An option on any one object applies to the whole link.
+- The build compiles the ballast with `/d2inlT81` (`INLINE_THRESHOLD`).
+  This sets the starting limit for the whole link. At this program size
+  the compiler subtracts 10, giving a limit of 71.
 
-That value is a sharp optimum for the matched code: a full check one step
-lower loses 4 matches and gains 1, and one step higher loses 8. Don't change
-`INLINE_THRESHOLD` or the ballast without a full `python tools/check.py` run.
-A function that still inlines differently from retail needs a source fix (an
-`inline` helper, `/Ob1`), not a different threshold. The ballast adds roughly
-15 seconds to each link.
+Don't change `INLINE_THRESHOLD` or the ballast without a full
+`python tools/check.py` run. For a single function that inlines differently
+from retail, try an `inline` helper or `/Ob1`.
 
 ## Near functions: the permuter
 
@@ -438,15 +474,18 @@ The permuter finds a function marked `// @retail 0x<va>` or
   for `else if` and nested `if`, or exchange `?:` for `if`/`else`;
 - swap or rotate call arguments, or try `volatile` reads, stores and pointers.
 
-It tries argument rearrangements most often. Git history shows they were
-the last change in about a quarter of the near misses that went on to match.
+It tries argument rearrangements most often. Read [False matches](#false-matches)
+below before keeping one.
 
 The permuter rebuilds each variant in a scratch copy and keeps the lowest
-score. It counts differing instructions and adds one point per four whole
+score. Its score differs from the [checker's](#the-score). It counts
+differing instructions and adds one point per four whole
 bytes of length difference. A difference with no `!!` lines scores 1.
 A score of 0 still needs confirmation with `python tools/check.py <va>`,
 which also checks the targets of absolute address fields.
 
+The default is 200 tries. With `--fast` and `--time-limit`, the search
+uses the time available unless you also give `--tries`.
 `--seed` controls the random choices. A time limit or the order in which
 workers finish can change the result. The permuter prints the best score
 and tries per second. It prints a unified diff when the score improves.
@@ -464,10 +503,8 @@ For near misses, the fast search is usually the better choice:
   improvement is confirmed by a full build. If the reduced image scores the
   original differently from the full image, the search stops at once and says
   to run it without `--fast`, because it would optimise the wrong score.
-- `--jobs N` scores variants in N workers, each on its own scratch root; in a
-  local run four workers covered about six times as many variants per second
-  as one, since a worker's link overlaps the others' compiles. Each worker
-  copies the build cache. With current objects, it can reuse most of them
+- `--jobs N` scores variants in N workers, each with its own scratch folder
+  and copy of the build cache. With current objects, each can reuse most of them
   on the first build. Run a plain check after editing headers so the
   copied objects reflect those edits.
 - `--context <va>` adds another function's units to every reduced image
@@ -480,14 +517,15 @@ For near misses, the fast search is usually the better choice:
   not move together, so read the confirmation line before keeping a variant.
 - `--anneal` lets the search accept some worse variants and restart, so it
   can get past a local minimum.
-- `--batch K` (the batch sieve) builds K variants at a time as renamed copies
+- `--batch K` works for free functions and methods. Leave it off for
+  constructors and destructors. It builds K variants at a time as renamed copies
   of the function in one compile of its source and one link with the reduced
   image's other objects, and keys each copy by its compiled code. Most
   variants compile to code an earlier one already had; those take its score
   with no build, so only variants with new code cost a reduced-image build.
-  K of 32 to 64 suits most functions. A share of the repeats (`--audit`, 5%
-  by default) is scored anyway; one that scores differently from its code's
-  first variant is printed as a hidden change.
+  Try `--batch 32` or `--batch 64`. `--audit` takes a fraction from 0 to 1
+  (default `0.05`). The search scores that share of repeats again and
+  reports a hidden change if the scores differ.
 - `--write-only-match` writes an improvement only if its full-image permuter
   score is 0 and `config/functions.csv` lists every other marked function
   it calls as `matched`. It ignores self-calls and stubs. It reads the
@@ -497,7 +535,9 @@ For near misses, the fast search is usually the better choice:
   call. Wine occasionally wedges a tool at 0% CPU; the call's whole process
   group is then killed and tried once more, so one wedge cannot stall a run.
 
-**False matches.** Under LTCG a function that doesn't match yet takes its
+### False matches
+
+Under LTCG a function that doesn't match yet takes its
 argument registers from its own body. So swapping the arguments at a call to
 such a function can reproduce retail's bytes while passing the wrong values,
 and the checker counts it as a gain. Never keep an argument swap at a call to
@@ -525,26 +565,21 @@ Bungie's code.
 [#9](https://github.com/kirklandsig/halo2-decompiled/issues/9#issuecomment-7468784798).
 They can save a long search:
 
-- **Value-identity rewrites do not change register colouring.**
-  `__assume(cond)`, `t = v + k; t - k`, taking a value's address, `__noop`,
-  and pass-through inline wrappers add no reference that the register
-  allocator counts. This held in plain and LTCG builds alike (tried inside
-  `0x8c5f0`, `0x91f00` and `0x151aa0`). Rewrites like these have broken
-  colouring walls for other compilers; they do not here.
-- **Limits of the measured searches.**
-  Permuter and beam searches over accepted source forms (several thousand of
-  them), template and note miners, control-flow restructuring, and frame
-  packing and flag models found no match in that sample. The differences were mostly register-colouring order, ties in the instruction scheduler
-  and the order of stack slots.
-- **Edits outside the function finish only a body that is already right.**
-  About half of the recent matches came from a change outside the function: a
-  callee's parameter order, `inline` or `/GL-`, a move to an `/Ob0` file, or
-  globals folded into their structure. Retail's call evidence points at the
-  right callee well (5 of 5 such matches, in the top 2 each time), but undoing
-  each of those edits costs only 2 to 11 aligned rows. Across 127 open
-  functions with no owner, 19 full builds of callee edits gained nothing, and
-  most of them lost existing matches. Measure the whole image before keeping
-  one, and a flag move still needs retail's evidence.
+- **Register choice.** In the functions tested, `__assume(cond)`,
+  `t = v + k; t - k`, taking a value's address, `__noop` and inline
+  wrappers that just return their argument did not change which registers
+  the compiler chose. This held with and without LTCG.
+- **Search limits.** Permuter and beam searches over accepted source forms,
+  template and note miners, control-flow restructuring, and frame-packing or
+  flag models found no match when the remaining differences were
+  register-colouring order, instruction-scheduler ties and stack-slot order.
+- **Changes outside the function finish only a body that is already right.**
+  When only a few instructions differ, check the callee's parameter order,
+  `inline` or `/GL-`, a move to an `/Ob0` file, and the layout of shared data.
+  Use retail's calls to decide which callee to investigate, and do not move
+  flags without evidence in retail. Trying callee edits on an unfinished body
+  usually loses existing matches; check the whole program before keeping a
+  change.
 
 ## What a match means
 
@@ -583,10 +618,7 @@ and jump table entries must reach the same offsets in both builds.
   of the source that stands in for a library's, because not every version of
   the library has it. Add a row only after comparing the two functions or
   variables, because a wrong one looks just the same.
-  Of the 5,080 address fields of the matched functions that lead into a
-  library, the comparison settles 4,857. The rest are 188 calls to ten listed
-  functions, 8 calls to functions that do nothing but jump to a listed one,
-  and 27 addresses in tables whose place no library code shows.
+
 - **Absolute addresses.** The checker knows the retail addresses of marked
   functions and of globals listed in `config/globals.csv` or named
   `g_<address>`. It compares offsets from those addresses. For strings and
@@ -633,17 +665,20 @@ must still match.
   `include/` for a name before adding it to a shared header.
 - **Globals:** `g_name`, with a row in `config/globals.csv` that has its
   address and says what it holds. One whose purpose the code does not tell
-  is `g_<address>` and needs no row. `tools/address_fields.py --found` finds
-  the address of a named one from the functions that match.
+  is `g_<address>` and needs no row. After a full check, run
+  `python tools/address_fields.py --found`. It prints candidate rows for
+  named globals whose references in matching functions agree on the address.
+  It leaves `config/globals.csv` alone.
 - **Data layouts:** put a subsystem's structs in a header named after it.
   Check every struct's size, and any offset you are unsure of, with
   `CHECK_SIZE(s_foo, 0x40);` and `CHECK_OFFSET(s_foo, bar, 0x1c);` from
-  `include/layout_checks.h`. This compiler has no `static_assert`.
+  `include/base/layout_checks.h`. This compiler has no `static_assert`.
   For an array member, give `CHECK_OFFSET` the array's name without a
   subscript. Use `unknownNN` only for a member that nothing reads, with
   `NN` its hexadecimal offset.
 - **Declarations:** what other files use is declared once, in the header of
-  the file that defines it (`src/foo.cpp` has `include/foo.h`), with its
+  the file that defines it (`foo.cpp` has `foo.h` in the same folder under
+  `include/`), with its
   calling convention written out. Include that header where you use it. A
   header brings the types it needs (`<stddef.h>` for `wchar_t`: this compiler
   has none of its own) and names a type that it only passes on.
@@ -654,12 +689,15 @@ must still match.
   and nothing else on those lines. Leave `@retail` markers exactly as written.
 - A one-line comment above each `@retail` marker saying what the function does
   helps the next reader most.
-- **Near misses:** when you leave a function unmatched, keep a
-  `// score N (was M):` note above its marker. It says what still differs and
-  what you tried, as short forms with their scores, for example "a pointer
-  local 87; the declarations swapped 91; a 600 s permuter run, none below 84".
-  Add to the list rather than replacing it. Read the note before starting on
-  a function, and don't repeat a listed form without a new reason.
+
+### Near misses
+
+When you leave a function unmatched, keep a `// score N (was M):` note above
+its marker. It says what still differs and what you tried, as short forms with
+their scores, for example "a pointer local 87; the declarations swapped 91; a
+600 s permuter run, none below 84". Add to the list rather than replacing it.
+Read the note before starting on a function, and don't repeat a listed form
+without a new reason.
 
 ## What not to do
 
@@ -676,5 +714,5 @@ must still match.
   address; and no `volatile` function pointers as anchors. Write a global as
   the data retail holds.
 - Do not keep an argument swap at a call to a function that doesn't match yet
-  (see [false matches](#near-functions-the-permuter)).
+  (see [false matches](#false-matches)).
 - Do not commit anything from `orig/`, `sdk/` or `build/`.

@@ -2,13 +2,14 @@
 
 How to start the game on Linux or Windows, get a newer version on Windows, use the keyboard and mouse, quit and play with
 others.
-If you built and started it with `demo.py` under [Run it](../README.md#run-it), go straight to the title screen below.
+If you started the game with `demo.py` under [Run it](../README.md#run-it), skip to
+[the title screen](#the-title-screen).
 
 ## Your copy of the game
 
 The port has no game files in it. You need your own copy, in one of two forms:
 
-- the **image of the disc**, one file. The game plays straight from it, so it has to stay where it is;
+- the **image of the disc**, one file. Keep it in place if you choose to play straight from it;
 - a **folder with the disc's files**: the whole `maps` folder with its map files and `fonts`; `default.xbe` beside it,
   from which the port reads some start-up values of the physics (without it the menus work and the game stops as a level
   begins); and beside both `bink`, the films' folder, without which the films are passed over.
@@ -23,22 +24,28 @@ The port has no game files in it. You need your own copy, in one of two forms:
 
 Choose the disc image or `default.xbe` when the game asks. It remembers your choice for the next start. With an image
 it asks once more: **play from the image**, the usual way, or **copy its files**, 4 to 5 GB. Copy when the image is on a
-slow disk or on one that you take out. After that you can delete the image. If the image is gone or moved at a later
-start, the game says so and asks for it again. You can also drop the image or the folder on the program. `play.sh` and
+slow disk or on one that you take out. Once the copy finishes, the game no longer needs the image.
+If you play straight from the image and later move or delete it, the game asks for it again.
+You can also drop the image or the folder on the program. `play.sh` and
 `play.cmd` start the same game.
 `READ ME FIRST.txt` has the controls and says what your PC needs ([the packages of each Linux
 system](../link/docs/player_folder.md#what-the-folders-need)). On Linux run `sh play.sh --menu` in a terminal in that
 folder to put the game into the desktop's menu.
 
+### The title screen
+
 After the film or the loading screen press Escape at the title. Press Enter to create a profile and Escape to accept the
-suggested name. Choose "Don't Sign In" to reach the main menu.
+suggested name. If asked, choose "Don't Sign In". You should see the main menu.
 
 ## A newer version on Windows
 
-Double-click `update.cmd` in the game's folder. If Windows says that it cannot verify the publisher, choose "Run". The
-file asks before it fetches the newest build from the releases page and puts it in the place of the old one. Your saves,
-settings and map packs stay. If an update was stopped in the middle, the next start of `update.cmd` first puts the old
-build back, without a question. The game itself never looks for a newer build.
+Close `halo2-port.exe` and `check-pc.exe`. If RecompLauncher installed the game, let it do the updates.
+Otherwise double-click `update.cmd` in the game's folder. If Windows says that it cannot verify the publisher, choose "Run" when
+you have the folder from this project's releases page, else "Cancel". The file asks before it fetches the newest build
+from the releases page and puts it in the place of the old one. Your saves, settings and map packs stay.
+When you see `Done`, start the game as before. If an interrupted update left `halo2-port.exe` in the
+backup folder alone, the next start of `update.cmd` puts the old files back without asking.
+The game itself never looks for a newer build.
 
 ## The keys
 
@@ -67,8 +74,9 @@ still hold and press it again.
 
 Two can play the campaign on one screen, and up to four a match: in the main menu choose the campaign and then the
 cooperative game, or Split Screen. On the next screen everybody else presses A on a gamepad of their own (at the
-keyboard Enter) and chooses or makes a profile. When all are there, the one who chose the game goes on to the lobby with
-A and starts the game there. A gamepad can still be plugged in on these screens.
+keyboard Enter) and chooses or makes a profile. For a new profile, press Start to accept the suggested name
+and B to close the profile menu (Escape and Backspace on the keyboard). When everybody is signed in,
+player one presses A to reach the lobby and starts the game there. A gamepad can still be plugged in on these screens.
 
 One can play with the keyboard and the mouse, the others have a gamepad each. With a gamepad for everybody nobody needs
 the keyboard. When a gamepad goes, the game asks for it: plug it in again and press A on it. One player at a time can
@@ -77,7 +85,7 @@ open the menu during a match, as on the console.
 ## To quit
 
 Close the game's window once and wait. Leave the text window open. In a solo campaign this saves your last checkpoint,
-in system link it leaves the session. Ctrl+C skips both. See [what happens on
+in system link it leaves the session. Ctrl+C in the terminal or text window skips both. See [what happens on
 close](../window/docs/closing.md#closed-in-a-campaign-level).
 
 ## With other people
@@ -86,6 +94,7 @@ System Link in the main menu finds other PCs that run the port on the same netwo
 its own form of the packets. [Playing together](../online/docs/playing_together.md) has the steps for everybody, the
 firewall's too, and what to do when two PCs do not find each other.
 
-**Over the internet** you can use a VPN to join the PCs into one private network. A tester did it with Radmin VPN and
-no setting: make a room, let every PC join it, and the game appears in the list. If the list stays empty, see
-`PORT_ONLINE_BROADCAST` in [Playing together](../online/docs/playing_together.md).
+**Over the internet** you can use a VPN to join the PCs into one private network. A tester did it
+with Radmin VPN and no extra setting: make a room, have every PC join it, and follow the same
+System Link steps. If the list stays empty, see `PORT_ONLINE_BROADCAST` in
+[Playing together](../online/docs/playing_together.md).

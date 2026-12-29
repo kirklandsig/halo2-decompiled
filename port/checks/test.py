@@ -40,7 +40,7 @@ import test_settings  # noqa: E402  (port/test_settings.py)
 # a fault mended: its number in faults_test.cpp, the checker's word that found it, the kind of
 # finding that must not come any more, and what it was
 FAULTS = (
-    (1, "bool", "bool", "a sound's count of pitch ranges read as a bool (src/sound_playback.cpp, sound_definition_can_play)"),
+    (1, "bool", "bool", "a sound's count of pitch ranges read as a bool (sound_playback.cpp, sound_definition_can_play)"),
 )
 
 
@@ -79,6 +79,7 @@ def test_promises(checks, probe, log):
         text = "\n".join(f.read_text() for f in sorted(OUT.glob(stem.name + "_log.*")))
         got = checks.reports.findings(text)
         names = [(f["kind"], f["function"]) for f in got]
+        # (without the checker's library a report has the name that the source gives, which has no class: promises.c)
         want = broken if len(words) > 1 else [(k, n.split("::")[-1]) for k, n in broken]
         check(p.returncode == 0 and names == want and all(f["count"] == 1 for f in got),
               "promises, %s: each broken promise of the source is one report, and the program goes on" % what,
@@ -121,9 +122,12 @@ def rows_of_parts(checks, states, probe, log):
         [(pools_test.test_pools, checks, probe, log)],
         [(test_thread, log), (command_test.test_other_command, log)],
         [(races_test.test_races, checks, reports, log), (races_test.test_at_once, checks, reports, log),
-         (races_test.test_no_room, checks, reports, log),
-         (races_test.test_races_command, log), (races_test.test_waits_followed, checks),
-         (races_test.test_windows_waits_followed, checks), (races_test.test_entries, checks, log)],
+         (races_test.test_ending, checks, reports, log), (races_test.test_no_room, checks, reports, log)],
+        [(races_test.test_races_command, "in-order", (), log)],
+        [(races_test.test_races_command, "racing", (*races_test.RACES, races_test.RACES_IN_LIBRARY), log)],
+        [(races_test.test_races_refused, log)],
+        [(races_test.test_entries, checks, log), (races_test.test_waits_followed, checks),
+         (races_test.test_windows_waits_followed, checks), (races_test.test_left_out, checks)],
         [(test_faults, checks, probe, log), (test_promises, checks, probe, log)],
         [(command_test.test_names, checks, states), (command_test.test_checkers, checks),
          (command_test.test_reports, reports), (command_test.test_function_names, reports), (command_test.test_list, reports),

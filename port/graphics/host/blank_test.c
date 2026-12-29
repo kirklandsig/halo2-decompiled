@@ -44,11 +44,11 @@ static long long blanks_after_wait(long long count)
 	return blanks;
 }
 
-static double test_own_seconds(void)
+static double thread_processor_seconds(void)
 {
-	struct timespec own;
-	clock_gettime(CLOCK_THREAD_CPUTIME_ID, &own);
-	return (double)own.tv_sec + 1e-9 * (double)own.tv_nsec;
+	struct timespec cpu;
+	clock_gettime(CLOCK_THREAD_CPUTIME_ID, &cpu);
+	return (double)cpu.tv_sec + 1e-9 * (double)cpu.tv_nsec;
 }
 
 int main(void)
@@ -56,7 +56,7 @@ int main(void)
 	enum { WAITS = 60, DEFAULT_REFRESH_HZ = 60, BLANKS_PER_PICTURE = 2, STARTUP_BLANK_LIMIT = 1000 };
 	double const allowance_seconds = 0.05;
 	double const cpu_fraction_denominator = 20.0;   /* At most 1/20 of elapsed time on the processor. */
-	double begun, own, took;
+	double begun, cpu, took;
 	long long first;
 	int i, late = 0, early = 0;
 	port_D3DDevice_SetVerticalBlankCallback(count_blank);
@@ -66,7 +66,7 @@ int main(void)
 		first = blanks + BLANKS_PER_PICTURE;
 	while (blanks_after_wait(first) != first && first < STARTUP_BLANK_LIMIT);
 	begun = test_seconds();
-	own = test_own_seconds();
+	cpu = thread_processor_seconds();
 	/* two blanks a picture, as in a level */
 	for (i = 1; i <= WAITS; i++)
 	{
@@ -76,13 +76,14 @@ int main(void)
 		late += come > expected;
 	}
 	took = test_seconds() - begun;
-	own = test_own_seconds() - own;
-	printf("%d waits of two blanks: %.0f ms, %.1f ms of the processor, %d late\n", WAITS, 1e3 * took, 1e3 * own, late);
+	cpu = thread_processor_seconds() - cpu;
+	printf("%d waits of two blanks: %.0f ms, %.1f ms of the processor, %d late\n", WAITS, 1e3 * took, 1e3 * cpu, late);
 	test_check("no wait ends before its blank",
 		!early && took > BLANKS_PER_PICTURE * WAITS / (double)DEFAULT_REFRESH_HZ - allowance_seconds);
 	test_check("and it ends with that blank", !late);
-	test_check("the thread sleeps meanwhile", own < took / cpu_fraction_denominator);
-	/* (the next one is kept away meanwhile: a wait for it would show) */
+	test_check("the thread sleeps meanwhile", cpu < took / cpu_fraction_denominator);
+	/* (The count is still at AWAITED, so count_blank holds back the next blank.
+	   A wait that slept until that blank would change the count.) */
 	first = blanks;
 	port_blank_wait(&blanks, first - 5);
 	port_blank_wait(&blanks, first);

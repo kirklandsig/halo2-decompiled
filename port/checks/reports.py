@@ -1,18 +1,23 @@
 """port/checks/reports.py: what the checkers said, read, sorted against the list of what is known, and written down.
 
 A report is what a checker writes at one moment; a finding is a place, with the number of reports that named it. The list is
-known.tsv: one line for each place that is known, with what it is (the console does the same, harmless on a PC, the port's
+known.tsv: one line for each kind of finding that is known in a function, with what it is (the console does the same, harmless on a PC, the port's
 own code, or open: the port answers differently and nothing is mended) and the reason. A finding that no row holds for is
-new."""
+new.
+
+Begin with report, the last function: it does all of this, one step after the other."""
 
 import bisect
 import collections
 import re
+import sys
 from pathlib import Path
 
 from race_reports import race_findings, race_limits
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.append(str(ROOT / "tools"))
+import source_tree  # noqa: E402
 KNOWN = ROOT / "port" / "checks" / "known.tsv"
 
 MINIMAL_LINE = re.compile(r"^(\w+) at 0x([0-9a-f]+)$")
@@ -89,8 +94,10 @@ def ub_kind(message):
 
 
 def float_differs(message):
-    """A float outside a whole number's range where the console's two ways of
-    converting and the port's one do not give the same: only past 32 bits."""
+    """Whether the console and the port turn a report's float into different
+    numbers. The console's two ways of converting and the port's one differ
+    only past 32 bits. True as well when the report has no number that can be
+    read."""
     m = re.match(r"(-?[0-9.einfa+-]+) is outside the range", message)
     if not m:
         return True
@@ -138,9 +145,16 @@ def address_row(report, function, names, access):
 
 
 def findings(text):
-    """The reports of one or more logs as findings: a list of dicts with checker, kind, where (file:line:column for the
-    undefined-behaviour checker, else the first function of the program below the checker's own entries), function, detail,
-    callers (the next functions up) and count."""
+    """The reports of one or more logs as findings: a list of dicts, each with
+    checker, kind, function, and file ("" for the address checker);
+    where: file:line:column for the undefined-behavior checker, else the first function of the program below the checker's
+    own entries;
+    detail: the first report's words; details: a list of them, with up to three others that the undefined-behavior checker
+    said of the same place;
+    callers: the next functions up; count: the number of reports;
+    acts and types, filled for alignment reports alone: how often each thing was done at the odd address, and each type
+    with the alignment that it asks for and one address that came.
+    minimal_findings and race_reports.py make findings with the same fields, but without detail."""
     found, lines, i = collections.OrderedDict(), text.splitlines(), 0
     while i < len(lines):
         undefined = UB_LINE.match(lines[i])
@@ -170,7 +184,7 @@ def findings(text):
 
 def map_functions(path):
     """The functions of a Windows program by its map, in the order of their addresses: [(address, name, source file)]."""
-    rows = []
+    rows, game_files = [], source_tree.by_name()
     for line in open(path, errors="replace"):
         m = MAP_LINE.match(line)
         if m:
@@ -178,7 +192,7 @@ def map_functions(path):
             if source.startswith("port/"):
                 source += ".c" if (ROOT / (source + ".c")).exists() else ".cpp"
             else:
-                source = "src/%s.cpp" % source
+                source = game_files.get(source + ".cpp", source)
             rows.append((int(m.group(2), 16), plain_function(m.group(1)), source))
     return sorted(rows)
 
@@ -203,8 +217,8 @@ def read_known(path=KNOWN):
     """The list of what is known: rows of checker, kind, file, function,
     class and reason, by tabs; "#" starts a comment. A row holds for every
     place of its kind in its function of its file (the two other checkers
-    name no file, so a row of theirs holds for the function; of a race it is
-    two, and the file has the one that shares its value with the other)."""
+    name no file, so a row of theirs holds for the function. A race's row
+    names both functions, "one and other", and the file of either)."""
     rows = []
     for number, line in enumerate(Path(path).read_text().splitlines(), 1):
         if not line.strip() or line.lstrip().startswith("#"):

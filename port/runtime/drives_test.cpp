@@ -11,14 +11,14 @@
    test.py makes these folders under HALO2_PORT_ROOT before the run, since a
    Windows program cannot make them: "full", whose files are links to a
    device that is always full; "forbidden", which nobody may write in;
-   "held", with a file nobody may open; and "unlisted", which this user may
-   not list.
+   "held", with a file nobody may open; "failing", with a file that cannot
+   be read; and "unlisted", which this user may not list.
 
    HALO2_PORT_TEST_MODE:
    - unset or empty: the game starts with working folders, then the test
      tries each cause of a drive warning;
-   - small: the start with the larger copies' folder on a disk too small for
-     them; small-both: with both folders there;
+   - small: the start with the folder of n: on a disk too small for its
+     copies of the maps; small-both: with the folders of z: and n: there;
    - second: the start while another copy has the folder of z: the program
      ends with status 2; second-saves, second-maps: the same with the folder
      of u: and n: respectively;
@@ -27,11 +27,11 @@
    - ending: the start while another copy that has them is still ending: the
      program waits for it and goes on;
    - look: with HALO2_PORT_DATA_CHECK set the look is made before main;
-   - room, room-now, room-forbidden, room-many: the game asks for the
-     console's page for making room for its saves, which ends the program:
+   - room, room-now, room-forbidden, room-away, room-many: the game asks for
+     the console's page for making room for its saves, which ends the program:
      with less room on the disk of u: than it wants, with enough of it, with
-     a folder it may not write in, and as it does when it has as many saves
-     as it can list. */
+     a folder it may not write in, with one that is not there and cannot be
+     made, and as it does when it has as many saves as it can list. */
 
 #include "test.h"
 #include "test_root.h"
@@ -53,19 +53,25 @@ extern "C" int __cdecl _close(int file);
 extern "C" int __cdecl chmod(const char *path, unsigned int mode);
 
 static char g_root[600];
-static bool g_last_line, g_watch_trials;
+static bool g_player_told, g_watch_trials;
 static char g_trial[1100];
 
+/* The linker's --wrap option sends the runtime's calls of
+   port_player_say_end and unlink (port_host_unlink on Windows) to the
+   __wrap_ functions below. Each notes something for the test, then makes
+   the real call. The first notes that the player has been told why the
+   program ends. The second checks, while g_watch_trials is set, that two
+   write trials in a row use different file names. */
 extern "C" void __cdecl __real_port_player_say_end(const char *prefix, const char *text);
 extern "C" void __cdecl __wrap_port_player_say_end(const char *prefix, const char *text)
 {
-	g_last_line = true;
+	g_player_told = true;
 	__real_port_player_say_end(prefix, text);
 }
 
 static void __cdecl second_ended()
 {
-	TEST_CHECK("XMountSecondaryUtilityDrive", "the warning reaches the player before exit", g_last_line);
+	TEST_CHECK("XMountSecondaryUtilityDrive", "the warning reaches the player before exit", g_player_told);
 }
 
 #ifdef __ELF__
@@ -256,7 +262,9 @@ static void check_map_copies_and_other_files(bool keep)
 		stay == sizeof(g_others) / sizeof(g_others[0]));
 }
 
-/* the saved games test.py puts on the drive before the start */
+/* Checks which of the saved games on u: the start has taken away and which
+   it has left. make_drives_folders in output_checks.py makes them before
+   the start and says what each number stands for. */
 static void the_saves()
 {
 	TEST_CHECK("XMountSecondaryUtilityDrive", "takes away a save with a name and no file, and one with neither",
@@ -359,8 +367,9 @@ static void the_players_folder_goes()
 {
 	HANDLE file;
 	put("HALO2_PORT_DRIVE_D", "copy");
-	/* (a line of the test's own between the runtime's: none for this folder
-	   before it is there) */
+	/* The OutputDebugStringA call below writes a line of the test's own.
+	   drives_line_checks expects it before any line of the runtime's about
+	   this folder: a folder that was never there gets no warning. */
 	TEST_CHECK("CreateFileA", "a folder a setting names for d: is not made",
 		test_open("d:\\a.map", GENERIC_READ, OPEN_EXISTING) == INVALID_HANDLE_VALUE &&
 		GetLastError() == ERROR_PATH_NOT_FOUND && !is_there("p:\\copy"));
@@ -427,7 +436,7 @@ static void __cdecl room_ended()
 }
 
 /* Requests the dashboard page for making room for saves, as
-   xbox_open_system_menu does in src/xbox_image_launch.cpp.
+   xbox_open_system_menu does in src/main/xbox_image_launch.cpp.
    The request gives the drive and the number of 16 KB blocks needed.
    When the game has as many saves as it can list, it leaves both
    parameters at zero. */
@@ -436,12 +445,12 @@ static void ask_for_room(const char *mode)
 	static LAUNCH_DATA data;
 	LD_LAUNCH_DASHBOARD *dashboard = (LD_LAUNCH_DASHBOARD *)&data;
 	ULARGE_INTEGER available, total, free_bytes;
-	const bool known = GetDiskFreeSpaceExA("u:\\", &available, &total, &free_bytes) != 0;
+	const bool known = (GetDiskFreeSpaceExA("u:\\", &available, &total, &free_bytes) != 0) != test_same(mode, "room-away");
 	DWORD blocks = 1, count;
 	char path[100];
-	const bool forbidden = test_same(mode, "room-forbidden");
+	const bool can_save = !test_same(mode, "room-forbidden") && !test_same(mode, "room-away");
 	/* two saves, 300,000 bytes of profile data in all */
-	for (int i = 0; i < 2 && !forbidden; i++)
+	for (int i = 0; i < 2 && can_save; i++)
 	{
 		static char bytes[150000];
 		TEST_CHECK("XCreateSaveGame", "(a save is made)",
@@ -545,7 +554,7 @@ int main()
 	printf("ROOT %s\n", g_root);
 	if (test_same(mode, "second") || test_same(mode, "second-saves") || test_same(mode, "second-maps"))
 		return a_second_copy(mode);
-	if (test_same(mode, "room") || test_same(mode, "room-now") || test_same(mode, "room-forbidden") || test_same(mode, "room-many"))
+	if (strncmp(mode, "room", 4) == 0)
 	{
 		XMountSecondaryUtilityDrive();
 		ask_for_room(mode);

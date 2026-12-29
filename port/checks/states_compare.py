@@ -10,7 +10,9 @@ import struct
 # --------------------------------------------------------- the lines of a run
 
 def read_states(path):
-    """A run's lines: (the columns' names, {tick: the line's words}). A line cut short by the run's end is left out."""
+    """A run's lines: (the columns' names, {tick: the line's words}). The tick is the first column: the game's own tick, and
+    100,000 more for each beginning after the first (a level, or a return to a checkpoint). A line cut short by the run's
+    end is left out."""
     lines = [line.rstrip("\n").split("\t") for line in open(path)]
     if not lines or lines[0][0] != "tick":
         raise ValueError("%s has no line of names" % path)
@@ -61,8 +63,10 @@ SEEN = {"lights", "decals", "decal_vertex_cache", "cached_object_render_states",
 
 
 def compare(a, b, again=None):
-    """The two builds' runs, and the first build's second run: (the summary's lines, {column: first tick} of what is
-    the compiler's)."""
+    """Compares the runs a and b of two builds. again is a second run of a's build: what differs between those two is not
+    the compiler's doing. Returns (the summary's lines, {column: the first tick that differs}). The second value has only
+    the columns that differ between the builds alone, without those of SEEN. It is {"tick": 0} when a and b have no tick in
+    common."""
     ticks, found = part(a, b)
     if not ticks:
         return ["states: the two runs have no tick in common"], {"tick": 0}
@@ -92,7 +96,9 @@ def compare(a, b, again=None):
 
 # ------------------------------------------------- the fields of a whole state
 
-MARK = 0x64407440           # in the head of every table (include/data_array.h), at MARK_AT
+# A table's head is s_record_pool (include/base/data_array.h). It is HEAD bytes long, and the records follow it. It has the name at
+# 0, the number of records at 0x20, the size of a record at 0x24, MARK at MARK_AT and the address of the records at 0x44.
+MARK = 0x64407440           # in the head of every table (include/base/data_array.h), at MARK_AT
 MARK_AT = 0x2c
 HEAD = 0x4c
 OBJECT_MOST = 0x4000        # no object is longer
@@ -123,7 +129,9 @@ def tables_of(state):
 
 
 def objects_of(state, base, table):
-    """The objects that the records of their table lead to, in the order in which they lie in their heap: [Object]."""
+    """The objects that the records of their table lead to, in the order in which they lie in their heap: [Object].
+    A record is s_object_header_datum (include/objects/object_datum.h): 0 in its first two bytes when it is free, the object's kind
+    at 3 and the object's address at 8."""
     found = []
     for record in range(table.records):
         entry = table.begin + record * table.size

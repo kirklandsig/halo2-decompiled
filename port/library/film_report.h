@@ -1,5 +1,6 @@
 /* What the film player tells about the films. Part of movie.c.
-   On every system a line on standard error says what went wrong. A film that plays well writes none.
+   On every system lines on standard error say what went wrong, and at which picture the game closed a film before its
+   end. A film that plays to its end without a fault gets no such line.
    In an app each film also has one line that stays in the report of the run (film_note and what follows it):
    its size, its length and its sound, what went wrong, and how far the game played it. */
 #ifndef PORT_LIBRARY_FILM_REPORT_H
@@ -22,8 +23,9 @@ static void film_buttons_down(char *text, size_t size)
 /* ---- the app's report ---- */
 
 #ifdef PORT_APP
-/* The game has three films. The fourth place is for a line on all of them together. */
-enum { film_noted_most = 4 };
+/* The game has three films. The fourth place is for a line on all of them together.
+   All four lines must fit in PORT_KEPT_FILMS_BYTES (compat/not_x86/app_internal.h). */
+enum { film_noted_most = 4, film_noted_line_bytes = 640 };
 static struct film_noted {
     char name[40];       /* the file's own, without its folder: the report shows no paths */
     char facts[120];     /* its size, length and sound track */
@@ -53,7 +55,7 @@ static struct film_noted *film_noted_place(const char *name)
 /* Hands all films' lines to the report in the place of the ones before. The caller holds the lock. */
 static void film_noted_keep(void)
 {
-    char text[film_noted_most * 640];
+    char text[film_noted_most * film_noted_line_bytes];
     size_t used = 0;
     unsigned i;
     text[0] = 0;
@@ -133,11 +135,13 @@ static void film_note_closed(const char *name, unsigned number, double seconds, 
 
 /* ---- standard error ---- */
 
-/* Tells of a failure. The app's report has the last one of each film. Standard error gets each once for a film's name, and
-   a limited number in all, because the idle menu keeps trying to open the same film. */
+/* Tells of a failure on standard error and in the app's report. The report has the last one of each film. Standard error
+   gets each once for a film's name, and a limited number in all, because the idle menu keeps trying to open the same film.
+   why must be a fixed text that is never changed or freed. Its address is kept and tells one failure from another.
+   The list of what was said keeps each name as its 32-bit FNV-1a hash. */
 static void film_report_once(const char *name, const char *why)
 {
-    static struct { uint32_t name; const char *why; } said[32];
+    static struct { uint32_t name_hash; const char *why; } said[32];
     static unsigned count;
     static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
     uint32_t hash = 2166136261u;
@@ -149,10 +153,10 @@ static void film_report_once(const char *name, const char *why)
         hash = (hash ^ (uint8_t)*p) * 16777619u;
     pthread_mutex_lock(&lock);
     for (i = 0; i < count; ++i)
-        if (said[i].name == hash && said[i].why == why)
+        if (said[i].name_hash == hash && said[i].why == why)
             fresh = 0;
     if (fresh && count < sizeof(said) / sizeof(said[0])) {
-        said[count].name = hash;
+        said[count].name_hash = hash;
         said[count].why = why;
         ++count;
     } else {

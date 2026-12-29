@@ -7,7 +7,7 @@
 #include <string.h>
 #include <time.h>
 
-static int polls, offset_ok, refused, sleep_attempts;
+static int polls, offset_ok, sleep_refused, sleep_attempts;
 static int free_port;                 /* what a claim gives: -1, none is free */
 
 static char crlf_lines[] = "pad 1 plug\r\npad 1 plug\r\n";
@@ -32,11 +32,15 @@ static int seek_line(FILE *file, long offset, int origin)
 	return fseek(file, offset, origin);
 }
 
+/* Takes the place of nanosleep. On the second poll of the file it ends the
+   calling thread, since menu_pad_thread polls forever. While "sleep_refused" is
+   set it counts the calls in sleep_attempts, and the first one fails with
+   EINVAL. */
 static int pause_for(const struct timespec *duration, struct timespec *left)
 {
 	if (polls == 2)
 		pthread_exit(NULL);
-	if (refused && !sleep_attempts++)
+	if (sleep_refused && !sleep_attempts++)
 	{
 		errno = EINVAL;
 		return -1;
@@ -44,6 +48,9 @@ static int pause_for(const struct timespec *duration, struct timespec *left)
 	return nanosleep(duration, left);
 }
 
+/* menu_pad.c is compiled into this file with its file and sleep calls
+   replaced. "constructor" becomes "unused", so menu_pad_begin does not run
+   before main, and main starts the thread itself. */
 #define constructor unused
 #define fopen script
 #define fseek seek_line
@@ -54,7 +61,7 @@ static int pause_for(const struct timespec *duration, struct timespec *left)
 #undef fopen
 #undef constructor
 
-static int calls, done;
+static int calls, done, read_registrations;
 enum button_state { RELEASED, A_PRESSED, DIGITAL_PRESSED };
 static enum button_state sequence[3];
 int PORT_HOST_CALL port_host_fault_stack(void) { return 0; }
@@ -62,8 +69,8 @@ void PORT_HOST_CALL port_host_interrupt(void) { abort(); }
 int PORT_HOST_CALL port_gamepad_claim(void) { return free_port; }
 void PORT_HOST_CALL port_gamepad_backend_calls(void (PORT_HOST_CALL *read)(int), void (PORT_HOST_CALL *send)(void))
 {
-	(void)read;
-	(void)send;
+	if (read == menu_pad_before_read && !send)
+		read_registrations++;
 }
 void PORT_HOST_CALL port_gamepad_set_state(int port, unsigned short bits, const unsigned char analog[8],
 	short lx, short ly, short rx, short ry)
@@ -123,7 +130,7 @@ static int reads_and_releases(void)
 	if (calls != 2 || sequence[1] != A_PRESSED)
 		return 0;
 	menu_pad_before_read(0);
-	if (calls != 2)  /* the second read still sees A */
+	if (calls != 2)  /* The third read sees A down for the second time. */
 		return 0;
 	menu_pad_before_read(0);
 	menu_pad_before_read(0);
@@ -140,6 +147,23 @@ static int reads_and_releases(void)
 	return calls == 3 && sequence[0] == DIGITAL_PRESSED && sequence[1] == RELEASED && sequence[2] == RELEASED;
 }
 
+/* The first plug, both file polls and the tap each install the read callback.
+   A valid steer line installs it again, while an invalid line leaves it alone. */
+static int registers_for_reads(void)
+{
+	char steer[] = "steer 1000 left -1 1", too_few[] = "steer 0", too_many[] = "steer 1001";
+	const int before_steer = 1 + 2 + 1; /* plug, polls, tap */
+	if (read_registrations != before_steer || menu_pad_whole_line(too_few) || menu_pad_whole_line(too_many))
+		return 0;
+	/* Continue a run of steer lines so this one adds no start message. */
+	menu_pads[0].steers = 1;
+	menu_pads[0].steer_last = menu_pad_now();
+	if (read_registrations != before_steer || !menu_pad_whole_line(steer))
+		return 0;
+	return read_registrations == before_steer + 1 && menu_pads[0].steer_left == 1000 &&
+		menu_pads[0].steer.sticks[0] == -32767 && menu_pads[0].steer.sticks[1] == 32767;
+}
+
 int main(void)
 {
 	pthread_t thread;
@@ -150,9 +174,9 @@ int main(void)
 		return 2;
 	printf("%s resume after two CRLF lines\n", offset_ok ? "PASS" : "FAIL");
 	polls = 0;
-	refused = 1;
+	sleep_refused = 1;
 	menu_pad_sleep(0.001);
-	refused = 0;
+	sleep_refused = 0;
 	printf("%s stop on a permanent sleep error\n", sleep_attempts == 1 ? "PASS" : "FAIL");
 	if (pthread_create(&thread, NULL, read_pad, NULL))
 		return 2;
@@ -164,7 +188,10 @@ int main(void)
 	int released = reads_and_releases();
 	if (!released)
 		fprintf(stderr, "FAIL tap duration or steering release\n");
+	int registered = registers_for_reads();
+	if (!registered)
+		fprintf(stderr, "FAIL gamepad read callback or steering limits\n");
 	int told = no_port_is_told();
 	printf("%s no port free for a second gamepad\n", told ? "PASS" : "FAIL");
-	return !tapped || !offset_ok || sleep_attempts != 1 || !told || !released;
+	return !tapped || !offset_ok || sleep_attempts != 1 || !told || !released || !registered;
 }

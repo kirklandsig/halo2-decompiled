@@ -1,9 +1,10 @@
-// Compares the render request for an object without a depth group. Checks the
-// depth group type separately because the console code can leave it unset.
+// Compares the render request for an object without a depth group. A depth group keeps
+// transparent surfaces together in draw order. Checks the depth group type separately
+// because the console code can leave it unset.
 // @part a agree: selected fields of the render request apart from its depth group type
 // @part b differ: the depth group type
 
-#include "../../../src/visible_object_submit.cpp"
+#include "../../../src/rendering/visible_object_submit.cpp"
 #include "numbers.h"
 
 s_render_view_storage g_render_view_storage;
@@ -45,8 +46,8 @@ static void port_test(void)
 	static s_record_pool pool;
 	static s_object_header_datum record;
 	static s_object_common_datum instance;
-	static byte list_memory[sizeof(c_entry_list)];
-	c_entry_list &list = *(c_entry_list *)list_memory;
+	static byte list_memory[sizeof(c_visible_item_list)];
+	c_visible_item_list &list = *(c_visible_item_list *)list_memory;
 	static short flags, markers;
 	static long objects;
 	long counter = 0;
@@ -55,7 +56,7 @@ static void port_test(void)
 	pool.data = (byte *)&record;
 	g_object_headers = &pool;
 	list.count = 1;
-	list.entry_flags = &flags;
+	list.item_flags = &flags;
 	list.item_indices = &objects;
 	list.cluster_mask_indices = &markers;
 	port_query.lists[_visibility_list_objects] = &list;

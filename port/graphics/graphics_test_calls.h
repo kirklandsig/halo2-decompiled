@@ -1,6 +1,8 @@
 /* port/graphics/graphics_test_calls.h declares the device functions that tests use to inspect
    memory, read counters and change settings. The notes beside a frame file print most counters.
-   The game calls none of these functions.
+   The game calls none of these functions. The device and the program use some of them for their own
+   work too, among them port_video_alloc, port_stop_begin, port_level_passes, port_vulkan_on,
+   port_vulkan_again and port_vulkan_end.
 
    Start at the section for the part of the device you want to test. Memory and waits come first,
    followed by the drawing stages, frames, visibility tests and other counters. The last section
@@ -39,12 +41,11 @@ int __cdecl port_video_contains(DWORD physical, size_t bytes);
 void __cdecl port_video_usage(size_t *used, size_t *free_bytes);
 /* whether the write-combined view could be mapped */
 int __cdecl port_video_has_write_combined_view(void);
-/* the device's own host threads, the vertical blank's
-   (graphics_device.c) and the frame file's writer (graphics_frame_file.c),
-   each call port_host_fault_stack (port/runtime/host_faults.h) first, so
-   a stack overflow on them is reported; what it gave each (1 an
-   alternate signal stack, 0 none, -1 the thread not run yet), for the
-   tests */
+/* Returns what port_host_fault_stack (port/runtime/host_faults.h) gave the
+   vertical blank's thread (graphics_device.c), for the tests: 1 an alternate
+   signal stack, 0 none, -1 the thread has not run yet. The device's own host
+   threads call it first, so a stack overflow on them is reported. The other
+   one is the frame file's writer (port_frame_writer_fault_stack) */
 int __cdecl port_vblank_fault_stack(void);
 /* around a call in which the game's thread may wait for the host (a draw, a
    present, a wait for the drawing): the vertical blanks that come meanwhile
@@ -115,13 +116,24 @@ int __cdecl port_program_code_choose(int mode);
 void __cdecl port_program_code_counts(unsigned long counts[6]);
 /* the runs of four lanes, and the vertices they ran */
 void __cdecl port_program_four_counts(unsigned long *runs, unsigned long *lanes);
-/* the four-lane runs' scalar steps planned for all four lanes at
-   once (operations 1 to 4 and some powers and logarithms) and lane by lane */
+/* Reports how many scalar steps the plan assigns to all four lanes at once
+   and how many it assigns to one lane at a time. The first group includes
+   moves, reciprocals, clamped reciprocals and reciprocal square roots.
+   It also includes powers and logarithms when the result's z component
+   is not needed. */
 void __cdecl port_program_wide_counts(unsigned long *wide, unsigned long *lane_steps);
 /* of a draw's vertices through indices, those taken from the
    draw's own earlier run of the same index; with the vertex plan's check,
    those also run again and compared, and those that differed */
 void __cdecl port_stream_reuse_counts(unsigned long *reused, unsigned long *checked, unsigned long *different);
+/* port_stream_parts_counts reports two counts.
+   [0] Vertices for which only x, y, z and w were worked out at first.
+   [1] Those of them that got their other results later (port_vertices_finish).
+
+   port_stream_parts_choose turns this way of running a draw on (1) or off (0),
+   as HALO2_PORT_VERTEX_PARTS does, and returns the setting before. */
+void __cdecl port_stream_parts_counts(unsigned long counts[2]);
+int __cdecl port_stream_parts_choose(int mode);
 /* the draws from the streams whose reads were worked out once
    (HALO2_PORT_STREAM_PLAN); with its check, the vertices read both ways
    and compared, and those that differed */
@@ -154,7 +166,7 @@ void __cdecl port_raster_number_from(unsigned long number);
 /* the bytes of triangles the queue's places have room for, now and at most */
 void __cdecl port_raster_lists_bytes(unsigned long bytes[2]);
 
-/* ---- the software pixel stage (graphics_samplers.c) ---- */
+/* ---- the software pixel stage (graphics_samplers.c, graphics_pixel.c) ---- */
 
 /* Reports seven texture sampling counts in array order.
    [0] Flat textures read as cube maps.
@@ -165,6 +177,9 @@ void __cdecl port_raster_lists_bytes(unsigned long bytes[2]);
    [5] Stages set up with a depth texture.
    [6] Pixels read through the shadow comparison. */
 void __cdecl port_pixel_kind_counts(unsigned long counts[7]);
+/* lays a surface's later layers so many depth steps nearer than it (HALO2_PORT_LAYERS_NEARER); returns the number
+   before, which is less than 0 while the setting is not read yet */
+float __cdecl port_pixel_layers_nearer_choose(float steps);
 /* how many triangles read a texture past level 0 */
 unsigned long __cdecl port_pixel_past_level0_count(void);
 
@@ -184,11 +199,15 @@ int __cdecl port_outside_choose(int mode);
 /* the draws and clears counted under a swizzled target's
    shape, for the tests (graphics_target.c) */
 void __cdecl port_swizzled_shape_counts(DWORD width, DWORD height, unsigned long counts[2]);
-/* the swizzled targets' counts, for the tests: draws and clears
-   done by the drawing backend on its image of one, then the other
-   draws and clears; and with the check, the backend's images of them
-   compared with the memory at a presented frame, those more than one
-   step apart in a byte, and those one step apart at most */
+/* Reports seven counts for swizzled targets, for the tests.
+   [0] Draws by the drawing backend on its image of one.
+   [1] Clears by the drawing backend on its image of one.
+   [2] Other draws.
+   [3] Other clears.
+   With the check, the backend's images of them at a presented frame:
+   [4] Images compared with the memory.
+   [5] Those more than one step apart in a byte.
+   [6] Images that differ in at least one byte, with no byte more than one step apart. */
 void __cdecl port_swizzled_counts(unsigned long counts[7]);
 /* for the tests: the copies of a swizzled target into rows that
    went into the software path's queue, the frame file's frames copied in
@@ -197,16 +216,23 @@ void __cdecl port_swizzled_counts(unsigned long counts[7]);
 void __cdecl port_queued_copy_counts(unsigned long counts[4]);
 /* for the tests: 1 taken as a depth target, 2 as a color target in rows. Swizzled color targets give 0 */
 int __cdecl port_surface_taken(void const *surface);
-/* host calls for the tests and for a run's notes (plain C calls):
-   "headless", or "vulkan: " or "vulkan, checked against the device's memory: " and the host device's name */
+/* Returns the name of what draws, for the tests and a run's notes: "headless" with the backend off, else
+   "vulkan: " or "vulkan, checked against the device's memory: " and the host device's name */
 char const *__cdecl port_backend_name(void);
 /* the back buffer's pixels as the backend holds them (the drawing
    backend's image when it is on, the device's memory when not), rows of
    width * 4 bytes with no padding; the bytes written, 0 when there is no
    back buffer or the room is too small */
 unsigned __cdecl port_backend_read_back_buffer(unsigned char *pixels, unsigned room);
-/* clears in memory, by the backend, and not drawn; copies to its image, and back; frame files
-   written; frames checked against the memory, and those more than one step apart in a byte */
+/* Reports eight counts for color targets and frames.
+   [0] Clears in memory.
+   [1] Clears by the backend.
+   [2] Clears not done.
+   [3] Copies to the backend's image.
+   [4] Copies back to memory.
+   [5] Frame files written.
+   [6] Frames checked against the memory.
+   [7] Those more than one step apart in a byte. */
 void __cdecl port_backend_counts(unsigned long counts[8]);
 /* the depth and stencil buffer's words as the backend holds them (the
    drawing backend's image when it has one, the device's memory when not),
@@ -216,14 +242,26 @@ unsigned __cdecl port_backend_read_depth_buffer(unsigned char *words, unsigned r
 /* clears of depth buffers in memory, by the backend, and not done; depth buffers checked against the
    memory, and those with depths more than one step apart or different stencils */
 void __cdecl port_backend_depth_counts(unsigned long counts[5]);
-/* primitives drawn in memory, by the backend, and not drawn; triangles; pixels drawn in memory;
-   vertices through the vertex stage, and operations it did not know; frames the check found one step
-   apart in a few pixels; push words read, and passed over */
+/* Reports ten counts for draws.
+   [0] Primitives drawn in memory.
+   [1] Primitives drawn by the backend.
+   [2] Primitives not drawn.
+   [3] Triangles.
+   [4] Pixels drawn in memory.
+   [5] Vertices through the vertex stage.
+   [6] Operations the vertex stage did not know.
+   [7] Frames the check found one step apart in a few pixels.
+   [8] Push words read.
+   [9] Push words passed over. */
 void __cdecl port_backend_draw_counts(unsigned long counts[10]);
-/* the draws made from their triangles' places, their triangles,
-   the draws whose places the backend did not take (written out for the
-   software path); with HALO2_PORT_PLACES=check the draws held against
-   the written out triangles, and those that differed */
+/* Reports five counts for draws that identify each triangle by the indices
+   of its three vertices.
+   [0] Draws made from these indices.
+   [1] Triangles in those draws.
+   [2] Draws the backend declines. The software path gets the same triangle list.
+   With HALO2_PORT_PLACES=check, the device also counts
+   [3] Draws compared with the same draws made from written-out triangles.
+   [4] Draws whose triangles or clipping and culling counts differ. */
 void __cdecl port_target_places_counts(unsigned long counts[5]);
 /* the frames neither the window nor the frame file got because a
    device was lost in them (graphics_present.c) */
@@ -297,12 +335,14 @@ void __cdecl port_passed_fog(unsigned long counts[2]);
 
 /* ---- the shapes made ahead (graphics_level.c, graphics_own.c) ---- */
 
-/* one different pass of the loaded materials: the layer the game draws it
-   in, how many passes come to it, how far it is from the likeliest way (0),
-   the stages that read what the game has drawn (a bit each), whether it
-   is drawn through a stipple pattern with holes, and whether each of its
-   textures is known to have one level alone (a level's bitmaps
-   are not) */
+/* What port_level_passes and port_own_passes tell about one pass.
+   layer: the layer the game draws it in, or PORT_LEVEL_OWN.
+   stipple: whether it is drawn through a stipple pattern with holes.
+   uses: how many passes of the loaded materials come to this one.
+   rank: how far it is from the likeliest way (0).
+   surfaces: the stages that read what the game has drawn (a bit each).
+   one_level: whether each of its textures is known to have one level
+   alone (a level's bitmaps are not) */
 struct port_level_pass
 {
 	int layer, stipple;
@@ -442,7 +482,9 @@ struct port_vulkan_level_counts
 	unsigned long told;          /* different shapes put on the list */
 	unsigned long over;          /* passes left out: the list full */
 	unsigned long made, in_time; /* made ahead, and of them before the game went on */
-	unsigned long walk, waited;  /* microseconds: the materials gone through, all of it */
+	unsigned long walk, waited;  /* Both times start when level preparation begins, in microseconds.
+	                                walk ends after the device builds the list of shapes.
+	                                waited includes the wait for priority pipelines. */
 	unsigned long met, taken;    /* the shapes a draw then wanted that were on the list, and found made */
 	unsigned long own;           /* attempts to build pipelines at draws in this level, including failures */
 	unsigned long stood;         /* shapes drawn with an open one until their own was made */
@@ -482,10 +524,10 @@ void __cdecl port_vulkan_pixel_counts(unsigned long counts[PORT_VULKAN_PIXEL_COU
 void __cdecl port_vulkan_shader_counts(unsigned long counts[3]);
 /* the shaders written for a draw that made its pipeline itself: none for a pipeline made ahead */
 unsigned long __cdecl port_vulkan_shaders_written(void);
-/* how many blend the pixel with the target's themselves (port_shader_key's
-   blend) */
+/* of the shapes drawn with, how many blend the pixel with the target's in
+   their own shader (port_shader_key's blend) */
 unsigned long __cdecl port_vulkan_blending_shapes(void);
-/* how many test the depth early (port_shader_key's depth_read) */
+/* of the shapes drawn with, how many test the depth early (port_shader_key's depth_read) */
 unsigned long __cdecl port_vulkan_depth_reading_shapes(void);
 /* Reports how Vulkan waits for visibility results and for room to reuse
    texture memory. It also groups waits for all submitted work by cause.

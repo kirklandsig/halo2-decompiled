@@ -13,7 +13,11 @@
    Together these rules keep work from waiting while every worker sleeps.
 
    The device's thread, when it has to wait for the queue, is one of the
-   drawing threads until what it waits for is done (port_pipe_wait). */
+   drawing threads until what it waits for is done (port_pipe_wait).
+
+   Start at port_pipe_start and port_pipe_thread, near the end.
+   port_pipe_rest shows how a worker falls asleep, and port_pipe_follow_look
+   how the number of threads at work changes. */
 
 #define _GNU_SOURCE
 
@@ -122,7 +126,8 @@ static unsigned port_pipe_stacks;
    threads. On a busy PC it loses by them: a thread that loses its processor
    while it holds a band holds up that band's later draws. So a thread is
    started for each processor counted worth using (at most PORT_PIPE_THREADS_AT_MOST), the first
-   PORT_PIPE_THREADS_FLOOR are always at work, and the others are parked
+   PORT_PIPE_THREADS_FLOOR are at work (always, where there are more than
+   these), and the others are parked
    (asleep, holding no band) until those at work get a processor nearly
    whenever they are ready to run.
 
@@ -133,10 +138,19 @@ static unsigned port_pipe_stacks;
    put to work. Over PORT_PIPE_FOLLOW_SHRINK parts, as many fewer as waited on
    average, two at least. Nothing changes where they slept nearly all the time.
 
+   In automatic mode with PORT_PIPE_THREADS_FLOOR workers or fewer,
+   all start active. A worker on every processor can make the device
+   thread wait for a turn to issue draws. The workers soon run out of
+   work. So in this range, if at least two workers start,
+   port_raster_device_sleeps lets the last worker run while the device
+   thread sleeps and parks it when the device thread wakes.
+   A lone worker stays active.
+   The device thread helps draw while it waits for the queue.
+
    No pixel hangs on which threads draw: the bands are the same whatever the
    count at work.
 
-   HALO2_PORT_RASTER_FOLLOW: unset or 1, this; 0, a fixed number of threads, at
+   HALO2_PORT_RASTER_FOLLOW: unset or 1, both of these; 0, a fixed number of threads, at
    most PORT_PIPE_THREADS_FLOOR, all at work; shake (a test), the count goes
    through a fixed cycle from two threads to all, one step a draw, so that
    frames can be compared while threads park and come back.
@@ -149,7 +163,9 @@ static unsigned port_pipe_stacks;
 
 struct port_pipe_worker
 {
-	pthread_t thread;
+	/* the clock of its processor time, where the host has one */
+	clockid_t clock;
+	int has_clock;
 	/* asleep until it is called (port_pipe_lock held) */
 	pthread_cond_t more;
 	int called;
@@ -166,6 +182,7 @@ static unsigned char port_pipe_sleeping[PORT_PIPE_THREADS_AT_MOST + 1];   /* wor
    started when the count does not follow) */
 static unsigned port_pipe_active = PORT_PIPE_THREADS_AT_MOST;
 static unsigned port_pipe_floor;
+static int port_pipe_spare;   /* the last thread is at work only while the device's thread sleeps */
 static pthread_cond_t port_pipe_unpark = PTHREAD_COND_INITIALIZER;
 enum port_pipe_policy
 {
@@ -173,9 +190,11 @@ enum port_pipe_policy
 };
 static enum port_pipe_policy port_pipe_follow_value = PORT_PIPE_UNSET;
 static unsigned long long port_pipe_follow_at;
-/* for the notes: the looks, those that put more threads to work, fewer, and
-   those that changed nothing, with those of them that found the threads mostly
-   asleep; the least and the most threads at work; the count at work times the
+/* for the notes. A look is one check of the count by port_pipe_follow_look,
+   not a worker's search for work (port_pipe_looking). Kept here: the looks,
+   those that put more threads to work, fewer, and those that changed nothing,
+   with those of them that found the threads mostly asleep; the least and the
+   most threads at work; the count at work times the
    time it held, that time, the threads' time awake and their time without a
    processor (ns) */
 static unsigned long port_pipe_follow_looks, port_pipe_follow_grew, port_pipe_follow_shrank, port_pipe_follow_kept,
@@ -185,12 +204,13 @@ static unsigned long long port_pipe_follow_count_ns, port_pipe_follow_span_ns, p
 	port_pipe_follow_waited_ns;
 
 /* a drawing thread's processor time so far, in ns (0 when the host has no
-   such clock for it) */
+   such clock for it, or the thread has ended). It goes by the clock's number and not by the
+   thread's handle: as an app stops the game its threads end one after the
+   other, and a handle reads memory that went with its thread */
 static unsigned long long port_pipe_worker_cpu_ns(struct port_pipe_worker const *w)
 {
-	clockid_t clock;
 	struct timespec now;
-	if (pthread_getcpuclockid(w->thread, &clock) != 0 || clock_gettime(clock, &now) != 0)
+	if (!w->has_clock || clock_gettime(w->clock, &now) != 0)
 		return 0;
 	return (unsigned long long)now.tv_sec * 1000000000ull + (unsigned long long)now.tv_nsec;
 }
@@ -306,6 +326,15 @@ void port_pipe_follow_look(unsigned long number)
 	else
 		port_pipe_follow_kept++;
 	port_pipe_set_active(next);
+	pthread_mutex_unlock(&port_pipe_lock);
+}
+
+void port_raster_device_sleeps(int asleep)
+{
+	if (!port_pipe_spare)
+		return;
+	pthread_mutex_lock(&port_pipe_lock);
+	port_pipe_set_active(asleep ? port_pipe_threads : port_pipe_threads - 1);
 	pthread_mutex_unlock(&port_pipe_lock);
 }
 
@@ -436,6 +465,13 @@ void port_pipe_device_told(void)
 		pthread_cond_signal(&port_pipe_workers[PORT_PIPE_DEVICE].more);
 }
 
+/* Draws on the device thread until all draws before FIRST are done.
+   It sleeps when there is no work for it. If those draws are already
+   done on entry, it returns without changing the thread's state.
+   Otherwise, port_pipe_work may leave a draw's rounding, fog color,
+   texture mode 6 values and stipple pattern on the thread. The wait
+   saves and restores the thread's rounding, fog color and mode 6 values.
+   It clears the stipple pattern before returning. */
 void port_pipe_wait(unsigned long first)
 {
 	/* Start the search one band further on each time. The device thread draws
@@ -530,9 +566,12 @@ int port_pipe_start(void)
 	port_pipe_follow_at = port_steady_ns();
 	for (made = 0; (long)made < wanted; made++)
 	{
-		if (pthread_create(&port_pipe_workers[made].thread, NULL, port_pipe_thread, (void *)(size_t)made) != 0)
+		struct port_pipe_worker *w = &port_pipe_workers[made];
+		pthread_t thread;
+		if (pthread_create(&thread, NULL, port_pipe_thread, (void *)(size_t)made) != 0)
 			break;
-		pthread_detach(port_pipe_workers[made].thread);
+		w->has_clock = pthread_getcpuclockid(thread, &w->clock) == 0;
+		pthread_detach(thread);
 	}
 	/* a line in the log, as the player sees a slow game */
 	if (!made)
@@ -541,6 +580,8 @@ int port_pipe_start(void)
 		port_graphics_note("graphics: the host gave fewer threads to draw with than were asked for: drawing is slower");
 	port_pipe_follow_least = port_pipe_follow_most = port_pipe_active < made ? port_pipe_active : made;
 	port_pipe_threads = made;
+	/* (all of them at work until the device's thread sleeps for the first time) */
+	port_pipe_spare = !counted && follow == PORT_PIPE_AUTOMATIC && made > 1 && made <= port_pipe_floor;
 	return made != 0;
 }
 

@@ -2,7 +2,7 @@
    pixels at once, each from a level of its own: compressed blocks through a
    band's tiles, rows, the swizzled order and volumes. A part of
    graphics_wide.c, which hands a stage's reader to the lanes
-   (port_wide_fetch_of). The readers that take eight pixels of one level
+   (port_wide_fetch_of at the end: start there). The readers that take eight pixels of one level
    together are in graphics_pixel_lanes_reads.h. */
 
 /* Each band keeps two tiles per stage, one for even levels and one for
@@ -23,7 +23,6 @@
 #define PORT_WIDE_TILE_ROWS 4
 #define PORT_WIDE_TILE_ROW (4 * PORT_WIDE_TILE_COLUMNS + 4)
 #define PORT_WIDE_TILE_PLACES (PORT_WIDE_TILE_COLUMNS * PORT_WIDE_TILE_ROWS)
-struct port_plan_level;
 struct __attribute__((aligned(64))) port_wide_tile
 {
 	uint32_t valid[PORT_WIDE_TILE_ROWS];
@@ -146,8 +145,10 @@ static inline __attribute__((always_inline)) void port_wide_block_at(BYTE const 
 		port_wide_block_fill_in_form(p, place, block, kind);
 }
 
-/* The first texel of the block at BLOCK, which has the texel at X, Y of its level, decoded. Its rows lie PORT_WIDE_TILE_ROW
-   words apart. They stay only until a block that shares its place is asked for. */
+/* Returns a pointer to the first texel of the decoded block at BLOCK.
+   X and Y locate a texel in that block within its level and select the block's slot in the tile.
+   The rows lie PORT_WIDE_TILE_ROW words apart. The pointer stays valid only until another
+   block takes the same slot. */
 static inline __attribute__((always_inline)) uint32_t const *port_wide_block_of(BYTE const *block, int kind, DWORD x,
 	DWORD y, struct port_wide_tile *p)
 {
@@ -223,6 +224,16 @@ static inline __attribute__((always_inline)) void port_wide_quad_kept(struct por
 	port_wide_quad(t, above[at->x0[lane]], above[at->x1[lane]], below[at->x0[lane]], below[at->x1[lane]]);
 }
 
+/* Load two adjacent texel words from each row, with the upper pair first. */
+static inline __attribute__((always_inline)) __m128i port_wide_two_pairs(void const *above, void const *below)
+{
+	__m128i top = _mm_loadl_epi64((__m128i const *)above);
+	return _mm_castps_si128(_mm_loadh_pi(_mm_castsi128_ps(top), (__m64 const *)below));
+}
+
+/* Read each lane's texels from its own level of compressed blocks, as words into T: those at x0 y0, x1 y0, x0 y1 and
+   x1 y1, or the first alone if POINT is set. The places in AT must lie inside the levels. port_wide_fetch_rows and
+   port_wide_fetch_swizzled do the same for their layouts. */
 static inline __attribute__((always_inline)) void port_wide_fetch_blocks(struct port_plan_level const *const levels[],
 	struct port_wide_places const *at, int point, struct port_wide_tile *tiles, uint32_t t[][4], unsigned lanes, int kind)
 {
@@ -251,8 +262,7 @@ static inline __attribute__((always_inline)) void port_wide_fetch_blocks(struct 
 		if (x1 == x0 + 1 && y1 == y0 + 1 && (x0 & 3) != 3 && (y0 & 3) != 3)
 		{
 			/* the four in one block */
-			_mm_store_si128((__m128i *)(void *)t[lane], _mm_castps_si128(_mm_loadh_pi(_mm_castsi128_ps(
-				_mm_loadl_epi64((__m128i const *)(void const *)(p + k))), (__m64 const *)(void const *)(p + k + PORT_WIDE_TILE_ROW))));
+			_mm_store_si128((__m128i *)(void *)t[lane], port_wide_two_pairs(p + k, p + k + PORT_WIDE_TILE_ROW));
 			continue;
 		}
 		/* across blocks: each texel's word taken before the next block is
@@ -297,9 +307,7 @@ static inline __attribute__((always_inline)) void port_wide_fetch_rows(struct po
 		below = s->bits + at->y1[lane] * s->pitch;
 		if (bytes == 4 && x1 == x0 + 4)
 		{
-			/* two words side by side, twice */
-			__m128i four = _mm_castps_si128(_mm_loadh_pi(_mm_castsi128_ps(
-				_mm_loadl_epi64((__m128i const *)(void const *)(row + x0))), (__m64 const *)(void const *)(below + x0)));
+			__m128i four = port_wide_two_pairs(row + x0, below + x0);
 			if (kind == PORT_TEXEL_XRGB8888)
 				four = _mm_or_si128(four, _mm_set1_epi32((int)0xff000000u));
 			_mm_store_si128((__m128i *)(void *)t[lane], four);
@@ -311,7 +319,8 @@ static inline __attribute__((always_inline)) void port_wide_fetch_rows(struct po
 }
 
 /* The bits of a coordinate as they lie in the place of a swizzled texel, AXIS 0 for x and 1 for y. The first COMMON bits of
-   both sides (MASK) take turns. What a longer side has more goes above them: from bit common to bit 2 * common. */
+   both sides (MASK) take turns. The bits that only the longer side has go above them: bit COMMON moves to bit 2 * COMMON,
+   and the ones after it follow. */
 static inline __attribute__((always_inline)) DWORD port_wide_swizzled_place(DWORD at, DWORD mask, DWORD common, int axis)
 {
 	return port_wide_spread[at & mask] << axis | (at & ~mask) << common;
@@ -350,8 +359,10 @@ static inline __attribute__((always_inline)) void port_wide_fetch_swizzled(
 	}
 }
 
-/* a swizzled volume: each coordinate's bits from the texture's tables
-   (port_wide_volume_of) */
+/* Reads each lane's texels from a swizzled volume.
+   The four corners at z0 go in t[lane] and those at z1 in t[PORT_WIDE_MOST_LANES + lane].
+   If POINT is set, only the texel at x0, y0, z0 goes in t[lane][0].
+   The texture's tables supply each coordinate's address bits (port_wide_volume_of). */
 static inline __attribute__((always_inline)) void port_wide_fetch_slices(struct port_plan_texture const *texture,
 	struct port_plan_level const *const levels[], struct port_wide_places const *at, int point,
 	uint32_t t[][4], unsigned lanes, int kind)
@@ -382,7 +393,10 @@ static inline __attribute__((always_inline)) void port_wide_fetch_slices(struct 
 	}
 }
 
-/* HOW: 1, each lane reads one texel; 2, every lane reads the same level */
+/* The readers below choose between reading one texel per lane and reading all the corners.
+   In HOW, bit 0 selects one texel per lane and bit 1 says all lanes read the same level.
+   Each reader calls its fetch once. The two branches pass 1 or 0 as a constant for POINT
+   so the compiler can build a copy for each case. */
 #define PORT_WIDE_TAKES struct port_plan_level const *const levels[], struct port_wide_places const *at, int how, \
 	struct port_wide_tile *tiles, uint32_t t[][4], unsigned lanes
 #define PORT_WIDE_BLOCKS(name, kind) \

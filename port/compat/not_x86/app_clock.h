@@ -1,4 +1,4 @@
-/* The app's frame boundary pause and the game clocks and waits that account for it.
+/* The app's pause, stop and close at a frame boundary, and the game clocks and waits that account for a pause.
    The game's wall and elapsed clocks stand still during a pause.
    The host's wait functions need absolute deadlines expressed in system time when waits are absolute.
    Part of app_image.c. */
@@ -144,8 +144,30 @@ static void wait_for_saves(int64_t until)
 	}
 }
 
+int port_app_closing(void)
+{
+	pthread_mutex_lock(&session->lock);
+	int closing = session->close;
+	pthread_mutex_unlock(&session->lock);
+	return closing;
+}
+
+/* Hands the app's close on to the window's code, once in a run. That ends the game now, or asks it to leave a campaign
+   level and ends it some seconds later (port/window/window_room.c). The end is a stop request like the app's own.
+   A second call would count as the player's second close, which ends the game without waiting for the save.
+   Each start loads a fresh image, in which told is 0 again. */
+static void close_once(void)
+{
+	static int told;
+	if (told || !port_app_closing())
+		return;
+	told = 1;
+	port_window_on_close();
+}
+
 /* Freeze both clocks after draining the frame. Let outstanding output
-   finish before telling the host it can suspend the game. */
+   finish before telling the host it can suspend the game. Then act on
+   the app's stop or close. */
 void port_app_frame(void)
 {
 	pthread_mutex_lock(&session->lock);
@@ -183,4 +205,5 @@ void port_app_frame(void)
 	pthread_mutex_unlock(&session->lock);
 	if (stop)
 		port_app_exit(0);
+	close_once();
 }

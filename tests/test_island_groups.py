@@ -1,4 +1,4 @@
-"""Compare Havok island grouping in the retail XBE and the rebuilt executable.
+"""Compare the physics library's island grouping in the retail XBE and the rebuilt executable.
 
 Run pytest tests/test_island_groups.py with Unicorn, the retail XBE and
 the full checker's build/halo2.exe, build/halo2.map and build/report.json.
@@ -176,9 +176,9 @@ def machines():
             pytest.skip("full build does not contain the island grouping batch")
         assert len(candidates) == 1
         entries[va] = candidates[0].va
-    allocator = mapping.find("g_havok_memory_allocator")
+    allocator = mapping.find("g_physlib_memory_allocator")
     assert len(allocator) == 1
-    # g_havok_memory_allocator is at 0x480118 in the retail image.
+    # g_physlib_memory_allocator is at 0x480118 in the retail image.
     return [Machine(Xbe(path), {v: v for v in TARGETS}, 0x480118),
             Machine(Pe(ROOT / "build/halo2.exe"), entries, allocator[0].va)]
 

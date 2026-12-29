@@ -2,8 +2,9 @@
    to changes in the desktop and its displays. It uses the simulated SDL 2
    library of window_test_library.c.
 
-   Start at part_place() for the return from full screen and part_unplugged()
-   for a missing display. part_display_gone() checks how the window protects
+   Start at part_place() for the return from full screen, part_unplugged()
+   for a missing display and part_desktop_switches() for full screen that the
+   desktop switches itself. part_display_gone() checks how the window protects
    memory that SDL reads after freeing it. The remaining tests cover the
    screen saver, window size, pixel scale, driver selection, refresh rate
    and what the player learns when no window is visible. */
@@ -71,6 +72,28 @@ static void part_unplugged(void)
 		"anew, once", back_from_full("wayland", 2, 1) == 1 && library.flags & FLAG_SHOWN);
 	check("unplugged", "with both displays there it is left alone", back_from_full("wayland", 2, 2) == 0);
 	check("unplugged", "and so on X11, which puts it back itself", back_from_full("x11", 2, 1) == 0);
+}
+
+/* Check that one press of F11 is enough after the desktop's own key or menu
+   switched the window to full screen or back. This is for Wayland, where SDL
+   hears of such a switch. On X11 it does not. */
+static void part_desktop_switches(void)
+{
+	int left, full;
+	driver_name = "wayland";
+	present();
+	library.flags |= FLAG_FULL;
+	tap(KEY_F11);
+	frames(1);
+	left = !(library.flags & FLAG_FULL);
+	tap(KEY_F11);
+	frames(1);
+	full = library.flags & FLAG_FULL;
+	library.flags &= ~FLAG_FULL;
+	tap(KEY_F11);
+	frames(1);
+	check("desktop-switches", "the desktop made the window full screen: one F11 leaves it", left);
+	check("desktop-switches", "the desktop took it out of full screen: one F11 makes it so again", full && library.flags & FLAG_FULL);
 }
 
 static void part_unplugged_without(void)
@@ -189,7 +212,7 @@ static void part_size_while_minimised(void)
 {
 	static unsigned char large[2 * WIDTH * 2 * HEIGHT * 4];
 	int width, height, i;
-	port_window_present(large, 2 * WIDTH, 2 * HEIGHT, 2 * WIDTH * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+	port_window_present(large, 2 * WIDTH, 2 * HEIGHT, 2 * WIDTH * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 	width = library.width;
 	height = library.height;
 	library.width = library.height = 0;
@@ -367,28 +390,39 @@ static void part_no_wayland(void)
 	check("wayland", "on another desktop nothing is asked for", present() && strcmp(library.drivers, "[]") == 0);
 }
 
-/* Ask for the wait for the display's refresh on a display with this rate. The
-   opening line must have these words. */
-static void refresh(int rate, const char *words, const char *what)
+/* Check that the renderer waits and the window reports the expected rate
+   in its status and opening line. An unknown rate has no number in the log. */
+static void refresh(int rate, int expected_rate, const char *words, const char *what)
 {
 	struct port_window_status status;
 	setenv("HALO2_PORT_WINDOW_VSYNC", "1", 1);
 	library.rate = rate;
 	present();
 	port_window_read_status(&status);
-	check("refresh", what, status.refresh_wait && status.refresh_hertz == rate && said(words) == 1);
+	check("refresh", what, library.waits && status.refresh_wait && status.refresh_hertz == expected_rate &&
+		said(words) == 1);
 }
 static void part_refresh(void)
 {
-	refresh(144, "waiting for the display's refresh (144 Hz)",
+	refresh(144, 144, "waiting for the display's refresh (144 Hz)",
 		"with the wait for the refresh the rate is the one the window's display has now");
+}
+static void part_refresh_highest(void)
+{
+	refresh(999, 999, "waiting for the display's refresh (999 Hz)", "999 Hz is the highest rate reported");
+}
+static void part_refresh_limit(void)
+{
+	refresh(1000, 0, "waiting for the display's refresh;", "at 1000 Hz the rate is unknown and the renderer still waits");
 }
 static void part_refresh_unknown(void)
 {
-	refresh(0, "waiting for the display's refresh;", "and none is named where the library knows none");
+	refresh(0, 0, "waiting for the display's refresh;", "and none is named where the library knows none");
 }
 
-/* Whether the renderer waits for the refresh once the focus is this. */
+/* Give the window the focus (1) or take it away (0) under this driver, and
+   present a frame. Return whether the renderer then waits for the display's
+   refresh. */
 static int waits_with_focus(const char *driver, int focus)
 {
 	driver_name = driver;
@@ -449,7 +483,8 @@ static void unseen(const char *driver, const char *setting, int expected_reports
 	if (setting)
 		setenv(setting, driver, 1);
 	driver_name = driver;
-	/* a script reads the state from a file: a window nobody sees is none there too */
+	/* The state file tells a script whether the window opened. For a window
+   that nobody can see it must say "none" and the reason. */
 	{
 		char name[] = "/tmp/port-window-state-XXXXXX", state[400] = "";
 		int shown, file = mkstemp(name);

@@ -16,7 +16,7 @@
    and pattern_of builds the pattern. The scenes vary the depth test
    (off, z or w), blending and alpha testing. A separate scene without
    a pixel stage checks the pattern without using stencil counts.
-   test.py runs both paths and the backend's check. */
+   picture_tests.py runs both paths and the backend's check. */
 
 #include "test_drawing.h"
 
@@ -29,7 +29,7 @@ enum
 	VISIBILITY_SLOTS = 60, INDICES_PER_SLOT = 3,
 	PLAIN = 1000,                                      /* a scene of this number or more has no pixel stage: no depth
 	                                                      test, blend, alpha test or stencil test */
-	INITIAL_STENCIL = 7, INCREMENT_AND_CLAMP = 0x1e02
+	INITIAL_STENCIL = 7
 };
 
 /* a corner at a window place, with its w */
@@ -38,8 +38,8 @@ static void vertex(float x, float y, float z, float w, DWORD color)
 	set_colored_window_vertex(x, y, z * w, w, color);
 }
 
-/* the scene: one draw, the same for the same number. What the visibility
-   test counted, all bits set where it gave no answer */
+/* Clears the target and draws scene `number`, the same each time for the same number.
+   Returns the pixels the visibility test counted, or 0xffffffff where it gave no answer. */
 static UINT scene(DWORD number)
 {
 	bool const plain = number >= PLAIN;
@@ -128,13 +128,15 @@ static UINT drawn(DWORD number, int slot, D3DSurface *depth)
 
 struct result
 {
-	unsigned long colors, depths;   /* pixels and depth words that are not as the rule has them */
+	unsigned long wrong_colors, wrong_depths;
 	unsigned long kept, holes;      /* the pixels drawn without the pattern: those it keeps, those it leaves out */
 	bool counted;                   /* both visibility counts agree with the rule, or the scene is plain */
 };
 
-/* a scene with the stipple off, then through its pattern, held against
-   the rule */
+/* Draws a scene with the stipple off, then through its pattern, and compares the two.
+   The rule: at a set bit the second draw has the first one's color and depth word. In a hole
+   both keep their clear values. Returns the counts of wrong pixels and depth words, the drawn
+   pixels the pattern keeps and leaves out, and whether the visibility counts agree. */
 static result scene_checked(DWORD number, DWORD const rows[32], D3DSurface *depth)
 {
 	result r = { 0, 0, 0, 0, true };
@@ -153,8 +155,8 @@ static result scene_checked(DWORD number, DWORD const rows[32], D3DSurface *dept
 			DWORD const color = kept ? colors[0][y][x] : colors[0][0][0];
 			DWORD const word = kept ? depths[0][y][x] : depths[0][0][0];
 			bool const touched = colors[0][y][x] != colors[0][0][0] || depths[0][y][x] != depths[0][0][0];
-			r.colors += colors[1][y][x] != color;
-			r.depths += depths[1][y][x] != word;
+			r.wrong_colors += colors[1][y][x] != color;
+			r.wrong_depths += depths[1][y][x] != word;
 			r.kept += touched && kept;
 			r.holes += touched && !kept;
 			UINT const increments = (depths[0][y][x] & 255) - INITIAL_STENCIL;
@@ -206,15 +208,15 @@ int main()
 	D3DDevice_SetRenderState(D3DRS_STENCILWRITEMASK, 0xffffffff);
 	D3DDevice_SetRenderState(D3DRS_STENCILFAIL, D3DSTENCILOP_KEEP);
 	D3DDevice_SetRenderState(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP);
-	D3DDevice_SetRenderState(D3DRS_STENCILPASS, INCREMENT_AND_CLAMP);   /* one more, stopping at 255 */
+	D3DDevice_SetRenderState(D3DRS_STENCILPASS, PORT_PIXEL_STENCIL_INCREMENT_SATURATE);   /* one more, stopping at 255 */
 	for (DWORD number = 0; number < SCENES; number++)
 	{
 		char const *name = pattern_of(number, rows);
 		result const r = scene_checked(number, rows, depth);
-		if (r.colors || r.depths)
+		if (r.wrong_colors || r.wrong_depths)
 			printf("scene %lu (%s, %s): %lu pixels and %lu depth words not as the pattern has them\n",
-				(unsigned long)number, settings[number % 3], name, r.colors, r.depths);
-		right[number % 3] = right[number % 3] && !r.colors && !r.depths;
+				(unsigned long)number, settings[number % 3], name, r.wrong_colors, r.wrong_depths);
+		right[number % 3] = right[number % 3] && !r.wrong_colors && !r.wrong_depths;
 		counted = counted && r.counted;
 		kept += r.kept;
 		holes += r.holes;
@@ -222,11 +224,12 @@ int main()
 	for (int z = 0; z < 3; z++)
 		TEST_CHECK("stipple", settings[z], right[z]);
 	TEST_CHECK("stipple", "a visibility test counts no pixel in a hole", counted);
-	/* (the game makes no such draw under a pattern with a hole) */
+	/* Draw the plain scene through random bits, which pattern_of gives for a multiple of 5.
+	   The game makes no such draw under a pattern with a hole. */
 	pattern_of(10, rows);
 	result const plain = scene_checked(PLAIN, rows, depth);
 	TEST_CHECK("stipple", "a draw with no pixel stage goes through the pattern too",
-		!plain.colors && !plain.depths && plain.holes > 1000);
+		!plain.wrong_colors && !plain.wrong_depths && plain.holes > 1000);
 	printf("stipple %lu pixels kept, %lu in holes\n", kept, holes);
 	TEST_CHECK("stipple", "the scenes drew over pixels kept and holes", kept > 100000 && holes > 100000);
 	{

@@ -13,7 +13,11 @@ through the settings and back to the main menu, based on [settings.txt](../scrip
     244   press b-button 8        # settings [0x13 1/2]: back to the main menu
 
 The first number counts seconds from the start of gamepad input. `press a-button 8` holds A
-for 8 s. The comment names the screen and row **before** the press.
+for 8 s. `tap dpad-up` holds up for one read of the gamepad. Start the file with a comment
+saying what the path does. Every step needs a comment with the screen id in brackets.
+Give the screen and row **before** the press.
+[A scripted gamepad](../../runtime/docs/gamepad_script.md) has every action, button and form of time.
+`--ready` takes times in seconds and one `level mark`. It refuses times in reads or ticks.
 
 Put the script's options on the `# menus:` line. `--seconds` gives the run's time limit
 (default 300 s). `--ends` gives the expected last screen (default 0x6, the main menu).
@@ -21,29 +25,37 @@ Put the script's options on the `# menus:` line. `--seconds` gives the run's tim
 `[0x6 4/5]` means [screen 0x6](screens.md#the-screens-and-their-ids), row 4 of 5 in focus.
 Rows start at 1. Give just `[0x6]` to check the screen alone. Use `?` for an unknown number,
 as in `[0x32 ?/18]` for a colour picked at random. `0/?` requires no row in focus.
-`[any]` accepts any screen.
+`[any]` accepts any screen. If the last press names `[any]`, put `--ends any` on the
+`# menus:` line too. Use `--ends any` only in that case. A script that stops the program
+itself leaves out `--ends`.
 
 From the project root, replace `NAME` with the file name without `.txt` and `copy` with
-[your data folder](../../README.md#run-it).
+[your disc image or data folder](../../README.md#run-it).
 
     python3 port/menus/run.py NAME --check
     python3 port/menus/run.py NAME --data copy --ready 90
 
 The first checks the format and should say `1 scripts read with no problem`. The second plays
 the path. Look for `as the script is written: yes` in `build/menus/NAME.txt`.
-`python3 port/menus/test.py` checks the scripts together, including the following rules.
+`python3 port/menus/test.py` checks the scripts together without the game's data.
+Look for `0 failed` in the last line. The checks include the following rules.
 
 - **Start with the presses to the main menu** from `port/play/scripts/campaign-slow.txt`
-  as above, or from `campaign-timed.txt`. With `--saves`, choose the kept
-  profile and skip the name keyboard. With `--preferences reset` on kept saves, move down
-  from the new-profile entry and press A 12 s later. For `--saves-harm` only the first
-  press is fixed.
+  as above, or from `campaign-timed.txt`. Keep the buttons and times. The first press may
+  come later if it still leaves 25 s before the second.
+  With [kept saves](measuring.md#a-players-settings) (`--saves NAME`), choose the saved
+  profile and skip the name keyboard. With `--preferences reset` on kept saves (without
+  `--saves-harm`), the list opens on the new-profile entry, so tap down in place of the
+  second press and press A 12 s later. `--preferences` needs `--cache` on the same script.
+  For [`--saves-harm`](saves.md) only the first press is fixed.
 - **A d-pad move is a `tap`**: down for one of the game's reads, so it moves once at any speed. The
-  next press comes 4 s later at least; only a tap of A may follow at once, where a list changes
-  under the focus.
-- **Hold A, B, X, Y and start for at least 6 s** in the menus. The example uses 8 s.
-  Leave at least 4 s between release and the next press. Write the holds even for `--ready`,
-  which turns them into taps at run time. In a game write taps throughout. A held A or B
+  next press comes at least 4 s later. Before the level mark, the only other tap allowed is
+  A just after a d-pad move, less than 4 s later. Use it to pick an entry in a list that
+  changes under the focus.
+- **Hold A, B, X, Y and start for at least 6 s** in the menus. The example uses 8 s. Leave at least
+  4 s between release and the next press. Write the holds even for `--ready`, which turns them into
+  taps at run time. After `level mark`, use taps for every button, even in the menus after
+  the game. Leave at least 4 s between taps except for A after a d-pad move. A held A or B
   can act in the game after the screen closes.
 - **Allow time for a screen change.** The example leaves 25 s between presses that open
   the next screen.
@@ -51,17 +63,20 @@ the path. Look for `as the script is written: yes` in `build/menus/NAME.txt`.
   the campaign, the online entry, split screen, system link, the settings. Lists wrap, so the
   settings are one move up and system link two. To take the first entry, put
   `--game-start --campaign` on the `# menus:` line. This switches off
-  [the guard](measuring.md#how-the-runner-reads-the-game).
+  [the guard](measuring.md#how-the-runner-reads-the-game). Follow the rules for starting
+  a game below too. The script must name at least one campaign screen.
 - **Never start a game from a lobby** without `--game-start`. A lobby opens with its start entry
   focused; its two entries lie side by side, and one move right reaches the second (the squad
-  settings). A may follow only that move, or a map or variant that was just picked, which leaves the
-  second entry focused. In the squad settings A comes after fewer than three moves down: the fourth
-  entry changes to a campaign lobby.
+  settings). Without `--game-start`, the first gamepad may press A or start there only
+  after that move or after picking a map or variant, which leaves the second entry focused.
+  A second gamepad that is signed out can press A to join. In the squad settings, move
+  only down and at most twice before A or start. The fourth entry changes to a campaign lobby.
 - **Keep X out of lobby steps.** The tests reject it. In the lobby it can open team choice.
   During the countdown the leader can cancel with X and another player can delay the start.
   X in the squad settings opens squad privacy on system link.
-- **A second gamepad is out until its first step.** `pad N ACTION ...` gives a step to the gamepad in
-  port N (1 to 4). Plug it in (`pad 2 plug`) well before its first press.
+- **A second gamepad is out until its first step.** `pad N ACTION ...` gives a step to the
+  gamepad in port N (1 to 4). Plug it in (`pad 2 plug`) after the first gamepad's first press
+  and well before its own.
 - **To start a game**, add `--game-start --cache menus-game` to `# menus:`. Give each link
   tag its own cache. Put one `level mark` after the step that starts or joins the first game.
   The countdown, copying and loading take no fixed time. Count the first `+SECONDS` from
@@ -70,7 +85,7 @@ the path. Look for `as the script is written: yes` in `build/menus/NAME.txt`.
       level mark                    # [any]: the level begins
       +20   tap start-button        # [any]: open the pause screen
 
-  For a second game use the same mark. See
+  For a second game keep counting from the preceding step. Do not add another `level mark`. See
   [game-split-screen-type.txt](../scripts/game-split-screen-type.txt) for a change of type
   between games.
 - **An OK dialog (8)** closes with A. In a choice dialog (7), check which row opens in focus.
@@ -79,24 +94,28 @@ the path. Look for `as the script is written: yes` in `build/menus/NAME.txt`.
   build tag and a list of network port bases, its own first. For two copies put
   `--tag menus-c --online-loopback 51500,51600` on one's `# menus:` line and
   `--tag menus-d --online-loopback 51600,51500` on the other's. Run both names together
-  with `--parallel --ready 90`.
+  with `--parallel --ready 90`. With the network on, the first profile opens the online
+  account choice before the main menu. Take its first entry to go on without signing in.
+  See [the host's script](../scripts/game-link-host.txt) and
+  [the guest's](../scripts/game-link-guest.txt).
 
   Keep the words `on the start entry` in the comment on the lobby's A that starts the game
-  and `joins` on the press that joins from the games list. `runner/script_copies.py` uses
+  and `joins` on the press that joins from the games list. `runner/groups.py` uses
   these words to put the scripts on one clock.
 
   The bases in use are 51300 for one copy alone (tag
   `menus-online`), and 51500, 51600, 51700, 51800 and 51900 for the tags `menus-c` to `menus-g`. A
-  game whose ports another program has takes its network for unplugged, so run.py moves all bases of
-  a call up together, by 10 to 90, where their ports are not free: several people can play at once.
+  game treats the network as unplugged if another program has its ports. If any port is
+  busy, `run.py` tries raising all the bases together by 10, then 20, up to 90.
 - **To take a measurement**, use `--ready SECONDS` and put one request in the step's
   comment. See [A player's settings](measuring.md#a-players-settings) for `{probe NAME}`
   and `{variant ...}`, and [How a game ends](measuring.md#how-a-game-ends) for `{game ...}`,
   `{page N}`, `{session ...}`, `{film ...}` and `{campaign ...}`.
-- **To simulate a program ending**, put `{program stops}` on the last step. The runner
-  ends that copy's program in place of making the step and accepts that end of the path.
-- Opening comments say what the path does and which scripts play with it. Name a map by a letter.
-- A new script is in the set by being in `scripts/`.
+- **To simulate a program ending**, make the last step an `unplug` with `{program stops}` in its
+  comment, leave out `--ends` and play with `--ready`. The runner ends that copy's program in place
+  of making the step and accepts that end of the path.
+- Name any scripts that play together in their opening comments. Name a map by a letter.
+- The runner finds every `.txt` file in `port/menus/scripts/`.
 
 ## Presses that wait
 
@@ -110,37 +129,37 @@ By default the script makes each press at its second, even if the screen is late
 - After `SECONDS` the runner makes the press anyway and names it in the table. Two such
   waits in a group end the run. A measurement gets 900 s extra. A `level mark` has its
   own limit of 300 s and fails the run if no level begins.
-- every press is a tap, held until the game has read it once;
-- the copies of one game share a clock that stands still while a step of any of them waits, so all
-  steps keep the scripts' order. They must therefore play at once (`--parallel`);
+- Every press is a tap, held until the game has read it once.
+- The copies of one game share a clock. It stops while any copy waits for a step, so the
+  steps keep their order. The copies must play at once (`--parallel`).
 - With pictures to go by, the first step in a level waits until 5 s after its 60th frame,
   and any step until 5 s after the last black picture. Start in a game waits for the level
   to begin and the joining screen or a closing dialog to go away.
 - While a [film](films.md) plays, the runner pauses the steps and their waits. It tries
   to skip the film as soon as the game allows it, which can be when a map copy finishes.
   It leaves a film alone while a `{film ...}` measurement watches it.
-- the main menu opens on the last run's choice when the run keeps its preferences; the runner brings
-  the focus to the row the script begins on;
-- a game whose answers come more than two seconds apart goes off the games list for a moment, and the
-  game then puts the focus on "a new game"; the runner moves it down again;
-- Once all copies finish their steps, the runner waits at least 12 s. The last screen must
-  have been up for 3 s unless the script says `--ends any`. After 60 s the runner ends the
+- With kept preferences the main menu opens on the last run's choice. The runner moves
+  the focus to the first main menu row the script asks for.
+- A game whose answers come more than two seconds apart drops off the games list for a
+  moment. The focus returns to "a new game". The runner moves it down again.
+- Once all copies finish their steps, the runner waits at least 12 s. The expected last screen
+  must have been up for 3 s unless the script says `--ends any`. After 60 s the runner ends the
   run anyway. The last screen still counts in the verdict.
 
 `--pace 0.1 --draw-frames 1s` cuts the script's waits to a tenth and draws one frame a second.
 The game still plays every frame. `--pace` takes a factor from 0.05 to 1. A run that skips
 drawing can miss a fault in a frame left out.
 
-**The time limit** in a paced script is scaled by the same factor, then given 45 s extra.
+**The time limit** set by `--seconds` on the script's `# menus:` line is scaled by
+`--pace`, then given 45 s extra. The default and the command-line limit stay unscaled.
 With `--ready`, a script with a `{game ...}` reading keeps its unscaled limit. `--ready`
 also gives the run 900 s extra for waits.
 
 ## One tap, one move
 
-A held d-pad button can repeat. The game times the repeat (`src/player_slot_state.cpp`).
+A held d-pad button can repeat. The game times the repeat (`src/players/player_slot_state.cpp`).
 The runner estimates moves from consecutive reads of the button, counting the first and
-each from the third on. A tap lasts one read. The runner refuses a script that holds the
-d-pad down.
+each from the third on. A tap lasts one read. The runner refuses a `press` on the d-pad.
 
 With `--ready` the runner adds each step to a copy in `run-scripts/` under the
 [tables folder](paths.md#when-a-path-is-called-good). The game follows that copy.

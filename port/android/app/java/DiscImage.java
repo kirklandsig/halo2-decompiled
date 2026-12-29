@@ -67,7 +67,10 @@ final class DiscImage implements GameFiles.Tree, Closeable {
         return new File(folder).getName();
     }
 
-    // A folder's ID is its path with a slash behind it, a file's its path.
+    // Lists what lies directly in a folder of the image.
+    // A folder's ID is its path with a slash behind it, a file's its path. The ID of the whole image is empty.
+    // No time of a change is known here. Where the file begins stands in its place, and Copy compares it before it
+    // goes on with an earlier copy.
     public List<GameFiles.Entry> children(String folder) throws IOException {
         List<GameFiles.Entry> entries = new ArrayList<>();
         Set<String> folders = new HashSet<>();
@@ -107,12 +110,6 @@ final class DiscImage implements GameFiles.Tree, Closeable {
                 if (got > 0)
                     at += got;
                 return got;
-            }
-
-            public long skip(long count) {
-                long skipped = Math.max(0, Math.min(count, place.bytes - at));
-                at += skipped;
-                return skipped;
             }
         };
     }

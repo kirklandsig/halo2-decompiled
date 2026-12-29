@@ -17,12 +17,14 @@
 /* A cached level keeps its source bytes, its palette if any, and the
    value of port_kept_epoch when they last matched memory. The game waits
    before writing a texture or advances the memory epoch (graphics_target.h).
-   graphics_queue.c reports three kinds of change.
+   The queue (graphics_queue.c, graphics_queue_rows.c) reports three kinds
+   of change.
 
    - port_pixel_kept_moved advances port_kept_epoch. The queue calls it
-     after a wait for all draws and when the memory epoch advances beyond
-     its own draws, clears and copies. Every cached level needs a check
-     against memory before reuse.
+     after a wait for all draws, when it queues the copy of a presented
+     frame, and when the memory epoch advances beyond its own draws,
+     clears and copies. Every cached level needs a check against memory
+     before reuse.
    - port_pixel_kept_changes clears checked on levels whose data or
      palette overlaps the given range. A wait for that range alone
      requires a check of just those levels.
@@ -45,9 +47,10 @@
    PORT_KEPT_BYTES in total. Bypass levels that change too often.
    port_pixel_kept_tidy frees unused levels once their readers finish.
 
-   HALO2_PORT_PIXEL_KEPT defaults to 1. Set it to 0 to bypass the cache
-   or to check to compare even a level marked current on its first use
-   in each draw and count stale copies. */
+   HALO2_PORT_PIXEL_KEPT defaults to 1. The value 0 bypasses the cache.
+   The value "check" compares even a level marked current with memory, on
+   its first use in each draw, and counts stale copies. port_kept_mode
+   returns 0 or 1 for the first two and 2 for "check". */
 #define PORT_KEPT_LEVELS 8192            /* a power of two; at most three quarters of them used */
 #define PORT_KEPT_BYTES ((size_t)128 << 20)
 #define PORT_KEPT_MOVE 256u              /* beats added when the epoch advances */
@@ -63,11 +66,13 @@
 
 struct port_kept_level const port_kept_nothing;
 static struct port_kept_level port_kept_levels[PORT_KEPT_LEVELS];
-/* the memory of each level known (and of its palette), one after another,
-   for the waits for some memory: a hundred and more a frame ask, and
-   thousands while the game brings in a new part of a level. So the spans'
-   ends lie in rows of their own, looked at four at a time, each address
-   with its top bit turned over: the processor compares signed numbers */
+/* The memory ranges of all known levels and of their palettes.
+   port_pixel_kept_changes searches them at each wait for some memory: a
+   hundred and more times a frame, and thousands while the game brings in
+   a new part of a level. So the starts and the ends lie in arrays of
+   their own and are compared four at a time. port_kept_place turns over
+   the top bit of each address because the processor compares signed
+   numbers. */
 static struct __attribute__((aligned(16))) port_kept_spans
 {
 	int32_t from[2 * PORT_KEPT_LEVELS], to[2 * PORT_KEPT_LEVELS];
@@ -77,6 +82,7 @@ static unsigned port_kept_span_count;
 static size_t port_kept_bytes;                   /* the memory of all levels worked out */
 static unsigned port_kept_count;
 static int port_kept_lock, port_kept_crowded;
+static int port_kept_begun;                      /* a level or a written range has been kept */
 static unsigned long port_kept_epoch = 1;          /* validity counter advanced by the device thread */
 unsigned long port_kept_beats = PORT_KEPT_MOVE;   /* usage counter advanced by the same thread */
 static struct port_kept_write
@@ -215,6 +221,13 @@ void port_pixel_kept_moved(void)
 	__atomic_store_n(&port_kept_beats, port_kept_beats + PORT_KEPT_MOVE, __ATOMIC_RELEASE);
 }
 
+/* Returns 1 until a texture level or a range that a draw wrote is kept: there is nothing yet that port_pixel_kept_moved
+   and port_pixel_kept_tidy could change. The device thread asks, before the first drawing thread has started. */
+int port_pixel_kept_none(void)
+{
+	return !port_kept_begun;
+}
+
 /* Count one draw, clear or copy on the device thread. */
 void port_pixel_kept_beat(void)
 {
@@ -290,6 +303,7 @@ void port_pixel_kept_written(void const *bits, size_t bytes)
 			kept_slot = i;
 	}
 	port_kept_take();
+	port_kept_begun = 1;
 	port_kept_writes[kept_slot].from = from;
 	port_kept_writes[kept_slot].to = to;
 	port_kept_writes[kept_slot].at = port_kept_beats;
@@ -408,7 +422,9 @@ static size_t port_kept_palette_at(size_t bytes)
 	return (bytes + 3) & ~(size_t)3;
 }
 
-/* the texels worked out from the bytes kept */
+/* Decodes the kept source bytes into the level's rows of 32-bit texels.
+   Repeats each row's first texel after its last. Sets alike to 1 when
+   every texel of the level is the same, else to 0. */
 static void port_kept_work_out(struct port_kept_level *k)
 {
 	DWORD x, y;
@@ -467,7 +483,11 @@ static void port_kept_work_out(struct port_kept_level *k)
 			}
 }
 
-/* what a level is known by, into KEY; 0 for a kind that is not kept */
+/* Builds the lookup key for a texture level. Returns 1 if the cache can
+   keep the level. Returns 0 if it is neither in blocks nor swizzled,
+   has no bytes, has a side of more than 2048 texels, or is swizzled
+   with a side that is not a power of two. On failure the function
+   leaves key->hash untouched. The caller must ignore the key. */
 static int port_kept_key_of(struct port_plan_level const *l, struct port_kept_level *key)
 {
 	int const blocks = l->read == PORT_PLAN_READ_BLOCKS;
@@ -513,6 +533,7 @@ static int port_kept_add(struct port_kept_level *k, struct port_kept_level const
 		k->written = port_kept_is_written(k);
 		port_kept_list(k);
 		port_kept_count++;
+		port_kept_begun = 1;
 		__atomic_store_n(&k->hash, key->hash, __ATOMIC_RELEASE);
 		added = 1;
 	}

@@ -41,7 +41,13 @@ it was itself.
 
 Needs Linux with user namespaces, the ip and nsenter commands, and the
 game's maps. HALO2_PORT_XBE names the player's executable, as for the other
-whole-game runs. Output: build/port/TAG/poor-network/ (--name)."""
+whole-game runs. Output: build/port/TAG/poor-network/ (--name).
+
+Start at main. It builds the program and starts this file again in a private
+network. There, network makes the cards and starts the relay as a process of
+its own (relay, class Relay), and play runs the copies and judges them.
+full_house_test.py uses the relay and the measurements too, for up to 16
+copies."""
 import argparse
 import array
 import bisect
@@ -98,6 +104,7 @@ class Relay:
         self.far = args.far.split(",") if args.far else names
         self.dice = random.Random(args.seed)
         self.homes = {}                           # a card's hardware address: whose it is
+        # a way is a pair of names: the copy that a frame comes from and the one it goes to
         self.waiting = []                         # (when it is due, its number, its way, the frame, whether it is a datagram)
         self.last = {}                            # for each way: when its last frame is due, which no later one overtakes
         self.number = 0
@@ -116,7 +123,8 @@ class Relay:
         return s
 
     def run(self, ending):
-        """Until ENDING has something in it."""
+        """Reads the cards' frames and hands each one on when it is due, until
+        ENDING, the list that relay's signal handler adds to, has something in it."""
         while not ending:
             now = time.time()
             while self.waiting and self.waiting[0][0] <= now:
@@ -225,6 +233,8 @@ def samples_of(path, slots=4):
     reals = array.array("f", words.tobytes())
     players = {}
     for k in range(count):
+        # a sample: the game time, the clock, a bit for each player that has a unit, a word not read here,
+        # and then three reals for the place of each slot's player
         at = SAMPLE_HEAD + k * (4 + 3 * slots)
         clock, units = words[at + 1] & 0xffffffff, words[at + 2]
         for i in range(slots):
@@ -311,7 +321,8 @@ def network(args, names, work, run, vpn=False):
 
 
 def ended(between, work):
-    """The relay's account, once it is told to end."""
+    """Ends the relay, writes what it did to relay.txt, prints that and
+    returns its whole account (relay.json)."""
     between.terminate()
     between.wait()
     with open(os.path.join(work, "relay.json")) as f:
@@ -335,6 +346,10 @@ SENT = "%.1f datagrams a second, %.0f bytes a second of the game's, %.0f in all;
 
 
 def play(args, program, work, names, holders, between):
+    """Runs a copy for each name in its holder's network, judges how each ended,
+    and tells what it sent and how far its players were from where the host had
+    them. Returns 0 when all got to the map and every copy passes, or 1.
+    BETWEEN: the relay's process, which this ends."""
     exchange = os.path.join(work, "exchange")
     os.makedirs(exchange)
     copies = []

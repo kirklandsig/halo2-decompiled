@@ -36,7 +36,8 @@ struct s_promise_test
 	int promise_member(int least) { __assume(count >= least); return count; }
 };
 
-/* the port's runtime says an __assume(0) on its own (port/compat/msvc_runtime.c) */
+/* A stand-in for the function by which the port's runtime reports an __assume(0) that is reached
+   (port/compat/msvc_runtime.c). test.py counts its lines */
 extern "C" void __cdecl port_assume_reached(const char *, int, const char *function) __asm__("port_assume_reached");
 extern "C" void __cdecl port_assume_reached(const char *, int, const char *function)
 {
@@ -54,12 +55,13 @@ extern "C" int __cdecl main(void)
 	wrong += test.promise_member(4) != 4;
 	__assume(test_ask(1));
 	printf("kept\n");
+	/* each promise is broken three times: test.py wants one report of each, and three lines of port_assume_reached */
 	for (int i = 0; i < 3; i++)
 	{
 		wrong += promise_pointer(0) != -1;
 		wrong += promise_case(5) != 7;
 		wrong += test.promise_member(5) != 4;
 	}
-	wrong += asked != 1; /* a checked program looks at each promise once */
+	wrong += asked != 1; /* the macro names its expression more than once, and works it out once each time */
 	return wrong;
 }

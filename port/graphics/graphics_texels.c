@@ -30,7 +30,7 @@ enum { PORT_DECODE_OFF, PORT_DECODE_BLOCKS, PORT_DECODE_CHECK };
 /* Returns the texture decoding mode selected by HALO2_PORT_PIXEL_DECODE.
    The default allows whole blocks and direct decoding to bytes. Setting it to 0 disables both.
    With check, port_sampler_bytes also compares its bytes with the decoded values. */
-int port_decode_blocks(void)
+int port_decode_mode(void)
 {
 	static int value = -1;
 	if (value < 0)
@@ -43,7 +43,7 @@ int port_decode_blocks(void)
 }
 
 /* a word's four bytes in the image's order: red first */
-static inline __attribute__((always_inline)) uint32_t port_bytes_turned(uint32_t word)
+static inline __attribute__((always_inline)) uint32_t port_word_red_first(uint32_t word)
 {
 	return (word & 0xff00ff00u) | (word >> 16 & 0xff) | (word & 0xff) << 16;
 }
@@ -63,7 +63,8 @@ static inline __attribute__((always_inline)) uint32_t port_bytes_narrow(int kind
 	}
 }
 
-/* where a texel lies in a swizzled level (a volume's: in its first slice) */
+/* Locate a texel in a swizzled level, where the column and row bits interleave.
+   For a volume, use the first slice. */
 static DWORD port_bytes_place(struct port_sampler const *s, DWORD x, DWORD y)
 {
 	return s->depth > 1 ? port_swizzle3(x, y, 0, s->width, s->height, s->depth) : port_swizzle(x, y, s->width, s->height);
@@ -88,7 +89,7 @@ static inline __attribute__((always_inline)) void port_bytes_rows(struct port_sa
 		{
 			BYTE const *p = row + (s->swizzled ? across : x) * bytes;
 			out[x] = narrow ? port_bytes_narrow(kind, p[0] | (uint32_t)p[1] << 8) :
-				port_bytes_turned(port_wide_word(s, kind, p));
+				port_word_red_first(port_wide_word(s, kind, p));
 			across = power_of_two || !s->swizzled ? (across - side) & side : port_bytes_place(s, x + 1, 0);
 		}
 	}
@@ -198,9 +199,11 @@ static void port_bytes_checked(struct port_sampler const *sampler, DWORD level, 
 	free(values);
 }
 
-/* the texels of a level's face, each channel as the whole number the texture
-   has for it; 0, with nothing written, for a kind that has none (a depth, a
-   pair of bytes). Advances s->bits to the face even on refusal */
+/* Writes the texels of a level's face to out, each channel as the whole number
+   the texture has for it. Returns 1, or 0 with nothing written for a kind that
+   has none (a depth, a pair of bytes). Advances s->bits to the face even on
+   refusal. Most cases give their kind as a constant to a reader that is always
+   inlined, so each of these kinds gets a loop of its own */
 static int port_bytes_level(struct port_sampler *s, DWORD face, uint32_t *out)
 {
 	s->bits += (size_t)face * s->face_bytes;
@@ -240,7 +243,7 @@ int port_sampler_bytes(struct port_sampler const *sampler, DWORD level, DWORD fa
 {
 	struct port_sampler s;
 	float red = 255.0f, green = 255.0f, blue = 255.0f, alpha = 255.0f;
-	int const mode = port_decode_blocks();
+	int const mode = port_decode_mode();
 	if (mode == PORT_DECODE_OFF || sampler->volume || sampler->signs)
 		return 0;
 	port_sampler_level_of(sampler, level, &s);
@@ -263,14 +266,15 @@ int port_sampler_bytes(struct port_sampler const *sampler, DWORD level, DWORD fa
    The caller knows the channel divisors. Returns 1 on success or 0 without
    writing on refusal. The sampler must read a flat texture or a cube map.
    If a flat texture has several slices in storage, this reads the first.
-   A swizzled width need not be a power of two. The width must not exceed
-   PORT_BYTES_WIDEST. */
+   A swizzled width need not be a power of two. This reader uses the same
+   width limit as D3DDevice_CreateTexture2. For wider levels its caller
+   port_vk_texels_to_bytes falls back to decoding floats. */
 #define PORT_BYTES_WIDEST 4096
 int port_sampler_decode_bytes(struct port_sampler const *sampler, DWORD level, DWORD face, uint32_t *out)
 {
 	struct port_sampler s;
 	port_sampler_level_of(sampler, level, &s);
-	return port_decode_blocks() && !s.volume && !s.signs && s.width <= PORT_BYTES_WIDEST &&
+	return port_decode_mode() && !s.volume && !s.signs && s.width <= PORT_BYTES_WIDEST &&
 		port_bytes_level(&s, face, out);
 }
 

@@ -109,8 +109,9 @@ int port_raster_both_nearest(void)
 
 /* ---- a corner's place in steps ---- */
 
-/* the library's conversion of a place in steps, and with the check on the
-   SSE unit's beside it, compared */
+/* Returns lrintf(steps): a corner's coordinate, given in subpixel steps, as
+   a whole number of them. In check mode it also compares the result with the
+   SSE unit's conversion when both units round to nearest. */
 long port_snap_library(float steps)
 {
 	long out = lrintf(steps);
@@ -255,7 +256,9 @@ static inline __attribute__((always_inline)) int port_texture_planes_four(struct
 	return !port_setup_any(nan);
 }
 
-/* the plain form, or the check of both (mode 0 or 2) */
+/* Compute the texture coordinate changes one coordinate at a time.
+   In check mode, compare them bit for bit with the quick result unless
+   the quick form finds a NaN. Keep the plain result in either mode. */
 static __attribute__((noinline)) void port_texture_planes_other(int mode, struct port_triangle const *triangle,
 	float dtdx[4][4], float dtdy[4][4])
 {
@@ -456,7 +459,11 @@ static inline __attribute__((always_inline)) int port_lod_planes_four(struct por
 	return 1;
 }
 
-/* the plain form, or the check of both (mode 0 or 2) */
+/* Build the level-of-detail planes one coordinate at a time.
+   Return 1 if any planes are needed, 0 otherwise.
+   In check mode, compare the two forms unless the quick form finds
+   a NaN. Compare the masks and, when there are planes, the common
+   depth plane and the stages the masks name. Keep the plain result. */
 static __attribute__((noinline)) int port_lod_planes_other(int mode, struct port_triangle const *triangle,
 	struct port_pixel_state const *state, struct port_lod_planes *planes, unsigned spreads)
 {

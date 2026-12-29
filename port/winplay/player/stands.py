@@ -1,7 +1,11 @@
 """Choose where the unit waits and where it looks while a level script continues.
 
+A "stand" is the time the unit gives a script to go on, usually after that script's wait has passed (waits.py).
+
 Start with stand_for_living() for a script that waits for a squad to die, even when no enemy is visible.
 stand_walk() takes the unit to a place named in the way file. look_there() faces a point named there.
+edge_stand() keeps the unit at such a place beside an edge.
+ambush_step() pauses on a way with no target volume, for a nearby hidden enemy to come out.
 act_out() handles scripts that require the unit to stay outside a trigger volume."""
 
 import math
@@ -22,7 +26,7 @@ STAND_TURN_READS = 12           # the most reads of one such turn
 STAND_PUSHES = 6                # pushes at most toward a stand place
 STOOD_KEPT = 40                 # the stand places the report keeps
 EDGE_STAND_FAR, EDGE_STAND_READS = 9.0, 8   # maximum return distance and reads per push near an edge
-OUT_NEAR = 2.0                  # maximum distance from the box to start waiting unless the way out is complete
+OUT_NEAR = 2.0                  # maximum distance from the box to wait at unless the way out is complete
 OUT_CLEARANCE = 0.6             # walk this far past the nearest side when leaving the box
 OUT_MOST = 900.0                # maximum seconds to wait outside
 # Let a nearby hidden enemy come into view before rounding a corner.
@@ -73,7 +77,7 @@ class Stands:
 
     def count_saved(self, threads, tests, second, r):
         """Recover a missing pass after a reset or a load so an "onward" way can begin.
-        If the unit is inside such a volume and no script waits for it, credit the pass to a script
+        If the unit is inside a volume with an "onward" line and no script waits for it, credit the pass to a script
         waiting for a squad to die. Return True if a pass was recorded."""
         on = self.rules("onwards")
         u = r.get("unit centre") if r else None
@@ -112,7 +116,8 @@ class Stands:
     # ---- the way file's places to stand at
 
     def begin_stand_place(self, vol, count, second):
-        """The way file's stand place for the wait of volume VOL, which has just passed."""
+        """Set the place stand_walk() goes to: the way file's stand place for volume VOL, whose wait has just passed.
+        Set none if the file names no place or the start frame is unknown."""
         self.stand_place = None
         ways = self.ways_here(count)
         place = ways["stands"].get(vol) if ways else None
@@ -225,7 +230,8 @@ class Stands:
         return True
 
     def look_round(self, view, pad, now, second, r, since=None):
-        """A long stand's look round. SINCE: when it began, for one that is for no script."""
+        """Turn the view STAND_TURN degrees to the right at intervals during a long stand.
+        SINCE is when the stand began. Without it, use the time kept in stand_for."""
         if since is None:
             _, since = self.stand_for
         if second - since < LEVEL_STAND_LOOK or second - max(since, self.looked_at) < STAND_LOOK_EVERY:
@@ -302,7 +308,8 @@ class Stands:
         self.look_round(view, pad, now, second, r, self.out_since)
 
     def out_by_side(self, u, local):
-        """A step past the nearest of the box's four sides."""
+        """Return the world point [x, y] that lies OUT_CLEARANCE past the nearest of the box's four sides.
+        U is the unit's place in the world, LOCAL its place in the box's frame."""
         x, y = (-at if at < size - at else size - at for at, size in zip(local[:2], self.extents))
         x, y = (x + math.copysign(OUT_CLEARANCE, x), 0.0) if abs(x) < abs(y) else (0.0, y + math.copysign(OUT_CLEARANCE, y))
         forward = self.box["volume forward"]

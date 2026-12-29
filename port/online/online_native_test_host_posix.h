@@ -16,6 +16,15 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+/* Fill an IPv4 socket address from a host and port in host byte order. */
+static void port_test_address(struct sockaddr_in *address, unsigned int host, unsigned short port)
+{
+	memset(address, 0, sizeof(*address));
+	address->sin_family = AF_INET;
+	address->sin_addr.s_addr = htonl(host);
+	address->sin_port = htons(port);
+}
+
 /* a socket bound to a free port on the loopback interface, and that port in host
    order; -1 for none */
 static int port_test_bound(int type, unsigned short *port)
@@ -25,9 +34,7 @@ static int port_test_bound(int type, unsigned short *port)
 	int s = socket(AF_INET, type, 0);
 	if (s < 0)
 		return -1;
-	memset(&address, 0, sizeof(address));
-	address.sin_family = AF_INET;
-	address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+	port_test_address(&address, INADDR_LOOPBACK, 0);
 	if (bind(s, (struct sockaddr *)&address, sizeof(address)) ||
 		getsockname(s, (struct sockaddr *)&address, &length))
 	{
@@ -60,7 +67,8 @@ int PORT_TEST_CALL port_test_listen(unsigned short *port)
 	return s;
 }
 
-/* until poll reports an event on the socket: 0, or -1 on timeout or poll failure */
+/* Wait until poll reports an event on the socket, for PORT_TEST_WAIT
+   milliseconds at most. Return 0 on an event or -1 on timeout or poll failure. */
 static int port_test_wait(int s)
 {
 	struct pollfd p;
@@ -104,9 +112,7 @@ static int port_test_udp_free(unsigned int port)
 	s = socket(AF_INET, SOCK_DGRAM, 0);
 	if (s < 0)
 		return 0;
-	memset(&address, 0, sizeof(address));
-	address.sin_family = AF_INET;
-	address.sin_port = htons((unsigned short)port);
+	port_test_address(&address, INADDR_ANY, (unsigned short)port);
 	result = bind(s, (struct sockaddr *)&address, sizeof(address)) == 0;
 	close(s);
 	return result;
@@ -122,13 +128,10 @@ int PORT_TEST_CALL port_test_send_from(unsigned int host, unsigned short port, c
 	ssize_t sent = -1;
 	if (s < 0)
 		return -1;
-	memset(&address, 0, sizeof(address));
-	address.sin_family = AF_INET;
-	address.sin_addr.s_addr = htonl(host);
+	port_test_address(&address, host, 0);
 	if (bind(s, (struct sockaddr *)&address, sizeof(address)) == 0)
 	{
-		address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-		address.sin_port = htons(port);
+		port_test_address(&address, INADDR_LOOPBACK, port);
 		do
 			sent = sendto(s, data, (size_t)length, 0, (struct sockaddr *)&address, sizeof(address));
 		while (sent == length && --times > 0);
@@ -178,7 +181,8 @@ int PORT_TEST_CALL port_test_interrupted_wait(int s, int milliseconds)
 		return -1;
 	whole = port_net_wait(1, &s, &wanted, &ready, milliseconds) == 0 && port_test_signals < PORT_TEST_SIGNALS;
 	setitimer(ITIMER_REAL, &none, NULL);
-	/* the action stays: in the emulator the last signal can come after the timer's end */
+	/* the action stays: in the emulator for ARM programs (port/compat/not_x86) the last
+	   signal can come after the timer's end */
 	return whole ? (int)(port_net_milliseconds() - start) : -1;
 }
 
@@ -237,7 +241,8 @@ int PORT_TEST_CALL port_test_wait_child(int child, int milliseconds)
 	}
 }
 
-/* ends the second process at once */
+/* Flush the standard output and end the calling process at once with this exit
+   status. The second process calls it when its part is done. */
 void PORT_TEST_CALL port_test_exit(int code)
 {
 	fflush(stdout);

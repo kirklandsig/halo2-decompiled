@@ -5,18 +5,22 @@
 game's page heap without moving live records.
 
 The game builds the page heap in the first page of its reserved memory. `s_allocator_holder` owns a
-separate `c_network_page_allocator`. Its constructor installs the derived class's virtual table after
-the base constructor returns. The game's table has one entry, but callers use five slots up to slot 13.
+separate `c_network_page_allocator`. After the base constructor returns, the constructor of
+`c_network_page_allocator` installs its own virtual table. The game's table has one entry, but callers
+use five slots up to slot 13.
 [The link](../../link/docs/names.md#a-name-the-port-and-the-game-both-have) keeps the table from `pages.c`
 as directed by `port/link/doubled_known.tsv`.
 
-[Construction and table data](../../../src/network_memory_initialize.cpp), [calling
-interface and holder destruction](../../../include/globals.h), [page provider
-interface](../../../include/page_heap.h).
+[Construction and table data](../../../src/network/network_memory_initialize.cpp), [calling
+interface and holder destruction](../../../include/main/globals.h), [page provider
+interface](../../../include/memory/page_heap.h).
 
-The game constructs the library base at 0x32a850 with the following arguments in order. Only one configuration appears
-in the source. For the fixed arguments with no observed selection or subsequent read, the port accepts the supplied
-value without assigning it an inferred setting.
+The table gives the arguments to the base constructor `c_paged_heap_allocator` in [pages.c](../pages.c),
+at 0x32a850 in the console's program. [network_memory_initialize.cpp](../../../src/network/network_memory_initialize.cpp)
+explains what the console library uses them for. The last column describes the port's own allocator.
+"Accepted as supplied" means that the port ignores the value.
+The port has fixed rules for these choices: it searches the size tables and spans directly, reuses freed
+slots, returns empty spans on compaction and protects the span list with a lock.
 
 | Position | Value passed by the game | Rule used by the port |
 | ---: | --- | --- |
@@ -34,23 +38,28 @@ value without assigning it an inferred setting.
 | 12 | 0x400 | Accepted as supplied. |
 | 13 | 0 | Accepted as supplied. |
 
-For a new span the allocator rounds the preferred size up to whole pages. If that fails, it tries
-the fewest pages that hold one slot. The slot numbers below are positions in the virtual table,
-counting from zero.
+The port uses argument 5, the console library's page list count, as a size in bytes to choose between the tables.
+It uses the third word of each row, the console library's chunk size, as the preferred span size.
+
+For a new span the allocator rounds the preferred size up to whole pages. If that request fails and a smaller
+span would hold one slot, it tries the fewest pages that will do.
+
+The slot numbers below are positions in the virtual table, counting from zero.
 
 | Interface call | Argument and result rules | Caller evidence |
 | --- | --- | --- |
-| Allocate, slot 5 | Take the requested signed byte count. The two trailing options are both zero in the game. Return a stable address inside the supplied heap, or null when it cannot fit. A zero-byte state takes a releasable minimum slot. A negative count fails. | The shared game helper compacts and retries once on failure, then counts a successful block. Entity state creation also treats a missing state block as failure. [Allocation helper](../../../src/replication_event_channel.cpp), [entity state](../../../src/simulation_entity_table.cpp), [stream fragments](../../../src/network_streams.cpp). |
-| Query, slot 1 | Match a live block start in this allocator. Return true and, when an output pointer is supplied, write one game word containing the requested size. On a miss return false and write -1 if asked. | Stream, simulation and session paths query before release. Several set their own fallback to -1 on a miss. [Stream cleanup](../../../src/network_streams.cpp), [simulation cleanup](../../../src/simulation_event_dispatch_and_controls.cpp), [session search](../../../src/online_session_search.cpp). |
-| Release, slot 0 | The caller passes the original pointer and -1. Reuse its recorded slot. Null, interior, foreign and already released addresses have no live slot to release. Return void. The caller maintains its block count. | [Shared release](../../../include/replication_entity_channel.h), [session client](../../../src/network_session_client.cpp), [entity cleanup](../../../src/simulation_entity_table.cpp). |
-| Compact, slot 10 | The argument is zero. Return wholly empty spans to the supplied heap, preserving the addresses of all live blocks. Return void. | [Allocation retry](../../../src/replication_event_channel.cpp), [handle table retry](../../../src/replication_entity_messages.cpp). |
-| Dispose, slot 13 | Return every span and free its bookkeeping. Bit zero of the flags requests the game's scalar delete for the allocator object. The holder passes 1. Return void. | [Holder destructor](../../../include/globals.h), [network teardown](../../../src/network_memory_dispose.cpp). |
+| Allocate, slot 5 | Take the requested signed byte count. The two trailing options are both zero in the game. Return a stable address inside the supplied heap, or null when it cannot fit. A zero-byte state takes a releasable minimum slot. A negative count fails. | The shared game helper compacts and retries once on failure, then counts a successful block. Entity state creation also treats a missing state block as failure. [Allocation helper](../../../src/network/simulation/replication_event_channel.cpp), [entity state](../../../src/network/simulation/simulation_entity_table.cpp), [stream fragments](../../../src/network/network_streams.cpp). |
+| Query, slot 1 | Match a live block start in this allocator. Return true and, when an output pointer is supplied, write one game word containing the requested size. On a miss return false and write -1 if asked. | Stream, simulation and session paths query before release. Several set their own fallback to -1 on a miss. [Stream cleanup](../../../src/network/network_streams.cpp), [simulation cleanup](../../../src/network/simulation/simulation_event_dispatch_and_controls.cpp), [session search](../../../src/network/online/online_session_search.cpp). |
+| Release, slot 0 | The caller passes the original pointer and -1. Reuse its recorded slot. Null, interior, foreign and already released addresses have no live slot to release. Return void. The caller maintains its block count. | [Shared release](../../../include/network/simulation/replication_entity_channel.h), [session client](../../../src/network/network_session_client.cpp), [entity cleanup](../../../src/network/simulation/simulation_entity_table.cpp). |
+| Compact, slot 10 | The argument is zero. Return wholly empty spans to the supplied heap, preserving the addresses of all live blocks. Return void. | [Allocation retry](../../../src/network/simulation/replication_event_channel.cpp), [handle table retry](../../../src/network/simulation/replication_entity_messages.cpp). |
+| Dispose, slot 13 | Return every span and free its bookkeeping. Bit zero of the flags requests the game's scalar delete for the allocator object. The holder passes 1. Return void. | [Holder destructor](../../../include/main/globals.h), [network teardown](../../../src/network/network_memory_dispose.cpp). |
 
-The backing page interface also has two library calls. Its constructor at 0x329d20 returns the placement address. The
-game immediately fills the derived heap header and installs its own methods. The base destructor at 0x329e10 returns
+The page heap has a separate base class, `c_page_allocator`. Its constructor at 0x329d20 returns the address
+where the game is building the heap. The game fills the `c_page_heap` header and installs its own methods.
+The base destructor at 0x329e10 returns
 void. The derived heap owns its page bitmap in the reservation. Its allocation call receives a page-size-minus-one
 alignment mask, a page-rounded byte count and zero. Its release call receives the same start, byte count and zero. The
 game's bitmap updates the holder's page counter. The native allocator keeps individual block sizes outside the payload.
-[Construction](../../../src/network_memory_initialize.cpp), [base
-declaration](../../../include/page_heap.h), [page
-operations](../../../src/page_heap.cpp).
+[Construction](../../../src/network/network_memory_initialize.cpp), [base
+declaration](../../../include/memory/page_heap.h), [page
+operations](../../../src/memory/page_heap.cpp).

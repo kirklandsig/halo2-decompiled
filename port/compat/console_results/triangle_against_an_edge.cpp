@@ -1,7 +1,9 @@
 // Check which corner the collision test drops when an edge meets a triangle.
-// The last corner takes the place of the one that drops out.
+// The last corner takes the place of the one that drops out. If the edge's second end lies outside two sides
+// of the triangle, the test uses the saved dot products to decide which corner to drop.
+// It compares products of the saved dot products and their changes. The console leaves these products unrounded.
 
-#include "../../../src/havok_convex_triangle_tests.cpp"
+#include "../../../src/physics_library/contacts/physlib_convex_triangle_tests.cpp"
 #include <string.h>
 #include "check.h"
 
@@ -37,16 +39,16 @@ static void port_test(void)
 		  { 0x3ece8824, 0xbe07dbf9, 0xbdbc56c6 }, 2 }
 	};
 	enum { count = sizeof(facets) / sizeof(facets[0]) };
-	s_havok_recompute_plane_flag const reuse_saved_plane(false);
+	s_physlib_recompute_plane_flag const reuse_saved_plane(false);
 	long const segment_on_first_shape = 1;
 	int wrong = 0;
 
 	for (int i = 0; i < count; i++)
 	{
-		static __attribute__((aligned(16))) c_havok_convex_feature_reducer search;
-		s_havok_search_segment segment;
-		s_havok_triangle_with_sources triangle, before;
-		int ends = k_segment_endpoint_count, corners = k_havok_triangle_corner_count, dropped = corners - 1;
+		static __attribute__((aligned(16))) c_physlib_convex_feature_reducer search;
+		s_physlib_search_segment segment;
+		s_physlib_triangle_with_sources triangle, before;
+		int ends = k_segment_endpoint_count, corners = k_physlib_triangle_corner_count, dropped = corners - 1;
 		memset(&search, 0, sizeof(search));
 		memset(&segment, 0, sizeof(segment));
 		memset(&triangle, 0, sizeof(triangle));
@@ -56,7 +58,7 @@ static void port_test(void)
 			memcpy(&segment.ends[j], &facets[i].given[3 * (corners + j)], 3 * sizeof(float));
 		memcpy(&search.edge_dots, facets[i].kept, sizeof(facets[i].kept));
 		before = triangle;
-		search.havok_convex_reduce_segment_triangle(&segment, &triangle, &ends, &corners,
+		search.physlib_convex_reduce_segment_triangle(&segment, &triangle, &ends, &corners,
 			reuse_saved_plane, segment_on_first_shape);
 
 		/* If neither remaining slot holds the old last corner, that corner itself was dropped. */

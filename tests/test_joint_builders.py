@@ -82,16 +82,16 @@ def execute(uc, entry, data, args, this=None, hooks=(), precision=0x37f):
 
 
 @pytest.mark.parametrize('va,name', [
-    (0x312fe0, 'c_havok_ragdoll::build'),
-    (0x313810, 'c_havok_limited_hinge::build'),
-    (0x313ef0, 'c_havok_hinge::build'),
+    (0x312fe0, 'c_physlib_ragdoll::build'),
+    (0x313810, 'c_physlib_limited_hinge::build'),
+    (0x313ef0, 'c_physlib_hinge::build'),
 ])
 @pytest.mark.parametrize('precision', [0x7f, 0x27f, 0x37f])
 def test_joint_builders_against_retail(solver_images, va, name, precision):
     retail, compiled, symbols = solver_images
     target = address(symbols, name)
     for seed in range(64):
-        # Use the solver input for havok_solver_constrain_local_pivots.
+        # Use the solver input for physlib_solver_constrain_local_pivots.
         data, _ = case(0x31f160, seed)
         rng = random.Random(seed)
         put(data, JOINT + 12, 'II', ENTITY_A, ENTITY_B)
@@ -121,7 +121,7 @@ def test_joint_builders_against_retail(solver_images, va, name, precision):
 @pytest.mark.parametrize('precision', [0x7f, 0x27f, 0x37f])
 def test_swing_limits_and_degenerate_axes(solver_images, precision):
     retail, compiled, symbols = solver_images
-    target = address(symbols, 'c_havok_ragdoll::build_swing_limits')
+    target = address(symbols, 'c_physlib_ragdoll::build_swing_limits')
     vectors = [
         (0, 0, 0, 0), (1, 0, 0, 0), (-1, 0, 0, 0),
         (1, 0.0001, 0, 0), (1, 0.001, 0, 0),
@@ -130,7 +130,7 @@ def test_swing_limits_and_degenerate_axes(solver_images, precision):
         (float('nan'), 0, 0, 0), (float('inf'), 1, 0, 0),
     ]
     for seed in range(len(vectors)**2):
-        # Use the solver input for havok_solver_add_angular_limits.
+        # Use the solver input for physlib_solver_add_angular_limits.
         data, _ = case(0x31f000, seed)
         put(data, JOINT + 0x80, '3f', 0.25, -0.5, 0.7)
         put(data, JOINT + 0x200, '4f', 1, 0, 0, 0)

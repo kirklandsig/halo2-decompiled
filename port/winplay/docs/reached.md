@@ -2,11 +2,12 @@
 
 These are the furthest points reached by two automatic players under Wine. `run.py` uses its own rules
 and way files. `driven.py` uses [the driver from port/play](../../play/docs/driver.md) with the extra rules
-in `driver_rules/`.
+in `driver_rules/`. A *unit* is the character a player controls. A *volume* is a numbered box that a
+level's script can test for the player's presence. A *sitting* is one run of the program.
 
 Unless said otherwise the campaign runs below used easy difficulty, the software renderer and one frame drawn in 11.
-From the eighth level on the program could start at a chosen level. Neither C library showed a difference
-in play or a crash or hang in these runs.
+From the eighth level on the program could start at a chosen level. The runs with `msvcrt` and `ucrtbase`
+showed no difference in play. Neither crashed or hung.
 
 | Level | `run.py` | The driver | Where lives go |
 | --- | --- | --- | --- |
@@ -18,69 +19,71 @@ in play or a crash or hang in these runs.
 | seventh | its start to the core's top | whole, by itself with each C library, with `ucrtbase` in one sitting | the lift of volume 17, which has no rail; the hall under the ledge; the gaps at the core's top; for the driver the last fight |
 | eighth | | whole | the terrace of volumes 48 to 53, where one group comes after another and the game makes no checkpoint |
 | ninth | | whole | volume 82, the first ship, the last hall |
-| tenth | | whole | volume 35's checkpoint, volumes 39 and 40, the way to volume 51 for a unit with few rounds |
-| eleventh | | whole | the curved floor from volume 66 to 72 for a unit that fights there, volume 42 |
+| tenth | | whole | volume 35's checkpoint, volumes 39 and 40, the hall before volume 51 |
+| eleventh | | whole | the curved floor from volume 66 to 72 for a unit that fights there, volume 42 for one that leaves its cover, the ride over the gap |
 | twelfth | | whole, in three parts | its round room, its last hall for a unit that stands and fights |
 | thirteenth | | whole | volume 20, and the slope behind volume 33 for a unit that fights there |
 | fourteenth | | whole | the bridge to its first room, the ring behind its first door |
 | last | to the ledge over the shore | whole; then its last scenes, the film and the title by themselves | the room at volume 53, the ledge behind it, the hall with seven guards, the last fight |
 
 **With help,** where it is said below, means that nothing could harm the first player's unit and that its enemies fell at
-once. Such a run shows what the program does there, and not that the driver can win.
+once. Such a run shows what the program does there, and not that the driver can win. A saved game keeps the mark of a
+unit that nothing harms, so a run from such a save is one with help too. The account of each run says whether the unit
+could be hurt.
 
 **More than one player on one screen,** by the driver, nobody helped. Two have won the third, fourth and fifth level in
-one sitting, and in another went on from the fifth to the vehicle in the sixth's last hall. Three and four have gone
-into the third. The others only walk after the first one and never fire. A player who falls comes back beside another
-one when no enemy threatens that one. If the first player is down for ten seconds, the follower walks back along
-its trail, over 80 points of it at most. If the enemies can still see it there, both fall or the sitting ends there.
+one sitting, and the sixth and seventh in another. Three and four have gone into the third. The others only follow the
+first one, on foot or in a vehicle, and never fire. A player who falls comes back beside another one while no enemy
+threatens any of them. If the first player is down for ten seconds, the follower walks back along its trail, over 80
+points of it at most. If the enemies can still see it there, both fall or the sitting ends there.
 
-**Games of two people.** Both split screen and network play were tried. In one sitting a game ended by
-its score, one by its time limit and one from the pause screen. In the network runs both programs showed
-the results in the same second, then returned to the lobby for the next game.
+**Games of a few people.** Both split screen and network play were tried. In one sitting a game ended by
+its score, one by its time limit and one from the pause screen. In the network runs, of two programs and of three, all
+showed the results in the same second, then returned to the lobby for the next game.
 
-**The whole campaign in one sitting.** A trial copy of the game, which is not in this folder, ended each level after
-three minutes with the call that a level's own script uses. One player went so through all fifteen levels to the main
-menu, two and four on one screen from the third, in 46 to 54 minutes and with no crash or hang.
+**Changing levels in one sitting.** A test build, which is not in this folder, ended each level after
+three minutes with the call a level's own script uses. One player reached the main menu after all
+fifteen levels, and runs with two and four players on one screen went from the third level to the end,
+in 46 to 54 minutes and with no crash or hang.
 
 **Memory.** In runs of two and a half hours the number of open files and threads stayed steady. With
-`--graphics software` the program holds 390 to 490 MB in every level. With `--graphics vulkan` on a software Vulkan
-driver 1.2 to 1.5 MB stay for every pipeline ever made: after all fifteen levels 2,090 MB, with 124 MB as the largest
-free piece of addresses. A longer sitting there needs `--graphics software`.
+`--graphics software` the program held 390 to 490 MB across the levels. With `--graphics vulkan` on a
+software Vulkan driver, the port [gives back unused pipelines](../../graphics/docs/shapes.md).
 
-**Drawn both ways.** With `--env HALO2_PORT_GRAPHICS_CHECK=1` the graphics path and the software path draw the same
-frame and are compared. In play from the third level to the last 1,370 frames were compared, and 114 of two players on
-one screen: none was different.
+**Drawn both ways.** With `--graphics vulkan --env HALO2_PORT_GRAPHICS_CHECK=1` the port compares each
+frame drawn by Vulkan with the same frame drawn by the software renderer. All 1,370 frames compared
+from the third level to the last matched, as did all 114 frames with two players on one screen.
 
-**On normal** the driver plays the first two levels without a life lost. In the third it lost eight on the way to the
-hall before volume 31, where the game makes a checkpoint in sight of two enemies that fly. No life after that one lasted
-a minute, whether the unit ran on, as it does on easy, or stopped to fight.
+**On normal** the driver plays the first two levels without a life lost. In the third it lost ten on the way to volume 35,
+eight of them from the checkpoint before volume 41. It got past the hall before volume 31, where the game makes a
+checkpoint in sight of two enemies that fly, in four of six lives there, and was lost three times on the way from there
+to volume 26. Another unit lost eight lives before that hall and every later one within a minute there.
 
 **On heroic** the driver plays the first two levels without a life lost. In the third, three to five enemies behind a
 corner on the way from volume 16 to 46 took every life. On legendary the eighth to the last level were played with help,
 up to 15 minutes each.
 
 **Films and sound.** With [the film decoder's two files](../../library/docs/movies.md#the-windows-decoder) beside the
-Windows executable, the program played all three films through and decoded their sound. Without the
-libraries it skipped the films and wrote one line to the log. The Wine setup used here lacked the
-[music decoder](../../sound/docs/music.md). These runs had no audible output.
+Windows executable, the program played all three films through and decoded their sound. Without the libraries it skipped
+the films and said so in the log. The Wine setup used here lacked the [music decoder](../../sound/docs/music.md). These
+runs had no audible output.
 
 ## Open places
 
-1. **The fifth level's road from volume 90 to 24.** A yard's group and two vehicles see most of it, and nothing on it
-   can be driven: the two empty vehicles on the shore before 90 are fixed guns. With the way's two places to rest at it
-   has been walked once, at the first try and with no life lost; without them it cost up to five.
+1. **The fifth level's road from volume 90 to 24.** A group in a yard and two vehicles see most of the
+   road. The two empty vehicles on the shore before 90 are fixed guns. The unit crossed once without
+   losing a life when it stopped at both rest points in the way file. Without them it lost up to five lives.
 2. **The fifth level's crossing from 70 to 0**, at the game's full pace. A unit that begins it with less than a third of
    its shield is mostly lost, so the harness goes back for the shield first where it can.
 3. **The fifth level's last fight.** Two crews one after the other with no checkpoint between them. Won, not safely.
 4. **The sixth level's edges.** The unit does not see an edge. It has been lost more than once into the pit under the
    roof, down the lowest floor's shaft at (150.7 -7.9), and off the platforms. An `edges` line stops it from backing
-   away and stepping aside there, not from every push that goes too far; the `hole` line turns every push, but knows
-   only the holes it is given. The gallery between 71 and 74 is the level's hardest fight: enemies fire along it from
-   both ends, and the shield does not fill there.
-   The driver goes down by another way, the long ramp and the lift. There it fell once, off the lane at the ramp's foot,
-   where it stood beside a weapon while its friends came by. Its worst place is the landing, which some twenty enemies
-   hold: it gets out of its vehicle among them and runs for the door, which it reaches about every second time. A unit
-   that comes down with no shield left does not.
+   away and stepping aside there, not from every push that goes too far; the `hole` line turns the first step of most
+   pushes, and knows only the holes it is given. The gallery between 71 and 74 is the level's hardest fight: enemies
+   fire along it from both ends, and the shield does not fill there. The driver goes down by another way, the long ramp
+   and the lift. There it fell once, off the lane at the ramp's foot, where it stood beside a weapon while its friends
+   came by. Its worst place is the landing, which some twenty enemies hold: it gets out of its vehicle among them and
+   runs for the door, which it reaches about every second time. A unit that comes down with no shield left does not.
 5. **The harness's own search** cannot find the stairs from the third level's platform.
    `ways/level-way.txt` supplies the route up.
 6. **The parts of the sixth level's way that no check without a game can judge:** the roof, whose structure is another
@@ -100,29 +103,41 @@ libraries it skipped the films and wrote one line to the log. The Wine setup use
 10. **The ninth level's worst places.** The first ship before it leaves, where three of eight lives went, the pairs with
     blades on the way to the last hall, and the hall itself: one unit won the fight there with its first life in it,
     another needed some twenty lives for the last stretch.
-11. **The eleventh level's volume 42**, where guns far out of reach took seven of thirteen lives before the unit ran in
-    and back and waited in cover, and the ride over the gap, which took two, one of them with both weapons dry just
-    before the landing.
-12. **The twelfth level's last hall**, a bridge five wide with nothing beside it. Volume 74 brings two groups there
-    and volume 75 two more, however many of the first are left. Two of the last to come lose next to nothing to shots
-    and blows, those from behind included: units that fought them stood there for ten minutes, or lost a life. The
-    gate behind them opens for whoever walks up to it, and five units of five ran past them to it with no life lost.
-    The fight behind it, ten enemies in two groups, need not be won either: a unit waits on the bridge for the ten
-    minutes that the level's script does, and then runs through to the level's end. Two bridges before that are narrow
-    and have no rail.
+11. **The eleventh level's volume 42**, under guns far out of reach. Units that left the cover beside it too early, or went
+    after an enemy from there, lost life after life. The game makes its checkpoint there only while no shot is in the air;
+    a unit that held out until then, 600 to 2,100 ticks (20 to 70 seconds), lost none. Behind it is **the ride over the
+    gap**: enemies climb aboard and shove the unit off the car's side, most of all a unit with nothing to fire. So the
+    unit first fetches a weapon from the car's deck, and then stands at the car's rear end, where they climb up.
+12. **The twelfth level's last hall**, a bridge five wide with nothing beside it but pairs of pillars. Volume 74 brings
+    in up to eleven enemies. Volume 75 brings two armoured ones, who lose next to nothing to shots and blows, and up to
+    four others, fewer if more than four enemies are still alive. All six appear close together, twelve away from the
+    unit. Of 68 lives that met them as they came, 26 got past volume 75, four past volume 18 and two through the gate.
+    What helps is grenades, which lie there by the half dozen, a step back to the pillars, and a checkpoint at volume 75.
+    The game makes that one only if no shot is in the air and nobody strikes or dies anywhere in the level just then.
+    Two units with all three won the hall and the level, one with each C library, in their first and second life there.
+    The fight behind the gate is between two groups and the player, and need not be won. The level goes on once one
+    group is gone, or after ten minutes, which a unit can wait out on the bridge, where nobody sees it. Two bridges
+    before the hall are narrow and have no rail.
 13. **The thirteenth level's slope behind volume 33.** New enemies come down it until the unit is at its top. It ran up
     the whole of it once, with rounds in hand, and lost no life; units that fought there, or came with nothing left to
     fire, lost one after the other. Before that, volume 20 can take many lives too.
-14. **The fourteenth level's ring**, behind its first door: two controls, a dozen enemies and no checkpoint between, on
-   floors with open sides. A unit steps off them in a fight, as off the bridge to the level's first room. Under that bridge
-   is a floor that no known way leads up from. A unit can live through the fall, and the game makes checkpoints down there
-   too: then only the level begun anew helps.
+14. **The fourteenth level's ring**, behind its first door: two carriers over a deep room, a dozen enemies, and no
+    checkpoint until the second carrier has been left. Its platforms have no rail, and a blow throws the unit up to
+    1.6. Units whose steps took no heed of that lost 18 lives from the door to the bridge behind the ring, at least 12
+    of them by a fall. The driver's steps leave floor behind the unit where they can, and lead it in from an edge: of
+    14 lives that came there so eleven crossed the ring, three were shot and none fell. One unit with each C library
+    has won the whole level in one sitting. What costs lives behind the ring is the room at the bridge's end and the
+    hall of volume 29, where a group closes in. The game makes its checkpoint behind the second carrier only when no
+    shot is in the air; without it a life lost in that room means the ring once more.
+    Under the bridge to the level's first room is a floor that no known way leads up from. A unit can live through that
+    fall, and the game makes checkpoints down there too: then only the level begun anew helps.
 
 ## Never tried
 
 - A real Windows PC. Everything here is Wine's.
 - A window, sound that is heard, or a real gamepad: the runs have none, by the harness's own rule.
-- A Vulkan driver of a real card. On this one a run can end by a signal in a thread of the host's graphics driver, which
-  Wine cannot report; the software renderer makes no such thread. The driver's own setting for no drawing threads, given
-  with `--env`, puts such a fault on the game's thread, where the crash report catches it.
-- More than two players over a network, and two programs on two computers.
+- A Vulkan driver of a real card. On the software Vulkan driver a signal can end a run in one of the
+  host driver's threads, where Wine cannot report it. Passing the driver's own setting for no drawing
+  threads with `--env` puts such a fault on the game's thread, where the crash report catches it;
+  `--graphics software` avoids those driver threads altogether.
+- More than three programs over a network, and programs on two computers.

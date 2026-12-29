@@ -2,12 +2,13 @@
 
 The choice depends on how the level's scripts bring in enemies. Run past them when reaching the next volume
 stops reinforcements (PAST). Elsewhere, clear nearby enemies before moving on (CLEAR). At some of those
-goals, wait a step back before pursuing them (AWAIT). In one timed fight, stay in cover until it ends (HOLD_OUT)."""
+goals, wait a step back before pursuing them (AWAIT). Where a level's step tells the unit to keep to a place, it
+runs back there from anywhere."""
 
 import math
 
-from winplay.driver_rules import Rule, at_arm, goal_now, leave_fight, no_way_back
-from winplay.driver_rules.arms import few
+from winplay.driver_rules import Rule, at_arm, goal_now, leave_fight, no_way_back, step_at
+from winplay.driver_rules.arms import UNSEEN, few
 from winplay.driver_rules.boarding import FOOT
 
 HALL = 6089                     # the volume of the hall of the ninth level's last fight
@@ -17,7 +18,8 @@ PAST = {
     "sill10", "down10f", 7035,      # the tenth level's far landing (293),
     "down10g", 7040, "down10h",     # and the end of the hall behind it (301)
     8067, 8034, 8035, 8036, 8072,   # the eleventh level's front, where one squad comes again and again (190),
-    8042, 8045, "back11",           # and its open ground, under guns that the unit cannot reach
+    8042, 8045, "back11",           # its open ground, under guns that the unit cannot reach,
+    "land11", 8015,                 # and the way off its car at the end: the squad that rode along need not be beaten
     9055,                           # the twelfth's last room, whose fight has been outlasted
     10026, 10033, 10034,            # the thirteenth's way out to its yard (138), the yard, and the slope behind it (107)
     11005, 11006, 11010, 11055,     # the fourteenth's first rooms, before more come after 25 seconds there (233); and its last
@@ -39,12 +41,10 @@ AWAIT = {9075: (377.3, -172.2, -9.9), 9018: (384.5, -172.9, -9.9),
 AWAIT_MOST, CLEAR_MOST = 1800, 5400     # ticks before pursuit begins and total ticks allowed for clearing
 NEAR, HIGH, QUIET = 14.0, 4.0, 90       # horizontal distance, height difference and ticks without a nearby enemy
 TAKEN = 7.0                             # a waiting place with an armoured enemy so near is not used
+AHEAD = 20.0                            # outer distance from the waiting place for skipping the shield wait after a restore
 
-# the twelfth level's last fight is over once one of its two groups has fallen, and after ten minutes in any case (the level's
-# script 425). The unit goes back to where it waited for the hall's last group: the bridge there lies lower than the sill of the
-# room's only doorway, so nobody inside sees it, and who comes out comes singly
-HOLD_OUT = {"last12": AWAIT[9018]}
-THERE, BACK = 1.0, 6.0          # so near such a place the unit stands; from farther than this it runs back to it
+THERE = 1.0                     # so near its waiting place (AWAIT) the unit stands still
+BACK = 6.0                      # from farther than this it runs back to the place that a level's step tells it to keep to
 
 
 def blades(driver, pos):
@@ -55,9 +55,9 @@ def blades(driver, pos):
 
 
 def out_of_place(driver, pos):
-    """Whether the unit still has to get back to where it holds out."""
-    at = HOLD_OUT.get(goal_now(driver)) if driver.s.get("later") else None
-    return at is not None and math.dist(at, pos) > BACK
+    """Whether the unit still has to get back to the place it is to keep to."""
+    step = step_at(driver, goal_now(driver)) if driver.s.get("later") else None
+    return bool(step) and step[0] == "keep" and math.dist(step[1], pos) > BACK
 
 
 def arms_first(driver, tick):
@@ -77,9 +77,9 @@ def runs(driver, tick, pos):
     """Whether to run past enemies. A runner held up at arm's length can still fight."""
     if no_way_yet(driver, tick):
         return False
-    if out_of_place(driver, pos):
-        return True
     goal = goal_now(driver) if driver.s.get("later") else None
+    if out_of_place(driver, pos):
+        return goal not in UNSEEN or not arms_first(driver, tick)
     return goal in PAST and pos[2] < BELOW.get(goal, math.inf) and not blades(driver, pos) and not arms_first(driver, tick)
 
 
@@ -89,16 +89,24 @@ def held_up(driver, tick):
     return bool(best) and tick - best.tick >= HELD
 
 
+def keeps_from_going_on(driver, tick, pos, a):
+    """Whether somebody near is a reason to stay: an enemy that can be beaten, unless the hunt has given it up, as one behind
+    a wall, and it does not see the unit either."""
+    s, left_for = driver.s, driver.parts.later_steps.LEFT_FOR
+    given_up = 0 <= tick - s.get("later_left", {}).get(a.record, -left_for) < left_for
+    return driver.enemy(a.team) and a.squad not in s.get("armoured", ()) and math.dist(a.place[:2], pos[:2]) <= NEAR and \
+        abs(a.place[2] - pos[2]) <= HIGH and (not given_up or driver.sees(a))
+
+
 def cleared(driver, tick, pos, goal):
-    """Whether to move on. Stop clearing after QUIET ticks without a nearby enemy that can be beaten, at the time limit,
-    or when endless reinforcements start at ENDS. Skip the wait if the unit starts far from its waiting point."""
+    """Whether to move on. Stop clearing after QUIET ticks with nobody near who keeps the unit there, at the time limit,
+    or when endless reinforcements start at ENDS. Skip clearing if the unit starts far from its waiting point."""
     s = driver.s
     c = s.get("clearing")
     if not c or c["goal"] != goal or c["last"] > tick:
         beyond = goal in AWAIT and math.dist(AWAIT[goal], pos) > NEAR
         c = s["clearing"] = {"goal": goal, "since": tick, "last": tick, "beyond": beyond}
-    if any(driver.enemy(a.team) and a.squad not in s.get("armoured", ()) and math.dist(a.place[:2], pos[:2]) <= NEAR and
-           abs(a.place[2] - pos[2]) <= HIGH for a in s.get("actors") or ()):
+    if any(keeps_from_going_on(driver, tick, pos, a) for a in s.get("actors") or ()):
         c["last"] = tick
     return c["beyond"] or tick - c["last"] >= QUIET or tick - c["since"] >= CLEAR_MOST or \
         goal == ENDS and bool((s.get("later_threads") or {}).get(ENDLESS))
@@ -117,15 +125,20 @@ def waiting_place(driver, tick, goal):
 class Stretches(Rule):
     """The driver's walk, fight and shield on those stretches."""
 
-    USES = ("calm", "dry", "enemy", "fight", "fight_end", "later_go", "later_hunt", "later_stop", "later_walk", "restored", "shield",
-            "take")
-    NEEDS = ("enemies.SWARM",)
+    USES = ("calm", "dry", "enemy", "fight", "fight_end", "later_go", "later_hunt", "later_level", "later_stop", "later_walk",
+            "restored", "sees", "shield", "take")
+    NEEDS = ("enemies.SWARM", "later_steps.LEFT_FOR")
 
     def later_walk(self, seconds, tick, reads, pos, fw, goal):
         # Walk toward the goal once the area is clear. Until then, wait at the
         # assigned position or hunt nearby enemies. A run already underway,
         # such as a run past armored enemies, continues without stopping.
-        if goal not in CLEAR or cleared(self, tick, pos, goal) or "rush" in self.s:
+        if runs(self, tick, pos):
+            # A run does not turn back for a weapon: without this, Arms.later_walk could go to the one it found.
+            # At a goal of PAST, runs() is False while arms_first wants that weapon.
+            self.s["loose"] = None
+        # A grenade in reach comes before the wait.
+        if goal not in CLEAR or cleared(self, tick, pos, goal) or "rush" in self.s or self.s.get("bomb"):
             super().later_walk(seconds, tick, reads, pos, fw, goal)
             return
         at = waiting_place(self, tick, goal)
@@ -133,17 +146,6 @@ class Stretches(Rule):
             self.later_go(seconds, tick, reads, pos, fw, ("await", goal), {"point": at})
         elif at or not self.later_hunt(seconds, tick, reads, pos, fw, NEAR):
             self.later_stop()
-
-    def later_hunt(self, seconds, tick, reads, pos, fw, *reach):
-        # At a HOLD_OUT goal, send the unit back to cover and return True while it approaches.
-        # Return False once it arrives so the caller stops the unit. Elsewhere the driver hunts as usual during a wait.
-        goal = goal_now(self)
-        if goal not in HOLD_OUT:
-            return super().later_hunt(seconds, tick, reads, pos, fw, *reach)
-        if math.dist(HOLD_OUT[goal], pos) <= THERE:
-            return False                        # (nobody to go to: it stands)
-        self.later_go(seconds, tick, reads, pos, fw, ("await", goal), {"point": HOLD_OUT[goal]})
-        return True
 
     def fight(self, seconds, tick, pos, fw, *more, **named):
         # While running, end the fight and return False to keep moving unless the unit
@@ -159,8 +161,11 @@ class Stretches(Rule):
         return no_way_back(self) if runs(self, tick, pos) else super().shield(seconds, tick, pos, fw)
 
     def restored(self, seconds, tick, pos):
-        # (after a set back the unit waits for its shield, but not far from where it is to hold out)
-        if out_of_place(self, pos):
+        # After a restore, skip the shield wait if the unit must run back to a place it has to hold.
+        # Also skip it more than THERE and at most AHEAD from the waiting place, in any direction.
+        # The next enemies can already be upon the unit there.
+        ahead = self.s.get("later") and THERE < math.dist(AWAIT.get(goal_now(self), pos), pos) <= AHEAD
+        if out_of_place(self, pos) or ahead:
             self.s.pop("restored", None)
             return False
         return super().restored(seconds, tick, pos)

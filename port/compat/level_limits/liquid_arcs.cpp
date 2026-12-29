@@ -1,9 +1,10 @@
 // Tests how many arcs of a liquid keep their own noise as time passes. There is room for three.
+// A liquid is an effect such as a weapon beam. Its arcs waver, and the noise is the changing values that move them.
 // Also tests a negative subdivision count. The game leaves the four starting segments undivided.
-// @with src/record_pool.cpp
+// @with src/base/record_pool.cpp
 
-#include "../../../src/liquids.cpp"
-#include "../../../src/liquid_draw.cpp"
+#include "../../../src/effects/liquids.cpp"
+#include "../../../src/effects/liquid_draw.cpp"
 #include "record_pools.h"
 
 enum { ROOM = k_liquid_maximum_arcs, ARCS = 8, GUARD_VALUE = 77, ALL_NOISE_LEVELS = 0xffff };
@@ -20,7 +21,8 @@ real __fastcall random_real_between(dword *, char const *, long, real, real) { r
 static s_liquid_arc arcs[ARCS];
 static s_liquid_definition definition;
 
-/* One liquid, and behind it what the next one in the pool would have. */
+/* The words after the liquid stand in for the next record in the pool.
+   The test checks them for writes past the end of the liquid. */
 static struct { s_liquid_instance liquid; long behind[ARCS * k_liquid_arc_noise_size / sizeof(long)]; } pool_data;
 
 /* Returns the number of arcs whose opacity clock advances by one second, or NONE if

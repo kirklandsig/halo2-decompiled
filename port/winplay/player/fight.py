@@ -51,7 +51,7 @@ FIGHT_FINE = 1.0                # when the turn or tilt per read exceeds so many
 FIGHT_TRACK, FIGHT_SNAP = 15.0, 30.0    # after a longer turn the trigger goes down only at its end, or not at all;
 PULL_SNAP = 10.0                # and that for a weapon fired pull by pull
 FIGHT_JUDGED = 1.0              # what a burst did is judged after so many seconds,
-TOLD_LEAST = 0.02               # and has told when the enemy has so much less
+TOLD_LEAST = 0.02               # and it was effective when the enemy lost at least so much
 BLOW_MISS_MAX_LOSS = 0.05       # maximum combined loss of body and shield that still counts as a missed blow
 BLOW_JUDGED = 0.5               # seconds before checking damage from a blow
 GRENADE_JUDGED = 2.0            # seconds before checking damage from a grenade
@@ -150,8 +150,8 @@ class Fight:
         return self.hit_at is not None and second - self.hit_at <= FIGHT_HIT
 
     def begin_fight(self, foes, second, r):
-        """A fight begins when one of FOES is near or the unit was hit. The pause after the last is waived on board
-        or for a new hit with an enemy near."""
+        """Begin a fight when one of FOES is near, or when there are any and the unit was hit lately.
+        Return True if it began. The pause after the last fight is waived on board or for a new hit with an enemy near."""
         near, hit, rest, v = self.one_near(foes), self.hit_lately(second), self.fight_rest, self.vital
         if not near and not (hit and foes):
             return False
@@ -238,6 +238,8 @@ class Fight:
 
     def judge_fire(self, foes, second):
         """Judge the pending attack when a fresh enough reading arrives and return the remaining FOES.
+        The reading must be from the attack's "second" or later. A burst whose target is gone is judged sooner, by any
+        reading after its "from".
         The attack counts as effective if the target disappears or loses at least TOLD_LEAST in
         body and shield combined. A miss counts toward FIGHT_DRY unless the attack sets "sure"
         to False. A missed blow counts. At the limit, leave the target alone for a while and
@@ -331,7 +333,8 @@ class Fight:
     # ---- the push
 
     def shot_at(self, o, foes, unarmed, r):
-        """How things stand between the unit and the enemy O:
+        """Return how things stand between the unit and the enemy O, in the fields below.
+        Each call also learns how far fire lifts the view, notes a blow that missed and sets the fight's "quick".
           away, want, level     how far it is, flat, and how many degrees left of the view and above it
           tilt                  the last with half of what a held trigger lifts the view by taken off
           aim, high             the degrees to the side, and up or down, by which the view is on it
@@ -429,7 +432,8 @@ class Fight:
 
     def look_steps(self, s, second, stick, angle, reads, sideways):
         """A push of the look stick that turns the view by ANGLE and fires if it may: (steps, whether the trigger stays held,
-        the note's words). A unit that backs away has its move stick turned as the view turns."""
+        the note's words). A turn does not fire while the height is still off. A unit that backs away has its move
+        stick turned as the view turns."""
         firing = self.fires(s, second, 180.0 if sideways and abs(s.tilt) > s.high else angle)
         # (no trigger held while the view is brought down: it is the fire that lifts it)
         through = firing and abs(angle) <= (FIGHT_TRACK if sideways or angle >= 0.0 else 0.0)
@@ -497,7 +501,8 @@ class Fight:
     def charge(self, view, pad, now, second, r, s):
         """Walk toward the enemy to strike it when all weapons are empty.
         Return True after a walking push. Return False and leave the enemy alone for a while
-        if the unit has used up its approaches."""
+        if the unit has used up its approaches.
+        The push is marked "retreat" so that LevelAnswer.judge() does not count it as a step toward the volume."""
         f, o, u = self.fight, s.enemy, r["unit centre"]
         f["charges"] += 1
         if f["charges"] > LEVEL_ARMS_PUSHES:

@@ -1,5 +1,6 @@
 /* Stands in for libavcodec in the music tests, supplying the calls that
-   music_linux.c looks up. music_test_decoder.h describes the samples. */
+   music_linux.c looks up. music_test_decoder.h describes the samples and the
+   MUSIC_STAND_IN_ settings. */
 #define _GNU_SOURCE /* dladdr */
 #include "music_test_decoder.h"
 #include <dlfcn.h>
@@ -20,12 +21,13 @@ enum { format_float = 3, first_planar_format = 5, format_float_planar = 8 };
 enum { no_sound_yet = -11, no_memory = -12, wrong_form = -22 };
 enum { music_kind = 0x161 }; /* the format's number in the music's header */
 
-/* An open decoder, whose record music_linux.c does not look into: the block
-   that waits for the next one, and the one whose sound can be taken (-1:
-   none). LEAVES_OUT counts the blocks at the start whose sound it keeps to
-   itself. After a drain FADING says that READY is not whole. */
+/* An open decoder, whose record music_linux.c does not look into. HELD is the
+   number of the block that waits for the next one. READY is the number of the
+   block whose sound can be taken. Each is -1 for none. LEAVES_OUT counts the
+   blocks at the start whose sound it keeps to itself. After a drain FADING
+   says that READY is not whole. */
 struct context {
-    int channels, rate, bits, block, opened, leaves_out, fading;
+    int channels, rate, bits_a_second, block, opened, leaves_out, fading;
     uint8_t settings[settings_bytes];
     long held, ready;
 };
@@ -93,7 +95,7 @@ EXPORT int av_opt_set_int(struct context *c, const char *name, int64_t number, i
     if (!strcmp(name, "ar"))
         c->rate = (int)number;
     else if (!strcmp(name, "b"))
-        c->bits = (int)number;
+        c->bits_a_second = (int)number;
     else if (!strcmp(name, "block_align"))
         c->block = (int)number;
     else if (!strcmp(name, "ac"))
@@ -120,7 +122,7 @@ EXPORT int avcodec_open2(struct context *c, const struct codec *of, void **more)
     (void)of, (void)more;
     if (getenv("MUSIC_STAND_IN_REFUSE"))
         return -1;
-    record_open(c->channels, c->rate, c->bits / 8, c->block, c->settings);
+    record_open(c->channels, c->rate, c->bits_a_second / 8, c->block, c->settings);
     c->opened = 1;
     return 0;
 }
@@ -214,7 +216,7 @@ EXPORT int avcodec_receive_frame(struct context *c, struct sound *s)
             *data = calloc(block_pairs * 2, sizeof(float));
         for (unsigned k = 0; k < block_pairs; ++k) {
             unsigned at = apart ? k : k * (unsigned)c->channels + (unsigned)channel;
-            int sample = value((unsigned)c->ready, k, channel) / (c->fading ? 2 : 1);
+            int sample = known_sample((unsigned)c->ready, k, channel) / (c->fading ? 2 : 1);
             if (floats)
                 ((float *)*data)[at] = (float)sample / 32768;
             else

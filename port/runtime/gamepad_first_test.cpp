@@ -21,8 +21,6 @@
 #include "test_root.h"
 #include "host_input.h"
 
-extern "C" char *__cdecl getenv(const char *name);
-
 enum { START = 0x10, BACK = 0x20 }; /* bits of a gamepad's buttons */
 
 static const BYTE g_none[8] = {0};
@@ -56,7 +54,9 @@ static void gamepad_is(WORD buttons)
 	port_gamepad_set_state(g_gamepad, buttons, g_none, 0, 0, 0, 0);
 }
 
-/* what the game does once a picture: it learns who came and went, and reads each in turn */
+/* Reads the four ports as the game does once a picture, which is one frame.
+   g_came and g_went get who came and who went, a bit for each of the game's
+   ports. g_read gets the buttons of each port */
 static void picture()
 {
 	g_came = g_went = 0;
@@ -96,7 +96,8 @@ static void test_keyboard_first()
 	plug_gamepad_in();
 	gamepad_is(BACK);
 	picture();
-	TEST_CHECK("XGetDeviceChanges", "the keyboard is first, and a gamepad that comes later second", g_keyboard == 0 && g_gamepad == 1 && g_came == 2);
+	TEST_CHECK("XGetDeviceChanges", "the keyboard is first, and a gamepad that comes later second",
+		g_keyboard == 0 && g_gamepad == 1 && g_came == (1u << 1));
 	bool good = reads_are(0, 0) && next_reads_are(0, 0) && port_gamepad_seat(g_gamepad) == 1;
 	g_keys = BACK;
 	good = next_reads_are(BACK, 0) && good;
@@ -117,11 +118,14 @@ static void test_keyboard_first()
 	TEST_CHECK("XInputSetState", "the first one's motors are that gamepad's", left == 700 && right == 0);
 	port_gamepad_disconnect(g_gamepad);
 	picture();
-	TEST_CHECK("XGetDeviceChanges", "pulled out it is the first one that is gone", g_went == 1 && !g_came);
+	TEST_CHECK("XGetDeviceChanges", "pulled out it is the first one that is gone", g_went == (1u << 0) && !g_came);
 	plug_gamepad_in();
 	picture();
-	TEST_CHECK("XGetDeviceChanges", "and it comes back there", g_came == 1 && !g_went && g_gamepad == 1);
-	TEST_CHECK("XGetDeviceChanges", "a further gamepad is the third", port_gamepad_claim() == 2 && (picture(), g_came) == 4);
+	TEST_CHECK("XGetDeviceChanges", "and it comes back there", g_came == (1u << 0) && !g_went && g_gamepad == 1);
+	const int third = port_gamepad_claim();
+	if (third == 2)
+		picture();
+	TEST_CHECK("XGetDeviceChanges", "a further gamepad is the third", third == 2 && g_came == (1u << 2));
 }
 
 static void test_gamepad_first()
@@ -129,7 +133,8 @@ static void test_gamepad_first()
 	plug_gamepad_in();
 	plug_keyboard_in();
 	picture();
-	TEST_CHECK("XGetDeviceChanges", "a gamepad that was there before the keyboard is first", g_gamepad == 0 && g_keyboard == 1 && g_came == 3);
+	TEST_CHECK("XGetDeviceChanges", "a gamepad that was there before the keyboard is first",
+		g_gamepad == 0 && g_keyboard == 1 && g_came == ((1u << 0) | (1u << 1)));
 	port_gamepad_set_state(g_gamepad, 0, g_none, 30000, 0, 0, 0);
 	port_gamepad_film(1);
 	g_keys = START;
@@ -224,7 +229,7 @@ static void test_unknown()
 	gamepad_is(START);
 	bool good = SUCCEEDED(XInputGetState(g_open[0], &state)) && !state.Gamepad.wButtons && port_gamepad_seat(g_gamepad) == 1;
 	picture();
-	good = good && g_came == 2;
+	good = good && g_came == (1u << 1);
 	TEST_CHECK("XGetDeviceChanges", "one that the game does not know yet is made known first, and then has the first place", good &&
 		(reads_are(START, 0) || next_reads_are(START, 0)) && port_gamepad_seat(g_keyboard) == 1 && g_open[1]);
 }

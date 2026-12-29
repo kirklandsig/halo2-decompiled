@@ -86,9 +86,8 @@ class GameBuild:
         os.makedirs(self.copies, exist_ok=True)
         with open(os.path.join(ROOT, 'config', 'files.json'), encoding='utf-8') as f:
             self.config = json.load(f)
-        self.src = os.path.join(ROOT, 'src')
         self.newest_header = build.newest_header(build.header_paths(ROOT))
-        self.includes = ['/DGAME_BUILD=1', '/I', os.path.join(ROOT, 'include'), '/I', self.src]
+        self.includes = ['/DGAME_BUILD=1', *build.include_flags(ROOT)]
         self.failures = []
         self.objects = {}
         self.stub_objects = []
@@ -106,14 +105,13 @@ class GameBuild:
         with ThreadPoolExecutor(max(1, self.workers)) as pool:
             list(pool.map(run, jobs))
 
-    def source_job(self, name, emit_lines=None):
-        """Return (object path, compiler arguments) for a filename under src/.
+    def source_job(self, source, emit_lines=None):
+        """Return (object path, compiler arguments) for a source such as src/ai/ai.cpp.
         The arguments are None for an up-to-date object. With emit_lines,
         always compile a wrapper that includes the source and adds those lines."""
-        path = os.path.join(self.src, name)
+        path, stem = build.in_tree(ROOT, source), build.stem_of(source)
         with open(path, encoding='utf-8') as f:
-            flags = build.source_flags(build.file_flags(f.read(), name, self.config))
-        stem = os.path.splitext(name)[0]
+            flags = build.source_flags(build.file_flags(f.read(), os.path.basename(path), self.config))
         if not emit_lines:
             obj = os.path.join(self.obj_dir, f'{stem}.obj')
             if not build.stale(obj, [path], self.newest_header):
@@ -131,8 +129,8 @@ class GameBuild:
         src/stubs/ when requested. Always compile the generated main that
         connects the SDK startup code to program_run."""
         jobs = []
-        for name in build.source_names(ROOT):
-            self.objects[name], job = self.source_job(name)
+        for source in build.source_paths(ROOT):
+            self.objects[source], job = self.source_job(source)
             if job:
                 jobs.append(job)
         if stubs:
@@ -181,9 +179,8 @@ class GameBuild:
         print(f'keeping out-of-line copies of {sum(map(len, emit.values()))} inline helpers from {len(emit)} '
               'sources and linking again', flush=True)
         jobs = []
-        for path, lines in sorted(emit.items()):
-            name = path[len('src/'):]
-            self.objects[name], job = self.source_job(name, lines)
+        for source, lines in sorted(emit.items()):
+            self.objects[source], job = self.source_job(source, lines)
             jobs.append(job)
         self.compile_all(jobs)
         return self.link(d3d)

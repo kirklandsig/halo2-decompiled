@@ -27,7 +27,9 @@
 
 /* ---- the headset ---- */
 
-/* the game's talkers 0 to 15, then the ears of the ports' voice mail */
+/* An "ear" is what this copy hears of one talker. Ears 0 to 15 are the game's
+   talkers. Ear PORT_VOICE_MAIL_EAR + the port is that port's own voice mail.
+   This is the number of ears. */
 #define PORT_VOICE_TALKERS (PORT_VOICE_MAIL_EAR + PORT_VOICE_PORTS)
 /* a scripted frame's first byte: this marker and the port */
 #define PORT_VOICE_MARKER 0xa4
@@ -40,7 +42,7 @@ static int port_voice_sound_port;                     /* the port with the one m
 static int port_voice_talk_always;                    /* PORT_ONLINE_HEADSET_TALK is "on" */
 /* what each port says */
 static int port_voice_talking[PORT_VOICE_PORTS];      /* port_voice_talk's last word */
-static int port_voice_running[PORT_VOICE_PORTS];      /* scripted: frames are being counted */
+static int port_voice_running[PORT_VOICE_PORTS];      /* scripted: the port talks and port_voice_due is set */
 static unsigned int port_voice_due[PORT_VOICE_PORTS]; /* scripted: when the next frame is due */
 static unsigned int port_voice_number[PORT_VOICE_PORTS]; /* scripted: the next frame's number */
 static unsigned int port_voice_given[PORT_VOICE_PORTS];  /* the frames handed over */
@@ -103,7 +105,9 @@ void port_voice_read_settings(void)
 		port_voice_tell_missing();
 }
 
-/* the check word of a scripted frame: a mix of its port and number */
+/* Returns the check word of a scripted frame, a mix of its port and number.
+   The two multipliers are the port's own and only spread the bits. The far end
+   computes the same word, so both copies need the same numbers. */
 static unsigned int port_voice_check(unsigned int port, unsigned int number)
 {
 	unsigned int value = (number + 1) * 2654435761u ^ (port + 1) * 40503u;
@@ -215,7 +219,8 @@ void PORT_NET_CALL port_voice_headset_anew(unsigned int talker)
 }
 
 /* Returns 1 for a scripted frame with a valid marker and check word.
-   The headset reads the port and number. The speakers only need the result. */
+   It then also stores the sender's port and the frame's number. Pass NULL
+   for one that is not needed, as the speakers do for both. */
 static int port_voice_scripted(const unsigned char *frame, unsigned int *port, unsigned int *number)
 {
 	unsigned int sender = frame[0] & PORT_VOICE_PORT_MASK;
@@ -230,8 +235,9 @@ static int port_voice_scripted(const unsigned char *frame, unsigned int *port, u
 	return 1;
 }
 
-/* a frame heard: counted on the talker's ear, and played in the sound headset's
-   earpiece when it is for that one */
+/* Counts one frame in the talker's ear. With the sound headset it also plays
+   the frame in the earpiece if for_earpiece is set. frame NULL means that the
+   talker's next frame was lost. */
 static void port_voice_hear(unsigned int talker, const unsigned char *frame, int for_earpiece)
 {
 	struct port_voice_heard *ear = &port_voice_ears[talker];

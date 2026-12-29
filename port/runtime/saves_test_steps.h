@@ -30,6 +30,9 @@ static DWORD WINAPI write_bytes(void *file)
 /* the campaign that lies there: save_campaign wrote it with this number */
 static DWORD g_number = 1;
 
+/* A side file takes the name .port-whole first, then the save's final name (saves.c). */
+enum { RENAMES_PER_SAVE = 2 };
+
 static void two_saves()
 {
 	watch();
@@ -40,7 +43,7 @@ static void two_saves()
 	good = save_campaign(++g_number) && campaign_is(g_number);
 	TEST_CHECK("CloseHandle", "a second save is whole", good);
 	TEST_CHECK("CloseHandle", "it is on the disk before it is renamed, and then takes the first one's name",
-		!g_writes_since_flush && g_renames == 2 && !g_renamed_not_flushed && !left_over());
+		!g_writes_since_flush && g_renames == RENAMES_PER_SAVE && !g_renamed_not_flushed && !left_over());
 }
 
 /* Four writes copy the old save and one writes the blank header before the campaign body. */
@@ -149,7 +152,8 @@ static void saves_with_kept_room()
 	{
 		watch();
 		g_room = 0;
-		good = good && save_campaign(++g_number) && g_renames == 2 && campaign_is(g_number) && !left_over() && host_there(room);
+		good = good && save_campaign(++g_number) && g_renames == RENAMES_PER_SAVE &&
+			campaign_is(g_number) && !left_over() && host_there(room);
 		unwatch();
 	}
 	TEST_CHECK("CreateFileA", "a full disk with that room: the save is written beside the old one, again and again", good);
@@ -203,8 +207,8 @@ static void refused_names()
 	watch();
 	g_refuse_name = g_refuse_whole = 4;
 	bool good = save_campaign(++g_number);
-	TEST_CHECK("CloseHandle", "the names refused for a moment: the save is there", good && g_renames == 2 && campaign_is(g_number) &&
-		!left_over());
+	TEST_CHECK("CloseHandle", "the names refused for a moment: the save is there", good &&
+		g_renames == RENAMES_PER_SAVE && campaign_is(g_number) && !left_over());
 	watch();
 	g_refuse_name = -1;
 	good = save_campaign(++g_number);
@@ -218,7 +222,8 @@ static void refused_names()
 }
 
 /* A save that cannot be read just now is written in place. When that fails with nothing written, the save must still be
-   there. */
+   there. A file also counts as a save's when the runtime cannot tell whether savename.port lies beside it. It is then
+   written beside the old one. */
 static void save_held_from_reading()
 {
 	watch();
@@ -231,7 +236,7 @@ static void save_held_from_reading()
 		campaign_is(g_number) && !left_over());
 	watch();
 	g_refused_status_suffix = "/savename.port";
-	const bool beside_it = save_campaign(++g_number) && g_renames == 2;
+	const bool beside_it = save_campaign(++g_number) && g_renames == RENAMES_PER_SAVE;
 	unwatch();
 	TEST_CHECK("CloseHandle", "a file that may be a save's is written beside the old one", beside_it && campaign_is(g_number));
 }
@@ -323,6 +328,25 @@ static void ended_between_its_steps()
 	save_campaign(++g_number);
 }
 
+/* Checks that the save is read, and no empty one made, while the disk cannot tell whether a newer file waits beside it, as on
+   a server that was away for a moment. The disk answers again when a file is opened. The game opens a campaign to read with
+   OPEN_ALWAYS, which makes the file where there is none. The next save still has to be written beside the old one. */
+static void newer_file_not_told_of()
+{
+	watch();
+	g_refused_status_suffix = ".port-whole";
+	const HANDLE file = test_open(g_campaign, GENERIC_READ, OPEN_ALWAYS, 0);
+	const bool read = file != INVALID_HANDLE_VALUE && GetFileSize(file, NULL) == CAMPAIGN + MARK;
+	CloseHandle(file);
+	const bool made = left_over() != 0;
+	const bool beside_it = save_campaign(++g_number) && g_renames == RENAMES_PER_SAVE;
+	unwatch();
+	TEST_CHECK("CreateFileA", "a newer file that the disk cannot tell of just now: the save is read, and no empty one is made",
+		read && !made);
+	TEST_CHECK("CreateFileA", "and the next save is written beside the old one", beside_it && list() == 1 && !left_over() &&
+		campaign_is(g_number));
+}
+
 static const char g_recent_suffix[] = ".port-new-00000abd";
 
 /* The next save removes an old partial file but leaves a recent one that another program may still be writing. */
@@ -361,7 +385,7 @@ static void *hold_save(const unsigned short *wide, unsigned long share)
 }
 
 /* Tests saving while a second Windows handle holds the old save briefly or throughout the save.
-   The handles allow both reads and writes, reads alone or neither. None shares the name. */
+   The handles allow both reads and writes, reads alone or neither. None allows the file to be renamed or deleted. */
 static void save_open_elsewhere()
 {
 	static const struct { unsigned long share; bool good; const char *moment, *always; } others[] = {
@@ -463,7 +487,9 @@ static void new_name_for_a_save()
 }
 
 /* Interrupt a rename while the selected operation is blocked. Return true
-   if the rename began and the old profile is still on disk. */
+   if the rename began and the old profile is still on disk. The save FROM
+   must be the open one. OLD receives the host path of its profile and needs
+   as much room as g_profile_host. */
 static bool interrupt_rename(const wchar_t *from, const wchar_t *to, bool &blocked, char *old)
 {
 	test_copy(old, g_profile_host);
@@ -499,7 +525,73 @@ static void new_name_beside_a_hold()
 		rename_save(g_other_name, g_name, 4));
 }
 
-/* a new save whose file could not be written, and another one deleted to make room */
+/* Another program holds the old campaign as the game wants to copy it, and the game renames the save without it. The
+   campaign has to come along before the old save goes. */
+static void new_name_beside_a_held_campaign()
+{
+	char old[1100];
+	const DWORD kept = g_number;
+	open_save(OPEN_EXISTING);
+	bool good = interrupt_rename(g_name, g_other_name, g_old_campaign_held, old);
+	good = good && open_save(OPEN_EXISTING, g_other_name) && !is_there(g_campaign);
+	good = finish_rename(g_other_name, 5, old) && good && list() == 1 && campaign_is(kept);
+	TEST_CHECK("XDeleteSaveGame", "the old campaign held as the game copies it: it comes along", good);
+
+	good = interrupt_rename(g_other_name, g_name, g_old_campaign_held, old);
+	g_held = "/auxilary.bin";
+	g_held_fast = true;
+	good = open_save(OPEN_EXISTING, g_name) && save_profile(4) && list() == 1 && host_there(old) && good;
+	unwatch();
+	CloseHandle(test_open(g_campaign, GENERIC_READ, OPEN_ALWAYS, 0)); /* (the game looks for one, and so makes an empty file) */
+	good = good && list() == 1 && !host_there(old) && campaign_is(kept) && read_back(g_profile, PROFILE) == 4;
+	TEST_CHECK("XFindFirstSaveGame", "held for longer: the old save stays until the campaign can come along", good);
+
+	/* An older campaign can still be there under its second name, if another program held it while a later save took its
+	   place. Now a program holds both as the game wants to copy the campaign. The newer one has to come along. */
+	static BYTE older[CAMPAIGN + MARK];
+	const DWORD size = HEADER + g_body;
+	open_save(OPEN_EXISTING);
+	fill(kept - 1, size);
+	for (DWORD i = 0; i < size; i++)
+		older[i] = g_data[i];
+	sign(older, size, older + size);
+	make_file(beside(g_campaign_host, ".port-whole"), older, size + MARK);
+	host_age(beside(g_campaign_host, ".port-whole"), OLD_SAVE_TIME);
+	g_held_too = "/auxilary.bin.port-whole";
+	good = interrupt_rename(g_name, g_other_name, g_old_campaign_held, old);
+	g_held_too = NULL;
+	good = finish_rename(g_other_name, 5, old) && good && list() == 1 && campaign_is(kept);
+	TEST_CHECK("XDeleteSaveGame", "an older campaign left beside the old one: the newer comes along", good);
+	rename_save(g_other_name, g_name, 4);
+}
+
+extern "C" void __cdecl port_save_file_done(const char *host_path); /* save_renames.c */
+
+/* Checks that a rename is finished where the folder of all saves is a whole disk, as it can be on Windows. A save's folder is
+   "E://00000002" then, and the path of the file that the game writes is "E:/00000002/profile": one has a slash more than the
+   other. The test has no whole disk. It writes the profile on the host and calls port_save_file_done itself, and here the
+   file's path is the one with the double slash. */
+static void new_name_on_a_whole_disk()
+{
+	char old[1100], path[1200];
+	open_save(OPEN_EXISTING);
+	test_copy(old, g_profile_host);
+	const bool begun = rename_save(g_name, g_other_name, 0, true) && host_there(old);
+	const unsigned long root_length = test_length(g_profile_host) - test_length("/00000002/profile");
+	fill(5, PROFILE);
+	name_inside(g_data + offsetof(s_player_profile, name), g_open_name);
+	sign(g_data, PROFILE, g_data + PROFILE);
+	make_file(g_profile_host, g_data, PROFILE + MARK);
+	test_copy(path, g_profile_host);
+	path[root_length] = '/';
+	test_copy(path + root_length + 1, g_profile_host + root_length);
+	port_save_file_done(path);
+	TEST_CHECK("CloseHandle", "a new name for a save on a whole disk: the old one goes", begun && !host_there(old) &&
+		read_back(g_profile, PROFILE) == 5 && rename_save(g_other_name, g_name, 4));
+}
+
+/* Check that deleting a save to make room removes its files immediately.
+   An empty profile in a new save beside it represents a write that fails. */
 static void deleted_to_make_room()
 {
 	char folder[1100];
@@ -541,6 +633,7 @@ static void steps()
 	next_save_beside_a_newer_one();
 	save_held_by_another();
 	ended_between_its_steps();
+	newer_file_not_told_of();
 	left_by_ended_programs();
 #ifdef __ELF__
 	rights_and_links();
@@ -551,6 +644,8 @@ static void steps()
 	profile();
 	new_name_for_a_save();
 	new_name_beside_a_hold();
+	new_name_beside_a_held_campaign();
+	new_name_on_a_whole_disk();
 	deleted_to_make_room();
 	deleted_save();
 }

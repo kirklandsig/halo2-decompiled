@@ -1,7 +1,7 @@
 // Tests that a script gets a list of both players, or NONE when its variables hold all 48 lists.
-// @with src/object_list_creation.cpp src/object_list_storage.cpp src/record_pool.cpp
+// @with src/scripts/object_list_creation.cpp src/scripts/object_list_storage.cpp src/base/record_pool.cpp
 
-#include "../../../src/hs_game_evaluators.cpp"
+#include "../../../src/scripts/hs_game_evaluators.cpp"
 #include "lists_of_objects.h"
 
 enum { PLAYERS = 2, UNIT = 7 };

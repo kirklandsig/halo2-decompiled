@@ -6,10 +6,10 @@ from measures.layout import WALK_MOST
 from runner.ready import READY_END, READY_END_MOST
 from runner.screens import GAMES_LIST, MAIN_MENU, POSTGAME_RESULTS, SESSION_LOBBY, SIGN_IN, TITLE_SCREEN
 
-# A press waits until its screen is on top and its row in focus for so many seconds, and until the game has gone on so
-# many times since that screen came and since the last step (each change of tick count the runner sees counts once):
-# a dialog takes no press while it opens. Where nothing ticks, so many seconds stand
-# for that: a screen where nothing runs, and the campaign's pause screen, which stops the ticks.
+# A press waits until its screen is on top for READY_SCREEN seconds and its row in focus for READY_ROW seconds.
+# The runner must also see the tick count change READY_OPEN times since that screen came and READY_TURNS times since the
+# last step: a dialog takes no press while it opens. Where nothing ticks, READY_BLIND seconds stand for that.
+# On the campaign's pause screen (its id is CAMPAIGN_PAUSE), which stops the ticks, READY_PAUSED seconds do.
 READY_SCREEN, READY_ROW = 0.7, 0.15
 READY_END_SCREEN = READY_END / 4    # minimum seconds on the expected final screen
 READY_OPEN, READY_TURNS = 20, 10
@@ -53,13 +53,21 @@ class StepDriver:
         self.who, self.steps, self.times, self.clock = who, steps, times, clock
         self.count, self.add, self.most, self.ends = lines, add, most, ends
         self.next, self.lines, self.made, self.failed = 0, {}, [], []
+        # the newest top screen, row in focus and tick count, and when the first two last changed
         self.top = self.row = self.tick = None
         self.top_at = self.row_at = 0.0
+        # the levels begun and the tick changes seen: until now, until the last step (_then), until the top screen
+        # came (_top)
         self.levels = self.levels_then = 0
         self.turns = self.turns_top = self.turns_then = 0
+        # when the last step or tap of the driver's was made, and since when the next step waits
         self.made_at = self.hold_from = None
+        # the level whose first frames are counted, the frame to count from, when READY_FRAMES of them had come, and
+        # when a black picture was last seen
         self.levels_shown, self.frame_from, self.frames_at, self.dark_at = 0, 0, None, None
+        # whether the script has its level mark's line, and whether the campaign's pause screen stops the ticks
         self.marked = self.stands = False
+        # the tick changes seen when the newest level began, and when a menu was last on top
         self.turns_level = self.turns_menus = None
         # (the newest picture's frame, and the first one whose picture may be kept for the next press)
         self.pictures, self.number, self.kept_from = pictures, None, None
@@ -149,8 +157,9 @@ class StepDriver:
         return True
 
     def find_again(self, step, now, second):
-        """Whether STEP waits for a game on the games list whose focus is back on a row above it, and a tap down was
-        made: no step of the script's (its line is None)."""
+        """Return True if the runner tapped down once to bring the focus of the games list back to STEP's row.
+        It does so when the focus is on a row above that one. The tap is no step of the script's, so its line is
+        None."""
         want = (step["row"] or (None,))[0]
         if step["screen"] != GAMES_LIST or want is None or not self.row or None in self.row:
             return False
@@ -211,8 +220,9 @@ class StepDriver:
             self.kept_from = presented + 2
 
     def poll(self, now, second, picture=None, presented=None):
-        """One look at NOW (SECOND of the run), PICTURE and PRESENTED as for shown. Gives the step it made, if it made
-        one."""
+        """Make the next step if its time has come and it is ready or its wait has run out. Return the step, or None.
+        NOW is the time on the clock that the copies share their looks by, SECOND the same moment in seconds of the run.
+        PICTURE and PRESENTED are as for shown."""
         self.shown(now, picture, presented)
         if self.pass_film(now, second):
             return None

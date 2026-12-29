@@ -5,7 +5,8 @@
    Time goes to the innermost part being timed. A nested part takes time
    from its enclosing part only if timing is on for the nested part.
    Outside all timed parts, the game thread's time counts toward the game.
-   The second drawing thread's time outside timed parts does not count.
+   The second thread runs the device's calls beside the game
+   (graphics_second.h). Its time outside timed parts does not count.
    port_time_frame() ends a frame after D3DDevice_Swap's pace wait. */
 #ifndef PORT_GRAPHICS_TIME_H
 #define PORT_GRAPHICS_TIME_H
@@ -57,7 +58,7 @@ struct port_time_totals
 {
 	uint64_t ns[PORT_TIME_PARTS];      /* each part's own time */
 	uint64_t beside_ns[PORT_TIME_PARTS]; /* of it, on the second thread, beside the game */
-	uint64_t wait_ns[PORT_TIME_PARTS]; /* the waits for the host device, by the part that asked */
+	uint64_t wait_ns[PORT_TIME_PARTS]; /* waits for the host device, by the innermost timed part around the wait, or GAME if none */
 	unsigned long waits[PORT_TIME_PARTS];
 	unsigned long frames;              /* frames ended */
 	uint64_t frame_ns, slowest_ns;     /* their time, and the longest one's */
@@ -125,21 +126,21 @@ struct port_slow_frame
 	uint64_t worked_ns;                  /* processor time outside the rare parts, or the frame's time without a processor clock */
 	struct port_game_waits waits;        /* elapsed and processor time waiting for another thread */
 	unsigned long held;                  /* pictures the game made and did not show before this one */
-	unsigned long second;                /* since the first frame */
+	unsigned long second;                /* whole seconds from the first frame's start to this one's end */
 	unsigned long draws, triangles;
 	int on_card;                         /* the Vulkan backend is on */
 	unsigned long left_out;              /* slow frames before it that got no line */
 	unsigned long counts[PORT_SLOW_COUNTS];
 	struct port_slow_why whys[PORT_SLOW_WHYS];
 };
-/* what of a frame's time outside the rare parts the game's thread waited for another one, and what it had no
-   processor for; the rest is work */
+/* How the game's thread spent a frame's time outside the rare parts, in nanoseconds: it worked, it waited for
+   another thread, or it stood still because it had no processor. */
 struct port_slow_rest
 {
 	uint64_t worked, waited, still;
 };
 struct port_slow_rest port_slow_rest(struct port_slow_frame const *frame);
-uint64_t port_slow_over(void);           /* the nanoseconds a frame may take, 0 never too many */
+uint64_t port_slow_over(void);           /* the time in ns that a slow frame must exceed; 0: no lines for slow frames */
 void port_slow_count(int what, unsigned long number);
 /* Sets the reason for the next wait for the graphics card. The timing code
    keeps the pointer, even across frames. Keep the text valid. */

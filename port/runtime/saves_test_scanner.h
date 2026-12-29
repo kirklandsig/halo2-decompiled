@@ -5,7 +5,8 @@
 /* Keep the scanner active until the test explicitly releases the file. */
 enum { SCANNER_HOLD_SECONDS = 3600 };
 
-/* Renames the new campaign file to look like one another program left behind at startup. */
+/* Gives the new campaign file the number of another program, as if an ended program had left it.
+   Returns true if the file was there and got that name. */
 static bool leave_new_file()
 {
 	WIN32_FIND_DATA data;
@@ -56,6 +57,8 @@ static void scanner()
 
 	g_scanned_until = seconds_now() + SCANNER_HOLD_SECONDS;
 	good = save_campaign(++number);
+	/* The held file may be the newest save, so the next one is written in place. The runtime collects its writes in memory,
+	   and they succeed. The write at close takes no bytes and fails, which save_campaign() does not report. */
 	g_empty_write = true;
 	good = good && save_campaign(number + 1) && !g_empty_write;
 	g_scanned_until = 0;

@@ -2,6 +2,7 @@
    part that every host shares: the network's settings, which of the PC's
    addresses and which ports the game uses, the machine's name, where a
    broadcast goes, and what the port says of all this on the standard error.
+   The list of the accounts on this machine (port_online_account) is here too.
 
    Start with port_net_title. On the first call or after port_net_reload,
    port_net_know_settings reads the settings and chooses the ports and
@@ -39,11 +40,12 @@
 static int port_net_settings_read;        /* 0: read them at the next call */
 static int port_net_address_given;        /* PORT_ONLINE_ADDRESS was set or defaults to "off" */
 static int port_net_address_found;
+static int port_net_loss_unseen;          /* an address was given up, and the game has not polled the link since */
 static unsigned char port_net_address_bytes[4];
 static unsigned int port_net_base = PORT_NET_PORT_BASE_DEFAULT;
 static int port_net_base_error;           /* not 0: the port chooses its base, and none was free */
 static int port_net_base_own_choice;      /* PORT_ONLINE_PORT_BASE was absent or invalid */
-static unsigned int port_net_looked;      /* the number of the last look at the cards (port_net_look) */
+static unsigned int port_net_last_check;  /* the number of the last look at the cards (port_net_look) */
 static int port_net_address_missed;       /* The wait before giving up the address is in progress. */
 static time_t port_net_address_missed_time;   /* The first check that starts this wait, in seconds. */
 static int port_net_address_kept;         /* port_net_keep's */
@@ -52,9 +54,21 @@ static unsigned char port_net_named[PORT_NET_NAMED_MAX][4];
 static unsigned int port_net_link_bases[PORT_NET_LINK_BASES_MAX];
 static int port_net_link_base_count;      /* the other copies' bases (PORT_ONLINE_LINK_BASES) */
 
-/* the first and the last of the game's ports, less the base */
-#define PORT_NET_PORT_FIRST 1000
-#define PORT_NET_PORT_LAST 1006
+/* Two values that depend on the system.
+   port_net_usual_address stands in for PORT_ONLINE_ADDRESS when that is not set. NULL lets the port choose an address
+   itself. On a phone the network is off unless it is asked for.
+   port_net_loopback_broadcast is where a broadcast goes that is to stay on this computer. The Mac's loopback has no
+   broadcast address, and what is sent to 127.255.255.255 arrives nowhere there. */
+#ifdef __ANDROID__
+static const char *const port_net_usual_address = "off";
+#else
+static const char *const port_net_usual_address = NULL;
+#endif
+#ifdef __APPLE__
+static const unsigned char port_net_loopback_broadcast[4] = { 127, 0, 0, 1 };
+#else
+static const unsigned char port_net_loopback_broadcast[4] = { 127, 255, 255, 255 };
+#endif
 
 /* ---- the last failure ---- */
 
@@ -129,6 +143,8 @@ static void port_net_report_free(const char *what, unsigned int first, unsigned 
 	fflush(stderr);
 }
 
+/* ---- the socket calls that the tests' lag and trace settings touch ---- */
+
 int PORT_NET_CALL port_net_close(int s)
 {
 	port_net_lag_forget(s);
@@ -197,7 +213,7 @@ static void port_net_read_broadcast_settings(void)
 		size_t length = 0;
 		for (; *names && *names != ','; names++)
 		{
-			if (*names != ' ' && length < sizeof(text) - 1)
+			if (*names != ' ' && *names != '\t' && length < sizeof(text) - 1)
 				text[length++] = *names;
 		}
 		text[length] = 0;
@@ -288,7 +304,8 @@ static void port_net_take_address(void)
 		hash ^= hash >> 32;
 		for (i = 0; i < PORT_NET_NAME; i++)
 			port_net_name[i] = (unsigned char)(hash >> (8 * i));
-		/* Mark the generated hardware address as locally administered
+		/* The game keeps the name as this machine's hardware address
+		   (abEnet), so mark it as locally administered
 		   by setting bit 1 and as an individual address by clearing bit 0. */
 		port_net_name[0] = (unsigned char)((port_net_name[0] & 0xfc) | 2);
 	}
@@ -450,21 +467,13 @@ int PORT_NET_CALL port_net_base_refused(void)
 	return 1;
 }
 
-/* PORT_ONLINE_ADDRESS; on a phone the network is off unless it is asked for */
-static const char *port_net_address_setting(void)
-{
-	const char *text = port_setting("PORT_ONLINE_ADDRESS");
-#ifdef __ANDROID__
-	if (!text)
-		return "off";
-#endif
-	return text;
-}
-
-/* takes the address the setting names. A wrong one is no reason to take
-   another behind the player's back: it is said, once and without the address,
-   which is the player's own, and the game tells of a network that is not
-   there */
+/* Uses the address the player specifies. Never substitutes another address
+   without the player's knowledge. "off", an invalid address or 0.0.0.0
+   leaves the game without a network. A valid nonzero address stays selected
+   even if no card has it.
+   On the first setting other than "off", warn if the address is invalid,
+   zero or missing from the latest card list. Skip the card check for loopback addresses.
+   Leave the player's address out of the warning to keep it private. */
 static void port_net_take_given(const char *text)
 {
 	static int said;
@@ -499,7 +508,9 @@ void port_net_know_settings(void)
 {
 	if (port_net_settings_read)
 		return;
-	const char *text = port_net_address_setting();
+	const char *text = port_setting("PORT_ONLINE_ADDRESS");
+	if (!text)
+		text = port_net_usual_address;
 	int reason = port_net_host_last_reason(), detail = port_net_host_last_detail();
 	/* a copy with the network turned off chooses no ports */
 	if (!text || strcmp(text, "off"))
@@ -518,36 +529,46 @@ void port_net_know_settings(void)
 	else
 	{
 		const struct port_net_card_list *list = port_net_newest_cards();
-		port_net_looked = list->look;
+		port_net_last_check = list->check_number;
 		port_net_choose_address(list);
 	}
 	port_net_settings_read = 1;
 }
 
-/* the look at the list of the PC's cards, about one a second (online_host.h):
-   whether the address stays the port's.
-   - It stays while an interface holds it, and with a session on while any
-     interface is up.
-   - With none it stays for a while longer. That counts from the first look that
-     misses it, since a game that loads a map does not look for many seconds.
-   - With no session on it is given up for a better one, or when a card came
-     that the others are to know of.
+/* Checks whether to keep the automatically chosen address each time the
+   card list's check number changes, about once a second (online_host.h).
+   While the host's answer is pending, the check uses the previous list.
+   With no address, choose the best available one once the game knows of
+   any previous loss.
+   - With a session key registered, keep the address while the list has
+     at least one card. If the list is empty or the host cannot supply it,
+     wait PORT_NET_ADDRESS_WAIT_KEPT seconds before giving it up.
+   - Without a session key, give up the address if a better one appears
+     or if other machines need to learn of a new address. If no card holds
+     the current address, wait PORT_NET_ADDRESS_WAIT seconds before giving
+     it up.
+   Both waits start at the first check that detects the loss. The game
+   can go many seconds without checking while it loads a map.
    An address that is given up leaves the port without one. So the game sees
    the link go down, and stops its transport and starts it again: only then does
    it ask for its own address (transport_title_address_update 0x7a9b0). Its stop
-   has the port look at once (XNetCleanup). */
+   has the port look at once (XNetCleanup). Until port_net_link has told the
+   game that the link is down, no new address is taken here: any call may give
+   the old one up, and after a late answer of the system the next list can be
+   there before the game's next poll. */
 static void port_net_look(void)
 {
 	const struct port_net_card_list *list = port_net_newest_cards();
 	unsigned char other[4];
 	struct timespec now;
-	if (list->look == port_net_looked)
+	if (list->check_number == port_net_last_check)
 		return;
-	port_net_looked = list->look;
+	port_net_last_check = list->check_number;
 	clock_gettime(CLOCK_MONOTONIC, &now);
 	if (!port_net_address_found)
 	{
-		port_net_choose_address(list);
+		if (!port_net_loss_unseen)
+			port_net_choose_address(list);
 		return;
 	}
 	if (port_net_card_of(list, port_net_address_bytes) || (port_net_address_kept && list->count > 0))
@@ -569,6 +590,15 @@ static void port_net_look(void)
 			return;
 	}
 	port_net_address_found = 0;
+	port_net_loss_unseen = 1;
+}
+
+int PORT_NET_CALL port_net_link(void)
+{
+	const int none = port_net_title(NULL, NULL);
+	if (none)
+		port_net_loss_unseen = 0;
+	return none;
 }
 
 void PORT_NET_CALL port_net_keep(int on)
@@ -611,9 +641,13 @@ int PORT_NET_CALL port_net_own(unsigned char *name, unsigned char *others)
 	return 0;
 }
 
-/* whether the system has a way of its own to an address, and not the one to
-   far hosts. A VPN can give each PC an address alone in its network, and a
-   way to each other PC's: those are near, though no card's network holds them */
+/* ---- where an address is ---- */
+
+/* Returns true if the system chooses a source address in the card list
+   that differs from the recorded source address for distant hosts.
+   The recorded address is 0.0.0.0 if that lookup fails.
+   A VPN can give each PC a network of its own and routes to the other PCs.
+   Those PCs count as near even though they share no subnet with this one. */
 static int port_net_has_own_way(const struct port_net_card_list *list, const unsigned char *address)
 {
 	unsigned char from[4];
@@ -645,6 +679,8 @@ int PORT_NET_CALL port_net_place(const unsigned char *address)
 		return PORT_NET_PLACE_NOBODY;
 	return port_net_has_own_way(list, address) ? PORT_NET_PLACE_NEAR : PORT_NET_PLACE_FAR;
 }
+
+/* ---- what the port says of other copies ---- */
 
 /* Limit the log to the first copies heard and the first distinct addresses with another version. */
 #define PORT_NET_REPORTS 16
@@ -678,6 +714,8 @@ void PORT_NET_CALL port_net_report_other_version(const unsigned char *address)
 		"cannot play together. Everybody needs the same one.\n", address[0], address[1], address[2], address[3]);
 	fflush(stderr);
 }
+
+/* ---- the accounts on this machine ---- */
 
 /* Returns 1 if index selects one of the first PORT_ONLINE_ACCOUNTS_MAX
    valid gamertags in PORT_ONLINE_ACCOUNTS, or 0 otherwise. The first
@@ -721,6 +759,8 @@ int PORT_NET_CALL port_online_account(int index, char *name)
 	return 0;
 }
 
+/* ---- where a broadcast goes ---- */
+
 /* Adds one destination for each base that fits in ways and returns the
    updated count. If the address is already present, returns count unchanged. */
 static int port_net_add_ways(struct port_net_way *ways, int count, int room, const unsigned char *address,
@@ -738,18 +778,6 @@ static int port_net_add_ways(struct port_net_way *ways, int count, int room, con
 		ways[count].base = bases[i];
 	}
 	return count;
-}
-
-/* where a call to every console goes that is to stay on this computer */
-static const unsigned char *port_net_loopback_destination(void)
-{
-#ifdef __APPLE__
-	/* the Mac's loopback has no broadcast address: what is sent to 127.255.255.255 arrives nowhere */
-	static const unsigned char this_computer[4] = { 127, 0, 0, 1 };
-#else
-	static const unsigned char this_computer[4] = { 127, 255, 255, 255 };
-#endif
-	return this_computer;
 }
 
 int PORT_NET_CALL port_net_broadcast(struct port_net_way *ways, int room)
@@ -778,7 +806,7 @@ int PORT_NET_CALL port_net_broadcast(struct port_net_way *ways, int room)
 		return count;
 	}
 	if (host[0] == 127)
-		return port_net_add_ways(ways, 0, room, port_net_loopback_destination(), bases, base_count);
+		return port_net_add_ways(ways, 0, room, port_net_loopback_broadcast, bases, base_count);
 	list = port_net_newest_cards();
 	for (i = 0; i < list->count; i++)
 	{
@@ -788,6 +816,8 @@ int PORT_NET_CALL port_net_broadcast(struct port_net_way *ways, int room)
 	}
 	return count ? count : port_net_add_ways(ways, 0, room, everywhere, bases, base_count);
 }
+
+/* ---- the clock ---- */
 
 unsigned int PORT_NET_CALL port_net_milliseconds(void)
 {

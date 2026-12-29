@@ -1,6 +1,8 @@
-/* Stands in for Windows' WMA decoder in the music tests. Exports
-   DllGetClassObject and supplies the factory and decoder that music_windows.c
-   expects. music_test_decoder.h describes the samples generated here. */
+/* Stands in for Windows' WMA decoder in the music tests. Start at
+   stand_in_class, which the build exports as DllGetClassObject (test_build.py).
+   It supplies the factory, and the factory makes the decoder that
+   music_windows.c expects. music_test_decoder.h describes the samples
+   generated here. */
 #include "music_test_decoder.h"
 #include "com_windows.h"
 #include <dlfcn.h>
@@ -16,8 +18,9 @@ static const uint32_t factory_interface_word = 1;
 #define media_type_rejected ((long)0x80040205)
 #define class_unavailable ((long)0x80040111)
 
-/* The Windows side: a class object, then the decoder, each a pointer to a
-   table of calls first. Places no one calls hold nothing. */
+/* What the factory, the decoder and music_windows.c's buffers begin with: a
+   pointer to the table of their calls, then the count of their holders.
+   Places in this file's tables that no one calls are NULL. */
 struct object { void *const *calls; long holders; };
 struct media_type {
     unsigned char major[16], minor[16];
@@ -31,7 +34,8 @@ struct media_type {
 struct output_buffer { struct object *bytes; unsigned long state; long long timestamp, duration; };
 
 /* Each accepted block makes the previous one ready for output.
-   HELD and READY are block numbers, with -1 for an empty slot. */
+   HELD and READY are block numbers, with -1 for an empty slot.
+   HALF is set once the first half of READY's samples is out. */
 struct decoder {
     struct object object;
     int channels, block, input_type_accepted, half;
@@ -132,7 +136,7 @@ static long __stdcall output(struct decoder *d, unsigned long flags, unsigned lo
     for (unsigned k = 0; k < pairs; ++k)
         for (int channel = 0; channel < d->channels; ++channel)
             ((short *)data)[k * (unsigned)d->channels + (unsigned)channel] =
-                (short)value((unsigned)d->ready, k + (d->half ? pairs : 0), channel);
+                (short)known_sample((unsigned)d->ready, k + (d->half ? pairs : 0), channel);
     ((length_call)buffer->bytes->calls[call_set_length])(buffer->bytes, bytes);
     if (d->half)
         d->ready = -1;
@@ -142,8 +146,14 @@ static long __stdcall output(struct decoder *d, unsigned long flags, unsigned lo
     return 0;
 }
 
-static void *const decoder_calls[24] = {
-    [call_release] = let_go, [8] = input_type, [9] = output_type, [17] = ending, [21] = input, [22] = output
+/* Keep the Windows slots independent of music_windows.c so a call in the wrong slot fails the test. */
+enum { call_make = 3, factory_call_count = 5 };
+enum { call_input_type = 8, call_output_type = 9, call_break = 17, call_input = 21, call_output = 22,
+       decoder_call_count = 24 };
+
+static void *const decoder_calls[decoder_call_count] = {
+    [call_release] = let_go, [call_input_type] = input_type, [call_output_type] = output_type,
+    [call_break] = ending, [call_input] = input, [call_output] = output
 };
 
 static long __stdcall create_test_decoder(struct object *factory, void *outer, const unsigned char *interface_id,
@@ -163,7 +173,9 @@ static long __stdcall create_test_decoder(struct object *factory, void *outer, c
     return 0;
 }
 
-static void *const factory_calls[5] = {[call_release] = let_go, [3] = create_test_decoder};
+static void *const factory_calls[factory_call_count] = {
+    [call_release] = let_go, [call_make] = create_test_decoder
+};
 
 /* Returns true if the calling thread already has COM initialized in
    the requested mode. Wine's decoder requires COM on this thread.

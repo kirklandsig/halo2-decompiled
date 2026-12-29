@@ -143,8 +143,9 @@ KEYS_TWINS = (
     ("+2r", "down x-button", "down e"),
     ("+2r", "release", "release"),
 )
-# the key script's steps with no twin: the mouse's motion (pixels a second,
-# right and up), the wheel, the map's second keys, a press in seconds
+# the key script's steps with no twin: the mouse's motion (x and y in pixels a
+# second, y down: here to the right and then up), the wheel, the map's second
+# keys, a press in seconds
 KEYS_ALONE = (
     "+6r mouse 500 0", "+10r mouse 0 0", "+4r mouse 0 -250", "+10r mouse 0 0", "+4r wheel up", "+6r wheel down",
     "+6r press enter 2r", "+4r press backspace 2r", "+4r press r 2r", "+4r press c 2r", "+4r press z 2r   # a comment",
@@ -166,7 +167,12 @@ def keys_scripts():
 
 # a read's state as the keys mode writes it (both test programs): its
 # number, the digital buttons, the eight analog buttons, the four stick axes
+# (left x, left y, right x, right y). key_states leaves the number out
 STATE_RE = re.compile(r"^STATE (\d+) ([0-9a-f]{4}) ([0-9a-f]{16}) (-?\d+) (-?\d+) (-?\d+) (-?\d+)$", re.M)
+STATE_BUTTONS = slice(0, 2)
+STATE_LEFT_STICK = slice(2, 4)
+STATE_RIGHT_STICK = slice(4, None)
+STATE_STICKS = slice(2, None)
 
 
 def key_states(text):
@@ -185,12 +191,14 @@ def key_states_differ(ours, theirs):
     if len(ours) != len(theirs):
         return "%d reads against %d" % (len(ours), len(theirs))
     for number, (a, b) in enumerate(zip(ours, theirs), 1):
-        if a[:2] != b[:2]:
+        if a[STATE_BUTTONS] != b[STATE_BUTTONS]:
             return "read %d: buttons %s %s against %s %s" % (number, a[0], a[1], b[0], b[1])
-        # (a stick all the way over is a key's, which comes at its read)
-        near = ours[max(number - 2, 0):number + 1] if max(map(abs, a[4:] + b[4:])) < 32767 else [a]
-        if a[2:4] != b[2:4] or b[4:] not in [state[4:] for state in near]:
-            return "read %d: sticks %s against %s" % (number, a[2:], b[2:])
+        # A key pushes the right stick to its limit and must match on this read.
+        allow_shift = max(map(abs, a[STATE_RIGHT_STICK] + b[STATE_RIGHT_STICK])) < 32767
+        near = ours[max(number - 2, 0):number + 1] if allow_shift else [a]
+        if (a[STATE_LEFT_STICK] != b[STATE_LEFT_STICK] or
+                b[STATE_RIGHT_STICK] not in [state[STATE_RIGHT_STICK] for state in near]):
+            return "read %d: sticks %s against %s" % (number, a[STATE_STICKS], b[STATE_STICKS])
     return None
 
 
@@ -266,7 +274,10 @@ def copy_demo(tree):
 
 
 def environment(mode, extra):
-    """the run's settings; deletes and recreates the mode's root"""
+    """Returns the environment of one run: the caller's without CLEARED and the window's settings, with a
+    root folder of the run's own, and with extra put over that. A value of None in extra takes the
+    setting out. Deletes and recreates the root folder. An assert stops the test if the run asks for a
+    window on a driver that could reach a display."""
     root = OUT / "root" / mode
     if root.exists():
         shutil.rmtree(root)
@@ -356,10 +367,10 @@ def frame_lines(lines):
 
 
 # a window asked for
-ON = {"HALO2_PORT_WINDOW": "1"}
+WINDOW_ON = {"HALO2_PORT_WINDOW": "1"}
 
 
-def driver(name):
+def driver_settings(name):
     """the settings of a run that shows nothing, by the library's driver of this name. Draw on the window's
     surface unless the run asks for another way"""
-    return dict(ON, HALO2_PORT_WINDOW_DRIVER=name, SDL_VIDEODRIVER=name, HALO2_PORT_WINDOW_RENDERER="surface")
+    return dict(WINDOW_ON, HALO2_PORT_WINDOW_DRIVER=name, SDL_VIDEODRIVER=name, HALO2_PORT_WINDOW_RENDERER="surface")

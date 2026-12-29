@@ -14,8 +14,10 @@ from .common import ROOT, load_file, run
 # never had. They change the object code, not what compiles.
 GCC_OBJECT_FLAGS = ["-fcheck-new", "-fno-rtti", "-fno-exceptions", "-fno-stack-protector"]
 
-# --game-opt LEVEL limits optimisations that conflict with the game's use of pointer aliasing, signed wraparound,
-# offsets from null pointers, missing returns, deliberate endless loops and waits that reread shared memory.
+# --game-opt LEVEL limits optimizations that conflict with the game's use of pointer aliasing,
+# signed wraparound, offsets from null pointers and deliberate endless loops.
+# Clang also allows missing returns and keeps repeated reads in waits for another thread.
+# GCC can turn such a wait into an endless loop. See port/linker/tests/code_lists.py.
 # The final flag keeps frame pointers so a fault report can name the callers.
 # See port/link/docs/program.md, "An optimised game build".
 GAME_OPT_FLAGS = {
@@ -185,8 +187,11 @@ HOST_FP_FLAGS = ["-msse2", "-mfpmath=sse"]
 
 def with_host_fp(cmd, mode):
     """Applies --host-fp to a port C command. The folder mode leaves it unchanged. The sse mode adds missing
-    HOST_FP_FLAGS unless a flag starts with -mfpmath= or -mno-sse. On Linux, -mstackrealign aligns only the callee's frame.
-    For 16 bytes of fixed arguments or more, port/link/game_runtime.c uses PORT_GAME_READ to load each separately."""
+    HOST_FP_FLAGS unless a flag starts with -mfpmath= or -mno-sse.
+
+    On Linux a function that the game calls needs care. For 16 bytes of fixed arguments or more the compiler can copy them
+    in one move, which faults on the game's 4-byte aligned stack. -mstackrealign does not help, since it aligns only
+    the callee's frame. So port/link/game_runtime.c uses PORT_GAME_READ to load each argument separately."""
     if mode == "folder" or any(f.startswith(("-mfpmath=", "-mno-sse")) for f in cmd):
         return list(cmd)
     return list(cmd) + [f for f in HOST_FP_FLAGS if f not in cmd]

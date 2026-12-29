@@ -7,28 +7,38 @@ Each profile or variant has a folder on the `u` drive. `savename.port` holds its
 The game also needs the data file to list the save. It checks the signature at the end of
 that file when it loads the save.
 
+From the project root, run the [paths that make, change and damage saves](paths.md#one-copy-no-game---part-menus).
+
     python3 port/menus/suite.py 'saves-*'
 
-A program can end in the middle of a save. `disk_test_library.c` goes into a run of the Linux
-program, notes every step on the saves' drive, and can keep the state before each, end the program
-at one, or make the disk full from one on; `saves.py` then says which saves are whole and which
-steps lose one. It prints a letter for each save, never its name. Of the files a runtime may keep
-beside a save it takes `NAME.port-whole` as the save, passes over `NAME.port-new-NUMBER` and
-`port~saves.room`, and counts a save whose name was put away for another (`savename.old-FOLDER`)
-until that other one is whole.
+Look for paths that went wrong at the top of the [final table](paths.md#the-whole-set).
+
+On Linux, `disk_test_library.c` logs each operation that can change the saves' drive.
+It can copy the drive before each step, stop the program at a chosen step or make the disk
+full from that step on.
+
+`saves.py` checks which saves are whole and at which steps a stop would lose one. It gives
+each distinct name a letter. For more than twelve saves it gives counts instead.
+It takes `NAME.port-whole` in place of `NAME`, ignores `NAME.port-new-NUMBER` and
+`port~saves.room`, and counts the old name in `savename.old-FOLDER` until the replacement
+in `FOLDER` is whole.
 
 To check each write on Linux, first build the library.
 
     python3 port/menus/saves.py library
 
-Append the `--play-arg` options it prints to the following command before running it.
+Append the `--play-arg` options it prints to the command below. Before running it, replace
+`copy` with [your disc image or data folder](../../README.md#run-it) and `SAVES` with the
+absolute path of `build/menus/saves/files`. Leave the `/u` after `SAVES` in the printed
+option. The script clears `SAVES` at the start. Use absolute paths outside it for `FILE`,
+a new log, and `FOLDER`, an empty folder for the copies before each step.
 
     python3 port/menus/run.py saves-profiles --data copy --ready 90
 
-Use [your data folder](../../README.md#run-it) for `copy`. In the printed options replace
-`SAVES` with the absolute path of `build/menus/saves/files`. The script clears that folder
-at the start. Use absolute paths outside it for `FILE`, a new log, and `FOLDER`, an empty
-folder for the copies before each write.
+The first column of the log gives the step numbers. To repeat the run with a stop before
+step N, add `--play-arg=--env=HALO2_MENUS_DISK_STOP=N`. For a disk that is full from step N
+on, add `--play-arg=--env=HALO2_MENUS_DISK_FULL=N` instead. Use a new log and an empty
+folder for each run.
 
     python3 port/menus/saves.py steps FOLDER FILE --end SAVES
     python3 port/menus/saves.py judge SAVES
@@ -41,26 +51,32 @@ the final saves and gives status 1 for an incomplete save.
     python3 port/menus/saves.py many FROM TO 4096
     python3 port/menus/saves.py harm FROM TO cut
 
-For `watch`, give the saves folder and the Linux process id of the Windows game under Wine.
-For `many` and `harm`, give the source folder and a new destination. `many` copies the first
-whole save. `harm` damages the save whose folder sorts last by name. The kinds are `cut`,
-`empty`, `zero`, `bit`, `gone` and `unnamed`. A seventh, `twin`, damages nothing: it puts a copy
-of that save beside it. A script can use `--saves-harm KIND` with `--saves NAME` to play on such a
-folder.
+For `watch`, `FOLDER` is the saves folder this time. Give the Linux process id of the Windows
+game under Wine. `watch` samples the saves until the program ends and gives status 1 if a
+stop in any state it saw would lose a save.
 
-During a rename or edit the runtime keeps the old save until the new one is whole.
-See [Saved games](../../runtime/docs/saves.md#saved-games) for how it recovers after a stop.
+For `many` and `harm`, give the source folder and a destination that does not yet exist.
+`many` makes 4,096 numbered copies of the first whole save. `harm` copies the folder and
+damages the save whose folder sorts last by name. The kinds are `cut`,
+`empty`, `zero`, `bit`, `gone` and `unnamed`. A seventh, `twin`, damages nothing: it puts a copy
+of that save beside it. To have the runner make the copy, put `--saves NAME --saves-harm KIND`
+on the script's `# menus:` line. First run the script that [makes the saves](measuring.md#a-players-settings)
+with `--saves-new NAME`. The runner leaves `NAME` alone and makes `NAME-KIND` afresh each time.
+
+During a rename or edit the runtime normally keeps the old save until the new one is whole.
+If the disk has no room for a second file, a stop during an overwrite can damage the old save.
+See [Saved games](../../runtime/docs/saves.md#saved-games) for how the runtime recovers after a stop.
 The checks above cover a program that ends during a write. They do not simulate a loss of power.
 
 | Case | What the player sees | The saves |
 | --- | --- | --- |
 | 4,096 saves, the most the game allows | the list has them all; one more opens dialog 0x4a (a profile) or 0x4b (a variant) | whole |
 | a name of 17 letters | 16 are taken | whole |
-| a name with no letters, or one that is taken | refused | whole |
+| an empty name, or one that is taken | refused | whole |
 | names in letters outside English | listed, sign in, edited, renamed; the English game shows Japanese and Cyrillic letters as boxes | whole |
-| the folder is read-only | a new profile ends in dialog 0xc; a rename and an edit change nothing and say nothing | whole |
+| the disk can only be read | a new profile ends in dialog 0xc; a rename and an edit change nothing and say nothing | whole |
 | the disk is full at the start | start opens dialog 0x20: its first choice asks for the dashboard and ends the program, its second plays without room | whole |
-| the disk fills up during a rename | nothing: the save keeps its old name; asked again, dialog 0x4e (no room) opens instead of the keyboard; an edit is still kept | whole |
-| a file cut in half, emptied, all zeros or with one wrong bit | listed; picking it opens dialog 0x77 (a profile) or 0x79 (a variant), whose first choice deletes it | the others whole |
-| the file gone, the name left | not in the sign-in list | the others whole |
+| the disk fills up during a rename | nothing: the save keeps its old name; asked again, dialog 0x4e (a profile) or 0x4f (a variant) says that there is no room, instead of the keyboard; an edit is still kept | whole |
+| a file cut in half or with one wrong bit | listed; picking it opens dialog 0x77 (a profile) or 0x79 (a variant), whose first choice deletes it | the others whole |
+| the file gone, emptied or all zeros, the name left | not in the list. With a campaign of its own a profile whose file is emptied or all zeros is listed, as in the row above | the others whole |
 | two saves of one name, as a copied folder makes them | the second has a number behind its name; each signs in, is changed and deleted by itself | whole |

@@ -101,7 +101,11 @@ static unsigned int port_net_lag_random(unsigned int range)
 	return port_net_lag_seed % range;
 }
 
-/* everything the host has for a socket is kept, or dropped, until the list is full */
+/* Takes every datagram the host has for a socket. Some are dropped. The rest go
+   into the list, each with the time it is due. It ends when the host has no
+   more, when the list is full or when the socket fails. The calling thread's
+   last failure tells why: WOULD_BLOCK for the first two, the socket's own
+   reason for the third. The caller holds the lock. */
 static void port_net_lag_take(int s, unsigned int now)
 {
 	static unsigned char data[PORT_NET_LAG_DATAGRAM_BYTES];
@@ -109,7 +113,7 @@ static void port_net_lag_take(int s, unsigned int now)
 	struct port_net_address from;
 	for (;;)
 	{
-		struct port_net_lag_item *item, **at;
+		struct port_net_lag_item *item, *later, **at;
 		int length;
 		if (port_net_lag_kept >= PORT_NET_LAG_ROOM)
 		{
@@ -142,9 +146,11 @@ static void port_net_lag_take(int s, unsigned int now)
 		item->next = *at;
 		*at = item;
 		port_net_lag_kept++;
-		for (item = item->next; item && item->s != s; item = item->next)
+		/* What stands behind it in the list came before it. If one of those is
+		   for the same socket, the new datagram overtakes it. */
+		for (later = item->next; later && later->s != s; later = later->next)
 			;
-		if (item)
+		if (later)
 			port_net_lag_seen.overtaking++;
 	}
 }

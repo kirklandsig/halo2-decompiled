@@ -1,4 +1,9 @@
 """Test how Vulkan prepares pipelines before their first draw.
+A shape is the set of states that determines a draw's shaders and pipeline.
+A settled shape has the way its texture levels are read written into its shader.
+An open shape takes that from the draw, so it also serves while a small bitmap
+stands in for the full one. docs/shapes.md and docs/shaders.md say more.
+
 Start with run_shapes_test for shapes saved between runs. It compares drawing
 immediately with waiting for Vulkan to build pipelines from the saved shapes.
 run_levels_test checks preparation, reuse and memory use as levels change.
@@ -13,7 +18,7 @@ from collections import namedtuple
 import test_settings
 from graphics_tools import OUT, SOFTWARE_VULKAN_DEVICE, build_test, run_built, run_test_program
 
-LEVELS_SHAPES = 62               # the ways of a level's 24 materials
+LEVELS_SHAPES = 62               # the passes a level's 24 materials can be drawn with (damage_part in levels_test.cpp counts them)
 # the shapes kept from run to run: the test that draws with the most of them, and the fewest pipelines its draws need
 SHAPES_TEST = "pixel_test.cpp"
 SHAPES_AT_LEAST = 60
@@ -27,6 +32,9 @@ LEVELS_FEW = 8          # and than those its first frame draws with
 LEVELS_AGAIN, LEVELS_KEPT = 10, 20     # materials drawn before their level comes again, and the room then
 LEVELS_SETTLED = 3      # from this many levels on the memory stays
 LEVELS_GROWN = 100      # MB: less than one level's pipelines take
+# The runs of levels_test.cpp: a name, the program's arguments and the settings. None selects the headless device.
+# HALO2_PORT_VULKAN_PIPELINES gives how many pipelines are kept and, after a comma, for how many seconds an unused one is.
+# 0 keeps them all. The check_levels functions below say what the runs must show.
 LEVELS_RUNS = (("damage", ["damage", 4000], None), ("headless", ["levels", LEVELS], None),
                ("ahead", ["levels", LEVELS], {"HALO2_PORT_VULKAN_PIPELINES": "%d,0" % LEVELS_ROOM}),
                ("short", ["levels", 4], {"HALO2_PORT_LEVEL_SHAPES": "0.02", "HALO2_PORT_VULKAN_PIPELINES": "%d,0" % LEVELS_ROOM}),
@@ -35,7 +43,8 @@ LEVELS_RUNS = (("damage", ["damage", 4000], None), ("headless", ["levels", LEVEL
                ("quiet", ["quiet"], {"HALO2_PORT_VULKAN_PIPELINES": "1,0"}),
                ("trails-headless", ["trails"], None), ("trails", ["trails"], {"HALO2_PORT_OWN_SHAPES": "0"}),
                ("few", ["few"], {"HALO2_PORT_VULKAN_PIPELINES": "20,0"}),
-               # (less room than a level's shapes, some of which it drew before: just now, or longer ago than a use counts)
+               # The level comes again with less room than its shapes need. It drew some of them before another level
+               # stayed for 1 or 40 frames of 40 ms: just now, or longer ago than the 1 second in the setting.
                ("kept", ["kept", LEVELS_AGAIN, LEVELS_KEPT, 1], {"HALO2_PORT_VULKAN_PIPELINES": "%d,1" % LEVELS_KEPT,
                                                                  "HALO2_PORT_OWN_SHAPES": "0"}),
                ("stayed", ["kept", LEVELS_AGAIN, LEVELS_KEPT, 40], {"HALO2_PORT_VULKAN_PIPELINES": "%d,1" % LEVELS_KEPT,
@@ -47,8 +56,8 @@ LEVELS_RUNS = (("damage", ["damage", 4000], None), ("headless", ["levels", LEVEL
 # the game's own passes (own_test.cpp): the shapes no material names made before their draws, on a computer's first
 # start and later
 OWN_TEST = "own_test.cpp"
-OWN_PASSES = 220        # all of them, and those drawn on more maps than one
-OWN_USUAL = 39
+OWN_PASSES = 220        # all of them, and the usual ones (rank 0 in graphics_own.c)
+OWN_USUAL = 43
 # (a room as large as the list: own_test.cpp's presents fill it with other pipelines, but the game's unused passes stay)
 OWN_RUNS = (("headless", [1], None), ("first", [0], {"HALO2_PORT_VULKAN_PIPELINES": "%d,0" % OWN_USUAL}),
             ("every", [1], {"HALO2_PORT_VULKAN_PIPELINES": "%d,0" % OWN_PASSES, "HALO2_PORT_OWN_SHAPES": "2"}),
@@ -127,7 +136,7 @@ def run_shapes_test(objs, log, report):
         lines = result["output"].splitlines()
         rows, written = numeric_rows(lines, "shapes"), numeric_rows(lines, "shaders written", skip=2)
         counts = ShapeCounts(*rows[0]) if rows else ShapeCounts(0, 0, 0, 0, 0)
-        checks = [state for checks in result["calls"].values() for state, _ in checks]
+        checks = [state for checks in result["checks"].values() for state, _ in checks]
         fine = result["status"] == 0 and result["done"] and checks and all(state == "PASS" for state in checks)
         return {"counts": counts, "written": written[0][0] if written else -1, "fine": fine,
                 "drawn": [line for line in lines if line.startswith("drawn ")],
@@ -166,7 +175,8 @@ def run_shapes_test(objs, log, report):
 
 
 def settings_for_shapes():
-    """Start a level or pass test with two raster threads and no shape file unless the case selects one."""
+    """Return the environment for a level or pass test.
+    It has two raster threads, and no shape file unless the case selects one."""
     env = test_settings.fresh()
     env.update(HALO2_PORT_RASTER_THREADS="2", HALO2_PORT_SHAPES="0")
     env.setdefault("LP_NUM_THREADS", "2")
@@ -206,7 +216,7 @@ def run_levels_with_lists(exe):
         "settled" requests only open pipelines. "listed" visits the other levels
         so the device releases the first level's pipelines, then returns to it."""
         got = {"listing": run_levels(exe, "listing", ["levels", 1], on_list(kept))}
-        # (and read by a start that makes the open shapes alone: none of the list's is one of its draws')
+        # This run makes open pipelines alone, so it must make none of the list's settled shapes at its start.
         settled_list = kept.with_suffix(".settled")
         if kept.exists():
             shutil.copy(kept, settled_list)
@@ -465,7 +475,8 @@ def run_own(exe, job):
 
 def fill_own_list(filler, full):
     """Run three levels of levels_test.cpp to write their shapes to full.
-    The list contains more shapes than some runs can prepare at startup."""
+    In the "behind" run, the saved shapes and the game's own passes together
+    need more pipelines than the device keeps."""
     env = settings_for_shapes()
     env.update(shape_vulkan_settings(), HALO2_PORT_SHAPES=str(full), HALO2_PORT_OWN_SHAPES="0",
                HALO2_PORT_VULKAN_OPEN_SHAPES="0", LP_NUM_THREADS="2")
@@ -508,7 +519,9 @@ def check_own_made(got, check):
     check(got["off"]["own"] == [OWN_PASSES, 0, 0, 0, OWN_PASSES], "off: not every shape made at its draw: %s" % got["off"]["own"])
     check(got["alone"]["own"] == [OWN_PASSES] * 4 + [0], "alone: a pass's shape not made ahead as a level's are off: %s" %
           got["alone"]["own"])
-    # (a file with more shapes than there is room for leaves the game's own their places, and their turn before its own)
+    # "behind" must reserve room for all 220 of the game's passes. That leaves
+    # 36 places for the 147 saved shapes. "turn" checks that the device prepares
+    # the game's passes before it finishes half the saved list.
     check("behind" in got and got["behind"]["own"] == [OWN_PASSES] * 4 + [0],
           "behind: a pass's shape not made ahead with a file that fills the room: %s" % got.get("behind", {}).get("own"))
     turn = numeric_rows(got["turn"]["lines"], "turn") if "turn" in got else []

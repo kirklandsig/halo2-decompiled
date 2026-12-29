@@ -28,8 +28,10 @@
      first vertices only. A draw that needs more is refused, and the next must not
      take the numbers it gave for its own.
 
-   Argument 1: how many draws; 2: which of the test's random sequences they come
-   from (0, 1, ...). Prints "queued_corners: <draws> draws, <joined>
+   Argument 1 gives the number of attempts to start a place with a draw.
+   The printed draw count includes refused attempts. It excludes the extra
+   draws that try to join a place. Argument 2 selects the random sequence
+   (0, 1, ...). Prints "queued_corners: <draws> draws, <joined>
    joined, <triangles> triangles, <corners> corners by <vertices> vertices, <restarts>
    times counted from the start, <emptied> times given back, <refused> without
    memory, <wrong> wrong". The corners and the vertices are those of the draws
@@ -94,8 +96,8 @@ void port_raster_lists_empty(struct port_queued_triangles const *but)
 static struct port_triangle_list test_list(struct test_place *p, unsigned count)
 {
 	static unsigned char named[TEST_VERTICES];
-	struct port_triangle_list list = { NULL, test_vertices, (unsigned const (*)[3])test_corners, count };
 	unsigned const vertices = 3 + test_next(test_next(3) ? 40 : TEST_VERTICES - 3);
+	struct port_triangle_list list = { NULL, test_vertices, (unsigned const (*)[3])test_corners, count, vertices };
 	int const written = test_next(4) == 0;
 	unsigned t, k, i;
 	for (i = 0; i < vertices; i++)
@@ -118,6 +120,7 @@ static struct port_triangle_list test_list(struct test_place *p, unsigned count)
 	{
 		list.triangles = test_written;
 		list.vertices = NULL;
+		list.used = 0;
 		list.corners = NULL;
 	}
 	return list;

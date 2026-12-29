@@ -28,6 +28,12 @@ long voice_read_enabled_mask(void);
 /* milliseconds */
 enum
 {
+	HOUSE_HEADSET_TIMEOUT_MS = 15000,
+	HOUSE_READY_TIMEOUT_MS = 30000,
+	HOUSE_VOICE_TIMEOUT_MS = 45000,
+	HOUSE_START_LEAD_MS = 1500,	/* time for the other copies to read the start of the talk or mute test */
+	HOUSE_TURN_MARGIN_MS = 100,	/* finish counting frames this long before the next turn */
+
 	/* in the lobby: a talker talks for so long in a turn of its own, and then all of them together */
 	HOUSE_TURN_TALK = 1500,
 	HOUSE_TURN = 2300,
@@ -45,7 +51,11 @@ enum
 	HOUSE_SURE_AFTER = 500,	/* in reach for so long: the frames come by now */
 	HOUSE_MAYBE_AFTER = 1000	/* out of reach for so long: none comes any more */
 };
-static const real HOUSE_EDGE = 1.5f;	/* a runner covers half of it in the time a frame takes */
+/* Allow for movement between the copies' observations. A talker closer than
+   voice_reach() minus this margin is surely in reach if both players are
+   alive and have units. Up to voice_reach() plus the margin, speech may
+   arrive. A runner covers half the margin in the time a frame takes. */
+static const real HOUSE_EDGE = 1.5f;
 
 static bool house_talks;		/* PORT_TEST_VOICE */
 static long house_talkers[PLAYERS];	/* the players with a headset, in their slots' order */
@@ -73,23 +83,29 @@ struct s_house_turn
 static s_house_turn house_turn;
 static unsigned int house_maybe_until[PLAYERS];	/* by player: so long its talk may still come here, whoever's turn it is */
 static bool house_turn_known;	/* house_turn is the turn under way */
-static bool house_turn_on;	/* and this copy judges it */
+static bool house_turn_judged;	/* and this copy judges it */
 static long house_turns_judged;		/* includes turns where no speech arrived */
 static unsigned int house_loss_allowance;	/* so many frames of a turn may be lost (--loss: datagrams get lost) */
-static long house_turns_near;		/* of the turns judged those with the talker surely in reach for half a second and more, */
+static long house_turns_near;		/* judged turns with at least 500 ms of speech counted after the initial wait in reach */
 static long house_turns_far;		/* with the talker never in reach, */
 static long house_turns_radio;		/* and with a talker of the own team heard by radio alone, never near */
 static bool house_radio_down;		/* this copy's first gamepad holds the white button now */
 static long house_turns_wrong;		/* turns with too much or too little speech, or with changed or out-of-order frames */
 static unsigned int house_ms_sure, house_ms_heard, house_ms_far_heard;	/* of all turns: surely in reach; heard; heard of a talker never in reach */
 
+/* Return this copy's counts for the talker so far, or zeros for an unknown talker. */
+static port_voice_heard house_heard_now(long talker)
+{
+	port_voice_heard now = {};
+	port_voice_heard_from((unsigned int)talker, &now);
+	return now;
+}
+
 /* how many of a talker's frames came with a good check word since its mark,
    and how many came changed or late */
 static void house_talk_since(const port_voice_heard *then, long talker, unsigned int *frames, unsigned int *spoiled)
 {
-	port_voice_heard now;
-	memset(&now, 0, sizeof(now));
-	port_voice_heard_from((unsigned int)talker, &now);
+	const port_voice_heard now = house_heard_now(talker);
 	*frames = now.frames - then->frames;
 	*spoiled = now.unknown - then->unknown + (now.out_of_order - then->out_of_order);
 }
@@ -111,7 +127,8 @@ static void house_frames_until(unsigned int clock)
 	}
 }
 
-/* who has a headset now; the mask of them all */
+/* Finds the players who have a headset now and returns their mask. Fills
+   house_talkers, house_talker_count and house_own_talker. */
 static dword house_find_talkers(void)
 {
 	dword talkers = (dword)voice_read_enabled_mask() & voice_get_player_mask();
@@ -127,8 +144,9 @@ static dword house_find_talkers(void)
 	return talkers;
 }
 
-/* until this copy's game has every headset and counts every machine as
-   connected (the members its voice goes to), or 15 seconds pass */
+/* Runs frames until this copy's game has every headset and counts every machine as
+   connected (the members its voice goes to), or 15 seconds pass. Then checks that
+   the headset of every machine is there. */
 static void house_wait_for_headsets(long machines)
 {
 	dword everyone = (1 << machines) - 1, talkers = 0;
@@ -140,34 +158,49 @@ static void house_wait_for_headsets(long machines)
 		talkers = house_find_talkers();
 	}
 	while ((house_talker_count != machines || ((dword)voice_get_connected_members() & everyone) != everyone) &&
-		port_link_test_milliseconds() - start < 15000);
+		port_link_test_milliseconds() - start < HOUSE_HEADSET_TIMEOUT_MS);
 	printf("%svoice: %ld player(s) with a headset (%04lx), this copy's %ld, %ld machine(s), after %u ms\n", who, house_talker_count,
 		(unsigned long)talkers, house_own_talker, machines, port_link_test_milliseconds() - start);
 	check(house_talker_count == machines && house_own_talker != NONE, "voice: this copy's game has the headset of every machine");
 }
 
-/* the clock at which the talk begins, which the host tells the others after
-   waiting up to 30 seconds for all to be ready; or 0 */
+/* Publish the host's start time on the shared clock and return it even if the write fails. */
+static unsigned int house_publish_start(const char *file, const char *what)
+{
+	unsigned int begin = port_link_test_shared_milliseconds() + HOUSE_START_LEAD_MS;
+	check(port_link_test_write(file, &begin, sizeof(begin)) == 0, what);
+	return begin;
+}
+
+/* Return the host's time, reading it between frames if still unknown, or zero on timeout.
+   The caller decides when the wait starts on this copy's steady clock. */
+static unsigned int house_wait_for_start(const char *file, unsigned int shared_start,
+	unsigned int wait_from, unsigned int timeout)
+{
+	while (!shared_start && port_link_test_milliseconds() - wait_from < timeout)
+	{
+		frame();
+		pace();
+		if (port_link_test_read(file, &shared_start, sizeof(shared_start)) != sizeof(shared_start))
+			shared_start = 0;
+	}
+	return shared_start;
+}
+
+/* Return the agreed start of the lobby talk, or zero if no time arrived.
+   The host waits up to 30 seconds for all copies to be ready before publishing it. */
 static unsigned int house_agree_when(const char *directory, bool hosting, long machines)
 {
 	char file[1024];
-	unsigned int begin = 0, start;
+	unsigned int begin = 0;
 	tell(directory, client_file("voice-ready"));
 	path(file, directory, "voice-from");
 	if (hosting)
 	{
-		wait_for_files(directory, "voice-ready", 0, machines, 30000);
-		begin = port_link_test_shared_milliseconds() + 1500;
-		check(port_link_test_write(file, &begin, sizeof(begin)) == 0, "voice: the host says when the talk begins");
+		wait_for_files(directory, "voice-ready", 0, machines, HOUSE_READY_TIMEOUT_MS);
+		begin = house_publish_start(file, "voice: the host says when the talk begins");
 	}
-	start = port_link_test_milliseconds();
-	while (!begin && port_link_test_milliseconds() - start < 45000)
-	{
-		frame();
-		pace();
-		if (port_link_test_read(file, &begin, sizeof(begin)) != sizeof(begin))
-			begin = 0;
-	}
+	begin = house_wait_for_start(file, begin, port_link_test_milliseconds(), HOUSE_VOICE_TIMEOUT_MS);
 	check(begin != 0, "voice: every copy knows when");
 	return begin;
 }
@@ -189,7 +222,7 @@ static unsigned int house_talk_in_turns(unsigned int begin, long machines)
 		port_voice_talk(0, mine);
 		house_frames_until(from + HOUSE_TURN_TALK);
 		port_voice_talk(0, 0);
-		house_frames_until(from + HOUSE_TURN - 100);
+		house_frames_until(from + HOUSE_TURN - HOUSE_TURN_MARGIN_MS);
 		if (mine)
 			continue;
 		house_talk_since(&mark, house_talkers[k], &frames_heard, &spoiled);

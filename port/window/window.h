@@ -23,11 +23,12 @@
 extern "C" {
 #endif
 
-/* the device's linear 32-bit colour formats (the back buffer's, as
+/* the device's linear 32-bit color formats (the back buffer's, as
    port/graphics/graphics_target.c works on them): four bytes a pixel,
-   blue, green, red and a fourth byte the window does not show */
-#define PORT_WINDOW_FORMAT_LINEAR_A 0x12u
-#define PORT_WINDOW_FORMAT_LINEAR_B 0x1eu
+   blue, green, red and a fourth byte the window does not show. In ARGB8888
+   the fourth byte is alpha. In XRGB8888 it is unused. */
+#define PORT_WINDOW_FORMAT_LINEAR_ARGB8888 0x12u
+#define PORT_WINDOW_FORMAT_LINEAR_XRGB8888 0x1eu
 
 /* Shows a frame and handles the window's events, opening the window on the first valid frame if enabled.
    The presenting thread calls this once per frame it passes to the window. Rows run top first, with pitch
@@ -98,7 +99,9 @@ enum
 	PORT_WINDOW_ROOM_ENDED = 2  /* the last word is said and the end asked for */
 };
 int PORT_WINDOW_CALL port_window_room(void);
-/* a part of the port was refused an allocation it cannot do without: any thread */
+/* Reports that a part of the port was refused an allocation it cannot do without.
+   Any thread may call it. The next check, at a presented frame, treats it as
+   address space running short. It has no effect while the check is off. */
 void PORT_WINDOW_CALL port_window_room_refused(void);
 /* port_window_room_driver registers the graphics driver's callback for address
    space checks. Pass NULL to remove it. The window calls it on the presenting
@@ -163,12 +166,13 @@ enum
    correct difference for a shorter interval. */
 struct port_window_status
 {
-	int state; /* one of the four above */
+	int state; /* PORT_WINDOW_OFF, _OPEN, _FAILED or _CLOSED (above) */
 
 	/* ---- the picture ---- */
 	unsigned width, height;                 /* the window's inside in the display's pixels, as the last
 	                                           frame was drawn into it */
-	unsigned scale;                         /* the current whole scale of the window's natural size */
+	unsigned scale;                         /* the current whole scale: the window's height is the frame's
+	                                           times this until the player resizes the window */
 	unsigned frame_width, frame_height;     /* the latest frame size used to track window resizing.
 	                                           A minimized window outside full screen keeps the previous
 	                                           size until it can report its inside size again. */

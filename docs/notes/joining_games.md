@@ -21,8 +21,9 @@ clear, the decoder leaves `reservation_timeout` unchanged. The timeout is in mil
 | Reservation | 1 presence bit, then 32 for the timeout if present |
 | Join type | 2 |
 
-The record holds 16 players. The decoder uses the count as read, without checking it
-against 16. After reading the request it rejects a negative count or a stream overflow.
+The record holds 16 players. The console decoder uses the count as read. With `GAME_BUILD`
+enabled, the decoder rejects counts above 16 before reading the players. Both versions
+reject a negative count or a stream overflow after reading the request.
 It subtracts one from each player's playlist level and rating, so zero represents `NONE`.
 
 Only matchmaking requests (type 2) carry more fields. Average, maximum and minimum level
@@ -30,23 +31,29 @@ take seven bits each. Four 32-bit fields follow. First come `host_downstream_ban
 and `host_upstream_bandwidth`, both in bits per second. Then come `median_round_trip_time`
 in milliseconds and `search_time` in seconds.
 
-For type 2 the encoder sends a presence bit for `common_group_id`, the party's shared
+For type 2 the encoder sends a presence bit for `common_clan_id`, the party's shared
 clan ID. It sends the 96-bit ID only if it is nonzero. The decoder clears the field if
 the bit is zero. Other join types leave it untouched.
 
 ## Host election
 
-A host that leaves, or that looks for a better one, compares the members in pairs with
-[`network_session_member_is_better_host`](../../src/network_session_host_choice.cpp): first who reaches
-more of the others, then who has fewer players, then who has the better mix of upload rate and round
-trip. A host that means to stay gives way only to a better one that reaches everybody. If the host is
-gone, the machines that are left vote
-([`network_session_handle_election`](../../src/network_session_host_and_peers.cpp)): first the newer list of
-members, then who reaches more machines, then the higher upload rate, then the earlier place in the
-list. The winner then looks for a better host in the first way.
-[`network_session_choose_best_host`](../../src/network_session_codecs.cpp) makes nobody the host. It has
-rules of its own, and the game takes from it only the bandwidth and the number of players that the best
-member could carry.
+A host choosing a successor considers only machines it has sent the latest member list
+and settings. [`network_session_member_is_better_host`](../../src/network/network_session_host_choice.cpp)
+compares two machines at a time. It favors the one that reaches more machines, then
+the one with fewer local players. If both counts tie, a score combines upload rate
+and round-trip time. The challenger must lead by more than 0.3 points. A host that
+plans to stay gives way only to a better host that reaches everybody.
+
+If the host is gone, the remaining machines vote.
+[`network_session_handle_election`](../../src/network/network_session_host_and_peers.cpp)
+prefers a proposal with a newer member list. Ties favor more machines reached, then
+a higher upload rate, then an earlier place in the list. A machine needs the agreement
+of every surviving member to take over. The winner then looks for a better host using
+the comparison above.
+
+[`network_session_estimate_hosting_capacity`](../../src/network/network_session_codecs.cpp)
+uses separate rules to estimate bandwidth and the number of players a machine could
+host. It does not change the host.
 
 `election_decode` reads the session ID, the identities of the previous and the proposed host
 (288 bits each), membership version, host member index and bandwidth estimate. A five-bit
@@ -66,4 +73,4 @@ The peer supplies its own receive time when it decodes the reply.
 The comparison callback `time_synchronize_clear` sets all four timestamps in the second
 message to `NONE` and returns true.
 
-[join_and_election_messages.cpp](../../src/join_and_election_messages.cpp) · [network_session_records.h](../../include/network_session_records.h) · [network_session_host_and_peers.cpp](../../src/network_session_host_and_peers.cpp) · [session_message_dispatch.cpp](../../src/session_message_dispatch.cpp)
+[join_and_election_messages.cpp](../../src/network/join_and_election_messages.cpp) · [network_session_records.h](../../include/network/network_session_records.h) · [network_session_host_and_peers.cpp](../../src/network/network_session_host_and_peers.cpp) · [session_message_dispatch.cpp](../../src/network/session_message_dispatch.cpp)

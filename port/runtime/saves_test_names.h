@@ -268,15 +268,22 @@ static bool both_as_copied(const s_namesake &own, const s_namesake &late, DWORD 
 		is_there(file_in(own, "savename.port")) && is_there(file_in(late, "savename.port"));
 }
 
-/* whether the copy alone has another name, in both places and in the list, and the player's own has this number */
-static bool copy_numbered(const s_namesake &own, const s_namesake &late, DWORD number)
+/* Whether the game's list has these two saves, each with its own name. It gives them in the order of their folders. */
+static bool both_listed(const s_namesake &own, const s_namesake &late)
 {
 	const bool own_first = strcmp(own.folder, late.folder) < 0;
 	const s_namesake listed[2] = {own_first ? own : late, own_first ? late : own};
-	return namesakes_listed(listed, 2) && file_agrees(own, number, own.listed) && file_agrees(late, 2, late.listed) && is_tidy(late);
+	return namesakes_listed(listed, 2);
 }
 
-/* whether the name that both came with stands for this save */
+/* whether the copy alone has another name, in both places and in the list, and the player's own has this number */
+static bool copy_numbered(const s_namesake &own, const s_namesake &late, DWORD number)
+{
+	return both_listed(own, late) && file_agrees(own, number, own.listed) && file_agrees(late, 2, late.listed) && is_tidy(late);
+}
+
+/* Whether the game gets this save's folder when it opens the name that the save was copied with. Another save may have the
+   same name. */
 static bool is_meant(const s_namesake &save)
 {
 	char path[256];
@@ -391,6 +398,19 @@ static void a_copy_before_a_new_save()
 	empty_u();
 }
 
+/* Checks that a save which the game has just made stays in its list beside a whole copy with the same name. The game has a
+   save from the moment it makes it, and writes its file a moment later. */
+static void a_copy_beside_a_save_being_made()
+{
+	char path[256];
+	port_saves_start();
+	XCreateSaveGame("u:\\", g_first.listed, CREATE_NEW, 0, path, sizeof(path));
+	copied_save(g_second, 2);
+	TEST_CHECK("XFindFirstSaveGame", "a save that the game is making stays in its list beside a copy that is whole",
+		namesakes_listed(g_copied_twice, 2));
+	empty_u();
+}
+
 /* ---- a name that cannot change now ---- */
 
 /* A second save that cannot get its new name keeps the old one in both places, and gets it at a later start. */
@@ -442,7 +462,8 @@ static void a_name_that_may_be_taken()
 	empty_u();
 }
 
-/* Another program comes between the two changes and is in the way of the way back too: the new name is in the file alone. */
+/* Check a save whose new name is inside its file but not in savename.port. The start changes the file first. Another program
+   then blocks the rename to savename.port, and also the rename that would put the old file back. */
 static void names_changed_halfway()
 {
 	make_matching_saves();
@@ -555,7 +576,8 @@ static void files_of_other_names()
 }
 
 /* Two saves whose names fill the game's record to its last letter, as only a damaged or a made-up one can: the number of
-   the second has to fit in as well. */
+   the second has to fit in as well. The ": " stands so near the end that only three letters follow it. Further forward, the
+   game's limit of 16 letters would cut the name before the end of the record does. */
 static void saves_with_the_longest_name()
 {
 	XGAME_FIND_DATA data;
@@ -580,7 +602,8 @@ static void saves_with_the_longest_name()
 
 /* ---- two names that differ ---- */
 
-/* The second save with its number beside the file alone, as a change that was cut off or a file that came back leaves it. */
+/* Make the second save with its new name in savename.port alone. Its own file still has the old name inside, as after a change
+   that was cut off or when an old file came back. NUMBER marks the content of the file, as in fill(). */
 static void numbered_beside_alone(DWORD number)
 {
 	copied_save(g_second, number);
@@ -639,6 +662,7 @@ static void names()
 	a_late_copy_beside_a_held_name();
 	a_late_copy_at_the_next_start();
 	a_copy_before_a_new_save();
+	a_copy_beside_a_save_being_made();
 	a_save_that_was_out_of_reach();
 	names_that_cannot_change();
 	a_name_that_may_be_taken();

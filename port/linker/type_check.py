@@ -8,8 +8,11 @@ import re
 from .names import MS_DATA_RE, linux_key, ms_name_parts
 from .objects import STRONG_TYPES, UNDEF_TYPES, WEAK_TYPES
 
+# One object's use of a global or a function. type is a global's type or a function's whole demangled declaration.
+# size is the size of a global's definition where nm gives one, else None.
+# role is "definition", "inline definition" or "declaration".
 # site is the declaration or definition's file and line. source is the file compiled into the object that uses it.
-Use = collections.namedtuple("Use", "type size site what source")
+Use = collections.namedtuple("Use", "type size site role source")
 
 
 def outer_bound_free(text):
@@ -45,7 +48,7 @@ def global_clash(uses):
         return "type"
     if len(set(use.type for use in uses if not use.type.endswith("[]"))) > 1:
         return "array bound"
-    sizes = set(use.size for use in uses if use.what == "definition" and use.size is not None)
+    sizes = set(use.size for use in uses if use.role == "definition" and use.size is not None)
     return "size" if len(sizes) > 1 else None
 
 
@@ -59,23 +62,23 @@ def function_clashes(link):
             plain = link.plain.get(mangled)
             if not mangled.startswith("?") or MS_DATA_RE.match(mangled) or plain is None or "`" in plain:
                 continue
-            what = "inline definition" if kind in WEAK_TYPES else "definition" if kind in STRONG_TYPES else \
+            role = "inline definition" if kind in WEAK_TYPES else "definition" if kind in STRONG_TYPES else \
                 "declaration" if kind in UNDEF_TYPES else None
-            key = linux_key(plain) if what else None
+            key = linux_key(plain) if role else None
             if key:
-                named[key][plain][link.file_of(obj)] = what
+                named[key][plain][link.file_of(obj)] = role
     clashes = []
     for key, forms in sorted(named.items()):
         if len(forms) > 1:
             name = key.partition("(")[0]
-            uses = [Use(plain, None, function_site(link.index, name, source, what), what, source)
-                    for plain, sources in sorted(forms.items()) for source, what in sorted(sources.items())]
+            uses = [Use(plain, None, function_site(link.index, name, source, role), role, source)
+                    for plain, sources in sorted(forms.items()) for source, role in sorted(sources.items())]
             convention_only = len(set(re.sub(r"__\w+call ", "", plain) for plain in forms)) == 1
             clashes.append((key, "function: " + ("convention" if convention_only else "return type or convention"), uses))
     return clashes
 
 
-def function_site(index, name, source, what):
+def function_site(index, name, source, role):
     """Estimate the function's location from its name. In the source file, try a definition
     by qualified name, then a definition or declaration by short name. A short name can
     match another symbol. For a definition, also try headers. Line 0 means no location was found."""
@@ -85,7 +88,7 @@ def function_site(index, name, source, what):
                  if d.file == source and d.kind == "function"), 0)
     if not line:
         line = next((line for file, line, _ in index.decls.get(ident, ()) if file == source), 0)
-    if not line and what != "declaration":
+    if not line and role != "declaration":
         for d in index.defs.get(name, []):
             if d.file.endswith(".h"):
                 return "%s:%d" % (d.file, d.line)
@@ -107,14 +110,14 @@ def list_type_clashes(link):
             clashes.append((name, difference, uses))
     clashes += function_clashes(link)
     rows = []
-    for name, what, uses in clashes:
+    for name, difference, uses in clashes:
         places = collections.OrderedDict()
         for use in uses:
-            places.setdefault((use.type, use.what, use.site), set()).add(use.source)
-        rows += [(name, what, *place,
+            places.setdefault((use.type, use.role, use.site), set()).add(use.source)
+        rows += [(name, difference, *place,
                   ", ".join(sorted(sources)[:4]) + (" (+%d)" % (len(sources) - 4) if len(sources) > 4 else ""))
                  for place, sources in places.items()]
-    link.list(path.name, ("symbol", "kind", "type", "defines", "site", "source files"), rows)
-    kinds = collections.Counter(what for _, what, _ in clashes)
+    link.write_list(path.name, ("symbol", "kind", "type", "defines", "site", "source files"), rows)
+    kinds = collections.Counter(difference for _, difference, _ in clashes)
     link.tell("types", "type check: %d globals named in the objects; %d globals and functions the objects disagree on (%s)" % (
         len(used), len(clashes), ", ".join("%s %d" % kv for kv in kinds.items()) or "none"))

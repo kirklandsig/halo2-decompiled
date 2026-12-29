@@ -15,6 +15,8 @@ from person import screens
 
 MANAGER = "g_window_manager"
 # (window, offset of its current screen pointer), from front to back. top() relies on this order.
+# A window's name is its channel (e_window_channel in include/menus_and_screens/screen_widgets.h) and, where the channel has several
+# windows, the slot: 0 to 3 for a controller's own window, 4 for the shared one. "other" is the background.
 WINDOWS = [("0", 0x40c), ("1.4", 0x3d4), ("1.0", 0x2f4), ("2", 0x618), ("3.4", 0x2bc), ("3.0", 0x1dc), ("4", 0x450),
            ("5.4", 0x19c), ("5.3", 0x15c), ("5.2", 0x11c), ("5.1", 0xdc), ("5.0", 0x9c), ("other", 0x34)]
 FOCUS = 0x2c                    # from a window's current screen pointer to its focus pointer
@@ -42,7 +44,7 @@ SOUND_LINUX = {"buffers": 0x104, "streams": 0x108, "gain": 0x18 + 0xa8, "playing
 SOUND_WINDOWS = {"buffers": 0x108, "streams": 0x10c, "gain": 0x18 + 0xa8, "playing": 0x2770, "packets": 0x3e4}
 BUFFER_NEXT, STREAM_NEXT = 0x0, 0x4
 MAX_VOICES_TO_CHECK = 2000       # Limit each linked list in case it changes while being read.
-MENU, CAMPAIGN, SHARED = 3, 1, 2                                          # OPTIONS_STATE
+MENU, CAMPAIGN, SHARED = 3, 1, 2                                          # the values at OPTIONS_STATE; SHARED is a split screen game
 NAMES = (MANAGER, OPTIONS, TIME, SCENE, INPUT, SLOTS, SOUND)      # (each must be in the image)
 # A global of the game in a symbol table: ?name@@type, with one of the signs that port/linker/link_copies.py writes for '@'.
 GAME_NAME = re.compile(r"\?(\w+)([@.~#])\2")
@@ -85,7 +87,7 @@ class Memory:
         self.pid, self.addresses, self.slide, self.sound = pid, addresses, slide, sound
         self.file = open("/proc/%d/mem" % pid, "rb", buffering=0)
 
-    def again(self):
+    def reopen(self):
         """Reopen /proc/PID/mem after the game restarts itself to obtain a required address.
         The old file still refers to the discarded address space."""
         try:
@@ -132,6 +134,7 @@ class Game:
         self.pads, self.asked, self.slots = [], [], []
 
     def look(self):
+        """Read what the player goes by: the screens, the play, the gamepads and who is signed in."""
         self.look_at_screens()
         self.look_at_play()
         m = self.memory
@@ -165,7 +168,7 @@ class Game:
         m = self.memory
         self.state = m.pointed(OPTIONS, OPTIONS_STATE)
         if self.state is None:
-            m.again()
+            m.reopen()
         self.tick = m.pointed(TIME, TIME_TICK, "<i")
         self.paused = m.pointed(TIME, TIME_PAUSED, "<B")
         self.scene = m.pointed(SCENE, SCENE_PLAYS, "<B")

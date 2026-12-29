@@ -26,7 +26,7 @@ typedef uintptr_t port_test_socket;
 static int (__stdcall *test_startup)(unsigned short version, void *data);
 static port_test_socket (__stdcall *test_socket)(int family, int type, int protocol);
 static int (__stdcall *test_bind)(port_test_socket s, const void *address, int length);
-static int (__stdcall *test_name)(port_test_socket s, void *address, int *length);
+static int (__stdcall *test_own_address)(port_test_socket s, void *address, int *length);
 static int (__stdcall *test_listen)(port_test_socket s, int waiting);
 static port_test_socket (__stdcall *test_accept)(port_test_socket s, void *address, int *length);
 static int (__stdcall *test_receive)(port_test_socket s, char *buffer, int length, int flags);
@@ -55,7 +55,7 @@ static const struct
 	{ &test_startup, "ws2_32.dll", "WSAStartup" },
 	{ &test_socket, "ws2_32.dll", "socket" },
 	{ &test_bind, "ws2_32.dll", "bind" },
-	{ &test_name, "ws2_32.dll", "getsockname" },
+	{ &test_own_address, "ws2_32.dll", "getsockname" },
 	{ &test_listen, "ws2_32.dll", "listen" },
 	{ &test_accept, "ws2_32.dll", "accept" },
 	{ &test_receive, "ws2_32.dll", "recv" },
@@ -69,10 +69,12 @@ static const struct
 	{ &test_end, "kernel32.dll", "TerminateProcess" },
 };
 
-/* 1 when every call is found and the socket library started */
+/* Find the calls in test_calls and start the socket library, at the first
+   call only. Return 1 when every call is found and the library started, or 0
+   when not. Later calls give the same answer without another try. */
 static int port_test_ready(void)
 {
-	static int state;
+	static int state;                      /* 0: not tried yet, 1: ready, -1: failed */
 	unsigned int i;
 	union
 	{
@@ -125,8 +127,8 @@ static port_test_socket port_test_bound(int type, unsigned short *port)
 	s = test_socket(PORT_TEST_IPV4, type, 0);
 	if (s == PORT_TEST_NONE)
 		return s;
-	port_test_address(address, 0x7f000001u, 0);
-	if (test_bind(s, address, (int)sizeof(address)) || test_name(s, address, &length))
+	port_test_address(address, PORT_TEST_LOOPBACK, 0);
+	if (test_bind(s, address, (int)sizeof(address)) || test_own_address(s, address, &length))
 	{
 		test_close(s);
 		return PORT_TEST_NONE;
@@ -158,7 +160,8 @@ int PORT_TEST_CALL port_test_listen(unsigned short *port)
 }
 
 /* Wait for the socket to become readable. Return 0 when it is ready
-   or -1 if the wait times out or select fails. */
+   or -1 if the wait times out or select fails. The library takes a set as
+   a count and its sockets, and a limit as seconds and microseconds. */
 static int port_test_wait(port_test_socket s)
 {
 	struct
@@ -233,7 +236,7 @@ int PORT_TEST_CALL port_test_send_from(unsigned int host, unsigned short port, c
 	port_test_address(address, host, 0);
 	if (test_bind(s, address, (int)sizeof(address)) == 0)
 	{
-		port_test_address(address, 0x7f000001u, port);
+		port_test_address(address, PORT_TEST_LOOPBACK, port);
 		do
 			sent = test_send_to(s, (const char *)data, length, 0, address, (int)sizeof(address));
 		while (sent == length && --times > 0);
@@ -242,8 +245,9 @@ int PORT_TEST_CALL port_test_send_from(unsigned int host, unsigned short port, c
 	return sent == length ? 0 : -1;
 }
 
-/* how long port_net_wait takes on a socket with nothing to read, in milliseconds;
-   -1 when the wait fails. This host has no signals to interrupt it */
+/* Measure how many milliseconds port_net_wait takes on a socket with nothing
+   to read. Return -1 if the wait fails or the socket becomes ready. This host
+   has no signals to interrupt it. */
 int PORT_TEST_CALL port_test_interrupted_wait(int s, int milliseconds)
 {
 	unsigned char wanted = PORT_NET_READ, ready = 0;
@@ -263,10 +267,7 @@ int PORT_TEST_CALL port_test_setenv(const char *name, const char *value)
 	int result;
 	if (!text)
 		return -1;
-	strcpy(text, name);
-	strcpy(text + strlen(text), "=");
-	if (value)
-		strcpy(text + strlen(text), value);
+	snprintf(text, length, "%s=%s", name, value ? value : "");
 	result = _putenv(text);
 	free(text);
 	return result;
@@ -368,7 +369,8 @@ int PORT_TEST_CALL port_test_wait_child(int child, int milliseconds)
 	return (int)code;
 }
 
-/* ends the second process at once */
+/* Flush all output and end the calling process at once with this exit status.
+   The second process calls it when its part is done. */
 void PORT_TEST_CALL port_test_exit(int code)
 {
 	fflush(NULL);

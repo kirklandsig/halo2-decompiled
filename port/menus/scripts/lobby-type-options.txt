@@ -1,25 +1,25 @@
-# port/menus/scripts/lobby-type-options.txt: a scripted gamepad in
-# port/runtime's format for a split screen lobby's game options after its game
-# type changed, never its start. The slow presses to the main menu (those of
-# port/play's campaign-slow.txt, at 60, 105 and 150 s, once the title screen is
-# up), then split screen to its lobby (as lobby-settings.txt); one d-pad right
-# to the lobby's second entry, A opens the squad settings; the game type
-# (0xcf), one down to the second type, A, A on its first variant: the lobby's
-# game type changes and the screens close back to the lobby. A there on the
-# second entry (it is still focused after the variant was picked) opens the
-# squad settings again; two downs to the game options (0xde, whose category
-# squad_settings_open_variant_rules takes from the session variant's game engine: the runner
-# reads it), A on the first setting, A on its current value (the game options
-# open again), B (the squad settings afresh), B to the lobby, B leaves it, B
-# back out of the sign-in to the main menu, B there (the sign-out dialog) and B
-# again (the profile stays signed in). The runner's guard stops the run if the
-# lobby is ever asked to start a game (the session's countdown). Times are
-# seconds after the game's input start-up; each step's comment names the screen
-# the press is meant for and, in brackets, the screen id the game source gives
-# it (port/menus/README.md). A d-pad move is a tap: down for exactly one of the
-# game's reads, so it moves the focus once at any frame rate (the runner
-# appends the taps to the followed script once the game runs;
-# port/menus/README.md).
+# Check which game options a split screen lobby offers after a change
+# of game type. The runner stops the run if a countdown starts.
+#
+# Move right from Start and press A to open squad settings.
+# Pick the second game type on screen 0xcf and its first variant.
+# This closes the menus back to the lobby. The second button keeps the
+# focus, so A reopens squad settings.
+#
+# Move down twice to game options. squad_settings_open_variant_rules
+# chooses the category from the game engine of the session's new variant.
+# The runner reads that category on screen 0xde. Open the first setting
+# and accept its current value. Game options should reopen.
+#
+# Back out through squad settings, the lobby and sign-in. Cancel sign-out
+# on the main menu and check that it responds.
+#
+# Times count seconds from the start of gamepad input. A d-pad tap lasts
+# one read, so the focus moves once at any frame rate.
+# [0xdf 4/6] means screen 0xdf with row 4 of 6 in focus before the press.
+# With --ready the runner appends each step to a script copy the game reads.
+# It sends each press as a tap when the screen and row match or time runs out.
+# See port/menus/docs/screens.md and port/menus/docs/writing_a_path.md.
 # menus: --seconds 738
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

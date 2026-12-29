@@ -9,10 +9,13 @@ so the loop never sees an update. compat/msvc.h marks functions that need these 
 to keep clang from optimising them.
 
 The search takes clang's unoptimized intermediate code, in which LLVM's opt has put local variables into registers and the
-bodies of small functions in the place of their calls. A loop counts as a wait if
-- no call in it can write memory, and no access is volatile or atomic,
-- the conditions that end it depend on reads, and not on values carried over from the iteration before,
-- no store in it can change what those conditions read.
+bodies of small functions in the place of their calls. The search reports a possible wait if
+- it finds no call that may write memory and no volatile or atomic access,
+- it traces an exit condition to a read and none of the exit conditions lead back to a phi at a loop entry,
+- it finds no store that may change what the exit conditions read.
+
+The last test compares addresses as text. It assumes that different expressions for global addresses
+refer to separate places.
 
 Start with file_waits to see how a file is prepared for the search. Follow Code.waits_in to see how a loop is judged.
 
@@ -29,6 +32,8 @@ from pathlib import Path
 from components import components
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.append(str(ROOT / "tools"))
+import source_tree  # noqa: E402
 
 # Loops that look like a wait and are none: the function, and why clang may do with it what it likes
 HARMLESS = {
@@ -146,10 +151,11 @@ class Code:
 
     def may_change_exit_reads(self, part, reads):
         """Whether a store in a loop might change what the conditions that end it read.
-        The addresses are compared as text. A store counts if its address is the same text as a read's, or if one of the
-        addresses cannot be made out.
-        Of the others, a store straight to a variable of the function does not count. One to a global variable does not
-        either if all reads are of global variables too, since it is then to another place."""
+        Compare addresses as text. Return True if a load or store address cannot be read or a store address
+        matches a load address.
+        Ignore other stores directly to local variables. If every read is a load from a global variable,
+        also ignore stores to other global addresses. This assumes that different address expressions
+        for globals refer to separate places. A call to a reader prevents that assumption."""
         loads = [re.search(r"ptr (.*?), align", text) for text in reads if text.startswith("load")]
         if None in loads:
             return True
@@ -210,14 +216,14 @@ def short_name(name):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--files", nargs="+", metavar="FILE", help="only these (default: src/*.cpp)")
+    ap.add_argument("--files", nargs="+", metavar="FILE", help="only these (default: every game file)")
     ap.add_argument("--jobs", type=int, default=8, help="files read at once (default: 8)")
     args = ap.parse_args()
     sys.path.insert(0, str(ROOT / "port"))
     import probe
     probe.ensure_shims()
     settings = probe.settings(compiler="clang")
-    files = args.files or sorted(str(path.relative_to(ROOT)) for path in (ROOT / "src").glob("*.cpp"))
+    files = args.files or source_tree.sources()
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
         results = list(zip(files, pool.map(lambda path: file_waits(probe, settings, path), files)))
     rows, unexplained = [], 0

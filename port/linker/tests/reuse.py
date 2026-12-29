@@ -2,7 +2,10 @@
 Start with check_command_key and check_made_of for the inputs that determine object reuse.
 See check_symbols for symbol readers, check_source_index for saved source information
 and check_kept_or_built for parallel compilation. Early start checks begin at check_start_key.
-The file also tests Windows process waits and output line limits."""
+check_held_tag covers the lock on a tag's folder.
+Some checks have no part in reuse: check_windows_wait for Windows process waits, check_short_lines for
+output line limits, check_coff_names for the names in Windows objects, and check_declarations and
+check_aggregate_declarations for what the source index finds in one file."""
 
 import argparse
 import concurrent.futures
@@ -15,8 +18,11 @@ import signal
 import subprocess
 import threading
 import time
+import types
 
-from .case import build_these, failed, fresh, interrupt_as_before, passed, rel, verdict
+import source_tree
+
+from .case import build_these, default_interrupt, failed, fresh, passed, read_test_symbols, rel, verdict
 from .endings import press_ctrl_c
 
 
@@ -27,7 +33,8 @@ def unit_command(tag, *flags):
 
 
 def check_command_key(link, out):
-    """Two commands count as one when only the object's path differs, or the tag's folder a unit lies in."""
+    """Check that command_key ignores the object's path and the tag's folder, but not another flag or source.
+    A unit is a source file the link generates in the tag's folder (unit_command). Its path counts from that folder."""
     words = ["clang++", "-O0", "-c", "-o", "build/port/one/obj/x.o", "src/x.cpp"]
     one, two, key = out / "one", out / "two", link.command_key
     faults = []
@@ -186,7 +193,8 @@ def check_leftovers(link, out):
                               "not in the tree any more: b; not in that link: c, port/link/d"),
                              (["src/a.cpp"] + ["src/b%s.cpp" % n for n in ("", 1, 2, 3, 4, 5, 6)], ["port/link/a.c"],
                               "not in that link: b1, b2, b3, b4 and 2 more")):
-        with link.replaced(expand_files=lambda patterns: game, port_link_files=lambda root=None: port):
+        with link.replaced(source_tree=types.SimpleNamespace(sources=lambda: game, is_source=source_tree.is_source),
+                           port_link_files=lambda root=None: port):
             said = link.other_files(folder)
         if said != want:
             faults.append("a list held to %s: %r, expected %r" % (game + port, said, want))
@@ -225,13 +233,15 @@ def check_records(link, out):
 
 
 def check_port_objects(link, out):
-    """Two of the port's own files built, kept by a second build, and built again once one's form, the command or the object's
-    record is another. One that no longer compiles leaves no object."""
+    """Check when --reuse keeps the objects of the port's own files.
+    Two files are built, kept by a second build, and built again once the source, the command or the object's record
+    changes. A file that no longer compiles leaves no object."""
     folder, names = fresh(out / "port-objects"), ["port/library/blocks.c", "port/library/checksum.c"]
     form, own = folder / "blocks_form.c", folder / "own"
 
     def write_form(answer):
-        """Another text of the first file, with one old date, as a file put back from a copy has."""
+        """Write the file built in the place of blocks.c. Its function returns answer.
+        It gets the same old date each time, as a file put back from a copy has, so its date never tells of a change."""
         form.write_text("int port_test_reuse_form(void) { return %s; }\n" % answer)
         os.utime(form, (10 ** 9, 10 ** 9))
 
@@ -277,7 +287,7 @@ def check_windows_wait(link, out):
     plain = wait("sh", "-c", "exit 3")
     if plain != (3, None):
         faults.append("a program's exit 3 reads %s" % (plain,))
-    with interrupt_as_before():
+    with default_interrupt():
         timer = threading.Timer(1.0, press_ctrl_c, [link])
         timer.start()
         try:
@@ -358,7 +368,7 @@ def check_refused_for_source(link):
     Both the object compile and the syntax check must exit with status 1 and identify a location in an existing file.
     A missing header, a killed compiler, an internal compiler error or a lack of memory rules out reuse."""
     faults, place = [], "%s:1:5: error: port_test\n" % rel(__file__)
-    for code, log, want in ((1, place, True), (4, place, False), (-9, place, False), (1, "no place\n", False),
+    for code, log, want in ((1, place, True), (4, place, False), (-signal.SIGKILL, place, False), (1, "no place\n", False),
                             (1, "gone.cpp:1:5: error: port_test\n", False),
                             (1, place + "g++: fatal error: Killed signal terminated program cc1plus\n", False),
                             (1, place + "cc1plus: out of memory allocating 64 bytes\n", False),
@@ -401,6 +411,7 @@ int port_test_use(void) { s_port_test<4> t; return t.get(); }
 """
 
 
+# The Linux compilers produce ELF objects. The Windows target produces COFF objects.
 SYMBOL_BUILDS = [compiler + options for compiler in (["gcc", "-m32"], ["clang", "--target=i686-linux-gnu"])
                  for options in (["-O0"], ["-O2", "-ffunction-sections", "-g"])]
 COFF_BUILD = ["clang", "--target=i686-pc-windows-msvc"]
@@ -433,8 +444,8 @@ def check_symbols(link, out):
         letters.update(kind for _, kind, _ in tools)
     if not set("UwWVTtDdbB") <= letters:
         faults.append("the kinds in the test objects: %s" % "".join(sorted(letters)))
-    if link.elf_symbols(coff.read_bytes()) is not None or not link.read_symbols(coff) or \
-            link.read_symbols(coff) != link.tool_symbols(coff):
+    coff_symbols = link.read_symbols(coff)
+    if link.elf_symbols(coff.read_bytes()) is not None or not coff_symbols or coff_symbols != link.tool_symbols(coff):
         faults.append("a COFF object: not left to the tools")
     whole = objects[0].read_bytes()
     if any(link.elf_symbols(whole[:n]) is not None for n in (0, 20, 60, len(whole) // 2, len(whole) - 30)):
@@ -446,16 +457,16 @@ def check_symbols(link, out):
 def check_many_symbols(link, out):
     """symbols_of: many objects read at once, each one's own symbols in their order; one written again is read again."""
     folder, faults = fresh(out / "many-symbols"), []
-    objects = symbol_objects(link, folder, SYMBOL_BUILDS[:3] + [COFF_BUILD])
-    many = [objects[0], objects[3], objects[2]]
+    gcc, optimised, clang, coff = symbol_objects(link, folder, SYMBOL_BUILDS[:3] + [COFF_BUILD])
+    many = [gcc, coff, clang]
     want = [link.tool_symbols(obj) for obj in many]
     link.symbols_of(many, 2)[0].clear()                  # a caller's list is its own
     if link.symbols_of(many, 2) != want or link.symbols_of(many[::-1], 1) != want[::-1]:
         faults.append("not each object's own symbols in their order")
     again = folder / "again.o"
-    shutil.copyfile(objects[1], again)
+    shutil.copyfile(optimised, again)
     before = link.symbols_of([again], 1)[0]
-    shutil.copyfile(objects[0], again)
+    shutil.copyfile(gcc, again)
     if link.symbols_of([again], 1)[0] != want[0] or before == want[0]:
         faults.append("an object written again was not read again")
     return verdict("many symbols", faults, "each object's own, in their order; one written again is read again")
@@ -468,7 +479,7 @@ def check_kept_copies(link, out):
     folder, faults = fresh(out / "kept-copies"), []
     objects = symbol_objects(link, folder, [SYMBOL_BUILDS[0], SYMBOL_BUILDS[2]])
     keys = [rel(obj) for obj in objects]
-    tables = dict((key, link.read_symbols(obj)) for key, obj in zip(keys, objects))
+    tables = read_test_symbols(link, keys)
 
     def renamed(objs, new):
         """(the copies, when each was made)"""
@@ -506,6 +517,12 @@ INDEX_TREE = {
 INDEX_FIELDS = ("defs", "decls", "var_decls", "declared_port", "retail", "cond_ranges")
 
 
+def format_index_field(index, field):
+    """Keep dictionary entries in insertion order and sort unordered values for comparison."""
+    value = getattr(index, field)
+    return repr(list(value.items()) if isinstance(value, dict) else sorted(value))
+
+
 class IndexTree:
     """The made-up tree (INDEX_TREE) with a record of its text (SourceIndex.scan). faults: what the checks of it found."""
 
@@ -523,11 +540,9 @@ class IndexTree:
         """Compare a scan with reuse against a fresh scan, including the order of names in the reports.
         kept is the expected number of files read from the record. Return the scan with reuse."""
         plain, again = self.link.SourceIndex().scan(), self.link.SourceIndex().scan(self.record, True)
-        fields = lambda index: [repr(list(v.items()) if isinstance(v, dict) else sorted(v)) for v in (
-            getattr(index, field) for field in INDEX_FIELDS)]
-        wrong = [field for field, a, b in zip(INDEX_FIELDS, fields(plain), fields(again)) if a != b]
+        wrong = [field for field in INDEX_FIELDS if format_index_field(plain, field) != format_index_field(again, field)]
         sources = [name for name in INDEX_TREE if (self.folder / name).exists()]
-        if [sorted(plain.transitive_includes(s)) for s in sources] != [sorted(again.transitive_includes(s)) for s in sources]:
+        if any(plain.transitive_includes(s) != again.transitive_includes(s) for s in sources):
             wrong.append("the included files")
         self.expect(not wrong, "%s: the index differs in %s" % (what, ", ".join(wrong)))
         self.expect(again.kept_files == kept, "%s: %d files taken from the record, expected %d" % (what, again.kept_files, kept))
@@ -561,14 +576,14 @@ def check_source_index(link, out):
                     "the made-up tree's own facts are not in the index (addresses %s)" % dict(index.retail))
         tree.expect(not link.SourceIndex().scan(tree.record, False).kept_files, "a link without --reuse took files from the "
                                                                                 "record")
-        # A nested source comes after top-level sources. A header under src is read only at the top level.
-        nested = tree.folder / "src/nested"
+        # A stand-in comes after the game's sources, whatever their names. A header beside it is not read.
+        nested = tree.folder / "src/stubs"
         nested.mkdir()
         extra = nested / "other.cpp"
         extra.write_text("int g_2000;")
         (nested / "other.h").write_text("int ignored;")
         scan = link.SourceIndex().scan()
-        tree.expect([d.file for d in scan.defs["g_2000"]] == ["src/two.cpp", "src/nested/other.cpp"] and
+        tree.expect([d.file for d in scan.defs["g_2000"]] == ["src/two.cpp", "src/stubs/other.cpp"] and
                     "ignored" not in scan.defs, "source order or header coverage changed")
         extra.unlink()
         # a file changed though its time says otherwise: the text decides
@@ -699,7 +714,7 @@ def check_coff_names(link, out):
         file, obj = folder / ("o%d.c" % i), folder / ("o%d.obj" % i)
         file.write_text("extern int port_test_far%d(int);\nint port_test_near%d = 1;\n"
                         "int port_test_call%d(void) { return port_test_far%d(port_test_near%d); }\n" % ((i,) * 5))
-        p = link.run(["clang", "--target=i686-pc-windows-msvc", "-c", "-o", str(obj), str(file)])
+        p = link.run(COFF_BUILD + ["-c", "-o", str(obj), str(file)])
         if p.returncode:
             return passed("coff names: skipped (no Windows target in clang)")
         objects[obj] = {"_port_test_near%d" % i, "_port_test_call%d" % i}, {"_port_test_far%d" % i}
@@ -803,7 +818,7 @@ class EarlyStarts:
         record = self.record if record is None else record
         (self.tag / self.link.START_RECORD).write_text(record if isinstance(record, str) else json.dumps(record))
         with contextlib.redirect_stdout(io.StringIO()) as said:
-            early = self.link.early_start(argparse.Namespace(port_root=None), self.tag, key)
+            early = self.link.run_from_record(argparse.Namespace(port_root=None), self.tag, key)
         return early, said.getvalue()
 
     def run(self, seconds, wait, press=False):
@@ -873,7 +888,7 @@ def check_early_run(link, out):
     run = starts.run(2.0, 1.2)
     expect("the time limit", run, run.status is None and run.ended.get("status") == 5 and run.err == wrote and 1.9 < run.took < 3.5)
     # a shell's background program ignores Ctrl+C from its start, and so would this one
-    with interrupt_as_before():
+    with default_interrupt():
         run = starts.run(30.0, 0.5, press=True)
     expect("Ctrl+C before the wait", run, run.ended.get("status") == 5 and 0.3 < run.ended.get("interrupted", 0) < 2 and
            run.err == wrote and run.took <= 5)
@@ -926,7 +941,7 @@ def check_declarations(link):
     src, header = "src/test.cpp", "include/test.h"
     index.scan_file(header, "extern int local, shared;\nextern const int constant = 1;")
     index.scan_file(src, '#include "test.h"\nextern int local;\nint local, *pointer;\nextern int only;')
-    index._there = {"src/test.h": False, header: True}
+    index._there, index._game_files = {"src/test.h": False}, {"test.h": header}
     for name, defines, wanted in (("local", True, (src, 3)), ("local", False, (src, 2)),
                                   ("only", True, (src, 4)), ("shared", False, (header, 1)),
                                   ("unknown", True, (src, 0))):
@@ -958,3 +973,42 @@ union { int word; } value;""")
     if got != expected or index.decls["Forward"] != [(src, 1, "type")] or index.decls["Empty"] != [(src, 2, "type")]:
         return failed("aggregate declarations: %s, %s" % (got, index.decls))
     return passed("aggregate declarations: forward declarations, types alone and several names after a body")
+
+
+def check_source_branches(link):
+    """Check branch reversal and declaration order after a saved file joins an index."""
+    header = "port/platform/test.h"
+    text = """#if !GAME_BUILD
+static int shared;
+#else
+extern int shared;
+#endif
+#if 0
+#if GAME_BUILD
+inline void omitted() {}
+#endif
+#else
+static_type *pointer;
+#endif
+namespace example {
+    extern "C" {
+        static void local() { if (true) { int hidden; } }
+        int visible;
+    }
+}
+"""
+    one, index = link.SourceIndex(), link.SourceIndex()
+    one.scan_file(header, text)
+    index.add_facts(header, json.loads(json.dumps(one.facts(header))))
+    index.scan_file("port/compat/test.h", "extern int shared;")
+    if [index.branch_at(header, line) for line in (2, 4, 8, 11)] != [0, 1, "never", None]:
+        return failed("source branches: %s" % index.cond_ranges)
+    if index.declared_port["shared"] != header + ":2" or index.decls["shared"] != [
+            (header, 2, "variable"), (header, 4, "variable"), ("port/compat/test.h", 1, "variable")]:
+        return failed("source branches: first declaration or declaration order changed")
+    if "hidden" in index.decls or "visible" not in index.defs:
+        return failed("source branches: nested braces changed which declarations are visible")
+    if [index.defs[name][0].linkage for name in ("shared", "omitted", "pointer", "local")] != [
+            "internal", "weak", "header", "internal"]:
+        return failed("source branches: wrong linkage for a variable or function")
+    return passed("source branches: build conditions, qualifiers and repeated port declarations")

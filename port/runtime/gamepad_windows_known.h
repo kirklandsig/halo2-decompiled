@@ -1,6 +1,14 @@
-/* port/runtime/gamepad_windows_known.h: how pads of other makers number their
-   buttons and axes, for gamepad_windows_maps.c, which includes it: written as
-   the fields of a player's line are, and used for a pad that has no line.
+/* port/runtime/gamepad_windows_known.h: the port's own maps of buttons and
+   axes, for gamepad_windows_maps.c, which includes it. They are used for a pad
+   that has no line of the player's or a launcher's. port_joy_known gives them
+   by model. For an unknown model, port_joy_own_map can also try the two
+   PlayStation layouts. Both require 13 or 14 buttons and a direction pad.
+   The PlayStation 3 layout requires four centered axes, X, Y, Z and R.
+   The PlayStation 4 layout requires six axes. Of the last three in map
+   order, two must read near their minimum and one near its center.
+
+   A map is written as the fields of a player's line are: b0 is a button, a0 an
+   axis and h0.1 a direction (gamepad_windows_maps.c, "Maps").
 
    The orders and the models are from SDL's list of game controllers for
    Linux, whose kernel counts the buttons and axes of these pads as Windows's
@@ -43,7 +51,7 @@ static const struct
 	{PORT_JOY_LEFT_SIDE PORT_JOY_MIDDLE PORT_JOY_BUMPERS_FIRST "a:b0,b:b1,x:b2,y:b3,rightx:a2,righty:a3",
 		{0x0c454320, 0x11c955f0, 0x146b0c01, 0x1a340809, 0x53476d61, 0x694c7250}},
 	/* two makers' adapters for the PlayStation 2's pad: the first has the right
-	   stick's axes the other way round, the second start before back */
+	   stick's two axes swapped, the second start before back */
 	{PORT_JOY_LEFT_SIDE PORT_JOY_MIDDLE PORT_JOY_TRIGGERS_FIRST "y:b0,b:b1,a:b2,x:b3,rightx:a3,righty:a2", {0x08100001, 0x08100003}},
 	{PORT_JOY_LEFT_SIDE "start:b8,back:b9,leftstick:b10,rightstick:b11," PORT_JOY_TRIGGERS_FIRST "y:b0,b:b1,a:b2,x:b3,rightx:a2,righty:a3",
 		{0x09250005, 0x09258866}},

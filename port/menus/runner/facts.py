@@ -1,19 +1,21 @@
 """Read game variants, team assignments, game options and the finish countdown for the watch and the run table.
-Start with read_facts for the running game or read_builtins for the variants in the saved game cache.
+Start with read_facts for the running game or read_builtins for the variants in the saved game cache. read_fonts tells
+whether the game can show any text.
 facts_words and builtins_words format the readings. finish_lines reports each countdown."""
 import json
+import struct
 
-from runner.memory import read_word, signed
+from runner.memory import read_block, read_word, signed
 from runner.screens import MANAGER, SCREEN_ID, WINDOWS
 from runner.session import (
     MANAGER_INITIALIZED, MANAGER_SESSION, PLAYER_SLOTS, SESSION_LIVE, SESSION_MANAGER, SESSION_STATE, SLOT_COUNT,
     SLOT_FLAGS, SLOT_SIGNED_IN, SLOT_SIZE, read_session_players, session_players_words)
 
 # (tests/readings.py holds the offsets here to the source.)
-# The game's time globals (include/globals.h): whether a level runs, and its ticks from 0
+# The game's time globals (include/main/globals.h): whether a level runs, and its ticks from 0
 TIME_GLOBALS = "g_game_time_globals"
 TIME_ACTIVE, TIME_TICK = 0x0, 0x8
-# The session's game variant (s_game_variant, include/game_variant_validation.h): its game engine, 1 to 9, and three
+# The session's game variant (s_game_variant, game_variant_validation.h): its game engine, 1 to 9, and three
 # bits of its flags. The pause list offers a change of teams only when bit 6 and one of the others are set
 # (mp_pause_game_can_change_teams); every type's default clears bits 5 and 6 (variant_defaults_initialize), and the
 # menus write them as settings 0xd and 0x16.
@@ -45,6 +47,9 @@ TAG_SIZE, TAG_DATA = 0x10, 0x8
 # variant
 SAVED_CACHE = "g_saved_game_storage_cache"
 BUILTIN_COUNT, BUILTIN_FILES, BUILTIN_SIZE, BUILTIN_DATA, BUILTIN_MAX = 0x0, 0x4, 0x1e4, 0x4, 101
+
+# The font of each text style (include/menus_and_screens/text/font_loading.h): a number, or NO_FONT where the game's list of fonts has none for it
+FONT_TABLE, TEXT_STYLES, NO_FONT = "g_font_index_table", 11, -2
 
 
 def read_level(mem, base):
@@ -133,7 +138,9 @@ def session_facts(mem, manager):
 
 
 def slot_facts(mem, slots):
-    """[team, handicap] of each player slot that is signed in, else None; None when they cannot be read."""
+    """Return a list with [team, handicap] for each signed-in player slot.
+    A slot has None if nobody is signed in or its team or handicap cannot be read.
+    Return None for the whole list if the slot address is missing or any slot's flags cannot be read."""
     players = []
     for slot in range(slots, slots + SLOT_COUNT * SLOT_SIZE, SLOT_SIZE) if slots is not None else ():
         flags = read_word(mem, slot + SLOT_FLAGS)
@@ -167,6 +174,13 @@ def facts_key(facts):
     return (json.dumps(facts.get("variant")), json.dumps(facts.get("players")), json.dumps(facts.get("options")),
             None if finish is None else (finish[0], finish[1] == 0),
             json.dumps(facts.get("session players"), sort_keys=True), json.dumps(facts.get("edited variant")))
+
+
+def read_fonts(mem, addrs):
+    """How many of the game's text styles have a font, or None when the memory cannot be read. With none the game draws
+    its screens without a letter: it did not find its list of fonts (fonts_initialize)."""
+    raw = read_block(mem, addrs.get(FONT_TABLE), 4 * TEXT_STYLES)
+    return None if raw is None else sum(font != NO_FONT for font in struct.unpack("<%di" % TEXT_STYLES, raw))
 
 
 def read_builtins(mem, addrs):
@@ -212,7 +226,9 @@ def builtins_words(builtins):
 
 def finish_lines(facts):
     """Report when each finish countdown starts and whether it reaches zero,
-    switches off early or is still running at the last reading."""
+    switches off early or is still running at the last reading.
+    FACTS is a run's list of [second, reading] rows, each reading a dictionary from read_facts.
+    Return one line of text for each countdown."""
     out, on = [], None
     reported_zero = False
     for at, f in facts:

@@ -9,7 +9,8 @@
    - A pass whose stages step a texel a pixel reads each texture straight from
      its row (port_wide8_even_begin).
    - A pass that steps another power of two, from an eighth of a texel to
-     eight, weighs each row of a texture along itself once (PORT_W(even_fill)).
+     eight, filters each row of a texture between neighboring columns once and
+     keeps the result for the rows of pixels that need it (PORT_W(even_fill)).
    - So does a pass that steps anything else, or begins off the grid of 1/256
      of a texel: its places are the longer way's, a column and a row at a time
      (PORT_W(even_give)).
@@ -27,7 +28,8 @@
    colour but for a texel or for a level) at a place a texel a pixel or another
    power of two further, begun anywhere on a grid of 1/256 or off it, or any
    other step. The other kind is a few triangles weighed through 1/w or not,
-   whose coordinates may lie millions of texels away or be NaN. One draw
+   whose coordinates may lie millions of texels away or be NaN; some reach a
+   few columns into the picture from far outside. One draw
    in four has a depth test, over a buffer that hides blocks of it, and may
    write the depth. Half of the new passes other than glow have a moved read: random mappings,
    coordinates that are the same all over or change along the pass, and now and
@@ -40,7 +42,14 @@
    Prints "row_reads: <draws> draws, <passes> passes read by rows, <scaled> of
    them larger or smaller, <given> of them off the grid, <moved> with a moved
    read, <alike> with a stage of one colour, <far> with places past 2^23,
-   <pixels> pixels written, <wrong> wrong". */
+   <pixels> pixels written, <wrong> wrong". The off-grid count includes
+   all passes that use the longer way to find texture coordinates, including
+   passes whose step is not a power of two. The far count includes draws
+   with a NaN or infinite coordinate from test_go_far. The pixel count
+   includes only pixels whose final color differs from the starting color.
+
+   Argument 1: how many draws; 2: which of the test's random sequences they come
+   from (0, 1, ...). */
 
 #include "test_twice.h"
 
@@ -49,7 +58,7 @@
 
 static BYTE __attribute__((aligned(64))) test_bytes[TEST_TEXTURES][TEST_ROOM];
 static struct port_sampler test_textures[TEST_TEXTURES];
-static int test_glow;  /* the draw to make is a low pass, a quarter of a texel a pixel, from 32-bit rows */
+static int test_glow;  /* the draw to make is like the game's glow: a low pass (4 to 15 rows high), a quarter of a texel a pixel, from 32-bit rows */
 static int test_far;   /* a corner's coordinate past 2^23 texels or not finite */
 static int test_moved; /* stage 2's place comes from a texel of stage 0's */
 
@@ -68,7 +77,8 @@ static void test_fill(unsigned which, unsigned way)
 			test_bytes[which][i] ^= 0x10;
 }
 
-/* The first half get random bytes. The rest cycle through the three repeating patterns. */
+/* Returns the WAY in which test_fill fills texture WHICH. The first half of the textures get random bytes. The rest cycle
+   through the three repeating patterns. */
 static inline __attribute__((always_inline)) unsigned test_fill_pattern(unsigned which)
 {
 	return which < TEST_TEXTURES / 2 ? 0 : 1 + which % 3;
@@ -210,6 +220,20 @@ static void test_random_stage(struct test_pass *pass, unsigned stage)
 	}
 }
 
+/* moves a triangle so that it reaches a few columns into the picture's left side from far outside. The part of its box
+   inside the picture is narrow, though its edges' numbers are too large for 32 bits (PORT_W(near) in
+   graphics_raster_lanes.h) */
+static void test_reach_in(struct port_triangle *t)
+{
+	float const row = TEST_HEIGHT * test_part();
+	t->x[0] = 1.0f + 7.0f * test_part();
+	t->y[0] = row;
+	t->x[1] = -100.0f - 900.0f * test_part();
+	t->y[1] = row - 800.0f * test_part();
+	t->x[2] = -100.0f - 900.0f * test_part();
+	t->y[2] = row + 800.0f * test_part();
+}
+
 /* the triangles: a pass's rectangle, or any six WEIGHED through 1/w or not;
    W is the distance where they are not */
 static void test_random_triangles(struct test_pass const *pass, int is_pass, unsigned stages, int weighed, float w)
@@ -240,6 +264,8 @@ static void test_random_triangles(struct test_pass const *pass, int is_pass, uns
 				at[3] = 1.0f;
 			}
 		}
+		if (!is_pass && test_next(6) == 0)
+			test_reach_in(t);
 	}
 }
 
@@ -278,7 +304,8 @@ static void test_draw(void)
 	pass.straight = is_pass && test_next(4);
 	if (pass.straight && test_next(2))
 		pass.x1 = pass.x0 + (test_next(2) ? 128.0f : 144.0f);
-	/* (a low pass made again reads the rows it read last) */
+	/* (A glow draw is a low pass, one few rows high: made again, it reads the rows it read last. Textures 0 and 7 are both
+	   test_texture's first kind, 32-bit texels with alpha in rows.) */
 	if (test_glow)
 	{
 		is_pass = pass.straight = pass.scaled = 1;
@@ -306,7 +333,10 @@ static void test_draw(void)
 		test_go_far(stages);
 }
 
-/* Return true when reusing the last draw, shifting its reads or changing the texture it reads. */
+/* Changes the last draw a little so that it can be made again, and returns 1. Either stage 0 reads 1.5 texels further
+   along, or its texture gets new bytes. Returns 0 where a new draw is due: at draw 0, at a glow draw (every 16th), and
+   where stage 0's texture does not lie in rows. Otherwise the five draws after a glow draw always repeat, and later ones
+   one time in two. */
 static inline __attribute__((always_inline)) int test_repeat_draw(unsigned d)
 {
 	unsigned k, i;
@@ -420,7 +450,8 @@ int main(int argc, char **argv)
 		plan = test_latest_plan();
 		alike += plan->alike != 0;
 		far += test_far;
-		/* The diagnostic calls these words. Count a pixel once even if both words differ. */
+		/* Count a pixel once even if both its color and its depth differ.
+		   The diagnostic calls this count "words". */
 		for (k = 0; k < TEST_WORDS; k++)
 		{
 			bad += test_target[k] != test_first[k] || test_depth[k] != test_depth_first[k];

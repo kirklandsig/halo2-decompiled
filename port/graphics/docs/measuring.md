@@ -1,6 +1,6 @@
 # Measuring, and frames left out
 
-How to save a frame, measure drawing time, compare the two paths and skip drawing in unattended runs.
+How to save a frame, measure drawing time, compare the two paths (software and Vulkan) and skip drawing in unattended runs.
 Set these variables in the environment before starting the program.
 
 ## Pictures and measurements of a run
@@ -17,18 +17,26 @@ Set these variables in the environment before starting the program.
 Give each log or table the name of a file to write; [Settings](../../docs/settings.md) has the values of each.
 `HALO2_PORT_PASSED_OVER=1` sends its report to standard error instead.
 
-**To compare the two paths**, set `HALO2_PORT_GRAPHICS=vulkan`, `HALO2_PORT_GRAPHICS_CHECK=1`
-and `HALO2_PORT_FRAME_FILE=frame.bmp`. Check that the log says "Vulkan backend on".
+**To compare the two paths**, set `HALO2_PORT_GRAPHICS=vulkan`, `HALO2_PORT_GRAPHICS_CHECK=1`,
+`HALO2_PORT_VULKAN_LIGHT=0` and `HALO2_PORT_FRAME_FILE=frame.bmp`. This selects the
+[exact shaders](shaders.md#which-way-is-taken). Leave `HALO2_PORT_FRAME_NUMBER` unset
+so the notes are updated. Start the game and check that the log says "Vulkan backend on"
+and "every frame checked against the device's memory".
 In `frame.bmp.txt` look for "frames checked against the memory" and "frames that differed".
 The first count should grow and the second should stay at zero. The notes also count depth
 buffers and swizzled targets. Differences of one step in colour or depth are counted separately.
 
-**To find shaders that a level's list lacks**, run the level as a first start: name a new file in
-`HALO2_PORT_SHAPES` and set `HALO2_PORT_SHAPES_WHY=1`. Each draw that had to make its own shader
-gets a line "shape at a draw". "Not on the list" in it means that [the list](shapes.md) has no such
-shape. No card is needed: `port/speed/run.py --graphics quiet`
-[stands in for one](../../speed/docs/measuring.md#one-run) that gets the whole list, and the game
-runs at its full pace.
+**To find shapes missing from the list**, set `HALO2_PORT_GRAPHICS=vulkan` and
+`HALO2_PORT_SHAPES_WHY=1`. Give `HALO2_PORT_SHAPES` the name of a file that does
+not yet exist, so earlier runs contribute no shapes. Start the game and play the level.
+
+Look on standard error for "shape at a draw". Each such line records an attempt to
+make a pipeline during a draw. "not on the list" means the shape is missing from
+[the list](shapes.md). "on the list" gives the state of the work on that shape.
+
+Without a card, run `port/speed/run.py --graphics quiet`
+([the speed test's stand-in](../../speed/docs/measuring.md#one-run)). It accepts the
+commands and draws nothing, gets the whole list and lets the game run at its full pace.
 
 ## One frame in N drawn
 
@@ -36,18 +44,28 @@ runs at its full pace.
 asks for one every half second. The default is every frame. The first frame and
 any frame named by `HALO2_PORT_FRAME_NUMBER` are always drawn.
 
+Each present swaps the front and back buffers. For the front buffer to hold the
+last drawn picture, successive drawn frames must be an odd number of presents
+apart. The device rounds an even N up to N + 1. With a time interval it waits
+for the first odd gap that meets the interval. For a numbered frame it draws
+the preceding frame too if needed to keep both gaps odd.
+
 The game runs at its own pace. On a skipped frame the device leaves out most draws
 and clears. It still handles the following work.
 
-- draws and clears for targets a later frame may read. Two frames without a request
-  for a target start a new run. For a swizzled target the device keeps the first
-  32 requests of a run, counting once per frame. For a target in rows it keeps
-  only the first, and only if neither of the last two drawn frames used it.
+- draws and clears for targets a later frame may read, such as the last picture of a
+  scene that fades into the next one. The device counts the frames in which the game
+  draws into a target or clears it. Such frames form a series, which ends when two
+  frames pass without one. For a swizzled target the device does the work in the first
+  32 frames of a series. For a target in rows it does the work in the first frame alone,
+  and only if neither of the last two drawn frames used the target.
   It always skips the front and back buffers;
 - the vertices of a program that writes constants, which later draws may read;
 - the window's messages.
 
-An even N becomes N + 1, since the game tells its two buffers apart by its frame
-count's parity. A visibility test in a frame left out is answered with the last
-count known for its slot, and the water's with one pixel where that is 0, because
-that answer decides whether the water is drawn at all.
+For a skipped [visibility test](picture_rules.md#the-visibility-tests) the device
+returns the last pixel count for that slot. For water it returns at least one
+pixel so the game still draws the water.
+
+When the device skips frames, the same rule applies to a drawn test whose count
+is still pending. Set `HALO2_PORT_VISIBILITY_WAIT=1` to wait for those counts.

@@ -2,32 +2,35 @@
 from tests.common import check
 from tests.programs import host_test, right
 
-# this test has counts of its own
+# named_corners_test.c defines the pixel stage's counts itself, so it is linked without these files
 NO_PIXELS = ["graphics_pixel.c", "graphics_samplers.c"]
 
 
 def named_corners():
     """Compare draws that refer to vertices by index with draws that list every vertex in full.
-    Check that both produce the same triangles, clipping results, counts and order.
-    Verify that the test detects three deliberate faults."""
+    Check that both produce the same triangles, clipping results, counts and order, also where the vertices
+    get their colors and texture coordinates only when a triangle needs them.
+    Verify that the test detects four deliberate faults."""
     what = "the different vertices"
     runs = host_test(what, "named_corners_test.c", [
-        (200000, fault, ("fault %d" % fault if fault else "as set", {})) for fault in range(4)], without=NO_PIXELS)
+        (200000, fault, ("fault %d" % fault if fault else "as set", {})) for fault in range(5)], without=NO_PIXELS)
     if not runs:
         return
-    # draws, given, with a cut, triangles, past a side, refused, wrong
-    ok, bad = right(runs[:1], "200000 draws, ", 7)
+    # draws, given, with a cut, triangles, past a side, vertices unfinished to the end, refused, wrong
+    ok, bad = right(runs[:1], "200000 draws, ", 8)
     numbers = runs[0].numbers
     check(what + ": the same triangles, cuts, counts and order as the list written out, draw by draw",
-          ok and numbers[1] > 150000 and numbers[2] > 20000 and numbers[4] > 100000, bad or runs[0].line)
+          ok and numbers[1] > 150000 and numbers[2] > 20000 and numbers[4] > 100000 and numbers[5] > 500000,
+          bad or runs[0].line)
     check(what + ": each fault put in on purpose is told",
           all(r.code != 0 and r.numbers[:1] == [200000] and r.numbers[-1] for r in runs[1:]), [r.line for r in runs[1:]])
 
 
 def queued_corners():
-    """Compare the triangles that the queue keeps with those it was given, in order. A draw given by numbers keeps each
-    vertex that a triangle names once, and one given written out keeps a vertex for every corner. The runs also make the
-    numbering of the vertices begin again, bring the memory to its bound and refuse some."""
+    """Compare the triangles that the queue keeps with those it was given, in order. A draw given by vertex indices keeps
+    one copy of each vertex that its triangles name. A draw given written out keeps a vertex for every corner. The runs
+    also make the numbering of the vertices begin again, bring the memory to its bound and have draws refused for lack
+    of memory. The program's second argument picks its random sequence."""
     what = "a queued draw's corners"
     runs = host_test(what, "queued_corners_test.c", [(6000, n, "as set") for n in (0, 1)], without=["graphics_queue.c"])
     if not runs:
@@ -47,8 +50,10 @@ def queued_corners():
 
 
 def hidden_blocks():
-    """The hidden blocks of a triangle left out before its rows are walked, against the same scenes with the short way off,
-    and with its check. One pixel at a time has no short way."""
+    """Compare scenes drawn with hidden blocks left out with the same scenes drawn without that shortcut.
+    A hidden block is eight columns by eight rows in which a triangle lies behind what is drawn. It is left out before
+    the triangle's rows are walked. Each scene is also drawn with the shortcut's own check on.
+    The form that draws one pixel at a time has no such shortcut."""
     what = "hidden blocks"
     runs = host_test(what, "hidden_blocks_test.c", [(300, form) for form in (
         "as set", "four", "eight by halves", "one thread", "no queue", "every second row", "every second row and column",
@@ -64,8 +69,9 @@ def hidden_blocks():
 
 def joined_draws():
     """Compare joined draws with separate draws that list every vertex in full.
-    The queue joins small draws with the same state. About half the draws in the
-    second run use vertex indices. With the queue off or in check mode, no draws join."""
+    The queue joins small draws with the same state. Each run draws every scene twice:
+    first with all draws separate, then with small draws joined and about half of all
+    draws given by vertex indices. With the queue off or in check mode, no draws join."""
     what = "small draws"
     runs = host_test(what + " joined", "joined_draws_test.c", [(60, form) for form in (
         "as set", "four", "eight by halves", "one", "one thread", "every second row",
@@ -84,7 +90,9 @@ def joined_draws():
 
 def waiting_bands():
     """Draws that wait for an earlier one, handed to their bands all the same: draws, clears, copies and the game's own
-    writes over pictures that overlap in one memory, at once and through the queue, under thirteen settings of it."""
+    writes over pictures that overlap in one memory, at once and through the queue, under sixteen settings of it.
+    A form is the number of scenes, for some the number of processors to hold the test to, for one also a 1 that has
+    most of the lists' memory refused, and then its name and settings."""
     what = "the bands that wait"
 
     def threads(count, **more):
@@ -96,18 +104,21 @@ def waiting_bands():
         ("three, asleep at once", threads(3, PIPE_SPIN="0")), ("four threads", threads(4)),
         ("eight, a draw a band", threads(8, PIPE_TAKE="1")), ("a count that changes", {"HALO2_PORT_RASTER_FOLLOW": "shake"}),
         ("eight draws in flight", threads(6, FLIGHT="8")), ("128 in flight", threads(6, FLIGHT="128")))]
+    forms += [(20, count, ("%d processors, one of them the device's" % count, {})) for count in (2, 4)]
     forms += [(4, ("bands held back", threads(4, DELAY="4"))), (20, ("none set up ahead", threads(4, AHEAD="0"))),
-              (20, ("whole draws waited for", threads(4, PASSES="0"))), (20, ("the bands' check", threads(4, PIPE="check")))]
+              (20, ("whole draws waited for", threads(4, PASSES="0"))), (20, ("the bands' check", threads(4, PIPE="check"))),
+              (20, 4, 1, ("most lists refused memory", {}))]
     runs = host_test(what, "waiting_bands_test.c", forms)
     if not runs:
         return
     ok, bad = right(runs, "", 9)
-    check(what + ": the same memory, copies and pixels counted as with each draw at once, in thirteen forms",
-          ok and [r.numbers[0] for r in runs] == [scenes for scenes, _ in forms], bad)
+    check(what + ": the same memory, copies and pixels counted as with each draw at once, in sixteen forms",
+          ok and [r.numbers[0] for r in runs] == [form[0] for form in forms], bad)
     # scenes, draws, behind an earlier one, behind some rows, opened, sleeps, called, the second thread's waits, wrong
-    numbers = [r.numbers for r in runs]
-    # All forms must open bands and record waits by the second thread. The first eleven
-    # wait for individual rows too. The last two must report no row waits.
+    # The last form has draws made at once, which empties the queue, so few of its draws wait.
+    numbers = [r.numbers for r in runs[:-1]]
+    # The others must open bands and record waits by the second thread. The first thirteen
+    # wait for individual rows too. The last two of them must report no row waits.
     check(what + ": draws behind an earlier one and behind some rows in every form, and bands opened after",
           ok and all(n[2] > 10 * n[0] and n[4] > 50 * n[0] and n[7] > n[0] for n in numbers) and
-          [n[3] == 0 for n in numbers] == [False] * 11 + [True] * 2, numbers)
+          [n[3] == 0 for n in numbers] == [False] * 13 + [True] * 2, numbers)

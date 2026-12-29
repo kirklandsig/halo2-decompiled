@@ -8,6 +8,8 @@ COPY is the folder that holds the game's `maps` and `bink`; FOLDER gets the game
 drives and is kept, so every start after the first finds what the one before left.
 The game is read from outside, a hundred times a second, and nothing is shown or
 heard. Where the program starts itself again, the process it goes on in is read.
+Start at main: start plays one start and collects what was read, verdict and judge
+hold it to the console's order.
 Exit status: 0 when every start had the console's order, 1 when one had not, 2 when
 one could not be judged (no film to show, or a file of the program's is missing).
 Python 3, standard library only.
@@ -39,11 +41,11 @@ from winplay.memory import Watcher, mapped_bases  # noqa: E402
 from winplay.paths import wine_path  # noqa: E402
 from winplay.wine import default_prefix, wine_environment  # noqa: E402
 
-# the window manager (include/window_channels.h): the interface's own time, its
-# time as the map was opened, the shared window's screen, the music asked for
+# places in the window manager (include/menus_and_screens/window_channels.h): the menus' clock and its reading as the map was opened, both
+# in milliseconds, and the shared window's screen. The music asked for is there too: MUSIC (measures/idle.py).
 TIME, OPENED, TITLE = 0x20, 0x28, 0x19c
-RUNNING, STATE, MENU = 0x1120, 8, 3     # the map that runs, and the menu's kind
-BLACK, FADED = 3000, 4000           # window_manager_render: black so long from the map's opening, then a second's fade
+RUNNING, STATE, MENU = 0x1120, 8, 3     # in the game's options: whether a map runs, its kind, and the main menu's kind
+BLACK, FADED = 3000, 4000           # ms after the map opens: the black's end, the fade's end (window_manager_render)
 EVERY = 0.01                        # seconds between two looks
 AFTER, LONGEST = 1.0, 30.0          # how long the menu is watched past its fade; and past the film at the most
 PARENT_OF_ORPHANS = 36              # prctl's PR_SET_CHILD_SUBREAPER
@@ -54,7 +56,9 @@ FILM_LINE, NO_FILE = "film: ", "the file is not there"
 
 
 def look(mem, at):
-    """What the game shows and plays now, or None where it cannot be read."""
+    """What the game shows and plays now, or None where it cannot be read: whether a film plays ("film"), the menu's map
+    runs ("menu"), its title screen is open ("title") and its music has been asked for ("music"), and the milliseconds
+    since that map was opened ("since", 0 without the menu)."""
     plays = read_word(mem, at[films.FILM], 1) and read_word(mem, at[films.FILM] + films.FILM_PLAYS, 4)
     options, manager = read_word(mem, at[GAME_OPTIONS], 4), at[MANAGER]
     if plays is None or options is None:
@@ -184,8 +188,8 @@ class Windows:
         return own
 
     def open(self, process):
-        # (one that lost its parent on the way is this script's own child: main; and only what comes from it lets it
-        # read its memory)
+        # (main makes a process that lost its parent a child of this script. The script may only read the memory of
+        # processes below it.)
         for pid in descendants(os.getpid()):
             for base in mapped_bases(pid, self.image) + [winplay_image.IMAGE_BASE]:
                 try:
@@ -201,15 +205,19 @@ class Windows:
         return None
 
 
-def start(program, folder, root, data, press, most):
-    """One start, ended once the menu after its film has faded in: (its samples, the lines the program wrote)."""
-    os.makedirs(folder, exist_ok=True)
-    os.makedirs(root, exist_ok=True)
+def quiet_environment():
+    """This program's environment for a start that shows nothing on a display, and has no network unless one is set."""
     env = {name: value for name, value in os.environ.items()
                  if name not in ("DISPLAY", "WAYLAND_DISPLAY", "HALO2_PORT_WINDOW")}
     # (several go side by side, and none has a reason to send anything)
     if not any(name.startswith(NETWORK_SETTINGS) for name in env):
         env.update([NETWORK_OFF.split("=")])
+    return env
+
+
+def start_paths(folder, root, data, press):
+    """The settings of a start that name a file or a folder. Writes its gamepad script into FOLDER: one press at the
+    second PRESS, or none."""
     paths = {"HALO2_PORT_ROOT": root}
     if data:
         paths["HALO2_PORT_DRIVE_D"] = os.path.abspath(data)
@@ -219,10 +227,31 @@ def start(program, folder, root, data, press, most):
     with open(script, "w") as f:
         f.write("%g press %s 0.1\n" % (press, films.BUTTON) if press is not None else "# no press\n")
     paths["HALO2_PORT_GAMEPAD_SCRIPT"] = script
+    return paths
+
+
+def end_start(process, opened):
+    """End the program that PROCESS started, by the process OPENED reads where the program went on in another."""
+    if opened:
+        opened[1].close()
+    if process.poll() is None:
+        os.kill(opened[0] if opened else process.pid, signal.SIGINT)
+        try:
+            process.wait(20)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
+def start(program, folder, root, data, press, most):
+    """One start, ended once the menu after its film has faded in: (its samples, the lines the program wrote)."""
+    os.makedirs(folder, exist_ok=True)
+    os.makedirs(root, exist_ok=True)
+    settings = program.settings(quiet_environment(), start_paths(folder, root, data, press), most)
     samples, opened, over, faded = [], None, None, None
     began = time.monotonic()
     with open(os.path.join(folder, "stderr.txt"), "w") as err:
-        process = subprocess.Popen(program.command, cwd=folder, env=program.settings(env, paths, most),
+        process = subprocess.Popen(program.command, cwd=folder, env=settings,
                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err,
                                    start_new_session=True)
     try:
@@ -243,15 +272,7 @@ def start(program, folder, root, data, press, most):
             if over and (now - over > LONGEST or faded and now - max(over, faded) > AFTER):
                 break
     finally:
-        if opened:
-            opened[1].close()
-        if process.poll() is None:
-            os.kill(opened[0] if opened else process.pid, signal.SIGINT)
-            try:
-                process.wait(20)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait()
+        end_start(process, opened)
     with open(os.path.join(folder, "stderr.txt"), errors="replace") as said:
         return samples, said.read().splitlines()
 

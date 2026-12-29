@@ -91,8 +91,10 @@ extern bool g_main_loop_suspended;
 extern bool g_network_subsystems_running;
 extern c_packet_link *g_network_packet_transport;
 
-/* how many machines the session has (PORT_TEST_MEMBERS, 2 by default: the
-   host and one client) */
+/* How many machines this copy expects in the session now. It begins as
+   PORT_TEST_MEMBERS (2 by default: the host and one client) and changes during a
+   run: the other copies count a late client only once it may come, and a machine
+   that vanished counts no longer (system_link_game_test_end.h) */
 static long members_expected = 2;
 
 /* whether this copy is the host, by the name its lines begin with: "(host) ",
@@ -134,14 +136,14 @@ static void start_up(void)
 	step("start-up done");
 }
 
-static bool streams_made;	/* the main menu's map is loaded, whose memory stage makes them */
+static bool streams_made;	/* the main menu's map is loaded. Its load makes the network's message streams, which look_at_streams checks (system_link_test_streams.h) */
 
 void main_time_wait_for_vblank(void);
-extern s_connection_counter g_main_time_last_frame_vblank_count;
+extern s_vertical_blank_count g_main_time_last_frame_target_vblank;
 
 /* Paces the frame as render_draw_and_present_frame 0x223240 does in the game.
    main_time_advance_frame 0x12b0e0 sets the target blank number in
-   g_main_time_last_frame_vblank_count. The port's graphics device counts
+   g_main_time_last_frame_target_vblank. The port's graphics device counts
    blanks in g_vertical_blank_counts.current.
    The original main_time_wait_for_vblank 0x12b2e0 spins. The port's
    replacement sleeps. This test polls until the count is within one blank
@@ -152,7 +154,7 @@ static void pace(void)
 	for (int i = 0; i < 50; i++)
 	{
 		__int64 now = *(__int64 volatile *)&g_vertical_blank_counts.current;
-		__int64 asked = *(__int64 volatile *)&g_main_time_last_frame_vblank_count;
+		__int64 asked = *(__int64 volatile *)&g_main_time_last_frame_target_vblank;
 		if (now >= asked - 1)
 		{
 			main_time_wait_for_vblank();
@@ -172,7 +174,7 @@ static void process_main_loop_requests(void)
 	}
 	if (g_main_map_state != _main_map_caches_active && g_main_map_state != _main_map_texture_cache_only &&
 		!g_main_map_change_pending)
-		main_menu_request(0);	/* for no special reason */
+		main_menu_request(0);	/* 0 is _menu_open_reason_none */
 	main_perform_pending_map_change();
 	if (streams_made)
 		look_at_streams();	/* right after a map's load may have built them anew */
@@ -282,7 +284,7 @@ static void status(const char *label)
 {
 	s_current_game *options = g_current_game;
 	printf("%s%s: options %s state %ld loaded %d name '%.40s'; change pending %d; session owner state %ld\n",
-		who, label, options ? "set" : "null", options ? options->game_type : -1L,
+		who, label, options ? "set" : "null", options ? options->game_mode : -1L,
 		options ? (int)options->is_running : -1, options ? options->map_path : "",
 		(int)g_main_map_change_pending, g_session_lifecycle_state.initialized ? g_session_lifecycle_state.state : -1L);
 	fflush(NULL);
@@ -323,8 +325,8 @@ static bool map_is_loaded(void)
 	return g_current_game && g_current_game->is_running && !menu_is_loaded();
 }
 
-/* the game's own way in: the main menu first; false if it is not loaded
-   within 30 s */
+/* Runs frames until the main menu's map is loaded, 30 s at most. The game itself
+   begins there too. Returns false if the map is not loaded in that time */
 static bool main_menu_first(void)
 {
 	step("main menu: frames until it is loaded (30 s at most)");

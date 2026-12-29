@@ -1,6 +1,12 @@
 /* port/graphics/graphics_pixel_lanes_flat.h: sample a flat texture or one
    cube face for eight pixels at once. Part of graphics_pixel_lanes.h.
 
+   Start at PORT_W(flat_of), the body of PORT_W(flat). It samples a level
+   with PORT_W(flat_level), which finds the corners
+   (PORT_W(flat_coordinates)), fetches their texels (PORT_W(flat_words)) and
+   filters them (PORT_W(weigh_large)). PORT_W(flat_level_dark) only tells
+   whether the chosen channels of the texels are all zero.
+
    PORT_W(flat) reads compressed blocks, swizzled texels or rows. It
    gathers each corner's eight texels together for filtering. The lanes
    usually start at the same mip level (texture resolution).
@@ -13,7 +19,10 @@
    That reader can choose a different level for every lane. */
 
 #if PORT_WIDE_LANES == 8
-/* Repeating byte N three times gives N * (2^24 - 1) / 255, an integer
+/* Return channel PART of each word as its value, the byte over 255, times
+   2^24. SIGNED_PART is set for a channel whose byte is a signed number.
+
+   Repeating byte N three times gives N * (2^24 - 1) / 255, an integer
    a float holds exactly. Adding 2^-24 of that number with one rounding
    gives the rounded value of N / 255 scaled by 2^24. port_wide_begin
    checks all 256 bytes.
@@ -371,6 +380,11 @@ PORT_WIDE_FLAT(PORT_W(flat_rows), PORT_FLAT_ROWS, 0)
 PORT_WIDE_FLAT(PORT_W(flat_pairs), PORT_FLAT_PAIRS, 0)
 #undef PORT_WIDE_FLAT
 
+/* Sample a flat texture or one cube face, whose levels start at L, with the
+   reader for its kind. Return 1 with the result in OUT, or 0 if the lanes
+   need the general reader. The caller first checks that the texture's FLAT
+   is not PORT_FLAT_NONE. */
+
 static inline __attribute__((always_inline)) int PORT_W(flat)(struct port_wide_read const *r,
 	struct port_plan_level const *l, wide_vec u, wide_vec v, wide_vec lod, int live, wide_vec out[4])
 {
@@ -454,6 +468,11 @@ PORT_WIDE_SPREAD(PORT_W(flat_spread_swizzled), PORT_FLAT_SWIZZLED)
 PORT_WIDE_SPREAD(PORT_W(flat_spread_rows), PORT_FLAT_ROWS)
 PORT_WIDE_SPREAD(PORT_W(flat_spread_pairs), PORT_FLAT_PAIRS)
 #undef PORT_WIDE_SPREAD
+
+/* Average several samples a pixel, as PORT_W(flat_spread_of) does, with the
+   reader for the texture's kind. Return 1 with the result in OUT, or 0 if
+   the lanes need PORT_W(spread)'s single samples. The caller first checks
+   that the texture's FLAT is not PORT_FLAT_NONE. */
 
 static inline __attribute__((always_inline)) int PORT_W(flat_spread)(struct port_wide_read const *r,
 	wide_vec const place[2], wide_vec const *level, wide_vec const how[3], int live, wide_vec out[4])

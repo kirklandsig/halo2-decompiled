@@ -1,7 +1,8 @@
 /* Following the clock of the sound card. A card plays a few parts in a
    million faster or slower than the PC's own clock runs, so the sound that
    waits for it shrinks or grows for ever. This looks at how much waits in
-   the queue (host_output.c) and in the host, and says when a write should
+   the queue (host_output.c) and in the host, which is the system's sound
+   library with what it holds for the card, and says when a write should
    leave out or repeat a frame or two. It knows of no thread and no lock:
    the queue has them. */
 #ifndef PORT_SOUND_CLOCK_FOLLOW_H
@@ -14,21 +15,22 @@ enum { follow_most_per_write = 2 };
 struct follow_parts { double queued, held; };
 
 struct clock_follow {
-    int begun;              /* the queue's part of the level at first is known */
-    double first_queued;    /* that part, in frames */
+    int begun;              /* first_queued is known */
+    double first_queued;    /* the queue's mean level over the first half second, in frames */
     int settled;            /* the level to keep is known */
     double level;           /* that level, in frames */
     double queued, held;    /* this window's levels, added up */
     unsigned long samples;  /* how many */
     unsigned long frames;   /* the frames handed on in this window */
-    int strikes;            /* windows in a row far from the level to keep: + above it, - below it */
+    int strikes;            /* consecutive checks beyond the threshold before correction starts:
+                               positive above the target, negative below it. A suspected jump skips a check. */
     int active;             /* the sound follows the card's clock now */
     double rate;            /* frames left out (+) or repeated (-) for each frame handed on */
     double owed;            /* left out (+) or repeated (-) still to come */
     struct follow_parts past[2]; /* the last windows kept for comparison, the newest last */
-    int known;              /* how many of them there are */
-    int moved;              /* the device's own delay may have jumped: the next window says to what */
-    double before;          /* the host's part before the jump */
+    int past_count;
+    int jump_pending;        /* a suspected change of device delay awaits a full window */
+    double held_before_jump; /* the host's mean in frames before the suspected jump */
 };
 
 /* Clears the measurements and any pending correction. The first new

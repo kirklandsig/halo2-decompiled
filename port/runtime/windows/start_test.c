@@ -21,7 +21,8 @@
 
 /* the library of the "library-" modes, a DLL of its own with no C library:
    its last call (reason 0, with the process ending) says so on the
-   program's standard error, which windows_start_tests.py looks for */
+   program's standard error. The start-up must prevent that call, so
+   windows_start_tests.py counts the line as a fault */
 __declspec(dllimport) void *__stdcall GetStdHandle(unsigned long which);
 __declspec(dllimport) long __stdcall NtWriteFile(void *file, void *event, void *routine, void *data, void *result,
 	const void *bytes, unsigned long size, void *place, void *key);
@@ -591,6 +592,8 @@ static void *(__cdecl *port_library_memset(void))(void *, int, unsigned int)
 	return (void *(__cdecl *)(void *, int, unsigned int))GetProcAddress(LoadLibraryA(name), "memset");
 }
 
+/* Crashes inside the C library DLL: its memset writes to an invalid address. The "library-" modes below are about
+   another DLL, the test's own. */
 static int mode_crash_library(void)
 {
 	void *(__cdecl *volatile fill)(void *, int, unsigned int) = port_library_memset();
@@ -617,7 +620,8 @@ static int mode_crash_data(void)
 	return 1;
 }
 
-/* the callers lie further up the stack than the first 4096 words */
+/* Crashes four calls deep in port_deep. Each call keeps 20,000 bytes of variables, so the callers lie further up the
+   stack than its first 4096 words, the most that a thread's line can give (PORT_PLACE_WORDS_MOST in start_places.h). */
 static int mode_crash_deep(void)
 {
 	_flushall();
@@ -740,6 +744,16 @@ static int mode_play_line(void)
 	return 0;
 }
 
+/* A game whose files are not in order. The start first runs the program for a look at the game data
+   (HALO2_PORT_DATA_CHECK), and only that run says what is wrong. */
+static int mode_play_question(void)
+{
+	static const char line[] = "port link: game data: a stand-in's shared.map is cut short\n";
+	if (getenv("HALO2_PORT_DATA_CHECK"))
+		_write(2, line, sizeof(line) - 1);
+	return 0;
+}
+
 /* what the environment says that the game ends with (windows_start_tests.py's PLAY_RUNS) */
 static unsigned int port_play_status(void)
 {
@@ -805,7 +819,8 @@ static void port_take_on_exit(void)
 	port_check(on_exit(port_on_exit, &port_marker) == 0, "on_exit takes a function");
 }
 
-/* the exit-time functions of a run that ends on another thread or at an event */
+/* Registers the exit-time functions of a run that ends on another thread or at an event. The last one registered runs
+   first: port_where, then SECOND_TO_RUN, then on_exit's function, then port_before. */
 static void port_take_exit_functions(void (__cdecl *second_to_run)(void))
 {
 	atexit(port_before);
@@ -1084,6 +1099,7 @@ static const struct { const char *name; int (*run)(void); } port_modes[] = {
 	{"play-fine", mode_play_fine},
 	{"play-advice", mode_play_advice},
 	{"play-line", mode_play_line},
+	{"play-question", mode_play_question},
 	{"play-standstill", mode_play_standstill},
 	{"play-addresses", mode_play_addresses},
 	{"play-crash", mode_play_crash},

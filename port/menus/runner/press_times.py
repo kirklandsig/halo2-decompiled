@@ -18,10 +18,10 @@ from runner.screens import SCREEN_ID
 # the graphics device's count of the frames presented, as port/link.py names it
 FRAMES_COUNT_NAME = "frames presented"
 # The window manager's channels: each holds the screen in use (+8), the one that takes its place at the next update
-# (+0xc) and the one that goes (its c_window_channel::previous); screens.WINDOWS gives the first's place. PREVIOUS is
+# (+0xc) and the one that goes (its c_channel_window::previous); screens.WINDOWS gives the first's place. PREVIOUS is
 # the distance from the screen in use to the one that goes.
 PREVIOUS = 0x28
-# the menus' clock in the manager, in milliseconds (src/window_manager.cpp)
+# the menus' clock in the manager, in milliseconds (src/menus_and_screens/window_manager.cpp)
 CLOCK = 0x20
 # a screen's id, and the record of the animation it plays (s_ui_transition_state at
 # c_widget::animation): its kind and its length in milliseconds
@@ -34,6 +34,10 @@ OPENS, GOES = (0, 1), (2, 3)
 JOBS = 0x259c
 # how often the program is read, in seconds: a frame of the menus takes 17 ms at the least
 SAMPLE_EVERY = 0.004
+# A sample's fields: the run second, the frames presented, the menus' clock in ms, the processor seconds of all threads
+# (cpu), the game thread's processor seconds (run) and its seconds waiting for a processor (queue), the bytes read so
+# far, the count of jobs (JOBS), the topmost screen's id, 1 while a screen moves, and the lengths in ms of the longest
+# opening and the longest going animation.
 COLUMNS = ("second", "frame", "clock", "cpu", "run", "queue", "read", "jobs", "top", "moving", "opens", "goes")
 FrameSample = namedtuple("FrameSample", COLUMNS)
 
@@ -113,10 +117,12 @@ class FrameWatcher(threading.Thread):
         return struct.unpack_from("<I", block, CLOCK)[0], top, moving, longest[OPENS], longest[GOES]
 
     def look(self, mem, thread, files):
-        """One sample (COLUMNS), or None while the program cannot be read."""
+        """One sample (COLUMNS), or None while the program cannot be read, and when it goes on to its next frame while it
+        is read: the screens could then be another frame's than the count, or half changed."""
         address, kind = self.addresses["frames"]
-        count, screens = read_block(mem, address, struct.calcsize(kind)), self.screens(mem)
-        if count is None or screens is None:
+        size = struct.calcsize(kind)
+        count, screens = read_block(mem, address, size), self.screens(mem)
+        if count is None or screens is None or read_block(mem, address, size) != count:
             return None
         frame, jobs = struct.unpack(kind, count)[0], signed(read_word(mem, self.addresses.get("jobs"))) or 0
         ran, queued = os.pread(thread.fileno(), 80, 0).split()[:2]
@@ -167,7 +173,8 @@ def parse_sample(row):
 
 def read_samples(path):
     """Return the samples saved by write_samples in file order.
-    Keep the available fields of a short row and give extra fields names starting with extra0.
+    Keep the available fields of a short row. Name each extra field "extra" followed by
+    its column number, counting from zero across the whole row.
     Return an empty list if the file cannot be read or any number cannot be parsed."""
     try:
         with open(path) as f:

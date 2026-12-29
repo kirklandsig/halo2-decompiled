@@ -1,6 +1,8 @@
-/* Draw the scenes shared by the frame and picture tests. The built-in
-   vertex program uses set_window_registers. The texture tests supply
-   their own program and send four sets of texture coordinates per corner. */
+/* port/graphics/test_scenes.h supplies what several graphics tests draw their scenes with: the game's
+   random sequence, corners in window coordinates and a quad with coordinates for four texture stages.
+   set_window_registers prepares the built-in vertex program, and send_position sends it a corner.
+   The texture tests supply their own program and send four sets of texture coordinates per corner
+   with draw_textured_quad. */
 #ifndef PORT_GRAPHICS_TEST_SCENES_H
 #define PORT_GRAPHICS_TEST_SCENES_H
 
@@ -39,8 +41,9 @@ static inline void set_window_registers(DWORD width, DWORD height)
 	D3DDevice_SetVertexShaderConstant(81, rows, 5);
 }
 
-/* Map the window to the built-in program's range of -1 to 1. Whole coordinates land at pixel centres.
-   Supply z before division by w. The built-in program tests use a fixed depth of 0.5. */
+/* Converts a point in a window of 640 by 480 pixels to the built-in program's range of -1 to 1 and puts
+   the result, multiplied by w, into place. Whole coordinates land at pixel centers.
+   Supply z before division by w. The default depth is 0.5. */
 static inline __attribute__((always_inline)) void window_position(float x, float y, float place[4],
 	float z = 0.5f, float w = 1.0f)
 {

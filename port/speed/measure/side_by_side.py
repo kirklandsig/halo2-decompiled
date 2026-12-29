@@ -72,6 +72,7 @@ def compare_runs(names, out, span=None):
 
 def compare_scenes(named, top=30):
     """Compare scenes across runs by frame rate and processor time per frame, with one column per run.
+    NAMED is a list of pairs, a run's name and its scene from scenes.find_scene. Return the report as a list of lines.
     Break down main-thread time by owner and function. Rank the TOP functions by their highest
     main-thread milliseconds per frame across the runs."""
     names, found = [name for name, _ in named], [scene for _, scene in named]

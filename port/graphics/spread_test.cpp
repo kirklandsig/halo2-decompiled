@@ -22,14 +22,15 @@ enum
 {
 	WIDTH = 640, HEIGHT = 480,
 	FRAMES = 6,
-	FEW = 2,                   /* the frames after the word "mean" */
+	MEAN_FRAMES = 2,           /* the frames after the word "mean" */
 	DRAWS = 60,                /* in a frame */
-	MOST = 4,                  /* the reads a pixel gets at most */
+	MAX_READS = 4,             /* the reads a pixel gets at most */
 	SIDE = 128, LEVELS = 8     /* the textures: 128 x 128 texels down to one */
 };
 
-/* D3DTSS_MINFILTER's value for several reads along the slant (D3DTSS_MAXANISOTROPY: how many at most) */
-#define FILTER_SEVERAL 3
+/* set_sampler_states uses this for both D3DTSS_MINFILTER and D3DTSS_MAGFILTER.
+   D3DTSS_MAXANISOTROPY limits the number of reads along the slant. */
+enum { ANISOTROPIC_FILTER = 3 };
 
 /* Selects a pixel program that reads 2D textures and multiplies the RGB values of stages `one` and `two`.
    When the stages match it uses `one` alone. Alpha always comes from `one`. */
@@ -84,7 +85,7 @@ static void random_draw(void)
 	{
 		DWORD const kind = next() % 6;
 		D3DDevice_SetTexture(stage, stage == one || stage == two ? colors[stage] : NULL);
-		set_sampler_states(stage, kind == 0 ? D3DTEXF_POINT : kind == 1 ? D3DTEXF_LINEAR : FILTER_SEVERAL,
+		set_sampler_states(stage, kind == 0 ? D3DTEXF_POINT : kind == 1 ? D3DTEXF_LINEAR : ANISOTROPIC_FILTER,
 			kind < 2 ? next() % 5 : kind - 1, next() % 3, 1 + next() % 4, 1 + next() % 4);
 		if (next() % 4 == 0)
 		{
@@ -151,30 +152,30 @@ static inline __attribute__((always_inline)) void draw_sample_rectangle(float x,
 /* Checks each pixel of a strip against the mean of evenly spaced texture reads along its width.
    The horizontal scale falls just short of `times` texels per pixel to avoid a change in the read count.
    Stores the largest error in *worst and returns true if it is at most one gray step. */
-static bool strip_right(D3DSurface *back, int times, int *worst)
+static bool strip_is_mean_of_reads(D3DSurface *back, int times, int *worst)
 {
-	enum { ACROSS = 32, DOWN = 8 };
-	D3DTexture *t = D3DDevice_CreateTexture2(512, 16, 1, 1, 0, LINEAR_ARGB, D3DRTYPE_TEXTURE);
+	enum { ACROSS = 32, DOWN = 8, STRIP_WIDTH = 512, STRIP_HEIGHT = 16, LEFT = 100, TOP = 100 };
+	D3DTexture *t = D3DDevice_CreateTexture2(STRIP_WIDTH, STRIP_HEIGHT, 1, 1, 0, LINEAR_ARGB, D3DRTYPE_TEXTURE);
 	D3DLOCKED_RECT locked;
-	unsigned char greys[512];
-	int const count = times < MOST ? times : MOST;     /* the reads */
+	unsigned char greys[STRIP_WIDTH];
+	int const count = times < MAX_READS ? times : MAX_READS;
 	float const step = (float)times - 0.25f;           /* texels from one pixel to the next */
 	*worst = 0;
 	seed = 0x1234567u + times;
 	D3DTexture_LockRect(t, 0, &locked, NULL, 0);
-	for (int x = 0; x < 512; x++)
+	for (int x = 0; x < STRIP_WIDTH; x++)
 	{
 		greys[x] = (unsigned char)(next() >> 8);
-		for (int y = 0; y < 16; y++)
+		for (int y = 0; y < STRIP_HEIGHT; y++)
 			((DWORD *)((BYTE *)locked.pBits + y * locked.Pitch))[x] = 0xff000000u | greys[x] * 0x10101u;
 	}
 	D3DTexture_UnlockRect(t, 0);
 	set_only_texture(t);
-	set_sampler_states(0, FILTER_SEVERAL, MOST, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP);
+	set_sampler_states(0, ANISOTROPIC_FILTER, MAX_READS, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP);
 	use_pixel_program(0, 0);
 	/* a texel to a pixel down, `step` across: this format's coordinates are
 	   counted in texels */
-	draw_sample_rectangle(100, 100, ACROSS, DOWN, ACROSS * step, 4, DOWN + 4);
+	draw_sample_rectangle(LEFT, TOP, ACROSS, DOWN, ACROSS * step, 4, DOWN + 4);
 	D3DSurface_LockRect(back, &locked, NULL, 0);
 	for (int y = 0; y < DOWN; y++)
 		for (int x = 0; x < ACROSS; x++)
@@ -187,11 +188,11 @@ static bool strip_right(D3DSurface *back, int times, int *worst)
 				double at = middle + step * (count > 1 ? (double)i / (count + 1) - 0.5 : 0.0) - 0.5;
 				int low = at < 0.0 ? 0 : (int)at;
 				double part = at < 0.0 ? 0.0 : at - low;
-				int high = low < 511 ? low + 1 : 511;
+				int high = low < STRIP_WIDTH - 1 ? low + 1 : STRIP_WIDTH - 1;
 				sum += greys[low] * (1.0 - part) + greys[high] * part;
 			}
 			int const wanted = (int)(sum / count + 0.5);
-			int const got = ((unsigned char const *)locked.pBits)[(100 + y) * locked.Pitch + 4 * (100 + x)];
+			int const got = ((unsigned char const *)locked.pBits)[(TOP + y) * locked.Pitch + 4 * (LEFT + x)];
 			int const apart = got > wanted ? got - wanted : wanted - got;
 			if (apart > *worst)
 				*worst = apart;
@@ -216,7 +217,7 @@ static int read_level_grey(D3DSurface *back)
 		D3DTexture_UnlockRect(t, level);
 	}
 	set_only_texture(t);
-	set_sampler_states(0, FILTER_SEVERAL, MOST, D3DTEXF_LINEAR, D3DTADDRESS_WRAP, D3DTADDRESS_WRAP);
+	set_sampler_states(0, ANISOTROPIC_FILTER, MAX_READS, D3DTEXF_LINEAR, D3DTADDRESS_WRAP, D3DTADDRESS_WRAP);
 	use_pixel_program(0, 0);
 	draw_sample_rectangle(200, 200, 64, 64, 64.0f * 12.0f / SIDE, 0, 64.0f / SIDE);
 	D3DSurface_LockRect(back, &locked, NULL, 0);
@@ -234,7 +235,7 @@ static void mean_of_reads(D3DSurface *back)
 	bool right = true;
 	int worst, grey;
 	for (int times = 1; times <= 16; times++)
-		if (!strip_right(back, times, &worst))
+		if (!strip_is_mean_of_reads(back, times, &worst))
 		{
 			printf("note a texture %d times shorter one way: %d steps from the mean of its reads\n", times, worst);
 			right = false;
@@ -249,9 +250,10 @@ static void mean_of_reads(D3DSurface *back)
 		grey > 49 && grey < 53);
 }
 
-/* what the check compared, and which path drew, for test.py */
+/* Prints how many frames the check compared and which path drew, for frames_checked in picture_tests.py. */
 static void print_counts(void)
 {
+	enum { FRAMES_CHECKED = 6, FRAMES_DIFFERENT = 7 };   /* port_backend_counts in graphics_test_calls.h */
 	unsigned long counts[8], drawn[PORT_VULKAN_PIXEL_COUNTS];
 	port_backend_counts(counts);
 	port_vulkan_pixel_counts(drawn);
@@ -259,18 +261,19 @@ static void print_counts(void)
 	unsigned long const depth = drawn[PORT_VKP_DEPTH], other = drawn[PORT_VKP_OTHER];
 	printf("frames checked %lu, different %lu, draws on the backend %lu, left to the software path %lu "
 		"(%lu %lu %lu %lu)\n",
-		counts[6], counts[7], drawn[PORT_VKP_DRAWN], shader + texture + depth + other, shader, texture, depth, other);
+		counts[FRAMES_CHECKED], counts[FRAMES_DIFFERENT], drawn[PORT_VKP_DRAWN],
+		shader + texture + depth + other, shader, texture, depth, other);
 }
 
 /* Runs the random draws and prints a checksum for each frame.
    The first character of the argument selects the run. An 'm' runs mean_of_reads first,
-   then FEW frames. A digit from 1 through 6 selects that many frames for drivers that
+   then MEAN_FRAMES frames. A digit from 1 through 6 selects that many frames for drivers that
    take a long time to build the shaders. Otherwise the test draws FRAMES frames. */
 int main(int argc, char **argv)
 {
 	char const word = argc > 1 ? argv[1][0] : 0;
 	int const mean = word == 'm';
-	int const frames = mean ? FEW : word >= '1' && word <= '0' + FRAMES ? word - '0' : FRAMES;
+	int const frames = mean ? MEAN_FRAMES : word >= '1' && word <= '0' + FRAMES ? word - '0' : FRAMES;
 	D3DPRESENT_PARAMETERS parameters = present_parameters(WIDTH, HEIGHT);
 	void *device = NULL;
 	D3DSurface *back = NULL, *depth = NULL;

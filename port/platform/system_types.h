@@ -2,8 +2,9 @@
    error codes of the console's system services, as the game's code uses them.
    Part of the platform layer's xtl.h.
 
-   Every value here was read from the game's own compiled code (the matched
-   functions named beside it) or follows from how the game uses the name. */
+   Every value here was read from the game's own compiled code (the game
+   function that shows it is named beside it) or follows from how the game
+   uses the name. */
 #ifndef PORT_SYSTEM_TYPES_H
 #define PORT_SYSTEM_TYPES_H
 
@@ -31,7 +32,7 @@ typedef int BOOL;                     /* tested as a whole register (test eax, e
 typedef unsigned char BYTE;           /* mixed with the game's own byte */
 typedef BYTE *PBYTE;
 typedef unsigned short WORD;          /* mixed with the game's own word */
-/* Linux on 64-bit ARM has eight bytes in a long. These words belong to
+/* In 64-bit ARM code a long has eight bytes, on Linux and on the Mac. These words belong to
    the game, including when the host reads them through a pointer. */
 #if defined(__aarch64__)
 typedef unsigned int DWORD;
@@ -93,7 +94,7 @@ typedef struct port_systemtime
 /* waits and handles */
 #define INFINITE 0xFFFFFFFF                     /* async_task_node_allocate: push -1 */
 #ifdef PORT_APP
-#define INVALID_HANDLE_VALUE ((HANDLE)0xffffffffu) /* the error word must also fit in the result */
+#define INVALID_HANDLE_VALUE ((HANDLE)0xffffffffu) /* in an app's build (PORT_APP): -1 in the 4 bytes that the game has for a handle */
 #else
 #define INVALID_HANDLE_VALUE ((HANDLE)-1)       /* file_ref_open: cmp eax, -1 */
 #endif

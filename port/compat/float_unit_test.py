@@ -3,7 +3,7 @@
 
     python3 port/compat/float_unit_test.py              # all three parts
     python3 port/compat/float_unit_test.py --arm        # and the patterns on both kinds of ARM, in an emulator
-    python3 port/compat/float_unit_test.py --results    # the table EXPECTED as this build gives it
+    python3 port/compat/float_unit_test.py --results    # this build's checksums as rows of EXPECTED, also where that has None
 
 1. The patterns, small functions in float_unit_test.cpp, are compiled in the two forms that the step has for game files.
    One is for a file that the console's compiler built with SSE, where both SSE and the float unit (x87) do arithmetic. The
@@ -20,8 +20,10 @@ machine code and not_of_the_game to check the names in float_returns.txt.
 
 On ARM the same rules run between other steps (not_x86/console_floats.py). The checksums must be the same.
 
-Needs clang for 32-bit Linux, --arm also what not_x86/README.md names; no game data. The exit status is 0 when everything
-agrees."""
+Needs clang for 32-bit Linux and no game data. With --arm it also needs the tools in not_x86/README.md
+unless --results is set.
+The exit status is 0 when all checks pass. With --results the program prints the checksums and returns 0 without
+running the checks."""
 
 import argparse
 import concurrent.futures
@@ -35,12 +37,14 @@ from pathlib import Path
 import game_tests
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.append(str(ROOT / "tools"))
+import source_tree  # noqa: E402
 HERE = ROOT / "port" / "compat"
 # The game's flags, as far as they matter to these files (port/probe.py has them all)
 FLAGS = ["--target=i686-pc-windows-msvc-elf", "-fms-compatibility-version=13.10", "-msse", "-msse2", "-std=gnu++11",
          "-fms-extensions", "-fms-compatibility", "-fno-exceptions", "-fno-rtti", "-fwrapv",
          "-fno-strict-aliasing", "-w", "-DGAME_BUILD=1", "-include", "port/compat/msvc.h",
-         "-Iport/compat", "-Iport/platform", "-Iinclude"]
+         "-Iport/compat", "-Iport/platform", *("-I" + folder for folder in source_tree.include_folders())]
 # {pattern: (the checksum for a file with SSE, that for one without)}
 # The first ones come from running the code that the console's compiler makes of the pattern. Those from
 # product_through_a_vector_root on were worked out by hand, step by step, after its code for a function of the game with the
@@ -207,7 +211,7 @@ EXPECTED = {
     "fields_brought_to_length_one": ("ce31dfa8", "da4f2121"),
     "fields_brought_to_length_one_if": ("d3725050", "da4f2121"),
     "results_of_two_calls": ("7ce18002", "9cf89531"),
-    # (the steps of c_havok_motion_force_view::interpolate_sweep)
+    # (the steps of c_physlib_motion_force_view::interpolate_sweep)
     "product_through_a_vector_root": ("077fa5f3", "caf306f9"),
     "differences_ahead_of_a_branch": ("c955faec", None),
     "quotient_in_double": ("98b1a733", "98b1a733"),
@@ -428,9 +432,9 @@ def not_of_the_game():
     returned = re.compile(r"^[\w ]*\b(?:real|float) (?:__\w+ )?(?:(\w+)::)?(\w+)\(")
     in_class = re.compile(r"^(?:class|struct) (\w+)")
     found = set()
-    for path in [*ROOT.glob("src/*.cpp"), *ROOT.glob("include/*.h")]:
+    for path in source_tree.by_name().values():
         inside = None
-        for line in path.read_text(errors="replace").splitlines():
+        for line in (ROOT / path).read_text(errors="replace").splitlines():
             name = in_class.match(line)
             if name or line.startswith("}"):
                 inside = name.group(1) if name and not re.search("[;}]", line) else None

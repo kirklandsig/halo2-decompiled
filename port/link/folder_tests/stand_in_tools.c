@@ -70,8 +70,11 @@ static unsigned int little_endian(const unsigned char *at, int bytes)
 {
 	return bytes ? at[0] | little_endian(at + 1, bytes - 1) << 8 : 0;
 }
-/* Unpacks the ZIP file behind -xf into the folder behind -C. Gives BROKEN_ZIP for one that is none or is cut short.
-   The head of a file in it: "PK\3\4", the size at 18, the lengths of the name and of what follows it at 26 and 28 */
+/* Unpacks the ZIP file named by -xf into the folder named by -C. Returns BROKEN_ZIP if --strip-components
+   is not 1, the first header is missing or a file it checks extends past the end of the ZIP.
+   It checks a file only when more than 30 bytes remain. It does not check whether more headers should follow.
+   Each file header starts with "PK\3\4". The file size is at byte 18. The lengths of the name and
+   the extra field are at bytes 26 and 28. */
 static int tar(int argc, char **argv)
 {
 	enum { HEAD = 30 };

@@ -1,8 +1,8 @@
-/* This standalone host test checks how the software renderer grows the gamma
-   correction buffer, predicts zero alpha, wraps texture coordinates and
-   reports pixel comparisons.
-   Build on Linux with Clang, -std=gnu99 -O2 -ffunction-sections
-   -fdata-sections -Wl,--gc-sections -Iport/platform and -lm. */
+/* This standalone host test checks two subjects. The first is how the present
+   step grows its gamma correction buffer (graphics_present.c). The second is
+   how the software renderer's pixel plan predicts zero alpha, wraps texture
+   coordinates and reports pixel comparisons (graphics_plan.c and
+   graphics_plan_unchanged.c). port/graphics/alone_tests.py builds and runs it. */
 
 #define _GNU_SOURCE
 #include <stdlib.h>
@@ -26,7 +26,9 @@ static void *test_resize(void *old, size_t bytes)
 
 #include "../graphics_plan_unchanged.c"
 
-/* A failed resize must preserve both the input pitch and the previous allocation. */
+/* Check port_gamma_picture, which returns a frame with its gamma ramp applied.
+   Its last argument is the frame's number. Frame 0 has no ramp, and frame 1 has the one set here.
+   A failed resize must preserve both the input pitch and the previous allocation. */
 static void test_picture(void)
 {
 	unsigned char pixels[16] = { 1, 2, 3, 4, 0, 0, 0, 0, 1, 2, 3, 5 };

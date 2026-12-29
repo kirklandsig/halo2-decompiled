@@ -7,6 +7,8 @@ bool vehicle_can_relocate_with_player(long) { return true; }
 
 enum { k_place_on_foot = 8, k_place_for_vehicles = 9 };
 
+/* Regroup the rider with player 0, who is on foot. The vehicle is to go to k_place_for_vehicles,
+   and a rider without it to k_place_on_foot. */
 static void try_relocating_rider(long rider)
 {
 	point3f on_foot = { k_place_on_foot, 0.0f, 0.0f }, for_vehicles = { k_place_for_vehicles, 0.0f, 0.0f };

@@ -29,6 +29,7 @@
 #define PORT_LIBRARY_OWN_PIXELS 0x2000u /* SDL_WINDOW_ALLOW_HIGHDPI */
 /* full screen in the desktop's own mode, with no change of the display's */
 #define PORT_LIBRARY_FULLSCREEN_DESKTOP 0x1001u /* SDL_WINDOW_FULLSCREEN_DESKTOP */
+#define PORT_LIBRARY_FULLSCREEN 0x1u            /* SDL_WINDOW_FULLSCREEN, which is in every kind of it */
 /* pixels left for the title bar and the borders, whose size the library can tell
    only once the window is there */
 #define PORT_LIBRARY_FRAME_WIDTH 16
@@ -38,7 +39,7 @@
 #define PORT_LIBRARY_LEAST_HEIGHT 48
 
 /* Opens a centered, resizable window. With automatic scaling it uses the first display's usable space
-   when known, allowing for the frame. */
+   when known, less the room for the window's title bar and borders. */
 int port_library_make_window(int own_pixels)
 {
 	struct port_library_rect usable;
@@ -197,6 +198,11 @@ int port_library_fullscreen(int on)
 	return done;
 }
 
+int port_library_is_full(void)
+{
+	return (port_library.window_flags(port_library_window) & PORT_LIBRARY_FULLSCREEN) != 0;
+}
+
 /* ---- a display that goes away ---- */
 
 /* On a Wayland desktop a display goes when it is unplugged, or when a monitor drops
@@ -218,10 +224,10 @@ int port_library_fullscreen(int on)
 static struct
 {
 	void (*give_back)(void *piece); /* the library's own */
-	void *pieces[PORT_LIBRARY_PIECES];
-	unsigned next;
-	int went;
-	pthread_t thread;
+	void *pieces[PORT_LIBRARY_PIECES]; /* the list of saved blocks */
+	unsigned next;                     /* where the next block goes: a free entry, or the oldest block's */
+	int went;                          /* 1 while blocks are saved: from the event to port_library_place_turn */
+	pthread_t thread;                  /* the thread that received the event */
 } port_library_gone;
 
 static void port_library_keep_or_give_back(void *piece)

@@ -1,10 +1,10 @@
-"""Test the scripted player without running the game.
+"""Test single steps of the made-up player, each with the rest of the player and the game made up.
 
 Start with Actions for movement, weapons, vehicles and button presses.
 Readings checks how the player reads game memory, sends input and judges results.
-It also checks memory classifications and the result of the pace test.
+It also checks memory classifications and how port/longrun/test.py judges the runs of its counters.
 
-From port/longrun run python3 -B -m unittest tests.test_actions.
+port/longrun/evening_test.py runs it (choices.py). Alone, from port/longrun: python3 -B -m unittest tests.test_actions.
 """
 
 import signal
@@ -18,6 +18,7 @@ import test as counters
 from keys import KeyCases, Shown
 from pads import LinuxPads, WindowsPads
 from person import addresses, body, reading, screens
+from person.blocked_saves import resume_tick
 from person.hands import GaveUp
 from person.things import Things
 from person.troubled import Troubled
@@ -51,7 +52,7 @@ class Actions(unittest.TestCase):
         player = Troubled.__new__(Troubled)
         player.game, player.run = Lobby(), Mock(told=[])
         player.to_menu = player.to_controller = player.new_look_speed = lambda: ()
-        player.stop = Mock()
+        player.measure_at = Mock()
         player.wait = lambda seconds: [seconds]
         player.press = lambda button, page: [(button, page)]
         player.tap = Mock()
@@ -99,6 +100,19 @@ class Actions(unittest.TestCase):
             self.assertEqual(list(action()), [place for _, _, place in weapons[:limit]])
             self.assertEqual(searches, [filters] * limit)
             self.assertIn("(%d tried)" % limit, player.fault.call_args.args[0])
+
+        # Reach two weapons. Only the second press puts one in the left hand.
+        def reach(place, seconds):
+            yield place
+            return True
+
+        player.game, player.go_to = Mock(), reach
+        player.say, player.judged = Mock(), Mock()
+        player.wait = lambda seconds: [seconds]
+        with patch("person.things.Reading", side_effect=[Read(left=-1), Read(left=0)]):
+            self.assertEqual(list(player.second_weapon()), [(1, 0, 0), 3.5, (2, 0, 0), 3.5])
+        self.assertEqual(player.say.call_args_list, [call("+0 press 1 1.2")] * 2)
+        player.judged.assert_called_once_with("1", None)
 
     def test_rolled_weapon(self):
         """After a successful walk the player follows the same weapon to its new position."""
@@ -159,26 +173,30 @@ class Actions(unittest.TestCase):
                 self.assertEqual(list(player.to_the_overturned(0)), [((1, 2, 3), 1.0, 20)] + expected)
 
     def test_driver_seats(self):
-        """Both driver tests match signed targets to unsigned handles and reject other seats and vehicles."""
+        """Check both driver searches, the passenger seat and the gun with a signed target and unsigned handles."""
         player = Vehicles()
         player.game = SimpleNamespace(memory=None)
         armed = 0x80000001
         signed_target = armed - (1 << 32)
-        player.about = Mock(return_value=[(1, armed, (0, 0, 0)), (2, 2, (1, 0, 0))])
+        player.nearby = Mock(return_value=[(1, armed, (0, 0, 0)), (2, 2, (1, 0, 0))])
         player.things = Mock(return_value=[(3, 0, bytes(body.PARENT) + struct.pack("<I", armed))])
         player.fault = Mock()
 
         def sit(candidates, wanted, actions):
-            if actions in (presses.DRIVES, (presses.GETS_IN,)):
-                for seat, target in ((0, signed_target), (1, signed_target), (0, 3), (0, 2)):
-                    yield wanted(SimpleNamespace(seat=seat, target=target))
+            if actions != presses.DRIVES:
+                self.assertEqual([handle for _, handle, _ in candidates], [armed])
+            for seat, target in ((0, signed_target), (1, signed_target), (0, 3), (0, 2)):
+                yield wanted(SimpleNamespace(seat=seat, target=target))
             return False
 
         player.sit = sit
         # Vehicle 2 has a driver's seat but no mounted gun.
-        all_vehicles = [True, False, False, True]
-        armed_vehicles = [True, False, False, False]
-        self.assertEqual(list(player.ride()), all_vehicles + armed_vehicles)
+        driver = [True, False, False, True]
+        passenger = [False, True, False, False]
+        gun = [False, False, True, False]
+        armed_driver = [True, False, False, False]
+        self.assertEqual(list(player.ride()), driver + passenger + gun + armed_driver)
+        self.assertEqual(player.nearby.call_count, 4)
 
     def test_vehicle_push(self):
         """Wait for horizontal motion, then push up and spin along the vehicle's forward vector."""
@@ -197,7 +215,7 @@ class Actions(unittest.TestCase):
             return True
 
         player.steadily = steady
-        self.assertEqual(list(player.turned_over(vehicle)), [True, True])
+        self.assertEqual(list(player.push_until_overturned(vehicle)), [True, True])
         # s_object_common_datum.forward starts at 0x70. The push changes only vertical velocity and spin.
         self.assertEqual(memory.bytes.call_args_list, [call(motion + LINEAR_VELOCITY, 8), call(vehicle + 0x70, 12)])
         self.assertEqual(memory.poke.call_args_list, [call(motion + LINEAR_VELOCITY + 8, struct.pack("<f", 4)),
@@ -346,12 +364,15 @@ class Readings(unittest.TestCase):
         with self.assertRaises(StopIteration) as stopped:
             next(resume)
         self.assertIsNone(stopped.exception.value)
+        self.assertIsNone(resume_tick(stopped.exception.value))
+        self.assertEqual(resume_tick((player.game.map_key, 0)), 0)
         with self.assertRaisesRegex(GaveUp, "the campaign did not start"):
             next(start)
         player.game.tick = 1
         with self.assertRaises(StopIteration) as resumed:
             next(player.goes_on())
         self.assertEqual(resumed.exception.value, (player.game.map_key, 1))
+        self.assertEqual(resume_tick(resumed.exception.value), 1)
 
     def test_rule_arguments(self):
         """Only the slow walk needs the reference speed. A press without a rule still counts."""
@@ -385,7 +406,7 @@ class Readings(unittest.TestCase):
         """Look speed follows the request. Toggles move down from row zero or unknown, up from row one."""
         player = Troubled.__new__(Troubled)
         player.game, player.expect = Lobby(), {}
-        player.tap, player.note, player.fault, player.stop = Mock(), Mock(), Mock(), Mock()
+        player.tap, player.note, player.fault, player.measure_at = Mock(), Mock(), Mock(), Mock()
         player.to_controller = player.choose = player.wait = player.take = player.press = lambda *args, **kwargs: ()
         for row, toggle in ((0, "dpad-down"), (None, "dpad-down"), (1, "dpad-up")):
             player.game.rows["5.4"] = row
@@ -424,7 +445,8 @@ class Readings(unittest.TestCase):
             self.assertEqual(counters.fault_at(counters.MERGE, 0, lines + ["done 2"], reference), expected)
 
     def test_gamepad_polling(self):
-        """Stop on the first ready reading, or on the first one after the deadline, without another poll."""
+        """Check that polling stops as soon as the device is ready.
+        An unsuccessful poll at or past the deadline also ends the wait without another poll."""
         poll, most = 0.01, 10
         for times, answers in (([0, 0, poll], [False, True]), ([0, 0, most], [False, False])):
             ready = Mock(side_effect=answers)
@@ -452,6 +474,15 @@ class Readings(unittest.TestCase):
         for status, lines, expected in ((0, ["ok"], None), (1, ["first", "last"], "last"), (2, [], "exit 2"),
                                         (1, [""], ""), (None, [], "the run never ended")):
             self.assertEqual(counters.fault_at(counters.PACE, status, lines, None), expected)
+
+    def test_count_past_the_edge(self):
+        """A run that is like the reference run proves something only where its own count went past 2^32."""
+        reference, past = (0, ["PASS a", "done 1"]), counters.PAST % "draws"
+        for lines, expected in ((["PASS a", "done 1", past], None),
+                                (["PASS a", "done 1"], "its count did not go past 2^32"),
+                                (["PASS a", "done 1", counters.PAST % "images"], "its count did not go past 2^32"),
+                                (["FAIL a", "done 1"], "1 results differ")):
+            self.assertEqual(counters.fault_past("draws", counters.MERGE, 0, lines, reference), expected)
 
     def test_walk_checks_each_pad(self):
         """Two pads on the first turn move in opposite directions. Only the one with a reversed stick fails."""

@@ -48,7 +48,7 @@ def names_in(folder):
 
 
 def read_by(rule):
-    """The files that clang's rule for make names (-MD)."""
+    """Return the sorted paths of the files that a make rule lists as inputs. clang writes the rule with -MD."""
     words = re.split(r"(?<!\\)\s+", rule.replace("\\\n", " ").split(": ", 1)[1].strip())
     return sorted({word.replace("\\ ", " ").replace("\\#", "#").replace("$$", "$") for word in words if word})
 
@@ -85,7 +85,9 @@ class KeptObject:
         return os.path.join(folder, name[:2], name + suffix)
 
     def entries(self, folder):
-        """What was read and what came of it, the newest first."""
+        """Return the entries stored in the folder under this key, the newest first.
+        Each entry has the files that a compile read, with their digests, and the name of its object.
+        Return an empty list if there are none or the list cannot be read."""
         try:
             with open(self.path(folder, self.name, ".json"), encoding="utf-8") as file:
                 return json.load(file)
@@ -118,7 +120,7 @@ class KeptObject:
         return True
 
     def keep(self, rule):
-        """Cache the new object and the input files listed in clang's make rule.
+        """Cache the new object and record the path and digest of each input in clang's make rule.
         Skip the object if an input is recent enough to have changed after clang read it."""
         files = read_by(rule)
         if any(os.stat(path).st_mtime >= self.began - INPUT_MTIME_MARGIN_SECONDS for path in files):

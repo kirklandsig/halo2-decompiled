@@ -49,14 +49,16 @@ int64_t __cdecl _mkgmtime64(struct tm *parts);
 
 /* ---- time ---- */
 
-/* A thread clock uses the low two bits of its aligned record address.
+/* The clock ID for one thread's processor time is the address of its
+   port_thread_record with PORT_THREAD_CLOCK_TAG in the low two bits. Those
+   bits of the address are zero because the record is aligned.
    The tag differs from all three fixed clock IDs in host_windows.h. */
 #define PORT_CLOCK_TAG_MASK 3
 #define PORT_THREAD_CLOCK_TAG 2
 #define PORT_MAX_SLEEP_MS 0x7FFFFFFFul
 
-static int port_thread_clock_time(void *thread, struct timespec *now);
-static int port_thread_clock_of(clockid_t clock, struct timespec *now);
+static int port_thread_time_by_handle(void *thread, struct timespec *now);
+static int port_thread_time_by_clock(clockid_t clock, struct timespec *now);
 
 /* the wall clock's call, looked up by name and saved: the exact one, or on a
    Windows before 8, which has none, the usual one (its name is one the
@@ -85,9 +87,9 @@ static port_wall_clock_call port_wall_clock(void)
 int port_host_clock_gettime(clockid_t clock, struct timespec *now)
 {
 	if (clock == CLOCK_THREAD_CPUTIME_ID)
-		return port_thread_clock_time(GetCurrentThread(), now);
+		return port_thread_time_by_handle(GetCurrentThread(), now);
 	if ((clock & PORT_CLOCK_TAG_MASK) == PORT_THREAD_CLOCK_TAG)
-		return port_thread_clock_of(clock, now);
+		return port_thread_time_by_clock(clock, now);
 	if (clock == CLOCK_MONOTONIC)
 	{
 		int64_t counter = 0, frequency = 1;
@@ -242,6 +244,12 @@ int pthread_mutex_destroy(pthread_mutex_t *mutex)
 	return 0;
 }
 
+/* Takes the mutex for the calling thread, which may have it already.
+   Returns 0, or ETIMEDOUT if the deadline on the clock passes first. With a
+   NULL deadline it waits without a limit.
+   The slim lock guards only the owner and the count. It is not held for as
+   long as the mutex is. A thread that has to wait sleeps on released, which
+   lets go of the slim lock meanwhile. */
 static int port_mutex_take(pthread_mutex_t *mutex, int clock, const struct timespec *deadline)
 {
 	unsigned long self = port_host_thread_id();
@@ -478,10 +486,13 @@ static void port_thread_forget(struct port_thread_record *record)
 	free(record);
 }
 
-/* the start-up's room at the bottom of a thread's stack for a stack
-   overflow's report (windows/start_crash.h, "room for a stack overflow's report"),
-   requested before the routine runs on stacks large enough; a weak name, null in a library built
-   with the host layer and no start-up, whose threads keep none */
+/* Asks Windows to keep room at the bottom of the calling thread's stack, so
+   that a stack overflow can still be reported. port_thread_run calls it
+   before the thread's routine. It leaves stacks that are too small as they
+   are. It is part of the start-up (windows/start_crash.h, "room for a stack
+   overflow's report").
+   The name is weak. It is null in a library built with the host layer and no
+   start-up, whose threads keep no such room. */
 void __cdecl port_windows_stack_room(void) __attribute__((weak));
 
 /* Reports whether the program has the Windows start-up that asks for room
@@ -636,7 +647,9 @@ int pthread_getcpuclockid(pthread_t thread, clockid_t *clock)
 	return 0;
 }
 
-static int port_thread_clock_of(clockid_t clock, struct timespec *now)
+/* Read the thread's processor time through its tagged clock ID.
+   Return -1 with errno set to EINVAL if no live record matches the ID. */
+static int port_thread_time_by_clock(clockid_t clock, struct timespec *now)
 {
 	const struct port_thread_record *wanted =
 		(const struct port_thread_record *)((uintptr_t)(unsigned int)clock & ~(uintptr_t)PORT_CLOCK_TAG_MASK);
@@ -647,7 +660,7 @@ static int port_thread_clock_of(clockid_t clock, struct timespec *now)
 	AcquireSRWLockExclusive(&port_threads_lock);
 	for (record = port_threads_first; record && record != wanted; record = record->next)
 		;
-	result = port_thread_clock_time(record ? record->handle : NULL, now);
+	result = port_thread_time_by_handle(record ? record->handle : NULL, now);
 	ReleaseSRWLockExclusive(&port_threads_lock);
 	return result;
 }
@@ -656,7 +669,7 @@ static int port_thread_clock_of(clockid_t clock, struct timespec *now)
    system's units of 100 ns, counted at its scheduler's ticks); -1 with
    errno EINVAL when the thread's handle is gone or its times cannot be
    read */
-static int port_thread_clock_time(void *thread, struct timespec *now)
+static int port_thread_time_by_handle(void *thread, struct timespec *now)
 {
 	uint64_t creation, end, kernel, user, units;
 	if (!thread || !GetThreadTimes(thread, &creation, &end, &kernel, &user))

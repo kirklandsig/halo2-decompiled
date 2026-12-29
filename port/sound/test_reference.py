@@ -2,6 +2,8 @@
 Start with mixer_part for the mixer, the game's sound driver, wave files and output selection.
 Start with processing_part for filters, changes in pitch and level, the effect of walls and rooms,
 and the effect of changing how often the device runs.
+mix_reference works out what mixer_test.cpp plays. The functions whose names end in _cases work out what processing_test.cpp
+plays. Each returns the expected frames, or a function that judges them, by the name of the SPAN that the program prints.
 """
 import math
 import operator
@@ -12,6 +14,8 @@ import tempfile
 
 from test_bench import capture, wave_samples
 from test_build import OUT
+
+STEP_FRAMES = 32        # the oscillators' step, sound_step_frames in state.h
 
 # what the player can do, at the end of the lines for a missing device or Linux sound library
 PLUG_IN = ". Plug in or switch on speakers or headphones: the sound comes by itself"
@@ -28,7 +32,8 @@ def stereo(values):
 
 
 def mix_reference():
-    """Independent frame sequences for the short voices and their control changes."""
+    """Return the frames that each span of mixer_test.cpp must have, by the span's name.
+    They are worked out here, independently of the mixer, from the sounds and settings in that program."""
     expected = {}
     signals = {"mono8": stereo([-32768, 32512, 0]),
                "stereo8": [(-32768, 32512), (0, -256), (-32512, 32256)],
@@ -45,9 +50,9 @@ def mix_reference():
                     pause=stereo([0] * 3), resume=stereo([500, 1000, 2000]),
                     stopped=stereo([0, 0]), one_shot=stereo([1000, 2000, 3000, 3000, 0, 0]),
                     rate44100=stereo([round(min(i * 147 / 160, 146) * 128) for i in range(160)]))
-    for name, level, count in (("tone", -600, 8), ("quiet", -6399, 2)):
+    for name, level, count in (("tone", -600, STEP_FRAMES), ("quiet", -6399, 2), ("within_a_step", -600, STEP_FRAMES - 1)):
         peak = 20000 * 10 ** (level / 2000) / 2
-        expected[name] = [(round(sign * peak), round(sign * peak / 4)) for sign in [1, -1] * (count // 2)]
+        expected[name] = [(round(sign * peak), round(sign * peak / 4)) for sign in ([1, -1] * count)[:count]]
     surround = round(10000 / math.sqrt(2))
     for name, value in (("left", (10000, 0)), ("right", (0, 10000)), ("centre", (surround, surround)),
                         ("lfe", (5000, 5000)), ("rear_l", (surround, 0)), ("rear_r", (0, surround)),
@@ -66,7 +71,8 @@ def mix_reference():
         expected[name] = stereo([0, 0])
     expected["return"] = [(501, 0)] * 2
     expected.update(short_refills=stereo([1000, 4000, -500, -1500]), starved=stereo([0, 0]),
-                    after_starvation=stereo([2000, 6000]), flush_deadline=stereo([200] * 512 + [0] * 4))
+                    after_starvation=stereo([2000, 6000]), flush_deadline=stereo([200] * 512 + [0] * 4),
+                    before_pause=stereo([4000] * 31), after_pause=stereo([0, 0]))
     for name, value in (("coincident", (surround, surround)), ("staged_position", (surround, surround)),
                         ("right_distance", (0, 2500)), ("staged_axes", (0, 2500)),
                         ("rotated_axes", (1768, 1768)), ("far_clamp", (0, 0)),
@@ -85,7 +91,7 @@ def mix_reference():
 
 def filter_reference(signal, hz, db, peak=False, quality=2, shifts=None):
     """Filter SIGNAL using the game's quantized settings. DB sets the low-pass resonance or, with PEAK,
-    the equalizer gain. SHIFTS moves the low-pass cutoff by the given number of octaves per sample.
+    the equalizer gain. SHIFTS gives for each sample how many octaves to move the low-pass cutoff.
     The frequency word uses 4096 steps per octave, or 5909.2788 per unit of natural logarithm.
     Multiplying decibels by .115129255 gives the natural logarithm of the amplitude ratio.
     The peak gain word measures the change from unity in units of 1/8192."""
@@ -135,6 +141,7 @@ def filter_cases():
 
 
 def tone(i):
+    """Return sample I of the triangle wave of 750 Hz that processing_test.cpp plays."""
     phase = i % 64
     return (phase - 16 if phase < 32 else 48 - phase) * 512
 
@@ -151,8 +158,10 @@ def interpolated_tone(phase):
 
 
 def modulation_cases():
+    """Return the expected spans of modulation in processing_test.cpp. The lengths here are the lengths of its spans.
+    The pitch swings for 4,160 frames, with a pause after 2,109 of them, and then stays level for 64."""
     def lfo(age, delay):
-        return math.sin(2 * math.pi * max(0, age // 32 - delay) / 128)
+        return math.sin(2 * math.pi * max(0, age // STEP_FRAMES - delay) / 128)
 
     phase = 0
     pitched = []
@@ -192,8 +201,9 @@ def dulled(signal, levels):
 
 def environment_cases():
     signals = {}
-    # DC plus a tone at Nyquist. The low-pass keeps its history through the
-    # committed setting changes.
+    # The input alternates between 12000 and 0. It combines a constant 6000
+    # with a tone at half the sample rate that alternates between 6000 and -6000.
+    # The low-pass filter keeps its history when the new settings take effect.
     cases = [("open_direct", 64, 1, 0, 0), ("obstructed_direct", 97, 10 ** (-600 / 2000), 0, -2000),
              ("occluded_direct", 95, 10 ** (-600 / 2000), -600, -4700), ("muted_direct", 16, 0, -600, -4700)]
     levels = [(10 ** (low / 2000), 10 ** (high / 2000)) for _, count, _, low, high in cases for _ in range(count)]
@@ -205,6 +215,9 @@ def environment_cases():
     source = filter_reference([12000] + [0] * 191, 2400, 6)
     direct = dulled(source, [(10 ** ((-602 - 602 / 4) / 2000), 10 ** ((-602 - 249 - 1204 - 602) / 2000))] * 192)
     room = dulled(source, [(10 ** ((-1804 - 602 / 4) / 2000), 10 ** ((-1804 - 1804 - 602) / 2000))] * 192)
+    # The levels above are the settings that game_environment in processing_test.cpp expects from the game's driver: -602 for
+    # the direct sound and -249 more for its highs, -1804 for the room and as much again for its highs, -1204 for the highs
+    # of a source that is obstructed, and -602 for the highs through a wall, of which the lows lose a quarter.
     # The voice stands straight ahead: each side takes half of its power.
     direct, room = ([x / math.sqrt(2) for x in path] for path in (direct, room))
 
@@ -278,7 +291,8 @@ def diffusion_problems(heard, count):
     if len(heard) != count or any(frame != (0, 0) for frame in heard[:96]):
         return ["the late field begins elsewhere"]
     # the first arrival is the left ear's first line, listened to at its start (at density .4 the lines are shorter by
-    # .45 * .4 of their length)
+    # .45 * .4 of their length). The click comes to it through four all-passes, and each passes on at once .7 times the
+    # diffusion of .8 (reverb.c). The decay time is .6 s.
     first = round(12000 * (.8 * .7) ** 4 * late_level([round(.82 * length) for length in LINES], .6))
     if abs(heard[96][0] - first) > 1 or heard[96][1]:
         return [f"{heard[96]} at the first arrival, not {(first, 0)}"]
@@ -311,6 +325,8 @@ def velocity_cases():
 
 
 def check_impulse(samples, markers):
+    """Check the game's impulse between the two frame numbers in MARKERS, and return how many frames it has there.
+    Raise RuntimeError if it is shorter than a second or a frame is wrong."""
     start, stop = map(int, markers)
     if not 0 <= start <= stop <= len(samples) or stop - start < 48000:
         raise RuntimeError("game capture lacks a full second of the impulse")

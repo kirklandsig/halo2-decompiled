@@ -73,8 +73,9 @@ void port_evdev_add_half(const struct port_evdev_pad *half, unsigned short *butt
 
 /* ---- which two go together ---- */
 
-/* the halves that played together last, the newest last. A half is in one
-   couple at most */
+/* The remembered pairs, called couples here: the halves that played together
+   last, the newest last. A couple stays when its halves part. A half is in
+   one couple at most. */
 #define PORT_EVDEV_COUPLES 8
 static struct port_evdev_couple
 {
@@ -125,6 +126,8 @@ static int port_evdev_bumper(const struct port_evdev_pad *pad)
 	return pad->analog[pad->half == PORT_EVDEV_LEFT_HALF ? PORT_ANALOG_WHITE : PORT_ANALOG_BLACK] != 0;
 }
 
+/* How well two halves fit together, the worst first. port_evdev_match takes
+   the half with the greatest value. */
 enum
 {
 	PORT_EVDEV_NO_MATCH,
@@ -133,28 +136,30 @@ enum
 	PORT_EVDEV_PREVIOUS_PARTNER
 };
 
-/* Prefer the previous partner, then a new half. A half with another
-   partner can still pair with a new pad or when both bumpers are held. */
+/* Returns how well OTHER fits PAD as its other half, as one of the values
+   above. The previous partner fits best, then a new half. A half with
+   another partner can still pair with a new pad or when both bumpers are
+   held. */
 static int port_evdev_fit(const struct port_evdev_pad *pad, const struct port_evdev_pad *other)
 {
-	const int couple = port_evdev_couple_of(pad), others = port_evdev_couple_of(other);
-	if (couple >= 0 && others == couple)
+	const int couple = port_evdev_couple_of(pad), other_couple = port_evdev_couple_of(other);
+	if (couple >= 0 && other_couple == couple)
 		return PORT_EVDEV_PREVIOUS_PARTNER;
-	if (others < 0)
+	if (other_couple < 0)
 		return PORT_EVDEV_NEW_PARTNER;
 	if (couple < 0 || (port_evdev_bumper(pad) && port_evdev_bumper(other)))
 		return PORT_EVDEV_FALLBACK_PARTNER;
 	return PORT_EVDEV_NO_MATCH;
 }
 
-/* Return the first of the best matches, or NULL. Set *other_pair_waiting
+/* Return the first of the best matches, or NULL. Set *rejected_half
    if a candidate was rejected because both halves remember different partners.
    The caller holds the table lock. */
-static struct port_evdev_pad *port_evdev_match(const struct port_evdev_pad *pad, int *other_pair_waiting)
+static struct port_evdev_pad *port_evdev_match(const struct port_evdev_pad *pad, int *rejected_half)
 {
 	struct port_evdev_pad *other, *best = NULL;
 	int best_fit = PORT_EVDEV_NO_MATCH;
-	*other_pair_waiting = 0;
+	*rejected_half = 0;
 	for (other = port_evdev_pads; other < port_evdev_pads + PORT_EVDEV_MAX; other++)
 	{
 		int fit;
@@ -162,7 +167,7 @@ static struct port_evdev_pad *port_evdev_match(const struct port_evdev_pad *pad,
 			continue;
 		fit = port_evdev_fit(pad, other);
 		if (fit == PORT_EVDEV_NO_MATCH)
-			*other_pair_waiting = 1;
+			*rejected_half = 1;
 		if (fit > best_fit)
 		{
 			best = other;
@@ -191,13 +196,13 @@ static int port_evdev_join_pair(struct port_evdev_pad *pad, struct port_evdev_pa
 int port_evdev_join(struct port_evdev_pad *pad)
 {
 	const int is_left = pad->half == PORT_EVDEV_LEFT_HALF;
-	int other_pair_waiting;
-	struct port_evdev_pad *other = port_evdev_match(pad, &other_pair_waiting);
+	int rejected_half;
+	struct port_evdev_pad *other = port_evdev_match(pad, &rejected_half);
 	if (!other)
 	{
 		fprintf(stderr, "port runtime: gamepads: the %s half of a gamepad is there (%04x:%04x). It plays once the %s one is there too.%s\n",
 			is_left ? "left" : "right", pad->who.id.vendor, pad->who.id.product, is_left ? "right" : "left",
-			other_pair_waiting ? " (The one that waits played with another. To make one gamepad of the two, hold L and R on them at once.)" : "");
+			rejected_half ? " (The one that waits played with another. To make one gamepad of the two, hold L and R on them at once.)" : "");
 		return PORT_EVDEV_WAITS;
 	}
 	return port_evdev_join_pair(pad, other);
@@ -205,11 +210,11 @@ int port_evdev_join(struct port_evdev_pad *pad)
 
 void port_evdev_half_pressed(struct port_evdev_pad *pad)
 {
-	int other_pair_waiting;
+	int rejected_half;
 	struct port_evdev_pad *other;
 	if (!port_evdev_bumper(pad))
 		return;
-	other = port_evdev_match(pad, &other_pair_waiting);
+	other = port_evdev_match(pad, &rejected_half);
 	if (other)
 		port_evdev_join_pair(pad, other);
 }

@@ -1,4 +1,5 @@
 """Build and save floor grids from a level's map file and search them for routes.
+A structure is a part of the level that the game loads together. Each has a grid of its own.
 Start with Floors.answer for the driver's requests. Floors.grid loads a structure's grid or calls
 Floors.lay to build it from collision surfaces."""
 import fcntl
@@ -48,7 +49,9 @@ class Frame:
 class Region(menu_fight.Mesh):
     """Build floors from the structure's surfaces and any extra surfaces inside the selected bounds.
     The bounds are (x0, x1, y0, y1, z0, z1) in the given frame. A function can choose them from the
-    bounds of the structure's own surfaces. Test each surface's bounding box before clipping its four sides."""
+    bounds of the structure's own surfaces. menu_fight.Mesh reads the surfaces and calls share to lay them out.
+    It then calls body to drop each floor that has no room to stand. share tests each surface's bounding box
+    before it clips the surface to the region's four sides."""
 
     def __init__(self, memory, frame, region, more=()):
         self.frame, self.region, self.more = frame, region, list(more)
@@ -116,8 +119,9 @@ class Region(menu_fight.Mesh):
         return corners
 
     def body(self, x, y, z):
-        """Whether a player who stands there touches something solid; what the slope's next column may be is left
-        out."""
+        """Return True if a player at height z in column x, y touches something solid in it or in the four
+        columns beside it. Solid layers less than CLEAR above the floor do not count, as they may belong to
+        the next column of the slope."""
         bits, solid = self.layers(z + CLEAR, z + menu_fight.HEAD), self.solid
         return bool((solid.get((x, y), 0) | solid.get((x + 1, y), 0) | solid.get((x - 1, y), 0) |
                      solid.get((x, y + 1), 0) | solid.get((x, y - 1), 0)) & bits)
@@ -244,7 +248,13 @@ class Floors:
         A route gives "way" as [x, y, z, how] steps and "to" as the target volume number or None for a point.
         The "end" is "there" if the route reaches the goal, "switch" if it reaches a switch volume,
         or "near" if it stops short. If there is no floor near the start, the route is empty
-        and ends with "no floor"."""
+        and ends with "no floor".
+        The keys of a request: "machines" is a point, and "reach" the farthest distance from it.
+        "ground" is a point. A request for the ground or a route needs "structure", the structure's number.
+        A route leads to "volume", a trigger volume's number, or to "point", within "near" of it horizontally.
+        "switches" lists other volumes to try. "held" lists points that cost extra to pass.
+        "kill" lists volumes that the search avoids. Shortcuts in the returned route may cross them.
+        "no_jumps", "most_drop" and "most_cost" limit the search (Search)."""
         if "machines" in q:
             return {"machines": self.machines(q["machines"], q.get("reach", 4.0))}
         grid = self.grid(q["structure"])
@@ -259,10 +269,10 @@ class Floors:
             # (the goal may lie in another structure, and the search for it could go over every floor of
             # this one: the switches first)
             got = self.first_way(search, start, switches, q)
-            if got and got["end"] == "switch":
+            if got["end"] == "switch":
                 return got
             switches = []
-        return self.first_way(search, start, goal + switches, q) or {"way": [], "end": "no way"}
+        return self.first_way(search, start, goal + switches, q)
 
     def search(self, grid, q):
         """The search for a question: what is shut, what held the unit, and the columns that carry upwards."""
@@ -273,7 +283,7 @@ class Floors:
         for point in q.get("held", ()):
             search.held_at(point)
         for foot, top in self.level.get("carried", {}).get(st, ()):
-            search.add_column(foot, top)
+            search.add_lift(foot, top)
         return search
 
     def first_way(self, search, start, goals, q):

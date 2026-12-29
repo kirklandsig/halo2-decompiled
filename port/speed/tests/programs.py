@@ -22,7 +22,7 @@ SHARED_FILES = ["graphics_files.c"]
 # ways a color program for eight is written and kept
 DRAWING_LANES = ["graphics_%s.h" % name for name in (
     "raster_lanes", "raster_lanes_finish", "raster_lanes_spans", "pixel_lanes", "pixel_lanes_reads", "pixel_lanes_flat",
-    "pixel_lanes_levels", "pixel_lanes_dots", "pixel_lanes_passes", "wide_texels", "wide_passes",
+    "pixel_lanes_levels", "pixel_lanes_dots", "pixel_lanes_dark", "pixel_lanes_passes", "wide_texels", "wide_passes",
     "combiners_eight_code", "combiners_eight_list", "combiners_eight_kept")]
 STAND_INS = "stand_ins.c"       # in place of the rest of the port
 CFLAGS = ["-std=c99", "-w", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64", "-ffunction-sections", "-fdata-sections",
@@ -30,7 +30,7 @@ CFLAGS = ["-std=c99", "-w", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64", "-ffunc
 ARM_HEADERS = "/usr/aarch64-linux-gnu/include"
 ARM_FILES = os.path.join(ROOT, "port", "compat", "not_x86")
 
-Host = collections.namedtuple("Host", "name cc link start settings")      # how a test is built and started
+Host = collections.namedtuple("Host", "name cc link start settings")      # how a test is built and started; start(number) gives the words before the program of that run
 Run = collections.namedtuple("Run", "form code line numbers text")        # one run: its last line beginning with the test's name, and the numbers in it
 
 
@@ -52,7 +52,10 @@ ARM = Host("arm", ["clang", "--target=aarch64-linux-gnu", "-O2", "-fsigned-char"
            ["clang", "--target=aarch64-linux-gnu", "-fuse-ld=lld", "-no-pie"], emulated, {"HALO2_PORT_RASTER_THREADS": "4"})
 CHOSEN = [PC]                   # the host the tests are for
 
-# the drawing's settings by the words the checks use
+# the drawing's settings by the words the checks use (port/docs/settings.md has each setting). Columns are pixels of a
+# row worked out at once. "by halves": eight of them as two groups of four. "one": a pixel at a time. "each band both
+# ways": the drawing makes each band a pixel at a time and then several at once, and compares the two. "no level kept":
+# texture levels are not kept unpacked.
 FORMS = {
     "as set": {},
     "eight or four columns at a time": {"HALO2_PORT_PIXEL_WIDE": "1"},
@@ -147,8 +150,9 @@ def host_test(what, source, forms, name=None, words=(), host=None, without=()):
 
 
 def compared_wrong(run):
-    """What the drawing said of its own comparison, which the test's last line does not count: the line that tells of a
-    difference, or that a form that draws each band both ways compared none. Empty when all is right."""
+    """Return what was wrong with the drawing's own comparison in a run, or an empty string.
+    That is its last line that tells of a difference, or "no band was compared" for a form that draws each band both
+    ways. The test's own last line does not count these."""
     compared = [line for line in run.text.splitlines() if re.match(r"graphics: .* \d+ different\b", line)]
     differ = [line for line in compared if not re.search(r" 0 different\b", line)]
     if not differ and "each band both ways" in run.form and not any("bands drawn both ways" in line for line in compared):
@@ -157,8 +161,9 @@ def compared_wrong(run):
 
 
 def right(runs, begins, size=None):
-    """(whether every run drew all right, those that did not): its exit, a line that BEGINS so after the test's name,
-    with SIZE numbers in it when given, none wrong, and no difference in the drawing's own comparison."""
+    """Return (whether every run drew all right, the text of those that did not).
+    A run is right when it exits with 0, its line goes on with BEGINS after the test's name and says 0 wrong, the line
+    has SIZE numbers if SIZE is given, and compared_wrong finds nothing."""
     bad = ["%s: %s" % (r.form, compared_wrong(r) or r.line) for r in runs if r.code != 0 or " 0 wrong" not in r.line or
            not r.line.partition(": ")[2].startswith(begins) or (size and len(r.numbers) != size) or compared_wrong(r)]
     return not bad, "; ".join(bad)

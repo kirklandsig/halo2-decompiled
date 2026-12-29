@@ -8,7 +8,8 @@
    port_vk_wait_fences limits how long the backend waits unless the user disables the limit.
    port_vk_leave_hung keeps the backend from freeing resources a hung device may still use. */
 
-/* What the last draw set in the command buffer; stencil has the two masks and the reference. The next
+/* What the last draw set in the command buffer; stencil has the two masks and the reference, and
+   index_buffer_set says that the lighter way's index buffer is bound. The next
    draw records only what differs, as a driver keeps every command, llvmpipe in memory of its own. The
    state survives a change of render pass. Every graphics pipeline takes the viewport and the scissor from the
    commands, but some have the blend colour and the stencil's values fixed, so those are set again
@@ -16,7 +17,7 @@
    command that binds a pipeline or sets the viewport (port_vk_state_forget). */
 static struct
 {
-	int pipeline_set, view_set, blend_set;
+	int pipeline_set, view_set, blend_set, index_buffer_set;
 	VkPipeline pipeline;
 	VkRect2D scissor;
 	float blend[4];
@@ -28,6 +29,7 @@ static void port_vk_state_forget(void)
 	port_vk_kept_state.pipeline_set = 0;
 	port_vk_kept_state.view_set = 0;
 	port_vk_kept_state.blend_set = 0;
+	port_vk_kept_state.index_buffer_set = 0;
 }
 
 /* The waits for the card. Each waits for fences, in pieces of 100 ms, and has an end. A driver that
@@ -48,6 +50,9 @@ static long port_vk_patience(void)
 	return v && *v >= '0' && *v <= '9' ? (long)atoi(v) : port_vk_processor ? 120 : 20;
 }
 
+/* Waits until all of these fences are signaled, and then returns VK_SUCCESS. Returns VK_TIMEOUT
+   when the limit above has passed, or at once on a device already marked as hung. Any other
+   result is the driver's error. */
 static VkResult port_vk_wait_fences(uint32_t count, VkFence const *fences)
 {
 	VkResult result;
@@ -92,8 +97,10 @@ static uint32_t port_vk_append_pending_fences(VkFence *fences, uint32_t count)
 
 /* Submits the given number of command buffers and waits for the new submission
    and all pending submissions. The caller may pass zero buffers.
-   Even if the card lacks memory for the new submission, wait for earlier work.
-   The caller releases the resources it uses unless the device hangs.
+   If the fence reset or submission reports VK_ERROR_DEVICE_LOST, return that
+   error without waiting. For other failures, including a shortage of memory,
+   wait for earlier work. The caller releases the resources it uses unless
+   the device hangs.
    Returns the wait error if the wait fails. Otherwise it returns the result of
    resetting the fence or submitting the commands. If either operation fails,
    *what describes that failure even if the wait for earlier work also fails.
@@ -199,11 +206,13 @@ static void port_vk_leave_hung(void)
 	port_vk_idle_out = 0;
 }
 
+/* Begins recording into a command buffer that is submitted once. Returns 1 on success. Returns 0
+   on a hung device, or if the call fails. port_vk_broke then reports the failure and always gives 0. */
 static int port_vk_begin_buffer(VkCommandBuffer commands)
 {
 	VkCommandBufferBeginInfo info;
 	VkResult begun;
-	/* (what a device that hangs was given is still out, the buffer's own commands perhaps too) */
+	/* A hung device may still be running what it was given, perhaps this buffer's own commands. */
 	if (port_vk_hung)
 		return 0;
 	memset(&info, 0, sizeof(info));
@@ -272,7 +281,9 @@ static VkCommandBuffer port_vk_ahead(void)
 static int port_vk_merging = 1;                /* 0: merge_test.cpp draws the same without */
 static struct
 {
-	uint32_t first, count;                    /* the held command's first corner and how many; count 0: none held */
+	/* FIRST is the number of the held command's first corner or, in the lighter way, that corner's place in the index
+	   buffer. COUNT is how many corners the command has, 0 where none is held */
+	uint32_t first, count;
 	VkImageView views[PORT_TEXTURE_STAGES];   /* its textures (VK_NULL_HANDLE: none on the stage) */
 	VkSampler samplers[PORT_TEXTURE_STAGES];
 } port_vk_held;
@@ -297,12 +308,15 @@ void port_vulkan_merge_counts(unsigned long long counts[3])
 }
 
 /* the held command, if there is one, to the command buffer (no vertex buffer: the vertex shader
-   finds its corner by the vertex's number) */
+   finds its corner by the vertex's number, which in the lighter way comes from the index buffer) */
 static void port_vk_held_give(void)
 {
 	if (!port_vk_held.count)
 		return;
-	vkCmdDraw(port_vk_commands, port_vk_held.count, 1, port_vk_held.first, 0);
+	if (port_vk_light)
+		vkCmdDrawIndexed(port_vk_commands, port_vk_held.count, 1, port_vk_held.first, 0, 0);
+	else
+		vkCmdDraw(port_vk_commands, port_vk_held.count, 1, port_vk_held.first, 0);
 	port_vk_held.count = 0;
 	port_vk_merge_counts[0]++;
 }
@@ -315,6 +329,7 @@ static void port_vk_close_pass(void)
 	port_vk_held_give();
 	vkCmdEndRenderPass(port_vk_commands);
 	port_vk_open_colour = port_vk_open_depth = NULL;
+	port_vk_open_cleared = 0;
 }
 
 /* whether a rectangle lies within a target of this size */
@@ -369,6 +384,7 @@ static void port_vk_pass_on(struct port_vulkan_image *colour, struct port_vulkan
 		{
 			if (starts[i] != PORT_VK_CLEARED)
 				vkCmdClearAttachments(port_vk_commands, 1, &images[i]->clear, 1, &images[i]->cleared);
+			port_vk_open_cleared |= images[i]->clear.aspectMask;
 			images[i]->clear_waits = 0;
 		}
 	port_vk_open_colour = colour;
@@ -382,13 +398,10 @@ static void port_vk_pass_alone(struct port_vulkan_image *image)
 	port_vk_pass_on(image->depth ? NULL : image, image->depth ? image : NULL);
 }
 
-/* the uniform slots and the textures' staging ring from their start again: after a full wait, and when
-   the other command buffer takes over with its own part of them (draw_rings.h) */
-static void port_vk_pixel_flushed(void);
-
-/* makes what the source stage wrote into memory visible to these accesses of the target stage */
-static void port_vk_memory_barrier(VkFlags source_stage, VkFlags source_access, VkFlags target_stage,
-	VkFlags target_access)
+/* Records a barrier that makes what the source stage wrote into memory visible to these accesses of the target stage.
+   DEPENDENCY: VK_DEPENDENCY_BY_REGION_BIT inside a pass, where each pixel waits for itself alone, else 0. */
+static void port_vk_memory_barrier_with(VkFlags dependency, VkFlags source_stage, VkFlags source_access,
+	VkFlags target_stage, VkFlags target_access)
 {
 	VkMemoryBarrier barrier;
 	memset(&barrier, 0, sizeof(barrier));
@@ -396,5 +409,30 @@ static void port_vk_memory_barrier(VkFlags source_stage, VkFlags source_access, 
 	barrier.srcAccessMask = source_access;
 	barrier.dstAccessMask = target_access;
 	port_time_count(PORT_COUNT_BARRIERS);
-	vkCmdPipelineBarrier(port_vk_commands, source_stage, target_stage, 0, 1, &barrier, 0, NULL, 0, NULL);
+	vkCmdPipelineBarrier(port_vk_commands, source_stage, target_stage, dependency, 1, &barrier, 0, NULL, 0, NULL);
 }
+
+/* Records such a barrier outside a pass. */
+static void port_vk_memory_barrier(VkFlags source_stage, VkFlags source_access, VkFlags target_stage,
+	VkFlags target_access)
+{
+	port_vk_memory_barrier_with(0, source_stage, source_access, target_stage, target_access);
+}
+
+/* Records a barrier inside the open pass, so that the shaders of the draws that follow find what its clears wrote. PARTS
+   (VK_IMAGE_ASPECT_) are the parts of the pass's images that those shaders read. Does nothing if no clear has written one
+   of them since the last barrier: one serves until the next clear. The caller has given the command held back.
+   The order drawn, in which a shader reads its own targets, is there for the pixels of draws. A driver may not count a
+   clear as one of them, so the barrier leaves no doubt. */
+static void port_vk_clears_before_reads(VkFlags parts)
+{
+	if (!(port_vk_open_cleared & parts))
+		return;
+	port_vk_memory_barrier_with(VK_DEPENDENCY_BY_REGION_BIT, PORT_VK_PASS_STAGES, PORT_VK_PASS_WRITES,
+		VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_INPUT_ATTACHMENT_READ_BIT);
+	port_vk_open_cleared = 0;
+}
+
+/* the uniform slots and the textures' staging ring from their start again: after a full wait, and when
+   the other command buffer takes over with its own part of them (draw_rings.h) */
+static void port_vk_pixel_flushed(void);

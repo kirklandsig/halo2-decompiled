@@ -5,9 +5,11 @@ from driver import levels, watches
 from driver.level_changes import ready_after_load
 from driver.look import LET_GO
 
-# the pause screen and its last item, then the dialog's first choice (it opens on its second, cancel); from the main
-# menu to the campaign's saved game (its first entry when there is one, src/settings_and_options_screens.cpp); and the
-# pause screen's second item, back to the last checkpoint, which asks nothing (src/pause_game.cpp)
+# Button presses, each with the seconds since the one before it.
+# QUIT_LINES takes the pause screen's last item, then the dialog's first choice (it opens on its second, cancel).
+# AGAIN_LINES goes from the main menu to the campaign's saved game (its first entry when there is one,
+# settings_and_options_screens.cpp). BACK_LINES takes the pause screen's second item, back to the last checkpoint,
+# which asks nothing (pause_game.cpp).
 QUIT_LINES = ("+1 tap start-button", "+4 tap dpad-down", "+2 tap dpad-down", "+2 tap dpad-down",
               "+2 tap dpad-down", "+3 tap a-button", "+5 tap dpad-up", "+3 tap a-button")
 AGAIN_LINES = ("+40 tap a-button", "+25 tap a-button")
@@ -78,7 +80,7 @@ class Saves:
 
     def save(self, seconds, tick, pos):
         """The pause screen's quit, by which the game writes its last saved state to the profile in a solo campaign
-        only (src/main_quit_and_bsp_switch.cpp). The presses are timed in seconds: a paused game makes no ticks."""
+        only (src/main/main_quit_and_bsp_switch.cpp). The presses are timed in seconds: a paused game makes no ticks."""
         s = self.s
         s["saved"] = tick
         s["saving"] = {"phase": "quit", "at": seconds, "out": 0, "tries": 1}
@@ -87,7 +89,10 @@ class Saves:
         self.send(LET_GO + QUIT_LINES)
 
     def saving(self, seconds, tick, prev, volume_count, pos):
-        """The quit, the menus back to the save, and its load. True while the walk must wait."""
+        """Follow a save that has begun, by its phase. Return True while the walk must wait.
+        "quit" lasts until three samples in a row show no level, "menu" until the level is loaded again and "load"
+        until its ticks go on. If the quit has not left the level after 90 seconds, the walk goes on. The menus' presses
+        are made again after 240 seconds, twice at most."""
         s, v = self.s, self.s["saving"]
         there = level_loaded(volume_count)
         if v["phase"] == "quit":
@@ -122,8 +127,9 @@ class Saves:
     def shut_in(self, seconds, tick, pos, goal):
         """Request a checkpoint restore if the unit is trapped. Return True when the request is sent.
         On levels four through seven, the unit counts as trapped if it stays within a square of side PEN
-        for PEN_TICKS at one volume goal. The checkpoint must predate that stay. Skip planned waits,
-        active fights and NO_PEN goals, where a long stay in a small area is expected.
+        for PEN_TICKS at one volume goal. The checkpoint must predate that stay.
+        Clear the record while hold_said marks a door wait and at NO_PEN goals, where a long stay is expected.
+        During a fight, keep measuring the stay but wait until the fight ends to request a restore.
         Request at most two restores per goal."""
         s, pen = self.s, self.s.get("pen")
         if not 4 <= self.level <= 7 or not isinstance(goal, int) or goal in levels.NO_PEN or s.get("hold_said"):

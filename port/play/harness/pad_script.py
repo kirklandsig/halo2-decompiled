@@ -32,7 +32,8 @@ def read_amount(word):
 
 def read_when(word):
     """Parse a step's time as (value, clock, timing_mode). Raise ValueError on invalid input.
-    timing_mode is False for an absolute time or levelN, True for +amount or the next level.
+    "start" counts from the script's start (an absolute time or levelN).
+    "previous" counts from the preceding step (+amount or level for the next level).
     "now" counts from when the runtime reads the line. "wait" gives a screen ID or player count."""
     if ":" in word:
         m = WAIT_RE.match(word)
@@ -45,12 +46,13 @@ def read_when(word):
         return read_amount("0" if word == "now" else word[4:]) + ("now",)
     if word.startswith("level"):
         if word == "level":
-            return 1, "levels", True
+            return 1, "levels", "previous"
         if not word[5:].isdigit() or int(word[5:]) < 1:
             raise ValueError(word)
-        return int(word[5:]), "levels", False
-    timing_mode = word.startswith("+")
-    return read_amount(word[1:] if timing_mode else word) + (timing_mode,)
+        return int(word[5:]), "levels", "start"
+    if word.startswith("+"):
+        return read_amount(word[1:]) + ("previous",)
+    return read_amount(word) + ("start",)
 
 
 def wrong_words(action, words, clock, pad):
@@ -116,7 +118,7 @@ def script_steps(lines):
             continue
         if timing_mode in ("now", "wait"):
             at = None
-        elif timing_mode is False or not steps:     # (the script's start is 0 on every clock)
+        elif timing_mode == "start" or not steps:     # (the script's start is 0 on every clock)
             at = value
         else:
             at = previous + value if previous_clock == clock and previous is not None else None
@@ -144,7 +146,8 @@ def script_steps(lines):
 
 
 def find_script(name):
-    """A script by its name in port/play/scripts, with or without .txt, or by its path."""
+    """Return the absolute path of a script, given by its path or by its name in port/play/scripts, with or
+    without .txt. Return None for no name. Raise SystemExit if there is no such script."""
     if name is None:
         return None
     for path in (name, os.path.join(SCRIPTS, name), os.path.join(SCRIPTS, name + ".txt")):

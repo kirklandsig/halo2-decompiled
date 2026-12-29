@@ -4,7 +4,7 @@
 
    Start at main for the list of checks in the headers included just
    above it. With no argument, run_part runs each part in its own process
-   because the window opens once per program. Then every tests missing
+   because the window opens once per program. Then every() tests missing
    and failing library calls. Checks print "PASS <part> <what>" or
    "FAIL <part> <what>". Only the threads test runs separately.
 
@@ -15,7 +15,7 @@
    This file also answers the window's runtime calls and keeps the
    gamepad state in memory.
 
-   With the argument threads, threads runs the window on three threads.
+   With the argument threads, main calls threads(), which uses three threads.
    One opens the window and presents frames, one reads the gamepad and
    one calls port_window_answer and queries the window. The compiler's
    race detector reports what it finds. For this run test.py builds the
@@ -49,8 +49,8 @@ static void check(const char *part, const char *what, int passed)
 	failures += !passed;
 }
 
-/* ---- the clock: a microsecond passes at each reading, and what a check
-   says at once ---- */
+/* ---- the simulated clock, in nanoseconds: each reading moves it on by a
+   microsecond, and pass() by the seconds a check gives ---- */
 
 static long long clock_now = 1000000000000ll;
 
@@ -161,7 +161,8 @@ void PORT_HOST_CALL port_player_say_end(const char *prefix, const char *text)
 	fprintf(stderr, "message: %s%s\n", prefix, text);
 }
 
-/* the ports whose gamepad the window says the player is away from */
+/* The ports whose gamepads the window last told the runtime to ignore, as a
+   bit mask. Bit 0 is port 0. */
 static unsigned pads_away;
 void PORT_HOST_CALL port_gamepad_away(unsigned ports)
 {
@@ -194,6 +195,8 @@ static int nothing_held(void)
 
 /* ---- events and frames ---- */
 
+/* Queue an event of this kind and return its record. All other fields are
+   zero, for the caller to fill in. */
 static uint32_t *event_of(uint32_t kind)
 {
 	uint32_t *event = library.events[library.next_event++ % EVENT_CAPACITY];
@@ -261,7 +264,7 @@ static unsigned char frame[WIDTH * HEIGHT * 4];
 static int present(void)
 {
 	pass(1.0 / 60);
-	return port_window_present(frame, WIDTH, HEIGHT, WIDTH * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+	return port_window_present(frame, WIDTH, HEIGHT, WIDTH * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 }
 
 /* ---- a part in its own process, its lines on the standard error kept ---- */
@@ -323,7 +326,7 @@ static void run_part(void (*part)(void))
 		failures += WEXITSTATUS(status);
 }
 
-/* ---- a player's first hour ---- */
+/* ---- frames for a length of time, and a trip into full screen and back ---- */
 
 static void frames(double seconds)
 {
@@ -339,7 +342,7 @@ static void full_screen_and_back(void)
 	frames(1);
 	tap(KEY_F11);
 	frames(3);
-	my_get_size(NULL, &width, &height); /* the desktop's change made by now, looked at or not */
+	my_get_size(NULL, &width, &height); /* this call makes the simulated desktop restore the old size, if still due */
 }
 
 /* ---- the parts ---- */
@@ -368,7 +371,7 @@ static void part_scale_limits(void)
 	struct port_window_picture fit;
 	static unsigned char picture[640 * 480 * 4];
 	setenv("HALO2_PORT_WINDOW_SCALE", "auto", 1);
-	port_window_present(picture, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+	port_window_present(picture, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 	port_window_first_size(16000, 16000, &width, &height);
 	check("scale", "auto limits the window to 8192 pixels per axis even on a larger display",
 		width == 12 * 640 && height == 12 * 480);
@@ -401,10 +404,10 @@ int main(int argc, char **argv)
 {
 	static void (*const parts[])(void) = {part_focus, part_pads, part_pads_beside, part_pads_fourth,
 		part_pads_no_focus, part_script, part_held_keys, part_scale_limits, part_read_back,
-		part_notes, part_hours, part_no_size, part_no_size_later, part_no_surface, part_sharp_half, part_needs_another,
-		part_wrong_kind, part_missing, part_system,
+		part_notes, part_hours, part_no_size, part_no_size_later, part_no_surface, part_sharp_texture, part_sharp_half,
+		part_needs_another, part_wrong_kind, part_missing, part_system,
 		part_tap, part_loads, part_disk, part_dark, part_loads_rate, part_loads_without,
-		part_place, part_place_without, part_unplugged, part_unplugged_without,
+		part_place, part_place_without, part_unplugged, part_unplugged_without, part_desktop_switches,
 		part_display_gone, part_display_gone_without,
 		part_late_mouse, part_mouse_plugged_in, part_mouse_plugged_in_fails_once, part_placed_pointer, part_pointer_back,
 		part_freed_pointer, part_freed_pointer_not, part_freed_pointer_without, part_capture_fails_once,
@@ -415,7 +418,8 @@ int main(int argc, char **argv)
 		part_follow, part_close_level, part_close_twice, part_close_elsewhere, part_close_shared, part_close_loading,
 		part_close_opening, part_sleep,
 		part_unseen, part_unseen_asked, part_unseen_asked_here, part_unseen_not, part_unseen_none,
-		part_refresh, part_refresh_unknown, part_refresh_unseen, part_refresh_opened_unseen, part_refresh_not_asked,
+		part_refresh, part_refresh_highest, part_refresh_limit, part_refresh_unknown,
+		part_refresh_unseen, part_refresh_opened_unseen, part_refresh_not_asked,
 		part_wayland, part_wayland_not_there, part_wayland_no_opengl, part_wayland_no_opengl_no_x, part_wayland_no_opengl_asked,
 		part_wayland_other, part_wayland_driver, part_no_wayland};
 	unsigned i;

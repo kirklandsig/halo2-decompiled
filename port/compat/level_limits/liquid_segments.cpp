@@ -2,8 +2,8 @@
 // A liquid such as a weapon beam has arcs that waver. The level says how often to halve the four starting segments.
 // There is room for 256 segments. At that limit the game advances eight levels of noise.
 
-#include "../../../src/liquid_draw.cpp"
-#include "../../../src/random_real_between.cpp"
+#include "../../../src/effects/liquid_draw.cpp"
+#include "../../../src/base/math/random_real_between.cpp"
 #include "../network_limits/limits.h"
 
 enum { POINTS = k_liquid_maximum_arc_points, LEVELS = k_liquid_noise_level_count, ALL_NOISE_LEVELS = 0xffff };

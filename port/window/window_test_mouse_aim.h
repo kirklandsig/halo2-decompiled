@@ -1,6 +1,8 @@
 /* port/window/window_test_mouse_aim.h tests how mouse motion and phone
    tilt turn the view in window_test.cpp. Start at mode_aim for direct
-   mouse aiming on or off. aim_tilting checks phone tilt alone. The last
+   mouse aiming on or off. test.py turns it on or off with
+   HALO2_PORT_WINDOW_MOUSE_AIM. The argument of mode_aim only says which
+   checks to make. aim_tilting checks phone tilt alone. The last
    check in mode_aim combines both turns when direct mouse aiming is on.
    mode_aim_map checks sensitivity and a reversed vertical mouse axis.
 
@@ -97,7 +99,8 @@ static int aim_begins()
 	return status.port;
 }
 
-/* a picture with a phone's turn, in the pixels of the mouse's that aim_turned counts */
+/* Tilt the phone and run one test frame. The angles are given in pixels of
+   mouse motion at sensitivity 1, the unit that aim_turned checks. */
 static void aim_tilt(double right, double down)
 {
 	aim_test_phone((float)(right * AIM_PIXEL), (float)(down * AIM_PIXEL));
@@ -107,7 +110,8 @@ static void aim_tilt(double right, double down)
 /* Check how phone tilt turns the view and what scripts see.
    Zoom, pauses and script restrictions affect tilt as they affect
    mouse motion. The game's vertical inversion setting has no effect
-   on tilt. A player who aims by tilt alone keeps aim assist. */
+   on tilt. aim_not_asked_for checks that a player who aims by tilt
+   alone keeps aim assist. */
 static void aim_tilting(int port)
 {
 	aim_tilt(200, 100);
@@ -162,8 +166,10 @@ static void aim_not_asked_for()
 	TEST_CHECK("aim", "a player who tilts a phone keeps the help with the aim", !port_mouse_aims(0));
 }
 
-/* The same total motion gives the same turn at either frame rate.
-   Fivefold zoom reduces the turn to one fifth. */
+/* Check that the same total motion gives the same turn at 30 and 60 frames
+   a second. Fivefold zoom reduces the turn to one fifth. A player who is
+   half stunned, where a full stun takes four fifths, turns by three fifths.
+   The right stick stays still throughout. */
 static void aim_angles(int port)
 {
 	static const int paces[2] = { 30, 60 };
@@ -270,7 +276,9 @@ static void aim_inverted(int port)
 	TEST_CHECK("aim", "turned round for flight alone: on foot not, in flight yes", on_foot && aim_turned(0, -30));
 }
 
-/* the keys of the right stick, and a player at another gamepad */
+/* Check that a right stick key still pushes the stick beside the mouse's
+   turn. Check that the mouse does not turn a player at another gamepad
+   and does not aim for a player on another PC or for no player. */
 static void aim_other_players(int port)
 {
 	push_key(KEY_L, true);
@@ -311,7 +319,9 @@ static void mode_aim(bool on)
 	TEST_CHECK("aim", "the mouse's turn and a phone's add up", aim_turned(15, 7));
 }
 
-/* sensitivity 2.5, and the mouse's y turned round by the player's own map */
+/* Check the mouse's sensitivity and a map that reverses its vertical axis.
+   test.py sets HALO2_PORT_WINDOW_MOUSE=2.5 and a HALO2_PORT_WINDOW_MAP
+   with righty:mousey~. */
 static void mode_aim_map()
 {
 	if (aim_begins() < 0)

@@ -8,9 +8,11 @@
 
 #if (defined(__arm__) || defined(__aarch64__)) && defined(__linux__)
 
+#include <errno.h>
 #include <pthread.h>
 #include <signal.h>
 #include <stdint.h>
+#include <string.h>
 #include <sys/mman.h>
 #include <time.h>
 #include <ucontext.h>
@@ -18,6 +20,7 @@
 
 #include "host_faults.h"
 #include "host_settings.h"
+#include "fault_line.h"
 
 #define PORT_FAULT_STACK 65536u /* bytes of a thread's signal stack */
 
@@ -25,44 +28,21 @@
 extern const char __executable_start[] __attribute__((weak));
 extern const char etext[] __attribute__((weak));
 
-static const int port_fault_signals[] = {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT};
-enum { PORT_FAULT_SIGNALS = sizeof(port_fault_signals) / sizeof(port_fault_signals[0]) };
+/* the signals of a crash, with their words */
+static const struct { int number; const char *words; } port_fault_signals[] = {
+	{SIGSEGV, "memory it has no access to"},
+	{SIGBUS, "an address the load cannot take"},
+	{SIGILL, "an instruction the processor does not have"},
+	{SIGFPE, "an arithmetic fault, mostly a whole number divided by zero"},
+	{SIGABRT, "its own abort"},
+};
+#define PORT_FAULT_SIGNALS ((int)(sizeof(port_fault_signals) / sizeof(port_fault_signals[0])))
 static struct sigaction port_fault_before[PORT_FAULT_SIGNALS];
 
-/* a line of the report, built without the C library's buffers: the program may
-   have crashed in them */
-struct port_fault_line
+static void port_fault_put_named(struct port_fault_line *line, const char *name, uint64_t value)
 {
-	char text[1024];
-	unsigned length;
-};
-
-static void port_fault_say(struct port_fault_line *line, const char *text)
-{
-	while (*text && line->length < sizeof(line->text) - 1)
-		line->text[line->length++] = *text++;
-}
-
-/* Append the name and hexadecimal value to the report line. Use eight digits
-   unless the value needs sixteen. The program itself lies below 4 GB even
-   in a 64-bit build. */
-static void port_fault_hex(struct port_fault_line *line, const char *name, uint64_t value)
-{
-	char digits[] = "0x0000000000000000";
-	int last = value >> 32 ? 17 : 9, i;
-	digits[last + 1] = 0;
-	for (i = last; i > 1; i--, value >>= 4)
-		digits[i] = "0123456789abcdef"[value & 15];
-	port_fault_say(line, name);
-	port_fault_say(line, digits);
-}
-
-static void port_fault_end_line(struct port_fault_line *line)
-{
-	line->text[line->length++] = '\n';
-	if (write(2, line->text, line->length) < 0)
-		; /* nothing else to tell it to */
-	line->length = 0;
+	port_fault_put(line, name);
+	port_fault_put_hex(line, value);
 }
 
 /* Restore the previous signal handler and report the crash. A faulting
@@ -91,41 +71,40 @@ static void port_fault_handler(int signal, siginfo_t *info, void *context)
 	   library, and that raises the signal itself for a zero */
 	const int divided = signal == SIGFPE && info->si_code == SI_TKILL && info->si_pid == getpid();
 	struct port_fault_line line = {{0}, 0};
-	int i, said = 0;
-	for (i = 0; i < PORT_FAULT_SIGNALS; i++)
-		if (port_fault_signals[i] == signal)
-			sigaction(signal, &port_fault_before[i], NULL);
+	int i, said = 0, which = 0;
+	while (which < PORT_FAULT_SIGNALS - 1 && port_fault_signals[which].number != signal)
+		which++;
+	sigaction(signal, &port_fault_before[which], NULL);
 	/* A signal sent by another thread or process has no faulting instruction to retry. */
 	if (signal != SIGABRT && !divided && info->si_code <= 0)
 	{
 		raise(signal);
 		return;
 	}
-	port_fault_say(&line, "port runtime: the game crashed: ");
-	port_fault_say(&line, signal == SIGSEGV ? "memory it has no access to" : signal == SIGBUS ? "an address the load cannot take" :
-		signal == SIGILL ? "an instruction the processor does not have" : signal == SIGFPE ?
-		"an arithmetic fault, mostly a whole number divided by zero" : "its own abort");
+	port_fault_put(&line, "port runtime: the game crashed: ");
+	port_fault_put(&line, port_fault_signals[which].words);
 	if (info->si_code > 0) /* a raised signal has the sender's number in its place */
-		port_fault_hex(&line, ", address ", (uintptr_t)info->si_addr);
-	port_fault_hex(&line, ", at ", pc);
-	port_fault_hex(&line, ", called from ", caller);
-	port_fault_end_line(&line);
-	port_fault_say(&line, "port runtime: ");
+		port_fault_put_named(&line, ", address ", (uintptr_t)info->si_addr);
+	port_fault_put_named(&line, ", at ", pc);
+	port_fault_put_named(&line, ", called from ", caller);
+	port_fault_write(&line);
+	port_fault_put(&line, "port runtime: ");
 	for (i = 0; i < (int)(sizeof(names) / sizeof(names[0])); i++)
-		port_fault_hex(&line, names[i], registers[i]);
-	port_fault_end_line(&line);
+		port_fault_put_named(&line, names[i], registers[i]);
+	port_fault_write(&line);
 	/* Report up to 40 stack words that point into the program's code.
 	   Stop at the next 4096-byte boundary because the next page may be absent.
-	   If reading the stack faults again, the signal is blocked here, so the
-	   process ends as it would on the first fault. */
-	port_fault_say(&line, "port runtime: on the stack:");
+	   If reading the stack raises the same fault signal again, that signal
+	   is blocked here. The process ends as it would on the first fault.
+	   A different fault signal can still run its own handler. */
+	port_fault_put(&line, "port runtime: on the stack:");
 	for (i = 0; said < 40 && (i == 0 || ((uintptr_t)(stack + i) & 0xfff)); i++)
 		if (etext && stack[i] >= (uintptr_t)__executable_start && stack[i] < (uintptr_t)etext)
 		{
-			port_fault_hex(&line, " ", stack[i]);
+			port_fault_put_named(&line, " ", stack[i]);
 			said++;
 		}
-	port_fault_end_line(&line);
+	port_fault_write(&line);
 	if (divided)
 		raise(signal); /* the division would go on after a return */
 }
@@ -186,45 +165,7 @@ int PORT_HOST_CALL port_host_fault_stack(void)
 	return 1;
 }
 
-/* ---- the program's own interrupt ---- */
-
-/* files.c's; a weak name, null in a program without it */
-void port_files_finish(void) __attribute__((weak));
-
-/* Send SIGINT as at Ctrl+C. A handler may return. Unlike the x86 handler
-   in sse_fixup.c, the ARM handler has no shutdown timer. The two-second
-   fallback below applies only when the default action should end the program. */
-void PORT_HOST_CALL port_host_interrupt(void)
-{
-	static const char line[] = "port runtime: an interrupt from the program (port_host_interrupt); the program "
-		"ends as at Ctrl+C (the interrupt signal)\n";
-	struct sigaction now;
-	sigset_t interrupt;
-	int handled = 0;
-	if (sigaction(SIGINT, NULL, &now) == 0)
-	{
-		if (!(now.sa_flags & SA_SIGINFO) && now.sa_handler == SIG_IGN)
-			signal(SIGINT, SIG_DFL);
-		else
-			handled = (now.sa_flags & SA_SIGINFO) || now.sa_handler != SIG_DFL;
-	}
-	if (write(2, line, sizeof(line) - 1) < 0)
-		; /* the line is a courtesy */
-	/* the signal's default action runs no exit-time function, so a saved
-	   file being written is waited for here (files.c) */
-	if (!handled && port_files_finish)
-		port_files_finish();
-	sigemptyset(&interrupt);
-	sigaddset(&interrupt, SIGINT);
-	pthread_sigmask(SIG_UNBLOCK, &interrupt, NULL);
-	kill(getpid(), SIGINT);
-	if (!handled)
-	{
-		struct timespec wait = {2, 0};
-		nanosleep(&wait, NULL);
-		_exit(128 + SIGINT);
-	}
-}
+#include "program_end_linux.h"
 
 __attribute__((constructor)) static void port_fault_start(void)
 {
@@ -235,7 +176,7 @@ __attribute__((constructor)) static void port_fault_start(void)
 	action.sa_flags = SA_SIGINFO | SA_ONSTACK;
 	sigemptyset(&action.sa_mask);
 	for (i = 0; i < PORT_FAULT_SIGNALS; i++)
-		sigaction(port_fault_signals[i], &action, &port_fault_before[i]);
+		sigaction(port_fault_signals[i].number, &action, &port_fault_before[i]);
 }
 
 #else

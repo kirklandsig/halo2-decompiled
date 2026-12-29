@@ -24,19 +24,21 @@ from test_levels import levels_part  # noqa: E402
 from test_music import music_part  # noqa: E402
 from test_numbers import echo_part, full_scale_part, numbers_part  # noqa: E402
 from test_outputs import linux_outputs, windows_outputs  # noqa: E402
-from test_positions import moving_part, positions_part, room_sends_part  # noqa: E402
+from test_positions import inherited_voice_part, moving_part, positions_part, room_sends_part  # noqa: E402
 from test_reference import mixer_part, processing_part  # noqa: E402
 from test_runs import Checks, NotRun  # noqa: E402
+from test_same_samples import same_samples_part  # noqa: E402
 from test_speakers import host_speakers_part, speaker_files_part, speakers_part  # noqa: E402
 from test_threads import priorities_part, threads_part, voices_part, waits_part  # noqa: E402
 from test_windows import WindowsBench  # noqa: E402
 from test_witness import Witness  # noqa: E402  (port/test_witness.py)
+import source_tree  # noqa: E402  (tools/source_tree.py, which test_build.py puts in reach)
 
 # the game's files that call the device
 CALLERS = ("sound_driver_initialization", "sound_driver_channels", "sound_driver_voices_and_fades", "sound_effects_image",
            "sound_driver_channel_properties", "sound_playback", "sound_stream_codecs", "sound_stream_flush")
 # the programs that check the calls (NAME_test.cpp), each with the device alone or with the game's own driver
-FAMILIES = ("startup", "frame", "buffer", "stream", "decoder", "effects", "game", "sources", "mixer", "processing")
+FAMILIES = ("startup", "frame", "buffer", "stream", "decoder", "effects", "game", "samples", "mixer", "processing")
 LINUX, WINDOWS = "", " (Windows, under Wine)"
 # The parts in the order of the report. The mixer's is first: it leaves the captures the Windows output plays
 # and the Linux outputs check against.
@@ -48,7 +50,8 @@ PARTS = (
     ("speakers in wave files", speaker_files_part, LINUX),
     ("host speakers", host_speakers_part, LINUX), ("host speakers", host_speakers_part, WINDOWS),
     ("positions", positions_part, LINUX), ("room sends", room_sends_part, LINUX), ("gliding gains", moving_part, LINUX),
-    ("gliding levels", levels_part, LINUX), ("full scale", full_scale_part, LINUX), ("the rooms' echo", echo_part, LINUX),
+    ("a voice taken over", inherited_voice_part, LINUX),
+    ("gliding levels", levels_part, LINUX), ("the same samples", same_samples_part, LINUX), ("full scale", full_scale_part, LINUX), ("the rooms' echo", echo_part, LINUX),
     ("the game's numbers", numbers_part, LINUX), ("music", music_part, LINUX), ("music", music_part, WINDOWS),
     ("voices", voices_part, LINUX), ("sound threads", threads_part, LINUX), ("thread priorities", priorities_part, WINDOWS),
     ("the game's waits", waits_part, LINUX), ("the game's waits", waits_part, WINDOWS),
@@ -61,11 +64,12 @@ class Device:
     def __init__(self, args, log):
         self.log, self.nm = log, llvm_nm()
         header = prepare_header(args.platform)
+        # The last two words of RUNTIME_CC are its include folders. The two folders given here take their place.
         self.host = RUNTIME_CC[:-2] + [f"-I{OUT / 'include'}", f"-I{args.platform}", "-Wall", "-Wextra", "-Werror",
                                        "-Wno-unused-parameter"]
         self.game = GAME_CXX + ["-include", args.compat / "msvc.h", f"-I{args.compat}", f"-I{args.platform}",
-                                f"-I{ROOT / 'include'}"]
-        self.callers = {name: compile_one(self.game, ROOT / "src" / (name + ".cpp"), "game_", log) for name in CALLERS}
+                                *(f"-I{ROOT / folder}" for folder in source_tree.include_folders())]
+        self.callers = {name: compile_one(self.game, ROOT / source_tree.path_of(name + ".cpp"), "game_", log) for name in CALLERS}
         self.direct, virtual = inventory(header, self.nm, self.callers.values(), log)
         self.expected = set(self.direct) | virtual
         self.census = (f"{len(self.direct)} named calls from {len(self.callers)} game objects and {len(virtual)} virtual "
@@ -97,6 +101,8 @@ class Device:
         self.objects = {obj.stem: linked[obj] for obj in everything}
         self.programs = {}
         for family, test in tests.items():
+            # game_test.cpp stands in front of the game's sound_effects_reload_image and stops the program if it is called.
+            # This is its compiled name after link_objects, which turns each @ into ~.
             wrap = OBSERVED + (("?sound_effects_reload_image~~YIXXZ",) if family == "game" else ())
             program = self.programs[family + "_test"] = OUT / (family + "_test")
             objects = [linked[test], *self.objects.values()]
@@ -119,7 +125,7 @@ def call_checks(device, bench):
     """Run the call tests and return each program's Checks and the expected calls that pass at least once and never fail."""
     checks, passed, failed = [], set(), set()
     for family in FAMILIES:
-        check = Checks(family)
+        check = Checks("sources" if family == "samples" else family)  # keep the report label
         checks.append(check)
         p = subprocess.run([bench.programs[family + "_test"]], cwd=OUT, env=bench.settings(), capture_output=True, text=True,
                            timeout=600)
@@ -200,7 +206,8 @@ def chosen_parts(words):
 
 
 def measure(args, log):
-    """The report's lines, and whether everything checked passed. Skipped parts do not count against it."""
+    """Build the device, run the checks and return the report's lines and whether everything checked passed.
+    Skipped parts do not count against it. With --baseline only count the game's calls."""
     device = Device(args, log)
     if args.baseline:
         return [device.census], True

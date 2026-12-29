@@ -1,13 +1,16 @@
 /* This is the game's side of check_members (../linux_names.py). It tests how a link
    with Linux names handles these objects and class members:
    - The game builds a function table by hand from __stdcall functions, as
-     src/virtual_memory.cpp does. The port replaces the object (port/link/member_tables.cpp).
+     src/memory/virtual_memory.cpp does. In such a link a member call passes the object as the first
+     argument on the stack, which those functions do not expect. So the port replaces the
+     object (port/link/member_tables.cpp).
    - The port's C code implements a class under Microsoft names, as it does for
      port/library's page allocator. The game has a shorter, weak table of its own
      but calls the later slots in the port's table.
    - The game calls port_test_device::scale and reads the static member count.
      The port defines both under Microsoft names.
-   The bridge must leave port_test_counted's table alone because the two layouts
+   The bridge is the jumps, tables and renames that join the two sides' names. It
+   must leave port_test_counted's table alone because the two layouts
    give its virtual destructor different numbers of slots.
    The program prints six results followed by "same", or "DIFF" if the stack
    pointer moves across the calls it checks. */

@@ -3,8 +3,9 @@
 This folder plays the port's menus as a person with a gamepad would, and checks what the game did. There is one script
 for each path from the main menu: the settings and every page of a profile, game variants, split screen, system link,
 the lobbies, two or three copies of the game joining one another, a game with its pause menu, every way it can end, the
-campaign's menus, and the way back out. The campaign's levels are not here: `port/play` plays those, and a run that
-lands there is stopped.
+campaign's menus, and the way back out. The campaign's levels are not here: `port/play` plays those. A run that
+opens the campaign's screens is stopped, unless its script has `--campaign`. The scripts of the campaign's menus
+have it, since they start a level to reach its pause screen.
 
 ## How it works
 
@@ -19,11 +20,11 @@ Nothing here changes the port. Two steps put something into the running game, fo
 
 ## Running it
 
-You need Python 3, clang and your own copy of the game: in `HALO2_PORT_DRIVE_D`, or `--data`, the folder that has
-`maps` in it, and for a path that starts a game in `HALO2_PORT_XBE` its executable, where the physics library's
-start-up values are. For the Windows program you need Wine too, and [the films'
-decoder](docs/paths.md#on-the-windows-program) to see the game's films. Run everything from the repository's root,
-with `DISPLAY` and `WAYLAND_DISPLAY` unset: the port draws without a screen.
+You need Python 3, clang and your own copy of the game: in `HALO2_PORT_DRIVE_D`, or `--data`, the image of its disc or
+the folder that has `maps` in it (for the Windows program only the folder), and for a path that starts a game in
+`HALO2_PORT_XBE` its executable, where the physics library's start-up values are. For the Windows program you need Wine
+too, and [the films' decoder](docs/paths.md#on-the-windows-program) to see the game's films. Run everything from the
+repository's root, with `DISPLAY` and `WAYLAND_DISPLAY` unset: the port draws without a screen.
 
 **One path.** The first run builds the program, which takes some minutes; later runs link it again, about two. It is the
 program that a player gets, with the game's code optimised.
@@ -51,7 +52,7 @@ program that a player gets, with the game's code optimised.
     python3 port/menus/run.py settings --dry-run    # the harness's command, no run
     python3 port/menus/run.py settings --table-only # the table again from the last run
     python3 port/menus/suite.py --list                # the groups in the order they are tried
-    python3 port/menus/run.py --clean               # delete kept pictures, scratch folders and map copies
+    python3 port/menus/run.py --clean               # delete port/play's pictures, scratch folders, kept saves and floor grids, and the map copies
 
 `run.py` ends with status 0 only when every path it was given went as written. What came of each press is in
 `build/menus/`, a table for each path. To end `suite.py` early press Ctrl+C or send it SIGTERM, `run.py` SIGTERM: the
@@ -89,9 +90,11 @@ The parts of `run.py` are in `runner/`, those of a path in this order:
 | `run_report.py`, `presses.py`, `path_faults.py` | the harness's report; each press with what came of it; whether the path went as written |
 | `tables.py`, `table_text.py`, `screen_names.py` | the three files of a table; the one to read; the source's name for each screen |
 | `source_numbers.py` | the game's source with its named numbers written out, so that a rule reads the same whether its numbers have names or not |
+| `loading.py` | loads `port/play/run.py` as a module, for its reader of scripts, its caches and its locks |
 
-What a step measures in a running game is in `measures/`: `steps.py` finds what a step's comment asks
-for, and the other files have a subject each. `gamepad.py` and `profile.py` have a player's settings,
+What a step measures in a running game is in `measures/`. Start with `probe.py`: it finds what a step's
+comment asks for and plays that measurement. `steps.py` has those of a game, the session, the results, a film
+and the campaign, `variant_steps.py` those of a variant, and the other files have a subject each. `gamepad.py` and `profile.py` have a player's settings,
 `variant.py` and `places.py` a variant's, `rules.py` what a running game shows of them. `games_seen.py`
 keeps how each game of a run went, by which `endings.py` and `lives.py` judge its end and its players'
 lives. `fights.py`, `hill.py`, `carrying.py`, `flags.py`, `bombs.py`, `vehicles.py` and `markers.py` have
@@ -137,9 +140,9 @@ like the game stand in for it. They hold, among other things:
 | Page | What it has |
 | --- | --- |
 | [The options](docs/options.md) | every option of `run.py`, `suite.py` and a script; [Map copies and preferences](docs/options.md#map-copies-and-preferences) |
-| [Writing a path](docs/writing_a_path.md) | the rules for a script and why each is there, those for [A game start](docs/writing_a_path.md) and [A second player](docs/writing_a_path.md) too; [Presses that wait](docs/writing_a_path.md#presses-that-wait), [One tap, one move](docs/writing_a_path.md#one-tap-one-move) |
+| [Writing a path](docs/writing_a_path.md) | the rules for a script and why each is there, with those for a game's start and for a second gamepad; [Presses that wait](docs/writing_a_path.md#presses-that-wait), [One tap, one move](docs/writing_a_path.md#one-tap-one-move) |
 | [The paths](docs/paths.md) | [The whole set](docs/paths.md#the-whole-set), [When a path is called good](docs/paths.md#when-a-path-is-called-good), [The scripts](docs/paths.md#the-scripts), [The screens no path opens](docs/paths.md#the-screens-no-path-opens), [Map packs](docs/paths.md#map-packs), [On the Windows program](docs/paths.md#on-the-windows-program), [A picture of each screen](docs/paths.md#a-picture-of-each-screen) |
-| [What the game's menus do](docs/screens.md) | the ids, profiles and variants, players, a game, teams, the host and the leader; [The screens and their ids](docs/screens.md#the-screens-and-their-ids), [Profiles and variants](docs/screens.md#profiles-and-variants), [More than one player](docs/screens.md#more-than-one-player), [A game](docs/screens.md#a-game), [Teams](docs/screens.md#teams), [The host, the leader, and who takes over](docs/screens.md#the-host-the-leader-and-who-takes-over) |
+| [What the game's menus do](docs/screens.md) | the number of each screen and the rules that the menus follow; [The screens and their ids](docs/screens.md#the-screens-and-their-ids), [Profiles and variants](docs/screens.md#profiles-and-variants), [More than one player](docs/screens.md#more-than-one-player), [A game](docs/screens.md#a-game), [Teams](docs/screens.md#teams), [The host, the leader, and who takes over](docs/screens.md#the-host-the-leader-and-who-takes-over) |
 | [What a step can measure](docs/measuring.md) | what a step can ask for in braces, and where the game keeps it; [How the runner reads the game](docs/measuring.md#how-the-runner-reads-the-game), [A player's settings](docs/measuring.md#a-players-settings), [How a game ends](docs/measuring.md#how-a-game-ends), [From a press to its screen](docs/measuring.md#from-a-press-to-its-screen) |
 | [The films in front of the menus](docs/films.md) | [Films, for other runners](docs/films.md#films-for-other-runners), [The opening film](docs/films.md#the-opening-film), [The film over an idle menu](docs/films.md#the-film-over-an-idle-menu) |
 | [The player's saves](docs/saves.md) | each step of a save, and what a player sees in each bad case |

@@ -24,7 +24,8 @@ N = nearest(ROAD, FOUND)                # the road's place beside it
 
 
 def at(q):
-    """Return a world position that ToyRide can update in place as the unit or vehicle moves."""
+    """Return the world position of q, a place in the start's frame. It is a list, so that ToyRide can update it in place
+    as the unit or vehicle moves."""
     return list(at4(*q))
 
 
@@ -54,7 +55,8 @@ def boards(w, seconds=40.0):
 
 
 def one_enemy(w, place, sight=lambda: 3):
-    """One enemy on the vehicle's level. PLACE and SIGHT give its place and how well it sees the unit at each reading."""
+    """Let the driver read one enemy and nobody else. place() and sight() give its place and how well it sees the unit at
+    each reading."""
     w.driver.actors = lambda *_: w.driver.s.update(actors=[Actor(0, 60, 3, place(), sight(), 1.0)], team=1)
 
 
@@ -104,7 +106,8 @@ def vehicle_idle_at_a_sharp_turn():
 
 @check
 def vehicle_chooses_the_right_height():
-    """When roads cross, start on the stretch closest in height even if the other is closer from above."""
+    """Check that the driver chooses the road at the vehicle's height where two roads cross.
+    The upper road has a point at the crossing. The lower road crosses halfway between two points."""
     road = ((0, 0, 5), (5, 0, 5), (10, 0, 5), (10, 5, 5), (5, 5, 2), (5, 1, 0), (5, -1, 0))
     r = {"i": None}
     assert driving.Driving.on_the_road(r, (5, 0, 0), road) == (0.0, 0.5)
@@ -234,6 +237,26 @@ def gun_turned_aside():
 
 
 @check
+def vehicle_keeps_off_a_group():
+    """The fifth level's vehicle backs off from three enemies close ahead that see the unit, and stands where its gun
+    reaches them. It drives on past two, past three that see nothing, and once the three are gone."""
+    w = boards(fifth_level_ride(), 30.0)
+    w.run(5.0)
+    x, y, z = w.at
+    group = [Actor(i, 60, 3, (x + 8.0, y + i - 1.0, z), 3, 1.0) for i in range(3)]
+    w.driver.actors = lambda *_: w.driver.s.update(actors=group, team=1)
+    w.fired = 0
+    w.run(20.0)
+    assert "3 that see the unit ahead" in said(w), w.logs[-6:]
+    assert -6.0 < w.at[0] - x < -1.0 and w.fired and not w.driver.s["ride"]["held"], (x, w.at, w.fired)
+    for left in (group[:2], [a._replace(sight=0) for a in group], []):
+        w.driver.actors = lambda *_, left=left: w.driver.s.update(actors=left, team=1)
+        was = w.at[0]
+        w.run(2.0)
+        assert w.at[0] > was + 2.0, (left, was, w.at)
+
+
+@check
 def gun_leads_its_target():
     """Check where the fifth level's gun aims, and how far to a side of the target the view may be when a gun fires.
     That gun aims ahead of an enemy that it has seen twice shortly after one another, and at the place of any other.
@@ -313,7 +336,8 @@ def vehicle_past_one_beside_the_road():
 
 @check
 def vehicle_left_behind_on_the_road():
-    """One farther back on the road than the unit looks for one: back along the road for it, once."""
+    """Check that the unit goes back along the road once to fetch a vehicle.
+    The vehicle is beyond the usual search distance NEAR but within the road's RIDE_BACK limit."""
     far = sum(geometry.flat(ROAD[k - 1], ROAD[k]) for k in range(N + 1, N + 4))
     assert boarding.NEAR < far < level4.RIDE_BACK, far
     w = boards(ride(ROAD[N + 3], ROAD[N]), 60.0)
@@ -455,7 +479,8 @@ def vehicle_slows_before_a_lip():
 
 @check
 def vehicle_approach_limits():
-    """A return to the road stops at its ends. A step toward a parked vehicle takes 3 to 12 ticks."""
+    """Check the limits of two helpers. point_on_segment stops at the ends of its stretch of road. A step toward a parked
+    vehicle takes 3 to 12 ticks."""
     a, b = (1, 2, 3), (5, 4, 9)
     assert [boarding.point_on_segment(a, b, k) for k in (-1, 0.5, 2)] == [a, (3, 3, 6), b]
     assert [later_rides.approach_ticks(d) for d in (0.0, 0.29, 10.0)] == [3, 5, 12]

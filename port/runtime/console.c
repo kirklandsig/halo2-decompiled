@@ -42,7 +42,7 @@
 
 #ifdef __linux__
 #include "host_faults.h" /* port_host_end_limit */
-/* null in a program without sse_fixup.c (the ARM hosts') */
+/* null in a program without sse_fixup.c or arm_faults.c (the phone's app) */
 #pragma weak port_host_end_limit
 #endif
 
@@ -85,12 +85,15 @@ static DWORD port_language_wanted(const char *list)
 	return 0;
 }
 
-/* The language: $HALO2_PORT_LANGUAGE (1-9), else the host's locale, else English
-   (1). Where no variable names a locale, on Windows and on a Mac's desktop, it is
-   the language the system itself is set to. Except on Windows $LANGUAGE goes
-   before the locale, as for the desktop's own programs: the list of the languages
-   the player wants, for a locale that only says how dates and numbers look.
-   Beside the C locale it says nothing */
+/* Return the game's language number. Use $HALO2_PORT_LANGUAGE if it is
+   between 1 and 9. Otherwise take the first nonempty locale from LC_ALL,
+   LC_MESSAGES and LANG. On Windows and Mac, use the system language if
+   none of these names a locale.
+   Outside Windows, try the player's LANGUAGE list before the locale.
+   Desktop programs do this because the locale may only describe how to
+   display dates and numbers. Ignore LANGUAGE if the locale is missing,
+   is POSIX or C, or starts with "C.".
+   Fall back to English (1) if no language is recognized. */
 PORT_EXPORT(XGetLanguage, "_XGetLanguage@0");
 DWORD WINAPI port_XGetLanguage(void)
 {
@@ -147,7 +150,7 @@ int port_video_fifty(void)
 }
 
 /* how many players one screen's campaign takes: the original's two, or three or four
-   where $HALO2_PORT_CAMPAIGN_PLAYERS asks for them (include/campaign_players.h) */
+   where $HALO2_PORT_CAMPAIGN_PLAYERS asks for them (include/players/campaign_players.h) */
 long PORT_HOST_CALL port_campaign_players(void)
 {
 	const unsigned long players = port_setting_number("HALO2_PORT_CAMPAIGN_PLAYERS", 2);
@@ -155,14 +158,15 @@ long PORT_HOST_CALL port_campaign_players(void)
 }
 
 /* whether every window of a split screen has one player's detail
-   (include/split_screen_detail.h). Two of the game's files ask, each once */
+   (include/rendering/split_screen_detail.h). Two of the game's files ask, each once */
 long PORT_HOST_CALL port_split_screen_full_detail(void)
 {
 	return port_setting_on("HALO2_PORT_SPLIT_SCREEN_DETAIL");
 }
 
-/* a line of the log for what the game has to say, once for each text (include/game_notes.h).
-   A text is known by its place, and past so many of them nothing more is said */
+/* a line of the log for what the game has to say, once for each text (include/base/game_notes.h).
+   The address of a text identifies it, so the caller passes a string literal.
+   After 64 texts nothing more is said */
 void PORT_HOST_CALL port_game_note(const char *text)
 {
 	static const char *said[64];
@@ -214,7 +218,7 @@ DWORD WINAPI port_XGetLaunchInfo(DWORD *type, LAUNCH_DATA *data)
 }
 
 /* the dashboard's page that a launch's reason stands for, by xbox_open_system_menu's
-   table (include/dialog_callbacks.h has the pages) */
+   table (include/menus_and_screens/dialog_callbacks.h has the pages) */
 static const char *port_dashboard_page(unsigned long reason)
 {
 	switch (reason)
@@ -295,7 +299,7 @@ void WINAPI port_XLaunchNewImage(const char *path, PLAUNCH_DATA data)
 	port_dashboard_say(dashboard);
 	fflush(NULL);
 #ifdef __linux__
-	/* after the message, which stays until the player has read it */
+	/* Limit the exit to 15 seconds. This comes after the message, which stays until the player has read it. */
 	if (port_host_end_limit)
 		port_host_end_limit(0);
 #endif

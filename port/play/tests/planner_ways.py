@@ -36,14 +36,15 @@ def made_up_map(name):
 
 
 def check_tag_references():
-    """Skip a reference with the wrong group in the table and use only the low half of the next index."""
+    """Check how MapFile.tag_of finds a tag by a reference, which is a group and an index. It skips a reference whose
+    entry in the table has another group, and it uses only the low half of the index."""
     group = int.from_bytes(b"hlmt", "big")
     references = struct.pack("<4I", group, 0, group, 0x80000001)
     entries = struct.pack("<8I", 0, 0, 123, 0, group, 1, 456, 0)
     memory = MapFile.__new__(MapFile)
     memory.instances = len(references)
     data = references + entries
-    memory.file = io.BytesIO(data)
+    memory.file, memory.start, memory.size = io.BytesIO(data), 0, len(data)
     memory.parts = [(0, len(data), 0)]
     assert memory.tag_of(0, b"hlmt", 8) == 0
     assert memory.tag_of(0, b"hlmt", len(references)) == 456
@@ -82,7 +83,7 @@ def answers_of_the_process():
     # (between two structures the game has none loaded)
     assert got[6]["end"] == "failed" and got[7]["end"] == "there", got[6:]
     mid = got[1]["way"]
-    assert max(math.dist(q[:2], WORLD((2.0, -0.5, 0.0))[:2]) for q in mid) > 1.5, mid         # (round the wall's end)
+    assert max(math.dist(q[:2], WORLD((2.0, -0.5, 0.0))[:2]) for q in mid) > 1.5, mid         # The route reaches more than 1.5 units from this point. The start alone meets that test.
     path = os.path.join(kept, "3.0.pickle")
     before = os.stat(path).st_mtime_ns
     held = WORLD((1.5, 1.5, 0.0))
@@ -96,8 +97,7 @@ def answers_of_the_process():
 
 @check
 def floors_laid_out_ahead():
-    """Check that a background process builds each structure's floor grid at most once and only with enough free memory.
-    If another process is already building the grid, the planner waits for its file and reuses it."""
+    """Check that a background process builds each structure's floor grid at most once and only with enough free memory."""
     folder, early = made_up_map("planner-ahead")
     asked, free = None, client.memory_free
     try:
@@ -130,8 +130,14 @@ def floors_laid_out_ahead():
         if asked:
             asked.close()
             asked.process.wait(20)
-    plans = Floors(folder, 3, early)
-    structures_built = []
+
+
+@check
+def floors_laid_out_by_another_process():
+    """If another process is already building a floor grid, the planner waits for its file and reuses it."""
+    folder, early = made_up_map("planner-beside")
+    os.makedirs(early)
+    plans, structures_built = Floors(folder, 3, early), []
     keep_finished = threading.Event()
     plans.lay = lambda st: structures_built.append(st) or {"floors": {}, "solid": {}, "low": 0.0}
     other = os.path.join(early, "3.7.pickle")
@@ -240,7 +246,8 @@ def ways_round_shut_doors():
         machine_at=lambda i: 0x1000, stands_in=lambda at: 0b10)
     (own, where), = level.shut_doors()
     assert where == 0b10 and found_way(grid, a, b, [own])[0] == found, own
-    # by its mask where its policy is 2, else in the one it was made for, or in all
+    # The structures a machine stands in: those of its mask where its policy is 2, else the one it was made for, or
+    # all of them where that is -1.
     for mask, origin, policy, where in ((2, 0, 2, 2), (1, 1, 2, 1), (2, 3, 0, 8), (0, -1, 0, 0xffff), (0, 0, 1, 1)):
         memory = argparse.Namespace(get=lambda at, form: ({0x26: mask, 0x2c: origin, 0x30: policy}[at - 0x1000],))
         assert MapFile.stands_in(memory, 0x1000) == where, (mask, origin, policy)
@@ -271,7 +278,7 @@ def ways_that_drop():
 @check
 def ways_no_longer_than():
     """The search gives up where the cost so far plus the distance left exceeds the limit, whether the goal can be
-    stood at or not, and says how near it came. A way within the limit is found all the same."""
+    stood at or not. The answer is then "near". A way within the limit is found all the same."""
     grid = grid_of(dict(((x, y), (0.0,)) for x in range(200) for y in range(200) if x != 60 or y > 150))
     level, looked = by_hand(grid), []
     steps = grid.steps
@@ -287,15 +294,17 @@ def ways_no_longer_than():
 
 @check
 def columns_and_switches():
-    """A column that carries upwards joins two floors. Where no floor of the structure is near a volume, try the
-    switches first and the volume if those lead nowhere. Where a floor is near it, try the volume first."""
+    """Check that a column that carries the unit upwards joins two floors, and in which order goals are tried.
+    A switch is a volume at which the game changes to another structure. Where no floor of the structure is near the
+    volume asked for, try the switches first and the volume if those lead nowhere. Where a floor is near it, try the
+    volume first. A way that ends just short of it ends the search."""
     floors = dict(((x, y), (0.0,)) for x in range(20) for y in range(12))
     # (3.0 above the first one's far end)
     floors.update(((x, y), (3.0,)) for x in range(22, 40) for y in range(12))
     grid = grid_of(floors)
     level, at, to, low, high = by_hand(grid), *(grid.point(p) for p in ((2, 2, 0), (36, 9, 0), (17, 6, 0), (24, 6, 0)))
     lift = Search(grid)
-    lift.add_column(low, high)
+    lift.add_lift(low, high)
     # Seven columns from the lift costs extra. One more step sideways is outside the radius.
     assert lift.worse[10, 6, 0] == 2.0 and (10, 7, 0) not in lift.worse and (17, 6, 0) not in lift.worse
     assert lift.carried == {(17, 6, 0): [((24, 6, 0), 3.0, "carried")]}
@@ -315,6 +324,8 @@ def columns_and_switches():
                                   4: volume(3.0, 1.0, 1.5)}, [], level.search
 
     def noted(grid, q):
+        """Return the level's own search, made to note in asked each volume that a way is sought to.
+        It tells the volume by its distance from the start."""
         got = search(grid, q)
         way = got.way
         got.way = lambda start, left: asked.append(next(n for n, b in level.boxes.items()
@@ -332,8 +343,9 @@ def columns_and_switches():
 
 @check
 def footing_by_the_ground():
-    """The floor round the unit, as the driver has it from the planner: no step toward the fall at its end or along its
-    brink, any other, and up to a wall."""
+    """Check which steps the driver allows by the planner's map of the ground round the unit. It allows none toward the
+    fall at the floor's end or along its brink. It allows any other, and one up to a wall. Grid.deep, the search's
+    own score of a fall, counts a column without a floor, but not one with a wall in it."""
     floors = dict(((x, y), (0.0,)) for x in range(20) for y in range(12) if x != 5)
     floors.update(((x, y), (3.0,)) for x in range(22, 40) for y in range(12))
     grid = grid_of(floors)
@@ -402,7 +414,7 @@ def surfaces_in_a_region():
         return (0.0,) * 6
     part = Region.__new__(Region)
     part.frame, part.region, part.more, part.floors, part.low = Frame((0.0, 0.0, 0.0), 0.0), region, [], {}, 0.0
-    part.PARTS = 0
+    part.PARTS = 0          # (no worker processes: this check looks at the bounds only, not at the floors)
     # (one as it is, one twice as large and moved)
     part.share([([square], None), ([square], (2.0,) + AXES[0] + AXES[1] + AXES[2] + (100.0, -50.0, 7.0))])
     assert [round(v, 6) for v in seen[0]] == [0.0, 108.0, -50.0, 4.0, 0.0, 9.0], seen

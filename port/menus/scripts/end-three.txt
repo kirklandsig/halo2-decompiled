@@ -1,12 +1,12 @@
-# port/menus/scripts/end-three.txt: a scripted gamepad (port/runtime's format)
-# for the ways a split screen game with three players ends: by its time with
-# the first player's gamepad, the host's, taken out in the last three seconds;
-# by the leave of the third player, after which the game goes on, and of the
-# second, after which it is over; each time every page of the results. Each
-# step's comment names the screen the press is meant for and, in brackets, the
-# screen id the game source gives it, with the row in focus; what stands in
-# braces is a reading the runner makes before the step (port/menus/README.md).
-# Needs the player's executable for the physics library's start-up values.
+# Check two endings with three players on one screen. In game one, unplug the
+# host's gamepad with at most 3 s left and let the round expire. In game two,
+# player 3 quits and play continues until player 2 quits. After each game, visit
+# every results page. Page 1 is for teams, so the results open on page 2 and wrap from 6 to 2.
+# On Score and Rounds, "setting 1" means the first row (rounds, setting id 0).
+# Before B saves, {variant puts} writes hexadecimal setting-value pairs.
+# Both games use one round (0-0) of 60 s (a-3c) to 25 points (2-19).
+# With --ready the runner checks [screen id row/count] and handles braces before the press.
+# This gamepad script needs the player's executable for the physics library (port/menus/README.md).
 # menus: --seconds 2000 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

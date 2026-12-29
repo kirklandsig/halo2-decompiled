@@ -3,7 +3,7 @@
    of window_test_library.c.
 
    Start at every() to see how each call is tested with both ways of
-   drawing. every_run() checks one case. The individual tests above cover
+   drawing. every_run() checks one case. The part_ functions come first and cover
    logging, long-running counters, drawing and loading failures.
    Start at threads() for calls from three threads at once. */
 
@@ -94,6 +94,24 @@ static void part_no_surface(void)
 	check("picture", "and it shows again when it can", shown_of(30) == 30 && said("has taken no frame") == 1);
 }
 
+/* Fail the first sharp texture after the frame texture has worked once. */
+static void part_sharp_texture(void)
+{
+	setenv("HALO2_PORT_WINDOW_FILTER", "sharp", 1);
+	setenv("HALO2_PORT_WINDOW_SCALE", "1", 1);
+	library.fails = "SDL_CreateTexture";
+	library.fails_after = 1;
+	library.fails_for = 1;
+	check("picture", "the renderer draws at the original size", present() && library.textures == 1);
+	/* At 2.5 times the frame size the sharp filter needs a second texture. */
+	library.width = 160;
+	library.height = 120;
+	check("picture", "a temporary failure to make the sharp texture skips just that frame",
+		!present() && library.handed == 1 && port_window_library_renderer() != NULL);
+	check("picture", "the next frame rebuilds both textures and draws without changing the filter",
+		present() && library.handed == 2 && library.textures == 3 && !said("the sharp filter is linear"));
+}
+
 static void part_sharp_half(void)
 {
 	struct place whole;
@@ -159,8 +177,9 @@ static void part_system(void)
 		said("no window (HALO2_PORT_WINDOW_LIBRARY=system is for Windows alone)") == 1);
 }
 
-/* Try each library call in four ways, with both the renderer and the
-   surface. Each combination runs in a fresh child process. */
+/* The case under test, which the child process inherits. every_call is an
+   index into calls[], and every_way is one of the four ways below.
+   every_surface is 1 to draw on the window's surface and 0 for the renderer. */
 
 enum { CALL_MISSING, FAIL_FROM_START, FAIL_AFTER_DELAY, FAIL_TEMPORARILY, FAILURE_MODES };
 static int every_call, every_way, every_surface;
@@ -231,6 +250,9 @@ static int every_run(void)
 	return wrong;
 }
 
+/* Try each library call in four ways, with both the renderer and the
+   surface. Each combination runs in a fresh child process. One check
+   reports them all and lists the cases that went wrong. */
 static void every(void)
 {
 	char list[1200] = "";
@@ -273,9 +295,7 @@ static void every(void)
 	}
 }
 
-/* The main thread presents frames and queues random events. The other
-   threads read the gamepad and query the window. Slow down opening so
-   both threads also run while the window opens. */
+/* Set to 1 to end the reader and asker threads. */
 
 static int stop;
 
@@ -302,6 +322,10 @@ static void *asker(void *unused)
 	return NULL;
 }
 
+/* Use the window from three threads at once. Return 1 if a check failed and
+   0 otherwise. The main thread presents frames and queues random events. The
+   other threads read the gamepad (reader) and query the window (asker).
+   Slow down opening so both threads also run while the window opens. */
 static int threads(void)
 {
 	struct port_window_status status;

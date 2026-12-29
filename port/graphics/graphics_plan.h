@@ -147,10 +147,11 @@ static inline int port_address(DWORD mode, long i, DWORD size, DWORD *out)
 	return 1;
 }
 
-/* a float's whole number as a long; for one a long cannot hold (NaN or
-   an infinity, which a vertex program's coordinate can be) the lowest long,
-   as the processor's own conversion gives it: the address mode then brings
-   it into the level or to the border */
+/* Return the whole part of a texel coordinate as a long.
+   Use the processor's signed 32-bit conversion rule. A value outside
+   that range, a NaN or an infinity gives -2147483648. A vertex program
+   can produce such coordinates. The address mode then brings the
+   coordinate into the level or sends it to the border. */
 static inline __attribute__((always_inline)) long port_texel_whole(float value)
 {
 	return value >= -2147483648.0f && value < 2147483648.0f ? (long)value : -2147483647L - 1;
@@ -214,7 +215,7 @@ void port_texel_bytes(struct port_sampler const *s, BYTE const *p, float out[4])
 void port_texel(struct port_sampler const *s, DWORD x, DWORD y,
 	float out[4]);
 void port_sampler_level_of(struct port_sampler const *sampler, DWORD level, struct port_sampler *out);
-int port_decode_blocks(void);
+int port_decode_mode(void);
 int port_pixel_spread_together(void);
 unsigned port_spread_of(struct port_pixel_state const *state, DWORD stage, float const numbers[8], DWORD most,
 	float *lod, float step[2]);
@@ -242,7 +243,7 @@ void port_pixel_note(char const *message);
 
 void port_combine(struct port_pixel_state const *state, float registers[16][4], float out[4]);
 /* Run a pixel's texture stages at the coordinates TEXTURE and put each result in its register (T0 to T3).
-   Mode 4 writes the coordinates themselves, clamped to [0, 1]. A stage that produces no register
+   PORT_MODE_COORDINATES writes the coordinates themselves, clamped to [0, 1]. A stage that produces no register
    result leaves its register unchanged. */
 void port_pixel_textures(struct port_pixel_state const *state, float const texture[4][4], float registers[16][4]);
 void port_dot_vector(float const texel[4], DWORD mapping, float out[3]);
@@ -342,8 +343,9 @@ struct port_plan_stage
 	struct port_plan_write write[8];
 	struct port_plan_input input[4];
 	int need_ab, need_cd, need_sum, ab_dot, cd_dot, muxes, writes;
-	/* a write takes the stage's AB (or its blue), its CD: the products are
-	   scaled for the writes only when one does */
+	/* keep_ab is set if a write takes AB or copies its blue to alpha.
+	   keep_cd means the same for CD. Only products used by these
+	   writes need their own scaling. */
 	int keep_ab, keep_cd;
 	/* the inputs that read constants alone (the zero register, the stage's
 	   constants) as they come out of their mappings, and the products of
@@ -438,20 +440,20 @@ enum { PORT_ROWS_NONE, PORT_ROWS_ALPHA, PORT_ROWS_OPAQUE };
 
 struct port_plan_texture
 {
-	/* the levels below are there for the stage's flat reads (mode 1, 6 or 9
-	   on a texture that is no cube map and no depth texture) */
+	/* 1 when the levels below are there for the stage's flat reads
+	   (PORT_MODE_FLAT, PORT_MODE_BUMP or PORT_MODE_DOT_FLAT on a texture
+	   that is no cube map and no depth texture) */
 	int fast;
 	float numbers[8];                /* port_stage_lod_numbers' */
 	struct port_plan_level level[PORT_SAMPLER_LEVELS];
-	/* each face's levels are there for a cube map's reads (modes 3, 11 and
-	   12; port_sampler_face_level's: the face's bytes, the edges clamped) */
+	/* 1 when each face's levels are there for a cube map's reads
+	   (PORT_MODE_CUBE, PORT_MODE_DOT_CUBE and PORT_MODE_REFLECTION;
+	   port_sampler_face_level's: the face's bytes, the edges clamped) */
 	int cube_fast;
 	struct port_plan_level faces[6][PORT_SAMPLER_LEVELS];
 	/* the stage's reads as words (neither: it is off, reads a depth map
 	   or goes pixel by pixel), whether every alpha they give is 1, and how many of the
-	   parts, from the red on, are the red (0: they differ); and a swizzled
-	   volume's places: each level's columns, rows and slices spread to
-	   their own bits of a texel's place */
+	   parts, from the red on, are the red (0: they differ) */
 	port_wide_fetch fetch;
 	port_wide_fetch_volume fetch_volume;
 	int alpha_one, grey;
@@ -472,9 +474,10 @@ struct port_plan_texture
 	   the water's shifted texture lookup or the alpha kill test.
 	   These components are needed even if the combiners ignore them. */
 	int fed;
-	/* the address modes past the clamp and the wrap on a power of two: 1,
-	   the border along u; 2, along v; 8, along a volume's w; 4, one the
-	   lanes leave to port_wide_edges (the mirror, wrap on any other size) */
+	/* the address modes past the clamp and the wrap on a power of two, a bit
+	   each (named in graphics_wide.c). PORT_EDGE_BORDER_U, _V and _W: the
+	   border along u, v or a volume's w. PORT_EDGE_PER_LANE: one the lanes
+	   leave to port_wide_edges (the mirror, wrap on any other size) */
 	int edges;
 	/* the same texels whatever the level of detail says: one level alone,
 	   read under the same filter near and far */
@@ -500,6 +503,9 @@ struct port_plan_texture
 	/* a span that takes several reads a pixel takes them together
 	   (port_wide8_flat_spread) */
 	int together;
+	/* a swizzled volume's places: the columns, rows and slices of one level
+	   after another (a level's volume_at has its start in each), spread to
+	   their own bits of a texel's place */
 	uint32_t volume[3][PORT_WIDE_VOLUME];
 };
 
@@ -528,9 +534,7 @@ struct __attribute__((aligned(64))) port_plan_band
 	unsigned long compared, colour_different, lod_different, finish_different, bytes_compared, bytes_different;
 	/* the span's registers, each part of each a vector of the span's
 	   pixels (s[slot][part][pixel]), with the draw's constants in their
-	   slots; each pixel's inputs as port_pixel_plan_span_pixel left them
-	   (V0, V1, the fog register, T0 to T3: four parts each); and, under the
-	   check, each pixel's colour from the plain way */
+	   slots */
 	port_vec s[PORT_PLAN_SLOTS][4];
 	/* the machine code's working values, right after the span's registers
 	   (the code reaches both from one address): AB, CD and the sum's four
@@ -540,7 +544,10 @@ struct __attribute__((aligned(64))) port_plan_band
 	port_vec span_work[16];
 	port_vec span_saved[PORT_PLAN_SLOTS][4];
 	unsigned long code_compared, code_different;
+	/* each pixel's inputs as port_pixel_plan_span_pixel left them (V0, V1,
+	   the fog register, T0 to T3: four parts each) */
 	port_vec span_in[PORT_SPAN_INPUTS][PORT_SPAN];
+	/* under the check, each pixel's color from the plain way */
 	float span_reference[PORT_SPAN][4];
 	/* the triangle's planes as port_pixel_plan_lods_at reads them, set out
 	   once a triangle by port_pixel_plan_lods_triangle: a stage a lane (its
@@ -577,17 +584,26 @@ struct __attribute__((aligned(64))) port_wide_register
 };
 #define PORT_WIDE_REGISTERS 64   /* the vectors of S */
 
-/* how a draw's spans are shaded (port_plan_wide_of): a pixel at a time, side by
-   side, or side by side with stages that use an earlier one's texel (the
-   water's, the dot products) */
+/* port_plan_wide_of chooses how a draw runs its texture stages.
+   NONE runs them one pixel at a time. The color combiners can still
+   run on four pixels together. PLAIN runs the stages side by side.
+   FED also runs them side by side and lets a stage use an earlier
+   stage's texel for water or a dot product. */
 enum { PORT_WIDE_NONE, PORT_WIDE_PLAIN, PORT_WIDE_FED };
 
 struct port_pixel_plan
 {
+	/* CHECK: the plain way runs too and is compared. NEAREST: lrintf and a
+	   float sum both round to the nearest (port_pixel_rounds_nearest).
+	   PROGRAM: the draw has a pixel program. FOG: the fog register's alpha is
+	   the pixel's fog factor. MUX_MSB: the multiplexer goes by the high bit of
+	   R0's alpha byte, else by the low one. COUNT: the program's combiner
+	   stages, 8 at most */
 	int check, nearest, program, fog, mux_msb;
 	DWORD count;
-	/* the stages that read a cube map at their own coordinates (mode 3, the
-	   sampler on), whose level of detail is worked out at each pixel */
+	/* the stages that read a cube map at their own coordinates
+	   (PORT_MODE_CUBE, the sampler on), whose level of detail is worked out
+	   at each pixel */
 	DWORD cube_lods;
 	/* the texture stages whose mode reads or sets anything, in order */
 	DWORD used[PORT_TEXTURE_STAGES], used_count;
@@ -606,8 +622,8 @@ struct port_pixel_plan
 	/* the draw's constants in their slots (the slots from PORT_PLAN_C0(0)
 	   on), which each band copies into its own */
 	port_vec constants[PORT_PLAN_SLOTS];
-	int busy;
-	unsigned long draws;
+	int busy;                /* a draw holds the plan, until port_pixel_plan_end */
+	unsigned long draws;     /* this draw's number among those given a plan, over every plan, from 1 */
 	/* the draw's pixels go through the combiners a span at a time (a pixel
 	   program, and HALO2_PORT_PIXEL_SPAN not 0); the registers below 16 a
 	   span sets to 0 first (a bit each: those the program reads, but not
@@ -671,8 +687,9 @@ extern int port_plan_last_told;
 extern struct port_plan_band port_plan_bands[PORT_PLAN_BANDS];
 extern struct port_plan_wait port_plan_waits[PORT_PLAN_BANDS];
 
-/* port_whole_of a value from 0 to 255 or NaN: with both units
-   rounding to the nearest, the value added to 2^23 and taken off again is
+/* Round X, a value from 0 to 255 or NaN, to a whole number as port_whole_of
+   does. The plan's NEAREST allows a faster way: when lrintf and a float sum
+   both round to the nearest, the value added to 2^23 and taken off again is
    the nearest whole number, ties to even */
 static inline __attribute__((always_inline)) long port_plan_whole_of(struct port_pixel_plan const *plan, float x)
 {
@@ -889,10 +906,20 @@ int port_wide_own(struct port_plan_texture const *t);
 
 /* ---- a draw's colour program (graphics_combiners.c, graphics_combiners_eight.c) ---- */
 
-/* a step's work. A sum, a product or a bound with a number has the number in
-   the step; one that is chosen or given out is put in a place first. Two
-   steps can be one where the second alone reads what the first makes: a product
-   and what is added to it, the two bounds of a value */
+/* A step's work on the vectors A, B and C and the step's number.
+   ADD, SUB, MUL and MUL_ADD (A times B, plus C) are sums and products.
+   ADD_NUMBER and MUL_NUMBER take the number in place of B. NUMBER_SUB is the
+   number less A. MUL_ADD_NUMBER is A times the number, plus SECOND.
+   LEAST is the smaller of A and the number, MOST the larger. BOUNDS is LEAST
+   with the number, then MOST with SECOND. BIT is all ones in a lane where A,
+   as a whole number, has none of the number's bits set. PICK is B in the
+   lanes where A is all ones, else C. NUMBER puts the number in a place. OUT
+   gives A out as a part of the color. END stops the program.
+
+   A sum, a product or a bound with a number has the number in the step. A
+   number that is chosen or given out is put in a place first. Two steps can
+   be one where the second alone reads what the first makes: a product and
+   what is added to it, the two bounds of a value */
 #define PORT_DO_WORKS(work) \
 	work(ADD) work(ADD_NUMBER) work(SUB) work(NUMBER_SUB) work(MUL) work(MUL_NUMBER) work(MUL_ADD) work(MUL_ADD_NUMBER) \
 	work(LEAST) work(MOST) work(BOUNDS) work(BIT) work(PICK) work(NUMBER) work(OUT) work(END)
@@ -915,7 +942,8 @@ int port_pixel_code_mode(void);
 
 /* ---- levels kept worked out (graphics_kept.c) ---- */
 
-extern unsigned long port_kept_beats;   /* one a draw, clear or copy of the device's thread, more a wait */
+extern unsigned long port_kept_beats;   /* the clock of the levels' use: one for each draw, clear or copy of the
+                                           device's thread, more when the memory may have changed anywhere */
 
 /* a level kept worked out */
 struct port_kept_level
@@ -933,9 +961,11 @@ struct port_kept_level
 	BYTE *from;
 	size_t room;                         /* the memory of both, 0: none */
 	void *memory;
-	unsigned long checked;               /* the time it was last found right (0: ask again) */
+	unsigned long checked;               /* port_kept_epoch when it was last found right (0: ask again) */
 	unsigned long seen, last;            /* the beats it was last marked in use, and its last read that counted */
-	unsigned times, changes;
+	unsigned times, changes;             /* how many reads counted, and how often its bytes had changed */
+	/* a thread is checking it; a draw, clear or copy wrote its memory lately, so
+	   it is read from there; it is given up, and freed once its readers are done */
 	int busy, written, retired;
 	int alike;                           /* every texel is the first one's word */
 };

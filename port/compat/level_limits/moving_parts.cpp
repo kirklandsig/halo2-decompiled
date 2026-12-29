@@ -2,7 +2,7 @@
 // numbers. A character can walk on a moving part such as the floor of a lift. A path point gives the number of its
 // part, or NONE for the ground. There is room for 100 parts. An invalid number leaves the point or direction unchanged.
 
-#include "../../../src/path_node_bindings.cpp"
+#include "../../../src/ai/movement/path_node_bindings.cpp"
 #include "record_pool_test.h"
 
 enum { ROOM = k_path_node_binding_count, LIFT = 1 };
@@ -15,7 +15,7 @@ extern "C" void __cdecl port_game_note(char const *) { told++; }
 static s_path_object_node node;
 static s_path_object_sector_table table;
 
-/* Returns the object index in the last slot after the game tries to bind the lift's floor to slot number.
+/* Asks the game to bind the lift's floor to the slot that number gives. Returns the object index in the last slot.
    The last slot starts empty, with index NONE. */
 static long last_has(short number)
 {
@@ -28,7 +28,7 @@ static long last_has(short number)
 static void port_test(void)
 {
 	static s_object_header_datum headers[2];
-	static s_path_object_sectors way;
+	static s_pathfinding_sector_owner way;
 	s_pathfinding_object *lift = (s_pathfinding_object *)memory_before_a_wall(sizeof(s_pathfinding_object));
 	point3f const point = { 1.0f, 2.0f, 3.0f };
 	vector3f const step = { 4.0f, 5.0f, 6.0f };

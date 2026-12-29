@@ -21,16 +21,16 @@ A, B, SHAPES, PLACEMENTS, INPUT, COLLECTOR, CALLBACK = [
 @pytest.mark.parametrize('geometry', ['crossed', 'clamped', 'parallel', 'point', 'nonfinite', 'alias'])
 # x87 control words for 24-, 53- and 64-bit significands, respectively.
 @pytest.mark.parametrize('precision', [0x007f, 0x027f, 0x037f])
-@pytest.mark.parametrize('va,name', [(0x2f3920, 'c_havok_capsule_capsule_closest_view::havok_capsule_capsule_agent_closest'),
-                                   (0x2f3d00, 'havok_capsule_capsule_closest_points')])
+@pytest.mark.parametrize('va,name', [(0x2f3920, 'c_physlib_capsule_capsule_closest_view::physlib_capsule_capsule_agent_closest'),
+                                   (0x2f3d00, 'physlib_capsule_capsule_closest_points')])
 def test_capsule_contacts_against_retail(solver_images, precision, va, name, geometry):
     retail, compiled, symbols = solver_images
     entry = {s.va for s in symbols.find(name)}
     assert len(entry) == 1
     # Each list gives the retail address first and the checker address second.
     # Equal cursor and limit values prevent the query from recording timing marks.
-    cursors = [0x480154, next(s.va for s in symbols.find('g_havok_timing_buffer_cursor'))]
-    limits = [0x480158, next(s.va for s in symbols.find('g_havok_timing_buffer_limit'))]
+    cursors = [0x480154, next(s.va for s in symbols.find('g_physlib_timing_buffer_cursor'))]
+    limits = [0x480158, next(s.va for s in symbols.find('g_physlib_timing_buffer_limit'))]
     # Across all seeds, track the retail branches, fallback axes and whether
     # the collector receives a contact.
     paths, axes, admissions = set(), set(), set()

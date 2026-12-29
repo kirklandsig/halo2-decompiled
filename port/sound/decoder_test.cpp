@@ -1,4 +1,6 @@
-/* Decoder format, finite callback input, bounded silent output and release. */
+/* Tests the game's in-memory music decoder (decoder.c): the format it reports, what it asks of the game's
+   read callback, silence within the packet for input that is no music, the end of the input, and the
+   release. */
 #include "checks.h"
 
 struct source {

@@ -106,8 +106,8 @@ static void port_player_window_ready(void)
 		return;
 	if (posix_spawnattr_init(&port_player_attributes) != 0 || posix_spawn_file_actions_init(&port_player_actions) != 0)
 		return;
-	/* the program's own session, so nothing that ends the game's ends the
-	   window; no signal held or ignored in it */
+	/* The message program gets a session of its own, so nothing that ends the
+	   game's ends the window. No signal is held or ignored in it. */
 	sigemptyset(&signals);
 	posix_spawnattr_setsigmask(&port_player_attributes, &signals);
 	sigfillset(&signals);
@@ -203,8 +203,12 @@ static int port_player_copy(int memory, int file, off_t *at)
 	return n == 0;
 }
 
-/* the lines so far into the log, and the standard error to it; 0 when that
-   fails, and then the standard error is unchanged */
+/* Copy the buffered lines to the log and redirect standard error to it.
+   Return 1 if the first copy reaches the end of its input and the
+   redirection succeeds. Otherwise return 0 and leave standard error
+   unchanged. A write error can lose lines even on success. The final
+   copy picks up lines written during the move and does not affect
+   the result. */
 static int port_player_move(void)
 {
 	const int memory = fcntl(2, F_DUPFD_CLOEXEC, 3);
@@ -288,7 +292,7 @@ static int port_player_journal(void)
 	if (getpeername(2, (struct sockaddr *)&peer, &size) != 0 || peer.sun_family != AF_UNIX)
 		return 0;
 	length = strnlen(peer.sun_path, sizeof(peer.sun_path));
-	return length < sizeof(peer.sun_path) && length > sizeof(begins) + sizeof(ends) - 3 &&
+	return length < sizeof(peer.sun_path) && length >= (sizeof(begins) - 1) + (sizeof(ends) - 1) &&
 		strncmp(peer.sun_path, begins, sizeof(begins) - 1) == 0 &&
 		strcmp(peer.sun_path + length - (sizeof(ends) - 1), ends) == 0;
 }
@@ -317,7 +321,8 @@ static int port_player_unread(const struct stat *status)
 	return last && strncmp(last + 1, ".xsession-errors", 16) == 0;
 }
 
-/* looked for at the start: the fault's handler only asks */
+/* Whether make-report.sh is beside the program. It is looked for at the
+   start: the fault's handler only asks. */
 static int port_player_report;
 
 static void port_player_report_look(void)
@@ -372,8 +377,10 @@ static int port_player_to_memory(int system_log)
 	return changed;
 }
 
-/* where the lines go from here on; PORT_LINES_READ when somebody may read
-   them where they go now */
+/* Says where the lines go from here on, and moves the standard error to
+   memory when nobody reads it. Returns PORT_LINES_READ when it stays as it
+   is: somebody may read the lines where they go now, or no memory could be
+   had. */
 static enum port_player_lines port_player_find_lines(void)
 {
 	static const char again[] = "/memfd:" PORT_PLAYER_MEMORY;
@@ -435,7 +442,8 @@ static void port_player_message(char *message, size_t size, const char *text)
 	port_player_capitalize(message);
 }
 
-/* what the player is to send, by the script START that makes it. The log itself has names of the player's folders */
+/* The text a player gets after a crash: how to ask for help. START says how to start the script that makes the file to
+   send. The log itself is not that file, since it has names of the player's folders. */
 #define PORT_ASK_WITH(start) "the game stopped at a fault and has ended. To ask for help, " start " before you play twice more: it " \
 	"puts what a helper needs into one file, report.txt, without your name or your folders."
 
@@ -473,6 +481,7 @@ char ***__cdecl __p__environ(void);
 void port_player_settings(void)
 {
 	static const char *const ours[] = {"HALO2_PORT_", "PORT_ONLINE_"};
+	enum { MORE_COUNT_BYTES = 32 }; /* Room for " and %d more" and the terminating zero. */
 	char line[1024];
 	size_t used = 0;
 	int more = 0;
@@ -491,7 +500,7 @@ void port_player_settings(void)
 			continue; /* the program's own notes to itself */
 		snprintf(shown, sizeof(shown), "%s%s%s%s", used ? ", " : "", name, port_setting_shown(name, equals + 1) ? equals : " (given)",
 			port_settings_from(name) == PORT_SETTING_FILE ? " (settings.txt)" : "");
-		if (more || used + strlen(shown) + 32 > sizeof(line))
+		if (more || used + strlen(shown) + MORE_COUNT_BYTES > sizeof(line))
 		{
 			more++;
 			continue;

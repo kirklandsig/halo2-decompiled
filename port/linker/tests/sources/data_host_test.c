@@ -1,7 +1,12 @@
-/* This program stands in for the host runtime in the data folder tests.
-   It accepts only the console path d:\\maps. It looks for maps in the configured
-   drive folder or in $PORT_TEST_ROOT/d, ignoring case in the host folder name.
-   Even a path cut short counts as a success.
+/* This program stands in for the host runtime and the game in the data folder tests
+   (../data_folder.py). It is linked with port/link/data_folder.c, which looks at the
+   game's data before main and calls the functions here. main prints "main ran", so a
+   test sees that the program went on after the look.
+   port_host_path accepts only the console path d:\\maps. It looks for maps in the folder
+   that HALO2_PORT_DRIVE_D names or in $PORT_TEST_ROOT/d, ignoring case in the host
+   folder name. Even a path cut short counts as a success.
+   Outside Windows, PORT_TEST_WAIT keeps main waiting for 3 seconds, so a test can see
+   that the lines on the data come while the program still runs.
    Outside Windows, PORT_TEST_SLOW sets how many seconds the clock advances
    between readings. */
 #ifdef _WIN32
@@ -17,7 +22,8 @@
 #include <strings.h>
 #include <time.h>
 #include <unistd.h>
-/* (the call's name where a time has 64 bits) */
+/* This takes the place of the clock that data_folder.c reads, by the linker's --wrap option.
+   With 64-bit times, clock_gettime has this name. */
 int __real___clock_gettime64(clockid_t clock, struct timespec *now);
 int __wrap___clock_gettime64(clockid_t clock, struct timespec *now)
 {

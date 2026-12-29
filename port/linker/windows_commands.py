@@ -1,4 +1,5 @@
-"""Build the Windows C compiler commands from those in port/probe.py and port/runtime/test.py."""
+"""Build the Windows C compiler commands from those in port/probe.py and port/runtime/test.py.
+NotMade is the exception that the steps of the Windows build raise to stop it (windows_files.py, windows_link.py)."""
 
 from .commands import link_options_for_probe, with_host_fp
 
@@ -19,11 +20,12 @@ WINDOWS_C_FLAGS = ["-fno-builtin-pow", "-fno-omit-frame-pointer"]
 
 
 def windows_port_c_commands(args, probe, runtime, layer_object):
-    """Return three C compiler commands with the requested floating-point options.
-    "layer" includes the source and layer_object. "runtime" supplies the flags for the Windows runtime
-    and start-up. "port" supplies the flags for the other C files. runtime is the port/runtime/test.py module."""
+    """Return a dictionary of three C compiler commands with the requested floating-point options.
+    "layer" is a whole command: it compiles the compiler layer's runtime, port/compat/msvc_runtime.c, into layer_object.
+    The other two have no source or object yet. "runtime" is for the Windows runtime and start-up, "port" for the
+    port's other C files. The parameter runtime is the port/runtime/test.py module."""
     layer = list(probe.windows_runtime_command(link_options_for_probe(args), layer_object))
-    own = [flag for flag in runtime.WINDOWS_CC if not flag.startswith("-W")] + ["-w"]
+    runtime_command = [flag for flag in runtime.WINDOWS_CC if not flag.startswith("-W")] + ["-w"]
     return {"layer": with_host_fp(layer, args.host_fp),
-            "runtime": with_host_fp(own, args.host_fp) + WINDOWS_C_FLAGS,
+            "runtime": with_host_fp(runtime_command, args.host_fp) + WINDOWS_C_FLAGS,
             "port": with_host_fp(list(probe.WINDOWS_PORT_CC), args.host_fp) + WINDOWS_C_FLAGS}

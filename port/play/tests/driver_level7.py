@@ -13,7 +13,10 @@ from tests.common import AHEAD, ORIGIN, Waits, a_driver, check, in_world
 from tests.driver_levels import level_reads
 
 ROOM, ON_LIFT = (0.3, 109.5, 52.0), (0.5, 83.0, 40.0)
-# a script's calls as level_state.py records them, under way and in a wait of its own
+# A script's calls as level_state.py records them: functions by number, the innermost first. f21 is the wait function.
+# RUNS represents a running script. WAITING represents one waiting for its own condition.
+# An empty string means the driver has no recorded calls for the script.
+# The waits of this level only ask whether a script is there and whether its string is empty.
 RUNS, WAITING = "f33,f21,f0", "f13,f21,f0"
 # Script 224 wakes 221 when the hall's south door is free. Script 208 has yet to start.
 BEFORE_SOUTH_DOOR = {208: "", 224: "f5,f21,f0"}
@@ -127,7 +130,7 @@ def enemies_of_the_first_room():
 
 @check
 def passage_is_held():
-    """Its end, until nobody has been near for 240 ticks."""
+    """The unit holds the end of the passage until nobody has been near for 240 ticks."""
     w, foe = Waits("mouth7", since=700), [Actor(5, 0, 6, (0.0, 82.0, 52.0), 2, 1.0)]
     for tick, who, done in ((710, foe, False), (1000, foe, False), (1100, [], False), (1230, [], False),
                             (1245, [], True)):
@@ -137,8 +140,9 @@ def passage_is_held():
 
 @check
 def lift_in_the_shaft():
-    """Before it, onto the middle of its plate, and off below. From the plate's side back to its middle every 40 ticks, and
-    at once after the level was set back."""
+    """The unit goes onto the middle of the lift's plate, rests there on the way down and passes the goal at the shaft's
+    foot. From the plate's side it is pushed back to the middle every 40 ticks, and at once after the level was set
+    back."""
     w = Waits("lift7")
     pushed = []
     w.d.push = lambda pos, fw, to, *_: pushed.append(to)
@@ -164,9 +168,10 @@ def drop_behind_the_core():
 
 @check
 def off_the_lift_s_lip():
-    """While the lift goes, a jump off each of its plate's three sills, the west one over the bridge too, and from its open
-    north end, before anything else and not broken off. None from the plate itself, none while it stands at the top or at the
-    shaft's foot, none on another goal."""
+    """While the lift goes, the unit jumps back to the middle from each of the plate's three sills and from its open north
+    end. A sill is a gap in the curb round the plate, 0.3 lower. The west one counts over the bridge too. The jump comes
+    before anything else and is not broken off. There is none from the plate itself, none while the lift stands at the
+    top or at the shaft's foot, and none on another goal."""
     d, jumps = Waits("lift7").d, []
     d.push = lambda pos, fw, to, *_, jump=False: jumps.append((to[0], jump)) or d.s.update(pending={"t0": 900, "n": 16})
     for goal, pos, made in (("lift7", (5.1, 82.0, 30.1), True), ("lift7", (-5.1, 82.0, 30.1), True),
@@ -238,13 +243,27 @@ def nothing_left_to_fire():
         assert bool(d.fight(1.0, 1000, (x, 83.0, 22.0), AHEAD)) == fights, (goal, x, rounds, near)
 
 
+@check
+def weapon_in_the_last_fight():
+    """With nothing left to fire, the unit goes to one of the last room's weapons even under fire, from where the game
+    sets it back to. With rounds left it does not."""
+    for rounds, goes in (((0, 0), True), ((40, 0), False)):
+        d, _, log = a_driver()
+        d.begin_level(1.0, 100, ORIGIN, "boss7", "a check")
+        at = tuple(d.unframe((128.7, 1.3))) + (d.s["origin"][2] + 40.0 - level6.START[2],)
+        d.s.update(rounds=rounds, hit_at=995, vitality=Vitality(30.0, 70.0, 1.0, 0.6))
+        assert bool(d.take(1000, at, AHEAD)) == goes, (rounds, log)
+        assert not goes or geometry.flat(d.frame(d.s["take"]["place"]), (134.82, 1.07)) < 0.01, d.s["take"]
+
+
 # ---- the hall and the room behind it
 
 
 @check
 def hall_under_the_ledge():
-    """Wait for the shield to recover and for script 221 to signal that the south door is free.
-    Restoring a save from before that signal sends the unit back to the stand until the door is free again."""
+    """Check that the unit waits for its shield to recover and for script 221 to signal that the south door is free.
+    The driver remembers the tick of the first signal even when the script's string becomes empty.
+    Restoring a save from before that tick sends the unit back to the stand until the door is free again."""
     w, full, low = Waits("yard7"), Vitality(30.0, 70.0, 1.0, 1.0), Vitality(30.0, 70.0, 1.0, 0.4)
     d, at = w.d, level7.YARD
     d.s["threads"] = BEFORE_SOUTH_DOOR
@@ -261,8 +280,9 @@ def hall_under_the_ledge():
 
 @check
 def cover_of_the_seventh_level():
-    """In that hall behind the wall at its north end, by the unit's own side, and none from the ledge; in the room
-    behind it the corners beside its south door."""
+    """Check the routes to cover in two rooms. In the hall under the ledge they lead behind the wall at its north end, by
+    the unit's own side. There is none from the ledge. In the room behind the hall they lead to the corners beside its
+    south door."""
     d = Waits("yard7").d
     for at, first, count in (((-2.7, 55.0), (-3.1, 61.0), 4), ((2.7, 55.0), (3.1, 61.0), 4),
                              ((-2.5, 64.0), (-3.0, 65.0), 3)):
@@ -364,7 +384,11 @@ def ramp_of_the_last_building():
         assert [place[:2] for _, place in w.stood] == ([level7.RAMP_LEE[:2]] if held else []), (tick, squads, w.stood)
         w.stood.clear()
     assert w.wait(4067, (146.5, -2.0, 26.5), 6900) and w.stood[0][1][:2] == level7.RAMP_LEE[:2], w.stood
-    way = level7.WORLD_WAYS["lee7"]
+    # (the pocket beside the stair is near the corner, but a wall is between: the unit goes round, however long it stood)
+    pocket = (156.0, -5.26, 27.95)
+    assert w.wait(4067, pocket, 9000) and w.wait(4067, pocket, 10300) and len(w.stood) == 3, w.stood
+    way, (out, joins) = level7.WORLD_WAYS["lee7"], levels.LEADS["lee7"][0]
+    assert geometry.flat(out[0], pocket) < 0.1 and geometry.flat(out[-1], way[joins]) < 2.5 and joins == len(way) - 2
     assert way[-1] == level7.RAMP_LEE and max(math.dist(a, b) for a, b in zip(way, way[1:])) <= 4.5, way
 
 
@@ -382,9 +406,10 @@ def way_back_to_the_ramps_corner():
 
 @check
 def scene_before_the_flight():
-    """The scene behind volume 53 can begin before the unit counts as having been in the volume. It then sits in the
-    flying vehicle, high over nothing: it stays there, the goal is passed, and the flight begins, for no road of another
-    level leads anywhere here. After the flight nothing is steered while the seat is still read."""
+    """Check that the driver starts the flight even if the scene begins before the driver counts volume 53 as reached.
+    The scene puts the unit in the flying vehicle high above open space. The unit stays aboard because no road
+    from another level leads anywhere here. The driver passes goals 4053 and scene7 and starts fly7.
+    After the flight the driver stops steering even if the seat reading remains."""
     d, lines_sent, _ = a_driver()
     d.begin_level(1.0, 100, ORIGIN, 4053, "a check")
     d.look = None

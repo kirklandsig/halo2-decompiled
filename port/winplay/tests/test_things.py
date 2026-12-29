@@ -205,7 +205,8 @@ CUT_LINES = {"cuts": {9: {"tests": [(31, "is", 1)], "things": [(380, 91), (379, 
 
 
 def cut_run(lines, kind=CutWorld, limit=260.0, **kw):
-    """A CutWorld with a blade that lies about, by a way file of these LINES: the world, the level answer."""
+    """Run a CutWorld, or a world of KIND, where a blade lies about, with a way file of these LINES.
+    Return the world and the level answer."""
     ways = dict(stand_in_ways({}, file="a way"), **lines)
     return fire_world_run(watcher=CutWatcher, kind=kind, foe_until=-1.0, foe=FAR, fight=True, limit=limit,
                           rounds=((0, 0), (30, 0)), lying=[[1.0, 2.5, 1.0], [30, 90]], ways=ways, **kw)
@@ -416,7 +417,9 @@ def level_flight_unasked():
 
 
 def check_flight_edges(answer):
-    """Check which steps back are safe beside a marked edge."""
+    """Check which steps back are safe beside a marked edge.
+    Also check that edge_holes() gives the avoided places of a volume with an "edges" line only while the unit
+    goes for that volume."""
     ways, track, before = answer.ways, answer.track, answer.passed
     answer.track = [{"at": [float(k), 0.0, 1.0]} for k in range(5)]
     answer.passed = []
@@ -435,7 +438,8 @@ def check_flight_edges(answer):
 
 
 def check_flight_goals(answer):
-    """Skip a goal once its script global says that the story has passed it."""
+    """Check that a goal is skipped once its script global says that the story has passed it.
+    A global that cannot be read skips nothing."""
     before, ways, value = answer.passed, answer.ways, answer.watch_value
     answer.passed = []
     answer.ways = dict(ways, overs={9: {"tests": [(23, "is", 1)], "most": 900.0}})

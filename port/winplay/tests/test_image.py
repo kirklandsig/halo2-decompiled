@@ -28,7 +28,9 @@ def link_reader_import():
 
 @check
 def image_header_boundaries():
-    """Only the process search requires MZ and all 60 header bytes in the first 4096."""
+    """Check where the two readers of an image's header differ.
+    image_header(), used to find the process, needs MZ and all 60 header bytes in the first 4096.
+    ImageCode, which gives the file's bytes by address, needs neither."""
     with scratch_folder() as folder:
         path = os.path.join(folder, "test.exe")
         head = bytearray(4096)
@@ -123,8 +125,9 @@ def left_out_images():
 
 @check
 def left_out_list():
-    """The list of port files beside an image: one built from a scratch form counts as left out too, and an image with no list
-    says nothing of it."""
+    """Read which port files were left out of an image from the list beside it.
+    A file built from another source in its place (--windows-source) counts as left out too.
+    An image with no list gives an empty result."""
     with scratch_folder() as d:
         with open(os.path.join(d, image.PORT_FILES_NAME), "w") as f:
             f.write("file\tWindows build\tnote\nport/library/a.c\tbuilt\tfrom x.c in its place "
@@ -138,7 +141,8 @@ def left_out_list():
 
 @check
 def names_missing_images():
-    """Names an image lacks fail the link's step too, with a flag of their own; the harness's message names it and the names."""
+    """Check that the harness refuses to run when the image lacks names.
+    Its message lists the missing names and the flag --allow-missing. With that flag the run goes on."""
     with Stage() as stage:
         env = dict(stage.env(), FAKE_NAMES_REFUSED="example_gone")
         status, o, err = capture(stage.argv("--no-data", "--tag", "gone", "--name", "gone"), env)
@@ -179,7 +183,7 @@ def names_missing():
     is in a file that refers to one. It makes no such link for other crashes or a time limit.
     Without the list, the report says nothing about missing names."""
     with Stage() as stage:
-        mine = "src/%s.cpp" % stage.source
+        mine = stage.source_path
         env = dict(stage.env("crash"), FAKE_NAMES_MISSING=mine)
         status, out, err = capture(stage.argv("--no-data", "--tag", "holes", "--name", "holes"), env)
         assert status == 0, err + out

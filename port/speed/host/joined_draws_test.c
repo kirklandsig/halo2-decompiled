@@ -32,7 +32,7 @@
 #define TEST_WORDS (TEST_SIDE * TEST_SIDE)
 #define TEST_TEXELS 64
 #define TEST_DRAWS 400
-#define TEST_LARGE 40
+#define TEST_LARGE 40       /* the triangles of a large draw: more than PORT_RASTER_JOIN_COUNT, so it never joins */
 #define TEST_COPIES 8
 
 /* all the memory of a scene: two targets, the depth, two textures, copies */
@@ -88,7 +88,7 @@ static struct port_triangle_list test_by_corners(struct port_triangle const *lis
 {
 	static struct port_vertex_out vertices[3 * TEST_LARGE];
 	static unsigned corners[TEST_LARGE][3];
-	struct port_triangle_list const out = { NULL, vertices, (unsigned const (*)[3])corners, count };
+	struct port_triangle_list const out = { NULL, vertices, (unsigned const (*)[3])corners, count, 3 * count };
 	unsigned t, i;
 	for (t = 0; t < count; t++)
 		for (i = 0; i < 3; i++)
@@ -107,7 +107,8 @@ static struct port_triangle_list test_by_corners(struct port_triangle const *lis
 }
 
 /* a program: the first colour times stage 0's texel, and a constant; or,
-   with fog, the texel weighed against the fog's colour */
+   with fog, the texel weighed against the fog's colour. test_weighing_program
+   in test_twice.h explains the words of a color program. */
 static void test_program(struct port_pixel_state *p)
 {
 	p->on = p->program = 1;
@@ -300,6 +301,8 @@ static void test_scene(int join_and_index, struct test_memory *m, unsigned long 
 			test_texture(&drawn.samplers[0], m->targets[c.at], TEST_SIDE);
 		else
 			test_texture(&drawn.samplers[0], m->texels[c.texture], TEST_TEXELS);
+		/* test_square gives the coordinates as fractions of the texture. A texture in rows is read by texels, so
+		   they are multiplied by its side. */
 		for (k = 0; k < count; k++)
 			for (i = 0; i < 3; i++)
 			{
@@ -317,6 +320,8 @@ static void test_scene(int join_and_index, struct test_memory *m, unsigned long 
 		else
 			port_raster(&target, list, count, c.box[0], c.box[1], c.box[2], c.box[3], c.mask, &drawn);
 		fesetround(FE_TONEAREST);
+		/* The device moves the epoch on by one after each draw. Any further step tells the queue that the memory
+		   may have changed, and then the next draw does not join. */
 		port_memory_epoch++;
 	}
 	port_raster_finish();

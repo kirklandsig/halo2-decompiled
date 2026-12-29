@@ -1,5 +1,6 @@
-/* port: who jumps on a copy's screen, in the full house. full_house_test.cpp
-   includes this file and nothing else does.
+/* port: Measure sudden changes of motion on each copy's screen in the full
+   house. Start at jumps_frame for players on foot and jumps_of_a_drive for
+   vehicles. full_house_test.cpp and full_house_plans_test.cpp include this file.
 
    Each time the tick changes, a copy checks how far each player on foot
    moves across the screen's world along the ground. A player runs at most
@@ -19,7 +20,10 @@
    simulation_object_move_at_once 0xaab40). A vehicle it moves at once too, and
    draws where it is.
 
-   DIR/NAME-jumps has a line for each jump. A separate line with zero
+   DIR/NAME-jumps has a line for each jump: the clock that all copies share, the
+   player, whose jump it is (JUMP_OTHERS and so on below), its size, and the places
+   it went from and to. The size is a distance for a player on foot, and the
+   change of motion per tick for a vehicle. A separate line with zero
    distance marks a player the test moves on purpose. The last line counts
    comparisons for players on foot on other machines, players on foot on
    this machine, drivers on other machines and drivers on this machine,
@@ -33,6 +37,7 @@ bool simulation_object_get_smoothed_position(long index, vector3f *position);
 enum
 {
 	JUMP_NOTES = 20000,		/* the room for lines */
+	JUMP_BYTES_PER_LINE = 100,
 	JUMP_TICKS = 4			/* two looks that are more ticks apart are not held against each other */
 };
 static const real JUMP_STEP = 0.25f;	/* in one tick, on the ground: three times a run */
@@ -50,10 +55,10 @@ enum
 
 static struct { unsigned int clock; long player; long whose; real step; real from[3]; real to[3]; } jump_notes[JUMP_NOTES];
 static long jump_count;
-static long jump_ticks[4];		/* looked at: another's player, an own one, another's vehicle, an own driver's */
+static struct { long others_on_foot, own_on_foot, others_driving, own_driving; } jump_comparisons;
 static struct { long vehicle; bool has_way; real at[3]; real way[2]; } jump_drives[PLAYERS];
-static real jump_way[2], jump_fastest;	/* how far this copy's vehicles went and the others', and the fastest
-					   way in a tick that was not a jump */
+static real jump_way_own, jump_way_others;	/* distances driven by local and remote players over the intervals compared */
+static real jump_fastest;			/* greatest distance per tick without a jump */
 static real jump_last[PLAYERS][3];
 static long jump_unit[PLAYERS];
 static long jump_game_time;
@@ -79,12 +84,14 @@ static void jump_note(long player, long whose, real step, const real *from, cons
 {
 	if (jump_count >= JUMP_NOTES)
 		return;
-	jump_notes[jump_count].clock = port_link_test_shared_milliseconds();
-	jump_notes[jump_count].player = player;
-	jump_notes[jump_count].whose = whose;
-	jump_notes[jump_count].step = step;
-	memcpy(jump_notes[jump_count].from, from, sizeof(jump_notes[0].from));
-	memcpy(jump_notes[jump_count++].to, to, sizeof(jump_notes[0].to));
+	auto &note = jump_notes[jump_count];
+	note.clock = port_link_test_shared_milliseconds();
+	note.player = player;
+	note.whose = whose;
+	note.step = step;
+	memcpy(note.from, from, sizeof(note.from));
+	memcpy(note.to, to, sizeof(note.to));
+	jump_count++;
 }
 
 /* the vehicle that a player drives, or NONE */
@@ -95,15 +102,29 @@ static long driven_by(long player)
 	return vehicle && vehicle->object_type == _object_kind_vehicle && vehicle->driver_index == unit ? parent : NONE;
 }
 
-/* a vehicle that a player drives, this many ticks after the last look */
+/* Measure the horizontal change in position or velocity. Jump thresholds use
+   single precision throughout. The walk test's horizontal_step uses sqrt in double precision. */
+static real jump_horizontal_step(const real *now, const real *last)
+{
+	real x = now[0] - last[0], y = now[1] - last[1];
+	return sqrtf(x * x + y * y);
+}
+
+/* Checks the vehicle this player drives, if any, passed ticks after the
+   last look. A change in motion per tick of JUMP_VEHICLE or more counts
+   as a jump. The first interval supplies the motion for the next comparison.
+   Only intervals with a comparison count toward the distance driven and
+   the greatest speed without a jump (jump_fastest). */
 static void jumps_of_a_drive(long player, long passed)
 {
 	long vehicle = driven_by(player);
-	bool own = (house.own_mask >> player & 1) != 0, looked = vehicle != NONE && jump_drives[player].vehicle == vehicle && passed > 0 && passed <= JUMP_TICKS;
-	jump_drives[player].vehicle = vehicle;
+	auto &drive = jump_drives[player];
+	bool own = (house_samples.own_mask >> player & 1) != 0;
+	bool looked = vehicle != NONE && drive.vehicle == vehicle && passed > 0 && passed <= JUMP_TICKS;
+	drive.vehicle = vehicle;
 	if (vehicle == NONE)
 	{
-		jump_drives[player].has_way = false;
+		drive.has_way = false;
 		return;
 	}
 	point3f middle;
@@ -111,23 +132,23 @@ static void jumps_of_a_drive(long player, long passed)
 	real at[3] = {middle.x, middle.y, middle.z}, way[2] = {0.0f, 0.0f};
 	if (looked)
 	{
-		way[0] = (at[0] - jump_drives[player].at[0]) / (real)passed;
-		way[1] = (at[1] - jump_drives[player].at[1]) / (real)passed;
-		if (jump_drives[player].has_way)
+		way[0] = (at[0] - drive.at[0]) / (real)passed;
+		way[1] = (at[1] - drive.at[1]) / (real)passed;
+		if (drive.has_way)
 		{
-			real x = way[0] - jump_drives[player].way[0], y = way[1] - jump_drives[player].way[1], step = sqrtf(x * x + y * y);
+			real step = jump_horizontal_step(way, drive.way);
 			real went = sqrtf(way[0] * way[0] + way[1] * way[1]);
-			jump_ticks[own ? 3 : 2]++;
-			jump_way[own ? 0 : 1] += went * (real)passed;
+			(own ? jump_comparisons.own_driving : jump_comparisons.others_driving)++;
+			(own ? jump_way_own : jump_way_others) += went * (real)passed;
 			if (step < JUMP_VEHICLE && went > jump_fastest)
 				jump_fastest = went;
 			if (step >= JUMP_VEHICLE)
-				jump_note(player, own ? JUMP_OWN_VEHICLE : JUMP_OTHERS_VEHICLE, step, jump_drives[player].at, at);
+				jump_note(player, own ? JUMP_OWN_VEHICLE : JUMP_OTHERS_VEHICLE, step, drive.at, at);
 		}
 	}
-	jump_drives[player].has_way = looked;
-	memcpy(jump_drives[player].at, at, sizeof(at));
-	memcpy(jump_drives[player].way, way, sizeof(way));
+	drive.has_way = looked;
+	memcpy(drive.at, at, sizeof(at));
+	memcpy(drive.way, way, sizeof(way));
 }
 
 /* one frame in the map: each player, once when the tick changes */
@@ -153,12 +174,12 @@ static void jumps_frame(void)
 			jump_unit[i] = NONE;
 			continue;
 		}
-		bool own = (house.own_mask >> i & 1) != 0;
+		bool own = (house_samples.own_mask >> i & 1) != 0;
 		/* a copy that did several ticks at once drew only the last */
 		if (jump_unit[i] == unit && passed > 0 && passed <= JUMP_TICKS)
 		{
-			real x = place[0] - jump_last[i][0], y = place[1] - jump_last[i][1], step = sqrtf(x * x + y * y);
-			jump_ticks[own]++;
+			real step = jump_horizontal_step(place, jump_last[i]);
+			(own ? jump_comparisons.own_on_foot : jump_comparisons.others_on_foot)++;
 			if (step > JUMP_STEP * (real)passed)
 				jump_note(i, own ? JUMP_OWN : JUMP_OTHERS, step, jump_last[i], place);
 		}
@@ -170,22 +191,23 @@ static void jumps_frame(void)
 static void jumps_anew(void)
 {
 	jump_count = 0;
-	memset(jump_ticks, 0, sizeof(jump_ticks));
-	jump_way[0] = jump_way[1] = jump_fastest = 0.0f;
+	memset(&jump_comparisons, 0, sizeof(jump_comparisons));
+	jump_way_own = jump_way_others = jump_fastest = 0.0f;
 	for (long i = 0; i < PLAYERS; i++)
 		jump_unit[i] = jump_drives[i].vehicle = NONE;
 }
 
 static void jumps_end(const char *directory)
 {
-	static char text[(JUMP_NOTES + 1) * 100];
+	static char text[(JUMP_NOTES + 1) * JUMP_BYTES_PER_LINE];
 	char file[1024];
 	int at = 0;
 	for (long i = 0; i < jump_count; i++)
 		at += sprintf(text + at, "%u %ld %ld %.3f %.2f %.2f %.2f %.2f %.2f %.2f\n", jump_notes[i].clock, jump_notes[i].player, jump_notes[i].whose,
 			jump_notes[i].step, jump_notes[i].from[0], jump_notes[i].from[1], jump_notes[i].from[2], jump_notes[i].to[0], jump_notes[i].to[1],
 			jump_notes[i].to[2]);
-	at += sprintf(text + at, "0 -1 %ld %ld %ld %ld 0 0 0 0\n", jump_ticks[0], jump_ticks[1], jump_ticks[2], jump_ticks[3]);
+	at += sprintf(text + at, "0 -1 %ld %ld %ld %ld 0 0 0 0\n", jump_comparisons.others_on_foot, jump_comparisons.own_on_foot,
+		jump_comparisons.others_driving, jump_comparisons.own_driving);
 	path(file, directory, house_file("jumps"));
 	check(jump_count < JUMP_NOTES && port_link_test_write(file, text, at) == 0, "and who jumped on its screen");
 }

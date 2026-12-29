@@ -1,4 +1,5 @@
-"""Replace map names in reports with map A, map B and so on. Runs share a key under build/play.
+"""Replace map names in reports with map A, map B and so on. Runs share a key under build/play: a file with a line
+for each map, which has its letter, a tab and its file name in lower case.
 Each new name gets the next letter when a report first needs it."""
 import os
 import re
@@ -8,7 +9,7 @@ from harness import PLAY_OUT
 
 LETTERS_FILE = os.path.join(PLAY_OUT, "map-letters.tsv")
 # the copies of the maps that the game makes on its cache drives: their name is the game's own
-# (src/cache_file_cleanup.cpp)
+# (src/maps/cache_file_cleanup.cpp)
 CACHE_RE = re.compile(r"^cache\d+\.map$", re.IGNORECASE)
 # LETTERS_LOCK_WAIT limits the wait in seconds when the lock can be checked and is still fresh.
 # After LETTERS_LOCK_STALE seconds, assume the owner has died and try to remove the lock.
@@ -70,7 +71,8 @@ class LettersLock:
 
 
 class MapLetters:
-    """A local copy of the shared key. Check the file again under the lock in case another run added the name."""
+    """Gives each map name its letter, from a local copy of the shared key. For a name that the copy lacks, letter
+    reads the file again under the lock in case another run added the name."""
 
     def __init__(self, path=LETTERS_FILE):
         self.path, self.key = path, {}

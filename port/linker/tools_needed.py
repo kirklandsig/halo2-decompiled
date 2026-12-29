@@ -11,14 +11,13 @@ from .host import HOST_LINK_FILES, HOST_LINK_PACKAGE, host_link_files
 from .port_files import port_link_files
 
 
-# the package that has each tool on Debian and Ubuntu
+# Debian and Ubuntu packages to suggest when a required tool is missing.
 TOOL_PACKAGES = {
     "clang": "clang", "clang++": "clang", "gcc": "gcc", "g++": "g++",
     "ld.bfd": "binutils", "ld.lld": "lld", "nm": "binutils", "readelf": "binutils",
     "objcopy": "binutils", "objdump": "binutils", "c++filt": "binutils",
     "lld-link": "lld", "llvm-readobj": "llvm", "llvm-dlltool": "llvm", "llvm-nm": "llvm",
-    "llvm-objcopy": "llvm", "llvm-undname": "llvm", "opt": "llvm", "strace": "strace",
-    "wine": "wine",
+    "llvm-undname": "llvm", "opt": "llvm", "wine": "wine",
 }
 
 

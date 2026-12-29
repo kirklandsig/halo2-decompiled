@@ -1,18 +1,18 @@
-# port/menus/scripts/profiles.txt: a scripted gamepad (port/runtime's format)
-# for the profiles: the slow presses to the main menu (those of port/play's
-# campaign-slow.txt, at 60, 105 and 150 s, once the title screen is up; the
-# first profile is made at the start and signed in), then the settings' profile
-# list, a second profile made there with its name keyboard (the game then opens
-# its edit menu, and B saves it), that second profile picked (the list focuses
-# the signed-in profile, its last entry, each time it opens, so one up reaches
-# the second), its actions, its deletion confirmed in the choice dialog, and B
-# back out of each screen to the main menu. Times are seconds after the game's
-# input start-up; each step's comment names the screen the press is meant for
-# and, in brackets, the screen id the game source gives it
-# (port/menus/README.md). A d-pad move is a tap: down for exactly one of the
-# game's reads, so it moves the focus once at any frame rate (the runner
-# appends the taps to the followed script once the game runs;
-# port/menus/README.md). The next press comes 12 s after it.
+# port/menus/scripts/profiles.txt checks that a signed-in player can
+# create and delete a second profile without signing out.
+#
+# The opening presses from port/play's campaign-slow.txt create and sign in
+# the first profile. In Settings, B saves the second profile from its edit
+# menu. The list opens on the signed-in profile at the bottom. One tap up
+# focuses the second profile and A opens its actions. After deleting it,
+# the player backs out to the main menu and cancels sign-out.
+#
+# Times count seconds from the start of gamepad input. Brackets give the
+# screen ID and focused row before the press. Both dialogs use screen 0x7.
+# Each has its own dialog ID, 0x70 for delete and 0x30 for sign out.
+# A d-pad tap moves the focus once in one read. The next press comes 12 s later.
+# With --ready the runner appends each step to the copy the game follows
+# and sends every press as a tap (port/menus/docs/writing_a_path.md).
 # menus: --seconds 660
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

@@ -30,10 +30,12 @@
    (port_target_counts.pixels). For a draw whose answer may come later,
    port_raster_list answers 0 and its pixels go there at the next wait for every draw.
 
-   HALO2_PORT_RASTER_QUEUE: unset or 1, draws are queued; notes, and lines of
-   counts on the error output now and then; check, and stages' bytes compared
-   at handover unless an earlier draw may change them; 0, each draw drawn at
-   once by the device's own thread. */
+   HALO2_PORT_RASTER_QUEUE controls the queue. Unset or 1 enables it.
+   With 0 the device thread draws each draw at once. With notes the queue
+   also prints counts to the error output from time to time.
+   With check it also compares texture and palette hashes at handover.
+   It skips a stage if its texture overlaps an earlier queued target or
+   depth buffer. The overlap test does not check the palette. */
 
 #define _GNU_SOURCE
 
@@ -71,7 +73,8 @@ int port_raster_queue_notes;
 static int port_raster_queue_check;
 
 /* whether the queue's next place holds a small draw that is not in the queue
-   yet ("small draws joined"): the next draw may join it */
+   yet ("small draws joined"): the next draw may join it.
+   port_raster_held_out puts the draw held into the queue, if there is one */
 static int port_raster_held;
 static void port_raster_held_out(void);
 
@@ -215,8 +218,10 @@ static void port_raster_wait_drawn(unsigned long first)
 	}
 }
 
-/* until the draws before FIRST are drawn; or with PORT_WAIT_ALL until every
-   queued one is, and then their pixels counted (the device's thread alone) */
+/* Waits until the draws before FIRST are drawn. With PORT_WAIT_ALL it ignores
+   FIRST, waits until every queued draw is drawn and then adds their pixels to
+   port_target_counts.pixels. That is for the device's thread alone. KIND also
+   says under which kind the notes count the wait. */
 void port_raster_drain_until(unsigned long first, enum port_wait_kind kind)
 {
 	int const all = kind == PORT_WAIT_ALL;
@@ -271,9 +276,12 @@ unsigned long port_raster_queued_pixels(void)
 	return written;
 }
 
-/* the memory's epoch (graphics_target.h) as this file's own draws, clears and
-   copies leave it: the device moves it on by one after each. Where it has
-   gone further than that, the memory may have changed */
+/* The memory epoch the queue expects after its own writes.
+   The device advances the epoch after a software draw, a clear
+   or a copy back to a swizzled target. It skips zero on wraparound.
+   The queue expects an increase of one even then. See graphics_target.h
+   and graphics_queue_rows.c. If the actual epoch differs, something else
+   may have changed the memory. */
 static unsigned long port_raster_epoch;
 static int port_raster_moved;   /* it had, at the last draw */
 
@@ -351,6 +359,15 @@ static inline __attribute__((always_inline)) void port_raster_drain_and_invalida
 	port_raster_drain();
 	port_pixel_kept_moved();
 	port_pixel_kept_tidy(port_raster_queued_count, port_raster_queued_count);
+}
+
+/* Returns 1 while a wait for every draw has nothing to do: no drawing thread has started, and no texture level or written
+   range is kept. port_raster_wait asks this before it waits, so asking counts as a wait: from the first one on, draws may
+   be queued. */
+int port_raster_unused(void)
+{
+	port_raster_queue_begun();
+	return !port_pipe_threads && port_pixel_kept_none();
 }
 
 /* Waits for all queued drawing to finish and adds its pixels to the device's count. */
@@ -431,9 +448,10 @@ void port_raster_place_filled(void)
    draw, and any draw under the queue's check.
 
    Each draw that joins has at most PORT_RASTER_JOIN_COUNT triangles, the
-   draw they make at most PORT_RASTER_JOIN_MOST. And nothing
-   is joined while the queue's lists hold more than they keep: they are
-   given back as the queue's places go round, which joined draws hold up.
+   draw they make at most PORT_RASTER_JOIN_MOST. And nothing is joined
+   while the triangle buffers together hold more than PORT_QUEUED_KEPT
+   bytes. A place can take a smaller buffer only when its turn comes round
+   again, and a draw that joins another does not move the queue on.
 
    HALO2_PORT_RASTER_JOIN=0: never. */
 #define PORT_RASTER_JOIN_COUNT 32       /* the most triangles of a draw that joins, or is held */
@@ -470,8 +488,10 @@ static int port_raster_reads_pushed(struct port_pixel_state const *pixel)
 		pixel->texture_modes[3] == PORT_MODE_BUMP;
 }
 
-/* a small draw put behind the one held, where all but its triangles is the
-   same: 1 when it is */
+/* Tries to append a small draw's triangles to the held draw.
+   The two draws must match in everything except their triangles
+   and the mip levels their stages do not read.
+   Returns 1 if it appends them or 0 if it leaves the held draw intact. */
 static int port_raster_join(struct port_target const *target, struct port_triangle_list const *list, DWORD x0, DWORD y0,
 	DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state const *pixel)
 {
@@ -627,27 +647,40 @@ void port_raster_wait_memory(void const *bits, size_t bytes)
 
 /* ---- the device's draw ---- */
 
-/* a draw drawn here and now, whole, by this thread alone; the pixels written.
-   The visibility check compares a queued draw's count with it */
+/* the triangles of a draw made at once, which has no place in the queue */
+static struct port_queued_triangles port_raster_at_once;
+
+/* Draws a draw here and now, by this thread alone: at once, or piece by piece if there is no memory for all its triangles.
+   Returns the pixels written. The visibility check compares a queued draw's count with it. */
 static unsigned long port_raster_alone(struct port_target const *target, struct port_triangle_list const *list,
 	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel)
 {
-	static struct port_queued_triangles own;   /* (in no place of the queue) */
+	struct port_band_triangles piece;
 	struct port_raster_holes holes;
 	struct port_pixel_plan *plan;
 	unsigned long written = 0, weighed;
+	unsigned from;
+	int whole;   /* there is memory for all the triangles */
 	x1 = x1 < target->width ? x1 : target->width;
 	y1 = y1 < target->height ? y1 : target->height;
-	if (x0 >= x1 || y0 >= y1 || !port_queued_triangles_put(&own, list, 0))
+	if (x0 >= x1 || y0 >= y1)
 		return 0;
+	whole = port_queued_triangles_put(&port_raster_at_once, list, 0);
+	if (whole)
+		piece = port_raster_at_once.band_list;
 	port_raster_holes_of(&holes);
 	port_raster_holes_hold(&holes);
 	plan = pixel ? port_pixel_plan_begin(pixel) : NULL;   /* (none with HALO2_PORT_PIXEL_PLAN=0: interpreted) */
 	port_pixel_plan_dark(plan, pixel, mask);
-	port_raster_plan_own(plan, target, pixel, &own.band_list);
-	if (port_raster_bands_of(target, &own.band_list, x0, y0, x1, y1, pixel, plan, 1, NULL, &weighed))
-		written = port_raster_band(target, &own.band_list, x0, y0, x1, y1, mask, pixel, plan, 0, 1, NULL);
-	port_pixel_counts.perspective += weighed;
+	for (from = 0; from < list->count; from += piece.count)
+	{
+		if (!whole)
+			port_triangles_piece(&piece, list, from);
+		port_raster_plan_own(plan, target, pixel, &piece);
+		if (port_raster_bands_of(target, &piece, x0, y0, x1, y1, pixel, plan, 1, NULL, &weighed))
+			written += port_raster_band(target, &piece, x0, y0, x1, y1, mask, pixel, plan, 0, 1, NULL);
+		port_pixel_counts.perspective += weighed;
+	}
 	port_pixel_plan_end(plan);
 	port_raster_holes_hold(NULL);
 	return written;
@@ -761,8 +794,9 @@ unsigned long port_raster_list(struct port_target const *target, struct port_tri
 	struct port_pixel_state own;
 	int later;
 	port_raster_epoch_own();
-	/* (else a frame's end does it, but a run that shows its frames nowhere
-	   copies none and may never wait for every draw) */
+	/* Every 1024 draws, tidy the kept levels. A frame's end does it too, but
+	   a run that shows its frames nowhere copies none and may never wait for
+	   every draw. Not while a draw is held: the queued count leaves it out. */
 	if ((++since & 1023) == 0 && !port_raster_held)
 		port_pixel_kept_tidy(port_raster_queued_count, __atomic_load_n(&port_raster_drawn_count, __ATOMIC_ACQUIRE));
 	/* a draw that writes no colour still runs its depth and stencil tests, and

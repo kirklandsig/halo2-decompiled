@@ -2,7 +2,7 @@
 // With GAME_BUILD on, the angles share one random draw and the offsets share another.
 // @part a differ: the camera shake
 
-#include "../../../src/camera_effects.cpp"
+#include "../../../src/effects/camera_effects.cpp"
 #include "numbers.h"
 
 static s_camera_effects_globals port_effects;
@@ -29,7 +29,9 @@ int __fastcall matrix4x3_concatenate(transform4x3f const *, transform4x3f const 
 	return 0;
 }
 
-/* The console uses the third draw of each group for all three components. */
+/* Advance the seed three times and return the bits of the third draw
+   scaled to the range from -1 to 1. The console uses this draw for
+   all three components of the group. */
 static long port_shake_draw(void)
 {
 	port_step();
@@ -41,7 +43,7 @@ static void port_test(void)
 {
 	transform4x3f matrix = port_zero_transform;
 
-	port_effects.flags = k_camera_shake_active_flag;
+	port_effects.shake_flags = k_camera_shake_active_flag;
 	*(real *)&port_effects.shake_strength = 1.0f;
 	port_effects.shake_angles[0] = port_effects.shake_angles[1] = port_effects.shake_angles[2] = 1.0f;
 	port_effects.shake_distance.x = port_effects.shake_distance.y = port_effects.shake_distance.z = 1.0f;

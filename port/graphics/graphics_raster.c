@@ -48,15 +48,21 @@
    (D3DRS_COLORWRITEENABLE: one bit per byte of the word, 0x1010101 the
    four, 0x10101 the three colours without the alpha at the top).
 
-   A target's rows are dealt round to bands, a block of
-   PORT_RASTER_BAND_ROWS rows each. port_raster_band draws one band's part of
-   a draw: every triangle in order, on the band's own rows, with a pixel state
-   and counts of its own. So each pixel is worked exactly as by one thread
-   that draws everything, whichever threads take the bands. Which thread draws
-   what, and when, is the queue's matter (graphics_queue.h names its files).
+   The target's rows are divided into blocks of PORT_RASTER_BAND_ROWS rows.
+   The bands take blocks in turn. With three bands, for example, band 0
+   takes blocks 0, 3, 6 and so on. port_raster_band draws the triangles
+   assigned to one band in order, with its own pixel state and counts.
+   Each pixel gets the same result as if one thread drew everything.
+   The queue decides which thread draws each band and when
+   (graphics_queue.h names its files).
 
    This file takes a band through a draw's triangles, and through their rows
-   several columns at a time. graphics_raster_internal.h names the others. */
+   several columns at a time. Start at port_raster_band near the end, which
+   chooses the walk. port_raster_band_walk takes the triangles in turn, and
+   port_raster_set_up prepares one for the pixels of the wide walk. The loops
+   over the rows are in graphics_raster_lanes.h. The check that draws a band
+   both ways is here too (port_wide_check_band).
+   graphics_raster_internal.h names the other files. */
 
 #define _GNU_SOURCE
 
@@ -117,7 +123,7 @@ static inline __attribute__((always_inline)) int port_pixel_groups_used(struct p
    it turns the stipple on (D3DRS_STIPPLEENABLE) and hands the device a
    pattern of 32 rows of 32 pixels (17 of them made at the start,
    stipple_patterns_build: none of 16 pixels in each four by four up to all of
-   them; opacity_mask_for_value picks one by the object's opacity). A pixel whose
+   them; stipple_pattern_for_opacity picks one by the object's opacity). A pixel whose
    bit is 0 is not drawn: it is out before the depth and stencil tests, so
    it writes nothing and counts for nothing.
 
@@ -209,12 +215,13 @@ static unsigned port_raster_compare_bits(DWORD function)
    and the counts compared (the counts on the error output: "graphics:
    raster wide check: ..."); check4, the same four columns at a time. */
 
-/* whether the stages ALIKE (a bit each: their texture is one colour,
-   port_plan_alike_of) read that colour at each pixel of the triangle: a
-   coordinate that is NaN would give none. The corners' coordinates
-   are numbers no larger than 2^40, and their q is such at every corner and
-   never near 0: weighed through 1/w the shares are 0 or more and add up to
-   1 (each w above 0), else q is the same at the three corners */
+/* Returns 1 if the stages in ALIKE (a bit each: their texture is one color,
+   port_plan_alike_of) read that color at each pixel of the triangle. A
+   coordinate that is NaN would give none.
+   For a 1, the first two coordinates of each corner must be numbers no larger
+   than 2^40, and q must lie between 2^-40 and 2^40. Weighed through 1/w, each
+   w must also lie between 1e-20 and 1e20, so that the shares are 0 or more and
+   add up to 1. Otherwise q must be the same at the three corners. */
 static __attribute__((noinline)) int port_raster_alike_holds(struct port_triangle const *triangle, int perspective,
 	unsigned alike)
 {
@@ -321,8 +328,12 @@ struct port_raster_sides
 	float x, y, dx01, dy01, dx20, dy20, inverse;
 };
 
-/* Move the origin to the first pixel centre before subtracting corners.
-   The order of these single-precision operations matches graphics_planes.c. */
+/* Returns the numbers that every plane of the triangle is made with: the
+   first corner's place less half a pixel, the corners' distances (corner 0
+   less corner 1, corner 2 less corner 0) and one over twice the signed area,
+   or 0 for a triangle without area.
+   Each corner loses its half pixel before the subtraction. The order of these
+   single-precision operations matches graphics_planes.c. */
 static inline __attribute__((always_inline)) struct port_raster_sides port_raster_sides_of(struct port_triangle const *t)
 {
 	struct port_raster_sides s;
@@ -338,7 +349,9 @@ static inline __attribute__((always_inline)) struct port_raster_sides port_raste
 	return s;
 }
 
-/* Compute input slopes for triangles that need no band walk. */
+/* Computes how much each input of the pixel stage changes across one pixel
+   (DPDX) and down one (DPDY), from the triangle alone. It serves callers that
+   do not have the walk's numbers (struct port_raster_wide). */
 static inline __attribute__((always_inline)) void port_raster_input_slopes(struct port_triangle const *triangle,
 	float dpdx[PORT_PIXEL_PARTS], float dpdy[PORT_PIXEL_PARTS])
 {
@@ -346,16 +359,19 @@ static inline __attribute__((always_inline)) void port_raster_input_slopes(struc
 	port_raster_part_planes(triangle, s.dx01, s.dy01, s.dx20, s.dy20, s.inverse, dpdx, dpdy);
 }
 
-/* 1 when a draw whose stage reads its own target reads at each pixel that
-   pixel's own texel alone: the texture is the target (the same first byte,
-   pitch and 32-bit words in rows, as large, one level), and every triangle
-   is flat with a texture coordinate that is the window's place itself (its
-   planes, worked out as the band works them out, are exactly 1 and 0 a
-   pixel, with q 1). Every step is then a whole number or a half, held
-   exactly: the coordinate is the pixel's place and its weights are 0
-   (PORT_W(none) in graphics_pixel_lanes.h), whatever the filter. The game copies
-   the whole screen onto itself this way through its pixel program once a
-   frame */
+/* Returns 1 if this test proves that only each pixel's own target texel
+   contributes to the sample at this stage. Returns 0 if it cannot prove that.
+   The texture must start at the same byte as the target and have the same
+   pitch. It must have one level, hold 32-bit words in rows and be at least
+   as large as the target.
+   Each triangle must use flat interpolation. Its texture coordinates must
+   match its window coordinates, with q equal to 1. The band must compute
+   changes of exactly 1 along each coordinate's axis and 0 across it.
+   Every step is then a whole number or a half, both held exactly.
+   The texture coordinates select the pixel's own texel with zero filter
+   weights (PORT_W(none) in graphics_pixel_lanes.h), whatever the filter.
+   The game copies the whole screen onto itself this way through its
+   pixel program once per frame. */
 int port_raster_own_texel(struct port_target const *target, struct port_pixel_state const *pixel, unsigned stage,
 	struct port_triangle const *triangles, unsigned count)
 {
@@ -465,7 +481,9 @@ static void port_wide_last_report(void)
    draw nothing are counted too. The wide walk makes them with a frame
    file, whose notes hold them, or with HALO2_PORT_RASTER_COUNTS=1
    (0: skip them even with a frame file). The check of the reads side by
-   side always asks for them. Nothing drawn depends on them. */
+   side always asks for them. While the counts are on, no stretch of a row
+   is left out for its empty texels, so that every read is counted, except
+   in that check (port_raster_walk_begin). The picture is the same. */
 static int port_raster_counts_value = -1;
 
 static __attribute__((noinline)) int port_raster_counts_read(void)
@@ -572,8 +590,9 @@ static enum port_raster_still port_raster_still_of(struct port_raster_wide const
 
 #if PORT_WIDE_EIGHT
 /* Tells whether the triangle, one of a pass that writes nothing but color, leaves groups of pixels as
-   they are. That holds only where every number the program takes from the corners is one: a zero times
-   an infinite value would be NaN. The coordinates of a pass are (port_wide8_even_begin). */
+   they are: PORT_DARK_ALL for every group, PORT_DARK_SOME where a group's texels decide, else
+   PORT_DARK_NONE. Every number the program takes from the corners must be finite, because zero times an
+   infinite value would be NaN. The coordinates of a pass are finite already (port_wide8_even_begin). */
 static enum port_raster_dark port_raster_even_dark(struct port_raster_wide const *w)
 {
 	unsigned const by = w->color_alone ? port_pixel_plan_dark_by(w->plan) : 0;
@@ -602,6 +621,27 @@ static enum port_raster_dark port_raster_even_dark(struct port_raster_wide const
 	return by & PORT_DARK_TEXELS ? PORT_DARK_SOME : PORT_DARK_NONE;
 }
 #endif
+
+/* How far out the triangle's texture coordinates lie, for PORT_W(dark_way), or -1 where a corner's q is not 1: then a
+   coordinate need not go one way along a row. (A corner with a number that is NaN or infinite is no matter here. Every
+   pixel of the triangle has it from there, so none is left as it is by its texels.) */
+static __attribute__((noinline)) float port_raster_dark_reach(struct port_raster_wide const *w)
+{
+	float reach = 0.0f;
+	int i, k;
+	for (i = 0; i < 3; i++)
+		for (k = 0; k < w->weighed_count; k++)
+		{
+			float const *at;
+			if (!w->groups[k])
+				continue; /* the second color */
+			at = w->triangle->texture[i][w->groups[k] - 1];
+			if (at[3] != 1.0f)
+				return -1.0f;
+			reach = fmaxf(reach, fmaxf(fabsf(at[0]), fabsf(at[1])));
+		}
+	return reach;
+}
 
 /* the first of the band's rows from TOP on, and optionally in SKIPPED the rows between
    two of its blocks */
@@ -705,6 +745,7 @@ static __attribute__((noinline)) void port_raster_set_up(struct port_raster_wide
 	port_raster_corner_inputs(w);
 	w->late = 0;
 	w->even = 0;
+	w->dark_reach = PORT_DARK_UNASKED;
 	w->still = PORT_STILL_NO;
 	port_raster_interpolation_begin(w);
 	port_raster_levels_begin(w);
@@ -722,8 +763,9 @@ static __attribute__((noinline)) void port_raster_set_up(struct port_raster_wide
 #endif
 }
 
-/* the band's first rows of a box (LEFT its first column), their depth words
-   and pixels on their way (another thread may have written them last) */
+/* Prefetches the depth word and the pixel at column LEFT, the box's first, for
+   each of the box's rows in the band's first block. Another thread may have
+   written them last. TOP and BOTTOM are the box's first and last row. */
 static inline __attribute__((always_inline)) void port_raster_rows_ahead(struct port_target const *target,
 	struct port_pixel_state const *pixel, unsigned band, unsigned bands, long left, long top, long bottom)
 {
@@ -789,6 +831,11 @@ static void port_raster_walk_begin(struct port_raster_walk *k, struct port_targe
 	w->half = k->mode != 2 && port_pixel_wide_mode() != 2 ? port_raster_half_of(target, pixel) : 0;
 	w->color_alone = pixel && !w->half && !(pixel->depth && pixel->writes_depth) &&
 		(!pixel->stencil || pixel->stencil_pass == D3DSTENCILOP_KEEP);
+	/* With the counts asked for, every row is read in full, as a read that is left out is not counted. The check
+	   leaves stretches out all the same: port_wide_compare allows for the reads that it misses. */
+	w->dark_texels = wide && plan && !w->half && (!k->counts || port_pixel_wide_mode() == 2) &&
+		port_pixel_plan_dark_texels(plan);
+	w->dark_wait = w->dark_pause = 0;
 	w->points = wide && plan ? port_pixel_plan_points(plan) : 1;
 	k->coarse = wide && plan ? port_raster_coarse_serves(pixel) : 0;
 	k->coarse_tries = k->coarse_finds = 0;
@@ -971,7 +1018,9 @@ struct port_band_draw
 	struct port_raster_corners const *list;
 };
 
-/* Draw the band's triangles once and return the number of pixels written. */
+/* Draw the band's triangles once and return the number of pixels written.
+   WIDE is 0 for the plain walk, else the inputs that the plan's spans read
+   (port_pixel_plan_wide). */
 static unsigned long port_raster_band_walk(struct port_band_draw const *draw, unsigned wide)
 {
 	struct port_target const *target = draw->target;
@@ -1042,7 +1091,9 @@ static unsigned long port_raster_band_walk(struct port_band_draw const *draw, un
 	return written;
 }
 
-/* the counts a band's walk makes */
+/* Copies the counts that a band's walk makes from COUNTS into GET, or, if PUT
+   is not NULL, from PUT back into COUNTS. PORT_WIDE_COUNT_WEIGHED is the index
+   of mip_weighed among them. */
 #define PORT_WIDE_COUNTS 15
 #define PORT_WIDE_COUNT_WEIGHED 10
 static void port_wide_counts(struct port_pixel_counts *counts, unsigned long *get, unsigned long const *put)
@@ -1147,8 +1198,8 @@ enum
    differences in color, depth and counters. Zero means they agree.
    The caller compares the number of pixels written separately.
    Restore the plain walk's pixels and counters. If a stage has a
-   single color, keep the wide walk's mip_weighed count because that
-   stage does not need to combine two texture levels. */
+   single color or texels that can leave a pixel as it is, keep the wide
+   walk's mip_weighed count, as it need not combine two texture levels. */
 static inline __attribute__((always_inline)) int port_wide_compare(struct port_band_draw const *draw,
 	struct port_band_rows const *rows, unsigned long plain_counts[PORT_WIDE_COUNTS])
 {
@@ -1163,8 +1214,9 @@ static inline __attribute__((always_inline)) int port_wide_compare(struct port_b
 			differs |= PORT_DIFFERENT_DEPTH;
 	}
 	port_wide_counts(draw->pixel->counts, wide_counts, NULL);
-	/* A stage of one colour weighs no two levels. Keep the wide count for it. */
-	if (port_pixel_plan_alike(draw->plan))
+	/* A stage of one colour weighs no two levels, and pixels that stay as they are need not read any. Keep the wide count
+	   for them. */
+	if (port_pixel_plan_alike(draw->plan) || port_pixel_plan_dark_texels(draw->plan))
 		plain_counts[PORT_WIDE_COUNT_WEIGHED] = wide_counts[PORT_WIDE_COUNT_WEIGHED];
 	if (memcmp(plain_counts, wide_counts, sizeof(wide_counts)) != 0)
 		differs |= PORT_DIFFERENT_COUNTS;
@@ -1201,7 +1253,9 @@ static inline __attribute__((always_inline)) void port_wide_report_band(struct p
 	}
 }
 
-/* Draw the band both ways from the same bytes and counters. */
+/* Compares the two walks from the same initial bytes and counters.
+   Leaves the plain walk's pixels in place and returns its pixel count.
+   If the saved rows cannot be allocated, only the plain walk runs. */
 static inline __attribute__((always_inline)) unsigned long port_wide_check_band(struct port_band_draw const *draw,
 	unsigned reads)
 {

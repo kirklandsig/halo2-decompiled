@@ -181,9 +181,11 @@ static struct port_raster_corners *port_pipe_list_of(struct port_pipe_draw *d, u
 	return bytes ? d->memory : NULL;
 }
 
-/* the queued draw NUMBER set up in its place (on any thread; the place is
-   free, and no other thread has the draw): its plan, its list of corners, its
-   bands and the memory it reads and writes */
+/* Prepares queued draw NUMBER for its bands. Finds its bands and the
+   memory it reads and writes. Builds a pixel plan and a list of corners
+   when applicable and available.
+   Any thread can do this. The slot must be free and the caller must be
+   the only thread that has claimed the draw. */
 static void port_pipe_prepare(unsigned long number)
 {
 	struct port_pipe_draw *d = &port_pipe_draws[number % port_pipe_flight];
@@ -223,17 +225,21 @@ static void port_pipe_prepare(unsigned long number)
 	__atomic_store_n(&d->prepared, number + 1, __ATOMIC_SEQ_CST);
 }
 
-/* the next draw no thread has taken, set up by this thread, when there is
-   one in the queue whose place is free; 1 when one was */
+/* Sets up the next draw that no thread has taken, if there is one in the queue
+   and its place is free. Returns 1 if it did, else 0.
+   The claimed number has to be read before the queued one, hence the acquire.
+   ARM may turn two plain reads around. If a draw is then queued and claimed
+   between them, the claimed number is past the old queued one, and this thread
+   would take a draw that is not in the queue yet. */
 static int port_pipe_prepare_next(void)
 {
-	unsigned long n = __atomic_load_n(&port_pipe_claimed, __ATOMIC_RELAXED);
+	unsigned long n = __atomic_load_n(&port_pipe_claimed, __ATOMIC_ACQUIRE);
 	for (;;)
 	{
 		if (n == __atomic_load_n(&port_raster_queued_count, __ATOMIC_ACQUIRE) ||
 			(long)(n - __atomic_load_n(&port_raster_drawn_count, __ATOMIC_ACQUIRE)) >= (long)port_pipe_flight)
 			return 0;
-		if (__atomic_compare_exchange_n(&port_pipe_claimed, &n, n + 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED))
+		if (__atomic_compare_exchange_n(&port_pipe_claimed, &n, n + 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
 			break;
 	}
 	port_pipe_prepare(n);
@@ -250,8 +256,8 @@ static int port_pipe_prepare_waits(void)
 }
 
 /* Prepares up to LIMIT draws while this thread is idle and returns the number prepared.
-   Stops early when a draw is ready to hand to the bands.
-   Returns 0 when setup ahead is off. */
+   Stops early if a draw is ready to hand to the bands and no other thread
+   is handing out draws. Returns 0 when setup ahead is off. */
 static unsigned port_pipe_prepare_some(unsigned limit)
 {
 	unsigned did = 0;
@@ -473,7 +479,8 @@ static int port_pipe_behind(struct port_pipe_draw const *d, unsigned band)
 	return -1;
 }
 
-/* a band this thread has given the state OPEN: for any thread now */
+/* Makes BAND available for any thread to take. The caller has already
+   set the band's state to OPEN. */
 static void port_pipe_offer(unsigned band)
 {
 	__atomic_fetch_or(&port_pipe_open, 1ull << band, __ATOMIC_SEQ_CST);
@@ -492,7 +499,8 @@ static unsigned port_pipe_reopen(unsigned band)
 	return 1;
 }
 
-/* Returns the band's next draw if ready. Otherwise releases the band as empty or waiting.
+/* Returns the band's next draw if ready. The caller must hold the band, and still holds it then.
+   Otherwise releases the band as empty or waiting.
    Another draw may then reuse the same place, so the final check only decides
    whether to try to reclaim the band and start over. Returns NULL if the band stays released. */
 static struct port_pipe_draw *port_pipe_next(unsigned band)
@@ -806,9 +814,8 @@ static int port_pipe_hand_over(unsigned long number)
 	return opened;
 }
 
-/* the next draw can be handed over: its place is free, and it is set up or
-   no thread has it. (A thread that finds another handing over may go:
-   that one looks once more after it has stopped.) */
+/* Returns 1 when the next draw can be handed over: its place is free, and
+   it is set up or no thread has taken it to set it up. */
 static int port_pipe_next_ready(void)
 {
 	unsigned long n = __atomic_load_n(&port_pipe_dispatched, __ATOMIC_SEQ_CST);
@@ -819,6 +826,9 @@ static int port_pipe_next_ready(void)
 		__atomic_load_n(&port_pipe_claimed, __ATOMIC_SEQ_CST) == n;
 }
 
+/* Returns 1 when the next draw can be handed over and no thread is handing
+   draws over. A thread that finds another handing over may go: that one
+   looks once more after it has stopped (port_pipe_hand_some). */
 static int port_pipe_hand_waits(void)
 {
 	return !__atomic_load_n(&port_pipe_handing, __ATOMIC_SEQ_CST) && port_pipe_next_ready();
@@ -886,11 +896,12 @@ static int port_pipe_take_band(unsigned from)
 }
 
 /* Hands ready draws to their bands, then looks for an open band starting
-   at FROM. Draw up to LIMIT draws there (zero means unlimited), stopping
+   at FROM. Draws up to LIMIT draws there (zero means unlimited), stopping
    when all draws before *FIRST finish. NULL means no cutoff.
-   Returns the number handed out plus the number drawn. If neither is
-   possible, tries to prepare draws and returns the number prepared.
-   Zero means this thread did no work.
+   Returns the number handed out before looking for a band plus the number
+   drawn. Draws handed out between draws do not count.
+   If it hands out nothing and finds no open band, it tries to prepare
+   draws and returns the number prepared. Zero means this thread did no work.
    May leave the draw's state on this thread (port_pipe_wait). */
 unsigned port_pipe_work(unsigned from, unsigned limit, unsigned long const *first)
 {

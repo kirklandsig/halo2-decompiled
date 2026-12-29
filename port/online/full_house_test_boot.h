@@ -1,13 +1,13 @@
 /* port: who kills its own team is put out of the game, in the full house
-   (PORT_TEST_SCENE 6). full_house_test.cpp includes this file and nothing else
-   does. Start with boot_host_frame for the positions and boot_pad for the attack
+   (PORT_TEST_SCENE 6). full_house_test.cpp and full_house_plans_test.cpp include
+   this file. Start with boot_host_frame for the positions and boot_pad for the attack
    and the victim's request to remove the betrayer.
 
    In a game of teams the game counts, on the betrayer's own PC, how often its
-   players killed one of their team; ten minutes take one off. With three on the
-   count a teammate whom they killed may ask to boot them for ten seconds while it
-   is dead: it lets X go and holds it. A client asks the host
-   for that (simulation_event_request_player_boot), and the host puts the
+   players killed one of their team; ten minutes take one off. Once the count is
+   three, a teammate whom they killed can have them booted. It has ten seconds to
+   ask while it is dead, and asks by letting X go and then holding it. A client
+   asks the host for that (simulation_event_request_player_boot), and the host puts the
    betrayer's whole PC out of the session (game_engine_boot_player 0x162d00). A
    dialog there says why.
 
@@ -80,23 +80,25 @@ static void boot_pad(long local, s_pad_state *pad)
 	if (!normalize_aim(along, &away))
 		return;
 	look_along(local, &along);
-	/* its rounds do not last for three: it goes up to the other as it fires */
+	/* The betrayer moves closer while firing so it can strike with its weapon.
+	   It does not have enough ammunition for three kills. */
 	if (away > BOOT_BLOW)
 		pad->left_y = 32767;
 	if (port_link_test_milliseconds() % BOOT_ATTACK_CYCLE_MS < BOOT_ATTACK_PRESS_MS)
 		pad->analog[away > BOOT_BLOW ? PAD_FIRE : PAD_BLOW] = 255;
 }
 
-/* the host puts the one beside the other */
+/* The host moves the victim beside the betrayer when both are alive and far enough apart. */
 static void boot_host_frame(void)
 {
 	static unsigned int last;
 	static long turn;
 	long victim, betrayer;
-	real at[3], place[3], now_at[3];
+	real betrayer_at[3], victim_at[3], place[3];
 	if (scene != SCENE_BOOT || !leads() || port_link_test_milliseconds() - last < BOOT_PUT_EVERY || !boot_pair(&victim, &betrayer) ||
-		!voice_player_is_alive(victim) || !voice_player_is_alive(betrayer) || !player_unit_position(betrayer, at) ||
-		!player_unit_position(victim, now_at) || separation(at, now_at) < OBJECTIVE_FAR || !objective_beside(at, turn++, place))
+		!voice_player_is_alive(victim) || !voice_player_is_alive(betrayer) || !player_unit_position(betrayer, betrayer_at) ||
+		!player_unit_position(victim, victim_at) || separation(betrayer_at, victim_at) < OBJECTIVE_FAR ||
+		!objective_beside(betrayer_at, turn++, place))
 		return;
 	if (objective_put(victim, place))
 		last = port_link_test_milliseconds();

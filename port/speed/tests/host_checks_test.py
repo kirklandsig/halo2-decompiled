@@ -1,4 +1,5 @@
-"""Check the speed runner's error path and the quiet card without running the game.
+"""Check parts of the speed tools without running the game: how test.py stops when a tool or a build is missing,
+the reader of the sampler's file, and the calls of the quiet card, a stand-in graphics card that draws nothing.
 
     python3 -B port/speed/tests/host_checks_test.py
 """
@@ -24,7 +25,7 @@ def temporary_build_folder():
 
 class HostChecks(unittest.TestCase):
     def test_missing_arm_tools(self):
-        """A failed search must report the same result without probing the host again."""
+        """test.py --arm stops with the names of the missing tools, and looks for them only once."""
         runner = runpy.run_path(str(SPEED / "test.py"))
         with patch.object(runner["programs"], "lacks_arm", return_value="missing: qemu-aarch64") as probe, \
                 patch.object(sys, "argv", ["test.py", "--arm"]), self.assertRaises(SystemExit) as error:
@@ -119,7 +120,8 @@ int main(void)
 """)
 
     def test_visibility_records(self):
-        """Check both widths with and without availability, including the untouched padding at each stride."""
+        """vkGetQueryPoolResults writes 32-bit or 64-bit counts, each with or without the word that says it is ready.
+        The results are 24 bytes apart, and the bytes between them must stay as they were."""
         self.run_card(r"""
 	uint32_t const narrow[] = { 7, 1 };
 	uint64_t const wide[] = { 0x100000007ull, 1 };

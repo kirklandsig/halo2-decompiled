@@ -10,12 +10,15 @@
    HALO2_PORT_TEST_MODE selects the run.
 
    - long: numbered lines past the limit twice, each time until the log is
-     short again;
+     short again. The sound's device goes in the first lines and comes back in
+     the middle, which is taken out: the log has both in the end;
    - two: two threads that write at once, over several cuts;
    - whole: lines past 1 MB where no limit of 1 MB is set;
    - wrong: the same with a setting that is no number;
    - crash: the end by a fault while the middle is taken out (its line
-     waits for that);
+     waits for that). The first lines have one on the sound that tells of
+     neither a loss nor a return. The sound's device goes in the middle and
+     stays away;
    - endless (Windows): the same with a cut that never ends: the line waits two
      seconds and is written all the same;
    - memory (Linux): the root may not be written to, so the lines stay in
@@ -98,7 +101,7 @@ static void open_root() {}
    the middle of a cut that would be the old place again) */
 static long length_now()
 {
-	/* BY_HANDLE_FILE_INFORMATION, as in host_windows_files.c. */
+	/* BY_HANDLE_FILE_INFORMATION, as in host_windows_files.h. */
 	enum { FILE_INFO_WORDS = 13, SIZE_LOW_WORD = 9 };
 	unsigned long words[FILE_INFO_WORDS];
 	words[SIZE_LOW_WORD] = 0;
@@ -115,7 +118,7 @@ static const long LOG_LIMIT_BYTES = 1 << 20;
 enum { LINE_BYTES = 100 };
 
 /* Writes the lines with the numbers FROM to TO, both ends included.
-   It starts with the writer's letter and seven digits. In two-thread
+   Each line starts with the writer's letter and seven digits. In two-thread
    mode each writer pauses after every 200th line. */
 static void lines(char who, long from, long to)
 {
@@ -135,6 +138,10 @@ static void lines(char who, long from, long to)
 			Sleep(20);
 	}
 }
+
+/* the lines on the sound's device (port/sound/host_output.c) that the programs that read the log look for (log_words.h) */
+static const char g_sound_goes[] = "sound: test output: no sound device now, silence until one opens\n",
+	g_sound_comes[] = "sound: test output: a sound device opened, playing on it\n";
 
 static bool short_again()
 {
@@ -174,7 +181,7 @@ int main()
 {
 	test_own_root();
 	own_log();
-	XMountSecondaryUtilityDrive(); /* the game begins */
+	XMountSecondaryUtilityDrive(); /* the game begins: this call starts port_log_watch (files.c, drives.c) */
 	if (mode_is("endless"))
 	{
 		lines('a', 1, 11000);
@@ -191,12 +198,17 @@ int main()
 	else if (mode_is("whole") || mode_is("wrong"))
 	{
 		lines('a', 1, 20000);
-		Sleep(2500);
+		Sleep(2500); /* time for the watcher to look, which it does once a second */
 		TEST_CHECK("port_log_watch", "nothing is taken out below the limit, or without one", length_now() >= 2000000);
 	}
 	else
 	{
-		lines('a', 1, 30000);
+		const bool stays_away = mode_is("crash");
+		lines('a', 1, 100);
+		put(stays_away ? "sound: test output: 48000 Hz\n" : g_sound_goes);
+		lines('a', 101, 10000);
+		put(stays_away ? g_sound_goes : g_sound_comes);
+		lines('a', 10001, 30000);
 		TEST_CHECK("port_log_watch", "the log is short again within seconds", short_again());
 		lines('a', 30001, 30010);
 		/* twice their length, for a line that the runtime itself may add */

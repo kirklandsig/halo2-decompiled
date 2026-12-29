@@ -1,5 +1,6 @@
 """Test the Vulkan backend on simulated cards and a real driver without its card.
-Start with run_least_test and run_made_test for picture comparisons.
+Start with run_least_test and run_made_test for picture comparisons. Their reference is
+the headless device: the software path, which draws on the processor without Vulkan.
 run_cardless_test checks that the real driver builds enough pipelines without
 drawing. It records how long the slowest pipeline takes to build.
 run_light_test draws the lighter way, on simulated phones too, and checks
@@ -53,6 +54,8 @@ LAYER_AT_ONCE = 3
 CARD_PICTURE_TESTS = ("draw_test.cpp", "pixel_test.cpp", "twosided_test.cpp", "water_test.cpp")
 
 # The least card the specification allows, alone and with its queues in separate families.
+# LEAST_TOLD has the line that pixel_test.cpp must print on each. "counts 1" means that the card
+# gives exact pixel counts, and "computes 1" that the backend can run compute shaders there.
 LEAST_TOLD = {"least": "card counts 0 computes 1", "families": "card counts 0 computes 1", "draws": "card counts 0 computes 0"}
 LEAST_CARDS = {"least": {"WATCH_LEAST": "1"}, "families": {"WATCH_LEAST": "1", "WATCH_FAMILIES": "draws,both"},
                "draws": {"WATCH_LEAST": "1", "WATCH_FAMILIES": "draws"}}
@@ -91,6 +94,7 @@ HALF_TEST = "pixel_test.cpp"
 HALF_RUNS = {"half": {"WATCH_HALF": "1"}, "half texels": {"WATCH_HALF": "texels"}}
 PHONE_BUILD = ["-DPORT_VK_PHONE=1"]
 LIGHT_NOTE = "graphics: the lighter way of shading, "
+LIGHT_QUALCOMM = LIGHT_NOTE + "as the phone's chip is one of Qualcomm's"
 LIGHT_FEW = LIGHT_NOTE + "as the phone's chip works on fewer than 64 pixels at once"
 LIGHT_UNSAID = LIGHT_NOTE + "as the phone's driver does not say how many pixels its chip works on at once"
 LIGHT_CHOSEN = LIGHT_NOTE + "as the player chose (HALO2_PORT_VULKAN_LIGHT=1)"
@@ -99,15 +103,22 @@ EXACT_MANY = EXACT_NOTE + "as the phone's chip works on 64 or more pixels at onc
 EXACT_CHOSEN = EXACT_NOTE + "as the player chose (HALO2_PORT_VULKAN_LIGHT=0)"
 # "lacks": a loader without this call, by which a driver says how many pixels its chip works on at once
 LIGHT_LACKS = "vkGetPhysicalDeviceProperties2"
-SMALL_CHIP = {"WATCH_CARD": "adreno", "WATCH_LANES": "8"}
+SMALL_CHIP = {"WATCH_CARD": "power", "WATCH_LANES": "8"}
 WIDE_CHIP = dict(SMALL_CHIP, WATCH_LANES="64")
+QUALCOMM_CHIP = {"WATCH_CARD": "adreno", "WATCH_LANES": "64"}
 LIGHT_CHOICES = (
-    ("a phone's small chip, no 64-bit integers and 8 pixels at once", True, SMALL_CHIP, LIGHT_FEW),
+    ("a phone's small chip, 8 pixels at once", True, SMALL_CHIP, LIGHT_FEW),
     ("the same with the setting at 0", True, dict(SMALL_CHIP, HALO2_PORT_VULKAN_LIGHT="0"), EXACT_CHOSEN),
     ("a phone's chip that works on 64 pixels at once", True, WIDE_CHIP, EXACT_MANY),
-    ("one that works on 64 pixels at once and has 64-bit integers", True, dict(WIDE_CHIP, WATCH_CARD="mali"), EXACT_MANY),
+    ("one of another maker that works on 64 pixels at once", True, dict(WIDE_CHIP, WATCH_CARD="mali"), EXACT_MANY),
     ("one that works on 64 pixels at once, with the setting at 1", True, dict(WIDE_CHIP, HALO2_PORT_VULKAN_LIGHT="1"),
      LIGHT_CHOSEN),
+    ("a phone's chip of Qualcomm's that works on 64 pixels at once", True, QUALCOMM_CHIP, LIGHT_QUALCOMM),
+    ("a phone's chip of Qualcomm's that works on fewer", True, dict(QUALCOMM_CHIP, WATCH_LANES="8"), LIGHT_QUALCOMM),
+    ("a phone's chip of Qualcomm's whose driver does not say", True, dict(QUALCOMM_CHIP, lacks=LIGHT_LACKS), LIGHT_QUALCOMM),
+    ("a phone's chip of Qualcomm's, with the setting at 0", True, dict(QUALCOMM_CHIP, HALO2_PORT_VULKAN_LIGHT="0"),
+     EXACT_CHOSEN),
+    ("a PC with a chip of Qualcomm's", False, QUALCOMM_CHIP, None),
     ("a phone's chip that has 64-bit integers", True, {"WATCH_CARD": "mali", "WATCH_LANES": "8"}, LIGHT_FEW),
     ("a phone's chip of one core with a new driver", True, {"WATCH_CARD": "mali-small"}, LIGHT_FEW),
     ("a phone's chip that draws no tiles", True, {"WATCH_CARD": "red"}, LIGHT_FEW),
@@ -160,6 +171,8 @@ TOLD_RUNS = (
       "Vulkan backend on (watch integrated)"), 1))
 # Each entry gives a case in host/rules_test.c, the card's settings and the expected result.
 # A string must occur in a report. None means no reports. An integer is the test's printed result.
+# A negative integer is a Vulkan result: -3 for a call the stand-in refuses, -7 for a missing extension,
+# -8 for a missing feature, -11 for a missing format and -1000069000 for a pool with no room.
 # Two entries for the same case and card can check both the report and the return value.
 RULES_TEST = "host/rules_test.c"
 RULES = (
@@ -278,7 +291,7 @@ def vulkan_line(output):
 def check_results(result, reports=(), missing=""):
     """Count passes and list failed checks, loader reports and an incomplete run, in that order.
     A missing requirement such as lighter shading also makes the run incomplete."""
-    checks = [check for calls in result["calls"].values() for check in calls]
+    checks = [check for group in result["checks"].values() for check in group]
     failures = [what for state, what in checks if state != "PASS"]
     passed = len(checks) - len(failures)
     failures.extend(reports)
@@ -524,7 +537,7 @@ def run_layer_test(objs, log, report):
     status, checks_pass, told = 0, 0, []
     for (name, test, _, _), result in zip(LAYER_RUNS, results):
         messages = LAYER_MESSAGE.findall(result["output"])
-        states = [state for checks in result["calls"].values() for state, _ in checks]
+        states = [state for checks in result["checks"].values() for state, _ in checks]
         checks_pass += states.count("PASS")
         backend = vulkan_line(result["output"])
         if messages or "FAIL" in states or not states or result["status"] != 0 or not result["done"] or not backend:
@@ -571,9 +584,11 @@ def build_phone_test(test, objs, log):
 
 
 def run_light_test(objs, log, report):
-    """Run LIGHT_TESTS in each of LIGHT_RUNS and HALF_TEST in HALF_RUNS the lighter way, and check which way the backend
-    takes with and without the setting (LIGHT_CHOICES). Return 0 when the requested runs pass without watch reports
-    and the choices hold. Skip with 0 without Vulkan."""
+    """Test lighter shading and the backend's choice of shading with and without the player's setting.
+    Run LIGHT_TESTS on each card in LIGHT_RUNS and HALF_TEST on each in HALF_RUNS.
+    These runs must use lighter shading, pass their checks and produce no watch reports.
+    For LIGHT_CHOICES, check only the shading message and the exit status.
+    Return 0 if all checks pass. Skip with 0 without Vulkan."""
     title = "the lighter way of shading"
     folder = build_watch("light", log, report)
     lacking = build_watch("light-lacking", log, report, LIGHT_LACKS)

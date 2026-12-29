@@ -158,7 +158,7 @@ static void port_put_string(struct port_output *out, const struct port_spec *spe
 
 #include "print_float.h"
 
-/* Limit a field whether it comes from digits or an argument. */
+/* The largest width or precision, whether it comes from digits or an argument. */
 #define PORT_MOST_WIDTH 0x1000000
 
 static int port_most_width(int value)

@@ -9,9 +9,9 @@ the made-up data names a kind, a curve or a side that the game does not have, an
 	ai_get_unit_actor_reference
 	aim_assist_object_can_be_target
 	bitstream_read_forward_and_up
-	c_havok_box_contact_generator::havok_box_find_edge_contact
-	c_havok_first_corner_decoder::havok_box_decode_first_corner
-	c_havok_second_corner_decoder::havok_box_decode_second_corner
+	c_physlib_box_contact_generator::physlib_box_find_edge_contact
+	c_physlib_first_corner_decoder::physlib_box_decode_first_corner
+	c_physlib_second_corner_decoder::physlib_box_decode_second_corner
 	camera_effects_request_flash
 	character_physics_update_ground_contact
 	collision_find_deepest_penetration
@@ -148,7 +148,7 @@ last digits: the cause has not been looked for
 	actor_vehicle_generate_turns
 	beam_get_facing_stretch
 	bitstream_read_direction_and_length
-	c_havok_box_box_query::havok_box_find_contact
+	c_physlib_box_box_query::physlib_box_find_contact
 	character_physics_orient_flyer
 	character_physics_steer_flight
 	frustum_project_onto_view

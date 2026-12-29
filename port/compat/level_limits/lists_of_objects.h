@@ -1,6 +1,7 @@
-/* The script tests fill all 48 lists to check what happens when a script asks for one more. */
+/* Supplies the pools of the object lists that a level's scripts make, and access to one list.
+   The tests that include it fill all 48 lists to check what happens when a script asks for one more. */
 
-#include "../../../include/script_object_list.h"
+#include "../../../include/scripts/script_object_list.h"
 #include "record_pools.h"
 
 enum { LISTS = 48, REFERENCES = 128 };

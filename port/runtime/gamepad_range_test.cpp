@@ -20,7 +20,8 @@
 
    Start at check_kind for the order of the tests and g_kinds for the five
    layouts. The tests also check for a full push in every direction at the
-   edge of a round stick and check which buttons give black and white. */
+   edge of a round stick, check which buttons give black and white, and that these
+   two stay down when the kernel loses events. */
 
 #include "test.h"
 #include "test_root.h"
@@ -60,7 +61,7 @@ enum { STEP_FRONT = 0x38, STEP_LEFT = 0x3c, TURN_LEFT = 0x40, TURN_UP = 0x44, LE
 
 enum
 {
-	EV_SYN = 0, EV_KEY = 1, EV_ABS = 3, SYN_REPORT = 0,
+	EV_SYN = 0, EV_KEY = 1, EV_ABS = 3, SYN_REPORT = 0, SYN_DROPPED = 3,
 	BTN_A = 0x130, BTN_B, BTN_C, BTN_X, BTN_Y, BTN_Z, BTN_TL, BTN_TR, BTN_TL2, BTN_TR2, BTN_SELECT, BTN_START,
 	ABS_X = 0, ABS_Y = 1, ABS_Z = 2, ABS_RX = 3, ABS_RY = 4, ABS_RZ = 5, ABS_GAS = 9, ABS_BRAKE = 10
 };
@@ -85,8 +86,9 @@ static const kind g_kinds[] = {
 enum { KINDS = sizeof(g_kinds) / sizeof(g_kinds[0]) };
 
 static const kind *g_kind;
-static int g_device = -1, g_other = -1;
+static int g_device = -1, g_other = -1; /* the backend's end of the socket pair, and the test's */
 static long g_said[64]; /* what the kernel has of each axis: 0 until the device has told of it */
+static int g_held;      /* the button that is down, or 0 */
 
 static void set_bit(unsigned char *bits, unsigned long size, int bit)
 {
@@ -95,16 +97,13 @@ static void set_bit(unsigned char *bits, unsigned long size, int bit)
 }
 
 #ifdef HOST_IOCTL
-#define TEST_PASTE2(a, b) a##b
-#define TEST_PASTE(a, b) TEST_PASTE2(a, b)
-extern "C" int __cdecl TEST_PASTE(__real_, HOST_IOCTL)(int fd, unsigned long request, void *argument);
-extern "C" int __cdecl TEST_PASTE(__wrap_, HOST_IOCTL)(int fd, unsigned long request, void *argument)
+extern "C" int __cdecl HOST_IOCTL_ANSWER(int fd, unsigned long request, void *argument)
 {
 	unsigned long number = request & 0xffff, size = (request >> 16) & 0x3fff;
 	if (fd < 0 || fd != g_device)
-		return TEST_PASTE(__real_, HOST_IOCTL)(fd, request, argument);
+		return HOST_IOCTL_REAL(fd, request, argument);
 	const kind *k = g_kind;
-	if (number == 0x4502) /* EVIOCGID */
+	if (number == HOST_IOCTL_GET_ID)
 	{
 		host_input_id *id = (host_input_id *)argument;
 		id->bustype = HOST_BUS_USB;
@@ -113,7 +112,7 @@ extern "C" int __cdecl TEST_PASTE(__wrap_, HOST_IOCTL)(int fd, unsigned long req
 		id->version = 1;
 		return 0;
 	}
-	if (number == 0x4521) /* EVIOCGBIT(EV_KEY) */
+	if (number == HOST_IOCTL_GET_KEY_BITS)
 	{
 		unsigned char *bits = (unsigned char *)argument;
 		test_fill(bits, 0, size);
@@ -126,7 +125,14 @@ extern "C" int __cdecl TEST_PASTE(__wrap_, HOST_IOCTL)(int fd, unsigned long req
 		}
 		return (int)size;
 	}
-	if (number == 0x4523) /* EVIOCGBIT(EV_ABS) */
+	if (number == HOST_IOCTL_GET_KEYS_DOWN)
+	{
+		test_fill(argument, 0, size);
+		if (g_held)
+			set_bit((unsigned char *)argument, size, g_held);
+		return (int)size;
+	}
+	if (number == HOST_IOCTL_GET_ABS_BITS)
 	{
 		unsigned char *bits = (unsigned char *)argument;
 		test_fill(bits, 0, size);
@@ -138,10 +144,10 @@ extern "C" int __cdecl TEST_PASTE(__wrap_, HOST_IOCTL)(int fd, unsigned long req
 		set_bit(bits, size, k->right_trigger);
 		return (int)size;
 	}
-	if (number >= 0x4540 && number < 0x4580) /* EVIOCGABS */
+	if (number >= HOST_IOCTL_GET_ABS && number < HOST_IOCTL_SET_FF)
 	{
 		host_absinfo *info = (host_absinfo *)argument;
-		const int axis = (int)number - 0x4540;
+		const int axis = (int)number - HOST_IOCTL_GET_ABS;
 		const bool trigger = axis == k->left_trigger || axis == k->right_trigger;
 		test_fill(info, 0, sizeof(*info));
 		info->minimum = trigger ? 0 : k->minimum;
@@ -158,10 +164,8 @@ extern "C" int __cdecl TEST_PASTE(__wrap_, HOST_IOCTL)(int fd, unsigned long req
 static DWORD g_counter;
 static HANDLE g_reader;
 
-/* Send a sample and its SYN_REPORT in one write. Return true if the state
-   changes within 2000 tries. The game's read usually takes the sample
-   immediately, so wait only if the backend thread is still reading it. */
-static bool give(int type, int code, long value, XINPUT_STATE *state)
+/* Send a sample and its SYN_REPORT in one write. */
+static void send(int type, int code, long value)
 {
 	host_input_event events[2];
 	test_fill(events, 0, sizeof(events));
@@ -172,7 +176,17 @@ static bool give(int type, int code, long value, XINPUT_STATE *state)
 	events[1].code = SYN_REPORT;
 	if (type == EV_ABS)
 		g_said[code] = value;
+	else if (type == EV_KEY)
+		g_held = value ? code : 0;
 	write(g_other, events, sizeof(events));
+}
+
+/* Send a sample and return true if the state changes within 2000 tries.
+   The game's read usually takes the sample immediately, so wait only if
+   the backend thread is still reading it. */
+static bool give(int type, int code, long value, XINPUT_STATE *state)
+{
+	send(type, code, value);
 	for (long i = 0; i < 2000; i++)
 	{
 		if (SUCCEEDED(XInputGetState(g_reader, state)) && state->port_change_count != g_counter)
@@ -191,7 +205,8 @@ static double absolute(double value)
 	return value < 0 ? -value : value;
 }
 
-/* the console's pad's number at a place, -1 to 1, cut as the device's */
+/* Returns the number that the console's pad gives at PLACE, -1 to 1. It is a
+   whole count from -32768 to 32767, rounded down as the device's is. */
 static long console_number(double place)
 {
 	const long number = (long)(place * 32767.5 + 32768.0) - 32768;
@@ -232,6 +247,12 @@ struct sweep
 	double first;      /* the nearest place tried that pushes right or up, as a part of the way */
 };
 
+/* Moves one stick axis over its whole range and compares each stick reading
+   and each push with the console's. CODE is the device's axis. AXIS_INDEX is
+   its place among the four stick numbers in XINPUT_STATE. SIGN is 1 if the
+   device counts right or up as positive, and -1 if it counts the other way.
+   OFFSET names the push that the axis drives (pushed). PUSH_SIGN is -1 if that
+   push is positive to the left. */
 static sweep sweep_axis(int code, int axis_index, int sign, int offset, int push_sign)
 {
 	const kind *k = g_kind;
@@ -327,7 +348,8 @@ static void check_round_sticks(const kind *k)
 		push_axis(sticks[i], 1, 0);
 }
 
-/* Returns the trigger value the game should see, with the rest range in input.c counted as zero. */
+/* Returns the trigger value the game should see. A value up to 30 counts as
+   zero (PORT_INPUT_TRIGGER_REST in input_presses.h). */
 static long trigger_place(long place)
 {
 	return place > 30 ? place : 0;
@@ -358,7 +380,9 @@ static void plug_in()
 static void check_sticks(const kind *k)
 {
 	XINPUT_STATE state;
-	/* give each stick axis its middle where the pad's range needs it */
+	/* The kernel says 0 for an axis until the device tells of it (g_said).
+	   Put each stick in its middle first, except on the range -32768 to
+	   32767, whose middle is that 0. */
 	const int sticks[4] = { ABS_X, ABS_Y, k->right_x, k->right_y };
 	for (int i = 0; i < 4; i++)
 		if (k->minimum + k->maximum + 1)
@@ -426,7 +450,8 @@ static void check_triggers(const kind *k)
 	TEST_CHECK("XInputGetState", "each place of a trigger past its rest is one of the console's 256, or a key all the way", came && same && pull);
 }
 
-/* the buttons the console's pad has and a bumper stands for */
+/* Checks that black and white come from the right and left bumper, or from
+   BTN_C and BTN_Z on a pad without bumpers, such as the console's own. */
 static void check_black_and_white(const kind *k)
 {
 	XINPUT_STATE state;
@@ -436,6 +461,55 @@ static void check_black_and_white(const kind *k)
 	buttons = give(EV_KEY, white, 1, &state) && state.Gamepad.bAnalogButtons[5] == 255 && state.Gamepad.bAnalogButtons[4] == 0 && buttons;
 	buttons = give(EV_KEY, white, 0, &state) && state.Gamepad.bAnalogButtons[5] == 0 && buttons;
 	TEST_CHECK("XInputGetState", "black and white are the right and left bumper, or the console's pad's own two", buttons);
+}
+
+/* Returns true if a read finds analog button ANALOG at VALUE and the left
+   stick's X reading matches PUSHED. The reading must be above 16384 when
+   PUSHED is true and at or below 16384 otherwise. Tries up to 2000 times.
+   On success, g_counter holds the change count from that read. */
+static bool state_comes(int analog, int value, bool pushed)
+{
+	XINPUT_STATE state;
+	for (long i = 0; i < 2000; i++)
+	{
+		if (SUCCEEDED(XInputGetState(g_reader, &state)) && state.Gamepad.bAnalogButtons[analog] == value &&
+			(state.Gamepad.sThumbLX > 16384) == pushed)
+		{
+			g_counter = state.port_change_count;
+			return true;
+		}
+		if (i > 20)
+			Sleep(1);
+	}
+	return false;
+}
+
+/* Returns true if the button reads fully down before the loss of events,
+   stays down as the left stick moves right and back, and reads zero when
+   released. The loss makes the backend read the device's state again.
+   Moving the stick after the loss identifies a reading from after that gap. */
+static bool stays_down(int code, int analog)
+{
+	host_input_event lost[2];
+	test_fill(lost, 0, sizeof(lost));
+	lost[0].type = lost[1].type = EV_SYN;
+	lost[0].code = SYN_DROPPED;
+	lost[1].code = SYN_REPORT;
+	send(EV_KEY, code, 1);
+	bool down = state_comes(analog, 255, false);
+	write(g_other, lost, sizeof(lost));
+	send(EV_ABS, ABS_X, g_kind->maximum);
+	down = state_comes(analog, 255, true) && down;
+	send(EV_ABS, ABS_X, (g_kind->minimum + g_kind->maximum) / 2);
+	down = state_comes(analog, 255, false) && down;
+	send(EV_KEY, code, 0);
+	return state_comes(analog, 0, false) && down;
+}
+
+static void check_lost_events(const kind *k)
+{
+	const bool black = stays_down(k->bumpers ? BTN_TR : BTN_C, 4), white = stays_down(k->bumpers ? BTN_TL : BTN_Z, 5);
+	TEST_CHECK("port_evdev_attach", "black or white held while the kernel loses events stays down", black && white);
 }
 
 static void pull_out()
@@ -459,6 +533,7 @@ static void check_kind(const kind *k)
 	check_round_sticks(k);
 	check_triggers(k);
 	check_black_and_white(k);
+	check_lost_events(k);
 	pull_out();
 }
 

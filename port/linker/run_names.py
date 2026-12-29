@@ -2,10 +2,14 @@
 
 import os
 import subprocess
+from dataclasses import dataclass
+from typing import Optional
 
 from .common import environment, find_tool
 from .names import demangle_all
-from .objects import SYMBOL_DISTANCE_LIMIT, data_at, data_symbols, exec_ranges, symbol_at, text_symbols
+from .objects import (
+    NM_EXPORT_TYPES, SYMBOL_DISTANCE_LIMIT, data_at, data_symbols, exec_ranges, nm_fields, symbol_at, text_symbols
+)
 
 
 # A library export is a plausible match only below this byte offset.
@@ -20,9 +24,8 @@ def dynamic_symbols(path):
         p = subprocess.run([find_tool("nm") or "nm", "-D", "-n", "--defined-only", path], capture_output=True,
                            text=True, errors="replace", env=environment())
         rows = []
-        for line in p.stdout.splitlines():
-            parts = line.split()
-            if len(parts) == 3 and parts[1] in "TtWwIi":
+        for parts in nm_fields(p):
+            if len(parts) == 3 and parts[1] in NM_EXPORT_TYPES:
                 try:
                     rows.append((int(parts[0], 16), parts[2].split("@")[0]))
                 except ValueError:
@@ -31,8 +34,22 @@ def dynamic_symbols(path):
     return _DYNAMIC_SYMBOLS[path]
 
 
-def host_place(maps, addr, image=None):
-    """Describe the mapping that contains addr, or return None if none does.
+@dataclass
+class HostPlace:
+    """A mapped address and the nearby library export, if any."""
+    description: str
+    export: Optional[str] = None
+    offset: int = 0
+
+    def describe(self):
+        """Include the export and byte offset when the library has a close match."""
+        if self.export is None:
+            return self.description
+        return self.description + " (after its exported %s+0x%x)" % (self.export, self.offset)
+
+
+def find_host_place(maps, addr, image):
+    """Find the mapping that contains addr, or return None if none does.
     image identifies the program's own mapping. For executable library mappings, include a nearby exported
     function at or below addr when one is available."""
     for lo, hi, perms, off, path in maps:
@@ -41,11 +58,11 @@ def host_place(maps, addr, image=None):
     else:
         return None
     if path == "[vdso]":
-        return "the kernel's system call entry (the vdso)"
-    if path in ("[stack]",) or path.startswith("[stack:"):
-        return "the main thread's stack"
+        return HostPlace("the kernel's system call entry (the vdso)")
+    if path == "[stack]" or path.startswith("[stack:"):
+        return HostPlace("the main thread's stack")
     if path == "[heap]":
-        return "the heap"
+        return HostPlace("the heap")
     if path.startswith("/") and (image is None or os.path.realpath(path) != os.path.realpath(str(image))):
         base = min((start for start, end, access, file_offset, mapped_path in maps
                     if mapped_path == path and file_offset == 0), default=lo - off)
@@ -54,13 +71,19 @@ def host_place(maps, addr, image=None):
         if "x" in perms:
             name, offset = symbol_at(dynamic_symbols(path), rel)
             if name is not None and offset < EXPORT_OFFSET_LIMIT:
-                what += " (after its exported %s+0x%x)" % (name, offset)
-        return what
+                return HostPlace(what, name, offset)
+        return HostPlace(what)
     if path.startswith("/"):
-        return "the image's own mapping"
+        return HostPlace("the image's own mapping")
     if "x" in perms:
-        return "code the run made at run time (an anonymous executable mapping, as a JIT compiler's)"
-    return "anonymous memory (%s, a thread's stack or a large allocation)" % perms
+        return HostPlace("code the run made at run time (an anonymous executable mapping, as a JIT compiler's)")
+    return HostPlace("anonymous memory (%s, a thread's stack or a large allocation)" % perms)
+
+
+def host_place(maps, addr, image=None):
+    """Describe the mapping that contains addr, or return None if none does."""
+    place = find_host_place(maps, addr, image)
+    return place.describe() if place else None
 
 
 class RunNames:
@@ -73,7 +96,7 @@ class RunNames:
         self.symbol_sources = symbol_sources or {}
         self.maps = maps if maps is not None else []
         self.syms = [(a, self.unlink.get(n, n)) for a, n in text_symbols(image)]
-        self.sdem = demangle_all(sorted(set(n for _, n in self.syms)))
+        self.readable_names = demangle_all(sorted(set(n for _, n in self.syms)))
         self.ranges = exec_ranges(image)
         self.dsyms = None
 
@@ -100,8 +123,9 @@ class RunNames:
             host = host_place(self.maps, addr, self.image)
             return "0x%08x (outside the image's code%s)" % (addr, ": in " + host if host else "")
         name, off = symbol
-        return "%s+0x%x (%s)" % (self.sdem.get(name, name), off, self.symbol_sources.get(name, "the host's code")
-                                 if not name.startswith("port_link_") else "stand-ins.s")
+        fallback = "stand-ins.s" if name.startswith("port_link_") else "the host's code"
+        source = self.symbol_sources.get(name, fallback)
+        return "%s+0x%x (%s)" % (self.readable_names.get(name, name), off, source)
 
     def data_where(self, addr):
         """A data address in words."""
@@ -123,9 +147,9 @@ class RunNames:
             # A stand-in also marks the end of the library frames.
             if self.caller_symbol(a) is not None:
                 break
-            host = host_place(self.maps, a - 1, self.image)
-            if host and host.startswith("the host library") and "(after its exported" in host:
-                w = "0x%08x (%s)" % (a - 1, host)
-                if w not in got:
-                    got.append(w)
+            place = find_host_place(self.maps, a - 1, self.image)
+            if place and place.export is not None:
+                frame = "0x%08x (%s)" % (a - 1, place.describe())
+                if frame not in got:
+                    got.append(frame)
         return got[:most]

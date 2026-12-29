@@ -34,6 +34,7 @@ from pathlib import Path
 from same_code import CONSTRUCTOR_PREFIX, elf_sections
 
 ROOT = Path(__file__).resolve().parents[2]
+# Linux's PTRACE_TRACEME, PTRACE_CONT and ADDR_NO_RANDOMIZE
 TRACE_ME, CONTINUE, NO_RANDOM_PLACES = 0, 7, 0x0040000
 BREAKPOINT = b"\xcc"
 COMPARE_BLOCK_BYTES = 4096
@@ -48,8 +49,10 @@ SMALL = {
 
 
 def start_traced(path):
-    """Starts the program with this one as its tracer, fixed addresses, no output and none of the port's settings.
-    Returns its process number; it stops at its first instruction."""
+    """Start the program under this process's control and return its process number.
+    The child stops at its first instruction. It discards output and removes the port's
+    settings from its environment. It requests fixed addresses without checking
+    whether the request succeeds."""
     process = os.fork()
     if process:
         return process

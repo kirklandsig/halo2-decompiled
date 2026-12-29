@@ -106,7 +106,8 @@ static VkResult vkCreatePipelineCache(VkDevice device, const VkPipelineCacheCrea
 
 static void vkDestroyPipelineCache(VkDevice device, VkPipelineCache cache, void *alloc) {}
 
-/* A driver that does not answer, and what the app's screen was told of it: 1, 0 or -1 for nothing. */
+/* driver_stuck is 1 while the stand-in driver does not answer. driver_answers is what the app's screen was told last:
+   0 that the driver does not answer, 1 that it has answered, -1 nothing yet. */
 static atomic_int driver_stuck, driver_answers = -1;
 void port_android_driver_answers(int answers) { driver_answers = answers; }
 
@@ -134,7 +135,8 @@ static void check_saved_cache(void)
 	free(saved);
 }
 
-/* A pause ends in time when the driver does not answer. A second one does not wait at all. */
+/* Check that a pause can finish while the driver still fails to answer.
+   The first pause waits at least PORT_APP_PAUSE_MS. A second pause skips the wait for the driver. */
 static void stuck_driver(void)
 {
 	const uint64_t pause_ns = PORT_APP_PAUSE_MS * 1000000ull;

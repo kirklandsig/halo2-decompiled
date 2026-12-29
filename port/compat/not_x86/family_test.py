@@ -32,6 +32,8 @@ sys.dont_write_bytecode = True
 import film_in_app
 import made_of
 from link_arm import GAME_COPY, IMAGE_PAGES, HERE, ROOT, load, tool
+sys.path.append(str(ROOT / "tools"))
+import source_tree  # noqa: E402
 
 LARGE_PAGE_ARGS = ["-p", "16384"]
 FAMILIES = {
@@ -40,7 +42,7 @@ FAMILIES = {
     "online": ["online_offline", "online_native", "network_cards"],
     "library": ["compression", "pages", "movie"],
     "graphics": ["program", "device", "game_graphics", "frame", "draw", "pixel", "depth", "stipple", "water"],
-    "sound": ["startup", "frame", "buffer", "stream", "decoder", "effects", "sources", "mixer", "game", "processing"],
+    "sound": ["startup", "frame", "buffer", "stream", "decoder", "effects", "samples", "mixer", "game", "processing"],
     "link": ["start"],
 }
 MISSING_MAPS = ("mainmenu", "shared", "single_player_shared")      # the maps the game asks for on an empty drive
@@ -114,7 +116,7 @@ class FamilyTests:
         if source.endswith(".cpp"):
             settings = self.probe.settings(target=self.target, cc="cdecl", game_build=True)
             words = [w for w in self.probe.command(settings, source, self.out) if w != "-fsyntax-only"]
-            cmd = words[:-1] + ["-Isrc", "-I" + str(self.out), "-ffunction-sections", "-O1"] + list(defines) + [words[-1]]
+            cmd = words[:-1] + ["-I" + str(self.out), "-ffunction-sections", "-O1"] + list(defines) + [words[-1]]
             done = self.probe.arm_object(cmd, obj, self.env)
             if done.returncode:
                 raise RuntimeError(done.stderr)
@@ -185,7 +187,7 @@ class FamilyTests:
             sources.remove("network_memory_initialize")
             made.objects.append(self.build("port/library/pages_test_factory.cpp"))
             made.wraps.append(self.page_delete)
-        made.objects += [self.build("src/" + name + ".cpp") for name in sources]
+        made.objects += [self.build(source_tree.path_of(name + ".cpp")) for name in sources]
         return made
 
     @functools.cached_property
@@ -314,7 +316,7 @@ class FamilyTests:
                                                      "-pthread", "-ldl", "-o", driver])
         exports = self.run([tool("llvm-nm"), "-D", "--defined-only", self.base / "libgame.so"])
         if {row.split()[-1] for row in exports.splitlines()} != {"port_" + n for n in
-                ("start", "status", "pause", "resume", "stop", "last")}:
+                ("start", "status", "pause", "resume", "close", "stop", "last")}:
             raise RuntimeError("unexpected exports\n" + exports)
         return driver
 
@@ -330,7 +332,10 @@ class FamilyTests:
             settings["HALO2_PORT_TEST_OCCUPY"] = "1"
             command += LARGE_PAGE_ARGS
         if use_app_driver:
-            settings.update(HALO2_PORT_FRAME_FILE_SECONDS="0.15", HALO2_PORT_SOUND_WAV=str(root / "silence.wav"))
+            # The game writes a new picture every 0.15 s, so that the driver can check that a pause stops the writing.
+            # TEST_PICTURE makes the driver wait for the picture that is compared.
+            settings.update(HALO2_PORT_FRAME_FILE_SECONDS="0.15", TEST_PICTURE=str(PICTURE_FRAME),
+                            HALO2_PORT_SOUND_WAV=str(root / "silence.wav"))
             command += [self.app_driver(), *self.app_arguments(settings)]
             settings = dict(PATH=os.environ["PATH"], LC_ALL="C")
         else:
@@ -407,6 +412,8 @@ class FamilyTests:
         Return true if the test passes and false if it fails or times out.
         """
         name = folder + "-" + test
+        if name == "sound-samples":
+            name = "sound-sources"  # keep the report label and log name
         try:
             if folder != "link":
                 text = self.test_program(folder, test)

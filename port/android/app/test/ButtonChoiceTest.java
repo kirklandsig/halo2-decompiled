@@ -1,4 +1,4 @@
-// Exercise the choice of the controller's buttons: changing places, going back to the start, saving and reading.
+// Exercise the choice of the controller's buttons: changing places, restoring the default buttons, saving and reading.
 package io.github.kirklandsig.halo2port;
 
 import java.io.File;
@@ -79,7 +79,8 @@ final class ButtonChoiceTest {
         System.out.println("PASS a broken text gives the buttons of the start");
     }
 
-    // The page takes its names from the app's texts by their places, so each list has to have one for every button.
+    // Check that strings.xml has one name for each console button and each controller button from A through Mode.
+    // The page finds each name by its position in the list. It shows the other 16 controller buttons by number.
     private static void nameCounts() throws Exception {
         Map<String, Integer> sizes = new HashMap<>();
         NodeList arrays = DocumentBuilderFactory.newInstance().newDocumentBuilder()

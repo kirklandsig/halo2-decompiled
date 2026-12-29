@@ -13,9 +13,10 @@ static inline __attribute__((always_inline)) int signed_frequency_word(DWORD wor
     return value >= 32768 ? value - 65536 : value;
 }
 
-/* The corner or the middle that the game's helper put into a word, in hertz.
-   The word is the logarithm of twice the sine of half its angle, with 4,096
-   steps an octave: 5,909.2788 to one natural logarithm. */
+/* Returns the middle of the peaking filter's band in hertz, from 30 to 8,000.
+   WORD comes from the game's helper. It is the logarithm of twice the sine of
+   half the frequency's angle, with 4,096 steps an octave: 5,909.2788 to one
+   natural logarithm. */
 static double frequency(DWORD word)
 {
     int log_word = signed_frequency_word(word);
@@ -25,7 +26,8 @@ static double frequency(DWORD word)
 }
 
 /* Returns the peak's gain. The word gives the change from 1 in units
-   of 1/8192. A word of 0xc000 gives 1. Higher words reduce the gain. */
+   of 1/8192. Words from 0 up raise the gain, to just under 5. A word of
+   0xc000 gives 1 again, and higher words reduce the gain. */
 static double peak_gain(DWORD word)
 {
     int value = word & 0xffff;
@@ -39,13 +41,16 @@ static double peak_gain(DWORD word)
 
      band += step * (x - low - damping * band);  low += step * band
 
-   sound_filter_frequency_coefficient encodes twice the sine of half the cutoff angle on a logarithmic
-   scale of 4,096 steps per octave. SHIFT is in octaves. At 8,000 Hz and above the word is zero,
-   so the step is one unless the cutoff shifts down. Without resonance the output then follows
-   the input frame for frame.
+   sound_filter_frequency_coefficient encodes twice the sine of half the cutoff angle
+   on a logarithmic scale of 4,096 steps per octave. SHIFT is in octaves.
+   The mixer limits the shifted logarithm to the range from -8 to 0, so the
+   step ranges from 1/256 to 1. At 8,000 Hz and above the word is zero,
+   so the step is one unless the cutoff shifts down. Without resonance
+   the output then follows the input frame for frame.
 
-   sound_filter_gain_coefficient gives the inverse resonance. Damping ranges from the value for
-   the game's strongest resonance (22.5 dB) to critical damping (2 - step). */
+   sound_filter_gain_coefficient gives the inverse resonance in units of 1/32768.
+   Damping ranges from the value for the game's strongest resonance (22.5 dB)
+   to critical damping (2 - step). */
 static void design_low_pass(struct sound_biquad *s, const DWORD *pair, double shift)
 {
     int log_word = signed_frequency_word(pair[0]);
@@ -88,6 +93,11 @@ static int open_low_pass(const struct sound_biquad *s)
 }
 
 /* Configures filter F from D and returns whether the samples need filtering.
+   DSFILTER_MODE_MULTI gives a sound of one channel both filters, one stage
+   each. With two channels that mode filters nothing.
+   The four coefficient words are two pairs. With two channels each side has
+   its own pair. With one channel the first pair serves both sides, and the
+   second is the peak's in DSFILTER_MODE_MULTI.
    A low-pass alone at its highest cutoff without resonance on both channels
    keeps its channel count but needs no stage. */
 static int prepare(struct sound_filter *f, const DSFILTERDESC *d, unsigned channels, double shift)
@@ -122,8 +132,10 @@ static int prepare(struct sound_filter *f, const DSFILTERDESC *d, unsigned chann
     return f->stages != 0;
 }
 
-/* What an open low-pass keeps of the samples it leaves alone: the last two,
-   from which it goes on when its corner comes down. */
+/* Keeps the two most recent outputs of an open low-pass (open_low_pass).
+   The samples pass through unchanged. If the block has only one frame,
+   the older output is the previous output or zero after a reset. The filter resumes
+   from these outputs when its cutoff falls. An off filter keeps nothing. */
 static void pass(struct sound_filter *f, const struct sound_pair *samples, unsigned frames)
 {
     if (!f->channels)

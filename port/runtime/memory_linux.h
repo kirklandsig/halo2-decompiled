@@ -39,7 +39,8 @@ static int port_protection(DWORD protection)
    64 KB in an app. At the bottom it tries once more from the top so
    freed addresses come back into use.
 
-   When the caller supplies no address, port_pages_new first searches
+   With an address, port_pages_new maps exactly there or returns NULL
+   with errno set. When the caller supplies no address, it first searches
    below 0x80000000. If that fails, an app gives up, standalone ARM64
    searches a higher range and other builds let the host choose. */
 #ifdef PORT_APP
@@ -192,13 +193,26 @@ static int port_pages_to_reservation(void *address, size_t length)
 	return port_reserve(address, length, MAP_FIXED) == address;
 }
 
+/* a new mapping starts on a page boundary; protections for the twin
+   block's pages */
+#ifdef PORT_LOW_IMAGE
+/* On a phone's 16 KB pages the two views start 4 KB into a
+   page. Share that page with the game's tail as on Windows. */
+#define PORT_HOST_UNIT 0x4000u
+#else
+#define PORT_HOST_UNIT 0x1000u
+#endif
+#define PORT_HOST_READ_WRITE (PROT_READ | PROT_WRITE)
+#define PORT_HOST_NO_ACCESS PROT_NONE
+
 static int port_pages_protect(void *start, size_t length, int protection)
 {
 #ifdef PORT_LOW_IMAGE
-	/* The last 4 KB share a host page with live graphics memory.
-	   They cannot be protected separately on a 16 KB kernel. */
-	const uintptr_t tail = (PORT_PHYSICAL_BASE | PORT_PHYSICAL_END) & ~(uintptr_t)0x3fff;
-	if ((uintptr_t)start == tail && sysconf(_SC_PAGESIZE) == 0x4000 && length <= 0x4000)
+	/* The last 4 KB of the game's memory share a host page with live graphics
+	   memory. They cannot be protected separately on a 16 KB kernel, so they
+	   stay as they are and the call reports success. */
+	const uintptr_t tail = (PORT_PHYSICAL_BASE | PORT_PHYSICAL_END) & ~(uintptr_t)(PORT_HOST_UNIT - 1);
+	if ((uintptr_t)start == tail && sysconf(_SC_PAGESIZE) == PORT_HOST_UNIT && length <= PORT_HOST_UNIT)
 		return 0;
 #endif
 	return mprotect(start, length, protection);
@@ -221,18 +235,6 @@ static void port_heap_free(void *block)
 	free(block);
 }
 
-/* a new mapping starts on a page boundary; protections for the twin
-   block's pages */
-#ifdef PORT_LOW_IMAGE
-/* On a phone's 16 KB pages the two views start 4 KB into a
-   page. Share that page with the game's tail as on Windows. */
-#define PORT_HOST_UNIT 0x4000u
-#else
-#define PORT_HOST_UNIT 0x1000u
-#endif
-#define PORT_HOST_READ_WRITE (PROT_READ | PROT_WRITE)
-#define PORT_HOST_NO_ACCESS PROT_NONE
-
 /* one view of the twin block's file at an address: 0,
    PORT_HOST_TWIN_TAKEN when something sits in the range, or -1. In a held
    place it takes the reservation's room in one step, so nothing can come
@@ -246,8 +248,9 @@ static int port_twin_view(int fd, uintptr_t address, size_t size, int held)
 	return port_unmap_misplaced(result, wanted, size) ? PORT_HOST_TWIN_TAKEN : 0;
 }
 
-/* a view taken away; in a held place the reservation replaces it in one
-   step (port_twin_place_close) */
+/* Unmaps a view outside a held place and returns 0 on success or -1 on failure.
+   In a held place, returns 0 and leaves the view mapped so that
+   port_twin_place_close can replace it with the reservation in one step. */
 static int port_twin_unmap_view(uintptr_t address, size_t size, int held)
 {
 	return held ? 0 : munmap((void *)address, size);

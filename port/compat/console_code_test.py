@@ -59,7 +59,10 @@ KINDS = {"M": "f", "X": "v", "C": "b", "D": "b", "E": "b", "F": "s", "G": "s", "
 # The start of a method's decorated name, up to its calling convention. The group is there for a static method, which gets no
 # pointer to an object.
 METHOD = re.compile(r"\?(?:\?[01]|\w+)@\w+@@(?:[AEIMQU][AB]|([CKS]))(?=E|[AGI])")
-# The most that a test has room for (console_code/): arguments, variables, and bytes of each variable
+# Limit the number of arguments, the number of global variables and the bytes tested per variable.
+# The argument limit matches ARGUMENTS in console_code/call.h. Each variable gets one block of
+# BYTES_PER_BLOCK bytes in console_code/input.h. The limit of 24 globals leaves room in the same
+# pool of 60 blocks for pointer arguments and the extra blocks that learn.h adds.
 PLACES = {"arguments": 16, "variables": 24, "size": 1024}
 
 # A function to compare. start is its address in the console's program and port the one in the port's. kinds is its Signature,
@@ -145,7 +148,8 @@ def signature(name):
 
 
 def port_symbols(program):
-    """Return {plain decorated name: (address, size)} of a linked game, with None for a name that several symbols have."""
+    """Return {plain decorated name: (address, size)} of a linked game, with None for a name that several symbols have.
+    The link can write "~" for the "@" of a decorated name. The names returned have "@" again."""
     found = {}
     text = subprocess.run(["nm", "-S", str(program)], capture_output=True, text=True, errors="replace").stdout
     for address, size, symbol in re.findall(r"^([0-9a-f]+) ([0-9a-f]+) [A-Za-z] (\?.*)$", text, re.M):
@@ -175,9 +179,10 @@ def variables_of(console, port, start):
 
 
 def choose(console, port, every, only):
-    """Return the functions that a test can call on both sides, as Function records.
-    Take the names in only, if there are any. Otherwise take all if every is set, or those that have at least
-    MIN_FLOAT_OPERATIONS instructions of float arithmetic of their own."""
+    """Return candidate functions for comparison as Function records.
+    The runner still has to find a way to call each console function.
+    If only contains names, take just those names. Otherwise take all candidates if every is set.
+    By default, require at least MIN_FLOAT_OPERATIONS float arithmetic instructions in the function itself."""
     chosen, names = [], collections.Counter(console.name[start] for start in console.starts)
     for start in console.starts:
         name = console.name[start]
@@ -214,10 +219,13 @@ def table(console, chosen):
 def answers(built, program, console, chosen, inputs, show):
     """Build and run the comparison. Return a dictionary of results and a list of diagnostic lines.
 
-    Each function name maps to three numbers. The first counts changes in the hash
-    of the port's result and the words it changed during the calling convention trials.
-    The second counts differences on fresh inputs or gives a negative code from WHY_NOT.
-    The third counts the fresh inputs the test had time to try."""
+    Each short function name maps to three numbers. The name includes the class, if any,
+    but omits the argument types. If several overloads print rows with the same name,
+    only the last row survives.
+    The first number counts changes in the hash of the port's result and the words it
+    changed during the calling convention trials. The second counts differences on fresh
+    inputs or gives a negative code from WHY_NOT. The third counts the fresh inputs
+    the test had time to try."""
     with tempfile.TemporaryDirectory(prefix="console-code-") as folder:
         (Path(folder) / "functions.h").write_text(table(console, chosen))
         library = folder + "/test.so"
@@ -275,9 +283,9 @@ def report(chosen, found, args):
 
 
 def console_names():
-    """Translate old identifiers and global addresses to the names used by the port."""
+    """Return the same_code.Names that translates old identifiers and global addresses to the names used by the port."""
     with open("docs/RENAMES.tsv", encoding="utf-8") as f:
-        rows = [line.rstrip("\n").split("\t")[:3] for line in f][1:]
+        rows = same_code.renames(f.read())
     with open("config/globals.csv", encoding="utf-8") as f:
         return same_code.Names(rows, same_code.variables(f.read()))
 
@@ -306,7 +314,7 @@ def main():
         if not path.exists():
             print("%s is not there: %s makes it" % (path, maker))
             return 2
-    newer = sum(source.stat().st_mtime > built.stat().st_mtime for source in Path("src").glob("*.cpp"))
+    newer = sum(source.stat().st_mtime > built.stat().st_mtime for source in map(Path, game_tests.source_tree.sources()))
     if newer:
         print("%s is older than %d source files. A function whose arguments have changed since is left out without a word; "
               "tools/check.py makes the program anew" % (built, newer))

@@ -92,9 +92,9 @@ def execute(uc, entry, data, args, this=None, hooks=(), precision=0x37f):
 
 
 @pytest.mark.parametrize('va,name', [
-    (0x314220, 'c_havok_ball_socket::build'),
-    (0x3149e0, 'c_havok_spring::build'),
-    (0x314fc0, 'c_havok_prismatic::build'),
+    (0x314220, 'c_physlib_ball_socket::build'),
+    (0x3149e0, 'c_physlib_spring::build'),
+    (0x314fc0, 'c_physlib_prismatic::build'),
 ])
 def test_joint_builders_against_retail(solver_images, va, name):
     retail, compiled, symbols = solver_images
@@ -126,7 +126,7 @@ def test_joint_builders_against_retail(solver_images, va, name):
 
 def test_velocity_bias_callback_against_retail(solver_images):
     retail, compiled, symbols = solver_images
-    target = address(symbols, 'havok_contact_apply_velocity_bias')
+    target = address(symbols, 'physlib_contact_apply_velocity_bias')
     for seed in range(64):
         data = bytearray(b'\xcd' * 65536)
         rng = random.Random(seed)
@@ -140,7 +140,7 @@ def test_velocity_bias_callback_against_retail(solver_images):
         assert actual == expected, seed
 
 
-@pytest.mark.parametrize('va,name', [(0x315340, 'havok_contact_set_mass_scales'), (0x3153c0, 'havok_contact_set_velocity')])
+@pytest.mark.parametrize('va,name', [(0x315340, 'physlib_contact_set_mass_scales'), (0x3153c0, 'physlib_contact_set_velocity')])
 @pytest.mark.parametrize('precision', [0x7f, 0x27f, 0x37f])
 def test_modifier_installation_against_retail(solver_images, va, name, precision):
     retail, compiled, symbols = solver_images
@@ -160,9 +160,9 @@ def test_modifier_installation_against_retail(solver_images, va, name, precision
         args = [MANAGER, body, ENTITY_B, scale_a, scale_b] if va == 0x315340 else [MANAGER, body, TERMS]
         results = []
         for uc, entry, original in [(retail, va, True), (compiled, compiled_va, False)]:
-            for retail_global, name_global, value in [(0x480990, 'g_havok_unmodified_contact_table', TABLE),
-                                                       (0x480770, 'g_havok_mass_scaled_contact_table', TABLE + 0x200),
-                                                       (0x480880, 'g_havok_velocity_bias_contact_table', TABLE + 0x300)]:
+            for retail_global, name_global, value in [(0x480990, 'g_physlib_unmodified_contact_table', TABLE),
+                                                       (0x480770, 'g_physlib_mass_scaled_contact_table', TABLE + 0x200),
+                                                       (0x480880, 'g_physlib_velocity_bias_contact_table', TABLE + 0x300)]:
                 uc.mem_write(retail_global if original else address(symbols, name_global), struct.pack('<I', value))
             calls = []
 
@@ -180,7 +180,7 @@ def test_modifier_installation_against_retail(solver_images, va, name, precision
                 # must read it after the callback and store the new pointer in the contact.
                 if seed & 4:
                     global_va = (0x480770 if va == 0x315340 else 0x480880) if original else address(
-                        symbols, 'g_havok_mass_scaled_contact_table' if va == 0x315340 else 'g_havok_velocity_bias_contact_table')
+                        symbols, 'g_physlib_mass_scaled_contact_table' if va == 0x315340 else 'g_physlib_velocity_bias_contact_table')
                     machine.mem_write(global_va, struct.pack('<I', TABLE + 0x400))
                 for reg in [UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX]:
                     machine.reg_write(reg, 0x76543210)
@@ -198,8 +198,8 @@ def test_modifier_installation_against_retail(solver_images, va, name, precision
         assert len(results[0][1]) == int(seed % 3 != 0)
 
 
-@pytest.mark.parametrize('va,name', [(0x315620, 'c_havok_velocity_bias_contact::build'),
-                                    (0x315740, 'c_havok_mass_scaled_contact::build')])
+@pytest.mark.parametrize('va,name', [(0x315620, 'c_physlib_velocity_bias_contact::build'),
+                                    (0x315740, 'c_physlib_mass_scaled_contact::build')])
 @pytest.mark.parametrize('precision', [0x7f, 0x27f, 0x37f])
 def test_contact_modifier_builders_against_retail(solver_images, va, name, precision):
     retail, compiled, symbols = solver_images
@@ -245,15 +245,15 @@ def test_contact_modifier_builders_against_retail(solver_images, va, name, preci
                 machine.reg_write(UC_X86_REG_EAX, JOINT + 0x100 if seed % 2 else 0)
                 return_from_hook(machine)
 
-            hooks = [(0x31bdf0 if original else address(symbols, 'c_havok_default_contact_constraint::build'), contact_build),
-                     (0x1cf380 if original else address(symbols, 'havok_entity_surface_velocity_pointer_get'), property_get)]
+            hooks = [(0x31bdf0 if original else address(symbols, 'c_physlib_default_contact_constraint::build'), contact_build),
+                     (0x1cf380 if original else address(symbols, 'physlib_entity_surface_velocity_pointer_get'), property_get)]
             result = bytearray(execute(uc, va if original else address(symbols, name), data,
                                        [PAIR, OUTPUT], JOINT, hooks, precision=precision))
             if not original:
                 # Solver operations contain callback addresses. Substitute their
                 # retail addresses in the compiled output before comparing heaps.
-                replacements = {address(symbols, n): r for r, n in [(0x315280, 'havok_scale_masses'),
-                               (0x3152f0, 'havok_restore_masses'), (0x315440, 'havok_contact_apply_velocity_bias')]}
+                replacements = {address(symbols, n): r for r, n in [(0x315280, 'physlib_scale_masses'),
+                               (0x3152f0, 'physlib_restore_masses'), (0x315440, 'physlib_contact_apply_velocity_bias')]}
                 for offset in range(OPS - HEAP, OPS - HEAP + 4096, 4):
                     word, = struct.unpack_from('<I', result, offset)
                     if word in replacements:
@@ -275,7 +275,7 @@ def test_contact_array_destruction_against_retail(solver_images):
             put(data, JOINT + offset, 'III', TERMS + 0x100 * i, 0, 3 | (0x80000000 if seed & (1 << i) else 0))
         results = []
         for uc, original in [(retail, True), (compiled, False)]:
-            uc.mem_write(0x480118 if original else address(symbols, 'g_havok_memory_allocator'), struct.pack('<I', OWNER))
+            uc.mem_write(0x480118 if original else address(symbols, 'g_physlib_memory_allocator'), struct.pack('<I', OWNER))
             calls = []
 
             def release(machine, address_, size, user):
@@ -286,8 +286,8 @@ def test_contact_array_destruction_against_retail(solver_images):
                 calls.append(('base', machine.reg_read(UC_X86_REG_ECX)))
                 return_from_hook(machine)
 
-            hooks = [(CALLBACK, release), (0x31b9e0 if original else address(symbols, 'c_havok_constraint::~c_havok_constraint'), base_destroy)]
-            output = execute(uc, 0x315510 if original else address(symbols, 'c_havok_contact_constraint::~c_havok_contact_constraint'),
+            hooks = [(CALLBACK, release), (0x31b9e0 if original else address(symbols, 'c_physlib_constraint::~c_physlib_constraint'), base_destroy)]
+            output = execute(uc, 0x315510 if original else address(symbols, 'c_physlib_contact_constraint::~c_physlib_contact_constraint'),
                              data, [], JOINT, hooks)
             results.append((output, calls))
         assert results[0] == results[1], seed

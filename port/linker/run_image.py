@@ -95,7 +95,8 @@ def started_image(cmd, cwd, env, first=None):
     """Start the child and return its Popen object.
     On the main thread, ignore Ctrl+C so the child inherits that setting, then restore the parent's handler.
     Other threads leave the handler unchanged. ends_with_link arranges what happens if link.py dies.
-    first runs in the child before the program starts."""
+    first runs in the child before the program starts. The child inherits the lock on the tag's folder (HELD),
+    so the folder can stay locked after link.py exits."""
     held = hold_interrupt()
     env = dict(environment(), **(env or {}))
     try:
@@ -137,6 +138,7 @@ class Run(object):
 
     status holds the program's own exit status if it exits during the first wait.
     If the program fails to start, status stays None, err holds the error and ended stays empty.
+    began, the time of the start by time.monotonic(), is then not set.
     If the time limit or Ctrl+C stops the run, status also stays None.
     threads and census describe the threads before the signal. ended records the subsequent status, seconds
     after the signal and whether the program was killed. Its interrupted entry gives the time of Ctrl+C from the start.
@@ -185,7 +187,9 @@ class Run(object):
                     raise KeyboardInterrupt
 
     def watch_to_the_end(self):
-        """The run from its start to its end: its streams, counters and samples read beside the wait."""
+        """Collect the program's output, counters and samples while waiting for it to finish.
+        The stream readers start before the optional begin call to the module named by --sample-module.
+        The counter reader starts next. The optional end call comes after the run."""
         self.began = self.early.t0 if self.early is not None else time.monotonic()
         self.streams = self.early.streams if self.early is not None else stream_readers(self.proc, self.began)
         module = self.sampler is not None and self.sampler.module

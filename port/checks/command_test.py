@@ -1,9 +1,15 @@
-"""port/checks/command_test.py: run.py and reports.py. What the command gives the compiler for each choice of checkers, how it reads the checkers'
-reports and how it sorts them against the list; and the list itself: each row names a function that is in the file it names.
-So does each name by which the linker puts a function of this folder in front of one of the game's. A small program with
-faults is built and run by another command (--command), and one with a fault of each kind in the smallest form that a Windows
-program has (undefined.c): a line for each place once, and the function its map has there. menus.py hands the checkers on to
-the game of a menu path. test.py runs it."""
+"""port/checks/command_test.py: the tests of run.py, reports.py and the list known.tsv, and of menus.py. test.py runs them.
+
+Begin with test_checkers: what run.py gives the compiler, the link and the run for each choice of checkers. The others:
+
+- test_reports, test_function_names, test_list, test_open_places and test_table: how the checkers' reports are read, sorted
+  against the list and, for values at odd addresses, put into a table by function;
+- test_known: each row of the list names a function that is in the file it names;
+- test_names: each game function that the linker puts one of this folder's in front of is in the game's source;
+- test_menus, test_menus_image and test_menus_ended: menus.py hands the checkers on to the game of a menu path;
+- test_other_command: a small program with a fault, built and run by another command (--command);
+- test_minimal: a program with faults of four kinds in the smallest form of the checker, which a Windows program has
+  (undefined.c): a line for each place once, and the function its map has there."""
 
 import os
 import contextlib
@@ -14,7 +20,7 @@ import subprocess
 import sys
 from unittest import mock
 
-from testing import CHECKS, HOST_CC, OUT, ROOT, check, must, run
+from testing import CHECKS, HOST_CC, OUT, ROOT, check, must, run, source_tree
 
 sys.path.append(str(ROOT / "port"))
 from linker.link_copies import LINK_NAME_CHARS  # noqa: E402
@@ -231,9 +237,11 @@ def test_known(reports):
     stale = []
     for row in rows:
         source = ROOT / row["file"]
-        # (a race has two functions, and the file is that of either. A macro may put together the name of a test's stand-in,
-        # as in port/runtime/test_rumble.h, whose file then has the beginning alone)
-        names = ["__wrap_" if name.startswith("__wrap_") else name.split("::")[-1] for name in row["function"].split(" and ")]
+        # (a race has two functions, and the file is that of either. A macro puts together the name of a test's stand-in for a
+        # call of the host's: HOST_IOCTL_ANSWER in port/runtime/test_event.h, which is __wrap_ and the call's name)
+        names = [name.split("::")[-1] for name in row["function"].split(" and ")]
+        if any("ioctl" in name for name in names):
+            names.append("HOST_IOCTL_ANSWER")
         if not source.is_file() or not any(name in source.read_text(errors="replace") for name in names):
             stale.append("%s %s" % (row["file"], row["function"]))
     check(not stale, "list: each of known.tsv's %d rows names a function that is in its file" % len(rows),
@@ -251,8 +259,8 @@ def names_gone(names):
         types = re.findall(r"[TUV]([a-z]\w+)@", rest) + ([owner] if owner else [])
         wanted.setdefault(function, []).append((name, types))
     head = re.compile(r"^[^\s/#][^;{}]*?\b(%s)\([^;{}]*\)[^;{}()]*\{" % "|".join(wanted), re.M)
-    for source in (ROOT / "src").glob("*.cpp"):
-        for found in head.finditer(source.read_text(errors="replace")):
+    for source in source_tree.sources():
+        for found in head.finditer((ROOT / source).read_text(errors="replace")):
             words = set(re.findall(r"\w+", found.group(0)))
             wanted[found.group(1)] = [(name, types) for name, types in wanted[found.group(1)] if not words.issuperset(types)]
     return [name for rest in wanted.values() for name, _ in rest]
@@ -313,6 +321,7 @@ def test_menus_image():
           "menus: port/menus' runner takes the checked Windows program for the image it asked for", str(problem))
 
 
+# a stand-in for port/menus' suite: it writes one report, says that a path is played and waits to be ended
 PLAYING_SUITE = """import signal, sys, time
 signal.signal(signal.SIGTERM, lambda number, frame: sys.exit(130))
 with open(r"%s/a-path/log.1", "w") as log:
@@ -332,7 +341,7 @@ menus.main(["--threads", "--list"])
 print("\\n".join(word for word in menus_runner.linux_words("settings") if "=--env=" in word))
 """
 
-# menus.py on that stand-in, and slow to go on once it has started it, as on a loaded machine
+# menus.py with PLAYING_SUITE in the suite's place, and slow to go on once it has started it, as on a loaded machine
 MENUS_ON_SUITE = """import pathlib, subprocess, sys, time
 sys.path.insert(0, %r)
 import menus
@@ -385,18 +394,20 @@ int main(int count, char **words) {
 
 
 def test_other_command(log):
-    """run.py --command: a command that builds and runs a small program with a fault, and one without."""
+    """run.py --command: a command that builds and runs a small program with a fault, one without, and one that does not
+    build."""
     status = {}
-    for name, at in (("right", 3), ("wrong", 4)):
+    for name, at in (("right", "3"), ("wrong", "4"), ("unbuilt", "no_such_name")):
         source, program = OUT / ("other_%s.c" % name), OUT / ("other_%s" % name)
         source.write_text("#include <stdlib.h>\nint main(int count, char **words) { char *block = calloc(4, 1);\n"
-                          "\treturn block[%d * count] || !words; }\n" % at)
+                          "\treturn block[%s * count] || !words; }\n" % at)
         build = " ".join(str(w) for w in HOST_CC[:-1] + ["-no-pie", "-o", program, source])
         p = run([sys.executable, CHECKS / "run.py", "--address", "--command", "--name", "test/other-" + name, "--",
                  "sh", "-c", "%s && %s" % (build, program)], log, timeout=60)
         status[name] = (p.returncode, "NEW address heap-buffer-overflow" in p.stdout)
-    check(status == {"right": (0, False), "wrong": (1, True)},
-          "command: --command finds the fault in a program that another command builds and runs", str(status))
+    check(status == {"right": (0, False), "wrong": (1, True), "unbuilt": (3, False)},
+          "command: --command finds the fault in a program that another command builds and runs, and does not call one that "
+          "was not built clean", str(status))
 
 
 def test_minimal(checks, reports, log):
@@ -421,6 +432,6 @@ def test_minimal(checks, reports, log):
     check(p.returncode == 0 and got == {("shift", "cases_shift", 1), ("overflow", "cases_overflow", 1),
                                         ("bounds", "cases_bounds", 1), ("bool", "cases_bool", 1)},
           "minimal: each fault is written once with its kind, and the map gives its function; what is right is not", text)
-    check({f["file"] for f in found} == {"src/damage.cpp"} and
+    check({f["file"] for f in found} == {source_tree.path_of("damage.cpp")} and
           {row[2] for row in reports.map_functions(places) if row[1].lstrip("_") == "main"} == {"port/checks/undefined.c"},
           "minimal: the object's name in the map gives the source file, the game's and the port's")

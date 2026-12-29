@@ -28,14 +28,15 @@ typedef int port_checks_no_promises;
 #define PORT_CHECKS_PLACES 512
 #define PORT_CHECKS_FRAMES 6
 
-/* the checkers' library says a place's name; a program without it has none */
+/* the checkers' library gives the name of the function that an address lies in; null in a program without that library */
 void __sanitizer_symbolize_pc(void *pc, const char *format, char *out, size_t size) __attribute__((weak));
 
 static const char *port_checks_files[PORT_CHECKS_PLACES];
 static int port_checks_lines[PORT_CHECKS_PLACES], port_checks_places;
 static volatile int port_checks_busy;
 
-/* the report's file, from log_path in the checkers' settings */
+/* Opens the report's file, named after log_path in the checkers' settings, and gives its descriptor: 2, the standard error,
+   when there is none. (The 40 bytes are room for what is put behind log_path's name) */
 static int port_checks_open(void)
 {
 	static const char *const settings[2] = {"UBSAN_OPTIONS", "ASAN_OPTIONS"};
@@ -58,6 +59,9 @@ static int port_checks_open(void)
 	return 2;
 }
 
+/* Reports a broken promise, the first time in each place: its file and line, its own text, and the functions the program
+   came through. __assume calls it (port/compat/msvc.h). When PORT_CHECKS_PLACES places are noted, a new one is not
+   reported. In a frame of the stack, frame[0] is the caller's frame and frame[1] the place that the function goes back to */
 __attribute__((no_sanitize("address", "undefined"), noinline))
 void port_checks_promise(const char *file, int line, const char *function, const char *text)
 {

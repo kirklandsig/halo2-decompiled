@@ -2,7 +2,8 @@
    texture updates fail and control whether the window reports keyboard
    focus. This simulates a renderer that loses its graphics device while
    the screen is locked or after the PC sleeps.
-   On Linux the real SDL 2 library is linked behind this file. These two
+   On Linux test.py builds this file as a shared library, linked to the
+   real SDL 2, and has the window load it in SDL's place. These two
    functions answer first and pass calls through to SDL as needed. */
 
 #define _GNU_SOURCE

@@ -2,7 +2,9 @@
    combiners into a color program for eight pixels at once. Start at
    port_plan_eight_of, at the end: it looks for a kept program, and
    port_mix_make builds one where there is none. A draw that gets no
-   program is colored four pixels at a time. The parts it includes:
+   program is colored four pixels at a time. graphics_plan_colour.c
+   describes the register combiners. The prefix port_mix_ marks the names
+   of this compiler. The parts it includes:
 
      graphics_combiners_eight_code.h   writes a program as machine code
      graphics_combiners_eight_list.h   writes it as a list of steps, without machine code
@@ -19,8 +21,8 @@
 
    These shortcuts can change the sign of zero or the sign and payload
    of a NaN. Neither affects the remaining arithmetic, the alpha test,
-   the blend or the output bytes. Multiplication by 0 stays when the
-   other factor might be infinite or NaN.
+   the blend or the output bytes. A product of 0 and a value that is not
+   constant stays, because that value might be infinite or NaN.
 
    port_mix_write_code emits machine code for 32-bit x86. It keeps values
    needed soon in eight registers and stores the rest beside the span's
@@ -45,15 +47,29 @@ enum
 	PORT_MIX_BIT, PORT_MIX_PICK
 };
 
-#define PORT_MIX_VALUES 700
-#define PORT_MIX_TABLE 1024
-#define PORT_MIX_NEVER 0x7fffffff
-#define PORT_MIX_NUMBERS 60
+#define PORT_MIX_VALUES 700         /* the most values in a program */
+#define PORT_MIX_TABLE 1024         /* places in the hash table that finds equal values */
+#define PORT_MIX_NEVER 0x7fffffff   /* in next and after: no later step reads the value */
+#define PORT_MIX_NUMBERS 60         /* the most constants in a program's machine code */
 #define PORT_MIX_LEAST_SIGNED (-256.0f / 255.0f)   /* the byte 0x80 of a pair's signed part (port_pair_part) */
 
-/* A value records its operation, operands and range. Operand a holds
-   the bound for LEAST and MOST. need estimates the registers required
-   to compute the value. seen marks values already ordered into steps.
+/* A value records its operation, operands and range. The operations are
+
+     NUMBER          a constant
+     INPUT           a register's part as the span supplies it. a is
+                     4 * slot + part
+     ADD, SUB, MUL   a + b, a - b, a * b
+     LEAST           the smaller of a and b, where a is the upper bound
+     MOST            the larger of a and b, where a is the lower bound
+     BIT             a mask: all ones where the whole number a has the bit
+                     b clear, else 0. c is the constant 0
+     PICK            b where the mask a is all ones, c where it is 0
+
+   NUMBER and INPUT must stay first. The code compares op with
+   PORT_MIX_ADD to tell whether a step has to compute the value.
+
+   need estimates the registers required to compute the value. seen marks
+   values already ordered into steps.
 
    While emitting code, held is the register and home the memory slot
    (-1 if absent). Constants live in the number pool, inputs in the
@@ -92,7 +108,9 @@ struct port_mix
 };
 
 /* Finds or adds a value and returns its index shifted left one bit.
-   The low bit of a reference means negation. Constants carry their own sign.
+   The result is called a reference. Its low bit means negation. Constants carry their own sign.
+   A, B and C are indices of values, not references. For INPUT, A is the register's part.
+   Index 0 is always the constant 0, which port_mix_put_down adds first. So reference 0 is 0 too.
    If a new value does not fit, it sets m->failed and returns 0, also a valid reference. */
 static int port_mix_value_of(struct port_mix *m, int op, int a, int b, int c, float number, float low, float high)
 {
@@ -276,8 +294,9 @@ static int port_mix_one_minus(struct port_mix *m, int x)
 
 enum { PORT_MIX_REGISTERS = PORT_PLAN_C0(0) };  /* constants follow the writable registers */
 
-/* the draw's program while it is put down: the values in the span's
-   sixteen registers */
+/* The draw's program while it is built. s has a reference
+   (port_mix_value_of) to the value that each part of the span's sixteen
+   registers holds at that point. */
 struct port_mix_program
 {
 	struct port_mix *m;
@@ -430,8 +449,10 @@ static inline __attribute__((always_inline)) void port_mix_write_results(struct 
 	}
 }
 
-/* Builds one combiner stage's products, sum or selection and updates the registers
-   it writes. Returns 0 if the draw needs the four-pixel combiners. */
+/* Build one combiner stage's products, sum or selection and update the
+   registers it writes. Return 1 if the stage passes the input and output
+   checks. Return 0 if the draw needs the four-pixel combiners.
+   The caller also checks m->failed for lack of space. */
 static int port_mix_stage(struct port_mix_program *p, struct port_plan_stage const *st)
 {
 	struct port_mix *m = p->m;
@@ -517,8 +538,10 @@ static int port_mix_final(struct port_mix_program *p, int out[4])
 	return 1;
 }
 
-/* the values an output needs, each after those it is made from, the one
-   of a and b that needs more registers first, then c for PICK */
+/* Appends the steps that make value AT and all it needs, each value after
+   those it is made from. Of a and b the one that needs more registers comes
+   first, then c for PICK. Constants, inputs and values that already have a
+   step add none. */
 static void port_mix_order(struct port_mix *m, int at)
 {
 	struct port_mix_value *v = &m->v[at];
@@ -573,7 +596,9 @@ static int port_mix_keep(struct port_mix *m)
 	return place;
 }
 
-/* what no later step reads leaves its register and its place */
+/* Sets the next reader of each of STEP's operands once the step is written.
+   An operand that no later step reads gives up its register and its kept
+   slot. */
 static void port_mix_let_go(struct port_mix *m, struct port_mix_step const *step, int const of[3], int operands)
 {
 	int k;
@@ -601,8 +626,11 @@ static void port_mix_let_go(struct port_mix *m, struct port_mix_step const *step
 #include "graphics_combiners_eight_code.h"
 #endif
 
-/* Build references to the initial register values that port_wide8_span
-   supplies. Their ranges tell port_mix_clamp which bounds it can omit.
+/* Build references to the initial register values. Use constants where
+   the plan knows the values and inputs for the components that
+   PORT_W(shade_of) in graphics_pixel_lanes.h supplies at run time.
+   Start the other components at zero and take R0's alpha from texture
+   stage 0. The ranges tell port_mix_clamp which bounds it can omit.
    Texture components come from bytes or shadow comparisons with weights
    from 0 to 1, from coordinates limited to that range, or from zero
    outside a cube map. A pair's signed components can fall below zero. */
@@ -646,8 +674,9 @@ static void port_mix_inputs(struct port_mix_program *p, DWORD const *modes)
 	p->s[PORT_REG_R0][3] = p->s[PORT_REG_T0][3];
 }
 
-/* the draw's program put down in M, its steps in their order; 0 when it is
-   left to the four-pixel way */
+/* Builds the draw's program in M: its values, and the steps that make and
+   store the four output parts, in order. Returns 1, or 0 when the draw is
+   left to the four-pixel combiners. */
 static int port_mix_put_down(struct port_mix *m, struct port_pixel_plan const *plan, DWORD const *modes)
 {
 	struct port_mix_program p;
@@ -740,8 +769,8 @@ static void port_mix_make(struct port_pixel_plan const *plan, DWORD const *modes
 
 enum { PORT_MIX_RGB = 7, PORT_MIX_ALPHA = 8, PORT_MIX_RGBA = PORT_MIX_RGB | PORT_MIX_ALPHA };
 
-/* the parts of the textures and the colours that a program reads, told to
-   the plan, whose reads leave the others out */
+/* Tells the plan which parts of the textures and which vertex colors the
+   program reads, so that the plan's reads leave the others out. */
 static void port_mix_reads(struct port_pixel_plan *plan, struct port_mix_made const *made)
 {
 	DWORD stage;
@@ -759,9 +788,9 @@ static void port_mix_reads(struct port_pixel_plan *plan, struct port_mix_made co
 		plan->wide_reads &= ~PORT_WIDE_READS_V1;
 }
 
-/* the draw's program for eight pixels in REGION, written now or found among
-   those kept; where its first byte to run is, or NULL when the draw is left
-   to the four-pixel way */
+/* Puts the draw's program for eight pixels into REGION, copied from the kept
+   ones or written now. Returns the address of its first instruction or list
+   step, or NULL when the draw is left to the four-pixel combiners. */
 static void *port_mix_of(struct port_pixel_plan *plan, DWORD const *modes, unsigned char *region, size_t bytes, int form)
 {
 	struct port_mix_key key;
@@ -769,7 +798,7 @@ static void *port_mix_of(struct port_pixel_plan *plan, DWORD const *modes, unsig
 	struct port_mix_made made;
 	uint32_t hash = 0;
 	unsigned i;
-	port_mix_key_of(&key, plan, modes);
+	port_mix_key_of(&key, plan, modes, form);
 	for (i = 0; i < key.count; i++)
 		hash = (hash << 5 | hash >> 27) * 0x9e3779b1u + key.word[i];
 	hash ^= hash >> 15;

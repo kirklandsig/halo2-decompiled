@@ -2,7 +2,7 @@
    gives the front and rear speaker pairs their own early reflections and
    a late field that fades away. Start at sound_room_set for the settings.
    For playback, sound_room_mix calls room_block to spread the input over
-   time, feed the delay lines and mix the reflections. */
+   time, feed the delay lines and mix the early reflections with the late field. */
 #include "state.h"
 #include <float.h>
 #include <math.h>
@@ -16,13 +16,14 @@ enum { pre_size = 131072, line_size = 4096, diffuser_size = 512, lines = 8, diff
 /* Each row of speakers (front and rear) has a left and a right side. */
 enum { sides = 2, behind = 1, rows = 2, outputs = rows * sides };
 
-/* No part of a room may give the sound back as it went in: a lone copy of
-   a footstep or a shot some tens of milliseconds after it is heard as a
-   second one, and not as a room. So with diffusion the input goes through
-   four all-passes first. They leave its spectrum as it is and at full
-   diffusion make one click a train of some dozens of returns within about
-   10 ms, none of them more than a quarter of it. Everything the room
-   gives back is made of that. */
+/* These four delays are in frames. When diffusion is on, four all-pass
+   filters spread the input out in time after the room filters its highs.
+   They leave its spectrum unchanged. At full diffusion they turn one click
+   into dozens of returns within about 10 ms. None exceeds a quarter of
+   the original click. Both the early reflections and the late field use
+   this sound. Neither may return an isolated copy of the input.
+   A lone copy of a footstep or a shot a few tens of milliseconds
+   later sounds like a second footstep or shot. */
 static const unsigned diffuser_delay[diffusers] = {31, 79, 151, 293};
 
 /* Each output gets four early reflections of equal strength. The first
@@ -42,8 +43,10 @@ static const double tap_sign[taps] = {1, 1, -1, 1};
    all of them, so each return makes eight, and those sixty-four. An output
    takes four of the lines, one turned over, each at a place of its own along
    the line. These places cover the time the shortest line takes, so the
-   field is as dense at its start as later. The two in front take the lines
-   apart, and those behind take the other side's, elsewhere along them. */
+   field is as dense at its start as later. The front left output takes the
+   first four lines and the front right output the last four. Behind it is
+   the other way round, at other places along the lines.
+   LINE_LENGTH is in frames. LINE_PLACE is a fraction of the line's length. */
 static const unsigned line_length[lines] = {1429, 1723, 1877, 2137, 1493, 1747, 1933, 2203};
 static const double line_place[rows][lines] = {
     {0, .26, .47, .61, .03, .22, .43, .65}, {.12, .35, .57, .07, .15, .31, .53, .05}};
@@ -154,9 +157,12 @@ void sound_room_set(struct sound_image *image, DWORD effect)
         double power = l->gain.low * l->gain.low;
         sum_squared_gains += power;
     }
-    /* Keep the whole late field at the game's level however long it decays.
-       Each line receives the input, with power 1 here, and one eighth of
-       the power from all eight ends. The power in one line therefore obeys
+    /* Set the late field's gain from an estimate of its low-frequency
+       power. This keeps a longer decay from making the echo louder.
+       Count the input power as 1 and assume the returning sounds are
+       unrelated, so their powers add. Each line receives the input and
+       one eighth of the power from all eight ends. Using the gains of
+       the low bands gives
        POWER_PER_LINE = 1 + POWER_PER_LINE * SUM_SQUARED_GAINS / 8.
        Each output takes four lines. Reduce its gain to account for their
        combined power. */
@@ -287,8 +293,8 @@ static void step_feedback_lines(struct sound_reverb *r, int *sounding, unsigned 
 
 /* The room's four outputs: the early reflections out of PRE and the late field
    out of the lines. */
-static void mix_reflections(struct sound_reverb *r, struct sound_pair *wet, struct sound_pair *wet_behind,
-                            int *sounding, unsigned frames)
+static void mix_outputs(struct sound_reverb *r, struct sound_pair *wet, struct sound_pair *wet_behind,
+                        int *sounding, unsigned frames)
 {
     uint32_t start = r->frame;
     for (unsigned o = 0; o < outputs; ++o) {
@@ -321,7 +327,7 @@ static void room_block(struct sound_reverb *r, const struct sound_pair *in, stru
     int sounding[sound_block_frames];
     diffuse_input(r, in, sounding, frames);
     step_feedback_lines(r, sounding, frames);
-    mix_reflections(r, wet, wet_behind, sounding, frames);
+    mix_outputs(r, wet, wet_behind, sounding, frames);
     for (unsigned i = 0; i < frames; ++i)
         if (sounding[i])
             r->quiet = 0;

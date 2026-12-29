@@ -1,14 +1,17 @@
 /* The system link game test drives the gamepads on foot and in a vehicle.
    Start at pad_varied for the varied cycle. For the vehicle tests, start at
    find_vehicles. The helpers above it read the seats, weapon and gunner.
-   kill_volume_at checks whether a player would stand in a kill volume.
+   For safe placement, kill_volume_at checks for regions that kill a player
+   standing in them (kill volumes).
    full_house_test.cpp includes this file too. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_ACTIONS_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_ACTIONS_H
 
-#include "gamepad_buttons.h"
+#include "data_array.h"
+#include "input_gamepads.h"
 #include "object_kinds.h"
 #include "object_tag_definitions.h"
+#include "tag_links.h"
 #include "trigger_volumes.h"
 #include "unit_record.h"
 #include "units.h"
@@ -30,7 +33,7 @@
      23 to 35 s  the drive (a player with no seat strafes and jumps): the
                  left stick forward, the right stick to one side and the
                  other, the right trigger, the A button
-     35 to 36 s  the X button again, to leave the seat
+     35 to 36 s  hold X while seated during the first 700 ms to leave the seat
      36 to 40 s  a walk forward with a turn, and a jump ---- */
 
 enum
@@ -44,7 +47,8 @@ enum
 	VARIED_TRY_PRESS = 100,	/* the X button goes down this far into a try */
 	VARIED_TRY_LET_GO = 700,	/* and up again here */
 	VARIED_DRIVE_TO = 35000,
-	VARIED_LEAVE_TO = 36000
+	VARIED_LEAVE_TO = 36000,
+	LEAVE_SEAT_PRESS_MS = 700	/* X after driving or firing from a vehicle */
 };
 
 /* Returns true if t milliseconds into a seat try falls within the time
@@ -70,18 +74,18 @@ static const s_unit_record *unit_data(long unit_index)
 	return (const s_unit_record *)object_data(unit_index);
 }
 
-/* what the game's data say of a unit's kind; NULL when it has none */
-static const s_unit_definition *unit_definition(const s_unit_record *unit)
+/* Returns the unit's tag (its definition in the map), or NULL if it has none. */
+static const s_unit_definition *unit_tag_record(const s_unit_record *unit)
 {
 	long index = unit->definition_index;
-	return (const s_unit_definition *)(g_tag_instances && index != NONE ? g_tag_instances[index & 0xffff].bytes : NULL);
+	return (const s_unit_definition *)(g_tag_instances && index != NONE ? g_tag_instances[index & k_tag_index_mask].bytes : NULL);
 }
 
 /* how many seats a vehicle has, and how many of them let their rider fire its
    weapon */
 static long vehicle_seats(const byte *object, long *gunner_seats = NULL)
 {
-	const s_unit_definition *definition = unit_definition((const s_unit_record *)object);
+	const s_unit_definition *definition = unit_tag_record((const s_unit_record *)object);
 	long count = definition ? definition->unit.seats.count : 0;
 	if (gunner_seats)
 	{
@@ -123,7 +127,7 @@ static bool vehicle_barrel_firing(long vehicle)
 /* Returns the vehicle's seat definition, or NULL for a missing or out-of-range seat. */
 static const s_unit_seat_definition *seat_definition(const byte *object, long seat)
 {
-	const s_unit_definition *definition = unit_definition((const s_unit_record *)object);
+	const s_unit_definition *definition = unit_tag_record((const s_unit_record *)object);
 	if (!definition || seat < 0 || seat >= definition->unit.seats.count)
 		return NULL;
 	const s_unit_seat_definition *seats = (const s_unit_seat_definition *)definition->unit.seats.address;
@@ -144,12 +148,12 @@ static bool in_gunner_seat(long unit_index)
 /* the vehicles whose gunner held the trigger through a whole fire and hurt
    nobody, on this copy: its later cycles leave them out while there is another
    to choose (judge_the_fire) */
-static long silent_vehicles[MAXIMUM_VEHICLES];
-static long silent_count;
+static long harmless_vehicles[MAXIMUM_VEHICLES];
+static long harmless_count;
 
 /* Lists up to MAXIMUM_VEHICLES vehicles on this copy that ride in nothing.
    Returns the number listed. For vehicle fire, armed excludes vehicles
-   without a weapon and those in silent_vehicles whose gunner hurt nobody.
+   without a weapon and those in harmless_vehicles whose gunner hurt nobody.
    It first lists vehicles with a gunner's seat. If none qualify, it tries
    again without the seat requirement. */
 static long find_vehicles(long *vehicles, bool armed = false)
@@ -158,27 +162,34 @@ static long find_vehicles(long *vehicles, bool armed = false)
 	if (!g_object_headers)
 		return 0;
 	for (int pass = armed ? 0 : 1; pass < 2 && count == 0; pass++)
+	{
+		bool needs_gunner_seat = pass == 0;
 		for (long i = 0; i < g_object_headers->maximum_count && count < MAXIMUM_VEHICLES; i++)
 		{
 			/* an object's index has its header's identifier in the high half */
 			const s_object_header_datum *header = (const s_object_header_datum *)(g_object_headers->data + i * g_object_headers->size);
 			word identifier = (word)header->identifier;
 			const s_object_common_datum *object = identifier ? header->object : NULL;
-			long gunner_seats = 0;
 			if (!object || object->object_type != _object_kind_vehicle || object->parent_index != NONE)
 				continue;
 			if (armed && vehicle_weapon((const byte *)object) == NONE)
 				continue;
-			if (armed && pass == 0 && (vehicle_seats((const byte *)object, &gunner_seats), gunner_seats == 0))
-				continue;
-			const long index = (long)(((dword)identifier << 16) | (dword)i);
-			bool silent = false;
-			for (long k = 0; armed && k < silent_count; k++)
-				silent = silent || silent_vehicles[k] == index;
-			if (silent)
+			if (needs_gunner_seat)
+			{
+				long gunner_seats;
+				vehicle_seats((const byte *)object, &gunner_seats);
+				if (!gunner_seats)
+					continue;
+			}
+			const long index = (long)(((dword)identifier << k_record_pool_salt_shift) | (dword)i);
+			bool harmless = false;
+			for (long k = 0; armed && k < harmless_count; k++)
+				harmless = harmless || harmless_vehicles[k] == index;
+			if (harmless)
 				continue;
 			vehicles[count++] = index;
 		}
+	}
 	return count;
 }
 
@@ -186,7 +197,7 @@ static long find_vehicles(long *vehicles, bool armed = false)
    down. control is one of the eight buttons that measure how hard they are
    pressed (e_gamepad_button, value 255), a stick's axis, or BUTTON for the others
    (value: the button's bit) */
-enum { STICK_LEFT_X = 8, STICK_LEFT_Y, STICK_RIGHT_X, STICK_RIGHT_Y, BUTTON };
+enum { STICK_LEFT_X = k_gamepad_analog_button_count, STICK_LEFT_Y, STICK_RIGHT_X, STICK_RIGHT_Y, BUTTON };
 struct s_pad_move
 {
 	unsigned int from, to;	/* milliseconds into the cycle, or into the drive */
@@ -194,7 +205,9 @@ struct s_pad_move
 	int value;
 };
 
-/* the moves that are due c milliseconds in */
+/* Sets on pad every move of the list that is due c milliseconds in. Buttons
+   add up. For a stick's axis or a pressure button the last move in the list
+   wins. */
 static void pad_moves(unsigned int c, const s_pad_move *moves, long count, s_pad_state *pad)
 {
 	for (long i = 0; i < count; i++)
@@ -268,7 +281,7 @@ static const s_pad_move RUNS[] =
    seatless and beside a vehicle that a try may use (face_seat_vehicle) */
 static void pad_varied(unsigned int c, bool seated, bool asks, s_pad_state *pad)
 {
-	pad_moves(c, ON_FOOT, sizeof(ON_FOOT) / sizeof(ON_FOOT[0]), pad);
+	pad_moves(c, ON_FOOT, NUMBEROF(ON_FOOT), pad);
 	if (c >= VARIED_SEAT_FROM && c < VARIED_SEAT_TO)
 	{
 		unsigned int t = (c - VARIED_SEAT_FROM) % VARIED_TRY;
@@ -280,18 +293,18 @@ static void pad_varied(unsigned int c, bool seated, bool asks, s_pad_state *pad)
 		unsigned int d = c - VARIED_SEAT_TO;
 		if (seated)
 		{
-			pad_moves(d, DRIVES, sizeof(DRIVES) / sizeof(DRIVES[0]), pad);
+			pad_moves(d, DRIVES, NUMBEROF(DRIVES), pad);
 			pad->right_x = (d / 3000) % 2 ? -20000 : 20000;		/* one way round and then the other */
 		}
 		else
 		{
-			pad_moves(d, RUNS, sizeof(RUNS) / sizeof(RUNS[0]), pad);
+			pad_moves(d, RUNS, NUMBEROF(RUNS), pad);
 			pad->left_x = (d / 1500) % 2 ? -32767 : 32767;
 			if (d % 3000 < 300)
 				pad->analog[_gamepad_button_a] = 255;
 		}
 	}
-	else if (c >= VARIED_DRIVE_TO && c < VARIED_DRIVE_TO + 700 && seated)
+	else if (c >= VARIED_DRIVE_TO && c < VARIED_DRIVE_TO + LEAVE_SEAT_PRESS_MS && seated)
 		pad->analog[_gamepad_button_x] = 255;	/* out of the seat */
 }
 
@@ -313,7 +326,9 @@ static s_kill_volume_list kill_volume_list(void)
 	return list;
 }
 
-/* Starting with index = NONE, advance to each enabled entry with a valid trigger volume. */
+/* Finds the next kill volume that is on and has a valid trigger volume.
+   Returns true and sets index (its place in the list) and volume (its trigger
+   volume). Returns false after the last one. Start with index = NONE. */
 static bool next_active_kill_volume(const s_kill_volume_list &list, long &index, short &volume)
 {
 	while (list.volumes && ++index < list.count && index < KILL_VOLUMES_MOST)

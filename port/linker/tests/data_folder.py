@@ -1,4 +1,12 @@
-"""What the program says of the folder with the game's data at its start, on both systems."""
+"""Check what the program says at its start of the folder with the game's data, on Linux and Windows.
+
+Start with check_data. DataCases makes the folders and names the words each line must hold.
+DataProgram starts port/link/data_folder.c in a small program, and data_line_faults compares the lines.
+data_names_agree compares the files of LOOKS and map_file.c with the game's source.
+check_data_windows starts a Windows program under Wine.
+
+check_player_command and check_player_levels cover port/window/demo.py, the player's one command:
+the folders it refuses and the optimization it asks the link for."""
 
 import argparse
 import concurrent.futures
@@ -11,6 +19,7 @@ import sys
 import time
 from pathlib import Path
 
+import source_tree
 import test_settings
 
 from linker.common import load_file
@@ -19,7 +28,8 @@ from .case import ROOT, fresh, passed, rel, source, verdict
 
 
 DATA_HOST = source("data_host_test.c")
-# what data_folder.c reads a map's header and the player's copy with, a folder or an image
+# LOOKS make the look at the start. READERS read a map's header, and the player's copy, be it a folder or an image.
+LOOKS = ["port/link/" + name for name in ("data_folder.c", "data_looks.c", "data_maps.c", "data_fonts.c")]
 READERS = ["port/link/map_file.c", "port/runtime/disc_files.c", "port/runtime/disc_image.c"]
 
 
@@ -52,8 +62,10 @@ def said_while(call):
 
 
 def data_lines_at_once(link, image, folder, env, ddir):
-    """The program's lines on the game's data, printed while the run goes: the Linux run's from its pipe, a Windows run's from
-    the file its standard error goes to. [what is wrong]."""
+    """Check that the program's lines on the game's data are printed while the run goes, not at its end.
+    A Linux run's come from its pipe, a Windows run's from the file its standard error goes to.
+    Both programs go on for 3 s after their last line, so a line printed in time comes at least 1.5 s before the end.
+    The Windows run's two lines are a second apart. Return a list of what is wrong."""
     wrong = []
     wanted = "port link: game data: a.map is cut short: 2108 of its 2148 bytes are there. Copy it again."
     run_env = dict(env, HALO2_PORT_DRIVE_D=str(folder), PORT_TEST_WAIT="1")
@@ -146,7 +158,7 @@ def check_player_command(link, out):
     import demo_run     # (demo.py has put its own folder on the path)
     (folder / "data" / "maps").mkdir(parents=True)
     words, faults = link.DATA_LINE_START.decode("ascii"), []
-    source = (ROOT / "port" / "link" / "data_folder.c").read_text()
+    source = (ROOT / "port" / "link" / "data_looks.h").read_text()
     if demo_run.DATA_LINE != words or '#define PREFIX "%s"\n' % words not in source:
         faults.append("the words of a line on the game's data differ")
     faults += demo_refusals(demo, ROOT / DEMO, folder, test_settings.fresh())
@@ -159,8 +171,10 @@ DATA_BUILD = b"02.09.27.09809"       # the build of the game these sources are (
 
 def data_map(path, extra=100, cut=None, version=8, head=b"daeh", foot=b"toof", build=DATA_BUILD, kind=0, length=None,
              name=b"level", empty=0):
-    """A made-up map file: a header the game takes and extra bytes after it, the last empty of them 0; length: the header's
-    own word for the file's length, when it is another."""
+    """Write a made-up map file: a header the game takes and `extra` bytes after it, the last `empty` of them 0.
+    kind is the header's e_map_type: 0 campaign, 1 multiplayer, 2 main menu, 3 shared, 4 campaign shared.
+    length is the file's length as the header gives it, when that is not the true one.
+    cut keeps only that many bytes from the start of the file."""
     data = head + struct.pack("<iI", version, 0x800 + extra if length is None else length)
     data = data.ljust(0x120, b"\0") + build.ljust(0x20, b"\0") + struct.pack("<h", kind)
     data = data.ljust(0x198, b"\0") + name.ljust(0x20, b"\0")
@@ -373,47 +387,49 @@ def source_enum(text, name):
     return values
 
 
-def data_names_agree(source):
-    """What data_folder.c and map_file.c beside it say of the game that the game's source says too: the build, the largest file of each type of map,
-    the header's places, the fonts' version, and when the game gives a map up. [what differs]."""
+def data_names_agree():
+    """Check that the files of LOOKS and map_file.c agree with the game's source. Compare the build, the largest file of each
+    type of map, the header's version and places, and the fonts' version. Also check that start.cpp has the game's own test
+    for when it gives a map up. Return a list of what differs."""
     def text(name):
-        return (ROOT / name).read_text(errors="replace")
+        return (ROOT / source_tree.path_of(name)).read_text(errors="replace")
     wrong = []
-    ours = source.read_text() + source.with_name("map_file.c").read_text()
-    builds = re.search(r"g_version_compatibility_table\[(\d+)\] =\s*\{(.*?)\n\};", text("src/version_compatibility.cpp"), re.S)
-    build = re.search(r'g_game_state_build_version\[\] = "([^"]+)"', text("src/version_compatibility.cpp"))
+    ours = "".join((ROOT / name).read_text(errors="replace") for name in LOOKS + ["port/link/map_file.c"])
+    builds = re.search(r"g_version_compatibility_table\[(\d+)\] =\s*\{(.*?)\n\};", text("version_compatibility.cpp"), re.S)
+    build = re.search(r'g_game_state_build_version\[\] = "([^"]+)"', text("version_compatibility.cpp"))
     said = re.search(r'game_build\[\] = "([^"]+)"', ours)
     if not builds or builds.group(1) != "1" or "g_game_state_build_version" not in builds.group(2) or not build or not said or \
             said.group(1) != build.group(1) or DATA_BUILD.decode() != build.group(1):
         wrong.append("the builds the game loads")
-    header = text("include/map_tags_and_load_progress.h")
-    types = source_enum(text("include/map_types.h"), "e_map_type")
-    size_limits = text("include/cache_file_size_limits.h")
+    header = text("map_tags_and_load_progress.h")
+    types = source_enum(text("map_types.h"), "e_map_type")
+    size_limits = text("cache_file_size_limits.h")
     unit = re.search(r"k_bytes_per_megabyte = (0x[0-9a-f]+)", size_limits)
     megabyte = int(unit.group(1), 0) if unit else 0
     limits = {k: int(v) * megabyte for k, v in
               re.findall(r"(k_maximum_\w+_map_size) = (\d+) \* k_bytes_per_megabyte\b", size_limits)}
     sizes = {types[k]: limits[v] for k, v in re.findall(r"case (_map_type_\w+):\s*result = (\w+);",
-                                                        text("src/cache_file_size_limits.cpp"))}
+                                                        text("cache_file_size_limits.cpp"))}
     said = re.search(r"largest\[\] = \{([^}]*)\}", ours)
     if not sizes or not said or [int(x, 16) for x in said.group(1).split(",")] != [sizes[k] for k in sorted(sizes)] or \
             sorted(sizes) != list(range(len(sizes))):
         wrong.append("the largest file of each type of map")
-    verify = text("src/map_tags_and_load_progress.cpp")
+    verify = text("map_tags_and_load_progress.cpp")
     if "bool cache_header_verify(" not in verify or "header->version == k_cache_header_version)" not in verify or \
             "k_cache_header_version = 8 " not in header or \
             "cache_header_verify" not in ours or "MAP_VERSION = 8," not in ours:
         wrong.append("the header's check")
-    if "k_font_header_version 0xf0000001" not in text("src/font_loading.cpp") or \
+    if "k_font_header_version 0xf0000001" not in text("font_loading.cpp") or \
             "FONT_VERSION 0xf0000001ul" not in ours:
         wrong.append("the fonts' version")
-    # a map's shared files: their places in the header, and which file each one is (its slot is its type of map less 2)
-    view = text("include/cache_copy_globals.h")
+    # A map's shared files: their places in the header, and which file each one is. A shared file's e_map_dependency
+    # is its e_map_type less 2. Its slot is another number.
+    view = text("cache_copy_globals.h")
     places = [re.search(r"\b%s = (0x[0-9a-f]+)" % name, ours) for name in ("NEEDS_PLACE", "MADE_PLACE", "NEEDED_PLACE")]
     needs, made, times = [int(m.group(1), 16) if m else 0 for m in places]
-    copies = text("src/cache_file_slots.cpp")
-    slot = source_enum(text("include/cache_file_slots.h"), "e_cache_file_slot")
-    shared = source_enum(text("include/cache_file_slots.h"), "e_map_dependency")
+    copies = text("cache_file_slots.cpp")
+    slot = source_enum(text("cache_file_slots.h"), "e_cache_file_slot")
+    shared = source_enum(text("cache_file_slots.h"), "e_map_dependency")
     slots = [(shared[k], slot[v]) for k, v in re.findall(r"case (_map_dependency_\w+):\s*result = (\w+);", copies)]
     named = re.findall(r'\{"(\w+)\.map", "', ours)
     kinds = {slot[k]: limits[v] for k, v in re.findall(r"\{(\w+), \1, (k_maximum_\w+)\}", copies)}
@@ -424,11 +440,11 @@ def data_names_agree(source):
             slots != [(0, 2), (1, 0), (2, 1)] or named != ["mainmenu", "shared", "single_player_shared"] or \
             [kinds.get(place) for _, place in slots] != [sizes.get(kind) for kind in (2, 3, 4)]:
         wrong.append("the shared files a map goes with")
-    limit = re.compile(r"\w->failure_count >= k_maximum_map_copy_failures\)")
-    start = text("port/link/start.cpp")
+    limit = re.compile(r"\w->failure_count >= k_maximum_map_copy_failures\b")
+    start = (ROOT / "port/link/start.cpp").read_text()
     if '#include "cache_copy_requests.h"' not in start or not limit.search(start) or \
-            not limit.search(text("src/cache_copy_requests.cpp")) or \
-            not re.search(r"k_maximum_map_copy_failures\s*=\s*\d+", text("include/cache_copy_requests.h")):
+            not limit.search(text("cache_copy_requests.cpp")) or \
+            not re.search(r"k_maximum_map_copy_failures\s*=\s*\d+", text("cache_copy_requests.h")):
         wrong.append("when the game gives a map up")
     return ["not as in the game's source: " + x for x in wrong]
 
@@ -473,14 +489,16 @@ void PORT_HOST_CALL port_host_player_note(const char *prefix, const char *text);
 
 
 def data_player(link, base, cases, env, ddir):
-    """data_folder.c beside the runtime's calls for the player, in a small tree of its own, since it asks for the header: with
-    the calls the first line goes to the one with the message window, each other one to the one without, all with the speaker
-    apart from the text; without them (the header there, player.c not linked) the lines go to the standard error whole. [what
-    is wrong]."""
+    """Check which of the runtime's calls for the player each line goes to.
+    With the calls linked, the first line goes to port_host_player_say, the one with the message window. Each other line
+    goes to port_host_player_note. Both get the speaker apart from the text.
+    Without them (the header there, player.c not linked) the lines go to the standard error whole.
+    The program is built in a small tree of its own, since data_looks.c asks for the header.
+    Return a list of what is wrong."""
     tree = ddir / "player"
     for folder in ("port/link", "port/runtime"):
         (tree / folder).mkdir(parents=True)
-    for file in ["port/link/data_folder.c", "port/link/map_file.h", "port/runtime/host_paths.h", "port/runtime/host_settings.h",
+    for file in [*LOOKS, "port/link/data_looks.h", "port/link/map_file.h", "port/runtime/host_paths.h", "port/runtime/host_settings.h",
                  "port/runtime/disc_files.h", "port/runtime/disc_image.h", *READERS]:
         shutil.copy(ROOT / file, tree / file)
     header = ROOT / "port" / "runtime" / "host_player.h"
@@ -494,7 +512,7 @@ def data_player(link, base, cases, env, ddir):
     for name, files in (("with", ["player.c"]), ("without", [])):
         image = tree / (name + ".elf")
         q = subprocess.run([f for f in base if f != "-c"] + ["-I.", "-Wl,--wrap=__clock_gettime64", "-o", image.name,
-                           "port/link/data_folder.c", *READERS, "host.c"] + files, cwd=str(tree), capture_output=True, text=True)
+                           *LOOKS, *READERS, "host.c"] + files, cwd=str(tree), capture_output=True, text=True)
         if q.returncode != 0:
             return ["%s the calls for the player: %s" % (name, q.stderr[-400:])]
         for case, setting, wanted in cases:
@@ -518,7 +536,7 @@ def data_player(link, base, cases, env, ddir):
 
 
 class DataProgram:
-    """port/link/data_folder.c in a small program (DATA_HOST), whose folders are made up in this one; cases, [(a folder's name,
+    """The look at the start in a small program (DATA_HOST), whose folders are made up in this one; cases, [(a folder's name,
     the setting that names it, the lines it must get)]."""
 
     def __init__(self, link, folder, compiler):
@@ -529,7 +547,7 @@ class DataProgram:
         self.command = link.folder_c_command("port/link") or (
             (["gcc", "-m32"] if compiler == "gcc" else ["clang", "--target=i686-linux-gnu"]) + link.PORT_C_FLAGS)
         q = link.run([f for f in self.command if f != "-c"] + ["-I.", "-Wl,--wrap=__clock_gettime64", "-o", rel(self.image),
-                                                              "port/link/data_folder.c", *READERS, rel(folder / "data-host.c")])
+                                                              *LOOKS, *READERS, rel(folder / "data-host.c")])
         if q.returncode:
             raise SystemExit("data: the program does not build: %s" % q.stderr[-500:])
         self.settings = dict(test_settings.fresh(), PORT_TEST_ROOT=str(folder / "root"))
@@ -538,7 +556,7 @@ class DataProgram:
         self.wanted = dict((name, wanted) for name, _, wanted in self.cases)
 
     def started(self, setting, wanted, **more):
-        """What is wrong with a start on the folder that the setting names, or None."""
+        """Return what is wrong with a start on the folder that the setting names, or an empty string."""
         env = dict(self.settings, **more, **({} if setting is None else {"HALO2_PORT_DRIVE_D": str(setting)}))
         ran = subprocess.run([str(self.image)], capture_output=True, env=env, timeout=30, stdin=subprocess.DEVNULL)
         status, words = ran.returncode, ran.stdout
@@ -556,7 +574,10 @@ class DataProgram:
 
 
 def slow_folder_faults(program):
-    """A folder whose files come slowly: 30 s between two readings of the clock, then 6 (past the 20 s with the last)."""
+    """Check the look at a folder whose files come slowly. Return a list of what is wrong.
+    data_folder.c ends the look when more than 20 s have passed and files are left (LOOK_SECONDS).
+    At 30 s between two readings of the clock it ends after the first of the four maps. At 6 s only the last map
+    passes the 20 s, so there is no line."""
     faults = []
     for seconds, wanted in (("30", ["only 1 of the 4 map files were looked at: they come slowly (30 s so far)"]), ("6", [])):
         found = program.started(program.named["whole"], wanted, PORT_TEST_SLOW=seconds)
@@ -565,7 +586,9 @@ def slow_folder_faults(program):
 
 
 def executable_faults(program):
-    """The game's executable, by the loader's answer; beside a fault of the maps, and with no maps folder."""
+    """Check the lines on the game's executable for each answer of its loader. Return a list of what is wrong.
+    PORT_TEST_VALUES gives the answer: 1 no file, 2 it cannot be opened, 3 it is not one the loader can read.
+    The line also comes beside a fault of the maps. With no maps folder it does not come."""
     stops, faults = "The menus work without it, and the game stops as a level or a match begins.", []
     for answer, folder, named, wanted in (
             ("1", "whole", None, ["default.xbe, is not beside the maps folder. " + stops]),
@@ -583,17 +606,17 @@ def executable_faults(program):
 
 
 def check_data(link, out, compiler):
-    """port/link/data_folder.c's lines at the start, on folders made up here."""
+    """The lines at the start (port/link/data_folder.c), on folders made up here."""
     folder = out / "data"
     program = DataProgram(link, folder, compiler)
-    faults = data_names_agree(ROOT / "port" / "link" / "data_folder.c")
+    faults = data_names_agree()
     for name, setting, wanted in program.cases:
         faults += program.faults(name, setting, wanted)
     faults += slow_folder_faults(program) + executable_faults(program)
     if (folder / "nowhere").exists():
         faults.append("the folder that is not there was made")
-    if "port/link/data_folder.c" not in link.port_link_files():
-        faults.append("the link does not take the file")
+    if not set(LOOKS) <= set(link.port_link_files()):
+        faults.append("the link does not take the files")
     faults += data_lines_at_once(link, program.image, program.named["cut"], program.settings, folder)
     faults += data_player(link, program.command, program.cases, program.settings, folder)
     data_remove(folder)
@@ -642,14 +665,14 @@ class WindowsStarts:
 
 
 def windows_data_program(link, probe, tools, dlls, folder):
-    """data_folder.c with the runtime's host layer, linked for Windows with the older C library."""
+    """The look with the runtime's host layer, linked for Windows with the older C library."""
     runtime, host, program = probe.load_runtime_test(), folder / "data-host.c", folder / "data.exe"
     host.write_text(DATA_HOST)
 
     def run(command):
         return link.run([str(word) for word in command])
     objects = []
-    for command, file in [(probe.WINDOWS_PORT_CC, "port/link/data_folder.c"), *((probe.WINDOWS_PORT_CC, file) for file in READERS),
+    for command, file in [*((probe.WINDOWS_PORT_CC, file) for file in LOOKS + READERS),
                           (probe.WINDOWS_PORT_CC, rel(host))] + \
             [(runtime.WINDOWS_CC, "port/runtime/" + name) for name in runtime.WINDOWS_HOST_LAYER]:
         objects.append(folder / (Path(file).stem + ".obj"))
@@ -681,6 +704,8 @@ class WindowsDataFolders:
         (maps / "MainMenu.map").unlink()
         self.maps_itself, self.bare, self.nowhere = disc / "disc", ddir / "bare", ddir / "nowhere"
         self.bare.mkdir()
+        # Nest folders until the Windows name has at least 960 characters. The line that names it is then longer than
+        # 1 KB, where fprintf cuts a line on Windows (SAY in data_looks.h).
         self.long = ddir / "long"
         while len(windows_path(self.long)) < 960:
             self.long = self.long / ("n" * min(100, 975 - len(windows_path(self.long))))

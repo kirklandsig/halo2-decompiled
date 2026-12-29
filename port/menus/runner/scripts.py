@@ -13,6 +13,8 @@ from saves import HARMS
 # the options that a script's '# menus:' line may give, and how many values each takes
 SCRIPT_OPTIONS = {"--seconds": 1, "--tag": 1, "--env": 1, "--online-loopback": 1, "--cache": 1, "--game-start": 0,
                   "--preferences": 1, "--ends": 1, "--saves": 1, "--saves-new": 1, "--saves-harm": 1, "--campaign": 0}
+# used when neither the script nor the command line gives one: the time limit in seconds, link.py's tag, and the seconds
+# between two frames that are kept
 DEFAULTS = {"seconds": 300.0, "tag": "menus", "every": 3.0}
 # --ends gives the expected final screen, by default the main menu (0x6).
 # 'any' skips the screen check. 'dashboard:REASON' expects the game to request the dashboard and exit.
@@ -126,7 +128,8 @@ def level_offsets(path):
 
 def check_script(play, path):
     """Return (steps, problems) from port/play's script reader and the menu checks.
-    Check comments, screen IDs, time order, button use and run settings."""
+    Check comments, screen IDs, time order, button use and run settings.
+    A problem is (line number, message). Line 0 stands for the script as a whole."""
     steps, problems = read_steps(play, path)
     with open(path) as f:
         first = f.readline()

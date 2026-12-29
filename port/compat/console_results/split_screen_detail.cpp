@@ -4,11 +4,11 @@
 // on, render_set_split_screen_detail uses the single-player scale. With it off, the console's scale applies.
 // Check that the game reads the setting once and keeps the console's settings for shadows,
 // glow, object size and object detail.
-// @with src/render_queue.cpp src/render_pass_states.cpp
+// @with src/rendering/render_queue.cpp src/rendering/render_pass_states.cpp
 //
 // The material is made up; its two limits are the most frequent ones of a canyon in the campaign.
 
-#include "../../../src/render_lights_shadows_sky.cpp"
+#include "../../../src/rendering/render_lights_shadows_sky.cpp"
 #include "geometry_materials.h"
 #include "shader_pass_records.h"
 #include "check.h"
@@ -47,7 +47,8 @@ enum { k_wall = 0, k_template = 1, k_wall_forms = 3 };
 enum { k_detail_by_window_height = 0, k_wall_size_step = 4 };
 static s_shader_stage_group g_forms[k_wall_forms];
 
-/* Link the wall to its template and the three detail passes selected by screen size. */
+/* Link the wall to its template and its three forms. A form is one version of the wall, a group of drawing passes
+   that the game selects by screen size. Form 0 has the most detail and serves the largest sizes. */
 static void make_wall()
 {
 	static s_material_shader wall;
@@ -76,8 +77,8 @@ static long expected_form(real size, real height)
 	return form;
 }
 
-/* Return true if the game selects the expected wall detail for all 256 sizes.
-   Each step adds four pixels before scaling. The game uses g_render_detail_scale.
+/* Return true if the game selects the expected form for all 256 sizes. A weight is the wall's size on the screen
+   before scaling, in steps of four pixels, which the game keeps in one byte. The game uses g_render_detail_scale.
    We use scale and the player's window height to calculate the expected detail. */
 static bool forms_follow_scale(real height, real scale)
 {

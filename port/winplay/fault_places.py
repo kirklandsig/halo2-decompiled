@@ -12,6 +12,7 @@ from winplay.faults import PE_IMAGE_SIZE, PE_OPTIONAL_HEADER
 from winplay.image import IMAGE_BASE, image_header
 
 NAMES_MOST = 400000             # maximum entries examined per symbol table
+# (the type of the ELF section, its words in the report):
 # a library's full table of names, or else the one it gives other files
 NAME_TABLES = ((2, "its full table of names"), (11, "the names it gives other files"))
 

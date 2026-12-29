@@ -1,9 +1,11 @@
-/* port: one copy for online_host_test.py. It waits after the last choice of
-   base, just before the first real bind, until all copies are there. With
-   the word "again" it tries for its ports until it has them, as the game
-   does while its link is closed, and says so. With the word "bases" it is no
-   copy, and prints the bases that online_native_test.cpp's checks would
-   take. */
+/* port: a program that plays one copy of the game for online_host_test.py.
+   It chooses its port base, prints it and waits for a newline. So the script
+   can start all copies before the first real bind. Then it binds its ports,
+   prints "bound" and waits for another newline to end.
+   With the word "again" it tries for its ports until it has them, as the game
+   does while its link is closed. It prints "refused" after 30 tries, and the
+   base once it has the ports. With the word "bases" it is no copy, and prints
+   the bases that online_native_test.cpp's checks would take. */
 #include <stdio.h>
 #include <string.h>
 #include <poll.h>
@@ -12,12 +14,14 @@
 #include "online_bytes.h"
 #include "online_host.h"
 
-/* Bind the ports in game order. A refusal stops the attempt unless it
-   was the probe port. On any failure close every socket tried and return -1. */
+/* Bind the port's own probe port, then the game's four ports in the order
+   the game opens them. Return 0 with all of them bound and left open. On any
+   failure close every socket tried and return -1. Each refusal is reported.
+   It stops the attempt unless it was the probe port. */
 static int take_ports(unsigned int base)
 {
 	enum { probe_port = 1002 };
-	static const unsigned int ports[] = { probe_port, 1000, 1001, 1005, 1006 };
+	static const unsigned int ports[] = { probe_port, PORT_NET_PORT_FIRST, 1001, 1005, PORT_NET_PORT_LAST };
 	enum { port_count = sizeof(ports) / sizeof(ports[0]) };
 	int sockets[port_count], failed = 0;
 	unsigned int i, count = 0;
@@ -70,10 +74,12 @@ static int again(void)
 /* online_native_test_host.c's */
 int port_test_free_base(unsigned int *base);
 
+/* Print one base per line for free_bases() in online_host_test.py. */
 static int bases(void)
 {
+	enum { BASE_SAMPLE_COUNT = 40 }; /* Must match BASE_SAMPLE_COUNT in online_host_test.py. */
 	unsigned int base, i;
-	for (i = 0; i < 40; i++)
+	for (i = 0; i < BASE_SAMPLE_COUNT; i++)
 	{
 		if (port_test_free_base(&base))
 			return 1;

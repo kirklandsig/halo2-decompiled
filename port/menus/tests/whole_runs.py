@@ -1,5 +1,9 @@
-"""Whole runs against stand-ins: the guard's stops, a path that is good only when all of it went right, and no game left
-behind."""
+"""Check run.py on whole runs, with small programs in place of the game and of the harness that starts it.
+The checks cover the guard, which stops a run at a campaign screen or at a game start that the script did not ask for.
+They also cover when a path is called good, --ready, the Windows program, and that no game is left running.
+
+Start with guard_stops_a_campaign_screen. Like most checks here it builds a game from tests/stand_ins.py, runs run.py
+on it and reads the table. watch_in_process runs the watch alone, without run.py."""
 import argparse
 import contextlib
 import json
@@ -102,8 +106,9 @@ def has_open(pid, path):
 
 @contextlib.contextmanager
 def stand_in_runs(d, with_runner=True):
-    """A stand-in game that runs under the guard check's harness in D, by run.py or by the harness alone: (that process,
-    the game's number, what tells which processes of the two are left). Whatever is left at the end is killed."""
+    """Run a stand-in game under the guard check's harness in D, which run.py starts unless WITH_RUNNER is false.
+    Yields the process started here, the game's process id, and a function that lists which of these processes are
+    left. Whatever is left at the end is killed."""
     image, fake = build_game(d, GAME_C), written(os.path.join(d, "guard_play.py"), GUARD_PLAY)
     script = written(os.path.join(d, "path.txt"), GUARD_SCRIPT)
     command = [os.path.join(MENUS, "run.py"), script, "--no-guard", "--play", fake, "--out", os.path.join(d, "play"),
@@ -177,6 +182,7 @@ def guard_stops_a_lobby_start():
         assert data["guard"]["screen"] == 0xe and "countdown" in data["guard"]["text"], data["guard"]
         assert data["guard"]["second"] == data["sessions"][-1][0] and 2 <= data["guard"]["second"] < 2.2, data["guard"]
         assert "guard stopped the run" in data["stop"] and "countdown" in data["stop"], data["stop"]
+        # (each row after its second: manager state, session state, countdown flag, machines, players)
         assert [row[1:] for row in data["sessions"]] == [[1, 3, 0, 2, 2], [1, 3, 1, 2, 2]], data["sessions"]
         text = read_file(os.path.join(mout, "lobby.txt"))
         assert "session manager (second: manager state / session state / countdown flag" in text, text
@@ -205,7 +211,8 @@ def guard_stops_a_lobby_start():
 def guard_lets_a_game_start_go_on():
     """With --game-start the guard lets the lobby's start, the session manager's start and in-game states and a pause
     screen in a second player's window (channel 5, window 1) go on, and still stops the run at a campaign screen; the
-    table names the pause screen and the dialog in that window."""
+    table names the pause screen and the dialog in that window. The table also has the variants, the game options'
+    rows, the handicap and the finish countdown, and --table-only writes the same readings again."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         image = build_game(d, GAME_START_C)
         fake = written(os.path.join(d, "guard_play.py"), GUARD_PLAY)
@@ -240,7 +247,8 @@ def guard_lets_a_game_start_go_on():
         assert "steps in the game: on the runtime's own level mark, which was not made (2 steps after it" in text, text
         assert "level starts read" not in text, text
         # the readings of teams: the built-in variants, the lobby's variant before and after the countdown, the game
-        # options' rows, the handicap and the finish countdown
+        # options' rows, the handicap and the finish countdown. A variant reads [engine, team flags], and a built-in one
+        # has its file's type in front.
         assert data["builtins"] and data["builtins"][-1][1] == [[7, 1, 0x41], [1, 2, 0x40]], data["builtins"]
         assert ("2 built-in variants; engine 1: 1 (teams 1; no-team entry none; team changes 1); engine 2: 1 "
                 "(teams none; no-team entry none; team changes 1)") in text, text
@@ -306,9 +314,10 @@ def a_path_is_good_only_when_all_of_it_went_as_written():
     game on the screen its comment names, the run lasted to its time limit and it ended on the main menu (the last
     press's own result). A press that never came, a last press the game did not read, a run that ended by a fault, one
     that ended on another screen, one that drew nothing after a press, one that left nothing and one that had the right
-    screen with the focus on another row or with a row missing are each called wrong; the last one's table takes the
-    place of an older good one. A report the runner cannot read is that path's failure alone: the good path comes after
-    it in the same thread. Half a table and an older runner's summary in the folder stop nothing."""
+    screen with the focus on another row or with a row missing are each called wrong. The table of the path that left
+    nothing takes the place of an older good one. A report the runner cannot read is that path's failure alone: the
+    good path comes after it in the same thread. Half a table and an older runner's summary in the folder stop
+    nothing."""
     modes = {
         "good": None, "missed": "1 press never came, the first line 6",
         "unread": "1 press not read, or read on another screen, the first line 6",
@@ -415,7 +424,7 @@ def ready_plays_a_path_on_a_game_that_stands_still():
         assert [r["row"] for r in data["presses"]] == [[1, 1], [1, 5], [5, 5], [1, 3], [5, 5]], data["presses"]
         table = read_file(os.path.join(mout, "still.txt"))
         assert "steps made by the runner, each once its screen and row were up (--ready): 5, of which " in table, table
-        # the table written again from the kept run says the same
+        # the table written again from the kept run says the same after its first three lines, the path and the settings
         p = run(plain, path, "--table-only")
         assert read_file(os.path.join(mout, "still.txt")).split("\n", 3)[3] == table.split("\n",
                 3)[3], "--table-only wrote another table"
@@ -435,6 +444,8 @@ def a_path_plays_on_the_windows_program():
         game = build_game(d, WINDOWS_GAME_C, ("menus",), defines + [("WHERE", WINDOWS_GAME_AT)])
         image, map_file, note = winplay_image.image_files(os.path.join(d, "port"), WINDOWS_TAG, WINDOWS_LIBRARY)
         os.makedirs(os.path.dirname(image))
+        # Write what port/winplay looks at in a linked program: an image header by which it finds the game's process,
+        # a map with the addresses of two globals, and the note of the build's settings.
         head = bytearray(4096)
         head[:2], head[0x3c:0x40], head[0x80:0x84] = b"MZ", (0x80).to_bytes(4, "little"), b"PE\0\0"
         head[0x84:0xbc] = bytes(range(1, 57))
@@ -477,19 +488,19 @@ def a_path_plays_on_the_windows_program():
         assert handed.returncode == 1 and "takes no --play-arg" in handed.stdout, handed.stdout
 
 
-def watch_in_process(d, image, limit="20", **stand_ins):
-    """The watch over the guard check's stand-in harness on its game's clock, with STAND_INS for names of the runner's:
-    what it read, or the RuntimeError it raised."""
+def watch_in_process(d, image, **stand_ins):
+    """Run the watch in this process over the guard check's stand-in harness, on its game's clock.
+    LIMIT is the harness's time limit in seconds, as text. STAND_INS take the place of names of the runner's.
+    Return a pair: what the watch read, or the RuntimeError it raised, and the path of the harness."""
     fake = written(os.path.join(d, "guard_play.py"), GUARD_PLAY)
-    os.environ.update(MENUS_TEST_GAME=image, MENUS_TEST_LIMIT=limit)
+    os.environ["MENUS_TEST_GAME"] = image
     try:
         with replaced(**replacements(WatchTime()), **stand_ins):
             return Watch(LinuxProgram(image)).run([sys.executable, fake, "--name", "x", "--out", d]), fake
     except RuntimeError as e:
         return e, fake
     finally:
-        for name in ("MENUS_TEST_GAME", "MENUS_TEST_LIMIT"):
-            del os.environ[name]
+        del os.environ["MENUS_TEST_GAME"]
 
 
 @check
@@ -574,7 +585,7 @@ def guard_stops_a_run_it_cannot_see():
     campaign open."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         image = build_game(d, GAME_C.replace("g_window_manager", "g_000000"))
-        got, _ = watch_in_process(d, image, limit="8", BLIND_AFTER=1.0)
+        got, _ = watch_in_process(d, image, BLIND_AFTER=1.0)
         assert got["guard"] and "could not read the game's screens" in got["guard"]["text"], got["guard"]
         assert os.path.exists(image + ".stopped"), "the run was not stopped"
         assert not got["reads known"] and not got["seen"], got

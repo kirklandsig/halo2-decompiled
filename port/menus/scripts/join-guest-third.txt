@@ -1,20 +1,20 @@
-# port/menus/scripts/join-guest-third.txt: a scripted gamepad in port/runtime's
-# format for the third copy of a three-copy system link lobby, with one player
-# (run with join-host-squad.txt, which hosts, and join-guest-two.txt at the
-# same time; each copy's --online-loopback is its own base and the other two).
-# The slow presses to the main menu (those of port/play's campaign-slow.txt, at
-# 60, 105 and 150 s, once the title screen is up), the online account choice,
-# system link and the sign-in (as join-guest.txt); a move down to the host's
-# game in the games list and A joins it, before the other guest, so the session
-# has three members and the host's B opens the squad leader screen. After the
-# host has handed the lead over and left, B asks whether to leave (the choice
-# dialog 0x8b: two copies in, whichever leads), up and A leave; B back out of
-# each screen to the main menu, B there (the sign-out dialog) and B again (the
-# profile stays signed in). Times are seconds after the game's input start-up;
-# each step's comment names the screen the press is meant for and, in brackets,
-# the screen id the game source gives it (port/menus/README.md). A d-pad move
-# is a tap: down for exactly one of the game's reads, so it moves the focus
-# once at any frame rate.
+# Join a system link lobby as the first guest, with one player
+# (run with join-host-squad.txt, which hosts, and join-guest-two.txt).
+# Each copy lists its own port base first in --online-loopback.
+#
+# This copy joins at 471 s, before the two-player guest at 496 s.
+# The game counts each copy as a machine. With three machines the host
+# can hand the lead to the two-player guest and leave. This copy then
+# has no lobby row in focus. With two machines left, B on either copy
+# opens the leave dialog (ID 0x8b on screen 0x7).
+# At 820 s press B here, then up and A to leave the other guest alone.
+# Cancel sign-out on the main menu to keep the profile signed in.
+#
+# Times count seconds from the start of gamepad input. A d-pad tap lasts
+# one read, so the focus moves once at any frame rate.
+# [0x6 1/5] means screen 0x6 with row 1 of 5 in focus before the press.
+# In 1/? the row count is unchecked. 0/? requires no row in focus.
+# See port/menus/docs/screens.md and port/menus/docs/writing_a_path.md.
 # menus: --seconds 980 --tag menus-e --online-loopback 51700,51500,51600
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

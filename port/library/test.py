@@ -1,4 +1,6 @@
-# Build native library leaves and run fixtures against the game objects.
+# Tests port/library: links its C files with the game files that call them and runs the test programs.
+# measure takes the families movie, compression and pages, measure_startup the start-up values.
+# measure_films plays made-up films last. The results go to build/port/library/summary.txt.
 import argparse
 import importlib.util
 import os
@@ -8,10 +10,13 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.append(str(ROOT / "port"))
+sys.path += [str(ROOT / "port"), str(ROOT / "tools")]
+import source_tree  # noqa: E402  (tools/source_tree.py)
 import test_settings  # noqa: E402  (port/test_settings.py)
 LIBRARY = ROOT / "port" / "library"
 OUT = ROOT / "build" / "port" / "library"
+# The command for this folder's C files, here and in the whole game. Keep it a literal list:
+# port/linker/commands.py reads it without running this file.
 RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-m32", "-std=c99", "-O1",
               "-mstackrealign", "-fms-extensions", "-msse2", "-mfpmath=sse"]
 SECTIONS = ["-ffunction-sections", "-fdata-sections"]
@@ -24,7 +29,7 @@ CALLERS = {"movie": ("bink_initialization", "movie_player", "game_state_module_c
            "pages": ("network_memory_initialize", "replication_event_channel", "page_heap")}
 IMPORT_COUNTS = {"movie": 11, "compression": 3, "pages": 3}
 MICROSOFT_SCALAR_DELETE = "??3@YAXPAX@Z"
-# The one setting of the caller's these tests take: a player's executable named
+# The one setting of the caller's that reaches the test programs: a player's executable named
 # for the loader's last case, which is read there alone.
 KEPT_SETTING = "HALO2_PORT_XBE"
 # The folder of a copy of the game: where it has the copy's films, the film cases play them too.
@@ -52,6 +57,10 @@ def names(obj, flag, log):
     return {line.split()[0] for line in out.splitlines() if line.split()}
 
 
+def game_file(name):
+    return ROOT / source_tree.path_of(name + ".cpp")
+
+
 def game_flags(base, target="msvc-elf"):
     sys.dont_write_bytecode = True
     spec = importlib.util.spec_from_file_location("game_probe", base / "probe.py")
@@ -61,7 +70,7 @@ def game_flags(base, target="msvc-elf"):
                                   compat=str(base / "compat"), platform=str(base / "platform"),
                                   host_dirs=[], game_build=True)
     cmd = probe.command(settings, "-", OUT)
-    return [s for s in cmd[:-1] if s != "-fsyntax-only"] + ["-O1", "-I" + str(ROOT / "src")]
+    return [s for s in cmd[:-1] if s != "-fsyntax-only"] + ["-O1"]
 
 
 def link(family, objects, log, wrapped=()):
@@ -73,6 +82,8 @@ def link(family, objects, log, wrapped=()):
     mapping = OUT / (family + ".map")
     mapping.write_text("".join(f"{n} {n.replace('@', '~')}\n" for n in sorted(decorated)))
     renamed = []
+    # The page test counts the game's calls of scalar delete. The linker's --wrap sends them to its
+    # observe_page_delete, which calls the real one as real_page_delete.
     page_delete = MICROSOFT_SCALAR_DELETE.replace("@", "~")
     for obj in objects:
         dest = OUT / ("link_" + obj.name)
@@ -90,10 +101,12 @@ def link(family, objects, log, wrapped=()):
 
 
 def page_delete_checks(base, pages, holder, log):
+    # Checks that pages.c frees with the scalar delete that goes with the new of the game's holder,
+    # once with Microsoft's names and once with Linux names. Returns the number of pairs checked.
     # The whole-game link selects the host member convention for Linux-named objects.
     linux_pages = compile_one(RUNTIME_CC + ["-D__thiscall=__attribute__((cdecl))"],
                               LIBRARY / "pages.c", log, "-linux")
-    linux_holder = compile_one(game_flags(base, "linux"), ROOT / "src/network_memory_initialize.cpp", log, "-linux")
+    linux_holder = compile_one(game_flags(base, "linux"), game_file("network_memory_initialize"), log, "-linux")
     pairs = ((pages, holder, "??2@YAPAXI@Z", MICROSOFT_SCALAR_DELETE),
              (linux_pages, linux_holder, "_Znwj", "_ZdlPv"))
     delete_names = {delete_name for _, _, _, delete_name in pairs}
@@ -112,7 +125,7 @@ def disc_objects(base, log):
 def measure(family, game, base, log):
     native = [compile_one(RUNTIME_CC + ["-Wall", "-Wextra", "-Werror"], LIBRARY / (n + ".c"), log)
               for n in SOURCES[family]]
-    callers = [compile_one(game, ROOT / "src" / (n + ".cpp"), log) for n in CALLERS[family]]
+    callers = [compile_one(game, game_file(n), log) for n in CALLERS[family]]
     exports = set.union(*(names(o, "--defined-only", log) for o in native))
     imports = set.union(*(names(o, "--undefined-only", log) for o in callers))
     game_names = imports | set.union(*(names(o, "--defined-only", log) for o in callers))
@@ -128,13 +141,14 @@ def measure(family, game, base, log):
         support += disc_objects(base, log)
     if family == "compression":
         for n in ("loop_allocator", "loop_allocator_zlib"):
-            support.append(compile_one(game, ROOT / "src" / (n + ".cpp"), log))
+            support.append(compile_one(game, game_file(n), log))
         for n in ("clock_threads", "game_waits"):
             support.append(compile_one(host, base / "runtime" / (n + ".c"), log))
     if family == "pages":
         support.append(compile_one(host, base / "compat" / "msvc_runtime.c", log))
     fixture = compile_one(game, LIBRARY / (family + "_test.cpp"), log)
-    # Construct the private holder in its declaring unit, as the game does.
+    # The page test makes the game's holder itself. Its class is private to network_memory_initialize.cpp,
+    # so pages_test_factory.cpp includes that file, and the file's own object is left out.
     pair_checks = 0
     if family == "pages":
         pair_checks = page_delete_checks(base, native[0], callers[0], log)
@@ -152,8 +166,8 @@ def measure(family, game, base, log):
 
 def measure_startup(game, base, log):
     native = compile_one(RUNTIME_CC + ["-Wall", "-Wextra", "-Werror"], LIBRARY / "startup.c", log)
-    units = ("havok_solver_operation_writers", "havok_solver_startup_values", "havok_solver_startup", "havok_iterative_constraint_solver", "havok_system_time")
-    callers = [compile_one(game, ROOT / "src" / (name + ".cpp"), log) for name in units]
+    units = ("physlib_solver_operation_writers", "physlib_solver_startup_values", "physlib_solver_startup", "physlib_iterative_constraint_solver", "physlib_system_time")
+    callers = [compile_one(game, game_file(name), log) for name in units]
     runtime = compile_one(RUNTIME_CC + ["-I" + str(base / "platform")], base / "compat/msvc_runtime.c", log)
     fixture = compile_one(game, LIBRARY / "startup_test.cpp", log)
     binary = link("startup", [native, fixture, *callers, runtime, *disc_objects(base, log)], log)
@@ -169,7 +183,7 @@ def measure_films(drive, base, log):
     native = compile_one(strict, LIBRARY / "movie.c", log)
     fixture = compile_one(strict, LIBRARY / "movie_film_test.c", log)
     clock = compile_one(strict, LIBRARY / "movie_clock_test.c", log)
-    wrapped = ("clock_gettime", "nanosleep", "pthread_create", "pthread_join")
+    wrapped = ("clock_gettime", "nanosleep", "pthread_create", "pthread_join", "port_disc_open", "port_disc_read")
     disc = disc_objects(base, log)
     binary = link("movie_film", [fixture, clock, native, *disc], log, wrapped=wrapped)
     # the player with the Mac's parts in it, for what it tells a player there
@@ -179,7 +193,10 @@ def measure_films(drive, base, log):
     run(RUNTIME_CC + ["-Wall", "-Wextra", "-Werror", "-shared", "-fPIC", LIBRARY / "movie_loader_test.c", "-o", shim],
         log)
     cases = runpy.run_path(str(LIBRARY / "movie_test.py"))
-    return cases["measure"](binary, mac, shim, OUT, drive, log)
+    result = cases["measure"](binary, mac, shim, OUT, drive, log)
+    # Check the test's own frame index reader even when no game films are available.
+    run([sys.executable, "-B", LIBRARY / "movie_index_test.py", binary], log)
+    return result
 
 
 def main():

@@ -180,24 +180,27 @@ const struct port_net_card_list *port_net_newest_cards(void)
 	{
 		if (now - asked_at >= PORT_NET_CARDS_LATE)
 			port_net_cards_tell_late();
+		/* The old list counts as a new look once a second. Without that,
+		   port_net_look (online_host.c) would stop timing an address that
+		   no card holds until the host answers. */
 		if (now - looked_at >= PORT_NET_CARDS_EVERY)
 		{
-			newest.look++;
+			newest.check_number++;
 			looked_at = now;
 		}
 		return &newest;
 	}
 	if (turn == PORT_NET_CARDS_ANSWERED)
 	{
-		port_net_cards_coming.look = newest.look + 1;
+		port_net_cards_coming.check_number = newest.check_number + 1;
 		newest = port_net_cards_coming;
 		looked_at = now;
 		__atomic_store_n(&port_net_cards_turn, PORT_NET_CARDS_REST, __ATOMIC_RELAXED);
 	}
-	if (newest.look && now - asked_at < PORT_NET_CARDS_EVERY)
+	if (newest.check_number && now - asked_at < PORT_NET_CARDS_EVERY)
 		return &newest;
 	asked_at = now;
-	if (newest.look && port_net_cards_thread())
+	if (newest.check_number && port_net_cards_thread())
 	{
 		pthread_mutex_lock(&port_net_cards_lock);
 		__atomic_store_n(&port_net_cards_turn, PORT_NET_CARDS_ASKED, __ATOMIC_RELEASE);
@@ -206,7 +209,7 @@ const struct port_net_card_list *port_net_newest_cards(void)
 		return &newest;
 	}
 	port_net_ask_for_cards(&newest);
-	newest.look++;
+	newest.check_number++;
 	return &newest;
 }
 

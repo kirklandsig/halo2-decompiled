@@ -1,7 +1,13 @@
 /* port/runtime/gamepad_evdev_twice.c: one gamepad on Linux that is there twice,
    as itself and as a device that a program made, as Steam does. The copy is
-   told by its presses, which come just before or after the real pad's, and has no port. A
-   program's pad whose presses are its own plays like any other. */
+   told by its presses, which come just before or after the real pad's. A copy
+   without a port gets none. A copy that plays already hands its port to the
+   real pad after enough such presses in a row. A program's pad whose presses
+   are its own plays like any other.
+
+   Start with port_evdev_look, which takes the new presses of each report.
+   port_evdev_settle decides about a press that no real pad has matched in
+   time. */
 
 #define _GNU_SOURCE
 #include <stdio.h>
@@ -39,11 +45,15 @@ unsigned port_evdev_down(const struct port_evdev_pad *pad, unsigned short *butto
 	return down;
 }
 
-/* Finds a port for a pad that has none. The caller holds the lock.
-   A virtual pad first tries the lowest port held by a real pad with
-   no input recorded for that port. A real pad that reclaims its
-   remembered port keeps its input history. A new claimant that gets
-   a port through port_gamepad_claim clears that history. */
+/* Finds a port for a pad that has none and gives the game the pad's state,
+   after the press that waited, if there is one. The pad stays without a port
+   if none is free. The caller holds the lock.
+
+   A virtual pad first takes the lowest port whose real pad has sent nothing.
+   That real pad then has no port. The flag "spoke" in port_evdev_last says
+   that a port's real pad has sent something. A real pad that reclaims its
+   remembered port keeps the flag. A new claimant that gets a port through
+   port_gamepad_claim clears it. */
 static void port_evdev_play(struct port_evdev_pad *pad)
 {
 	int i, silent = -1;
@@ -83,7 +93,7 @@ static void port_evdev_play(struct port_evdev_pad *pad)
 /* Returns 1 if the virtual pad's press at WHEN falls between 40 ms before
    and 150 ms after the real pad's press at THEIRS, inclusive. A zero
    THEIRS means no press. Only the times have to match. */
-static int port_evdev_shared(uint64_t when, uint64_t theirs)
+static int port_evdev_times_match(uint64_t when, uint64_t theirs)
 {
 	return theirs && theirs <= when + PORT_EVDEV_COPY_BEFORE && theirs + PORT_EVDEV_COPY_AFTER >= when;
 }
@@ -96,7 +106,7 @@ static int port_evdev_shared(uint64_t when, uint64_t theirs)
    count consecutive matches with the same real pad at similar delays.
    After enough matches, disconnect both pads and try to give COPY's
    port to PAD. */
-static void port_evdev_share(struct port_evdev_pad *copy, struct port_evdev_pad *pad, long long after)
+static void port_evdev_note_match(struct port_evdev_pad *copy, struct port_evdev_pad *pad, long long after)
 {
 	const int port = copy->port;
 	copy->pressed = 0;
@@ -135,7 +145,7 @@ static void port_evdev_share(struct port_evdev_pad *copy, struct port_evdev_pad 
 
 /* Count the virtual pad's press at WHEN and return true if this real pad
    shared it. Use the first matching timestamp in the history. */
-static int port_evdev_try_share(struct port_evdev_pad *copy, struct port_evdev_pad *pad, uint64_t when)
+static int port_evdev_try_match(struct port_evdev_pad *copy, struct port_evdev_pad *pad, uint64_t when)
 {
 	int i;
 	if (pad->fd < 0 || pad->is_virtual)
@@ -143,9 +153,9 @@ static int port_evdev_try_share(struct port_evdev_pad *copy, struct port_evdev_p
 	for (i = 0; i < PORT_EVDEV_STIRS; i++)
 	{
 		const uint64_t matched = pad->stirred[i];
-		if (port_evdev_shared(when, matched))
+		if (port_evdev_times_match(when, matched))
 		{
-			port_evdev_share(copy, pad, (long long)(when - matched));
+			port_evdev_note_match(copy, pad, (long long)(when - matched));
 			return 1;
 		}
 	}
@@ -153,7 +163,13 @@ static int port_evdev_try_share(struct port_evdev_pad *copy, struct port_evdev_p
 }
 
 /* Checks a report's new presses for signs that a program's pad copies a real
-   one. It may join halves or move pads between ports. Called with the lock. */
+   one. It may join halves or move pads between ports. Called with the lock.
+
+   A half that waits for its other one goes no further, unless this press has
+   just joined the two. A real pad's press is noted and compared with the
+   presses of programs' pads that still wait. A button on a program's pad is
+   compared with the last presses of the real pads. If none matches, it waits
+   for port_evdev_settle. */
 void port_evdev_look(struct port_evdev_pad *pad)
 {
 	unsigned short buttons;
@@ -181,8 +197,8 @@ void port_evdev_look(struct port_evdev_pad *pad)
 			pad = pad->other_half; /* the right one has the presses of both: a copy shows the two as one */
 		pad->stirred[pad->stirs++ % PORT_EVDEV_STIRS] = when;
 		for (other = port_evdev_pads; other < port_evdev_pads + PORT_EVDEV_MAX; other++)
-			if (other->fd >= 0 && other->pressed && port_evdev_shared(other->pressed, when))
-				port_evdev_share(other, pad, (long long)(other->pressed - when));
+			if (other->fd >= 0 && other->pressed && port_evdev_times_match(other->pressed, when))
+				port_evdev_note_match(other, pad, (long long)(other->pressed - when));
 		if (pad->port < 0)
 			port_evdev_play(pad);
 		return;
@@ -191,10 +207,10 @@ void port_evdev_look(struct port_evdev_pad *pad)
 		return;
 	pad->used = 1;
 	/* Prefer the previous match when two players press at once. */
-	if (pad->like && port_evdev_try_share(pad, pad->like, when))
+	if (pad->like && port_evdev_try_match(pad, pad->like, when))
 		return;
 	for (other = port_evdev_pads; other < port_evdev_pads + PORT_EVDEV_MAX; other++)
-		if (other != pad->like && port_evdev_try_share(pad, other, when))
+		if (other != pad->like && port_evdev_try_match(pad, other, when))
 			return;
 	if (!pad->pressed)
 	{

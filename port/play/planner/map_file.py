@@ -1,15 +1,14 @@
 """A level's map file, read in place as the game lays it out in memory: trigger volumes, placed machines and
 weapons, and collision meshes."""
-import glob
 import math
-import os
 import struct
 
+import game_copy
 import menu_fight
 from driver.watches import BOX_FIELDS, VOLUME_SIZE, box_spec
 
 # A tag is a data record such as a model or a collision shape. The map file's header
-# (include/map_tags_and_load_progress.h, s_cache_header) gives the location of the tags, the size
+# (include/maps/map_tags_and_load_progress.h, s_cache_header) gives the location of the tags, the size
 # of their two parts, and the size of the memory they are read into, the second part at its end
 TAG_PLACE = 0x10
 TAGS_HEADER = 0x20      # the tags' own header; its first word points just past it
@@ -17,7 +16,7 @@ INSTANCE = 16           # a tag's entry: its group, its number, its address, its
 INSTANCE_ADDRESS = 8
 LIST_COUNT_LIMIT = 100000      # reject counts at or above this value
 # the scenario's lists (count, address): the machines, their types, the trigger volumes, the structures
-# (src/scenario_structure_change.cpp), and the sizes of an entry of each
+# (src/maps/scenario_structure_change.cpp), and the sizes of an entry of each
 MACHINES, MACHINE_SIZE, TYPES, TYPE_SIZE = 0xa8, 0x48, 0xb0, 0x28
 TYPE_TAG_INDEX = 4
 WEAPONS, WEAPON_SIZE = 0x90, 0x54       # (a placed one begins as a machine does: type, script object, flags, place)
@@ -25,15 +24,15 @@ VOLUMES, VOLUME_CARRIER = 0x108, 4
 BOX_FIELD_SIZE = struct.calcsize("<3f")
 STRUCTURES, STRUCTURE_SIZE = 0x210, 0x44
 LOADED_SECTION_POINTER, COLLISION_MESH_POINTER = 4, 0x18
-# Placement fields shared by machines and weapons (include/scenario_object_placement.h).
+# Placement fields shared by machines and weapons (include/maps/scenario_object_placement.h).
 OBJECT_POSITION, OBJECT_YAW = 0x08, 0x14
 STRUCTURE_MASK, ORIGIN_STRUCTURE, STRUCTURE_POLICY = 0x26, 0x2c, 0x30
 USE_STRUCTURE_MASK, ALL_STRUCTURES = 2, 0xffff
-# A machine adds power and position groups, device flags and its own flags (src/devices.cpp,
-# src/machine_object_type.cpp). The two flag words use the same bit for different purposes.
+# A machine adds power and position groups, device flags and its own flags (src/objects/devices.cpp,
+# src/objects/machine_object_type.cpp). The two flag words use the same bit for different purposes.
 DEVICE_GROUPS, DEVICE_FLAGS, MACHINE_FLAGS = 0x34, 0x38, 0x3c
 DEVICE_INITIALLY_OPEN, MACHINE_NOT_AUTOMATIC = 1, 1
-# a model's nodes: each one's parent, place and turn at rest (src/object_transforms.cpp reads the parents there)
+# a model's nodes: each one's parent, place and turn at rest (src/objects/object_transforms.cpp reads the parents there)
 NODES, NODE_SIZE = 0x78, 0x5c
 # Bytes to search for the machine's model reference and the model's collision reference.
 MACHINE_MODEL_SPAN, MODEL_COLLISION_SPAN = 0xc0, 0x100
@@ -43,15 +42,19 @@ REGION_VARIANTS, VARIANT_MESHES, MESH_POLYGONS = 4, 4, 4
 
 class MapFile:
     """Read map data by the addresses the game uses in memory.
-    at reads a file offset. bytes translates a game address to a file offset using the two tag sections
-    and the current structure. Calling structure replaces the previous structure's mapping."""
+    at reads at an offset from the map's start, which in a disc image is not the start of the file, and stops
+    at the map's end. bytes translates a game address to such an offset using the two tag sections
+    and the current structure. Calling structure replaces the previous structure's mapping.
+    menu_fight.Mesh takes a MapFile in place of a running game's memory (menu_fight.Memory). It uses bytes, get,
+    word and pointer. pointer gives the two addresses that structure puts into symbols."""
 
     def instance_entry(self, index):
         """Locate the tag's table entry by the low 16 bits of its index."""
         return self.instances + (index & 0xffff) * INSTANCE
 
-    def __init__(self, path):
-        self.file = open(path, "rb", buffering=0)
+    def __init__(self, map_place):
+        """Open the map at this place of the player's copy of the game (game_copy.Place)."""
+        self.file, self.start, self.size = open(map_place.path, "rb", buffering=0), map_place.start, map_place.size
         place, first, second, whole = struct.unpack("<4I", self.at(TAG_PLACE, 16))
         self.base = struct.unpack("<I", self.at(place, 4))[0] - TAGS_HEADER
         self.parts = [(self.base, first, place), (self.base + whole - second, second, place + first)]
@@ -63,8 +66,8 @@ class MapFile:
         self.file.close()
 
     def at(self, place, size):
-        self.file.seek(place)
-        return self.file.read(size)
+        self.file.seek(self.start + place)
+        return self.file.read(max(0, min(size, self.size - place)))
 
     def bytes(self, address, size):
         for base, length, place in reversed(self.parts):
@@ -100,7 +103,8 @@ class MapFile:
         self.symbols = {"g_loaded_level_section": structure, "g_structure_collision_bsp": collision}
 
     def boxes(self):
-        """The trigger volumes as drive.py's watches read them."""
+        """Return (the number of trigger volumes, {watch: bytes}) with the box fields of every volume.
+        The keys are those of box_spec in driver/watches.py, so geometry.box can take the dictionary as reads."""
         n, a = self.list(self.scenario + VOLUMES)
         return n, dict((box_spec(i, f), self.bytes(a + VOLUME_SIZE * i + f, BOX_FIELD_SIZE))
                        for i in range(n) for f in BOX_FIELDS)
@@ -123,7 +127,7 @@ class MapFile:
 
     def machine(self, index):
         """(type, script object number, place, turn about the upright, flags) of a placed machine. Flag 1: a door
-        that does not open by itself for a unit (src/machine_object_type.cpp, machine_place); without a number no
+        that does not open by itself for a unit (machine_object_type.cpp, machine_place); without a number no
         script can open it either."""
         at = self.machine_at(index)
         kind, name = self.get(at, "<hh")
@@ -218,11 +222,13 @@ def turned(q, v):
             v[2] + w * t[2] + x * t[1] - y * t[0]]
 
 
-def level_file(folder, volumes):
-    """The map file with that many trigger volumes (the first by name order), and what drive.py reads of them."""
-    for path in sorted(glob.glob(os.path.join(folder, "maps", "*"))):
+def level_file(copy, volumes):
+    """Return the first map in name order with the requested number of trigger volumes.
+    The result is a pair of the open MapFile and a dictionary of box fields that geometry.box
+    can read. Raise SystemExit if no map in the player's copy matches."""
+    for _, place in sorted(item for item in game_copy.files_one_folder_deep(copy).items() if item[0].lower().startswith("maps/")):
         try:
-            got = MapFile(path)
+            got = MapFile(place)
             n, reads = got.boxes()
         except (OSError, struct.error, TypeError):
             continue

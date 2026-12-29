@@ -1,32 +1,32 @@
-# port/menus/scripts/join-guest-join-in.txt: a scripted gamepad in
-# port/runtime's format for the joining copy of a two-copy system link game on
-# one machine whose second player signs in from the member's lobby, and out and
-# in again (run with join-host-waits.txt, which hosts, at the same time:
-# python3 port/menus/run.py join-host-waits join-guest-join-in --parallel; this
-# copy is on base 51600 and names the host's, 51500; never with the other join
-# scripts, which take the same bases). The slow presses to the main menu (those
-# of port/play's campaign-slow.txt, at 60, 105 and 150 s, once the title screen
-# is up), the online account choice, system link, the sign-in with one player
-# and the games list, where one down and A join the host's game (as
-# join-guest.txt): its lobby as a member. There the second gamepad's A (a
-# controller not signed in) opens its own profile choice
-# (c_session_lobby_screen::handle_event, while the session manager is before its game),
-# which has no new-profile entry with a session there (profile_list_rebuild), so its
-# A signs the second player in on the member's copy with a profile no player is
-# using (the host's session: two members, three players). Its B on the lobby
-# signs it out (and not the guest's first player: lobby-join-in.txt says what
-# decides it), so the second gamepad's A opens its profile choice again, its A
-# signs it in again and its B out again. Then the first player's B, with the
-# host's copy still in, asks whether to leave (session_lobby_back_pressed,
-# session_lobby_leader_ask_to_leave: two members, choice dialog 0x8b); up and A leave, and B goes
-# back out of the games list and the sign-in, B on the main menu opens the
-# sign-out dialog and B keeps the profile signed in. The host's B comes at 840
-# s, after this copy has left. A step for the second gamepad has "pad 2"
-# (port/menus/docs/writing_a_path.md). Times are seconds after the game's
-# input start-up; each step's comment names the screen the press is meant for
-# and, in brackets, the screen id the game source gives it
-# (port/menus/README.md). A d-pad move is a tap: down for exactly one of the
-# game's reads, so it moves the focus once at any frame rate.
+# Sign a second player in and out twice from a system link lobby on
+# the guest's copy (run with join-host-waits.txt on the same machine).
+#     python3 port/menus/run.py join-host-waits join-guest-join-in --parallel
+# The guest uses port base 51600 and the host uses 51500. Run this pair
+# alone because the other join scripts use the same bases.
+#
+# Plug in the second gamepad at 190 s. [any] accepts any screen.
+# Follow join-guest.txt through the games list with one player signed in.
+# "pad 2" sends a step to the second gamepad. Its first A in the lobby
+# opens the profile list (c_session_lobby_screen::on_event). Once a
+# party is active, profile_list_rebuild omits the new-profile entry.
+# A selects the built-in profile. The session now has two copies of the
+# game and three players.
+#
+# B on the second gamepad must sign out the second player. Pressing A
+# again should reopen the list for that controller. See lobby-join-in.txt
+# for how the profile records which controller signed in. Choose the
+# profile again and sign out once more.
+#
+# With one local player left, B calls session_lobby_ask_to_leave through
+# session_lobby_back_pressed. Up selects Leave (dialog ID 0x8b on screen 0x7).
+# A confirms at 637 s, before the host presses B at 840 s.
+# Cancel sign-out on the main menu and check that it still responds.
+#
+# Times count seconds from the start of gamepad input. A d-pad tap lasts
+# one read, so the focus moves once at any frame rate.
+# [0xd 1/2] means screen 0xd with row 1 of 2 in focus before the press.
+# In 1/? the row count is unchecked. 0/? requires no row in focus.
+# See port/menus/docs/screens.md and port/menus/docs/writing_a_path.md.
 # menus: --seconds 790 --tag menus-d --online-loopback 51600,51500
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

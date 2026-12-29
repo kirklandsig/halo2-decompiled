@@ -7,7 +7,7 @@ import struct
 from driver import levels, watches
 from driver.levels import later
 
-MENU_LEVELS = ("easy", "normal", "heroic", "legendary")
+MENU_DIFFICULTIES = ("easy", "normal", "heroic", "legendary")
 # What the menus option asks for: a new profile's first level; the saved game of a kept profile; the level its level
 # list opens on; the campaign for new players on one copy, as many as the players option says; and the same for kept
 # profiles
@@ -28,6 +28,8 @@ MENUS = {TITLE: ("title screen", "start-button", None), PROFILES: ("choose profi
 SHARED_NAMES = {SIGN_IN: "sign-in", NEW_PROFILE: "the new profile", LOBBY: "lobby", SETTINGS: "lobby's settings"}
 # Split-screen campaign steps in order, each (screen, gamepad, button, target row).
 # Skip the "difficulty" steps unless a difficulty is requested. Skip the "level" steps unless resume names a level.
+# As a target row, "difficulty" and "level" mean the requested entry on the screen that lists them, and no row in the
+# lobby. "difficulty 1" and "level 0" mean rows 1 and 0 of the lobby's settings.
 # In the lobby the two entries sit side by side. A d-pad press moves focus to another widget.
 SharedStep = collections.namedtuple("SharedStep", "screen pad button row")
 SHARED_TITLE = tuple(SharedStep(*step) for step in (
@@ -63,6 +65,11 @@ def shared_steps(players):
     return SHARED_TITLE + sign_in + SHARED_LOBBY
 
 
+def difficulty_row(difficulty):
+    """Return the row to select, or None to leave the difficulty unchanged."""
+    return MENU_DIFFICULTIES.index(difficulty) if difficulty else None
+
+
 def shared_row(goal):
     """The row of the level a goal belongs to in the list that the lobby of a shared campaign offers (its first is the
     third level), or None for no goal."""
@@ -80,7 +87,16 @@ def in_front(reads):
 
 
 class Menus:
-    """The way from the title to the play. What it keeps is in s["menu"], times in seconds of the run."""
+    """The way from the title to the play. What it keeps is in s["menu"], times in seconds of the run.
+
+    "screen" is the number of the screen in front and "since" when its time began to count. "at" is the time of the
+    last press, "row_at" that of the last move of the focus or answer to a dialog. "presses" counts all presses,
+    "tries" those on this screen of the way of one player, "moves" the moves of the focus on this screen. "late" is
+    True once the keyboard for a new profile came up where a kept one was to be chosen.
+    For shared play "step" is the index of the present step, and "made_on" the (screen, focus) at its press, None
+    before it.
+    "line" is the script line of the last command. "waits" is since when its report is awaited, "made" the ticks of
+    the first and the last look after the report, and "seen" how many of those looks showed a new tick."""
 
     def press_menus(self, seconds, tick, reads):
         """One look at the menus: the press of the screen in front once it is up, its list's focus brought to its row
@@ -98,7 +114,10 @@ class Menus:
             self.press_alone(m, seconds, tick, reads, way, difficulty)
 
     def move_menu_row(self, m, seconds, focus, want, prefix=""):
-        """Return the focused row and whether to wait for a reading or a d-pad move before selecting."""
+        """Tap the d-pad once if the focus is not on the row want.
+        Return (the focused row, whether to wait before selecting). Wait after a tap, and for up to ROW_WAIT seconds
+        while the row cannot be read. If want is None, leave the focus alone. Make at most MOVES_MOST taps on one
+        screen. prefix names the gamepad in the script line."""
         if want is None:
             return None, False
         row = self.menu_row(focus)
@@ -131,8 +150,7 @@ class Menus:
                 screen == TITLE and (tick or 0) < MENU_TITLE or seconds - m["at"] < MENU_AGAIN or \
                 seconds - m["row_at"] < 1.0:
             return
-        want = (MENU_LEVELS.index(difficulty) if difficulty else None) if rows == "difficulty" else rows and \
-                rows[MENU_WAYS.index(way)]
+        want = difficulty_row(difficulty) if rows == "difficulty" else rows and rows[MENU_WAYS.index(way)]
         row, waiting = self.move_menu_row(m, seconds, focus, want)
         if waiting:
             return
@@ -177,8 +195,8 @@ class Menus:
             return
         m["step"] = k
         _, pad, button, want = steps[k]
-        want = {"difficulty 1": 1, "difficulty": MENU_LEVELS.index(difficulty) if difficulty and screen == DIFFICULTIES
-                else None, "level 0": 0, "level": order if screen == LEVEL_LIST else None}.get(want, want)
+        want = {"difficulty 1": 1, "difficulty": difficulty_row(difficulty) if screen == DIFFICULTIES else None,
+                "level 0": 0, "level": order if screen == LEVEL_LIST else None}.get(want, want)
         word = "pad %d " % pad if pad > 1 else ""
         row, waiting = self.move_menu_row(m, seconds, focus, want, word)
         if waiting:

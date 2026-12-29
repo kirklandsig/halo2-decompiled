@@ -63,7 +63,7 @@ reads their names from those files). What is given back is closed, and a use of 
 
 The compiler has a race detector, but its library is for 64-bit programs, and the compiler's driver refuses it for a
 32-bit one. What the compiler puts into the code is the same for both: a call before each access to memory. `run.py`
-hands the option past the driver, and `races.c` has the calls, so the game is played with it at some 20 ticks a second.
+hands the option past the driver, and `races.c` has the calls, so the game is played with it at 10 to 20 ticks a second.
 
 Each thread counts its steps and knows how far each other thread had come when the two last met. Two threads meet
 
@@ -78,14 +78,19 @@ An access by a thread that has not heard of one of them is a race, whether or no
 run finds what goes wrong once in a thousand. Where two threads come to a value at the same moment, each leaves its mark
 first and then looks once more. A report is a pair of functions and the variable they met at.
 
+A block of memory begins its story anew when the C library hands it out, and ends it when the library has it back. So it is
+no race when a library that the program loads, such as the films' decoder, takes a block that another thread has just given
+back and hands it to the program: that library's own calls are not seen.
+
 A flag that the reader does not declare `volatile` is reported once for each function that reads it so, and counts as a
 meeting all the same. An x86 keeps the order of such reads, and the compiler may move them; ARM keeps none, which is why
 [the source for ARM](../../compat/docs/arm.md) declares them so.
 
-Assembly blocks and the host's libraries are not looked at, but for the reads of files; nor is the drawing on the
-processor (`races_left_out.txt`), whose threads have a test of their own in `port/graphics`. A race with a third thread
-that read the same bytes in between is missed, and so is a plain write that the compiler itself moved past a flag. Where
-the detector had no room for something, the summary says so.
+Assembly blocks and the host's libraries are not looked at, but for the reads of files; nor are the drawing on the
+processor, whose threads have a test of their own in `port/graphics`, and the loops in which the sound's mixing adds up
+samples (`races_left_out.txt`). The drawing by a graphics card is, with the threads that make its shaders ahead of time.
+A race with a third thread that read the same bytes in between is missed, and so is a plain write that the compiler
+itself moved past a flag. Where the detector had no room for something, the summary says so.
 
 A log keeps the program it came from beside it (`log-program.PID`) once it has a report, since a test builds one program
 after another at the same place and the reports have numbers for names. A library that the program loads, such as a test's
@@ -98,7 +103,8 @@ like all other. The port calls the system through pointers that the linker takes
 program defines itself comes first, and that is how the detector gets in front. The names in its reports come from the
 linker's map beside the program, so a log has to be sorted before the program is built again. Not looked at is the
 start-up (`port/runtime/windows/start*`), which runs for each thread before the detector knows it and after it is over.
-A thread that the system starts itself, as for the report of a crash, is taken to know all that was done before.
+A thread that the system starts itself, as for the report of a crash, is taken to know all that was done before. What
+one thread hears from another by a message to a window is not followed: only the window's own test counts on that.
 
 ## What a run leaves, and the list
 
@@ -107,16 +113,17 @@ at odd addresses](odd_addresses.md)) and `summary.txt`. `known.tsv` lists the pl
 its reason: `console` (the console does the same), `harmless` (harmless on a PC), `port` (the port's own code) or `open`
 (the port answers differently from the console and nothing is mended; every summary names these first). A row holds for
 one kind of finding in one function; there is no row for a kind or a file. A float that fits 32 bits needs no row: both
-compilers make the same of it. Anything else is new, and the command fails. Most rows for the game are a table of rows
-walked as one row. When the source declares such a place whole, or a limit is put in front of it, take its row out: it
+compilers make the same of it. Anything else is new, and the command fails. Most rows for the game stand for an array of
+two dimensions that the game walks with one index: the index is past one dimension's size and still inside the array.
+When the source declares such a place whole, or a limit is put in front of it, take its row out: it
 would hide the next fault of that kind in the function.
 
 A bool that holds neither 0 nor 1 always needs its row, written from the code. The console tests the whole byte
 and copies it whole. The port's unoptimised build tests the lowest bit, and where it copies the bool it keeps that
 bit alone; an optimised build copies the byte whole. So 255 that is only tested is the same on both, 2 that is
 tested is not, and 3 that is copied arrives as 1. Such a byte is mended by its declaration: in the game build it is
-a byte, as the kind of a damage (`src/damage.cpp`), of a melee hit (`include/unit_hit.h`) and a unit's aiming mode
-(`src/bipeds.cpp`) are; `port/compat/console_results_test.py` puts every value through each.
+a byte, as the kind of a damage (`damage.cpp`), of a melee hit (`unit_hit.h`) and a unit's aiming mode
+(`src/characters/bipeds.cpp`) are; `port/compat/console_results_test.py` puts every value through each.
 
 ## The Windows program checked
 
@@ -140,12 +147,13 @@ before; Wine's line in `run.log` names the block. The function is not known, and
     python3 port/checks/menus.py --part menus --data DIR
 
 `port/menus/suite.py` plays a script for each way through the game's menus. `menus.py` is that command, with the same
-words behind it, on a game with both checkers and the software renderer. The exit status is 1 for a new finding and the
-set's own otherwise. `build/checks/menus/` has the reports, sorted after Ctrl+C too, and `--resume` goes on from there.
+words behind it, on a game with both checkers and the software renderer. The exit status is 1 for a new finding and that
+of `suite.py` otherwise. `build/checks/menus/` has the reports, sorted after Ctrl+C too, and `--resume` goes on from there.
 `--windows` plays the Windows program with the small checker under Wine, on the renderer a player has, with its reports
-in `build/checks/menus-windows/`. It has no decoder for films, so the path that waits for one (`idle-film`) is called
-wrong. On Linux the paths that look for the marker over a flag, a bomb or a ball (`rules-markers` and those named after
-it) are too: their runner finds the marker's record on the game's stack, behind a call from one short function. The
+in `build/checks/menus-windows/`. The path that waits for a film (`idle-film`) needs the films' decoder there, which
+`--film-decoder FOLDER` lays beside the program ([as for `port/menus`](../../menus/docs/paths.md#on-the-windows-program)).
+On Linux the paths that look for the marker over a flag, a bomb or a ball (`rules-markers` and those named after it) are
+called wrong: their runner finds the marker's record on the game's stack, behind a call from one short function. The
 address checker keeps such records elsewhere, and makes that function longer than the runner allows for.
 
 `--threads` plays the paths with the race detector instead, on either system, its reports in `build/checks/menus-threads/`

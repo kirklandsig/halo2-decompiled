@@ -1,14 +1,14 @@
-# port/menus/scripts/rules-markers-bomb.txt: a scripted gamepad (port/runtime's
-# format) for the markers over a bomb as each of two sides sees it: two players
-# on two teams and two variants of the type. In each game the second player
-# changes to the other team, the first takes a bomb and lets it fall, and
-# before, between and after the runner looks which bombs the game marks for each
-# of the two. In the first game there is one bomb, nobody's, marked for whoever
-# is not on its carrier's side; in the second each side has one, and sees the
-# other side's only while that lies about. The pause screen ends each game. Each
-# step's comment names the screen the press is meant for and, in brackets, the
-# screen id the game source gives it, with the row in focus; what stands in
-# braces is a reading the runner makes before the step (port/menus/README.md).
+# port/menus/scripts/rules-markers-bomb.txt checks bomb markers for both teams.
+# In each game player two changes teams. The runner checks both views before
+# pickup, while player one carries the bomb and after player one drops it.
+#
+# The first game has one neutral bomb (3b-2). Each team sees its marker
+# unless carrying it (43-0). In the second game each team has a bomb
+# (3b-0). Teams see their own bomb unless carrying it, and the other team's
+# only when dropped away from home (43-1). The pause screen ends each game.
+# Brackets give the screen ID and focused row. Before each press with --ready,
+# {variant puts} writes settings, {game takes} and {game drops} use the gamepad,
+# and {game marks} checks each view (port/menus/docs/measuring.md).
 # Needs the player's executable for the physics library's start-up values.
 # menus: --seconds 2400 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start

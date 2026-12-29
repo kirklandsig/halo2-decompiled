@@ -1,0 +1,248 @@
+// @flags /O1 /Oi /arch:SSE /Gr
+/* Fills one local player's HUD status record from the unit, its seat and its weapons.
+   The score, game timer and voice indicator can still appear when the player has no unit. */
+
+#include "object_kinds.h"
+#include "hud_status.h"
+#include "base_definitions.h"
+#include "object_tag_definitions.h"
+#include "units.h"
+#include "player_datum.h"
+#include "unit_record.h"
+#include "real_math_types.h"
+#include "globals.h"
+#include "object_dispatch.h"
+#include <string.h>
+
+#include "hud_player_status.h"
+#include "unit_object_type.h"
+#include "unit_weapon_queries.h"
+#include "weapons.h"
+#include "game_engine_shared_rules.h"
+#include "new_hud_unit_and_seat.h"
+#include "new_hud_state_and_layouts.h"
+#include "game_engine_state_queries.h"
+#include "unicode_characters.h"
+#include "voice_recent_talker.h"
+#include "game_loop.h"
+#include "local_player_lookup.h"
+#include "multiplayer_starting_weapons.h"
+#include "value_limits.h"
+
+/* Fills in what the HUD of a local player shows: the layouts of the unit, its seat, its weapons and the score
+   display, and the values that their widgets read. A missing layout stays at NONE. Multiplayer uses the second
+   unit and seat layouts when available. */
+// @retail 0x13992a
+void hud_player_status_build(s_hud_player_status *status, long local_player_index)
+{
+	// The seat flag and the score section below use byte addresses.
+	byte *status_data = (byte *)status;
+	memset(status, 0, sizeof(s_hud_player_status));
+	status->unit_layout_index = NONE;
+	status->seat_layout_index = NONE;
+	status->vehicle_weapon_layout_index = NONE;
+	status->primary_weapon_layout_index = NONE;
+	status->secondary_weapon_layout_index = NONE;
+	status->stowed_weapon_layout_index = NONE;
+	status->score_layout_index = NONE;
+	long player_handle = player_get_index(local_player_index);
+	if (player_handle != NONE)
+	{
+		s_player_datum const *player = PLAYER_DATUM_AT(player_handle);
+		if (player->unit_index != NONE)
+		{
+			s_unit_record const *unit = UNIT_RECORD_AT(player->unit_index);
+			/* The parent lookup reads the unit again to match the original's code. */
+			s_object_common_datum const *unit_object = OBJECT_DATUM_AT(player->unit_index);
+
+			/* The unit itself: vitality, aim, grenades, zoom and camouflage. */
+			s_unit_weapon_hands hands;
+			bool hide_personal_weapons = false;
+			unit_describe_held_weapons(player->unit_index, &hands);
+			status->has_unit = true;
+			status->primary_aim_strength_bits = unit->primary_aim_strength_bits;
+			status->secondary_aim_strength_bits = unit->secondary_aim_strength_bits;
+			status->body_vitality_bits = unit->body_vitality_bits;
+			status->shield_vitality_bits = unit->shield_vitality_bits;
+			status->selected_grenade_type = unit_get_selected_grenade_type(player->unit_index);
+			status->selected_grenade_count = unit_grenades_left_of_type(player->unit_index,
+				unit_get_selected_grenade_type(player->unit_index));
+			status->holds_one_weapon = hands.primary_only;
+			status->holds_two_weapons = hands.both_hands;
+			status->magnification_step = unit_current_magnification_step(player->unit_index);
+			status->seat_disallows_weapons = hands.seat_disallows_weapons;
+			status->first_grenade_count = unit_grenades_left_of_type(player->unit_index, 0);
+			status->second_grenade_count = unit_grenades_left_of_type(player->unit_index, 1);
+			status->signed_vitality_flags = unit->signed_vitality_flags;
+
+			// This flag requires a primary weapon that cannot zoom at the moment.
+			status->zoomed_with_nonzooming_weapon = false;
+			if (status->magnification_step != NONE && unit_inventory_weapon_index(player->unit_index,
+				(short)UNIT_RECORD_AT(player->unit_index)->weapon_slots[_unit_hand_primary]) != NONE)
+			{
+				if (!weapon_can_zoom(unit_inventory_weapon_index(player->unit_index,
+					(short)UNIT_RECORD_AT(player->unit_index)->weapon_slots[_unit_hand_primary])))
+					status->zoomed_with_nonzooming_weapon = true;
+			}
+			status->has_motion_sensor = game_engine_player_has_motion_sensor(player_handle);
+			status->has_shields = game_engine_player_has_shields(player_handle);
+			status->camouflage_spent_fraction = unit_camouflage_get_spent_fraction(player->unit_index);
+			status->unit_layout_index =
+				new_hud_get_unit_layout(
+					(s_unit_definition const *)g_tag_instances[unit->definition_index & k_tag_index_mask].bytes,
+					g_current_game->game_mode == _game_mode_multiplayer);
+
+			/* The seat it rides in, and the weapon mounted there. */
+			if (unit->parent_index != NONE && unit->parent_seat_index != NONE)
+			{
+				s_object_common_datum const *parent = OBJECT_DATUM_AT(unit_object->parent_index);
+				s_unit_definition const *parent_definition =
+					(s_unit_definition const *)g_tag_instances[parent->definition_index & k_tag_index_mask].bytes;
+				s_unit_seat_definition const *seat =
+					(s_unit_seat_definition const *)parent_definition->unit.seats.address + unit->parent_seat_index;
+				/* Written as a plain byte, the flag keeps the second read of the tag table in the call below. */
+				status_data[offsetof(s_hud_player_status, in_seat)] = true;
+				status->seat_layout_index =
+					new_hud_get_seat_layout(
+						(s_unit_definition const *)g_tag_instances[parent->definition_index & k_tag_index_mask].bytes,
+						unit->parent_seat_index, g_current_game->game_mode == _game_mode_multiplayer);
+				if (!(bool)((seat->flag_bits >> _seat_allows_weapons_bit) & 1))
+					hide_personal_weapons = true;
+				if ((bool)((seat->flag_bits >> _seat_controls_weapon_bit) & 1))
+				{
+					long mounted_weapon = unit_inventory_weapon_index(unit->parent_index,
+						UNIT_RECORD_AT(unit->parent_index)->weapon_slots[_unit_hand_primary]);
+					/* A unit built into the vehicle can supply the weapon when the vehicle has none. */
+					if (mounted_weapon == NONE)
+					{
+						long child_index = parent->first_child_index;
+						while (child_index != NONE)
+						{
+							s_unit_record const *child = UNIT_RECORD_AT(child_index);
+							if ((bool)((child->object_flags >> _object_variant_child_bit) & 1)
+								&& ((1 << child->object_type) & k_object_unit_mask)
+								&& (bool)((((s_unit_definition *)g_tag_instances[child->definition_index & k_tag_index_mask].bytes)
+									->unit.flags >> _unit_parent_is_gunner_bit) & 1))
+							{
+								mounted_weapon = unit_inventory_weapon_index(child_index, child->weapon_slots[_unit_hand_primary]);
+								if (mounted_weapon != NONE)
+									break;
+							}
+							child_index = child->next_sibling_index;
+						}
+					}
+					if (mounted_weapon != NONE)
+						new_hud_status_set_weapon(mounted_weapon, &status->vehicle_weapon_layout_index,
+							&status->vehicle_weapon);
+				}
+			}
+
+			/* The weapons in its hands. */
+			if (!hide_personal_weapons)
+			{
+				if (unit_inventory_weapon_index(player->unit_index,
+					UNIT_RECORD_AT(player->unit_index)->weapon_slots[_unit_hand_primary]) != NONE)
+				{
+					new_hud_status_set_weapon(unit_inventory_weapon_index(player->unit_index,
+						UNIT_RECORD_AT(player->unit_index)->weapon_slots[_unit_hand_primary]),
+						&status->primary_weapon_layout_index, &status->primary_weapon);
+				}
+				if (unit_inventory_weapon_index(player->unit_index,
+					UNIT_RECORD_AT(player->unit_index)->weapon_slots[_unit_hand_offhand]) != NONE)
+				{
+					new_hud_status_set_weapon(unit_inventory_weapon_index(player->unit_index,
+						UNIT_RECORD_AT(player->unit_index)->weapon_slots[_unit_hand_offhand]),
+						&status->secondary_weapon_layout_index, &status->secondary_weapon);
+				}
+				/* The second hand is checked twice to match the original's code. */
+				if (unit_inventory_weapon_index(player->unit_index,
+					UNIT_RECORD_AT(player->unit_index)->weapon_slots[_unit_hand_offhand]) != NONE)
+				{
+					new_hud_status_set_weapon(unit_inventory_weapon_index(player->unit_index,
+						UNIT_RECORD_AT(player->unit_index)->weapon_slots[_unit_hand_offhand]),
+						&status->secondary_weapon_layout_index, &status->secondary_weapon);
+				}
+			}
+
+			/* Normally the first weapon in neither hand fills the stowed slot. If a weapon cannot
+			   be stowed, choose the most recently readied weapon outside that weapon's slot instead. */
+			long unstowable_slot = unit_find_unstowable_weapon_slot(player->unit_index);
+			long spare_weapon = unit_find_unused_weapon(player->unit_index);
+			if (unstowable_slot != NONE)
+			{
+				long latest_ready_time = NONE;
+				spare_weapon = NONE;
+				for (long slot = 0; slot < k_unit_weapon_slot_count; slot++)
+				{
+					if (slot != unstowable_slot && unit->weapon_object_indices[slot] != NONE
+						&& unit->last_weapon_ready_time[slot] > latest_ready_time)
+					{
+						latest_ready_time = unit->last_weapon_ready_time[slot];
+						spare_weapon = unit->weapon_object_indices[slot];
+					}
+				}
+			}
+			if (!hide_personal_weapons && spare_weapon != NONE)
+				new_hud_status_set_weapon(spare_weapon, &status->stowed_weapon_layout_index, &status->stowed_weapon);
+			new_hud_status_set_target_flags(player->unit_index, status);
+		}
+
+		/* The score display and the voice indicator of a multiplayer game. The score is drawn only with a score layout.
+		   updates_score_lead lets the lead indicator move. Other games set it too but have no score layout. */
+		if (game_engine_is_active())
+		{
+			s_multiplayer_globals_data const *multiplayer_globals =
+				((s_multiplayer_globals const *)g_tag_instances[g_globals_tag->multiplayer_globals_tag_index & k_tag_index_mask].bytes)->data;
+			/* _hud_game_mode_teams follows _hud_game_mode_free_for_all. */
+			status->game_mode = (long)_hud_game_mode_free_for_all + (game_engine_is_team_game() ? 1 : 0);
+			s_player_score_display display;
+			if (game_engine_build_score_display(local_player_index, &display))
+			{
+				status->updates_score_lead = true;
+				status->score_layout_index = multiplayer_globals->score_layout_index;
+				status->timer = display.timer;
+				unicode_string_copy(status->timer_text, display.timer_text, sizeof(status->timer_text) / sizeof(word));
+				status->teams = display.teams;
+				status->leading = display.leading;
+				status->has_rival = display.rival;
+				status->show_charge = display.charge;
+				status->charge_fraction = display.charge_fraction;
+				unicode_string_copy(status->variant_name, display.name, sizeof(status->variant_name) / sizeof(word));
+				status->color = display.color;
+				status->player_index = display.player_index;
+				unicode_string_copy(status->score_text, display.score_text, sizeof(status->score_text) / sizeof(word));
+				/* With no limit, both bars use the higher score as their scale, with a minimum of 1. */
+				status->score_fraction = !display.limit ? (real)display.score / (real)MAX(display.score,
+					MAX(display.rival_score, 1))
+					: (real)display.score / (real)display.limit;
+				if (display.rival)
+				{
+					status->rival_color = display.rival_color;
+					status->rival_index = display.rival_index;
+					unicode_string_copy(status->rival_text, display.rival_text,
+						sizeof(status->rival_text) / sizeof(word));
+					status->rival_score_fraction = !display.limit ?
+						(real)display.rival_score / (real)MAX(display.score, MAX(display.rival_score, 1))
+						: (real)display.rival_score / (real)display.limit;
+				}
+				status->zone_count = display.zone_count;
+				for (long zone_index = 0; zone_index < status->zone_count; zone_index++)
+				{
+					*(status->zone_colors + zone_index) = display.zone_colors[zone_index];
+					*(status->zone_progress + zone_index) = display.zone_progress[zone_index];
+				}
+			}
+			else
+				status->updates_score_lead = false;
+			status->recent_talker = voice_get_recent_talker(local_player_index);
+			status->has_talker = status->recent_talker != NONE;
+		}
+		else
+		{
+			memset(status_data + offsetof(s_hud_player_status, updates_score_lead), 0,
+				sizeof(s_hud_player_status) - offsetof(s_hud_player_status, updates_score_lead));
+			status->updates_score_lead = true;
+			status->game_mode = game_has_coop_players() ? _hud_game_mode_cooperative : _hud_game_mode_campaign;
+		}
+	}
+}

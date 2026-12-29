@@ -1,4 +1,4 @@
-"""Pytest compares two Havok motion constructors against retail in Unicorn.
+"""Pytest compares two motion constructors of the physics library against retail in Unicorn.
 
 The mean-velocity constructor calls the diagonal-inertia constructor.
 The test compares their heap writes in both images from solver_images.
@@ -17,8 +17,8 @@ from unicorn.x86_const import (
 from test_solver_rows import HEAP, STACK, STOP, solver_images  # noqa: F401
 
 @pytest.mark.parametrize('retail_va,class_name',[
-    (0x31ad80,'c_havok_diagonal_inertia_motion'),
-    (0x31a870,'c_havok_mean_velocity_motion')])
+    (0x31ad80,'c_physlib_diagonal_inertia_motion'),
+    (0x31a870,'c_physlib_mean_velocity_motion')])
 @pytest.mark.parametrize('precision',[0x7f,0x27f,0x37f])
 def test_motion_construction_against_retail(solver_images,retail_va,class_name,precision):
     retail,compiled,symbols=solver_images

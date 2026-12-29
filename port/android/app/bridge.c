@@ -16,6 +16,8 @@
 #include <android/native_window_jni.h>
 #endif
 
+/* METHOD begins the function that Java calls as Bridge.name. CLASS stands for the two parameters that the JNI passes
+   first: its environment and the class. */
 #define METHOD(type, name) JNIEXPORT type JNICALL Java_io_github_kirklandsig_halo2port_Bridge_##name
 #define CLASS JNIEnv *env __attribute__((unused)), jclass cls __attribute__((unused))
 
@@ -84,6 +86,7 @@ METHOD(jint, launch)(CLASS, jbyteArray settings)
 METHOD(jboolean, film)(CLASS, jboolean tap) { return port_film(tap); }
 METHOD(jint, pause)(CLASS) { return port_pause(); }
 METHOD(jint, resume)(CLASS) { return port_resume(); }
+METHOD(jint, close)(CLASS) { return port_close(); }
 METHOD(jint, stop)(CLASS)
 {
 	int error = port_stop();
@@ -140,8 +143,9 @@ METHOD(jbyteArray, last)(CLASS)
 		snprintf(first, sizeof(first), "%" PRIu64 " ms", ms(p.first_ns));
 	else
 		strcpy(first, "pending");
-	/* The game's circular log can wrap in the middle of a frame. Keep
-	   the four complete lines separate until the reader asks for them.
+	/* The four lines of counts are written here at each call and are not
+	   kept in the game's log. That log is circular and can wrap in the
+	   middle of a frame, which could cut them.
 	   The report calls PORT_WORK_NONE "memory". It counts all waits with
 	   no file work, including waits for another thread (host_waits.h). */
 	port_last(log, sizeof(log));
@@ -167,8 +171,9 @@ METHOD(jbyteArray, last)(CLASS)
 	return bytes;
 }
 
-/* The answer about an image of the disc, for Bridge.image: the places of the
-   game's files in it, or what is wrong. The caller frees it. */
+/* Returns the text that Bridge.image gives about an open file: the places of
+   the game's files in the image, or what is wrong with it. The caller frees
+   it. NULL means that there was no memory for it. */
 static char *image_answer(int descriptor, const char *name)
 {
 	struct port_disc_image image;

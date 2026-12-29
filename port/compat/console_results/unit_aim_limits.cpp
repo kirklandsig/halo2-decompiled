@@ -1,9 +1,9 @@
 // Check how the game clamps a unit's aim relative to its facing.
 // Each case gives the forward and up vectors, right, left, down and up limits, and the direction to clamp.
 
-#include "../../../src/unit_object_type.cpp"
-#include "../../../src/clamped_arccosine.cpp"
-#include "../../../src/unit_turn_motion.cpp"
+#include "../../../src/characters/unit_object_type.cpp"
+#include "../../../src/base/math/clamped_arccosine.cpp"
+#include "../../../src/characters/unit_turn_motion.cpp"
 #include "check.h"
 #include "unit_aim.h"
 
@@ -66,10 +66,12 @@ static void port_test(void)
 		    { 0xbf4e9de0, 0x3e708738, 0xbe635a48, 0x3f467fe6 }, { 0x3f5d0100, 0x3effa782, 0x3d966921 } },
 		  { 0x3f5b0d83, 0x3e810f8c, 0x3ee7691d } }
 	};
-	/* In the first two cases one of the two angles is within its limits and stays as it was measured. The port adds the
-	   three products of that measurement as the source has them and the console in another order. The other angles come
-	   from the limits, and with them the direction is the console's bit by bit: unit_direction_from_frame_angles rounds
-	   nothing on the way. */
+	/* Each row gives the allowed difference from the console in steps of the last digit, in every build.
+	   The first two cases keep the measured pitch. The fifth keeps the measured yaw. The other three clamp both angles.
+	   In unit_vector_to_frame the port adds the three products in source order. The console adds them in another order.
+	   Only the first two cases need an allowance. The fifth matches exactly despite keeping its measured yaw.
+	   When both angles come from the limits, the direction matches bit for bit because
+	   unit_direction_from_frame_angles rounds only the final coordinates. */
 	static int const allowed[][3] =
 	{
 		{ 0, 2, 0 }, { 0, 0, 2 }, { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 }

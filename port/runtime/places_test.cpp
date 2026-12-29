@@ -11,7 +11,9 @@
 
    output_checks.py lists the modes and settings in PLACES_RUNS_LINUX and
    PLACES_RUNS_WINDOWS. The runners check stderr and the exit status,
-   including the status passed back from a restarted process. */
+   including the status passed back from a restarted process.
+   PLACES_STATUS there must have the numbers used here: 37 from main,
+   41 from end_first_process and 42 from close_first_process. */
 
 #include "test.h"
 #include "test_root.h"
@@ -99,14 +101,15 @@ extern "C" int __cdecl __wrap_personality(unsigned long persona)
 		persona |= HOST_ADDR_NO_RANDOMIZE;
 	return persona != HOST_PERSONALITY_QUERY && getenv("PORT_TEST_NO_PERSONALITY") ? -1 : __real_personality(persona);
 }
-/* and one that refuses the program a new start */
+/* Takes the place of execve. With PORT_TEST_NO_START it refuses the program a new start. */
 extern "C" int __cdecl __real_execve(const char *path, char *const *words, char *const *settings);
 extern "C" int __cdecl __wrap_execve(const char *path, char *const *words, char *const *settings)
 {
 	return getenv("PORT_TEST_NO_START") ? -1 : __real_execve(path, words, settings);
 }
 
-/* a host that gives no memory which two addresses can show, as in some sandboxes (EPERM) */
+/* Takes the place of memfd_create. With PORT_TEST_NO_SHARED_MEMORY it fails with EPERM, as in some
+   sandboxes. The host then gives no memory that two addresses can show. */
 extern "C" int __cdecl __real_memfd_create(const char *name, unsigned int flags);
 extern "C" int *__cdecl __errno_location(void);
 extern "C" int __cdecl __wrap_memfd_create(const char *name, unsigned int flags)
@@ -123,9 +126,11 @@ extern "C" __declspec(dllimport) void *__stdcall GetCurrentProcess(void);
 extern "C" __declspec(dllimport) void *__stdcall VirtualAllocEx(void *process, void *address, unsigned long size,
 	unsigned long type, unsigned long protection);
 enum { HOST_MEM_RESERVE = 0x2000, HOST_PAGE_NOACCESS = 1 };
+enum { HOST_RTLD_NOW = 2, HOST_PROCESS_TERMINATE = 1, HOST_EVENT_CLOSE = 2 };
 
-/* 64 KB of the test's own at an address, or anywhere for a null one, reserved without access; a null pointer where
-   something else is there */
+/* Reserve 64 KB without access and return its address. Pass NULL to let
+   Windows choose the address. Return NULL if the reservation fails,
+   including when something already occupies the requested address. */
 #define OWN_MEMORY "other memory of the program"
 static void *own_memory(void *address)
 {
@@ -146,8 +151,8 @@ static void *the_starter(unsigned long rights)
 	unsigned long words[6] = {0};
 	void *(__stdcall *open)(unsigned long rights, int inherit, unsigned long id);
 	long (__stdcall *look)(void *process, int kind, void *information, unsigned long size, unsigned long *got);
-	*(void **)&open = port_host_dlsym(port_host_dlopen("kernel32.dll", 2), "OpenProcess");
-	*(void **)&look = port_host_dlsym(port_host_dlopen("ntdll.dll", 2), "NtQueryInformationProcess");
+	*(void **)&open = port_host_dlsym(port_host_dlopen("kernel32.dll", HOST_RTLD_NOW), "OpenProcess");
+	*(void **)&look = port_host_dlsym(port_host_dlopen("ntdll.dll", HOST_RTLD_NOW), "NtQueryInformationProcess");
 	if (!open || !look || look(GetCurrentProcess(), 0, words, sizeof(words), NULL) < 0)
 		return NULL;
 	return open(rights, 0, words[5]);
@@ -157,7 +162,7 @@ static void *the_starter(unsigned long rights)
    as Task Manager does. Return true if Windows accepts the request. */
 static bool end_the_starter(unsigned int status)
 {
-	void *starter = the_starter(1);
+	void *starter = the_starter(HOST_PROCESS_TERMINATE);
 	return starter && TerminateProcess(starter, status);
 }
 
@@ -173,9 +178,9 @@ static int close_the_starter(unsigned int status)
 	static const char *const libraries[] = {"kernel32.dll", "kernelbase.dll"};
 	void *starter = the_starter(0x43b); /* a thread made in it, its memory, a look at it, its end */
 	for (int i = 0; i < 2 && !routine; i++)
-		routine = port_host_dlsym(port_host_dlopen(libraries[i], 2), "CtrlRoutine");
-	*(void **)&make = port_host_dlsym(port_host_dlopen("kernel32.dll", 2), "CreateRemoteThread");
-	thread = starter && routine && make ? make(starter, NULL, 0, routine, (void *)2, 0, NULL) : NULL;
+		routine = port_host_dlsym(port_host_dlopen(libraries[i], HOST_RTLD_NOW), "CtrlRoutine");
+	*(void **)&make = port_host_dlsym(port_host_dlopen("kernel32.dll", HOST_RTLD_NOW), "CreateRemoteThread");
+	thread = starter && routine && make ? make(starter, NULL, 0, routine, (void *)HOST_EVENT_CLOSE, 0, NULL) : NULL;
 	if (!thread)
 		return -1;
 	const long waited = NtWaitForSingleObject(thread, 0, &two_seconds);
@@ -196,9 +201,9 @@ static void __stdcall sit(void *, unsigned long reason, void *)
 	DWORD address = sits_at(getenv("PORT_TEST_SITS"), getenv("HALO2_PORT_START_AGAIN"));
 	if (address)
 		g_sits = own_memory((void *)address) != NULL;
-	char *rest;
-	if (getenv("PORT_TEST_STOPPED") && &port_strict_stopped)
-		port_strict_stopped = strtol(getenv("PORT_TEST_STOPPED"), &rest, 10);
+	const char *stopped = getenv("PORT_TEST_STOPPED");
+	if (stopped && &port_strict_stopped)
+		port_strict_stopped = strtol(stopped, NULL, 10);
 }
 #pragma section(".CRT$XLC", read)
 extern "C" __declspec(allocate(".CRT$XLC")) __attribute__((used))
@@ -259,8 +264,8 @@ static void check_starts(int again, const char *there, int count, char **words)
 	char *rest;
 	if (wanted)
 	{
-		/* "3", or "3+" where the host's own libraries may be in the way once
-		   more */
+		/* "3" requires exactly three restarts. "3+" allows three or more
+		   because the host's libraries may also occupy a required range. */
 		const long least = strtol(wanted, &rest, 10);
 		TEST_CHECK("port_host_places_again", "the program started again as often as it took",
 			again == least || (*rest == '+' && again > least));
@@ -276,7 +281,9 @@ static void check_starts(int again, const char *there, int count, char **words)
 }
 
 #ifdef __ELF__
-/* by which kind of start: with a fixed layout first, and laid out anew where that did not help */
+/* Checks which kind of start the program had: with a fixed layout first, and laid out anew where that did not help.
+   It also checks that the list of tasks has the program's own name, and that a refused start leaves the
+   stack's size as it was. */
 static void check_layout(int again, const char *mode)
 {
 	char name[16] = "";
@@ -327,7 +334,8 @@ static void check_lacking_place(missing_view lacking)
 		port_host_map_twin(g_first_view, NULL, g_view_length) == (lacking == MISSING_FIRST_VIEW ? PORT_HOST_TWIN_TAKEN : 0));
 }
 
-/* the places are there and the host gives no memory for them; said once too */
+/* Checks that the mapping fails both times when the places are there and the host gives no memory for them.
+   The two failures must produce one warning (output_checks.py). */
 static void check_refused_memory()
 {
 	TEST_CHECK("port_host_map_twin", "fails where the host refuses the memory",
@@ -335,8 +343,9 @@ static void check_refused_memory()
 		port_host_map_twin(g_first_view, g_second_view, g_view_length) == -1);
 }
 
-/* what sits in a range, asked of one that only the test's own memory can hold: the system chooses where it lies. (In a
-   fixed place one of the system's libraries may have been first) */
+/* Check that port_host_place_holder identifies the test's own memory.
+   Let the system choose the address so a system library cannot already
+   occupy the range we ask about. */
 static void check_holder()
 {
 	char words[96];

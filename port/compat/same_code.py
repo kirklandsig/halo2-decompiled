@@ -2,7 +2,7 @@
 """port/compat/same_code.py: whether the game's source still makes the same program for the port as an earlier commit's.
 
     python3 port/compat/same_code.py COMMIT
-    python3 port/compat/same_code.py COMMIT --files src/weapons.cpp
+    python3 port/compat/same_code.py COMMIT --files src/weapons/weapons.cpp
     python3 port/compat/same_code.py COMMIT --this-port --name g_old=g_new
 
 For work that is meant to change no behaviour: new names, a macro written out, a `volatile` or an assembly block taken
@@ -25,7 +25,9 @@ status is 0 when nothing differs, 1 when something does: read each function name
 behaviour.
 
 --this-port builds COMMIT's source with this checkout's port/ too, so that only the game's source is compared, where the
-port's own headers have changed as well. --name carries over a name that the two lists do not have.
+port's own headers have changed as well. If a file of COMMIT uses a library name that port/platform no longer has, it does
+not compile and the comparison stops: name the other files with --files.
+--name carries over a name that the two lists do not have.
 
 Start with main for the choice of files and the two builds. Follow compare to see how it matches names
 and finds differences. See made_of for the bytes and references that count in a comparison."""
@@ -46,12 +48,15 @@ from pathlib import Path
 from game_tests import load
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.append(str(ROOT / "tools"))
+import source_tree  # noqa: E402
 OUT = ROOT / "build" / "port" / "same-code"
 WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 MAX_RENAME_STEPS = 4
 MAX_PREFIX_LENGTH = 11
 CONSTRUCTOR_PREFIX = "_GLOBAL__sub_I_"
-# included after compat/msvc.h: what __assume(0) and the game's random numbers say of their place
+# Included after compat/msvc.h. __assume(0) and the game's random number calls pass on their file, line or function.
+# Here these are empty or 0, so a line that has only moved is no difference.
 NO_PLACES = '#undef __LINE__\n#define __LINE__ 0\n#undef __FILE__\n#define __FILE__ ""\n#define __FUNCTION__ ""\n'
 
 
@@ -60,11 +65,11 @@ class Names:
 
     def __init__(self, rows, variables, variables_before=()):
         self.new = {old: new for kind, old, new in rows if kind == "identifier"}
-        self.files = {Path(old).name: Path(new).name for kind, old, new in rows if kind == "file"}
+        self.files = {old: new for kind, old, new in rows if kind == "file"}
         named = dict(variables)
         for address, name in named.items():
             self.new["g_" + address] = self.new["g_" + address.lstrip("0")] = name
-        # (a variable that had a name before is known by its address: the list of names has it by no other)
+        # Carry over each variable that had another name before. Its address, in both lists, joins the old name to the new.
         self.new.update({name: named[address] for address, name in variables_before if named.get(address, name) != name})
 
     def word(self, word):
@@ -249,12 +254,12 @@ def objects(tree, probe, sources, folder, jobs):
     places = Path("build/port/places.h")    # (under the same name in each tree: kept_objects.py goes by the command's words)
     (tree / places).parent.mkdir(parents=True, exist_ok=True)
     (tree / places).write_text(NO_PLACES)
-    args = load("probe", ROOT / "port" / "probe.py").settings()   # (an earlier commit's own may have none)
+    args = load("probe", ROOT / "port" / "probe.py").settings(tree=tree)   # (an earlier commit's own may have none)
     flags = load("link", ROOT / "port" / "link.py").GAME_OPT_FLAGS["clang"]
 
     def one(source):
         command = [c for c in probe.command(args, source, folder) if c != "-fsyntax-only"]
-        made = folder / (re.sub(r"\W", "_", source) + ".o")
+        made = folder / (Path(source).stem + ".o")
         done = subprocess.run(command[:-1] + ["-include", str(places), "-O2"] + flags +
                               ["-Wno-builtin-macro-redefined", "-fdata-sections", "-c", "-o", str(made), source],
                               cwd=tree, capture_output=True, text=True, errors="replace")
@@ -271,10 +276,12 @@ def without_comments(text):
 
 
 def texts(tree):
-    """{path: text} of the files that a game file's code can come from: the game's and the port's headers and sources."""
-    return {str(p.relative_to(tree)): without_comments(p.read_bytes())
-            for folder in ("src", "include", "port/compat", "port/platform")
-            for p in (tree / folder).rglob("*") if p.suffix in (".h", ".cpp", ".c", ".inl")}
+    """{file: text} of the files that a game file's code can come from: the game's by their names, whatever folders they
+    are in, and the port's by their paths."""
+    files = dict(source_tree.by_name(tree), **{
+        str(p.relative_to(tree)): p for folder in ("port/compat", "port/platform")
+        for p in (tree / folder).rglob("*") if p.suffix in (".h", ".cpp", ".c", ".inl")})
+    return {name: without_comments((tree / path).read_bytes()) for name, path in files.items()}
 
 
 def how_built(tree):
@@ -305,9 +312,10 @@ def changed_files(tree, sources):
 
 
 def by_code(side, single):
-    """Compare references to names that occur on only one side by what those names stand for.
-    SINGLE contains those names. First give them all the same name when they refer to one another.
-    Then replace references to them from shared names with their bytes, sizes and references."""
+    """Return a new map from names to contents so the two builds can be compared across renames.
+    SINGLE contains the names found only in this build. Within their contents, replace every reference
+    to a name in SINGLE with the same placeholder. In the contents of shared names, replace each reference
+    to a name in SINGLE with that target's bytes, size and references from the first step."""
     def replaced(name, stands_for):
         return frozenset((code, size, tuple((at, how, stands_for.get(target, target), added)
                                             for at, how, target, added in places)) for code, size, places in side[name])
@@ -393,6 +401,9 @@ long lives_of_kind(long kind)
 
 
 def check_itself(probe, jobs):
+    """Compile SMALL and changed forms of it, and compare each form with the first. Print a line for each case.
+    Return True if every comparison finds as many differences as its case expects.
+    A part that has changed under an unlisted name is alone on both sides, so alone // 2 counts it once."""
     first = dict(variable="points", type="1a2b3c", member="v1", function="function_1a2b3c", number="3", used="points", text="a name",
                  more="", late="5", last="6", counted="g_won", sixth="30", before="")
     renamed = dict(first, variable="score", type="player", member="lead", function="player_score", used="score")
@@ -448,20 +459,26 @@ def unpack(commit, tree, this_port):
         (tree / "port").symlink_to(ROOT / "port")
 
 
+def renames(text):
+    """The rows (what, old, new) of a docs/RENAMES.tsv, a file by its name alone."""
+    rows = [line.split("\t")[:3] for line in text.splitlines()[1:]]
+    return [(kind, *((Path(old).name, Path(new).name) if kind == "file" else (old, new))) for kind, old, new in rows]
+
+
 def renamed_since(commit):
-    """The rows [what, old, new] that docs/RENAMES.tsv has and COMMIT's list lacks. (With the others a name that was given
-    up and taken again later would be carried on twice.)"""
-    listed = set(in_commit(commit, "docs/RENAMES.tsv").splitlines())
-    lines = Path("docs/RENAMES.tsv").read_text(encoding="utf-8").splitlines()[1:]
-    return [line.split("\t")[:3] for line in lines if line not in listed]
+    """The rows that docs/RENAMES.tsv has and COMMIT's list lacks. (With the others a name that was given up and taken
+    again later would be carried on twice.)"""
+    listed = set(renames(in_commit(commit, "docs/RENAMES.tsv")))
+    return [row for row in renames(Path("docs/RENAMES.tsv").read_text(encoding="utf-8")) if row not in listed]
 
 
 def before_renaming(files, rows, tree):
-    """For files missing from TREE, look back one rename."""
-    back = {}
+    """Return the names that FILES have in TREE, sorted. For files missing from TREE, look back one rename."""
+    there, back = source_tree.by_name(tree), {}
     for _, old, new in rows:
         back.setdefault(new, old)
-    return sorted({f if (tree / f).exists() else back.get(f, f) for f in files})
+    names = {Path(file).name for file in files}
+    return sorted(there[was] for was in {name if name in there else back.get(name) for name in names} if was in there)
 
 
 def report(both, differ, single, named_anew):
@@ -469,7 +486,7 @@ def report(both, differ, single, named_anew):
     A new name with the same code counts as a match."""
     for words, found in (("differs", differ), ("in one only", single)):
         for file, name in found:
-            print("%s: %s: %s" % (words, file.replace("src_", "", 1).replace("_cpp", ".cpp"), name))
+            print("%s: %s.cpp: %s" % (words, file, name))
     print("same code: %d functions and tables in both, %d differ, %d in one only; %d more have a new name and the same code" %
           (both, len(differ), len(single), named_anew))
     return not (differ or single)
@@ -499,15 +516,15 @@ def main():
     names = Names(rows, variables(Path("config/globals.csv").read_text(encoding="utf-8")),
                   variables(in_commit(args.commit, "config/globals.csv")))
     names.new.update(given)
-    now = sorted(args.files or map(str, Path("src").glob("*.cpp")))
+    now = sorted(args.files) if args.files else source_tree.sources()
     if args.files:
         was = before_renaming(now, rows, tree)
     else:
-        was = sorted(str(p.relative_to(tree)) for p in (tree / "src").glob("*.cpp"))
+        was = source_tree.sources(tree)
         if not args.all:
             every, now = now, changed_files(tree, now)
-            same = set(every) - set(now)
-            was = [f for f in was if f not in same]
+            same = {Path(f).name for f in set(every) - set(now)}
+            was = [f for f in was if Path(f).name not in same]
             print("%d of %d files compared; in the others nothing changed but comments" % (len(now), len(every)))
     old_probe = load("old_probe", tree / "port" / "probe.py")
     return 0 if report(*compare(objects(tree, old_probe, was, OUT / "old", args.jobs),

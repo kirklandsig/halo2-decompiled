@@ -115,6 +115,7 @@ KEYS = {
     "rounds": ("weapons", "(rounds in both hands together, in the weapon carried besides), None where not read"),
     "weapon": ("weapons", "the handle of the weapon in hand"),
     "in_hand": ("weapons", "what kind of weapon it is (objects.py, Make), None where not read"),
+    "cooling": ("weapons", "whether the trigger is let be, for the weapon in a hand is hot"),
     "left": ("both_hands", "what kind of weapon the left hand holds (Make), None for none"),
     "left_trigger": ("both_hands", "True while the left trigger may be held too"),
     "beside": ("both_hands, weapons", "[(place, tick)] of the weapons on the ground that fit the left hand"),
@@ -132,7 +133,7 @@ KEYS = {
     "take": ("weapons", "{t0, place, walks, tries, held, ...}: the trip to a weapon that is on"),
     "looked_at": ("weapons", "the tick weapons on the ground were last looked for"),
     "weapons_lying": ("weapons", "[(place, tick)] of the weapons seen on the ground"),
-    "weapons_tried": ("both_hands, weapons", "[(place, tick)] of those gone to"),
+    "weapons_tried": ("both_hands, set_backs, weapons", "[(place, tick)] of those gone to"),
     "arms": ("weapons", "{the place of a weapon that the level keeps: the tick it was gone to}"),
     "arms_last": ("weapons", "the last such place"),
     "arms_back": ("weapons", "the way back from it"),
@@ -173,15 +174,15 @@ KEYS = {
     # ---- the search over floor cells
     "search": ("search", "the search under way, a dictionary (search.py)"),
     "search_kept": ("walk", "one put aside while the known way is walked again"),
-    # (winplay's driver_rules/last_fight.py keeps something else under this one: since when its opponent stands, and where)
     "no_way_said": ("search", "True once the log was told that every way is shut"),
     # ---- the retreat and the way forward again
     "trail": ("levels.level7, retreat", "consecutive recorded positions are at least 0.5 world units apart horizontally"),
     "trail_healed": ("levels.level7, retreat", "for each of them, whether the shield was full there"),
     "retreat": ("retreat", "the tick the retreat began; there while it goes on"),
     "retreat_i": ("retreat", "the index in the trail of the place gone back to"),
-    "retreat_path": ("retreat", "the places still before it"),
-    "retreat_cover": ("retreat", "True where it leads to a known cover and not along the trail"),
+    "retreat_path": ("retreat, set_backs", "the places still before it"),
+    "retreat_cover": ("retreat, set_backs", "True where it leads to a known cover and not along the trail"),
+    "retreat_ground": ("retreat", "(tick, place, tick): when and where it last gained ground, and its last step"),
     "retreat_back": ("retreat", "the way forward again, for its end"),
     "retreat_last": ("retreat", "the unit's place at the last push of it"),
     "retreat_stuck": ("retreat", "the pushes in a row that hardly moved the unit"),
@@ -200,6 +201,7 @@ KEYS = {
     # ---- runs through fire
     "rush": ("goals, runs, set_backs", "the tick from which the current run's time limit counts"),
     "rush_for": ("runs", "the ticks this one may last where that is not the usual number"),
+    "rush_heals": ("runs", "True where it ends once the shield is full again"),
     "rushed": ("runs", "the tick the last run ended"),
     "low_at": ("runs", "the tick since when the unit stands on the third level's platform at its lower end"),
     # ---- saves and set backs
@@ -321,7 +323,6 @@ KEYS = {
         "the number of trigger volumes of the level, by which levels/later.py knows it; None or not there before "
         "the eighth"),
     "later_step": ("later_play", "{goal: (index of its step, tick it began)}"),
-    "step_tick": ("later_play", "the tick of the last sample of a step: one well below it is a set back"),
     "later_threads": ("later_play", "{a script's number: how deep it is in calls} of those that run"),
     "devices_told": ("later_play", "{a device: the position the log was last told}"),
     "later_over": ("later_play", "the level's end, once told"),
@@ -335,7 +336,7 @@ KEYS = {
     "later_moves": ("later_rides, later_steps, planned_walk", "True while a step or a way has moved the sticks"),
     "later_blocks": ("planned_walk", "{goal: how often a way to it proved shut}"),
     "later_shut_ways": ("planned_walk", "[(goal, tick)] of the ways shut in the last while"),
-    "later_held": ("planned_walk", "{(goal, structure): places found shut}"),
+    "later_held": ("planned_walk", "{(goal, structure): places found shut, or fallen from}"),
     "later_pit": ("planned_walk", "(place, how often a way was shut near it)"),
     "later_structures": ("planned_walk", "the structures the unit has been in, the present one last"),
     "later_turns": ("planned_walk", "[(goal, place)] where it went over to another for this goal"),

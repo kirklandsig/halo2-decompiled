@@ -1,12 +1,12 @@
-# port/menus/scripts/rules-hits.txt: a scripted gamepad (port/runtime's format)
-# for the two settings about damage: two players and three variants of the
-# first type, with neither, with the first and with the second; the first
-# player walks to the other and fires, and the runner holds what one shot takes
-# of the other's shields to that of the first game. Each step's comment names
-# the screen the press is meant for and, in brackets, the screen id the game
-# source gives it, with the row in focus; what stands in braces is a reading
-# the runner makes before the step (port/menus/README.md). Needs the player's
-# executable for the physics library's start-up values.
+# port/menus/scripts/rules-hits.txt measures how much shield a shot takes
+# in three Slayer variants. Player one approaches player two and fires.
+# The first game sets the baseline with both bonuses off (68-0 69-0).
+# Extra damage (68-1) raises the loss per shot by 50% in the second game.
+# Damage resistance (69-1) halves the baseline loss in the third.
+# Brackets give the screen ID and focused row. With --ready the runner follows
+# the commands in braces before each press. {variant puts} writes settings and
+# {game hits} uses the gamepads to measure damage (port/menus/docs/measuring.md).
+# Needs the player's executable for the physics library's start-up values.
 # menus: --seconds 1800 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

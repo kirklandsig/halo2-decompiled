@@ -17,7 +17,7 @@ from winplay.tests.fight_worlds import FightWatcher, SquadWorld, fire_world_run
 
 GOAL_BOXES = {9: DEFAULT_BOXES[9], 7: ((1.5, -1.0, 0.8), 0.0, (0.6, 0.6, 2.0), common.VOLUME_NONE),
               12: DEFAULT_BOXES[12]}
-FURTHER = ((3.0, 5.0, 0.8), 0.0, (1.0, 1.0, 2.0), common.VOLUME_NONE)       # a box of a volume that a check adds
+FURTHER = ((3.0, 5.0, 0.8), 0.0, (1.0, 1.0, 2.0), common.VOLUME_NONE)       # (centre, turn, extents, object) of a volume a check adds
 
 
 def way_text(text, name="ways.txt"):
@@ -89,7 +89,9 @@ def deferred_waits():
 
 @check
 def way_distance_limits():
-    """Ignore high points and admit a join exactly at both limits."""
+    """Check how the distance from the unit to a way in the way file is measured.
+    A place of the way more than WAY_HIGH above the unit does not count. A way with no other place is infinitely far.
+    The unit can still join a way at a place exactly WAY_JOIN away and exactly WAY_HIGH up."""
     lv = still_answer()
     lv.frame = ([0, 0, 0], 0.0)
     lv.ways = {"ways": {1: [[0, 0, 2], [common.WAY_JOIN, 0, common.WAY_HIGH]], 2: [[0, 0, 2]]}}
@@ -100,9 +102,10 @@ def way_distance_limits():
 
 @check
 def level_goals():
-    """Without goals the answer goes for the nearest of the volumes the scripts wait for, and stands at one that never passes;
-    with them only for the goals' own, by their order, any one volume of a group, and on to the next as soon as its script
-    asks."""
+    """Check which volumes the player goes for with goals and without.
+    With goals it goes only for their volumes, in their order, and on to the next as soon as its script asks. Any one
+    volume of a group will do. Without goals it goes for the nearest volume the scripts wait for, and stands at one that
+    never passes."""
     boxes, waits = {20: FURTHER}, dict(also=(42, 7))        # (the nearer wait, script 42's, never passes)
     w, lv, went = goal_run("9/20 12", boxes, **waits)
     assert [k for k, _ in w.passed] == [9, 12] and went == [9, 12], (w.passed, went)
@@ -148,8 +151,10 @@ def level_way_of_each():
 
 @check
 def level_goals_structure():
-    """A structure among the goals is gone for between the volumes, by the level's own table, or by the volume that the goal
-    names where two bring that structure. Only the goal naming a volume stays done after a later goal."""
+    """Check how the player reaches a goal that asks for another structure, the part of a level that is loaded.
+    It goes for the change in the goal's turn, between the volumes. The level's own table has a row (volume, from, to) for
+    each change. Where two volumes bring the same structure, the goal can name one of them. Only a goal that names its
+    volume stays done after a later goal."""
     run = lambda goals, table: goal_run(goals, {3: FURTHER}, 300.0, waits=(9, 12), kind=StructureWorld, table=table)
     w, _, went = run("9 s1 12", ((7, 0, 5), (3, 0, 1)))
     assert went == [9, 3, 12] and w.now == 1, (went, w.now)
@@ -238,7 +243,8 @@ AFTER_BOXES = {9: DEFAULT_BOXES[9], 12: ((0.5, -1.5, 0.8), 0.0, (0.4, 0.4, 2.0),
 def after_run(limit=200.0, most=300.0, kind=LateWorld, **more):
     """Run a level with script waits for volume 9 and the nearer volume 12. Return the world, the level
     answer and its summary. The wait for 12 never passes. The "after" rule delays pursuit of 12 until
-    global 3 becomes nonzero or most seconds pass. Set most to None to run without a way file."""
+    global 3 becomes nonzero or most seconds pass. Set most to None to run without a way file.
+    The arguments in more add entries to the way file. Without a way file they are ignored."""
     ways = None
     if most is not None:
         ways = stand_in_ways({}, afters={12: {"tests": [(3, "not", 0)], "most": most}})

@@ -1,45 +1,55 @@
 # The driver
 
-`run.py --drive` names `drive.py` to `link.py` as its sample module. After every sample
-`link.py` calls it with what the sample read: the unit's place, facing, body and shield,
-the weapons and their rounds, the enemies near it, the level's trigger volumes, doors,
-lifts and globals, and the scripts that run (`driver/watches.py`). The driver writes
-what it decides as new lines at the end of the run's own copy of the gamepad script
-(`build/play/NAME/followed.txt`), and the port's runtime reads them as they come. The
-kept script is never written.
+The driver plays the campaign by itself. To try it on Linux, see
+[Running it](../README.md#running-it). To change how it plays, read on for its files,
+rules and options, and how to begin from a kept save.
 
-- **A batch of lines begins with `now mark`.** Of the lines the runtime reads together,
-  only the first one's `+TIME` counts from the moment of reading; the others count from
-  the line before. With the mark a batch does not wait for the last hold of the batch
-  before it, and its pushes keep their length when the game stood still between two
-  samples.
-- **The driver can be changed while a run goes.** It is loaded again when one of its
-  files changes and keeps what it knows; new watches are added to the run. Files that do
-  not load are told in the log, and the old driver goes on.
+With `--drive`, `run.py` asks `link.py` to call `drive.py` after each look at the
+running game's memory. Each such look is a sample. The driver reads the place, facing,
+body and shield of the character it controls (the unit),
+the weapons and their rounds, the enemies near it, the level's trigger volumes, doors,
+lifts and globals, and the scripts that run (`driver/watches.py`). The driver writes what
+it decides as new lines at the end of the run's own copy of the gamepad script
+(`build/play/NAME/followed.txt`), and the port's runtime reads them as they come. The kept
+script is never written.
+
+- **The driver puts `now mark` before a batch that begins with `+TIME`.**
+  Otherwise, if the runtime reads two batches together, the second can wait for the
+  last hold of the first. See [A scripted gamepad](../../runtime/docs/gamepad_script.md)
+  for how the lines keep time.
+- **The driver can be changed during a run.** A change to `drive.py` or any Python
+  file under `driver/` or `planner/` reloads the driver. It keeps the state of the run
+  and adds any new places to watch in memory. Look for `drive.py loaded again` in
+  `drive.log`. If the new driver fails to load, the log says why and the old one goes on.
 - **A kept script can hand over.** The lines between `# drive: hand over volume N` and
   `# drive: given back` are left out of the copy, and the lines after them are held
   until the driver has done that part (`tutorial.txt`, three times in the second level).
   Without `--drive` every line is played.
-- **Samples are not free**: each stops the whole game while `link.py` reads the
-  watched places one by one, for some 0.03 s, and at times for seconds, and the sound
-  with it: what standard error says of sound skipped or run dry comes, in a driven or
-  sampled run, from those stops and not from the port. Judge the sound in a run
-  without samples. To keep the stops short the driver reads the game's long lists
-  itself, each in one go while the game runs. To keep them few it asks for one every 4
-  ticks in a fight (0.12 s at the least) and every 10 on a calm walk (a second at the
-  most), and `run.py` has only the game's own thread's call chain worked out.
-- **Its log** (`drive.log`) has places, distances, ticks and counts only, nothing of the
-  game's data. A place is given in the level's start frame: x forward from where the
-  unit starts, y to its left, z up. From the fourth level on the frame has the world's
-  own axes.
+- **Samples can interrupt the sound.** `link.py` stops the game while it reads the
+  watched places in memory. The stops can account for reports of sound skipped or
+  run dry. Judge the sound without `--sample` or `--drive`. Look for `held still by`
+  in `drive.log` to see how long the stops took.
+  The driver reads long lists itself while the game runs, each in one go. Only the
+  main thread's call chain is worked out. The driver aims for a sample every 4 game
+  ticks in a fight and every 10 on a calm walk. By default the interval is at least
+  0.12 s and at most 0.4 s in a fight or 1 s on a calm walk. `--sample` sets the minimum.
+- **Reading places in `drive.log`.** The log records places, distances, ticks and
+  counts only, nothing of the game's data. The `pos` in the half-minute status line
+  and places marked `world` use world coordinates. Places written with `z` before the
+  height use the driver's coordinates. In the third level x is forward from the
+  unit's start, y left and z up. The fourth and fifth use world axes with a common
+  origin (`level4.START`). The sixth and seventh use world x and y, with heights
+  1.57 below world heights. From the eighth on all three are world coordinates.
 
-A file named `save-now` put into `build/play/NAME/` asks a going run to save once the
-game has a checkpoint at most 600 ticks old; with `at once` in the file, to save the
-last one, however old it is.
+To ask for a save during a solo run, put an empty file named `save-now` in
+`build/play/NAME/`. The driver waits for a checkpoint at most 600 ticks old, counting
+from tick 0 if it knows of none. Put `at once` alone in the file to skip the age check.
+The driver removes the file when it starts the save. To keep the save after the run,
+start the run with [`--keep-saves`](#runs-from-a-kept-save).
 
 ## The driver's files
 
-`Driver` is one class, and each file of `driver/` has a part of it with the numbers
+`Driver` is one class, and most files of `driver/` have a part of it with the numbers
 that part goes by. No two parts may have a method of the same name (a check sees to
 it). What the driver knows of the run is in the dictionary `s`, its options in `o`.
 `state.py` lists the keys of `s` by subject: who writes each, and what it means.
@@ -58,16 +68,17 @@ it). What the driver knows of the run is in the dictionary `s`, its options in `
 | `boarding.py`, `driving.py`, `flying.py` | into a vehicle, along a road, through the air |
 | `later_play.py`, `later_steps.py`, `later_rides.py`, `planned_walk.py`, `conditions.py` | the eighth to the fifteenth level: their steps, their vehicles, the walk along the planner's ways, and what a step waits for |
 | `other_player.py`, `shared_campaign.py` | the second player of a campaign on one copy, and a third and a fourth, who walk after the first; what the driver does for them |
-| `levels/level2.py` to `level7.py`, `level5_platform.py`, `level7_top.py`, `later.py` | one level each: goals, ways, weapons, cover, and the waits that only it has |
+| `levels/level2.py` to `level7.py`, `level5_platform.py`, `level7_top.py`, `later.py` | one level each, and in `later.py` the eighth to the fifteenth: goals, ways, weapons, cover, and the waits that only it has |
 
 ## The driver's rules
 
-What the driver does, by what it is for. The numbers are its options, or constants
-of the same meaning in the part's file.
+The numbers below are the default options or constants in the files above.
+A tick is one step of the game. There are 30 in a second of game time.
 
 **Walking.**
 
-- A level has a list of goals. A trigger volume is a box that a level's script
+- From the third level on, each level has a list of goals. See
+  [how the goals are numbered](levels.md). A trigger volume is a box that a level's script
   can test for a player. The driver stays in the box long enough for the test,
   or passes the goal if the script has already gone on (`script_is_past`).
   Other goals wait for a wave to end, a door to open or a lift to come down.
@@ -75,10 +86,11 @@ of the same meaning in the part's file.
   of places. A place with a height must be reached within 0.6 of it. `LEADS`
   gives ways back onto a route from where fights end or the game saves.
   From the eighth level on the driver [plans as it goes](levels.md#the-eighth-to-the-fifteenth-level).
-- A push that moves nothing is made again with a jump, then with a step to the
-  side. Four pushes that bring the unit no nearer send it to another place of
-  the way. When several have failed, a search over a grid of the floor takes
-  over for a while, in which a step that does not arrive shuts that edge.
+- On a known route the driver can try a blocked push again with a jump or step
+  to the side. After four pushes without gaining more than 0.2 it tries to rejoin
+  the route elsewhere. If the known routes fail, it searches a grid of the floor
+  for a while. A short step can be tried again. When the driver gives up on a step
+  it closes the way between those two cells in both directions.
 - The search keeps out of boxes that kill. A trigger volume can carry a kill
   number, and a unit inside it dies whatever its shield; the driver reads which
   are on (`kills`).
@@ -86,111 +98,150 @@ of the same meaning in the part's file.
   it. A place marked `"jump"` is taken with one push, the jump button, and the
   crouch button in the air, which reaches 1.3 up where a plain jump reaches
   1.08.
-- Where there is nothing beside the floor (`EDGES`, `NARROW`), a fight's steps
-  go only to where there is floor.
+- Where there is nothing beside the floor (`EDGES`, `NARROW`), and everywhere on the later
+  levels, a fight's steps go only to where there is floor. A blow throws the unit up to 1.6,
+  straight back or aslant. So on the later levels a step away from an enemy leaves 2.0 of floor
+  behind the unit where it can, and near an edge it goes along the edge or round the enemy.
+  Nearer than 0.8 to a fall the unit steps in from it, and it dodges to no such place.
+  The map of the floor can draw the outside of a platform like a wall. So a wall with a fall
+  within 2.0 behind it, and no floor before that, counts as a fall itself.
+- The game takes the move stick's direction relative to the view at each tick.
+  When the view turns more than 5 degrees during a step, the driver sets the stick
+  again every other tick to keep the step straight (`hold_way`).
 - On numbered goals in the fourth to seventh levels, `shut_in` watches for
   4,500 ticks inside a square 14 across. If the last checkpoint is older than
   the stay and no fight is on, the driver goes back to it by the pause screen,
   twice a goal at most. It leaves out planned waits and the goals in `NO_PEN`.
 
-**The shield.** Under 0.45 of it the unit goes back along the places it came by,
-to the latest where its shield was full, or to a place of `COVER` known to be
-out of sight, and stands until it is full. If it is still hit there it goes on
-to an older of those places. A lift or a fall ends the list of them, for there is
-no way back up. Then it walks forward again by the same places, but not to one beside a
-narrow floor of the towers, where it had slipped off, nor to the rim of the ledge before
-the fifth level's platform (`has_floor`).
+**The shield.** The unit normally retreats when its shield falls below 0.45.
+It takes a route to cover from `COVER` or follows its trail back, favouring places
+where its shield was full and the enemies are farther away. A lift or a fall clears
+the trail. If the unit keeps taking hits on the trail it can go farther back.
+In known cover it stays put. If it moves less than 1 in 60 ticks on the way back,
+it stops and can fight from there.
+
+The unit normally goes forward again when its shield reaches 0.95 or the retreat
+has lasted more than 900 ticks. It retraces its steps, leaving out unsafe places
+on narrow floors and at the rim of the ledge before the fifth level's platform
+(`has_floor`). On the later levels it plans a new way if a fight has taken it to
+the other side of a pit.
 
 Some stretches are run instead, with no fight and no way back (`RUSH`): open ground
-where standing costs more than going on. On such a run each push of the stick takes
-over from the last one while that is still held, and the view does not turn first, so
-the unit never stands still between two looks at the game.
+where standing costs more than going on. On such a run each push of the stick takes over
+from the last one while that is still held, and the view does not turn first, so the
+unit never stands still between two looks at the game. A unit that is still hit where it
+went back to, and does no harm from there, runs on as well, for 400 ticks or until its
+shield is full again. A run that passes within 7 of the goal's cover with a low shield
+rests there first (`rests_on_run`).
 
-**After the game restores a checkpoint** the driver takes up the goals again
-from that tick. It normally waits up to 600 ticks for a full shield. On a repeat
-restore it waits at least 300 ticks and turns toward the last hit if it knows
-where that came from. A shield below 0.7 during the wait ends it and cancels the turn.
-A unit that runs for it does not wait if it has 0.6 of its shield.
+**After the game restores a checkpoint** the driver takes up the goals again from that
+tick. It normally waits up to 600 ticks for a full shield. On a repeat restore it waits at
+least 300 ticks and turns toward the suspected attacker. The driver blames the nearest
+enemy that saw the unit when it took the hit. The wait ends and the turn is cancelled
+if the shield is below 0.7 and has fallen more than 0.02 from its best reading during
+the wait. A unit on a run skips the wait with at least 0.6 of its shield. On a repeat
+restore the unit normally goes to nearby cover before fighting (`cover_first`).
+It skips that walk on a run or when `early` applies.
 
 After two repeat restores in a row that each lost fewer than 400 ticks, `early`
 drops the minimum wait. The unit can fight an enemy that sees it from 14 away
 before the first hit. On counts 5, 9, 13 and so on the driver tries the usual rules again.
 
 **When and whom it fights.** An enemy is an actor of neither the player's team nor a
-friendly one. Normally the driver looks within 9.0. It fights if the unit took a
-hit in the last 150 ticks, an enemy is within 4.0, or three enemies see the unit.
-It reads what each enemy knows (`include/props.h`). It favours nearby enemies that
-see the unit and usually keeps its target until another comes much closer.
-It leaves a target alone if four full bursts do no harm while the target stays
-in place. Where a script waits for the group to fall, the driver can try again.
-A script can also protect an enemy from death for a while: its body then stops just above
-zero. The driver passes over an enemy whose body and shield together are that low, but
-not at zero (`past_harm`).
-Within 2.2 the unit steps back, within 1.5 it strikes a blow. It throws grenades
-at groups or a strong enemy and steps from side to side under fire. The game counts the
-place of whoever sits in a vehicle or at a mounted gun from there, so for these the
-driver takes a point 0.35 below the middle of the body, which the game keeps for the
-world. In a fight it fires at them and does not go to them on foot. Only a goal that
-boards an enemy's vehicle sends the unit there (`later_rides.py`).
+friendly one. Normally the driver looks within 9.0. With a weapon whose rounds burst it
+begins from 16 away, before a group is near, and aims at the feet (`fight_reach`,
+`aims_below`). It fights if the unit took a hit in the last 150 ticks, an enemy is
+within 4.0, or three enemies see the unit. It reads what each enemy knows
+(`include/ai/props.h`). It favours nearby enemies that see the unit and usually keeps its
+target until another comes much closer. It leaves a target alone if four full bursts do
+no harm while the target stays in place. Where a script waits for the group to fall, the
+driver can try again. A script can also protect an enemy from death for a while: its
+body then stops just above zero. The driver passes over an enemy whose body and shield
+together are that low, but not at zero (`past_harm`). Within 2.2 the unit steps back,
+within 1.5 it strikes a blow. It throws grenades at groups or a strong enemy and steps
+from side to side under fire. The game gives a seated enemy's position relative to
+the vehicle or mounted gun. To find the enemy in the world, the driver reads the
+centre of the body in world coordinates and takes a point 0.35 below it. The unit
+fires at a seated enemy from a distance. It approaches on foot only when a goal
+calls for boarding the vehicle (`later_rides.py`).
 
 **Swarms.** From the seventh level on small creatures come by the dozen, run at the unit
 and burst on it, each for a seventh of its shield on easy. A whole swarm is one actor
 without a unit, so `swarms.py` finds the creatures among the level's objects. The unit
-fires at them lower and at arm's length too, for a blow goes over them. It throws them no
-grenade and does not go to look for them. They head straight for their target and ask
-nothing about walls (`src/swarm_creature_steering.cpp`), so in a corner they run against
-one for as long as the target is behind it. That is the original's own.
+fires at them lower and at arm's length too, for a blow goes over them. It throws them
+no grenade and does not go to look for them. It walks on past those on another floor,
+and past all of them once it has nothing left to fire (`out_of_reach`). They head
+straight for their target and ask nothing about walls
+(`src/ai/swarms/swarm_creature_steering.cpp`), so in a corner they run against one for as long as
+the target is behind it. That is the original's own.
 
 **Aim.** How the look stick turns the view is the game's own rule
-(`src/input_gamepads.cpp`, `input_gamepad_mapping.cpp` and `player_control_read_gamepad`
-in `src/player_control_gamepad_input.cpp`),
-and the driver does the same sums with numbers read from the running game (`look.py`): a
-dead zone, a stretch of the two axes together, a curve to a share of the look speed, and
-a speeding up while an axis is held. Each sample of a fight works out the push again, to
-where the target will be when the push ends. Three things have to be counted in: the
-time from a written line to the first turn, the slowing of the view near a target (the
-game's aim help), and stands of the game, during which nothing is sent. The unit also
-fires while it walks (`moving`). The move stick has the same dead zone on each axis:
-`move_stick` allows for it, or a walk would go up to 16 degrees beside its way.
+(`src/players/input_gamepads.cpp`, `input_gamepad_mapping.cpp` and `player_control_read_gamepad`
+in `src/players/player_control_gamepad_input.cpp`), and the driver does the same sums with
+numbers read from the running game (`look.py`): a dead zone, a stretch of the two axes
+together, a curve to a share of the look speed, and a speeding up while an axis is held.
+Each sample of a fight works out the push again, to where the target will be when the
+push ends. Three things have to be counted in: the time from a written line to the first
+turn, the slowing of the view near a target (the game's aim help), and pauses
+in the game, during which the driver sends nothing. The unit also fires while it walks (`moving`), but
+at nobody far above or below it while it brings a tilted view back to level, or it would
+never get there. The move stick has the same dead zone on each axis: `move_stick` allows
+for it, or a walk would go up to 16 degrees beside its way.
 
 **Rounds and weapons.** The driver reads the rounds of both weapons, or the charge of an
-energy weapon. The game's own definition of each weapon tells it whether that is a
-blade, and whether it fires once a pull of the trigger and how soon again (`make_of`).
-Such a weapon is pulled as fast as it fires; any other is held. A dry one is changed for
-the other. A blade is carried and drawn only when nothing else is left to fire, and it
-strikes by the blow's button: the trigger's blow is a leap, which can end over an edge.
-From the third to the seventh level the driver looks for a
-weapon when both are dry, or in a lull when the spare is dry and the one in hand has 60
-rounds or fewer. A lull has no enemy within 9 on the same floor, for that one may be chasing
-the unit. It looks on the same floor within 7 and checks how much ammunition is
-left (`WORTH`). `ARMS` gives routes to weapons the level keeps; after two trips in vain
-to one the driver leaves it alone unless both weapons are dry. The driver holds fire
-with a weapon that bursts until the view is on the target and the target is at least 2
-away. With nothing left, or a blade kept in the hand, the unit runs on or goes in for blows.
-While nobody is near or fought it loads a magazine that is less than half full, for the
-game itself loads an empty one only, in the middle of a fight. The button that loads is the
-action button, so it is let be while that is held at a control.
+energy weapon. The game's own definition of each weapon tells it whether that is a blade,
+and whether it fires once a pull of the trigger and how soon again (`make_of`). Such a
+weapon is pulled as fast as it fires; any other is held. An energy weapon that is held too
+long overheats and stays dead for some 75 ticks. So the driver lets go at 0.7 of that heat,
+or sooner if one more shot would overheat it. It normally fires again once the heat
+in both hands is below 0.3 (`mind_the_heat`). The unit changes an empty weapon for
+the other. On the third to the seventh level it draws a carried blade only when
+nothing else is left to fire, and it can keep a blade in hand when the other weapon
+has two rounds or fewer. It strikes with the blow button. The trigger makes it leap,
+which can take it over an edge.
+
+From the third to the seventh level the driver looks for a weapon when both are dry, or in
+a lull when the spare is dry and the one in hand has 60 rounds or fewer. The shield
+must be at least 0.9 and the last hit more than 150 ticks ago. Normally there must
+also be no enemy within 9 on the same floor. The driver looks within 7 on that floor
+for a weapon with at least 12 rounds (`WORTH`). `ARMS` gives routes to weapons the
+level keeps. The driver normally tries these when both weapons together are down to
+200 rounds. `ARMS_UNDER` changes that limit for some goals. After two trips in vain
+to one weapon the driver leaves it alone unless both weapons are dry. A trip
+whose pushes hardly move the unit has a wall before it and ends, for the walk to the goal
+knows ways round. The unit leaves cover by the way it came in before going for a
+weapon lying nearby. With both weapons dry it can take a route in `ARMS` once more
+than 60 ticks have passed since the last hit. At goals in `RUN_DRY` it can take
+that route under fire too, and fights only enemies within 1.2.
+
+In the fifth level the driver fires explosive rounds only when the view is on the
+target and the target is at least 2 away. It holds fire if the enemy is known to
+have no sight of the unit, or if the unit is on the platform. With nothing left, or a blade kept in the
+hand, the unit runs on or goes in for blows. While nobody is near or fought it loads a
+magazine that is less than half full, for the game itself loads an empty one only, in the
+middle of a fight. The button that loads is the action button, so it is let be while that
+is held at a control.
 
 **A weapon in each hand.** From the third to the seventh level an unhurt unit whose left
-hand is free takes a second weapon that lies within 3 in such a lull, if the game lets both be held
-together and both fire the same way for a pull of the trigger (`both_hands.py`). It then
-pulls both triggers together. The left trigger throws no grenade meanwhile, and a blow
-would drop the left weapon, so the unit fires at an enemy at arm's length too and strikes
-only once both are empty. It goes to the weapons that the level keeps only then too, for the
-button that changes weapons puts the left one down.
+hand is free takes a second weapon that lies within 3 in such a lull, if the game lets
+both be held together and both fire the same way for a pull of the trigger
+(`both_hands.py`). It then pulls both triggers together. The left trigger throws no
+grenade meanwhile, and a blow would drop the left weapon, so the unit fires at an enemy
+at arm's length too and strikes only once both are empty. It goes to the weapons that
+the level keeps only then too, for the button that changes weapons puts the left one
+down.
 
-**Vehicles.** In the fourth and fifth levels the driver looks near the road for
-an upright, still vehicle of a known kind with nobody driving. It stands beside
-the driver's door, looks at it and holds the action button. `boarding.py` uses
-a horizontal distance of 1.25 to judge when to try. The game checks the distance
-from the eye to the seat's marker, the aim, the angle of approach and the relative
-speed against the seat's limits (`vehicle_seat_accepts_approach` in
-`src/unit_object_type.cpp`). The driver then follows a planned road
-(`ROAD`) by turning the view to a place ahead. It lets go of the stick as the vehicle
-tips over, backs out when it is held, goes round what held it and round other vehicles,
-slows before lips in the floor, and gets out when nothing helps. One that lies on its
-side beside the unit is turned up again with the action button. A seat it did not ask
-for (a gun on a stand) is left at once.
+**Vehicles.** In the fourth and fifth levels the driver looks near the road for an upright,
+still vehicle of a known kind with nobody driving. It stands beside the driver's door,
+looks at it and holds the action button. `boarding.py` walks to within 0.25 of the spot
+beside the seat, or tries from within 1.25 of the seat where it comes no nearer. The game
+checks the distance from the eye to the seat's marker, the aim, the angle of approach and
+the relative speed against the seat's limits (`vehicle_seat_accepts_approach` in
+`src/characters/unit_object_type.cpp`). The driver then follows a planned road (`ROAD`) by turning the
+view to a place ahead. It lets go of the stick as the vehicle tips over, backs out when it
+is held, goes round what held it and round other vehicles, slows before lips in the floor,
+and gets out when nothing helps. One that lies on its side beside the unit is turned up
+again with the action button. A seat it did not ask for (a gun on a stand) is left at once.
 
 The fourth level's vehicles turn with the view, so their guns fire ahead only.
 The fifth level's vehicle follows the move stick relative to the view. It can follow
@@ -201,7 +252,9 @@ target's distance. It aims where the enemy will be six ticks later if it goes on
 did between the last two looks. If those were more than 30 ticks apart, or at two
 different enemies, it aims where the enemy is now. With no such enemy it fires at
 the nearest one if the view happens to be on it. It avoids shots closer than 5.5
-because the blast can reach the unit.
+because the blast can reach the unit. So the vehicle does not drive into a group: before
+three or more enemies ahead that see the unit it backs off to 10, stands there and
+fires, for 900 ticks at the most (`before_group`).
 
 **Slow stretches.** The driver can look down during a quiet wait or walk to
 give the game less to draw. Outside fights `pace.py` measures the last 15 to
@@ -211,15 +264,17 @@ least 20 s apart, then turns the view to the right. The threshold falls to
 
 ## The driver's options
 
-`--drive-opt NAME=VALUE`, as often as needed; a wrong name is refused before
-the run. The ones a person may want:
+Give `run.py` a `--script` and `--drive`, then `--drive-opt NAME=VALUE` as often
+as needed. A wrong option name is refused before the run. See
+[The scripts](scripts.md) before setting `menus` yourself. Doing so leaves the
+script's own menu presses in place.
 
 | Option | Default | What it does |
 | --- | --- | --- |
 | `resume` | none | the goal before which a kept save stands, by its number or its name (`cut7`), or a level's first goal to begin it by the level list: 27 the third, 1079 the fourth, 2003 the fifth, 3003 the sixth, 4013 the seventh, and for the later ones the first goal in `levels/later.py`'s lists (5008 the eighth) |
 | `menus` | set by `run.py` | the way through the menus and the difficulty: `new:easy`, `saved`, `levels:easy` |
 | `players` | 2 | how many play the campaign on one copy (`split-campaign`); 3 and 4 set `HALO2_PORT_CAMPAIGN_PLAYERS` |
-| `skip`, `level2` | 1, 1 | the closing scenes, and with `menus` the first and the third level's opening ones, skipped with the A button; the second level's tests, lift and volume 3 done by the driver |
+| `skip`, `level2` | 1, 1 | the scenes up to the seventh level's end (the first and the third level's opening ones only with `menus`) skipped with the A button; the second level's tests, lift and volume 3 done by the driver |
 | `save_at`, `save_by` | none | goals before which the driver saves the game and goes on (`--keep-saves` sets it to 2); a second of the run at which it saves |
 | `ways` | none | a file of ways in `port/winplay`'s form. Its ways take the place of the known ones to the same goals, and the others stay |
 | `hints` | 1 | walk the known ways; with 0 the search finds each by itself |
@@ -233,30 +288,38 @@ the run. The ones a person may want:
 ## Runs from a kept save
 
 To try a change part way through the campaign, first keep a single player's save.
-`save` chooses Save and Quit on the pause screen. The game writes its **last
-checkpoint** to the profile. The driver loads it again and plays on.
+The driver's `save` method chooses Save and Quit on the pause screen. The game
+tries to restore its **last checkpoint** and writes the resulting state to the
+profile. The driver loads it again and plays on. At the end of the run
+`--keep-saves door` copies the saved files to `build/play/saves/door/`.
 
-`--keep-saves door` asks the driver to save before goal 2 unless you give
-`--drive-opt save_at=` with your own comma-separated goal numbers. This works
-on the walks to volumes in the third to seventh levels. The driver waits 60 ticks
-after the way opens. If the last known checkpoint is over 600 ticks old, it can
-put the save off to either of the next two goals. `save_by` takes a time in
-seconds from the start of the run and makes no check on the checkpoint's age.
+With `--drive`, `--keep-saves` also asks the driver to save before goal 2.
+To choose other goals give their numbers or names separated by commas, as in
+`--drive-opt save_at=43,42`. An empty `--drive-opt save_at=` turns off saves by goal.
 
-From the repository's root, with `FOLDER` and `FILE` as in [Running it](../README.md#running-it):
+From the third level on, the driver waits at least 60 ticks after the way to the
+chosen goal opens. If the last known checkpoint is over 600 ticks old, it keeps
+trying at that goal and the next two. It can miss the save altogether.
+`--drive-opt save_by=900` asks for a save once 900 seconds of the run have passed,
+without checking the checkpoint's age.
+
+From the repository's root, with `COPY` and `FILE` as in [Running it](../README.md#running-it):
 
     python3 port/play/run.py --script tutorial --drive --difficulty easy \
-        --seconds 7200 --keep-saves door --no-trace --data FOLDER --xbe FILE --name walk
+        --seconds 7200 --keep-saves door --no-trace --data COPY --xbe FILE --name walk
 
 Look in `build/play/walk/drive.log` for `saving and quitting before goal 2`
-and then `the save goes on`. If the save came later, use the goal in the first
-message below. Wait for `saved game files kept as door` at the end of the run.
-That message alone says only that the files were copied. Reusing `door` replaces them.
+and then `the save goes on`. If the first message names a later goal, replace
+`2` in `resume=2` below with that goal. Wait for the run to end and check that
+the count before `saved game files kept as door` is greater than zero. The count
+alone cannot tell you whether the campaign was saved. Reusing `door` replaces
+the kept files.
 
     python3 port/play/run.py --script resume --drive --drive-opt resume=2 \
-        --seconds 1800 --saves-from door --no-trace --data FOLDER --xbe FILE --name again
+        --seconds 1800 --saves-from door --no-trace --data COPY --xbe FILE --name again
 
-Look for `from a kept save, at goal 2` in `build/play/again/drive.log`.
+Look for `from a kept save, at goal 2` in `build/play/again/drive.log`, with
+the goal you gave to `resume`.
 
 Any number of runs can begin from one kept save. It keeps its own difficulty.
 
@@ -267,7 +330,7 @@ selected when the list opens. The game remembers the last choice.
 
     python3 port/play/run.py --script level-list --drive --difficulty easy \
         --drive-opt resume=4013 --seconds 2700 --saves-from seven \
-        --no-trace --data FOLDER --xbe FILE --name list
+        --no-trace --data COPY --xbe FILE --name list
 
 The driver presses A on the selected row. `resume=4013` tells it which goal
 to play first. It does not move the selection. Look for `at goal 4013` in
@@ -277,26 +340,36 @@ to play first. It does not move the selection. Look for `at goal 4013` in
 
 `ways.py` plans a way over floors where no run has been yet:
 
-    python3 port/play/ways.py --data FOLDER --volumes 52 --structure 3 \
+    python3 port/play/ways.py --data COPY --volumes 52 --structure 3 \
         --region=-46,25,-88,-45,-16,2 --machines 23,0,7 -- \
         -7.7,-67.1,-13.0 -41.0,-53.8,-12.0 -42.6,-56.2,-12.0
 
-`FOLDER` contains `maps/`. `--volumes` selects a level by its count of trigger
-volumes. `--structure` selects one part of its collision mesh. The six bounds
-of `--region` are x low and high, y low and high, z low and high. `--` ends
-the options so the first x can be negative.
+`COPY` is the disc image, or the folder that contains `maps/`. `--volumes` selects
+a level by its [count of trigger volumes](levels.md). `--structure` selects one
+part of its collision mesh. The six bounds of `--region` are x low and high,
+y low and high, z low and high. `--` ends the options so the first x can be
+negative. Each place after it is `x,y,z` in the same coordinates as the region,
+or a trigger volume number. In this example a number would mean the box's centre.
 
 For this example expect counts of surfaces and places to stand, then a route
 between each pair of consecutive points. Look for the places and actions to
-put in `WAYS`, or `no way` where the search failed. The grid comes from
+put in `WAYS`, or `no way` where the search failed. The exit status is 1 if
+any route falls short. The grid comes from
 `port/online/menu_fight.py`. Check the route in play for loose objects, shut
 doors, enemies and open edges.
 
-`--list` shows the machines in the region. Give `--machines` their machine
-numbers, not their script object numbers. It adds their shapes where they
-were placed. `--weapons` lists the region's kept weapons. `--boxes 21,26`
-prints the corners and heights of those two volumes.
+To inspect the region without planning a route, leave out `--` and the places
+after it. Add any of these options before `--` if you keep the places.
 
-For the sixth and seventh levels give `--frame 0,0,1.57,0` to match the driver's
-log, or `--frame 0,0,0,0` to match `WORLD_WAYS`. For the later levels see
-[the other planner](levels.md#the-eighth-to-the-fifteenth-level).
+- `--list` shows the machines. Use the number after `machine` in the output
+  for `--machines`, which adds their shapes where they were placed.
+- `--weapons` lists the weapons the level keeps in the region.
+- `--boxes 21,26` prints the corners and heights of those two volumes.
+
+`--frame` takes the origin's world x, y and z and the facing in degrees.
+For the sixth and seventh levels give `--frame 0,0,1.57,0` to match places
+written with `z` in the log, or `--frame 0,0,0,0` to match `WORLD_WAYS`.
+
+From the eighth level on, `ways.py` uses [the driver's planner](levels.md#the-eighth-to-the-fifteenth-level).
+Give places in world coordinates. The route search ignores `--region`, `--machines`,
+`--jump` and `--drop`.

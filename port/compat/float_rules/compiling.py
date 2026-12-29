@@ -142,6 +142,7 @@ def after_optimiser(text, whole):
 
 
 def rewritten(path, change):
+    """Replace the text of the file at path with what change returns for it."""
     with open(path, errors="surrogateescape") as file:
         text = change(file.read())
     with open(path, "w", errors="surrogateescape") as file:

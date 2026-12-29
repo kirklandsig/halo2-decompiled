@@ -34,6 +34,45 @@ def look_rule_read():
 
 
 @check
+def look_curve_groups():
+    """Take exactly the advertised points, including a partial last group. Reject missing or invalid points."""
+    for n in range(2, look.POINTS + 1):
+        points = list(range(n))
+        reads = dict(READS)
+        reads[look.COUNT] = n
+        for i in range(0, n, 4):
+            last = look.CURVE[i // 4]
+            reads[last] = points[i:i + 4]
+        tail = reads[last]
+        packed = struct.pack("<%df" % len(tail), *tail)
+        for group in (tail, tail + [math.nan], tuple(tail), packed, bytearray(packed)):
+            reads[last] = group
+            assert look.Look.read(reads).curve == points, (n, group)
+        for bad in (tail[:-1], tail[:-1] + [math.nan], packed[:-1], None, 0):
+            reads[last] = bad
+            assert look.Look.read(reads) is None, (n, bad)
+
+
+@check
+def look_curve_retry():
+    """A live read can recover on the second try. Read the partial group only once."""
+    class LiveReads:
+        def __init__(self):
+            self.groups = []
+
+        def get(self, key):
+            if key in look.CURVE:
+                self.groups.append(key)
+                if len(self.groups) == 1:
+                    return None
+            return READS.get(key)
+
+    reads = LiveReads()
+    assert look.Look.read(reads) is not None
+    assert reads.groups == [look.CURVE[0], look.CURVE[0], look.CURVE[1]], reads.groups
+
+
+@check
 def look_rule_turns():
     """Check how far a stick push turns the view.
     At full horizontal deflection, the speed rises steadily from 100 to 200 degrees a second over
@@ -51,15 +90,31 @@ def look_rule_turns():
             assert abs(turned - want[k]) < 0.12 * abs(want[k]) + 0.3, (want, v, got, turned)
 
 
+def check_pad_timing(drive):
+    """Check mixed delays and a drop that cancels a pending release when the next frame applies the steps."""
+    for fps, delay in ((15, 2.0), (60, 1.0)):
+        pad = ToyAim(drive, 0, fps=fps)
+        pad.send(["+0.5 down right-trigger", "+30t up right-trigger"])
+        pad.schedule_lines(1.0)
+        pad.apply_due_steps(1.5)
+        assert pad.trigger and pad.steps == [(1.5 + delay, 2, ["up", "right-trigger"])]
+        pad.send(["+0 drop", "+0 stick right 1 0"])
+        pad.schedule_lines(2.0)
+        pad.apply_due_steps(4.0)
+        assert pad.trigger and pad.stick == (1.0, 0.0) and not pad.steps
+        assert pad.told == [(1, 1.5), (3, 4.0), (4, 4.0)]
+
+
 @check
 def aim_in_a_made_up_fight():
     """Check how long the driver keeps a walking target in sight and fires at it.
     Over eight fights, the driver aims at the target with the trigger held for more than 40 percent
     of the time on average. The same holds when the view turns at half speed near the target."""
     drive, frames = load_drive(), aim.FRAMES
+    check_pad_timing(drive)
 
     def shares(**how):
-        got = [ToyAim(drive, seed, **how).on() for seed in range(8)]
+        got = [ToyAim(drive, seed, **how).fight_shares() for seed in range(8)]
         return [sum(g[k] for g in got) / len(got) for k in (0, 1)]
     aim.FRAMES = -0.5       # (in the made-up fight a step made turns the view in the same frame)
     try:
@@ -91,8 +146,8 @@ def on_the_move(**state):
 
 @check
 def fire_on_the_move():
-    """The view turns at the enemy, the feet go on the same way in the world as it turns, and the trigger is held once
-    it is on it, and let go when there is none left."""
+    """The view turns to the enemy while the feet keep their way in the world. The trigger is held once the view is on
+    the enemy, and let go when no enemy is left. Meanwhile the walk does not turn the view (face)."""
     d, sent = on_the_move(tilt={}, turn={})
     assert d.moving(106, ORIGIN) and sent[0] == "+0 drop" and "+0 stick left 0.000 1.000" in sent, sent
     assert "tilt" not in d.s and "turn" not in d.s and d.s["moving_at"] == 106
@@ -100,13 +155,31 @@ def fire_on_the_move():
     assert len(turn) == 1 and float(turn[0].split()[3]) < -0.9 and sent[-1].endswith("stick left 0 0"), sent
     assert not any("trigger" in l for l in sent), sent
     del sent[:]
-    d.s["view"], d.now = (90.0, -3.6), 5.4
+    d.s["view"], d.now = (90.0, -3.6), 6.5              # (the push before is long over)
     assert d.moving(110, ORIGIN) and "+0 stick left 1.000 0.000" in sent, sent
     assert "+0 down right-trigger" in sent and d.s["trigger"], sent
     assert not d.face((9.0, 0.0, 0.0), ORIGIN, (0.0, 1.0, 0.0), 111)
     del sent[:]
     d.s["actors"], d.now = [], 9.0
     assert not d.moving(124, ORIGIN) and sent == ["+0 up right-trigger"] and not d.s["trigger"], sent
+
+
+@check
+def nobody_far_below_while_the_view_levels():
+    """While the view goes back to level an enemy far above or below gets no shot in passing: each aim at it would tilt
+    the view anew, and the walk would wait for ever. One on the unit's own level gets it, even one that is farther off,
+    as any of them does otherwise."""
+    leveling = {"t0": 100, "n": 3, "from": -60.0, "since": 100, "k": 1}
+    level, below, above = (4.0, 0.0, 0.0), (1.0, 0.0, -1.5), (1.0, 0.0, 2.5)
+    for place, tilt, shot in ((level, leveling, True), (below, leveling, False), (above, leveling, False),
+                              (below, None, True), (above, None, True)):
+        foe = Actor(3, 60, 3, place, 2, 2.0)
+        d, _ = on_the_move(actors=[foe], **({"tilt": dict(tilt)} if tilt else {}))
+        assert d.passing_target(106, ORIGIN, {}) == (foe if shot else None), (place, tilt)
+    foes = [Actor(k, 60, 3, place, 2, 2.0) for k, place in enumerate((below, level))]
+    for tilt, chosen in ((None, foes[0]), (leveling, foes[1])):
+        d, _ = on_the_move(actors=foes, **({"tilt": dict(tilt)} if tilt else {}))
+        assert d.passing_target(106, ORIGIN, {}) == chosen, tilt
 
 
 @check
@@ -136,8 +209,9 @@ def view_stops_with_the_target():
 
 @check
 def no_fire_on_the_move():
-    """Not before a jump, in a fight, at one that does not see the unit or at one of its own; nor on a way beside an
-    edge, where the feet would follow the view off it."""
+    """Check that the driver skips shots in passing during a fight or a move marked careful.
+    The driver marks jumps and slow moves as careful. It also skips allies and enemies that cannot
+    see the unit. On routes beside an edge, turning to shoot could steer the unit off the edge."""
     for state in ({"pending": dict(PUSH, careful=True)}, {"fight": {"on": True}},
                   {"actors": [Actor(3, 60, 3, (0.0, 4.0, 0.0), 0, 2.0)]}, {"actors": [Actor(3, 60, 1, (0.0, 4.0, 0.0), 3, 2.0)]}):
         d, sent = on_the_move(**state)
@@ -170,8 +244,8 @@ def weapon_changed_on_the_move():
 
 @check
 def up_to_one_for_a_blow():
-    """One at arm's length, nothing left to fire and the shield nearly gone: the feet go up to it for a blow,
-    not away from it. With rounds left they do not."""
+    """Check that the driver approaches a nearby enemy for a melee attack when both weapons are empty,
+    even with the shield nearly gone. With ammunition left, the driver does not make that approach."""
     for rounds, up in (((0, 0), True), ((60, 0), False)):
         d, sent = on_the_move(rounds=rounds, pending=None, actors=[Actor(3, 60, 3, (1.4, 0.0, 0.0), 2, 0.7)],
                               vitality=Vitality(30.0, 70.0, 1.0, 0.1), hit_at=95, trail=[(-3.0, 0.0, 0.0), ORIGIN])
@@ -214,8 +288,10 @@ def trigger_let_go():
 
 @check
 def turn_limits():
-    """The two inverse look rules reach an exact midpoint and saturate at their own limits."""
-    assert EVEN_LOOK.least(0, 25, most=0.5) == 0.25
-    assert EVEN_LOOK.least(0, 51, most=0.5) == 0.5
+    """Look.seconds_to_turn gives the duration at full deflection, Look.deflection the deflection for a given time.
+    Each is exact in the middle of its range, and gives the range's end for a turn that is too far."""
+    assert EVEN_LOOK.seconds_to_turn(0, 25, most=0.5) == 0.25
+    assert EVEN_LOOK.seconds_to_turn(0, 51, most=0.5) == 0.5
     assert EVEN_LOOK.deflection(0, 50, 1) == 0.5
     assert EVEN_LOOK.deflection(0, 101, 1) == 1.0
+    assert EVEN_LOOK.push(0.0, 0.05, 0.12) == ((0.0, 0.0), 0.12)

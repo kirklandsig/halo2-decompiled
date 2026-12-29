@@ -15,4 +15,4 @@ The first pair that differs after conversion decides the order. If one converted
 is a prefix of the other, the shorter sorts first.
 The only results are -1, 0 and 1.
 
-[cached_language.cpp](../../src/cached_language.cpp) · [language.h](../../include/language.h) · [string_compare_ignore_case.cpp](../../src/string_compare_ignore_case.cpp)
+[cached_language.cpp](../../src/menus_and_screens/text/cached_language.cpp) · [language.h](../../include/menus_and_screens/text/language.h) · [string_compare_ignore_case.cpp](../../src/base/string_compare_ignore_case.cpp)

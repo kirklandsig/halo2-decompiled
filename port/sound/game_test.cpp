@@ -1,6 +1,7 @@
 /* Tests the game's own sound driver on the device from start-up through
-   shutdown. Start with main. It uses the real clock to test the impulse
-   the driver writes and plays, the cached streams and the music decoder.
+   shutdown. Start with main. It uses the real clock to test the impulse,
+   the cached streams and the music decoder. An impulse is a sound effect's
+   curve, which the driver writes into a looping buffer and plays as a sound.
    It then switches to the test clock for mono and stereo ADPCM playback.
    The driver does its work once per frame.
 
@@ -104,7 +105,7 @@ static void impulse_playback(s_sound_driver_globals *driver, bool capture)
     CHECK(test.impulse, buffer_status(b) == DSBSTATUS_PLAYING && test_cursor(b) != initial);
     if (capture) {
         DWORD begin = test_mix_frame();
-        Sleep(1030);
+        Sleep(1030); /* the curve lasts a second, and test_reference.py needs a full one */
         sound_driver_begin_frame();
         printf("IMPULSE %lu %lu\n", begin, test_mix_frame());
     }
@@ -119,6 +120,9 @@ static void queue_paused_chunks(s_sound_stream *channel, s_sound_chunk *first, s
     sound_stream_update(channel);
 }
 
+/* Plays two cached chunks to their end, then the same two again and cuts them off with a flush.
+   Either way the cache entries must be free afterward. A chunk is written here as its offset in the
+   file, its size in bytes and its cache entry. */
 static void cached_stream(s_sound_stream *channel)
 {
     s_sound_chunk first = {0, 3600, 0}, second = {0, 1800, 1};
@@ -238,6 +242,9 @@ static bool repeated_stream_endings(s_sound_stream *channels)
            longest[0] == 1 && longest[1] == 4;
 }
 
+/* Gives the music decoder a chunk of 31 bytes that is no music file. The decoder turns such input
+   into silence (music.c), so the first packet must be zeros to its last byte and the second must stay
+   untouched. The next update finds the end and must give the cache entry back. */
 static void decoded_stream(s_sound_stream *channel)
 {
     const long physical_start = 0x61000, bytes = k_wma_packet_count * k_wma_packet_size;

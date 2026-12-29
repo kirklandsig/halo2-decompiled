@@ -112,11 +112,17 @@ static struct port_library_renderer_info port_library_renderer_tells(void)
 	return info;
 }
 
-/* Enables the wait for the display's refresh and reports whether the renderer
-   accepts it. If the renderer cannot wait, a note says so.
+/* For the status and log, treat a reported refresh interval of 1 ms or less
+   as suspect. The rate never controls whether the renderer waits. */
+#define PORT_LIBRARY_REFRESH_LIMIT 1000
+
+/* Turns on the wait for the display's refresh after the renderer is made. Keeps
+   in port_library_drawing.waits whether the renderer accepts it. If it does,
+   port_window_on_refresh_wait is told the display's rate.
+   If the renderer cannot wait, a note says so.
    On Wayland, if the window opens without focus and SDL can change the wait,
-   port_library_refresh_wait turns it off until the window gains focus. */
-static void port_library_wait_for_refresh(void)
+   port_library_switch_refresh_wait turns it off until the window gains focus. */
+static void port_library_set_up_refresh_wait(void)
 {
 	struct port_library_mode mode;
 	char text[200];
@@ -136,11 +142,11 @@ static void port_library_wait_for_refresh(void)
 	memset(&mode, 0, sizeof(mode));
 	if (port_library.window_display && port_library.display_mode &&
 		port_library.display_mode(port_library.window_display(port_library_window), &mode) == 0 &&
-		mode.refresh_rate > 0 && mode.refresh_rate < 1000)
+		mode.refresh_rate > 0 && mode.refresh_rate < PORT_LIBRARY_REFRESH_LIMIT)
 		hertz = mode.refresh_rate;
 	port_window_on_refresh_wait(1, hertz);
 	if (port_library_on_wayland() && !(port_library.window_flags(port_library_window) & PORT_LIBRARY_INPUT_FOCUS))
-		port_library_refresh_wait(0);
+		port_library_switch_refresh_wait(0);
 }
 
 /* Turns the refresh wait on or off if the renderer accepts it and the
@@ -148,7 +154,7 @@ static void port_library_wait_for_refresh(void)
    that nobody sees. The library then waits a twentieth of a second per
    frame. Behind another window the game would run at 18 frames a second,
    too slowly for the other players in a shared game. */
-void port_library_refresh_wait(int on)
+void port_library_switch_refresh_wait(int on)
 {
 	if (port_library_drawing.waits && port_library.refresh_wait)
 		port_library.refresh_wait(port_library_drawing.renderer, on);
@@ -214,7 +220,7 @@ void port_library_choose_drawing(void)
 		return;
 	}
 	if (port_window_refresh_wanted())
-		port_library_wait_for_refresh();
+		port_library_set_up_refresh_wait();
 	info = port_library_renderer_tells();
 	snprintf(port_library_drawing.name, sizeof(port_library_drawing.name), "%s", info.name ? info.name : "(unnamed)");
 	port_library_drawing.software = (info.kinds & PORT_LIBRARY_RENDER_SOFTWARE) != 0;
@@ -338,40 +344,48 @@ static struct
 {
 	int drew;    /* it has drawn a frame */
 	int failing; /* it has failed every frame since the last one it drew */
-	double last, lasted;
+	/* the time of the last frame it failed, and the seconds of failing counted so far */
+	double failed_at, failed_seconds;
 } port_library_trouble;
 
 /* whether a renderer that failed a frame may yet draw the next; marks its textures for making again */
 static int port_library_try_later(void)
 {
-	const double now = port_window_clock(), step = now - port_library_trouble.last;
+	const double now = port_window_clock(), step = now - port_library_trouble.failed_at;
 	if (!port_library_trouble.drew)
 		return 0;
-	port_library_trouble.last = now;
+	port_library_trouble.failed_at = now;
 	port_library_drawing.lost = 1;
 	if (!port_library_trouble.failing)
 	{
 		port_library_trouble.failing = 1;
-		port_library_trouble.lasted = 0;
+		port_library_trouble.failed_seconds = 0;
 	}
 	else if (port_library.window_flags(port_library_window) & PORT_LIBRARY_INPUT_FOCUS)
-		port_library_trouble.lasted += step < PORT_LIBRARY_PATIENCE_STEP ? step : PORT_LIBRARY_PATIENCE_STEP;
-	return port_library_trouble.lasted < PORT_LIBRARY_PATIENCE;
+		port_library_trouble.failed_seconds += step < PORT_LIBRARY_PATIENCE_STEP ? step : PORT_LIBRARY_PATIENCE_STEP;
+	return port_library_trouble.failed_seconds < PORT_LIBRARY_PATIENCE;
 }
 
-/* the renderer let go, with a line that says what it DID: -1, as the window's surface draws from now on */
-static int port_library_give_way(const char *did)
+enum port_library_render_result
+{
+	PORT_LIBRARY_USE_SURFACE = -1, /* draw this frame and later frames on the surface */
+	PORT_LIBRARY_LEFT_OUT = 0, /* keep the renderer for the next frame */
+	PORT_LIBRARY_DRAWN = 1
+};
+
+/* Releases the renderer and logs why the surface takes over. */
+static enum port_library_render_result port_library_give_way(const char *did)
 {
 	char text[320];
 	snprintf(text, sizeof(text), "the window library's renderer %s; the window's surface draws the frames from now on%s",
 		did, port_library_drawing.waits ? ", with no wait for the display's refresh" : "");
 	port_window_note(text);
 	port_library_stop_drawing();
-	return -1;
+	return PORT_LIBRARY_USE_SURFACE;
 }
 
-/* the renderer failed a frame: 0 while it may draw again (the frame is left out); -1 when it is let go */
-static int port_library_renderer_failed(const char *what)
+/* Skips the failed frame while the renderer can retry, otherwise gives up the renderer. */
+static enum port_library_render_result port_library_renderer_failed(const char *what)
 {
 	char did[160];
 	/* a sharp filter's pass that failed half way leaves the renderer drawing into that texture, whose size it would then
@@ -379,7 +393,7 @@ static int port_library_renderer_failed(const char *what)
 	if (port_library_drawing.targets)
 		port_library.render_target(port_library_drawing.renderer, NULL);
 	if (port_library_try_later())
-		return 0;
+		return PORT_LIBRARY_LEFT_OUT;
 	snprintf(did, sizeof(did), "could not %s (%s)", what, port_library.error());
 	return port_library_give_way(did);
 }
@@ -435,9 +449,11 @@ const unsigned char *port_window_library_drawn(unsigned *width, unsigned *height
 	return port_library_kept.width ? port_library_kept.pixels : NULL;
 }
 
-/* how the picture is made from the frame (port_window_smoothing), with the sharp filter's texture ready where it is
-   needed; -1 to leave this frame out, as the renderer fails for a moment. A renderer that cannot make that texture
-   draws linear from then on */
+/* Returns the filter for this frame, or a negative value to skip the frame
+   and retry the sharp texture next time. A sharp result means the texture
+   is ready. If the renderer gives up on that texture, it uses linear
+   filtering whenever port_window_smoothing asks for the sharp pass. */
+#define PORT_LIBRARY_FILTER_PENDING (-1)
 static int port_library_smoothing(unsigned width, unsigned height, const struct port_window_picture *picture)
 {
 	unsigned factor_x = 1, factor_y = 1;
@@ -450,7 +466,7 @@ static int port_library_smoothing(unsigned width, unsigned height, const struct 
 	if (port_library_ready_sharp(width * factor_x, height * factor_y))
 		return smooth;
 	if (port_library_try_later())
-		return -1;
+		return PORT_LIBRARY_FILTER_PENDING;
 	snprintf(text, sizeof(text), "the window library's renderer could not make the sharp filter's texture "
 		"of %u x %u (%s); the sharp filter is linear from now on", width * factor_x, height * factor_y, port_library.error());
 	port_window_note(text);
@@ -501,9 +517,10 @@ static void port_library_hand_over(void)
 	port_library_trouble.failing = 0;
 }
 
-/* a frame by the renderer: 1; 0 where it is left out; -1 when the renderer gave up, and the surface has to draw it */
-static int port_library_render(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
-	struct port_window_picture *picture)
+/* Returns the backend's result for this frame, or a negative value if the
+   renderer gave up and the surface must draw the frame. */
+static enum port_library_render_result port_library_render(const unsigned char *pixels, unsigned width,
+	unsigned height, unsigned pitch, struct port_window_picture *picture)
 {
 	int out_width = 0, out_height = 0, smooth;
 	double began, copied;
@@ -511,7 +528,7 @@ static int port_library_render(const unsigned char *pixels, unsigned width, unsi
 	if (port_library.output_size(port_library_drawing.renderer, &out_width, &out_height) != 0)
 		return port_library_renderer_failed("tell the window's size");
 	if (out_width <= 0 || out_height <= 0)
-		return 0;
+		return PORT_LIBRARY_LEFT_OUT;
 	if (port_library_missed_size(out_width, out_height))
 		return port_library_give_way("missed that the window has another size");
 	port_window_fit(width, height, (unsigned)out_width, (unsigned)out_height, picture);
@@ -519,7 +536,7 @@ static int port_library_render(const unsigned char *pixels, unsigned width, unsi
 		port_library_drop(&port_library_drawing.sharp);
 	smooth = port_library_smoothing(width, height, picture);
 	if (smooth < 0)
-		return 0;
+		return PORT_LIBRARY_LEFT_OUT;
 	if (!port_library_ready_frame(width, height, smooth == PORT_WINDOW_LINEAR))
 		return port_library_renderer_failed("make a texture of the frame's size");
 	began = port_window_clock();
@@ -536,7 +553,7 @@ static int port_library_render(const unsigned char *pixels, unsigned width, unsi
 	if (port_library_kept.wanted)
 		port_library_read_back((unsigned)out_width, (unsigned)out_height);
 	port_library_hand_over();
-	return 1;
+	return PORT_LIBRARY_DRAWN;
 }
 
 /* ---- a frame by the window's surface ---- */
@@ -619,7 +636,7 @@ static void port_library_surface_took(int took)
 int port_library_show(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
 	struct port_window_picture *picture)
 {
-	int drawn = -1;
+	int drawn = PORT_LIBRARY_USE_SURFACE;
 	/* nobody sees a hidden or minimised window; the first frame after it comes back is drawn whole */
 	if (port_library.window_flags(port_library_window) & (PORT_LIBRARY_HIDDEN | PORT_LIBRARY_MINIMISED))
 		return 0;

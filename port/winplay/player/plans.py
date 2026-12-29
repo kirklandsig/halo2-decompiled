@@ -1,13 +1,14 @@
 """Request and follow planned ways to trigger volumes and enemies.
 
-The planner answers asynchronously. If the unit has moved too far, joining the first waypoint could
-take it across an obstacle. A new request includes places where earlier walks got stuck."""
+The planner answers asynchronously. An answer is thrown away when the unit has moved too far from where
+it asked, because joining the first waypoint could then take it across an obstacle. This happens at most
+PLAN_STALES times in a row. A new request includes places where earlier walks got stuck."""
 
 from winplay.geometry import flat
 from winplay.player.common import PLAN_HUNTS, PLAN_WAIT
 from winplay.player.way_files import way_name
 
-PLAN_LEFT, PLAN_STALES = 1.0, 3     # distance from the requested start, and consecutive answers we may discard
+PLAN_LEFT, PLAN_STALES = 1.0, 3     # further than this from the requested start an answer is discarded, so often in a row
 PLAN_TRIES = 4                  # request limit per wait
 PLAN_GAINS = 2.0                # minimum gain toward the box's centre for a partial way
 PLAN_HUNT_SHORT = 4.5           # maximum remaining distance to an enemy for a partial way
@@ -34,7 +35,7 @@ class Plans:
     def stale(self, key, place, r):
         """Checks whether the unit has moved too far from PLACE to use the planner's answer for KEY.
         The tolerance is halved when the way file's "edges" rule applies. The answer counts as current
-        while the deck is active or after PLAN_STALES consecutive discards for this key."""
+        while the unit is on board a moving object (deck.py) or after PLAN_STALES consecutive discards for this key."""
         u, n = r.get("unit centre"), self.plan_stale.get(key, 0)
         if u is None or place is None or self.deck is not None or n >= PLAN_STALES or \
                 flat(u, place) <= (PLAN_LEFT / 2.0 if self.by_edges() else PLAN_LEFT):

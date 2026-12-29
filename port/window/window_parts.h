@@ -13,7 +13,8 @@
 #include "window_backend.h"
 #include "../runtime/host_input.h"
 
-/* the way the window is made here (window.c): from its opening on */
+/* Returns the backend that makes the window here (window.c). It is NULL before the
+   window's opening. */
 const struct port_window_backend *port_window_backend_used(void);
 
 /* a frame on its way into the window */
@@ -29,7 +30,8 @@ int port_window_setting_is_on(const char *name, const char *otherwise);
 
 /* ---- the picture (window_draw.c) ---- */
 
-/* the picture's settings, read once */
+/* Reads the picture's settings. window.c calls this and each other ..._ask below once,
+   before the window opens. */
 void port_window_draw_ask(void);
 /* the window's size for frames of a size while the player has given it no
    other: SCALE times the frame, in the picture's shape */
@@ -91,8 +93,9 @@ struct port_window_map
    The log reports what the map reader cannot use. */
 void port_window_map_read(struct port_window_map *map, unsigned own_key);
 
-/* a key, a mouse button, a notch of the wheel or the mouse's motion by its
-   name in a map: 1, or 0 when it is no such name */
+/* Finds a key, a mouse button, a notch of the wheel or the mouse's motion by its
+   name in a map. Returns 1, or 0 when it is no such name. A ~ behind mousex or
+   mousey sets reversed. Behind any other name it makes the name a wrong one. */
 int port_window_input_named(const char *text, size_t length, struct port_window_input *input);
 
 /* whether a text in small or capital letters is NAME, given in small letters */
@@ -120,17 +123,19 @@ void port_window_script_counts(struct port_window_script_counts *counts);
 
 /* the settings, read once */
 void port_window_player_ask(void);
-/* the window is open: except on Android the map and the script are read, and the
-   keyboard and mouse plugged in as a gamepad */
+/* Call once the window is open. Except on Android it reads the map and the script,
+   and plugs the keyboard and mouse in as a gamepad. */
 void port_window_player_open(void);
 /* the map and the gamepad's port, for the opening line */
 void port_window_player_words(char *text, size_t room);
-/* the window's events are taken, at SOURCE (PORT_WINDOW_AT_...): the mouse's speed
-   is measured except at an answer within a long frame, and where the game does
-   not read the port the state is given now */
+/* Call after the window's events are taken at SOURCE (PORT_WINDOW_AT_...). It measures
+   the mouse's speed, except at an answer within a long frame. It gives the runtime the
+   gamepad's state now where the game does not read the port, or where the gamepad that
+   shares the port was pulled out. */
 void port_window_player_taken(int source, double now);
-/* the runtime's call just before the game reads the window's port (window.c: on
-   the presenting thread it takes the events first), and the state for that read */
+/* The runtime calls port_window_before_read (window.c) just before the game reads the
+   window's port. On the presenting thread it takes the events first. It then calls
+   port_window_player_read, which gives the runtime the state for that read. */
 void PORT_HOST_CALL port_window_before_read(int port);
 void port_window_player_read(void);
 /* the window's gamepad port; -1: none */
@@ -162,8 +167,9 @@ void port_window_title_ask(void);
 int port_window_title_has_rate(void);
 /* the window is open */
 void port_window_title_opened(double now);
-/* a frame was handed to the window and its events are taken; the same after an
-   answer within a long frame */
+/* Updates the title after a frame was handed to the window and its events were taken.
+   shown_at: when the showing of the frame was over. port_window_title_answer updates
+   it after an answer within a long frame. */
 void port_window_title_frame(const struct port_window_frame *frame, double shown_at);
 void port_window_title_answer(void);
 void port_window_title_status(struct port_window_status *status);
@@ -182,9 +188,11 @@ void port_window_count_refit(void);
 /* a frame is done: shown or not, a second time as the window had changed, and the
    seconds of its showing and of its events */
 void port_window_count_frame(int shown, int again, double show, double events);
-/* the events are taken at SOURCE from now on (PORT_WINDOW_AT_...): what the system's
-   calls tell of them belongs to it. Then either they were taken, or a frame left
-   them to the game's next read */
+/* port_window_count_source says where the events are taken from now on
+   (PORT_WINDOW_AT_...). What the system's calls tell of them counts for that place.
+   port_window_count_taking counts one taking of the events.
+   port_window_count_left_to_read counts a frame that left them to the game's next
+   read. */
 void port_window_count_source(int source);
 void port_window_count_taking(int source, double now);
 void port_window_count_left_to_read(void);
@@ -193,21 +201,22 @@ void port_window_count_part(int source, int part, double seconds);
 /* a call before a read, and an answer within a long frame, with their seconds */
 void port_window_count_read(double seconds);
 void port_window_count_answer(double seconds);
-/* a loop of the system's own begins or ends */
+/* Counts a loop of the system's own as it begins (1) or ends (0). The system runs one
+   while the window is held by its title bar (window_backend.h, port_window_on_loop). */
 void port_window_count_loop(int begins);
 /* the frames handed to the window so far, drawn or not, and the game's reads of its
    port */
 unsigned long port_window_frames_handed(void);
 unsigned long port_window_reads(void);
-/* the lines of the log, where the frame just counted is one that has them. picture:
-   where it went */
+/* Writes the lines of counts to the log if the frame just counted is one that gets
+   them (HALO2_PORT_WINDOW_COUNTS). picture: where the frame went in the window */
 void port_window_counts_lines(const struct port_window_frame *frame, const struct port_window_picture *picture,
 	int fullscreen);
 void port_window_counts_status(struct port_window_status *status);
-/* a sum of seconds for the status, as a whole number of microseconds (parts: 1e6) or
+/* a sum of seconds for the status, as a whole number of microseconds (1e6) or
    nanoseconds (1e9). Where a long has 32 bits it goes round at 2 to the 32nd, for
    microseconds after 71 minutes, so the difference of two readings stays right. (The
    compiler's own conversion of so large a sum gives the same number at every reading) */
-unsigned long port_window_whole(double seconds, double parts);
+unsigned long port_window_whole(double seconds, double units_per_second);
 
 #endif

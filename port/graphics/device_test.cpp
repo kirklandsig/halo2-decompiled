@@ -1,6 +1,9 @@
 /* port/graphics/device_test.cpp tests the graphics device on the software path through
    the game's own declarations. Start at main at the end of the file. Its calls follow
    the game from startup through drawing to shutdown.
+   A name such as render_device_initialize in a comment or a check is the game's function
+   whose calls the test repeats. The game reaches a resource's memory at its data word
+   | 0x80000000 (docs/device.md says why).
    test.py requires a check for every function and data word the device defines for the game.
    A check marked "returns" only checks that the call returns. */
 
@@ -553,7 +556,8 @@ static bool six_frames_take(DWORD interval, long least, long most)
 	return false;
 }
 
-/* whether a frame that comes late, after six blanks and more, takes one more at most */
+/* Returns true if any try presents a frame in at most one vertical blank
+   after a 100 ms delay. At 60 Hz the delay spans about six blanks. */
 static bool late_frame_goes_on(void)
 {
 	for (int i = 0; i < PACE_TRIES; i++)
@@ -587,7 +591,9 @@ static void intervals(void)
 
 /* Checks that MakeRequestedSpace gives push_buffer_reserve writable space
    for a request smaller than a segment, a whole segment and more than the
-   entire buffer. After the largest request, the limit must still leave
+   entire buffer. The first request is 0x2208 bytes: 0x800 words and the
+   0x208 bytes that push_buffer_reserve adds.
+   After the largest request, the limit must still leave
    writable space at the end of the buffer. */
 static void requested_space(void)
 {

@@ -3,12 +3,16 @@
    Start at mode_answer for long frames, mode_title for the displayed
    frame rate, or mode_events for message counts and handling times. */
 
-/* port_window_answer handles waiting messages on the presenting thread
-   at most once every 50 ms. The next gamepad read must see the input.
-   During a 2.5 s frame, check that calls every 20 ms keep the window
-   responsive and that the title changes from the frame rate to the
-   loading message. The mode has the presenting thread alone, and the
-   test's stopped clock (test_clock_stop). */
+/* mode_answer checks port_window_answer, which handles waiting messages
+   on the presenting thread at most once every 50 ms. The next gamepad
+   read must see the input. During a 2.5 s frame, check that calls every
+   20 ms keep the window responsive and that the title changes from the
+   frame rate to the loading message.
+
+   In this mode the window has no thread of its own. The presenting thread
+   owns it (wine_test.py sets HALO2_PORT_WINDOW_THREAD=0). Once the window
+   is open, test_clock_stop freezes the test's clock. From then on only
+   test_sleep advances it, so the number of answers is exact. */
 static int test_answered_elsewhere = -1;
 
 static void *answer_elsewhere(void *unused)
@@ -184,6 +188,8 @@ static void mode_answer(void)
 
 /* Check that the system shows the title the window reports and that
    each displayed rate agrees with the frame count and elapsed time.
+   The title has one decimal place, so a rate may be off by half a step
+   (0.05). The check allows 0.001 more.
    wine_test.py enables HALO2_PORT_WINDOW_TITLE_RATE for this mode.
    Present 160 frames 10 ms apart and minimize the window for the last 50.
    Count every frame since the previous update, including undrawn frames.
@@ -246,7 +252,13 @@ static void mode_title(void)
 
 /* The events mode checks message counts and timings, first with an empty
    queue, then with input, a repaint and an application message waiting.
-   It also checks that the gamepad reads match those in the input mode. */
+   It also checks that the gamepad reads match those in the input mode.
+   Last it pauses the frames, starts them again and counts the calls that
+   change the title (events_title).
+
+   wine_test.py runs the mode twice. In the second run, marked +own, the
+   window has a thread of its own that handles the messages. Then settles
+   is set, and each frame and read of the test waits for that thread. */
 
 /* Fill parts with the seconds spent on each part of event handling at
    source between snapshots a and b. Use the nanosecond counters because

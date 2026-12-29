@@ -1,4 +1,7 @@
-/* A flight script seats two players. Check who gets a seat, who waits and when the others can return. */
+/* A flight script seats two players. Check who gets a seat, who waits and when the others can return.
+   The game's respawn delay is three seconds. While everybody rides on the ground, each try starts it again.
+   So 10 seconds show that nobody comes back, and 4 seconds are enough once somebody is on foot.
+   While the vehicle is in the air the delay runs out, and 1 second is enough after that. */
 
 #include "game.h"
 #include "object_transforms.h"
@@ -18,7 +21,7 @@ static long seated;                   /* whom the script seated */
 
 short vehicle_load_units_from_list(long, long, long list)
 {
-	long reference, unit = script_list_head_object(list, &reference);
+	long reference, unit = object_list_begin_walk(list, &reference);
 	if (unit == NONE)
 		return 0;
 	long rider = slot_of(unit);
@@ -133,7 +136,8 @@ static void no_room_beside_a_car()
 	check(!players_without_unit() && moved_to == (real)MACHINE, "and the next try comes at once");
 }
 
-/* The flight also delays a retry already pending at a script flag. */
+/* The flight also delays a retry already pending at a script flag. The script places player 0 at flag 8,
+   and player 2, the partner of player 0, finds no room there. */
 static void no_room_before_the_flight()
 {
 	campaign_begin(4);

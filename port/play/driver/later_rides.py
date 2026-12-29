@@ -7,13 +7,14 @@ from driver.geometry import flat, half_turn, heading
 from driver.later_steps import SLOW, SLOW_SPEED
 from driver.look import LET_GO, move_stick
 from driver.objects import INDEX_MASK, NONE
-from driver.other_player import OWN_APPROACH_TICKS, OWN_SIDES, SEAT_BEHIND, offered_seat
+from driver.other_player import CAR_HOLD, OWN_APPROACH_TICKS, OWN_SIDES, SEAT_BEHIND, SEAT_BESIDE, offered_seat
 from driver.planned_walk import RUN
 from driver.watches import parked_specs, triple
 
 RUN_UP, IN_AIR = 130, 100   # ticks a run-up and the jump after it may take
-# ticks of the way round it to a side, and of the stand there, before the next side
+# ticks for the way round a parked vehicle to one of its sides, and for the stand there, before the next side is tried
 ROUND_FOR, BESIDE_FOR = 400, 120
+# the read of what the game offers the first player to use, a seat among them (offered_seat)
 OFFER = watches.other_specs(1).offer
 CAR_PREFERENCE = 8.0        # subtract this distance from the car already being pursued
 ON_CAR = 3.4                # how near the middle of a car the action button takes the unit onto it
@@ -29,6 +30,7 @@ class LaterRides:
 
     def later_spring(self, seconds, tick, reads, pos, fw, goal, place, front, edge):
         """Jump across a wide gap. Start at front, run toward place and press the jump button just before edge.
+        The press goes into the script once the edge is 16 ticks of the run away or nearer.
         Restart the approach if someone blocks the run long enough for it to time out."""
         s, r = self.s, self.s.get("later_spring")
         if r and not 0 <= tick - r["t"] <= (IN_AIR if r["up"] else RUN_UP):
@@ -74,15 +76,19 @@ class LaterRides:
     def later_take(self, seconds, tick, reads, pos, fw, goal, objects):
         """Into the seat of the last of these parked vehicles: from one side after the other, the view on it, and the
         action button held once the game offers the seat. With more players the first of them is the wingman's
-        (shared_campaign.py hands it on); a level parks none for any other."""
-        s, t = self.s, self.s.get("later_take")
-        if not t or t["t"] > tick + 2 or tick - t["t"] > 300:
-            t = s["later_take"] = {"since": tick, "side": 0, "at": tick, "held": -1000, "beside": False}
-        t["t"] = tick
+        (shared_campaign.py hands it on); a level parks none for any other.
+        s["later_take"] keeps "since", the tick this began; "t", the tick of the last sample; "side", the count of sides
+        tried; "beside", whether the unit is at that side; "at", the tick its way round or its stand there began; and
+        "held", the tick of the last press."""
+        s, boarding = self.s, self.s.get("later_take")
+        seen_at = boarding["t"] if boarding else None
+        if not boarding or seen_at > tick + 2 or tick - seen_at > 300:
+            boarding = s["later_take"] = {"since": tick, "side": 0, "at": tick, "held": -1000, "beside": False}
+        boarding["t"] = tick
         cars = self.parked(reads, objects)
         two = self.wingman is not None and self.o["menus"].startswith("shared") and len(cars) > 1
         s["other_car"] = cars[0] if two else None
-        if two and self.wingman_still_boards(tick - t["since"]):
+        if two and self.wingman_still_boards(tick - boarding["since"]):
             if flat(pos, cars[0]["place"]) > 5.0:
                 self.later_go(seconds, tick, reads, pos, fw, goal, {"point": cars[0]["place"], "near": 4.0})
             else:
@@ -92,51 +98,54 @@ class LaterRides:
             self.later_stop()
             return
         offer, at = reads.get(OFFER), cars[-1]["place"]
-        if tick - t["held"] < 60:
+        if tick - boarding["held"] < CAR_HOLD:
             return
         if offered_seat(offer) == 0:
-            t["held"] = tick
+            boarding["held"] = tick
             self.log("t%d %s: the seat is offered, the action button from %s" % (tick, goal, self.where(pos)))
             self.press_seat_action()
         elif flat(pos, at) > 3.5:
             self.later_go(seconds, tick, reads, pos, fw, goal, {"point": at, "near": 2.6})
-            t["at"] = tick
+            boarding["at"] = tick
         else:
-            self.round_parked(tick, pos, fw, t, at, heading((0.0, 0.0), cars[-1]["forward"]))
+            self.round_parked(tick, pos, fw, boarding, at, heading((0.0, 0.0), cars[-1]["forward"]))
 
     @staticmethod
     def parked(reads, objects):
-        """Those of a script's vehicles that are read, as another player's part takes them."""
+        """Return the vehicles with these script object numbers that can be read, in the same order. Each is a
+        dictionary in the form that OtherPlayer.look takes for a car: "handle", "place", "forward", "seats", and "own"
+        for a vehicle that is not the first player's."""
         got = []
         for n in objects:
             handle, place, ahead = (reads.get(w) for w in parked_specs(n))
             place, ahead = triple(place), triple(ahead)
             if isinstance(handle, int) and handle & INDEX_MASK != NONE and place and ahead:
                 got.append({"handle": handle & 0xffffffff, "place": place, "forward": ahead, "seats": 2,
-                            "own": True, "object": n})
+                            "own": True})
         return got
 
-    def round_parked(self, tick, pos, fw, t, at, head):
+    def round_parked(self, tick, pos, fw, boarding, at, head):
         """Round a parked vehicle to one of its sides, from behind first, and in to its seat from there: a unit that
         stands upon it is offered nothing."""
-        side = head + math.radians(OWN_SIDES[t["side"] % len(OWN_SIDES)])
+        side = head + math.radians(OWN_SIDES[boarding["side"] % len(OWN_SIDES)])
         here = heading(at, pos)
         by = half_turn(math.degrees(side - here))
-        if not t["beside"]:
+        side_since = boarding["at"]
+        if not boarding["beside"]:
             way = here + math.radians(max(-40.0, min(40.0, by)))
             to = at[0] + 2.2 * math.cos(way), at[1] + 2.2 * math.sin(way), pos[2]
             if flat(pos, at) > 1.7 and abs(by) < 15.0:
-                t.update(beside=True, at=tick)
-            elif tick - t["at"] > ROUND_FOR:
-                t.update(side=t["side"] + 1, at=tick)       # (something stands on the way round)
+                boarding.update(beside=True, at=tick)
+            elif tick - side_since > ROUND_FOR:
+                boarding.update(side=boarding["side"] + 1, at=tick)       # (something stands on the way round)
             else:
                 self.step_to(pos, fw, to, approach_ticks(flat(pos, to)), tick, pace=0.8)
             return
-        spot = (at[0] - SEAT_BEHIND * math.cos(head) + 0.9 * math.cos(side), at[1] - SEAT_BEHIND * math.sin(head) +
-                0.9 * math.sin(side), pos[2])
-        if tick - t["at"] > BESIDE_FOR:
-            t.update(side=t["side"] + 1, at=tick, beside=False)
-        elif flat(pos, spot) > 0.25 and tick - t["at"] < OWN_APPROACH_TICKS:
+        spot = (at[0] - SEAT_BEHIND * math.cos(head) + SEAT_BESIDE * math.cos(side),
+                at[1] - SEAT_BEHIND * math.sin(head) + SEAT_BESIDE * math.sin(side), pos[2])
+        if tick - side_since > BESIDE_FOR:
+            boarding.update(side=boarding["side"] + 1, at=tick, beside=False)
+        elif flat(pos, spot) > 0.25 and tick - side_since < OWN_APPROACH_TICKS:
             self.step_to(pos, fw, spot, approach_ticks(flat(pos, spot)), tick, pace=0.7)
         else:
             self.look_to(at, pos, fw, tick, 8.0)

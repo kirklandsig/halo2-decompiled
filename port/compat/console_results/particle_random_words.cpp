@@ -1,8 +1,9 @@
-// Check the four random words that src/particle_spawning.cpp gives a new particle.
-// The first draw sets the collision countdown. Each word is the upper half of one of the next four draws.
-// Without optimization the fraction of a draw is rounded before it is cut to a word, and one in 150 comes out one lower.
+// Check the four random words that src/effects/particle_spawning.cpp gives a new particle.
+// The first draw sets the collision countdown. Each of the next four draws advances the 32-bit seed.
+// The console stores its upper 16 bits as the particle's word. Without optimization the port rounds
+// the random fraction before converting it to a word. About one word in 150 comes out one lower.
 
-#include "../../../src/particle_spawning.cpp"
+#include "../../../src/effects/particle_spawning.cpp"
 #include "check.h"
 
 static s_random_globals port_random;

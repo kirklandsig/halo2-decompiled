@@ -1,7 +1,8 @@
-// A blow on a collection of shapes takes its sound from the first child's material. Check that the two virtual
-// calls pass the child key and the buffer in the right argument slots.
+// A blow on a collection of shapes takes its sound from the first child's material. The game asks the collection
+// for the first child's key and then for that child. Check that the second virtual call passes the key and
+// the buffer in the right argument slots.
 
-#include "../../../src/physics_model_shapes.cpp"
+#include "../../../src/physics/physics_model_shapes.cpp"
 #include "check.h"
 
 s_tag_instance *g_tag_instances;
@@ -9,6 +10,7 @@ static bool port_child_buffer_given;
 static long port_asked_key;
 static long const port_first_child_key = 0x1234;
 
+/* Every key but zero names a global material here. The game only asks whether the result is null. */
 s_global_material *global_material_get_by_key(long key) { return (s_global_material *)key; }
 
 /* Match the virtual function slots of a shape collection. The empty functions keep the other slots in place. */
@@ -47,14 +49,14 @@ static void port_test(void)
 	static s_shape_material_indices material;
 	static s_physics_model_material entries[] = { { 11, 22, 33 }, { 44, 55, 66 } };
 	static s_physics_rigid_body body;
-	static s_shape_block_table definition;
+	static s_physics_model_tag definition;
 	static s_tag_instance tags[1];
 	short index = -7;
 
 	material.material_index = 1; /* The second entry has global material key 55. */
 	material.surface_material_index = 9; /* The surface material index is returned separately. */
-	s_port_shape child(_havok_shape_type_capsule, &material, NULL);
-	s_port_shape collection(_havok_shape_type_collection, NULL, &child);
+	s_port_shape child(_physlib_shape_type_capsule, &material, NULL);
+	s_port_shape collection(_physlib_shape_type_collection, NULL, &child);
 	body.shape = &collection;
 	definition.rigid_bodies = &body;
 	definition.materials = entries;

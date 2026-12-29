@@ -53,8 +53,9 @@ void *port_memcpy(void *destination, const void *source, size_t count)
 }
 #endif
 
-/* Map console drive names when the runtime is linked. Standalone
-   callers can pass host paths directly. */
+/* Writes the host's path for a console path to host_path. Returns 0, or -1
+   if it fails. It is in port/runtime/paths.c. A program linked without that
+   folder has no such function, and its callers can pass host paths directly. */
 extern int port_host_path(const char *console_path, char *host_path, size_t size)
 	__attribute__((weak));
 #ifndef __ELF__

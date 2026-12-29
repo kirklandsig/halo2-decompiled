@@ -32,7 +32,9 @@
 #define TEST_DRAWS 12
 #define TEST_TRIANGLES 48
 
+/* the values of port_raster_coarse_value, and how many there are */
 enum test_coarse_mode { TEST_COARSE_OFF, TEST_COARSE_ON, TEST_COARSE_CHECK, TEST_COARSE_MODES };
+/* the places of the check's three counts in port_raster_coarse_counts */
 enum { TEST_TRIMMED_BOXES, TEST_SKIPPED_PIXELS, TEST_WRONG_PIXELS };
 
 struct test_draw
@@ -40,7 +42,9 @@ struct test_draw
 	struct port_triangle triangles[TEST_TRIANGLES];
 	struct port_pixel_state pixel;
 	unsigned count;
-	int set, box[4];        /* before the draw: the depth words of a box set to WORD */
+	/* With SET, the depth words of a box (left, right, top, bottom, the last ones included) are set to WORD
+	   before the draw. WORD has the depth in its upper 24 bits and the stencil in the lower 8. */
+	int set, box[4];
 	DWORD word;
 };
 static struct test_draw test_draws[TEST_DRAWS];
@@ -53,6 +57,10 @@ static float test_far(float least, float most)
 	return powf(10.0f, least + (most - least) * test_part());
 }
 
+/* Fills D with a random draw: the box of depth words to set before it, the depth test, now and then an alpha
+   test and the stencil, then the triangles. A draw has one to three triangles about 400 pixels wide, or a mesh of
+   triangles of about 60 or 14 pixels. NEAR is the distance from the eye that all of them lie around. STEEP lets one
+   triangle in four run far into the depth, and THIN makes one in six nearly a line. */
 static void test_make_draw(struct test_draw *d)
 {
 	static DWORD const compare[] = { D3DCMP_LESSEQUAL, D3DCMP_LESSEQUAL, D3DCMP_LESSEQUAL, TEST_CMP_LESS,

@@ -187,7 +187,10 @@ static void port_frame_notes_textures(struct port_notes *file)
 	}
 }
 
-/* the game's clock over a stop, a card lost, draws made as one */
+/* Report the vertical blanks held back or left out when the device or the
+   program stops for long, the graphics devices lost, the skipped frames
+   whose draws still went to the host device, the draws merged into the one
+   before, and the subgroup lanes the shaders use. */
 static void port_frame_notes_stops(struct port_notes *file)
 {
 	{
@@ -222,7 +225,9 @@ static void port_frame_notes_stops(struct port_notes *file)
 		port_vulkan_on() ? port_vulkan_subgroup_lanes() : 0ul);
 }
 
-/* the copies back that remain, by what asked */
+/* Report, by kind, the copies from the backend's images to the memory that
+   a texture read, a clear of some channels or a parked image needs. Then
+   report the clears and the parked depth images that need no such copy. */
 static void port_frame_notes_back_kinds(struct port_notes *file)
 {
 	char kinds[1536];
@@ -238,7 +243,10 @@ static void port_frame_notes_back_kinds(struct port_notes *file)
 		"host device (no copy back)\t%lu\n", port_vulkan_on() ? port_vulkan_depth_carried() : 0ul);
 }
 
-/* the waits: for the software path's queue, for the card */
+/* Report the waits for the software path's queued draws and for the
+   graphics card. This section also reports the triangles left out outside
+   a draw's rectangle, the frames drawn and left out, and the textures let
+   go. visibility holds the counts from port_visibility_counts. */
 static void port_frame_notes_waits(struct port_notes *file, unsigned long const visibility[PORT_VISIBILITY_COUNTS])
 {
 	PORT_NOTE(file, "waits for the software path's queued draws (port_raster_finish)\t%lu\n",
@@ -258,7 +266,9 @@ static void port_frame_notes_waits(struct port_notes *file, unsigned long const 
 				used += (size_t)snprintf(steps + used, sizeof(steps) - used, "%s%s %lu (%lu long, %llu ms)",
 					used ? ", " : "", names[i], asked.waits[i], asked.longer[i],
 					asked.ns[i] / 1000000ull);
-		/* The 20 us threshold applies only to the count. The time includes every measured wait. */
+		/* Report all wait requests, the number of measured waits that take
+		   at least 20 microseconds, and the total time of all measured waits.
+		   The word "long" marks the second count. */
 		PORT_NOTE(file, "time: waits for every queued draw by the step that asked (those of 20 us or more, their time)\t%s\n",
 			used ? steps : "none");
 		{
@@ -341,7 +351,9 @@ static void port_frame_notes_vertices(struct port_notes *file)
 			reuse_different);
 		PORT_NOTE(file, "vertices run by the decoded program and by the words' interpreter and compared (the vertex "
 			"plan's check), of them that differed\t%lu, %lu\n", checked, different);
-		/* Both stream and immediate draws contribute to these counts. */
+		/* Count runs of four lanes and the vertices they process.
+		   The label mentions only stream draws. Immediate draws also
+		   reach port_program_block through port_program_run_block. */
 		PORT_NOTE(file, "vertices run four at once (draws from the streams): the runs, and the vertices they ran\t"
 			"%lu, %lu\n", four_runs, four_lanes);
 	}
@@ -454,7 +466,9 @@ static void port_frame_notes_pixels(struct port_notes *file)
 		"a volume is read (read as one slice)\t%lu, %lu\n", port_pixel_counts.volume_as_flat,
 		port_pixel_counts.flat_as_volume);
 	PORT_NOTE(file, "draws with a stage in a texture mode not run yet\t%lu\n", port_pixel_counts.texture_modes_unknown);
-	/* which modes and formats those were (number: stages) */
+	/* Report the number of stages for each unknown mode and format.
+		   The labels say "draws", but several stages of one draw can
+		   contribute to the same count. */
 	port_frame_notes_numbers(file, "of them, by the stage's texture mode (mode: draws)", port_pixel_unread.modes, 32);
 	port_frame_notes_numbers(file, "draws with a texture of a format not read yet, by its format code (code: draws)",
 		port_pixel_unread.formats, 256);
@@ -587,11 +601,11 @@ static void port_frame_notes_checked_pixels(struct port_notes *file, unsigned lo
 		c[PORT_VKP_DEPTH_ONE_STEP]);
 	PORT_NOTE(file, "depths more than a step apart: where the alpha test was within a step of its reference, at the "
 		"near plane's test, at the far plane, at a depth test a step apart, where the alpha test was within four "
-		"steps, none of these\t%lu, %lu, %lu, %lu, %lu, %lu\n", c[PORT_VKP_FAR_ALPHA], c[PORT_VKP_FAR_CLIP],
-		c[PORT_VKP_FAR_CLIP_FAR], c[PORT_VKP_FAR_TEST], c[PORT_VKP_FAR_ALPHA_FOUR], c[PORT_VKP_FAR_OTHER]);
+		"steps, none of these\t%lu, %lu, %lu, %lu, %lu, %lu\n", c[PORT_VKP_APART_ALPHA], c[PORT_VKP_APART_NEAR_PLANE],
+		c[PORT_VKP_APART_FAR_PLANE], c[PORT_VKP_APART_TEST], c[PORT_VKP_APART_ALPHA_FOUR], c[PORT_VKP_APART_OTHER]);
 	PORT_NOTE(file, "pixels of the checked depth buffers the software path decided on such a close call, in the same "
-		"order\t%lu, %lu, %lu, %lu, %lu\n", c[PORT_VKP_MARK_ALPHA], c[PORT_VKP_MARK_CLIP],
-		c[PORT_VKP_MARK_CLIP_FAR], c[PORT_VKP_MARK_TEST], c[PORT_VKP_MARK_ALPHA_FOUR]);
+		"order\t%lu, %lu, %lu, %lu, %lu\n", c[PORT_VKP_MARK_ALPHA], c[PORT_VKP_MARK_NEAR_PLANE],
+		c[PORT_VKP_MARK_FAR_PLANE], c[PORT_VKP_MARK_TEST], c[PORT_VKP_MARK_ALPHA_FOUR]);
 	PORT_NOTE(file, "render targets the backend's pixel stage read as textures from their own images\t%lu\n",
 		c[PORT_VKP_TARGET_READS]);
 }

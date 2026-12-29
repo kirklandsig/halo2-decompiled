@@ -15,7 +15,10 @@ there.
 
 docs/menu_run.md explains a run: what a copy is, the files it writes under build/port/TAG/menu-run/NAME/, kept drives,
 profiles, a game to its end, guests, and Windows programs. menu_plans.py has the plans. The runner ends only the copies it
-started, and never a Windows one: that ends itself."""
+started, and never a Windows one: that ends itself.
+
+Start at main, which makes the copies and starts them. During follow, ImageReaders.look reads each copy's screens
+about once a second and Planner.step (menu_planner.py) moves its plan on. summary puts together the lines of summary.txt."""
 import argparse
 import glob
 import os
@@ -38,9 +41,9 @@ from menu_planner import Guests, Planner                                        
 from menu_plans import GAME_PLANS, GAME_SECONDS, HOST_GAME, JOIN_FAILURES, MOVE_WAIT, PLANS, QUIT_AFTER, QUIT_SECONDS, \
     QUIT_STAGGER, RESULTS_SECONDS, SETTLE, SIGN_IN_SCREEN, TO_MAIN_MENU, TO_SYSTEM_LINK, plan_of                # noqa: E402, F401
 from menu_report import TIME_SIGNAL, WINDOWS_GRACE_SECONDS, summarise                                       # noqa: E402
-from menu_screens import LOBBY_SCREEN, RESULTS_SCREEN, SESSION_IN_GAME, SESSION_MANAGER, SESSION_MARK, SESSION_OBJECT, \
-    SESSION_POST_GAME, SESSION_PRE_GAME, WINDOW_MANAGER, AccountList, ChoiceDialog, Names, PauseList, ProfileList, \
-    Results, ResultsScreen, Screens, Session, image_symbols                                                 # noqa: E402, F401
+from menu_screens import ALL_DATA_KINDS, LOBBY_SCREEN, RESULTS_SCREEN, SESSION_IN_GAME, SESSION_MANAGER, SESSION_MARK, \
+    SESSION_OBJECT, SESSION_POST_GAME, SESSION_PRE_GAME, WINDOW_MANAGER, AccountList, ChoiceDialog, Names, PauseList, \
+    ProfileList, Results, ResultsScreen, Screens, Session, first_data_addresses, image_symbols                # noqa: E402, F401
 
 KILL_AFTER = 10                     # seconds from the time limit's signal to a Linux copy's end by force
 
@@ -307,9 +310,9 @@ def make_copy(args, name, script, folder, guests, made_guests):
     return c
 
 
-class Kind:
-    """What the copies of one kind, Linux or Windows programs, are read with:
-    each kind has an image of its own, and so its own addresses."""
+class ImageReaders:
+    """Read the copies that share one executable. Linux and Windows
+    programs have separate symbol addresses."""
 
     def __init__(self, image, watched, frame_samples):
         self.image = image
@@ -320,15 +323,15 @@ class Kind:
         self.watch = Watch(image, watched) if watched else None
         self.frame_times = FrameTimes(image, frame_samples)
 
-    def serve(self, copy, copies, profile_name):
-        """Gives the copy's planner what it reads the copy's memory with."""
+    def connect_planner(self, copy, copies, profile_name):
+        """Give the planner its memory readers, the names of joining peers and its requested profile."""
         p = copy.planner
         p.read_list = lambda: self.profiles.read(copy)
         p.read_accounts = lambda: self.accounts.read(copy)
         p.read_pause = lambda: self.pause.read(copy)
         p.read_choice = lambda: self.choice.read(copy)
         p.read_review = lambda: self.review.read(copy)
-        p.read_house = lambda: self.session.read_session_details(copy)
+        p.read_session_details = lambda: self.session.read_session_details(copy)
         p.peers = [o.name for o in copies if o is not copy and o.planner and any(step[0] == "join" for step in o.planner.steps)]
         p.profile_name = profile_name
 
@@ -354,14 +357,9 @@ class Kind:
             seen.setdefault(name, t)
 
 
-def fight_symbols(image, wanted):
-    """{name: address} of the data symbols WANTED (menu_fight.py's)."""
-    found = {}
-    for address, kind, name in image_symbols(image)[0]:
-        plain = Names.plain(name)
-        if kind in "bBdDrR" and plain in wanted:
-            found.setdefault(plain, address)
-    return found
+def is_windows_copy(copy):
+    """Return the key for the copy's image and readers, True for Windows and False for Linux."""
+    return copy.windows is not None
 
 
 def fight_log(copy):
@@ -375,20 +373,21 @@ def fight_log(copy):
     return log
 
 
-def make_fighters(args, copies, kinds):
+def make_fighters(args, copies, readers):
     """A player for each copy that fights (menu_fight.py), which a thread of its
     own moves on once a frame of the copy."""
     fighting = [c for c in copies if c.planner and ("fight",) in c.planner.steps]
     if not fighting:
         return
-    symbols = dict((k, fight_symbols(kind.image, menu_fight.SYMBOLS)) for k, kind in kinds.items())
+    symbols = {windows: first_data_addresses(reader.image, menu_fight.SYMBOLS, ALL_DATA_KINDS)
+               for windows, reader in readers.items()}
     for found in symbols.values():
         lacks = [n for n in menu_fight.SYMBOLS if n not in found]
         if lacks:
             sys.exit("--fight: the image has no %s" % ", ".join(lacks))
     for c in fighting:
-        c.fighter = menu_fight.Fighter(c, symbols[c.windows is not None], c.planner.pad_file, log=fight_log(c),
-                               fires=not args.fight_copy or c.name in args.fight_copy)
+        c.fighter = menu_fight.Fighter(c, symbols[is_windows_copy(c)], c.planner.pad_file, log=fight_log(c),
+                                      fires=not args.fight_copy or c.name in args.fight_copy)
 
 
 # ---------------------------------------------------------------- the start
@@ -416,7 +415,7 @@ def environment(args, copy, base, others):
     if args.graphics == "vulkan":
         env["HALO2_PORT_GRAPHICS"] = "vulkan"
     env.update((k, v) for k, _, v in (e.partition("=") for e in args.env))
-    if copy.windows is not None:
+    if is_windows_copy(copy):
         whole_game.settings_for_windows(env, args.seconds)
     with open(os.path.join(copy.folder, "environment.txt"), "w") as f:
         f.write("".join("%s=%s\n" % (k, env[k]) for k in sorted(env) if k.startswith(("HALO2_PORT_", "PORT_ONLINE_"))))
@@ -429,7 +428,7 @@ def start_copy(args, copy, env, start, wine, link, number):
     desktop_link's module."""
     more = dict(cwd=copy.folder, stdin=subprocess.DEVNULL, env=env)
     with open(os.path.join(copy.folder, "stdout.txt"), "wb") as stdout:
-        if copy.windows is None:
+        if not is_windows_copy(copy):
             copy.proc = subprocess.Popen([copy.image], stdout=stdout, stderr=subprocess.PIPE, **more)
             follow, source, kind = copy.reader, copy.proc.stderr, ""
         elif link is None:
@@ -465,13 +464,13 @@ def guests_play(copy, history):
 
 # ---------------------------------------------------------------- the run
 
-def why_to_end(args, copies, cache, until, asked, t):
-    """Why the run ends before its time, or None. UNTIL: --until-cached's
-    slots; ASKED: the signals the runner got; T: the run's second."""
+def why_to_end(args, copies, cache, wanted_slots, asked, t):
+    """Return the reason for ending early, or None. At second t, check the plans,
+    the slots requested by --until-cached, joins and any signals in asked."""
     planned = [c for c in copies if c.planner]
     if planned and len(planned) == len(copies) and all(c.planner.done() and t >= c.planner.wait_until for c in planned):
         return "every plan is done"
-    if until and all(cache.holds(c, until) for c in copies):
+    if wanted_slots and all(cache.holds(c, wanted_slots) for c in copies):
         return "every copy's cache holds slots %s" % args.until_cached
     joins = [c.planner.join_ended for c in planned if c.planner.join_ended is not None]
     if args.end_after_join is not None and joins and t >= min(joins) + args.end_after_join:
@@ -479,7 +478,7 @@ def why_to_end(args, copies, cache, until, asked, t):
     return "the runner was asked to end (signal %d)" % asked[0] if asked else None
 
 
-def follow(args, copies, kinds, cache, until, asked, start):
+def follow(args, copies, readers, cache, wanted_slots, asked, start):
     """Looks at the copies and moves their plans on, until every copy has ended,
     the time is up or there is a reason to end before that: (the run's second
     then, that reason or None)."""
@@ -496,12 +495,12 @@ def follow(args, copies, kinds, cache, until, asked, start):
             running = [c for c in copies if c.proc.poll() is None]
             for c in running:
                 cache.look(c, now - start)
-                kinds[c.windows is not None].look(c, now - start, history)
+                readers[is_windows_copy(c)].look(c, now - start, history)
             for c in running:
                 if c.planner and c.proc.poll() is None:
                     c.planner.step(now - start, c.screen_log[-1][1] if c.screen_log else None, history)
             next_look = now + 1
-        why = why_to_end(args, copies, cache, until, asked, now - start)
+        why = why_to_end(args, copies, cache, wanted_slots, asked, now - start)
         if why or now - start >= args.seconds:
             if why:
                 print("  %.0f s: %s" % (now - start, why), flush=True)
@@ -521,18 +520,20 @@ def follow(args, copies, kinds, cache, until, asked, start):
 
 
 def end_copies(copies, limit, early):
-    """Ends the copies. A Linux copy gets the time limit's signal. No Windows
-    copy is signalled or stopped: when the run ends EARLY each one with a pad is
-    asked to end itself, and at its time limit (LIMIT, by the clock) each does."""
+    """Ends the copies and waits for them. A Linux copy gets the time limit's
+    signal, and is killed if it still runs KILL_AFTER seconds later. No Windows
+    copy is signaled or stopped: when the run ends EARLY each one with a pad is
+    asked to end itself, and at its time limit (LIMIT, by the clock) each does.
+    The wait for them ends WINDOWS_GRACE_SECONDS after that limit."""
     for c in copies:
         if c.proc.poll() is None:
             c.signalled = True
-            if c.windows is None:
+            if not is_windows_copy(c):
                 c.proc.send_signal(TIME_SIGNAL)
             elif early and not c.ask_end():
                 print("  copy %s has no pad file: it runs to its time limit" % c.name, flush=True)
     for of_wine, until in ((False, time.time() + KILL_AFTER), (True, limit + WINDOWS_GRACE_SECONDS)):
-        waited = [c for c in copies if (c.windows is not None) == of_wine]
+        waited = [c for c in copies if is_windows_copy(c) == of_wine]
         while time.time() < until and any(c.proc.poll() is None for c in waited):
             time.sleep(0.2)
         if not of_wine:
@@ -541,12 +542,16 @@ def end_copies(copies, limit, early):
                     c.proc.kill()
 
 
-def summary(args, copies, kinds, cache, run_dir, ended, why, seconds):
+def summary(args, copies, readers, cache, run_dir, ended, why, seconds):
     """The lines of summary.txt. The run ENDED at that second, WHY if not by its
     limit; SECONDS: with the copies' own ends."""
-    on_windows = [c.name for c in copies if c.windows is not None]
-    programs = "" if not on_windows else " (Windows programs under Wine, %s.dll)" % args.windows_library \
-        if len(on_windows) == len(copies) else " (%s: Windows program%s under Wine, %s.dll; the rest Linux programs)" % (
+    on_windows = [c.name for c in copies if is_windows_copy(c)]
+    if not on_windows:
+        programs = ""
+    elif len(on_windows) == len(copies):
+        programs = " (Windows programs under Wine, %s.dll)" % args.windows_library
+    else:
+        programs = " (%s: Windows program%s under Wine, %s.dll; the rest Linux programs)" % (
             ", ".join(on_windows), "" if len(on_windows) == 1 else "s", args.windows_library)
     lines = ["menu run %s: tag %s, %d copies%s, %s graphics%s, %s, limit %d s, %.1f s in all" % (
         os.path.basename(run_dir), args.tag, len(copies), programs, args.graphics,
@@ -557,12 +562,13 @@ def summary(args, copies, kinds, cache, run_dir, ended, why, seconds):
                                                 if args.root_files else ""))
     if why:
         lines.append("ended at %.0f s: %s" % (ended, why))
-    names = dict((k, Names(kind.image)) for k, kind in kinds.items())
+    names = {windows: Names(reader.image) for windows, reader in readers.items()}
     for c in copies:
         cache.look(c, seconds)
-        lines += summarise(c, names[c.windows is not None], ended)
+        windows = is_windows_copy(c)
+        lines += summarise(c, names[windows], ended)
         others = [o.name for o in copies if o is not c]
-        lines += kinds[c.windows is not None].frame_times.lines(
+        lines += readers[windows].frame_times.lines(
             c.name, [join + (others,) for join in (c.planner.join_windows if c.planner else [])])
         held = cache.log.get(c.name, [])
         lines.append("  map cache slots (each change: the map its finished copy holds): %d" % len(held))
@@ -573,7 +579,7 @@ def summary(args, copies, kinds, cache, run_dir, ended, why, seconds):
 def tidy(copies, keep):
     """Takes the last frame's file away, and the drives unless they are kept."""
     for c in copies:
-        if c.windows is not None and c.status is None:
+        if is_windows_copy(c) and c.status is None:
             continue              # still running: its files are its own until it ends
         for f in (os.path.join(c.folder, "frame.bmp"), os.path.join(c.folder, "frame.bmp.txt")):
             if os.path.exists(f):
@@ -589,8 +595,8 @@ def main():
     check_options(args, scripts)
     profiles = named_profiles(args, scripts)
     guests, made_guests = counted("--guests", args.guests, scripts), counted("--make-guests", args.make_guests, scripts)
-    until = [int(s, 0) for s in args.until_cached.split(",")] if args.until_cached else None
-    if until and not all(any(s == slot for _, slot in CACHE_SLOTS) for s in until):
+    wanted_slots = [int(s, 0) for s in args.until_cached.split(",")] if args.until_cached else None
+    if wanted_slots and not set(wanted_slots).issubset(slot for _, slot in CACHE_SLOTS):
         sys.exit("--until-cached: slots 0 to 5")
     Planner.taps, Planner.profile_want = args.taps, args.profile
     Planner.failures_allowed, Planner.game_seconds = args.join_failures, args.game_seconds
@@ -613,13 +619,14 @@ def main():
             c.windows = (c.image, preferred)
         copies.append(c)
     frame_samples = {}                  # of every copy together, so that a join's lines can name the other copies' frames
-    kinds = dict((k, Kind(image, args.watch, frame_samples)) for k, image in images.items())
+    readers = {windows: ImageReaders(image, args.watch, frame_samples) for windows, image in images.items()}
     for c in copies:
         if c.planner:
-            if kinds[c.windows is not None].screens.manager is None:
+            reader = readers[is_windows_copy(c)]
+            if reader.screens.manager is None:
                 sys.exit("the image has no %s: the plans cannot see the screens" % WINDOW_MANAGER)
-            kinds[c.windows is not None].serve(c, copies, profiles.get(c.name, profiles.get(None)))
-    make_fighters(args, copies, kinds)
+            reader.connect_planner(c, copies, profiles.get(c.name, profiles.get(None)))
+    make_fighters(args, copies, readers)
 
     asked = []                          # a TERM or INT signal to the runner: the run ends as at its time limit
     for number in (signal.SIGTERM, signal.SIGINT):
@@ -636,14 +643,14 @@ def main():
         env = environment(args, c, bases[number], bases[:number] + bases[number + 1:])
         start_copy(args, c, env, start, wine, link, number)
     cache = CacheSlots()
-    ended, why = follow(args, copies, kinds, cache, until, asked, start)
+    ended, why = follow(args, copies, readers, cache, wanted_slots, asked, start)
     for c in copies:
         # a Windows copy still running is left to end itself (status None)
-        c.status = c.proc.poll() if c.windows is not None else c.proc.wait()
+        c.status = c.proc.poll() if is_windows_copy(c) else c.proc.wait()
         snapshot(c, start)
     for c in copies:
         c.thread.join(5)
-    text = "\n".join(summary(args, copies, kinds, cache, run_dir, ended, why, time.time() - start)) + "\n"
+    text = "\n".join(summary(args, copies, readers, cache, run_dir, ended, why, time.time() - start)) + "\n"
     tidy(copies, args.keep)
     with open(os.path.join(run_dir, "summary.txt"), "w") as f:
         f.write(text)

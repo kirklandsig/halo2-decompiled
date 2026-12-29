@@ -1,18 +1,18 @@
 # port/menus/scripts/game-link-type-host.txt: a scripted gamepad in
 # port/runtime's format for the hosting copy of a system link pair that changes
-# the game type between two games (run with game-link-type-guest.txt at the
-# same time: python3 port/menus/run.py game-link-type-host game-link-
-# type-guest --parallel; base 51800, naming the guest's 51900, tags menus-f and
-# menus-g). As game-link-again-host.txt through the first game and B on its
-# post-game statistics, which brings both copies back to the lobby. There, with
-# the guest in, right and A open the squad settings, down and A the game types,
-# three ups (the list wraps) and A the fifth type, A its first variant: back on
-# the lobby, left and A on the start entry start a second game of the new type
-# on both copies. It has teams: the pause screen lists change teams (its fourth
-# entry), A opens it (0xc6), B and B. Then end game; the guest leaves through
-# the post-game statistics, B there goes back to the lobby, B leaves it alone,
-# and B out to the main menu and its dialog. Needs the player's executable
-# (port/menus/README.md, "Running it").
+# the game type between two games (run with game-link-type-guest.txt).
+# python3 port/menus/run.py game-link-type-host game-link-type-guest --parallel
+# The network port bases are 51800 here and 51900 on the guest.
+# The build tags are menus-f for the host and menus-g for the guest.
+# As in game-link-again-host.txt, end game one and press B on the statistics
+# to return both copies to the lobby. Under Game Type, move up three times
+# to Capture the Flag (engine 1). Pick its first variant and start game two.
+# Change Teams (0xc6) now appears fourth on the pause screen. Open it,
+# back out twice and end the game. Once the guest leaves from the statistics,
+# return to the lobby alone and back out to the main menu and its dialog.
+# The first +SECONDS counts from the first level's start. Each later tap
+# counts from the preceding step, even in game two. Needs the player's
+# executable (port/menus/README.md, "Running it").
 # menus: --seconds 1620 --tag menus-f --online-loopback 51800,51900 --game-start --cache menus-game-f
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

@@ -10,7 +10,7 @@ import types
 from unittest import mock
 
 from winplay import image, script_threads, session
-from winplay.paths import ROOT
+from winplay.paths import ROOT, source_tree
 from winplay.tests.support import Skip, capture, check, scratch_folder
 from winplay.tests.stage import Stage
 from winplay.tests.worlds import LONG_INTEGER, SHORT_INTEGER, ScriptMemory
@@ -122,7 +122,8 @@ class ReaderStage:
         return script_threads.ScriptReader(self.link, self.map, every, *options)
 
     def poll(self, reader, second, mem):
-        """READER's look at the running image, MEM its open memory, at the run's SECOND."""
+        """Let READER poll the made-up image once, with both clocks set SECOND seconds into the run.
+        MEM is the image's open memory, None while there is no process yet."""
         watcher = types.SimpleNamespace(mem=mem, base=SCRIPTS_BASE, pid=None)
         with mock.patch("time.time", lambda: self.now + second), mock.patch("time.monotonic", lambda: self.now + second):
             reader.poll_and_sample(watcher, second)
@@ -136,7 +137,7 @@ class ReaderStage:
 def script_thread_kinds():
     """The word for each kind of script thread is the one that the game's own list of kinds has."""
     link = require_script_link()
-    with open(os.path.join(ROOT, "include", "hs_scheduler.h"), encoding="utf-8") as f:
+    with open(os.path.join(ROOT, source_tree.path_of("hs_scheduler.h")), encoding="utf-8") as f:
         kinds = re.findall(r"^\s*_hs_thread_kind_(\w+)", f.read(), re.M)
     assert [kind.replace(" ", "_") for kind in link.HS_THREAD_KINDS] == kinds, kinds
 
@@ -203,7 +204,9 @@ def script_time_back():
 
 @check
 def script_reader_faults():
-    """Check that sampling stops at FAULTS_MOST reader faults and that a missing script global gets a diagnostic."""
+    """Check what happens when the script reader is missing or fails.
+    Without port/link.py's reader a check is skipped. Sampling stops at FAULTS_MOST reader faults.
+    A missing script global gets a diagnostic."""
     with mock.patch.object(image, "load_link", return_value=None):
         try:
             require_script_link()
@@ -245,7 +248,7 @@ def script_options():
         assert not os.path.exists(stage.seen), "something ran"
 
 
-# what the start-up says of two threads' places, asked once
+# What the program's Windows start-up code writes to stderr for one request: where each of its two threads is.
 PLACES_SAID = """\
 port windows: the threads at request 1: 2 threads, up to 0 stack words each
 port windows: thread 0x00000024 (the main thread) at 0x00401200 (image base 0x00400000); stack pointer 0x0012ff00, top 0x00130000

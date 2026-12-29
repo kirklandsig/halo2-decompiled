@@ -1,6 +1,8 @@
 /* Test pads.py by opening the device named by the last argument.
-   Report its A button, address and left stick's X maximum, then print input events
-   except EV_SYN until ten seconds pass without input or a read fails. */
+   Check that each axis has the ends listed in axes. Then print whether it has an A button,
+   its address and STICK_MOST, and after them the input events except EV_SYN until ten
+   seconds pass without input or a read fails. Return 1 and print nothing if the device
+   cannot be opened, leaves a question unanswered or has an axis with other ends. */
 #define _GNU_SOURCE
 #include <fcntl.h>
 #include <linux/input.h>
@@ -36,13 +38,12 @@ int main(int count, char **words)
 	struct input_event event;
 	int fd = open(words[count - 1], O_RDWR | O_NONBLOCK);
 	struct pollfd wait = {fd, POLLIN, 0};
-	long got;
 	if (fd < 0 || ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(keys)), keys) < 0 || ioctl(fd, EVIOCGUNIQ(sizeof(where) - 1), where) < 0 ||
 		!axes_are_right(fd))
 		return 1;
 	printf("a %d address %s stick %d\n", keys[BTN_A / 8] >> BTN_A % 8 & 1, where, STICK_MOST);
 	fflush(stdout);
-	while (poll(&wait, 1, 10000) > 0 && (got = read(fd, &event, sizeof(event))) == sizeof(event))
+	while (poll(&wait, 1, 10000) > 0 && read(fd, &event, sizeof(event)) == sizeof(event))
 	{
 		if (event.type != EV_SYN)
 			printf("event %d %d %d\n", event.type, event.code, event.value);

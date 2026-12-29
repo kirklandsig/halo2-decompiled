@@ -1,14 +1,14 @@
 """The game's network session, its lobby's start and its player slots, read from memory and put into words."""
 from runner.memory import read_word, signed, signed_byte
 
-# The session manager (s_session_states, include/party_and_match_sessions.h): whether it is there, its state
+# The session manager (s_session_states, include/network/party_and_match_sessions.h): whether it is there, its state
 # (network_session_manager_current_state: 0 none, 1 pre game, 2 start game, 3 in game, 4 post game, 5 joining, 6
 # matchmaking, 7 start match, 8 in match, 9 post match) and its session. (tests/readings.py holds the offsets here to
 # the source.)
 SESSION_MANAGER = "g_session_lifecycle_state"
 MANAGER_INITIALIZED, MANAGER_STATE, MANAGER_SESSION = 0x0, 0x4, 0x34
 START_STATES = {2: "start game", 3: "in game", 7: "start match", 8: "in match"}
-# The session (c_network_game_session, include/network_session_records.h): its state, live from 3 to 8, and the
+# The session (c_network_game_session, include/network/network_session_records.h): its state, live from 3 to 8, and the
 # countdown's flag. A on a ready lobby's first entry (c_session_lobby_screen::handle_lobby_choice) goes through
 # session_lobby_start_countdown and asks the host to set that flag (network_session_set_countdown). The countdown
 # starts at 10 s and can be shortened. Maps may already be copying when it starts.
@@ -26,7 +26,7 @@ SESSION_PLAYER_MASK, SESSION_PLAYER_RECORDS = 0x111c, 0x1120
 PLAYER_RECORD_SIZE, PLAYER_RECORD_COUNT = 0x13c, 16
 PLAYER_RECORD_MEMBER, PLAYER_RECORD_SLOT, PLAYER_RECORD_ASKED, PLAYER_RECORD_SET = 0xc, 0x10, 0x18, 0xa8
 PROPERTIES_TEAM, PROPERTIES_HANDICAP = 0x7c, 0x7d       # a char, NONE for no team, and a byte
-# The four local player slots, one for each gamepad (s_player_slot_view, include/player_slots.h): whether a player is
+# The four local player slots, one for each gamepad (s_player_slot_view, player_slots.h): whether a player is
 # signed in, its user in the session (NONE for none), its profile index (a profile choice leaves out saved profiles
 # whose index a signed-in slot holds, except built-ins: player_slot_profile_in_use) and the gamepad that its sign-in
 # names, whose slot a sign-out clears
@@ -70,8 +70,9 @@ def read_members(mem, base):
 
 
 def read_slots(mem, base):
-    """The player slots' reading: for each of the four pads, when its slot is signed in, (profile handle, its sign-in
-    profile object's controller, its session user), else None; None when the memory cannot be read."""
+    """Return a tuple with an entry for each of the four pads, or None when the memory cannot be read.
+    The entry of a signed-in slot is (profile index, the controller that its sign-in profile names, session user).
+    The entry of any other slot is None."""
     out = []
     for pad in range(SLOT_COUNT):
         slot = base + pad * SLOT_SIZE
@@ -91,8 +92,9 @@ def read_slots(mem, base):
 
 
 def slots_words(row):
-    """One reading of the player slots in words: each pad's profile handle (hex) with the controller its sign-in profile
-    names and its session user, or '-', and which pads hold one handle."""
+    """Return one reading of the player slots in words. ROW is the second and then the four entries of read_slots.
+    A signed-in pad has its profile index in hex, the controller that its sign-in profile names and its session user.
+    Any other pad has '-'. The text calls the index a handle and names the pads that hold the same one."""
     words = []
     for entry in row[1:]:
         words.append("-" if entry is None else "0x%x (controller %d, session user %d)" % tuple(entry))

@@ -97,8 +97,9 @@ static void textured_quad(D3DTexture *texture)
 	D3DDevice_SetPixelShaderProgram(NULL);
 }
 
-/* the presented frame's bytes through a lock of the front buffer (every
-   queued draw is drawn first) */
+/* Return a checksum of the presented frame, one byte at a time, skipping row padding.
+   Locking the front buffer waits for all queued draws that touch it.
+   Return zero if there is no front buffer. */
 static DWORD shown_checksum(void)
 {
 	D3DSurface *front = NULL;
@@ -169,7 +170,9 @@ static void present_pass(DWORD const sums[SCENES])
 		shown_checksum() == sums[(drawn - 1) % SCENES]);
 }
 
-/* Check that only the texture in use has to wait and that the queued draw saw its original colour. */
+/* Check that only the texture in use has to wait and that the queued draw saw its original color.
+   Try up to eight times, until a wait is long enough to count or a pixel is wrong.
+   Each try reads four pixels of the textured quad, in column 150. */
 static void lock_pass(D3DSurface *back)
 {
 	D3DTexture *read = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);

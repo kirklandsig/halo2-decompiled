@@ -2,10 +2,10 @@
 // give the console's results. All three 3D routines use the same inputs as unit_vector.cpp.
 // The 2D routines use a separate set.
 
-#include "../../../src/polygon_clip_and_projection.cpp"
-#include "../../../include/normalize3d.h"
-#include "../../../include/point2f_normalize.h"
-#include "../../../include/vector_magnitudes.h"
+#include "../../../src/base/math/polygon_clip_and_projection.cpp"
+#include "../../../include/base/math/normalize3d.h"
+#include "../../../include/base/math/point2f_normalize.h"
+#include "../../../include/base/math/vector_magnitudes.h"
 #include "check.h"
 #include "unit_vectors.h"
 

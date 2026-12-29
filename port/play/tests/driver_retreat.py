@@ -4,7 +4,7 @@ The next group tests known places out of sight. The last group covers failed ret
 import math
 import struct
 
-from driver import levels, walk, watches
+from driver import levels, retreat, walk, watches
 from driver.enemies import Actor
 from driver.geometry import level_box
 from driver.levels import level3, level4, level5, level7
@@ -61,7 +61,7 @@ def retreat_along_the_trail():
 def no_way_forward_over_an_edge():
     """A unit that slips off the sixth level's narrow lane beside a hole, and turns back there, does not go forward again to
     that place. The walk goes on along the known way from the last place with floor. The same at the rim of the ledge
-    before the fifth level's platform."""
+    before the fifth level's platform. On the fourth level no floor is checked, so there the whole way is kept."""
     d, _, _ = a_driver()
     d.begin_level(1.0, 4000, (0.0, 0.0, 70.0), 3012, "a check")
     retreated_to, lane, over_the_hole = (138.1, 5.9, 66.7), (138.2, 4.75, 65.9), (138.3, 3.8, 65.5)
@@ -94,7 +94,8 @@ def retreat_after_a_lift():
             d.record_trail((float(x), 0.0, 0.0), 1.0)
         d.record_trail(pos, 1.0)
         assert len(d.s["trail"]) == len(d.s["trail_healed"]) == kept and d.s["trail"][-1] == pos, (name, d.s["trail"])
-    # (seen every few ticks, a fall from a step is itself a row of places; so many up by jumps of 1.0 are no fall)
+    # (a fall that is seen every few ticks leaves places in the air on the trail. The trail begins again at the first
+    # place that is too far below one of the last six. A climb of 3.0 by jumps of 1.0 is no fall)
     for heights, first in (((0.0, -0.1, -0.8, -1.5, -2.6, -3.3), -2.6), ((0.0, 1.0, 1.0, 2.0, 2.0, 3.0), 0.0)):
         d, _, _ = fighter([])
         for n, height in enumerate(heights):
@@ -117,7 +118,8 @@ def retreat_away_from_enemies():
 
 
 def in_play(d, passed, **more):
-    """The driver ready for play() at tick 1000, with its readings of enemies left out."""
+    """Make the driver d ready for play() at tick 1000, and stop play() from reading the enemies. passed is the last goal
+    done. Each further keyword sets that key of d.s."""
     d.actors = lambda *a: None
     d.s.update(more, play=1.0, start_facing_settled=True, max_tick=1000, passed=[(passed, 10)])
 
@@ -177,7 +179,8 @@ def cover_of_volume_17():
 
 @check
 def cover_of_other_goals():
-    """Volume 39's platform: down its stair, not from under it; volume 21 by the ramp's own heights, and not from under
+    """Check how many points the way to cover has from places before the other goals, 0 for no way.
+    Volume 39's platform: down its stair, not from under it; volume 21 by the ramp's own heights, and not from under
     it; the last group's, and volume 31's. A cover place that an enemy stands at is none."""
     for goal, at, n in ((18, (31.1, -63.5, -2.0), 3), (39, (29.0, -63.0, -2.1), 4), (39, (31.0, -63.5, -4.0), 0),
                         (18, (25.0, -62.0, -2.5), 0), (21, (7.5, -76.2, -8.0), 2), (21, (12.0, -81.2, -4.0), 1),
@@ -188,13 +191,15 @@ def cover_of_other_goals():
 
 
 @check
-def cover_in_the_yard():
-    """Before the fifth level's volume 24: from the way through the yard behind the passage's wall, but not from the far
-    end, where the group stands."""
-    for at, n in (((847.0, 775.0, -21.76), 3), ((852.0, 773.6, -21.7), 3), ((858.0, 771.0, -21.82), 0)):
+def cover_of_the_fifth_level():
+    """Before volume 24, from the way through the yard behind the passage's wall, but not from the far end, where the group
+    stands. In the street before volume 72 back to its northwest corner, from the foot of the ramp and from up on it."""
+    for goal, at, n in ((2024, (847.0, 775.0, -21.76), 3), (2024, (852.0, 773.6, -21.7), 3), (2024, (858.0, 771.0, -21.82), 0),
+                        (2072, (847.5, 868.0, -17.43), 3), (2070, (846.5, 870.0, -16.7), 3), (2070, (847.7, 876.0, -17.43), 2),
+                        (2072, (841.0, 860.0, -16.23), 0)):
         d, _, _ = fighter([])
         # begin_level sets the level 5 origin for the subsequent cover query.
-        d.begin_level(1.0, 4000, at, 2024, "a check")
+        d.begin_level(1.0, 4000, at, goal, "a check")
         d.s["actors"] = []
         assert len(d.cover(in_world(d, at)) or ()) == n, at
 
@@ -229,6 +234,24 @@ def cover_above_the_unit():
 
 
 @check
+def cover_first_after_a_set_back():
+    """Set back to the same save again, the unit walks to the goal's cover first, even with an enemy near, and waits
+    there. The first time, on a run, and where the goal has no cover, it does not."""
+    for goal, n, walks, more in ((41, 2, True, {}), (41, 1, False, {}), (40, 2, False, {}), (41, 2, False, {"rush": 990})):
+        d, log = low_on_shield(goal, [], [])
+        framed(d)
+        at, by, to = (in_world(d, q) for q in ((20.8, -45.2, -4.0),) + level3.COVER_17[0][0])
+        d.s.update(actors=[Actor(0, 60, 3, in_world(d, (24.7, -43.2, -4.0)), 3)], restored={"tick": 990, "n": n}, **more)
+        assert bool(d.cover_first(1000, at, AHEAD)) == walks, (goal, n, more, log)
+        if walks:
+            assert "to the cover at (+17.75 -43.20 z-4.00)" in " ".join(log), log
+            d.s.pop("pending")
+            assert d.cover_first(1040, by, AHEAD) and d.s["retreat_path"] == [to], d.s
+            d.s.pop("pending")
+            assert not d.cover_first(1080, to, AHEAD) and not d.cover_first(1084, at, AHEAD), d.s["restored"]
+
+
+@check
 def blocked_trail_in_both_directions():
     """Skip a point after two failed pushes either way. Only a retreat reports the skipped point."""
     for key in ("retreat_path", "return"):
@@ -240,6 +263,23 @@ def blocked_trail_in_both_directions():
             assert d.s["pending"]["target"] == path[0] and d.s["pending"]["n"] == ticks
         assert path == [(8.0, 0.0, 0.0)]
         assert sum("skipped" in line for line in logs) == (key == "retreat_path")
+
+
+@check
+def blocked_retreat_fights():
+    """A unit that gains no ground on its way back stays where it is after a while and fights from there, though the enemy is
+    farther off than one it would stop for. One that gets on goes on walking."""
+    for speed, fights in ((0.0, True), (-0.05, False)):
+        d, _, logs = fighter([])
+        d.s.update(retreat=1000, retreat_path=[(-50.0, 0.0, 0.0)], vitality=Vitality(30.0, 70.0, 1.0, 0.2))
+        fought = []
+        d.fight = lambda seconds, tick, *more: fought.append(tick) or True
+        for tick in range(1000, 1200, 4):
+            pos = (speed * (tick - 1000), 0.0, 0.0)
+            d.s.update(hit_at=tick, actors=[Actor(0, 60, 3, (pos[0] + 6.0, 0.0, 0.0), 3, 2.0)])
+            assert d.in_danger(1.0, tick, pos, AHEAD, d.goal, None)
+        assert bool(fought) == fights and (not fights or 1000 + retreat.PINNED <= fought[0] <= 1120), (speed, fought)
+        assert any("the way back is blocked" in line for line in logs) == fights, logs
 
 
 @check
@@ -285,6 +325,11 @@ def retreat_that_is_no_use():
         assert d.shield(1.2, 1061, ORIGIN, AHEAD) == (not starts_run), (body, log)
         assert ("a run for it" in " ".join(log)) == starts_run, (body, log)
         assert d.rush(1.3, 1400, ORIGIN, 35, None) == starts_run and not d.rush(1.4, 1470, ORIGIN, 35, None), d.s
+    # with the shield full again the run is over, long before its time is
+    d.run_for(1.5, 2000, ORIGIN, "no use", 400, until_healed=True)
+    assert d.rush(1.6, 2100, ORIGIN, 35, None)
+    d.s["vitality"] = Vitality(30.0, 70.0, 0.5, 1.0)
+    assert not d.rush(1.7, 2150, ORIGIN, 35, None) and "the shield full again" in log[-1], log
     # (the last fight of the seventh level is no way to anywhere: no run, but the fight again and no turning back)
     d, log = low_on_shield(35, NEAR_ONE, [ORIGIN], vitality=Vitality(30.0, 70.0, 0.9, 0.0), retreat=950, retreat_path=[])
     d.s.update(level=7, goal=level7.GOALS.index("boss7"))
@@ -309,7 +354,8 @@ def retreat_returns():
 
 
 def ahead(off):
-    """A box so far ahead of the unit."""
+    """Return a unit cube with its lower corner at (off, 0, 0).
+    The driver measures horizontal distance to the center at (off + 0.5, 0.5)."""
     return level_box((off, 0.0, 0.0), (1.0, 1.0, 1.0))
 
 
@@ -338,6 +384,28 @@ def run_on_the_last_stretch():
         assert (not fights) == runs, (off, shield, later, log)
         assert ("a run for it" in " ".join(log)) == (off < 10.0 and shield > 0.95), (off, shield, later, log)
         assert not runs or "retreat" not in d.s and any("stick left" in l for l in sent[-3:]), (sent, log)
+
+
+@check
+def run_that_rests():
+    """On a run through the fifth level's yard with the shield low, the unit goes to the cover beside the way, waits there
+    for its shield, and comes out by the way it went in. The run's time stands still meanwhile. With more shield left, or
+    farther from the cover, it runs on."""
+    near, far = at4(838.0, 780.0, -21.46), at4(851.0, 774.0, -21.7)
+    for at, shield, rests in ((near, 0.4, True), (near, 0.5, False), (far, 0.1, False)):
+        d, _, log = a_driver()
+        d.begin_level(1.0, 4000, at, 2024, "a check")
+        d.s.update(actors=[], trail=[at], trail_healed=[True], vitality=Vitality(30.0, 70.0, 1.0, shield), hit_at=5000)
+        d.run_for(1.0, 4900, at, "a check", 1200)
+        assert bool(d.in_danger(2.0, 5000, at, AHEAD, 2024, None)) == rests, (at, shield, log)
+        assert ("retreat" in d.s) == rests, d.s
+        if rests:
+            corner = d.world((836.2, 784.6, -21.1))
+            d.s.update(pending=None, retreat_path=[])
+            assert d.in_danger(20.0, 5600, corner, AHEAD, 2024, None) and d.s["rush"] == 5600, log
+            d.s.update(vitality=Vitality(30.0, 70.0, 1.0, 1.0), pending=None)
+            assert not d.in_danger(21.0, 5700, corner, AHEAD, 2024, None) and len(d.s["return"]) == 3, d.s["return"]
+            assert d.in_danger(21.1, 5704, corner, AHEAD, 2024, None) and "retreat" not in d.s and "rush" in d.s, log
 
 
 @check

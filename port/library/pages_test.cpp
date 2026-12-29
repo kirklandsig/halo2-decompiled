@@ -6,8 +6,8 @@
 #include <new>
 #include "checks.h"
 
-extern "C" s_allocator_globals *__cdecl test_holder(void *, unsigned, void *, long, long **);
-extern "C" c_allocator *__cdecl test_page_object(void *, unsigned, void *);
+extern "C" s_allocator_globals *__cdecl make_holder(void *storage, unsigned bytes, void *arena, long size, long **page_counter);
+extern "C" c_allocator *__cdecl make_network_allocator(void *storage, unsigned bytes, void *heap);
 extern "C" void __cdecl real_page_delete(void *);
 
 static void *expected_delete;
@@ -23,7 +23,7 @@ extern "C" void __cdecl observe_page_delete(void *block)
 
 s_network_heap_globals g_network_heap;
 void *network_heap_allocate(long size);
-static byte arena[0x25000] __attribute__((aligned(k_page_heap_page_size)));
+static byte arena[37 * k_page_heap_page_size] __attribute__((aligned(k_page_heap_page_size)));
 static byte tiny[2 * k_page_heap_page_size] __attribute__((aligned(k_page_heap_page_size)));
 
 static void query_and_release(s_allocator_globals *g, void *block, long expected)
@@ -37,13 +37,16 @@ static void query_and_release(s_allocator_globals *g, void *block, long expected
 	allocator_globals_release(g, block);
 }
 
+/* Room for a holder, the game's s_allocator_holder. It has the allocator, its count of live blocks and the count of
+   pages in use. The struct is private to the game's file. make_holder returns null if this room is too small for it. */
 typedef long holder_storage[4];
 
-/* Return the game's holder, or null if it does not fit or lacks a page counter.
-   Install the holder in g_network_heap only if it has an allocator. */
+/* Builds the game's holder in storage and its page heap in memory. Installs the holder in g_network_heap only if it has
+   an allocator. Points *counter at the holder's count of pages in use.
+   Returns the holder, or null if it does not fit or lacks a page counter. */
 static s_allocator_globals *install_holder(holder_storage &storage, byte *memory, long size, long **counter)
 {
-	s_allocator_globals *g = test_holder(storage, sizeof(storage), memory, size, counter);
+	s_allocator_globals *g = make_holder(storage, sizeof(storage), memory, size, counter);
 	if (!g || !*counter)
 		return 0;
 	if (g->allocator)
@@ -168,7 +171,7 @@ static void placement()
 	storage.after = 31;
 	long pages;
 	c_page_heap *heap = new (tiny) c_page_heap(sizeof(tiny), &pages);
-	c_allocator *a = test_page_object(storage.bytes, sizeof(storage.bytes), heap);
+	c_allocator *a = make_network_allocator(storage.bytes, sizeof(storage.bytes), heap);
 	CHECK("placement size", a);
 	if (!a)
 		return;
@@ -177,7 +180,7 @@ static void placement()
 	a->dispose(0);
 	CHECK("nondeleting disposal returns pages", pages == 0 && !a->get_info(block, 0));
 	CHECK("constructor and members fit game storage", storage.before == 29 && storage.after == 31);
-	a = test_page_object(storage.bytes, sizeof(storage.bytes), 0);
+	a = make_network_allocator(storage.bytes, sizeof(storage.bytes), 0);
 	CHECK("missing heap yields empty allocator", !a->allocate(12, 0, 0));
 	a->dispose(0);
 }

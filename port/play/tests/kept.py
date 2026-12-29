@@ -1,4 +1,5 @@
-"""What run.py keeps from run to run: the game's cache drives, its preferences there, and the saved games."""
+"""Check what run.py keeps from run to run: the game's cache drives, its preferences there, and the saved games.
+CacheRuns makes the runs on a kept cache, SavesRuns those with kept saved games."""
 import json
 import os
 import subprocess
@@ -42,7 +43,7 @@ class CacheRuns(StandIn):
             f.write(text)
 
     def hold(self, pid):
-        """The cache's lock as the process with that number would have it."""
+        """Take the cache's lock, write pid into it as its holder and return the lock's path."""
         lock = folders.cache_lock(self.folder)
         with open(os.path.join(lock, "pid"), "w") as f:
             f.write("%d\n" % pid)

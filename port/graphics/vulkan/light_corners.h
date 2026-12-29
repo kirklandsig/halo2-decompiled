@@ -1,5 +1,11 @@
-/* port/graphics/vulkan/light_corners.h: a draw's triangles written into the corners' buffer for the lighter
-   way: three corners of 32 floats each.
+/* port/graphics/vulkan/light_corners.h writes a draw's triangles for the lighter way.
+   Each corner takes 32 floats in the corner buffer. Each triangle takes three corner
+   numbers in the card's index buffer.
+   Start at port_vk_record_lights. Most triangles go through port_vk_light_share_triangle.
+   Within one call to port_vk_record_lights, it writes a shared vertex once for each
+   form needed, with the vertex's own w or with w set to 1.
+   port_vk_light_alone applies the full rule and gives a triangle
+   corners of its own.
    Part of graphics_vulkan.c. */
 
 /* Where a triangle with the depth on w lies, by its three w (the fourth lane is
@@ -26,10 +32,11 @@ static inline __m128 port_vk_light_depth_w(struct port_pixel_state const *pixel,
 	return _mm_div_ps(one, _mm_max_ps(word, one));
 }
 
-/* The corners' depths as the card gets them: with the depth on w, one over the
-   word (graphics_vulkan.h, port_vulkan_depth_over), and so on a depth buffer without
-   floats too, where the shader turns it round; with the depth on z the word's
-   fraction; without a depth test the middle of the range. The console holds a
+/* Returns the corners' depths as the card gets them. With the depth on w that is one
+   over the word (graphics_vulkan.h, port_vulkan_depth_over). A depth buffer without
+   floats gets the same, and the shader turns it round. With the depth on z it is the
+   word's fraction, with the depth offset, which port_triangle_z_plane adds to the first
+   corner's z in plane[0]. Without a depth test it is the middle of the range. The console holds a
    depth past the range at the range's end, pixel by pixel. So does the card where
    it can (port_vk_clamps); else the corner is held, as the card would cut the
    triangle there */
@@ -65,10 +72,18 @@ static inline __m128 port_vk_light_places(__m128 at)
 		_mm_set1_ps(1.0f / (float)PORT_HOST_VIEWPORT_HALF));
 }
 
+/* Writes the last four floats of a corner: its fog factor, then three zeros */
+PORT_VK_WIDE void port_vk_light_fog(float const *fog, float *corner)
+{
+	_mm_storeu_ps(corner + PORT_PIXEL_CORNER_FOG, _mm_load_ss(fog));
+}
+
+/* Writes a triangle's three corners. The card divides a place by its w, so x, y and z are multiplied by CLIP_W here */
 PORT_VK_WIDE void port_vk_light_store(struct port_vk_corners const *from, __m128 x, __m128 y, __m128 z, __m128 clip_w,
 	float *out)
 {
-	__m128 place[3], fog = from->fog;
+	__m128 place[3];
+	float fog[4];
 	int i;
 	x = _mm_mul_ps(x, clip_w);
 	y = _mm_mul_ps(y, clip_w);
@@ -77,40 +92,13 @@ PORT_VK_WIDE void port_vk_light_store(struct port_vk_corners const *from, __m128
 	place[0] = x;
 	place[1] = y;
 	place[2] = z;
+	_mm_storeu_ps(fog, from->fog);
 	for (i = 0; i < 3; i++, out += PORT_PIXEL_CORNER_FLOATS)
 	{
 		_mm_storeu_ps(out, place[i]);
 		port_vk_copy_colors_and_texcoords(from, i, out);
-		_mm_storeu_ps(out + PORT_PIXEL_CORNER_FOG, fog);
-		fog = _mm_shuffle_ps(fog, fog, _MM_SHUFFLE(3, 3, 2, 1));
+		port_vk_light_fog(&fog[i], out);
 	}
-}
-
-/* Writes one triangle to out and returns 1 if the fast path can handle it.
-   Returns 0 without writing if the caller must use the full rule.
-   The vertices already have x and y on the rasterizer's grid. One test
-   checks all three positive w values against the depth range. The full
-   rule handles clipping, the last depth word and a depth plane on z. */
-PORT_VK_WIDE int port_vk_light_within(struct port_pixel_state const *pixel, struct port_vk_corners const *from,
-	float *out)
-{
-	__m128 const w = from->w, scale = _mm_set1_ps(1.0f / (float)PORT_HOST_VIEWPORT_HALF);
-	__m128 inside = _mm_cmpgt_ps(w, _mm_setzero_ps()), z = _mm_set1_ps(0.5f), clip_w;
-	if (pixel->depth == PORT_VK_DEPTH_W)
-	{
-		inside = _mm_and_ps(inside, _mm_cmpge_ps(w, _mm_set1_ps(pixel->depth_near_test)));
-		inside = _mm_and_ps(inside, _mm_cmple_ps(w, _mm_set1_ps(pixel->depth_far)));
-		inside = _mm_and_ps(inside, _mm_cmplt_ps(w, _mm_set1_ps((float)PORT_DEPTH_MAX)));
-	}
-	else if (pixel->depth)
-		return 0;
-	if (!port_vk_all_corners(inside))
-		return 0;
-	if (pixel->depth == PORT_VK_DEPTH_W)
-		z = port_vk_light_depth_w(pixel, w);
-	clip_w = port_vk_equal_w(w) ? _mm_set1_ps(1.0f) : w;
-	port_vk_light_store(from, _mm_mul_ps(from->x, scale), _mm_mul_ps(from->y, scale), z, clip_w, out);
-	return 1;
 }
 
 /* Writes one triangle and returns its depth classification from port_vk_light_end.
@@ -180,40 +168,182 @@ static unsigned port_vk_light_cut(float const *corners, float far, float *out)
 	}
 }
 
-/* a draw's triangles, from TRIANGLES written out or (NULL) from their places
-   among the vertices. How many were written: up to twice as many as came */
-static unsigned port_vk_record_lights(struct port_pixel_state const *pixel, struct port_triangle const *triangles,
-	struct port_vertex_out const *vertices, unsigned const (*places)[3], unsigned count, float *corners)
+/* ---- a draw's triangles ----
+
+   A triangle's neighbors share its vertices, and a corner holds nothing of the triangle it belongs to but one thing:
+   whether the card gets the vertex's own w or 1 (port_vk_record_light). So a vertex is written once for each of the two,
+   when the first triangle names it, and a triangle is three numbers of written corners. A strip's or a mesh's corners
+   take about a third of the room that three a triangle would, and the card's vertex shader runs once for each. */
+
+/* what a draw's triangles have written so far, and the room that is left */
+struct port_vk_light_out
 {
-	unsigned t, written = 0;
-	for (t = 0; t < count; t++)
+	float *corner;                /* where the next corner goes, */
+	uint32_t next, end;           /* its number, and the first number past the room */
+	uint32_t *numbers;            /* where the next triangle's three numbers go */
+	uint32_t *numbers_end;
+};
+/* the corners and the numbers one triangle may take: the far plane's cut makes two of it (port_vk_light_cut) */
+#define PORT_VK_LIGHT_MOST 6
+
+/* by the draw's vertices' numbers: where each has been written. It holds for the draw with this stamp */
+struct port_vk_light_seen
+{
+	uint32_t stamp;
+	float w;
+	uint32_t corner[2];           /* the number of its corner with its own w, and with w 1; or none yet */
+};
+#define PORT_VK_LIGHT_NONE 0xffffffffu
+static struct port_vk_light_seen *port_vk_light_seen;
+static unsigned port_vk_light_seen_room;
+static uint32_t port_vk_light_stamp;
+
+/* Begins a draw of USED vertices, none of them written yet. Returns 0 where there is no memory for the list */
+static int port_vk_light_begin(unsigned used)
+{
+	if (port_vk_light_seen_room < used)
 	{
-		float *out = corners + (size_t)written * PORT_VULKAN_LIGHT_FLOATS, whole[PORT_VULKAN_LIGHT_FLOATS];
+		unsigned const room = used + used / 2 + 64;
+		struct port_vk_light_seen *more = calloc(room, sizeof(*more));
+		if (!more)
+			return 0;
+		free(port_vk_light_seen);
+		port_vk_light_seen = more;
+		port_vk_light_seen_room = room;
+		port_vk_light_stamp = 0;
+	}
+	if (++port_vk_light_stamp == 0)
+	{
+		/* (the stamps came round) */
+		memset(port_vk_light_seen, 0, port_vk_light_seen_room * sizeof(*port_vk_light_seen));
+		port_vk_light_stamp = 1;
+	}
+	return 1;
+}
+
+/* Returns whether a vertex with this w can be shared: it lies in front of the eye and, with the depth on w, within the
+   depth clip planes and before the last depth word. The depth on z hangs on the whole triangle. */
+PORT_VK_WIDE int port_vk_light_can_share(struct port_pixel_state const *pixel, float w)
+{
+	if (pixel->depth == PORT_VK_DEPTH_W)
+		return w > 0.0f && w >= pixel->depth_near_test && w <= pixel->depth_far && w < (float)PORT_DEPTH_MAX;
+	return !pixel->depth && w > 0.0f;
+}
+
+/* Writes a vertex that can be shared, with its own w or, for a triangle whose corners all have the same, with 1. Its x and
+   y are on the rasterizer's grid already. The bits are those of port_vk_record_light. */
+PORT_VK_WIDE void port_vk_light_vertex(struct port_pixel_state const *pixel, struct port_vertex_out const *vertex,
+	int equal_w, float *corner)
+{
+	__m128 const from = _mm_loadu_ps(&vertex->x), one = _mm_set1_ps(1.0f);
+	__m128 const w = PORT_VK_SPLAT(from, 3);
+	__m128 const z = pixel->depth == PORT_VK_DEPTH_W ? port_vk_light_depth_w(pixel, w) : _mm_set1_ps(0.5f);
+	__m128 const place = _mm_movelh_ps(_mm_mul_ps(from, _mm_set1_ps(1.0f / (float)PORT_HOST_VIEWPORT_HALF)),
+		_mm_unpacklo_ps(z, one));
+	_mm_storeu_ps(corner, _mm_mul_ps(place, equal_w ? one : w));
+	PORT_VK_COPY_INLINE(corner + PORT_PIXEL_CORNER_COLOR, vertex->color,
+		(PORT_PIXEL_CORNER_FOG - PORT_PIXEL_CORNER_COLOR) * sizeof(float));
+	port_vk_light_fog(&vertex->fog, corner);
+}
+
+/* Writes one triangle: those of its corners that the draw has not written yet, and the numbers of all three. Returns 1.
+   Returns 0 with nothing written to OUT if a vertex cannot be shared (port_vk_light_can_share). The caller must then use the
+   full rule (port_vk_light_alone). */
+PORT_VK_WIDE int port_vk_light_share_triangle(struct port_pixel_state const *pixel, struct port_vertex_out const *vertices,
+	unsigned const place[3], struct port_vk_light_out *out)
+{
+	struct port_vk_light_seen *seen[3];
+	int i, equal_w;
+	for (i = 0; i < 3; i++)
+	{
+		seen[i] = &port_vk_light_seen[place[i]];
+		if (seen[i]->stamp == port_vk_light_stamp)
+			continue;
+		if (!port_vk_light_can_share(pixel, vertices[place[i]].w))
+			return 0;
+		seen[i]->stamp = port_vk_light_stamp;
+		seen[i]->w = vertices[place[i]].w;
+		seen[i]->corner[0] = seen[i]->corner[1] = PORT_VK_LIGHT_NONE;
+	}
+	equal_w = seen[0]->w == seen[1]->w && seen[1]->w == seen[2]->w;
+	for (i = 0; i < 3; i++)
+	{
+		if (seen[i]->corner[equal_w] == PORT_VK_LIGHT_NONE)
+		{
+			port_vk_light_vertex(pixel, &vertices[place[i]], equal_w, out->corner);
+			seen[i]->corner[equal_w] = out->next++;
+			out->corner += PORT_PIXEL_CORNER_FLOATS;
+		}
+		*out->numbers++ = seen[i]->corner[equal_w];
+	}
+	return 1;
+}
+
+/* a triangle by the full rule, with corners of its own; two where the far plane cuts it so */
+static __attribute__((noinline)) void port_vk_light_alone(struct port_pixel_state const *pixel,
+	struct port_vk_corners const *from, struct port_vk_light_out *out)
+{
+	unsigned made = 1, i;
+	if (port_vk_record_light(pixel, from, out->corner) == PORT_VK_CROSSES)
+	{
+		/* (once more, to where it is quickly read back) */
+		float whole[PORT_VULKAN_LIGHT_FLOATS];
+		port_vk_record_light(pixel, from, whole);
+		made = port_vk_light_cut(whole, pixel->depth_far, out->corner);
+	}
+	out->corner += made * PORT_VULKAN_LIGHT_FLOATS;
+	for (i = 0; i < 3 * made; i++)
+		*out->numbers++ = out->next++;
+}
+
+/* Writes a draw's triangles, from TRIANGLES written out or (NULL) from their places among its USED vertices, as far as
+   there is room. Returns how many of the COUNT triangles it has dealt with. The far plane's cut can make two of one. */
+static unsigned port_vk_record_lights(struct port_pixel_state const *pixel, struct port_triangle const *triangles,
+	struct port_vertex_out const *vertices, unsigned used, unsigned const (*places)[3], unsigned count,
+	struct port_vk_light_out *out)
+{
+	int const shares = !triangles && port_vk_light_begin(used);
+	unsigned t;
+	for (t = 0; t < count && out->end - out->next >= PORT_VK_LIGHT_MOST &&
+		out->numbers_end - out->numbers >= PORT_VK_LIGHT_MOST; t++)
+	{
 		struct port_vk_corners from;
+		if (shares && port_vk_light_share_triangle(pixel, vertices, places[t], out))
+			continue;
 		if (triangles)
 			port_vk_corners_of_triangle(&triangles[t], &from);
 		else
 			port_vk_corners_of_places(vertices, places[t], &from);
-		if ((!triangles && port_vk_light_within(pixel, &from, out)) ||
-			port_vk_record_light(pixel, &from, out) != PORT_VK_CROSSES)
-		{
-			written++;
-			continue;
-		}
-		/* (once more, to where it is quickly read back) */
-		port_vk_record_light(pixel, &from, whole);
-		written += port_vk_light_cut(whole, pixel->depth_far, out);
+		port_vk_light_alone(pixel, &from, out);
 	}
-	return written;
+	return t;
 }
 
-int port_vulkan_light_test(struct port_pixel_state const *pixel, struct port_vertex_out const *vertices,
-	unsigned const place[3])
+/* Compares each triangle of a draw by its shared corners with the full rule's (host/wide_test.c). Returns how many
+   triangles shared their vertices, or -1 for a difference or if there is no memory for the list. */
+long port_vulkan_light_test(struct port_pixel_state const *pixel, struct port_vertex_out const *vertices, unsigned used,
+	unsigned const (*places)[3], unsigned count, float *corners, uint32_t *numbers)
 {
-	struct port_vk_corners from;
-	float fast[PORT_VULKAN_LIGHT_FLOATS], plain[PORT_VULKAN_LIGHT_FLOATS];
-	port_vk_corners_of_places(vertices, place, &from);
-	if (!port_vk_light_within(pixel, &from, fast))
-		return 0;
-	return port_vk_record_light(pixel, &from, plain) == PORT_VK_WITHIN && !memcmp(fast, plain, sizeof(fast)) ? 1 : -1;
+	struct port_vk_light_out out = { corners, 0, 3 * count, numbers, numbers + 3 * count };
+	long shared = 0;
+	unsigned t, i;
+	if (!port_vk_light_begin(used))
+		return -1;
+	for (t = 0; t < count; t++)
+	{
+		uint32_t const *corner = out.numbers;
+		struct port_vk_corners from;
+		float plain[PORT_VULKAN_LIGHT_FLOATS];
+		if (!port_vk_light_share_triangle(pixel, vertices, places[t], &out))
+			continue;
+		shared++;
+		port_vk_corners_of_places(vertices, places[t], &from);
+		if (port_vk_record_light(pixel, &from, plain) != PORT_VK_WITHIN)
+			return -1;
+		for (i = 0; i < 3; i++)
+			if (memcmp(corners + corner[i] * PORT_PIXEL_CORNER_FLOATS, plain + i * PORT_PIXEL_CORNER_FLOATS,
+				PORT_PIXEL_CORNER_FLOATS * sizeof(float)) != 0)
+				return -1;
+	}
+	return shared;
 }

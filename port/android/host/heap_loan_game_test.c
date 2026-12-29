@@ -1,6 +1,7 @@
 /* Plays the start of the game in addresses on loan from a stand-in for the Java heap, whose collector drops the pages
-   of its free regions all the time, as Android's does. Run by port/android/test.py under the emulator with the Linux
-   build of the game's library: LIBRARY ROOT DRIVE FRAME. */
+   of its free regions all the time, those on loan too, as Android's does. Run by port/android/test.py under the emulator with the Linux
+   build of the game's library: LIBRARY ROOT DRIVE FRAME. test.py also defines PICTURE_FRAME when it compiles this file:
+   the number, as a string, of the frame whose picture is written to the file FRAME. */
 #define _GNU_SOURCE
 #include "app.h"
 #include "app_space.h"
@@ -155,7 +156,7 @@ int main(int argc, char **argv)
 	CHECK(argc == 5);
 	struct port_setting_pair settings[] = {
 		{"HALO2_PORT_ROOT", argv[2]}, {"HALO2_PORT_DRIVE_D", argv[3]},
-		{"HALO2_PORT_FRAME_FILE", argv[4]}, {"HALO2_PORT_FRAME_FILE_SECONDS", "0.15"},
+		{"HALO2_PORT_FRAME_FILE", argv[4]}, {"HALO2_PORT_FRAME_NUMBER", PICTURE_FRAME},
 		{"HALO2_PORT_WINDOW", "0"}, {"HALO2_PORT_GRAPHICS", "software"},
 		{"HALO2_PORT_RASTER_THREADS", "4"}, {"HALO2_PORT_SOUND_OUTPUT", ""},
 		{"PORT_ONLINE_ADDRESS", "off"}

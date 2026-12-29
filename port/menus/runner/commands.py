@@ -43,7 +43,8 @@ def run_command(args, play, path, name, own, follow):
 
 
 def linux_command(args, play, path, name, own, follow, common):
-    """port/play/run.py's command, and the table's settings."""
+    """port/play/run.py's command, and the table's settings. Takes the same arguments as windows_command, since run_command
+    calls either; PLAY is not needed here."""
     cmd = [sys.executable, args.play, "--script", path, "--name", "menus-" + name, "--tag", common["tag"],
            "--seconds", "%g" % common["seconds"], "--no-trace", "--every", str(common["every"])]
     if args.look:
@@ -70,7 +71,8 @@ def linux_command(args, play, path, name, own, follow, common):
 
 
 def windows_command(args, play, path, name, own, follow, common):
-    """port/winplay/run.py's command for the same path, and the table's settings."""
+    """port/winplay/run.py's command for the same path, and the table's settings. FOLLOW is not needed here: --windows plays
+    only with --ready, so the runner always makes the steps itself."""
     bases = play.online_loopback(own["--online-loopback"][-1]) if "--online-loopback" in own else []
     saves = saves_folder(own, "-windows", args.menus_out)
     tag = common["tag"] if args.tags else WINDOWS_TAG

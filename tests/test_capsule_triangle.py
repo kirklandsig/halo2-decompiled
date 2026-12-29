@@ -31,11 +31,11 @@ CALLBACK = STOP + 0x100
 # contact update, closest point with and without an agent, then overlap with and without
 # an agent. MEMBERS take this in ECX.
 TARGETS = {
-    0x2f4440: 'c_havok_capsule_triangle_update::havok_capsule_triangle_agent_update',
-    0x2f4f00: 'c_havok_capsule_triangle_distance::havok_capsule_triangle_agent_closest',
-    0x2f5960: 'havok_capsule_triangle_closest_points',
-    0x2f63d0: 'c_havok_capsule_triangle_overlap::havok_capsule_triangle_agent_penetrations',
-    0x2f6db0: 'havok_capsule_triangle_penetrations',
+    0x2f4440: 'c_physlib_capsule_triangle_update::physlib_capsule_triangle_agent_update',
+    0x2f4f00: 'c_physlib_capsule_triangle_distance::physlib_capsule_triangle_agent_closest',
+    0x2f5960: 'physlib_capsule_triangle_closest_points',
+    0x2f63d0: 'c_physlib_capsule_triangle_overlap::physlib_capsule_triangle_agent_penetrations',
+    0x2f6db0: 'physlib_capsule_triangle_penetrations',
 }
 MEMBERS = {0x2f4440, 0x2f4f00, 0x2f63d0}
 SAVED = [UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP]
@@ -212,11 +212,11 @@ def test_capsule_triangle_queries_match_retail(solver_images, va, precision):
                             capsule_edge=0x2f28f0, timer=[0x480154,0x480158])
     compiled_addresses = {v:symbol(name) for v,name in TARGETS.items()}
     compiled_addresses.update(
-        measures=symbol('havok_triangle_get_normalization_factors'),
-        grow=symbol('havok_array_double_capacity'),
-        segments=symbol('havok_segments_find_closest_points'),
-        capsule_edge=symbol('havok_capsule_segment_get_contacts'),
-        timer=[symbol('g_havok_timing_buffer_cursor'),symbol('g_havok_timing_buffer_limit')])
+        measures=symbol('physlib_triangle_get_normalization_factors'),
+        grow=symbol('physlib_array_double_capacity'),
+        segments=symbol('physlib_segments_find_closest_points'),
+        capsule_edge=symbol('physlib_capsule_segment_get_contacts'),
+        timer=[symbol('g_physlib_timing_buffer_cursor'),symbol('g_physlib_timing_buffer_limit')])
     kinds = set(); helper_paths = set(); empty = False
     for seed in range(128):
         expected = run(retail,retail_addresses,va,seed,precision)

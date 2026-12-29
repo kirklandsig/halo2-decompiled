@@ -1,7 +1,8 @@
-/* port: what the whole-game tests ask of the host (system_link_test_host.c).
-   They are built as game files, and the game's own headers declare no steady clock, no
-   environment and no end without destructors. The convention is written out,
-   since a game file's own is another. */
+/* Declares the host services that the whole-game tests use from system_link_test_host.c.
+   The tests build as game files. The game's GetTickCount counts milliseconds
+   from its first call. The game's headers provide no access to the environment
+   and no way to exit without running destructors.
+   These declarations specify cdecl because the game build can default to fastcall. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_TEST_HOST_H
 #define PORT_ONLINE_SYSTEM_LINK_TEST_HOST_H
 
@@ -30,8 +31,10 @@ int PORT_LINK_TEST_CALL port_link_test_setting_number(const char *name, int fall
 
 /* ends the process without the game's exit-time destructors */
 void PORT_LINK_TEST_CALL port_link_test_exit(int status);
-/* faults are reported with code addresses from the stack.
-   On Windows, exit also skips the game's destructors */
+/* Installs the report of a fault. A fault then prints the registers and the
+   code addresses found on the stack to the standard error and ends the process.
+   The status is 99, or 3 on Windows where the start-up has a crash report of
+   its own. On Windows, exit also skips the game's destructors from then on. */
 void PORT_LINK_TEST_CALL port_link_test_report_faults(void);
 
 #ifdef __cplusplus

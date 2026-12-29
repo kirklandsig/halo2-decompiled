@@ -22,10 +22,11 @@ static void updates_pass(int count)
 	memcpy(time_record + 8, &ticks, sizeof(ticks));
 }
 
-/* Read the gamepad once per frame and run 30 updates per second.
-   Updates use the previous read for the analog button (index 0) and the
-   current read for the digital button (index 1). Count presses and updates
-   held down for each. The fractional part of an update carries over in owed. */
+/* What the game's updates have seen of two buttons: an analog one at index 0
+   and a digital one at index 1. Each has its state at the last update, its
+   presses and the number of updates that saw it down. analog_before is the
+   analog button at the last read. owed is the fraction of an update that
+   carries over. */
 static struct
 {
 	double owed;
@@ -36,9 +37,13 @@ static void read_picture(double seconds)
 {
 	pass(seconds);
 	read_pad();
-	port_window_present(frame, WIDTH, HEIGHT, WIDTH * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+	port_window_present(frame, WIDTH, HEIGHT, WIDTH * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 }
 
+/* Let the time pass, read the gamepad, present a frame and run the updates
+   that are due, 30 a second. analog is the index of the analog button to
+   watch and button is the bit of the digital one. Updates use the previous
+   read for the analog button and the current read for the digital one. */
 static void updated_picture(double seconds, int analog, unsigned button)
 {
 	int updates, now[2], i;
@@ -176,6 +181,8 @@ static void part_tap(void)
 	check_tap_without_updates();
 }
 
+/* ---- the mouse's capture, the pointer's place and the click that returns ---- */
+
 /* Moves the hand and returns whether the right stick turns after it. */
 static int view_turns(int across)
 {
@@ -265,6 +272,8 @@ static void part_placed_pointer(void)
 	frames(2);
 	for (i = 0; i < 4; i++)
 	{
+		/* The window waits 0.3 seconds for the pointer's new place. Try a motion
+		   long after that wait and one just after it. */
 		leapt |= switch_and_leap("wayland", i < 2 ? 3 : 0.4);
 		turns &= view_turns(40);
 		frames(0.5);
@@ -360,7 +369,7 @@ static void part_freed_pointer_not(void)
 	check("freed-pointer", "on an X desktop the mouse stays held", library.held_changes == 1);
 }
 
-/* Check that it is held as well with a library that has no call to put the pointer at a place. */
+/* Check that the mouse stays held during the change if the library has no call to put the pointer at a place. */
 static void part_freed_pointer_without(void)
 {
 	setenv("WAYLAND_DISPLAY", "wayland-0", 1);
@@ -380,6 +389,8 @@ static void loose_mouse_moves(void)
 	library.mouse_x += 40;
 	present();
 }
+/* Check when the window takes the mouse again with an SDL 2 made on SDL 3.
+   The window knows such a library by a patch number of 50 or more. */
 static void part_mouse_plugged_in(void)
 {
 	unsigned long taken;
@@ -523,6 +534,7 @@ static void part_focus(void)
 	push_button(1, 0);
 	push_focus(0);
 	present();
+	/* A wheel notch finishes without the focus. It is down for two reads and up for one. */
 	read_pad();
 	read_pad();
 	read_pad();

@@ -1,12 +1,12 @@
-"""port/winplay/driver_rules: what port/play's driver does more than its own rules when it plays the Windows image.
+"""port/winplay/driver_rules: what port/play's driver does more than its own rules on the campaign's later levels.
 
 Each module has a class, a Rule, whose methods stand before the driver's own and hand on to them by super(). with_rules()
 makes a class of the driver's with those that fit it.
 
-All but level_view.py and no_swarm_fight.py are for the driver's later levels. s is the driver's own state there: "goal" the
-number of the goal it is at, "later_step" how far it has come in that goal's list of steps, "actors" the units it reads, each
-an Actor of driver/enemies.py, and "rounds" what is left in the weapon in hand and in the other one. driver/state.py lists
-the driver's own keys, and KEYS those that the rules add."""
+s is the driver's own state: "goal" the index in driver.goals of the goal it is at (goal_now() gives the goal itself, a number
+or a name), "later_step" how far it has come in that goal's list of steps, "actors" the units it reads, each an Actor of
+driver/enemies.py, and "rounds" what is left in the weapon in hand and in the other one. driver/state.py lists the driver's
+own keys, and KEYS those that the rules add."""
 
 import functools
 import math
@@ -30,10 +30,11 @@ KEYS = {
     "bombs_went": ("armoured", "{a grenade's handle: the tick it was come to or given up}"),
     "bombs_looked": ("armoured", "the tick grenades were last looked for"),
     # ---- weapons that lie about
-    "loose": ("arms", "the Weapon to go to, None for none"),
+    "loose": ("arms, stretches", "the Weapon to go to, None for none"),
     "loose_way": ("arms", "(its handle, the tick the way to it began)"),
     "loose_went": ("arms", "{a weapon's handle: the tick it was gone to or given up}"),
-    "loose_tried": ("arms", "{a weapon's handle: the tick it was chosen}, with nothing left in hand"),
+    "loose_tried": ("arms", "{a weapon's handle: the first tick it was chosen in the current record}. A search with ammunition "
+                            "starts a new record. A search without it keeps recent choices."),
     "loose_said": ("arms", "the weapon that the log was last told of"),
     "looked_round": ("arms", "the tick weapons were last looked for"),
     # ---- the car of the ninth level's last fight
@@ -49,6 +50,7 @@ KEYS = {
     "keeps_asked_at": ("checkpoint", "the tick the rule was last asked by shield(), so that fight() does not ask again"),
     "saw_unit_at": ("checkpoint", "{an enemy's record: the tick it last saw the unit}"),
     "carried_at": ("checkpoint", "the tick something last carried the unit"),
+    "rode_at": ("checkpoint", "the tick something last carried it along faster than it walks"),
     "height": ("checkpoint", "(tick, height) of the unit at the last look"),
     "ride_mark": ("checkpoint", "(tick, place) that its way since then is measured from"),
     # ---- the runs through a level

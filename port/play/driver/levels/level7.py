@@ -31,7 +31,9 @@ GOALS = (4013, 4014, "hall7", 4016, "mouth7", "lift7", 4018, 4019, 4020, 4021, "
 IN_FLIGHT = (4053, "scene7", "fly7")
 DWELL = dict((goal, 5) for goal in GOALS if isinstance(goal, int))
 HALL_WAIT, LIFT = (0.3, 109.5, 52.0), (0.0, 83.0, 51.8)
-# (the hall's stand is behind the wall at its north end, which few places of its floor see)
+# (YARD is the stand in the hall under the ledge, behind the wall at its north end, which few places of its floor see.
+# DOOR is before the south door of the room between two doors. LIFT_MOUTH is the end of the passage before the shaft's
+# lift)
 YARD, DOOR, LIFT_MOUTH = (0.0, 67.0, 20.0), (2.0, 38.7, 20.0), (0.5, 91.2, 52.0)
 # (before the core's south door, 388, which opens for whoever is near it; and inside its north door, in volume 33)
 CORE_DOOR = (0.1, -12.5, 25.0)
@@ -149,7 +151,10 @@ WAYS = {goal: lowered(way) for goal, way in WORLD_WAYS.items()}
 # from the floor 5.5 above it, down the ramp and off its inner side at its upper end
 LEADS = {4035: [(lowered(((8.3, -0.5, 25.0), (7.1, -1.5, 25.0), (5.7, -2.5, 25.0), (1.3, -3.3, 24.65))), 3)],
          "core8": [(lowered(((-1.3, 6.9, 30.0), (-2.0, 6.05, 28.65), (-2.3, 5.45, 24.9), (-1.4, 5.8, 24.5))),
-                    len(WAYS["core8"]) - 1)]}
+                    len(WAYS["core8"]) - 1)],
+         # (out of the pocket beside the stair, with a wall between it and the corner)
+         "lee7": [(lowered(((156.0, -5.2, 27.9), (156.7, -4.3, 27.43), (157.5, -4.3, 27.43), (158.5, -5.3, 27.93))),
+                   len(WORLD_WAYS["lee7"]) - 2)]}
 # in through the core's south door and round its middle, by the west and by the east, to an enemy there
 HUNTS = [lowered([(x, y, 25.0) for x, y in [CORE_DOOR[:2], (0.1, -9.1)] + way]) for way in (
     [(-6.7, -1.5), (-7.9, -1.1), (-8.5, -0.5)], [(2.9, -7.9), (6.3, -5.3), (8.3, -0.5)])]
@@ -163,20 +168,27 @@ COVER_YARD = tuple(
 COVER_DOOR = ((((2.0, 38.7, 18.43),), (-0.9, 2.9, 37.3, 39.6)), (((-2.0, 38.9, 18.43),), (-2.9, -0.9, 37.3, 42.0)),
                (((0.1, 37.0, 18.43), (0.9, 38.1, 18.43), (2.0, 38.7, 18.43)), (-2.9, 2.9, 29.0, 37.3)))
 COVER = {"yard7": COVER_YARD, 4022: COVER_YARD, "door7": COVER_DOOR, 4024: COVER_DOOR, 4026: COVER_DOOR}
-# the level's weapons, as the third level's: in its first room, in the hall at the shaft's foot, and on the floor
-# of the hall under the ledge
+# the level's weapons, as the third level's: in its first room, in the hall at the shaft's foot, on the floor
+# of the hall under the ledge, and in the last room, whose floor is open between them
 ARMS_ROOM = (weapon_way((1.3, 104.7, 52.0), (2.58, 103.11, 52.0), box=(-2.0, 8.0, 100.0, 111.0)),
                weapon_way((-2.0, 102.6, 52.0), (-3.64, 100.76, 52.0), box=(-7.0, 2.0, 97.0, 111.0)))
 ARMS_SIDE = (weapon_way((-9.8, 72.0, 22.0), (-9.3, 70.63, 22.0), box=(-12.5, -8.5, 60.0, 83.5)),
                weapon_way((-9.8, 69.0, 22.0), (-9.05, 67.86, 22.0), box=(-12.5, -8.5, 60.0, 83.5)))
 ARMS_YARD = tuple(weapon_way(q, q, box=(-7.5, 7.5, 43.0, 69.0)) for q in (
     (-2.45, 66.66, 20.0), (-2.08, 56.55, 20.0), (-2.83, 52.61, 20.0), (2.99, 53.59, 20.0)))
+ARMS_LAST = tuple(weapon_way(*way, box=(126.0, 144.0, -6.5, 6.5)) for way in (
+    ((128.7, 1.3, 40.0), (130.3, 0.3, 40.2), (131.5, 0.1, 40.8), (133.3, 0.1, 40.8), (134.82, 1.07, 40.8)),
+    ((131.5, 0.1, 40.8), (133.3, 0.1, 40.8), (137.9, 0.9, 40.8), (138.63, 1.36, 40.8)),
+    ((130.7, 1.9, 40.4), (132.3, 2.9, 40.35), (135.3, 5.5, 40.0), (136.36, 5.81, 40.0)),
+    ((128.7, 1.3, 40.0), (133.1, -4.1, 40.0), (135.3, -5.3, 40.0), (136.75, -5.66, 40.0))))
 ARMS = {"hall7": ARMS_ROOM, 4016: ARMS_ROOM, 4018: ARMS_SIDE, 4019: ARMS_SIDE, 4020: ARMS_SIDE, "yard7": ARMS_YARD,
-        4022: ARMS_YARD}
-ARMS_UNDER = {"hall7": 60, 4016: 60, 4018: 60, 4019: 60, 4020: 60, "yard7": 8, 4022: 8}
-# goals whose way leads to weapons: a unit with nothing left to fire goes on past everybody but one beside it
-RUN_DRY = ("lift7", 4018, 4019, 4020, "yard7", 4022)
-# Goals gone to past the enemies (see the third level's DASH). Up the core's ramps those that fly over them are out of
+        4022: ARMS_YARD, "boss7": ARMS_LAST}
+ARMS_UNDER = {"hall7": 60, 4016: 60, 4018: 60, 4019: 60, 4020: 60, "yard7": 8, 4022: 8, "boss7": 8}
+# goals whose way leads to weapons: a unit with nothing left to fire goes on past everybody but one beside it, and to a
+# weapon under fire too
+RUN_DRY = ("lift7", 4018, 4019, 4020, "yard7", 4022, "boss7")
+# Goals gone to past the enemies (see the third level's DASH). A height of -99.0 means that no enemy is fought.
+# Up the core's ramps those that fly over them are out of
 # reach; from there to the core's lift, down the shaft and round under the core a fight's step goes off the floor, and
 # the level waits for none of them; up through the last building more come the longer a fight lasts, but at the foot of
 # its ramp the unit waits, and is shot at from right there and from the first landing, 1.5 up
@@ -218,7 +230,7 @@ class Level7:
     the flight in flying.py."""
 
     def opening7(self, seconds, tick, count, pos, last):
-        """Why the play is on after the sixth level, or None until the unit is behind the landing's door, where the
+        """Return a reason to start level 7, or None until the unit is behind the landing's door, where the
         opening scene puts it (the first of two players 1.4 beside where one alone stands)."""
         there = count == VOLUMES and pos is not None and tick is not None and tick >= 10 and flat(pos, PLAY_START) < 2.0
         return "after the sixth" if there else None
@@ -344,8 +356,10 @@ class Level7:
             self.stand_in_tower("yard7", YARD, seconds, tick, pos, fw, 2.0)
 
     def between_doors(self, seconds, tick, pos, fw):
-        """Waits at the south door for a nearly full shield and a fighting head start for the squads beyond.
-        Script 208 wakes 233 as it frees the door. The squads fight one another and the unit's friends meanwhile."""
+        """Wait at the south door until the shield is nearly full and the squads have a head start.
+        Script 208 wakes 233 as it frees the door. Give the squads 300 ticks to fight one
+        another and the unit's friends. If the unit is already past the door at y below 36.6,
+        complete the goal immediately."""
         s = self.s
         known = 0 <= tick - s.get("free7", tick + 1) < 3000
         if not (self.thread(233) or (self.device(356) or 0.0) >= 0.3 or known):
@@ -378,7 +392,8 @@ class Level7:
                 self.press_scene(seconds, tick)
 
     def on_core_lift(self, seconds, tick, pos, fw):
-        """Beside the core's lift until it is down, onto it, and its control."""
+        """Wait beside the core's lift until it comes down, then board it and use its control to go up.
+        The goal is complete once the unit rises above world height 36."""
         s, lift = self.s, self.device(372)
         since = tick - s.get("pressed7", -1000)
         if self.frame(pos)[2] + START[2] > 36.0:
@@ -394,6 +409,7 @@ class Level7:
 
     def press_core_control(self, tick, words, again):
         """Press the action button to operate the core lift's control ahead of the unit.
+        words is the text for the log. It must contain one %s, which is filled when the unit steps nearer first.
         The control responds from at most 0.95 away. Set again after a recent unsuccessful press
         to start a step toward the control before pressing again."""
         self.s["pressed7"] = tick
@@ -402,8 +418,8 @@ class Level7:
                   ["+2t press x-button 30t"])
 
     def through_core(self, seconds, tick, pos, fw):
-        """From the lift to the core's north door, or already past it; none of those about it is waited for: volume 49
-        behind it takes them away."""
+        """Take the unit from the lift to the core's north door. The goal also counts as passed just beyond the door.
+        Wait for none of the enemies there, because volume 49 behind the door takes them away."""
         s, near = self.s, flat(pos, CORE_INSIDE) <= 1.2
         if (near or 7.5 < pos[1] < 15.5 and abs(pos[0]) < 3.0) and abs(pos[2] - CORE_INSIDE[2]) < 1.5:
             self.passed(seconds, tick, pos, "at the core's north door")
@@ -416,7 +432,7 @@ class Level7:
         self.stand_in_tower("core8", CORE_INSIDE, seconds, tick, pos, fw, 1.0, 1.5)
 
     def down_shaft(self, seconds, tick, pos, fw):
-        """The drop behind the core's north door."""
+        """Walk the unit to the brink of the shaft behind the core's north door and push it over."""
         here = self.frame(pos)
         if here[2] + START[2] < 17.0:
             self.passed(seconds, tick, pos, "down the shaft")
@@ -448,7 +464,8 @@ class Level7:
     def behind_ramp(self, seconds, tick, pos, fw):
         """Return True while guiding the unit back to the ramp's corner or waiting there.
         The climb starts at that corner, where the game makes a checkpoint. A fight can take the unit away.
-        The wait includes the walk back. Once within 3.0 of the corner, the unit can leave after 1200 ticks.
+        The wait includes the walk back. Once within 2.0 of the corner, which no wall is between, the unit can leave after
+        1200 ticks.
         Two squads go up the ramp to fight others above. If both are gone and the shield has recovered,
         the unit can leave after 120 ticks. Return False immediately at height 28.8 or higher."""
         s = self.s
@@ -457,7 +474,7 @@ class Level7:
         if not 0 <= tick - s.get("lee7", tick + 1) < 3000:
             s["lee7"] = tick
         there, stood = [a for a in s.get("actors") or () if a.squad in RAMP_SQUADS], tick - s["lee7"]
-        if flat(self.frame(pos), RAMP_LEE) <= 3.0 and (stood >= 1200 or stood >= 120 and not there and self.healed()):
+        if flat(self.frame(pos), RAMP_LEE) <= 2.0 and (stood >= 1200 or stood >= 120 and not there and self.healed()):
             return False
         if s.get("walk_way"):
             self.reset_walk()               # (it was on its way up: that way's places are not the corner's)
@@ -507,8 +524,9 @@ class Level7:
         s["floor7"] = low
 
     def in_shaft(self, pos):
-        """Whether the unit is on the shaft's lift or on the bridge from its foot, with nothing beside them, or on
-        another such floor (brink)."""
+        """Return True on a level 7 floor where a step can carry the unit over an edge.
+        NARROW covers the shaft's lift, its gangway and the bridge at its foot.
+        brink covers the floor at the top of the core's lift and the landing under the core."""
         x, y, z = self.frame(pos)
         return self.brink(pos) or self.level == 7 and any(
             x0 <= x <= x1 and y0 <= y <= y1 and z + START[2] >= low for (x0, x1, y0, y1, low), _ in NARROW)

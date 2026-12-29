@@ -1,6 +1,6 @@
 package io.github.kirklandsig.halo2port;
 
-// Combine a controller's keys and axes into the state the game reads.
+// Combine the keys and axes of a controller, or of the touch controls, into the state the game reads.
 // Keep them separate until snapshot() so releasing one leaves the other intact.
 final class Pad {
     private static final int DEAD_ZONE = 9000;
@@ -48,12 +48,15 @@ final class Pad {
         axes[index] = Math.round(Math.max(-1, Math.min(1, value)) * (value < 0 ? 32768 : 32767));
     }
 
+    // Sets the right stick from a touch drag. x and y are the drag's speed to the right and down.
+    // At 1 the stick goes the whole way.
     void look(float x, float y) {
         axes[RIGHT_X] = lookAxis(x);
         axes[RIGHT_Y] = lookAxis(-y);
     }
 
-    // Offset touch input by the 9000 counts that input_gamepads.cpp
+    // Return the stick's place on one axis for a drag's speed, 1 for the whole way.
+    // It starts beyond the 9000 counts that input_gamepads.cpp
     // removes from each stick axis. This preserves slow drags.
     private static int lookAxis(float value) {
         if (value == 0)

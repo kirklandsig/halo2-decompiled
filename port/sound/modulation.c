@@ -1,13 +1,21 @@
-/* A stream's two oscillators and its envelope. They run on the frames that
-   are rendered for the stream, so a stream that is paused keeps its place in
-   them. The game's writers give the units and the limits
+/* Applies a stream's two oscillators and its envelope. One oscillator moves the
+   pitch, the other the filter's corner (its cutoff frequency) and the level. The
+   envelope raises the level at the start and lowers it during a release.
+   In stream.c, sound_stream_mix calls sound_modulate to set the pitch,
+   the corner and the level and find how many frames they cover. One mixer
+   block can take several such steps. For each step, play_step calls
+   sound_shape to apply the level and the envelope to the samples.
+   sound_stream_interval also calls sound_modulate when varying pitch
+   affects the timing of a packet callback.
+
+   The oscillators and the envelope's rise run on the frames that are rendered
+   for the stream, so a stream that is paused keeps its place in them. The
+   release runs on the device's frames up to flush_at, even during a pause.
+   The game's writers give the units and the limits
    (sound_driver_channels.cpp, sound_stream_codecs.cpp). */
 #include "state.h"
 #include <math.h>
 
-/* The frames of one step: 1,500 steps a second for the oscillators, 93.75 for
-   the envelope. */
-enum { control_frames = 32, envelope_frames = 512 };
 enum { max_delay_ticks = 65535, max_phase_increment = 1023, phase_units_per_turn = 65536,
        phase_mask = phase_units_per_turn - 1 };
 /* What a depth of 1 stands for: 32 of the 4,096 pitch steps in an octave, a
@@ -25,7 +33,7 @@ static int amplitude_envelope(const DSENVELOPEDESC *e)
 /* Converts the envelope's attack time to output frames before the gain or block length is computed. */
 static inline __attribute__((always_inline)) uint64_t attack_frames(const DSENVELOPEDESC *envelope)
 {
-    return (uint64_t)envelope->dwAttack * envelope_frames;
+    return (uint64_t)envelope->dwAttack * sound_envelope_frames;
 }
 
 /* The envelope's gain at the stream's frame AGE: a straight rise, then the
@@ -41,15 +49,16 @@ double sound_attack_gain(LPDIRECTSOUNDSTREAM s, uint64_t age)
     return elapsed < attack ? sustain * elapsed / attack : sustain;
 }
 
-/* The wave, -1 to 1, ELAPSED frames after the oscillator's start: a sine that
-   begins after dwDelay steps and goes on by dwDelta, of 65,536 to a turn, in
-   each. It stands still within a step, so COUNT is cut to the step's end. */
+/* Gives the oscillator's wave, -1 to 1, ELAPSED frames after its start. The wave
+   is a sine that begins after dwDelay steps. Each step then adds dwDelta to its
+   phase, and 65,536 make a full turn. The wave stands still within a step, so
+   COUNT is cut to the step's end. */
 static double oscillator(const DSLFODESC *lfo, uint64_t elapsed, unsigned *count)
 {
-    unsigned until = control_frames - elapsed % control_frames;
+    unsigned until = sound_step_frames - elapsed % sound_step_frames;
     if (*count > until)
         *count = until;
-    uint64_t tick = elapsed / control_frames;
+    uint64_t tick = elapsed / sound_step_frames;
     unsigned delay = lfo->dwDelay < max_delay_ticks ? lfo->dwDelay : max_delay_ticks;
     unsigned delta = lfo->dwDelta < max_phase_increment ? lfo->dwDelta : max_phase_increment;
     if (tick <= delay)
@@ -60,7 +69,8 @@ static double oscillator(const DSLFODESC *lfo, uint64_t elapsed, unsigned *count
 
 /* Sets the pitch, the filter's corner and the level that the oscillators give
    the stream now, and gives for how many of the next COUNT frames they hold.
-   A rise of the envelope ends a block too: its line has a corner there. */
+   The count also stops where the envelope's rise ends, since its line has a
+   corner there. */
 unsigned sound_modulate(LPDIRECTSOUNDSTREAM s, unsigned count)
 {
     if ((!s->first && !s->source_tail) || s->pause)
@@ -89,16 +99,17 @@ unsigned sound_modulate(LPDIRECTSOUNDSTREAM s, unsigned count)
 }
 
 /* Applies the envelope and the oscillator's level to a block of samples.
-   The envelope changes in a straight line from its gain at the start
-   of this block to its gain at the start of the next. The oscillator's
-   level stays fixed within this block. During release the envelope falls
-   from its gain at release to zero at flush_at. */
-void sound_shape(LPDIRECTSOUNDSTREAM s, struct sound_pair *samples, unsigned count)
+   AT is the device's frame at the first of them. The envelope changes in
+   a straight line from its gain at the start of this block to its gain at
+   the start of the next. The oscillator's level stays fixed within this
+   block. During release the envelope falls from its gain at release to
+   zero at flush_at. */
+void sound_shape(LPDIRECTSOUNDSTREAM s, struct sound_pair *samples, unsigned count, uint64_t at)
 {
     double first = sound_attack_gain(s, s->age);
     double last = sound_attack_gain(s, s->age + count);
     if (s->flushing && s->release_frames && amplitude_envelope(&s->envelope)) {
-        uint64_t remaining = s->flush_at - sound_device.frame;
+        uint64_t remaining = s->flush_at - at;
         first = s->release_gain * remaining / s->release_frames;
         last = s->release_gain * (remaining - count) / s->release_frames;
     }

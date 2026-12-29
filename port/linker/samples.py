@@ -19,6 +19,7 @@ import zlib
 from pathlib import Path
 
 from .call_chains import ImageCode
+from .common import plural
 from .run_files import BMP_HEADER_BYTES, frame_numbers
 from .run_threads import read_maps, stand_still, thread_snapshot
 from .scripts import read_scripts, script_globals
@@ -35,9 +36,9 @@ from .watches import WATCH_LABEL_RE, watch_text, watched_row, WatchList
 SAMPLE_STACK_BYTES = 8192
 SAMPLE_STACK_COPY = 0x100000
 
-SAMPLE_MODULE_LOG = "sample-module.log"         # what a --sample-module file says, and its calls that raised:
-SAMPLE_MODULE_KEPT = 5                          # so many of them whole,
-SAMPLE_MODULE_EVERY = 100                       # then one in so many
+SAMPLE_MODULE_LOG = "sample-module.log"         # what a --sample-module file says, and the tracebacks of its failed calls
+SAMPLE_MODULE_KEPT = 5                          # how many failed calls are logged before the log leaves any out
+SAMPLE_MODULE_EVERY = 100                       # after those, one failed call in this many is logged
 SAMPLE_MODULE_NAME = "port_link_sample_module"
 WATCH_ADDED_FILE = "watch-added.tsv"            # the watches added while a run goes, and whether each can be read
 
@@ -57,7 +58,9 @@ class SampleView(object):
     labels        {LABEL: value} of the watches with one
     game_time     the game's clock, or None
     scripts       (game time, the script threads) as read_scripts gives them, or None
-    threads       (thread id, is the main thread, system call or None, stack pointer, place, its callers) a thread
+    threads       a list with one row for each thread:
+                  (thread id, is the main thread, system call number, stack pointer, place, its callers)
+                  The call number is None for a running thread and -1 for a thread stopped in its own code.
     picture       (checksum, pixels not black, distinct colours) of the frame file, or None
     output, errors    the lines the run wrote since the last call, on its two streams
     streams       the two StreamLines, whose chunks hold every line so far
@@ -66,8 +69,9 @@ class SampleView(object):
 
 
 def load_sample_module(text):
-    """--sample-module's value read: (the loaded module, its file's path, the words after it). What is wrong with it ends
-    link.py, before anything is built."""
+    """Load the Python file that --sample-module names. Return (the loaded module, its file's path, the words after it).
+    Exit link.py with a message, before anything is built, if the value cannot be read, the file is missing or does not
+    load, or it has no sample function."""
     try:
         words = shlex.split(text)
     except ValueError as e:
@@ -115,7 +119,9 @@ def sample_reader(memory):
 
 
 class MemorySampler(WatchList):
-    """Linux and Windows read the same scripts, watches and frame file once a sample is due."""
+    """Read what a Linux and a Windows sample have in common: the scripts, the watched values and the frame file.
+    A subclass calls start_watches once. For each sample it calls begin_sample, sample_memory and picture and appends the
+    row to samples."""
 
     def __init__(self, every, frame_file, script_addrs, bodies):
         self.every, self.frame_file = every, frame_file
@@ -149,6 +155,7 @@ class MemorySampler(WatchList):
             return None
         try:
             raw = Path(self.frame_file).read_bytes()
+            # frame_numbers reads the file again. Check the bytes used for the checksum too, in case the frame changed.
             numbers = frame_numbers(self.frame_file) if raw[:2] == b"BM" else None
         except OSError:
             return None
@@ -158,7 +165,8 @@ class MemorySampler(WatchList):
 class Sampler(MemorySampler):
     """Sample a Linux process every `every` seconds.
     Each entry in samples is (elapsed seconds, thread rows, scripts, picture).
-    A thread row holds (id, is main, system call or None, stack pointer, instruction pointer, callers).
+    A thread row holds (id, is main, system call number, stack pointer, instruction pointer, callers).
+    The call number is None for a running thread and -1 for a thread stopped in its own code.
     scripts is (game time, script threads) or None. picture is (checksum, nonblack pixels, distinct colours) or None.
     held records each stop's duration in seconds. Set chains to "all", "main" or "none" between samples
     to choose which threads get call chains.
@@ -183,7 +191,7 @@ class Sampler(MemorySampler):
     def take(self, pid, seconds, may_stop):
         """Record threads and memory, stopping the game when possible. Resume it before finding callers."""
         self.begin_sample(seconds)
-        stack_bytes = self.stack_copy(pid)
+        stack_bytes = self.stack_copy_size(pid)
         began = time.monotonic()
         stopped = may_stop and stopped_to_be_read(pid)
         try:
@@ -200,7 +208,7 @@ class Sampler(MemorySampler):
         if self.module:
             self.run_module("sample", pid, seconds)
 
-    def stack_copy(self, pid):
+    def stack_copy_size(self, pid):
         """Return the function thread_snapshot calls with (is_main, sp) to get the stack copy size in bytes."""
         chains = self.chains
         ends = self.mapping_ends(pid) if chains != "none" else []
@@ -264,8 +272,8 @@ class Sampler(MemorySampler):
         return rows
 
     def module_view(self, pid, seconds, sample):
-        """The SampleView for one call: the newest sample's reads, or none of them in begin and end; the streams' lines either
-        way."""
+        """Build the SampleView for one call of the module. It has the newest sample's reads if sample is true, and none of
+        them in begin and end. It always has the streams' new lines and counts them as seen, so build one view for a call."""
         view = SampleView()
         view.words = list(self.module[2])
         view.folder = Path(self.module_log).parent if self.module_log is not None else None
@@ -279,12 +287,12 @@ class Sampler(MemorySampler):
             row = self.samples[-1]
             view.threads, view.scripts, view.picture = list(row[1]), row[2], row[3]
             if self.watches and self.watched and self.watched[-1][0] == row[0]:
-                for w, v in zip(self.watches, self.watched[-1][1]):
-                    view.reads[w[0]] = v
-                    view.texts[w[0]] = watch_text(v, w[3])
-                    m = WATCH_LABEL_RE.match(w[0].strip())
-                    if m:
-                        view.labels[m.group(1)] = v
+                for (spec, _, _, kind), value in zip(self.watches, self.watched[-1][1]):
+                    view.reads[spec] = value
+                    view.texts[spec] = watch_text(value, kind)
+                    label = WATCH_LABEL_RE.match(spec.strip())
+                    if label:
+                        view.labels[label.group(1)] = value
         view.game_time = view.scripts[0] if view.scripts else None
         lines = []
         for i in (0, 1):
@@ -328,7 +336,7 @@ class Sampler(MemorySampler):
         others = [r[0] for r in self.module_runs if r[0] != "sample"]
         bad = [r for r in self.module_runs if r[2] is not None]
         return "the sample module (%s) called %d time%s%s, %s, the longest %.2f s (%s)" % (
-            " ".join([str(self.module[1])] + list(self.module[2])), len(runs), "" if len(runs) == 1 else "s",
+            " ".join([str(self.module[1])] + list(self.module[2])), len(runs), plural(len(runs)),
             " and for its %s" % " and ".join(others) if others else "",
             "no call raised" if not bad else "%d raised (the first, %s at %.1f s: %s)" % (
                 len(bad), bad[0][0], bad[0][1], bad[0][2][:160]),

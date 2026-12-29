@@ -27,6 +27,9 @@ Halo, Halo 2, Xbox, Bungie, Microsoft, 343 Industries and related names and
 marks are trademarks or registered trademarks of their respective owners.
 They are used here only to identify the software being studied.
 
+The game was built with a physics library of a third party, Havok, which is a
+trademark of its owner, and this project has no tie to it.
+
 ## What the repository does not contain
 
 The repository does not contain, and does not distribute:

@@ -3,8 +3,10 @@
 Start with WATCHES at the end of the file for the regular reads. LaterPlay.later_watch adds reads for the
 current level's waits.
 
-In link.py's notation, NAME= names a value for later reads. ->OFF follows a pointer. :floatN reads N floats
-and :N reads an N-byte integer. `reads` is the dictionary {place: value} that link.py returns for one sample.
+In link.py's notation, NAME= names a value for later reads. ->OFF follows a pointer. +[NAME&MASK]*SIZE adds
+SIZE times that value under the mask, to select one record of a list. :floatN reads N floats and :N reads an
+N-byte integer. Without such an ending the read is a 4-byte integer.
+`reads` is the dictionary {place: value} that link.py returns for one sample.
 It gives float values as bytes."""
 import collections
 import math
@@ -73,11 +75,12 @@ UNIT_INDEX = "unit=g_player_records->0x44->0x2c"
 UNIT = object_spec("unit")
 PLACE, FACING, VITALITY = UNIT + "0x64:float3", UNIT + "0x18c:float3", UNIT + "0xe4:float4"
 TEAM = UNIT + "0x138:2"
-# the numbers of the weapons in its right hand and in its left one, a byte each (include/unit_record.h), and two counts
+# the numbers of the weapons in its right hand and in its left one, a byte each (unit_record.h), and two counts
 # of a byte, the grenades of each kind
 HELD, GRENADES = UNIT + "0x212:2", UNIT + "0x23e:2"
 CHARGE_SPENT_LIMIT = 0.98   # at this fraction spent, count an energy weapon as empty
 RIGHT, LEFT = 0, 8          # where in HELD each hand's number begins
+WEAPON_SLOTS = 4
 # The pool reader in objects.py uses these fields for weapons on the ground.
 CHARGE_SPENT, ROUNDS = 0x184, 0x22a
 PARTS = 0x2c0               # magazine, trigger and barrel lists in the definition, each a count and a pointer
@@ -90,7 +93,7 @@ def weapon_specs(i):
     """Return the watches for weapon slot i of the unit's four slots.
     Look up each watch in reads to get the handle, the first magazine's rounds and the fraction of
     charge spent. The round count packs two 16-bit counts, reserve first and loaded second
-    (src/weapons.cpp). The fraction is 0 for a weapon with a magazine and 1 for a spent energy weapon."""
+    (src/weapons/weapons.cpp). The fraction is 0 for a weapon with a magazine and 1 for a spent energy weapon."""
     name = "wp%d" % i
     weapon = object_spec(name)
     return WeaponSpecs("%s=%s0x%x" % (name, UNIT, 0x218 + 4 * i),
@@ -108,8 +111,8 @@ def magazine_specs(i):
 
 
 def charged(reads, i):
-    """Whether that weapon fires from a charge: its definition has no magazine, or a first one that holds no rounds (the
-    rule of weapon_has_ammunition). None when the magazine count is not read."""
+    """Whether the weapon in slot i fires from a charge: its definition has no magazine, or a first one that holds no
+    rounds (the rule of weapon_has_ammunition). None when the magazine count is not read."""
     count, most = (reads.get(w) for w in magazine_specs(i)[1:])
     return None if not isinstance(count, int) else count <= 0 or most is not None and most & 0xffff == 0
 
@@ -122,7 +125,7 @@ def rounds(reads, blade=None):
     if not isinstance(held, int):
         return None, None
     hands = held >> RIGHT & 0xff, held >> LEFT & 0xff
-    for i in range(4):
+    for i in range(WEAPON_SLOTS):
         handle, both, spent = (reads.get(w) for w in weapon_specs(i))
         if not isinstance(handle, int) or handle & 0xffff == 0xffff or not isinstance(both, int):
             continue
@@ -142,17 +145,17 @@ def rounds(reads, blade=None):
 def weapon_held(reads, hand=RIGHT):
     """The handle of the weapon in the unit's right hand, or in its LEFT one; None for none."""
     held = reads.get(HELD)
-    number = held >> hand & 0xff if isinstance(held, int) else None
-    return reads.get(weapon_specs(number).handle) if number is not None and number < 4 else None
+    slot = held >> hand & 0xff if isinstance(held, int) else None
+    return reads.get(weapon_specs(slot).handle) if slot is not None and slot < WEAPON_SLOTS else None
 
 
-# what the unit sits in: an object's parent (include/slot_handler.h), the unit's seat there (src/units.cpp), and the
+# what the unit sits in: an object's parent (slot_handler.h), the unit's seat there (units.cpp), and the
 # parent's place, forward, up and velocity. A seated unit's own place is one in its vehicle
 RIDE, RIDE_SEAT = "ride=" + UNIT + "0x14", UNIT + "0x1fc:2"
 RIDE_OBJECT = object_spec("ride")
 RIDE_READS = [RIDE, RIDE_SEAT] + [RIDE_OBJECT + "0x%x:float3" % o for o in (0x64, 0x70, 0x7c, 0x88)]
 # the vehicle's seats, by its definition: their count and their list, SEAT_SIZE each, the flags first
-# (src/unit_object_type.cpp); a seat with one of SEAT_CLOSED is no comrade's: a place to board from, or
+# (src/characters/unit_object_type.cpp); a seat with one of SEAT_CLOSED is no comrade's: a place to board from, or
 # one that no player may take
 RIDE_ROOM = ["ridekind=" + RIDE_OBJECT + "0x0"] + [
     definition_spec("ridekind") + "0x%x" % o for o in (0x1c8, 0x1cc)]
@@ -164,6 +167,8 @@ SEAT_SIZE, SEAT_CLOSED = 0xb0, 1 << 11 | 1 << 16
 VOLUMES, VOLUME_RECORDS, VOLUME_SIZE = "g_scenario->0x108", "g_scenario->0x10c", 0x44
 BOX_FIELDS, KILL_NUMBER = (0xc, 0x18, 0x24, 0x30), 0x40
 STRUCTURE = "g_scenario_loaded_structure:2"
+GLOBAL_VALUE_OFFSET = 0x20ec    # byte offset of script global 0's value
+GLOBAL_SLOT_SIZE = 8            # bytes between successive values
 # Script globals read on every sample, in watch order.
 GLOBALS = (3, 6, 7, 9, 10, 13, 14, 15, 17, 18, 19, 20, 21, 22, 23, 24, 26, 27, 28, 29,
            30, 32, 33, 35, 36, 37, 43, 44, 54)
@@ -175,23 +180,25 @@ SWITCHES, SWITCH_RECORDS = "g_scenario->0x130", 12
 SWITCH_SIZE, SWITCH_BYTES = 14, 3 * 2
 DIFFICULTY = "g_current_game->0x132:2"
 SCENE = "g_cutscene_globals->0x4"                       # whether a scene of the level plays: its byte at +5
-CHECKPOINT = "g_game_state_globals+0x2518"               # the tick of the last checkpoint (src/game_state_memory.cpp)
-# the volumes that kill (include/kill_volumes.h): one with a number other than -1 kills a unit inside it while
+CHECKPOINT = "g_game_state_globals+0x2518"               # the tick of the last checkpoint (game_state_memory.cpp)
+# the volumes that kill (include/scripts/kill_volumes.h): one with a number other than -1 kills a unit inside it while
 # that number's bit is clear
 KILL_BITS = ("g_kill_volume_globals->0x0", "g_kill_volume_globals->0x4")
 
 
 def box_spec(n, field):
+    """Return the watch for one three-float field of trigger volume n's box."""
     return VOLUME_RECORDS + "->0x%x:float3" % (VOLUME_SIZE * n + field)
 
 
 def kill_spec(n):
+    """Return the watch for trigger volume n's kill number."""
     return VOLUME_RECORDS + "->0x%x:2" % (VOLUME_SIZE * n + KILL_NUMBER)
 
 
 def global_spec(n):
     """Return the watch for script global n, including those read only during a level's waits."""
-    return "g_hs_global_values->0x44->0x%x:2" % (0x20ec + 8 * n)
+    return "g_hs_global_values->0x44->0x%x:2" % (GLOBAL_VALUE_OFFSET + GLOBAL_SLOT_SIZE * n)
 
 
 def switch_spec(i):
@@ -208,8 +215,8 @@ OTHER_PADS = 2, 3, 4                                    # their gamepads
 
 
 def other_specs(pad):
-    """The places of the player with that gamepad. A player's record has 0x21c bytes, and its part of the players'
-    controls 0x94."""
+    """Return the watches for the player with that gamepad, as an OtherReads. A player's record has 0x21c bytes, and
+    its part of the players' controls 0x94."""
     unit, ride = (object_spec("%s%d" % (name, pad)) for name in ("unit", "ride"))
     return OtherReads(index="unit%d=g_player_records->0x44->0x%x" % (pad, 0x2c + 0x21c * (pad - 1)),
                       place=unit + "0x64:float3", facing=unit + "0x18c:float3", ride="ride%d=%s0x14" % (pad, unit),
@@ -236,7 +243,8 @@ def script_object_specs(n):
 
 
 def device_specs(n):
-    """The handle of a device, its place, its power and its position (src/devices.cpp): how far it has gone, 0 to 1."""
+    """Return watches for the device's handle, place, power and position (devices.cpp).
+    Position measures progress through the device's position animation, normally from 0 to 1."""
     handle, obj = script_object_specs(n)
     return DeviceSpecs(handle, obj + "0x64:float3", obj + "0x134:float", obj + "0x140:float")
 
@@ -245,13 +253,14 @@ MiddleSpecs = collections.namedtuple("MiddleSpecs", "handle middle")
 
 
 def middle_specs(n):
-    """The handle of a script's object and its middle in the world: its own place is counted from what it hangs on."""
+    """Return watches for the script object's handle and its center in world coordinates.
+    The object's own position is relative to what it hangs on."""
     handle, obj = script_object_specs(n)
     return MiddleSpecs(handle, obj + "0x30:float3")
 
 
 def parked_specs(n):
-    """The handle of a script's vehicle, its place and the way it stands."""
+    """Return watches for the script vehicle's handle, position and forward direction."""
     handle, obj = script_object_specs(n)
     return handle, obj + "0x64:float3", obj + "0x70:float3"
 
@@ -269,10 +278,10 @@ def node_address(address, record):
     return address + struct.unpack_from("<h", record, NODE_OFFSET)[0]
 
 
-# ---- the actors (g_actors, include/squads.h)
+# ---- the actors (g_actors, include/ai/squads/squads.h)
 ACTORS_WATCHED = 32
 ACTOR_SIZE = 0x888
-# what the actors know of (the pool g_prop_references; s_prop_node_view in include/slot_handler.h): its records, how
+# what the actors know of (the pool g_prop_references; s_prop_node_view in slot_handler.h): its records, how
 # many of them may be in use, the size of one, and in it the object, how well the actor sees that, and the next one the
 # actor knows of (sights in enemies.py)
 KNOWN, KNOWN_HIGH_WATER, KNOWN_SIZE = "g_prop_references->0x44", "g_prop_references->0x38", 0x3c
@@ -283,7 +292,8 @@ ActorSpecs = collections.namedtuple("ActorSpecs", "used unit squad place team vi
 
 
 def actor_specs(i):
-    """Whether the record is in use, its unit, its squad, and that unit's place, team and vitality."""
+    """Return watches for actor record i and its unit.
+    They tell whether the record is in use, which unit and squad it names, and the unit's place, team and vitality."""
     obj = object_spec("ac%d" % i)
     offset = ACTOR_SIZE * i
     return ActorSpecs("g_actors->0x44->0x%x:2" % offset, "ac%d=g_actors->0x44->0x%x" % (i, offset + 0x18),
@@ -292,7 +302,8 @@ def actor_specs(i):
 
 
 def first_known(i):
-    """The first of what actor i knows of, the newest."""
+    """Return the watch for the first record in the list of objects actor i knows about.
+    The newest record comes first."""
     return "g_actors->0x44->0x%x" % (ACTOR_SIZE * i + 0x58)
 
 
@@ -322,8 +333,8 @@ WATCHES = ([UNIT_INDEX, PLACE, FACING, UNIT + "0x30:float3", VOLUMES,
             "d467=g_object_indices_by_name->0x74c", DEVICE_VALUE, DEVICE + "0x64:float3",
             "g_device_groups->0x44->0x718", "g_player_look_test_pitch"]
            + [VOLUME_RECORDS] + list(KILL_BITS)
-           + [HELD, GRENADES] + [w for i in range(4) for w in (*weapon_specs(i), *magazine_specs(i))] + RIDE_READS +
-           RIDE_ROOM + [POOL, VEHICLE_TYPES, MACHINE_TYPES, DEFINITIONS]
+           + [HELD, GRENADES] + [w for i in range(WEAPON_SLOTS) for w in (*weapon_specs(i), *magazine_specs(i))]
+           + RIDE_READS + RIDE_ROOM + [POOL, VEHICLE_TYPES, MACHINE_TYPES, DEFINITIONS]
            + [VITALITY, STRUCTURE] + [global_spec(n) for n in GLOBALS]
            + [FLAGS[k] for k in sorted(FLAGS)] + [FLAG_COUNT, SWITCHES]
            + [switch_spec(i) for i in range(SWITCH_RECORDS)] + [DIFFICULTY, CHECKPOINT] + look.READS +

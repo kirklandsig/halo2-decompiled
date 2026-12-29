@@ -9,8 +9,15 @@
    In "deep" mode, port_test_scripts sets up a script thread and three scripts.
    The sampler reads them, the call chain and the globals set up for --watch.
 
+   faults.py sets two macros. PORT_TEST_SAME_STATUS is the exit status for two classes'
+   functions linked as one. PORT_TEST_FLOAT_RESULT is 1 if the objects have Microsoft
+   names. Only those say that port_test_cpp_float returns a float, so only then must its
+   stand-in give 0.0.
+
    Build without optimization. Otherwise the compiler can reuse the space for one
    call's arguments for the next call. */
+#include "hs_scheduler.h"
+
 struct port_test_class
 {
 	long member(long a, long b, long c);
@@ -62,7 +69,7 @@ static void __attribute__((noinline)) port_test_refuse(void *block)
 	abort();
 }
 
-/* the runtime's last line of a crash (port/runtime/sse_fixup.c), which the report of a fault asks for at its end */
+/* the runtime's last line of a crash (port/runtime/fault_report_linux.h), which the report of a fault asks for at its end */
 extern "C" void __cdecl port_fault_last_words(void) __asm__("port_fault_last_words");
 extern "C" void __cdecl port_fault_last_words(void)
 {
@@ -73,65 +80,71 @@ extern "C" int __cdecl port_test_main(int argc, char **argv) __asm__("main");
 
 /* ---- what port/link.py reads from a running program (--sample, --script-body, --watch) ----
 
-   The game's script runtime, laid out as its headers have it (include/hs_scheduler.h,
-   include/data_array.h, include/globals.h, include/hs.h). The places in bytes:
-   - a pool of records: a record's size at 0x24, the high-water index at 0x38, the records
-     at 0x44;
-   - a script's thread, 0x418 bytes: salt 0, script 4, the tick it sleeps until 8, top
-     frame 0x10, bottom frame 0x18; a frame: next 0, node 4;
-   - a node, 0x14 bytes: salt 0, function 2, flags 6, next 8, value 0x10. A call's value is
-     its name's node, and the next of that is the first argument. */
-struct port_test_pool
+   Use the game's records so the sampler has to find the fields in their real places.
+   The evaluator gives function 3 a name for the report. It never runs. */
+static void __stdcall port_test_evaluate(short, long, bool) { port_test_spin_count++; }
+static s_hs_builtin_signature port_test_function_3 = {0, 0, port_test_evaluate};
+s_hs_builtin_signature *g_hs_functions_table[4] = {0, 0, 0, &port_test_function_3};
+static s_hs_thread port_test_threads[2];
+static s_hs_expression_node port_test_nodes[22];
+static s_record_pool port_test_thread_pool, port_test_node_pool;
+s_record_pool *g_hs_threads = &port_test_thread_pool;
+s_record_pool *g_hs_expression_nodes = &port_test_node_pool;
+
+/* Only the fields the sampler reads from s_game_time_globals and s_loaded_scenario.
+   Including globals.h here would also require GCC to parse Microsoft inline assembly. */
+struct port_test_time { byte unknown00[8]; long game_time; };
+struct port_test_scenario_view
 {
-	char name[0x20];
-	long maximum_count;
-	long size;
-	char unknown28[0x10];
-	long high_water;
-	char unknown3c[8];
-	unsigned char *data;
-	long bitmap;
+	byte unknown00[0x1b8];
+	long script_count;
+	s_hs_script *scripts;
 };
-struct port_test_time { char unknown00[8]; long game_time; };
-struct port_test_function { short return_type; unsigned short flags; void (*evaluate)(void); };
-static void __attribute__((noinline)) port_test_evaluate(void) { port_test_spin_count++; }
-static port_test_function port_test_function_3 = {0, 0, port_test_evaluate};
-port_test_function *g_hs_functions_table[4] = {0, 0, 0, &port_test_function_3};
-static unsigned char port_test_threads[2 * 0x418];
-static unsigned char port_test_nodes[22 * 0x14];
-static port_test_pool port_test_thread_pool, port_test_node_pool;
 static port_test_time port_test_clock;
-port_test_pool *g_hs_threads = &port_test_thread_pool;
-port_test_pool *g_hs_expression_nodes = &port_test_node_pool;
+static port_test_scenario_view port_test_scenario;
 port_test_time *g_game_time_globals = &port_test_clock;
-/* s_loaded_scenario holds the script count at 0x1b8 and the records at 0x1bc.
-   Each 0x28-byte s_hs_script has its name at 0, type at 0x20, return type at 0x22
-   and root node at 0x24. */
-static unsigned char port_test_scenario[0x240];
-static unsigned char port_test_script_block[3 * 0x28];
-void *g_scenario = port_test_scenario;
+port_test_scenario_view *g_scenario = &port_test_scenario;
 
 /* for --watch: four records of three floats, a pointer to them, an index with a salt in
    its high half, the game's "none" as an index, and a double */
 float port_test_places[12] = {1.5f, 2.5f, 3.5f, -4.25f, 5.0f, 6.75f, 0.125f, 8.0f, 9.5f, 10.0f, 11.0f, 12.0f};
 float *port_test_places_at = port_test_places;
 long port_test_place_index = 0x56780001;
-long port_test_none_index = -1;
+long port_test_none_index = NONE;
 double port_test_double = 2.25;
 
-/* Flags of s_hs_expression_node. A global reference is also a value. */
-enum { node_function_call = 0, node_value = 1, node_script_call = 2, node_global = 4 };
-
-/* writes one node */
-static void port_test_node(int index, short index_or_type, unsigned char flags, long next, long value)
+/* Give the sampler the size, extent and start of a pool's records. */
+template<class Record, int Count>
+static void port_test_set_pool(s_record_pool &pool, Record (&records)[Count])
 {
-	unsigned char *n = port_test_nodes + index * 0x14;
-	*(short *)n = (short)(0x70 + index);
-	*(short *)(n + 2) = index_or_type;
-	n[6] = flags;
-	*(long *)(n + 8) = next;
-	*(long *)(n + 0x10) = value;
+	pool.size = sizeof(Record);
+	pool.high_water_index = Count;
+	pool.data = (byte *)records;
 }
+
+/* A global reference is also a value. Calls of built-in functions have no flags. */
+enum
+{
+	node_function_call = 0,
+	node_value = _hs_expression_node_flag_primitive,
+	node_script_call = _hs_expression_node_flag_script_call,
+	node_global = _hs_expression_node_flag_global_reference
+};
+
+/* Write one node. A call's value is the index of its name node, whose next node is the
+   first argument. The function index, script index and constant type share one field.
+   Its salt is 0x70 plus its index. A script's root node has the salt in
+   its high half and the index in its low half, so node 2 is 0x00720002 there. */
+static void port_test_node(int index, short index_or_type, byte flags, long next, long value)
+{
+	s_hs_expression_node &node = port_test_nodes[index];
+	node.salt = (short)(0x70 + index);
+	node.function_index = index_or_type;
+	node.flags = flags;
+	node.next_node_index = next;
+	node.value = value;
+}
+
 /* Set up a sleeping script thread and three scripts for the sampler.
    The thread occupies the second record. It names script 5, which is outside
    the scenario's three scripts. The sampler must report the thread but find
@@ -142,51 +155,47 @@ static void port_test_node(int index, short index_or_type, unsigned char flags, 
    each call holds its name. */
 static void port_test_scripts(void)
 {
-	port_test_thread_pool.size = 0x418;
-	port_test_thread_pool.high_water = 2;
-	port_test_thread_pool.data = port_test_threads;
-	port_test_node_pool.size = 0x14;
-	port_test_node_pool.high_water = 22;
-	port_test_node_pool.data = port_test_nodes;
+	port_test_set_pool(port_test_thread_pool, port_test_threads);
+	port_test_set_pool(port_test_node_pool, port_test_nodes);
 	port_test_clock.game_time = 40;
-	unsigned char *t = port_test_threads + 0x418;
-	*(short *)t = 0x1234;
-	*(long *)(t + 4) = 5;
-	*(long *)(t + 8) = 100;
-	*(unsigned char **)(t + 0x10) = t + 0x18;
-	*(long *)(t + 0x1c) = 2;
-	for (int level = 0; level < 6; level++)
+	s_hs_thread &thread = port_test_threads[1];
+	thread.salt = 0x1234;
+	thread.script_index = 5;
+	thread.sleep_until = 100;
+	thread.frame = &thread.stack;
+	thread.stack.expression_node_index = 2;
+
+	enum { last_call = 12, last_argument = 13 };
+	for (int call = 2; call <= last_call; call += 2)
 	{
-		port_test_node(2 + 2 * level, 3, node_function_call, -1, 1 + 2 * level); /* a call; its name node */
-		port_test_node(1 + 2 * level, 3, node_value, level < 5 ? 4 + 2 * level : 13, 0); /* the name; the argument */
+		int name = call - 1;
+		int argument = call == last_call ? last_argument : call + 2;
+		port_test_node(call, 3, node_function_call, NONE, name);
+		port_test_node(name, 3, node_value, argument, 0);
 	}
-	port_test_node(13, 0, node_value, -1, 7);     /* a value, the last argument */
-	/* the three scripts: 0 is the calls from node 2; 1 is a call of function 3
+	port_test_node(last_argument, _hs_type_unparsed, node_value, NONE, 7);
+
+	/* the three scripts, each of which returns void (type 4, include/scripts/hs.h):
+	   0 is the calls from node 2; 1 is a call of function 3
 	   (its name node 15) with a real 0.5 (type 6), a boolean true (5), a short -2
 	   (7), the global 0x8003 and a call of script 0 (its name node 21); 2 has no
 	   root node */
-	port_test_node(14, 3, node_function_call, -1, 15);
+	port_test_node(14, 3, node_function_call, NONE, 15);
 	port_test_node(15, 3, node_value, 16, 0);
-	port_test_node(16, 6, node_value, 17, 0x3f000000);
-	port_test_node(17, 5, node_value, 18, 1);
-	port_test_node(18, 7, node_value, 19, 0xfffe);
+	port_test_node(16, _hs_type_real, node_value, 17, 0x3f000000);
+	port_test_node(17, _hs_type_boolean, node_value, 18, 1);
+	port_test_node(18, _hs_type_short_integer, node_value, 19, 0xfffe);
 	port_test_node(19, 0, node_value | node_global, 20, 0x8003);
-	port_test_node(20, 0, node_script_call, -1, 21);
-	port_test_node(21, 0, node_value, -1, 0);
-	*(long *)(port_test_scenario + 0x1b8) = 3;
-	*(unsigned char **)(port_test_scenario + 0x1bc) = port_test_script_block;
-	static const long roots[3] = {0x00720002, 0x007e000e, -1};
-	for (int i = 0; i < 3; i++)
-	{
-		unsigned char *script = port_test_script_block + i * 0x28;
-		*(short *)(script + 0x20) = (short)i;
-		*(short *)(script + 0x22) = 4;
-		*(long *)(script + 0x24) = roots[i];
-	}
-	/* script 1's name (s_hs_script::name); the others' are empty */
-	static const char name[] = "port_test_one";
-	for (int i = 0; i < (int)sizeof(name); i++)
-		port_test_script_block[0x28 + i] = (unsigned char)name[i];
+	port_test_node(20, 0, node_script_call, NONE, 21);
+	port_test_node(21, 0, node_value, NONE, 0);
+
+	static s_hs_script scripts[] = {
+		{"", _hs_script_startup, _hs_type_void, 0x00720002},
+		{"port_test_one", _hs_script_dormant, _hs_type_void, 0x007e000e},
+		{"", _hs_script_continuous, _hs_type_void, NONE}
+	};
+	port_test_scenario.script_count = NUMBEROF(scripts);
+	port_test_scenario.scripts = scripts;
 }
 
 /* ---- what the program does with an argument ---- */
@@ -346,7 +355,11 @@ static int __attribute__((noinline)) port_test_calls(int what)
 }
 
 /* Select a test by the first letter of the first argument. faults.py and samples.py
-   pass the whole word. For any other word, the argument count selects the test.
+   pass "unreachable", "aligned", "refuse", "deep", "chain" or "overflow".
+   For any other initial letter, the argument count selects the test.
+   faults.py passes "fault" to read the missing globals, "fault spin" to go on until the
+   time limit, "fault null write" to write past a null pointer and "fault wait in a call"
+   to wait in a system call until the time limit.
    First return PORT_TEST_SAME_STATUS if the two classes' same methods do not give
    their separate results. With no arguments, then return the number of the first
    call that fails the stack or float check, or 0 if all pass. */
@@ -356,25 +369,29 @@ extern "C" int __cdecl port_test_main(int argc, char **argv)
 	port_test_right right;
 	if (left.same() != 2 || right.same() != 3)
 		return PORT_TEST_SAME_STATUS;    /* the two functions became one */
-	if (argc > 1 && argv[1][0] == 'u')      /* "unreachable" */
-		return port_test_calls(does_unreachable);
-	if (argc > 1 && argv[1][0] == 'a')      /* "aligned" */
-		return port_test_calls(does_misaligned_store);
-	if (argc > 1 && argv[1][0] == 'r')      /* "refuse" */
-		return port_test_calls(does_refused_release);
-	if (argc > 1 && argv[1][0] == 'd')      /* "deep" */
-	{
-		port_test_scripts();
-		return port_test_calls(does_deep);
-	}
-	if (argc > 1 && argv[1][0] == 'c')      /* "chain" */
-		return port_test_calls(does_chain);
-	if (argc > 1 && argv[1][0] == 'o')
-		return port_test_overflow_start(argc > 2);  /* "overflow", or "overflow plain" */
-	int bad = port_test_calls(argc > 4 ? does_wait : argc > 3 ? does_null_write : argc > 2 ? does_spin :
-		argc > 1 ? does_missing_global : does_calls);
 	if (argc > 1)
+	{
+		switch (argv[1][0])
+		{
+		case 'u': return port_test_calls(does_unreachable);
+		case 'a': return port_test_calls(does_misaligned_store);
+		case 'r': return port_test_calls(does_refused_release);
+		case 'd':
+			port_test_scripts();
+			return port_test_calls(does_deep);
+		case 'c': return port_test_calls(does_chain);
+		case 'o': return port_test_overflow_start(argc > 2);  /* "overflow", or "overflow plain" */
+		}
+		switch (argc)
+		{
+		case 2: port_test_calls(does_missing_global); break;
+		case 3: port_test_calls(does_spin); break;
+		case 4: port_test_calls(does_null_write); break;
+		default: port_test_calls(does_wait); break;
+		}
 		return 0;
+	}
+	int bad = port_test_calls(does_calls);
 	for (int i = 0; i < 16; i++)
 		if (bad & (1 << i))
 			return i + 1;

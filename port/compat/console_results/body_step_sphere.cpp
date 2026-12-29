@@ -1,13 +1,14 @@
 // Checks the sweep distance of a sphere in one tick. Interpolation uses its saved angular velocity.
+// It moves the sphere to a fraction of the tick. The fraction 1.0f is the end of the tick.
 
-#include "../../../src/havok_sphere_solver_results.cpp"
+#include "../../../src/physics_library/dynamics/physlib_sphere_solver_results.cpp"
 #include "check.h"
 #include "body_step.h"
 
-static void port_turn(c_havok_sphere_motion *motion, unsigned long const *speed)
+static void port_turn(c_physlib_sphere_motion *motion, unsigned long const *speed)
 {
 	memcpy(&motion->saved_angular, speed, 3 * sizeof(real));
-	motion->c_havok_sphere_motion::interpolate(1.0f, port_seconds_per_step);
+	motion->c_physlib_sphere_motion::interpolate(1.0f, port_seconds_per_step);
 }
 
 /* The sphere multiplies angular speed by radius first. The other tests multiply radius by time first. */

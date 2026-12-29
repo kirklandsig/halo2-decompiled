@@ -1,5 +1,5 @@
 """Check the main routes in a way file against the player's level file without running the game.
-Check the routes on way lines. Skip alternate routes on or lines.
+Check the routes of its "way" lines. Skip the alternate routes of its "or" lines.
 
 Report legs the planner cannot follow closely, points near or beyond floor edges and the nearest
 approach to each nearby weapon. Identify level objects by number."""
@@ -18,7 +18,7 @@ LEG_LONGER, LEG_ROOM = 1.35, 3.0    # route length multiplier and horizontal sea
 # FOOT_ROOM is the sideways offset. FOOT_OVER and FOOT_UNDER set the vertical range from the unit's centre.
 FOOT_ROOM, FOOT_OVER, FOOT_UNDER = 0.25, 0.2, 1.2
 # NEAR_WAY limits which weapons appear in the report. TAKEN_WITHIN estimates the reach for taking rounds
-# from a matching weapon (unit radius plus 0.3 in src/player_interaction.cpp).
+# from a matching weapon (unit radius plus 0.3 in src/players/player_interaction.cpp).
 NEAR_WAY, TAKEN_WITHIN = 3.0, 0.66
 WEAPONS_AT, WEAPON_BYTES = 0x90, 0x54   # the level's list of weapons and the size of one record
 WEAPON_POSITION_AT, WEAPON_ROUNDS_AT = 0x08, 0x4c
@@ -104,7 +104,7 @@ def weapons(level):
 
 
 def numbered(numbers):
-    """Append numbers to a singular noun, adding a plural s for more than one number."""
+    """Return what follows a singular noun: " 4" for one number, "s 2, 4" for several."""
     return ("" if len(numbers) == 1 else "s") + " " + ", ".join(map(str, numbers))
 
 

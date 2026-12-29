@@ -14,6 +14,7 @@ import re
 
 import pytest
 
+import source_tree
 from check import check_function
 from check_targets import Identity, Targets, function_targets, settle_statuses
 from image_samples import HI, LO, FakeImage, call, image
@@ -333,10 +334,9 @@ def test_every_listed_version_has_a_reason_in_plain_words():
 
 def test_the_version_table_names_only_functions_that_the_source_names():
     missing = {row['name'] for row in version_rows()} - {'', *SPECIAL_NAMES.values()}
-    for folder in ('src', 'include'):
-        for name in os.listdir(os.path.join(ROOT, folder)):
-            if missing and name.endswith(('.cpp', '.h')):
-                with open(os.path.join(ROOT, folder, name), encoding='utf-8') as f:
-                    text = f.read()
-                missing = {m for m in missing if not re.search(rf'\b{re.escape(m)}\b', text)}
+    for path in source_tree.sources() + source_tree.headers():
+        if missing:
+            with open(os.path.join(ROOT, path), encoding='utf-8') as f:
+                text = f.read()
+            missing = {m for m in missing if not re.search(rf'\b{re.escape(m)}\b', text)}
     assert not missing

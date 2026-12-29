@@ -2,8 +2,9 @@
 
 On a 64-bit PC the 32-bit game shares 4,096 MB of address space with its libraries and the graphics driver.
 A large allocation can fail even with plenty free if no single free block is large enough.
-[An evening's](evening.md) `room.tsv` gives the largest free block and `holds.tsv` groups the occupied
-blocks by kind and size. The figures below are for the software Vulkan driver. No card has been measured here.
+For a run of [`evening.py`](evening.md), look in `room.tsv` for the largest free block. If it shrinks,
+look in `holds.tsv` for the kinds and sizes of blocks that grew. The figures below are for the software
+Vulkan driver. A graphics card has its own memory; no card has been measured here.
 
 - **Pipelines,** the ways to draw that materials need, take several megabytes each. The default targets are
   240 on the processor and 2,048 on a card. The driver can hold more while they are in use.
@@ -11,14 +12,18 @@ blocks by kind and size. The figures below are for the software Vulkan driver. N
   keep the C library's heap large.
 - **Textures.** A texel normally takes 16 bytes on the processor. Above 384 MB the port can drop textures
   unread for ten seconds. The upper limit for texture images is 768 MB.
-- **Wine's own reserve,** some 680 MB, which the host's driver cannot use.
-- **The rest:** libraries and programs, the game's fixed memory and the port's large pieces, some 300 MB each, and the
-  threads' stacks.
+- **Wine's own reserve.** Under Wine, some 680 MB of addresses are set aside where the host's driver
+  cannot use them. `holds.tsv` groups inaccessible blocks under `held, not used`.
+- **The rest** includes libraries and programs, the game's fixed memory and the port's large
+  allocations, some 300 MB each, and the threads' stacks.
 
-To measure the same session without the Vulkan driver, use the port's own drawing
-(`HALO2_PORT_GRAPHICS=software`).
+**Games in a row on one map.** Add `--only row2` or `--only row4` to [an evening's command](evening.md).
+Compare the `lobby` rows in `stops.tsv` after each game. On Vulkan each game after the second adds some
+megabytes for materials and effects first seen in that game, up to the limit above; the game and the port
+keep nothing of a finished game. Repeat with `--graphics software` to measure the same plan with the port
+doing its own drawing and no Vulkan driver: its memory goes up and down but does not climb.
 
 A software Vulkan driver can report success yet return an address with all bits set. Writing there ends
-the program. In a window, `window_room.c` tests whether another 48 MB will fit in one piece and holds
-48 MB in reserve by default. See [When the addresses run out](../../window/docs/closing.md#when-the-addresses-run-out)
-for when the game saves and when it closes.
+the program. `port_vk_reached` in `graphics/vulkan/memory.h` checks the address as soon as the driver
+allocates memory the processor can read. The window also [checks for room and keeps a reserve](../../window/docs/closing.md#when-the-addresses-run-out)
+so the game can save or tell the other players before it closes.

@@ -23,17 +23,20 @@
 enum { default_queue_ms = 200, least_queue_ms = 40, most_queue_ms = 10000 };
 /* demo_sound.py looks for this name to leave the queue at its game default. */
 enum { whole_game_queue_ms = default_queue_ms };
-/* A hold is looked at again this often (in microseconds), so a burst that
-   came during it, or the close, ends it. */
+/* In a hold the thread keeps the queued frames back until the oldest is as
+   late as the lead. It looks again this often (in microseconds), so a burst
+   that came during the hold, or the close, ends it. The wait before a lost
+   host is tried again looks for the close as often. */
 enum { hold_check_us = 10000 };
 /* A queue that waited for a whole period this much longer than the host's
    reserve lasts (in microseconds) has let the host run dry. */
 enum { idle_margin_us = 10000 };
 /* Leave room to add the queue duration even with a 32-bit unsigned long. */
 enum { max_frame_age_us = 1000000000 };
-/* So many writes after the oldest frames gave way the host has long been full
-   again, and catch_up looks at the queue. ALSA's way to a sound server can say
-   for a second after a standstill that it holds nothing, so there are more looks. */
+/* Once the oldest frames gave way, catch_up looks at the queue every
+   CATCH_UP_WRITES writes, CATCH_UP_LOOKS times in all. By the first look the
+   host has long been full again. ALSA's way to a sound server can say for a
+   second after a standstill that it holds nothing, so there are more looks. */
 enum { catch_up_writes = 20, catch_up_looks = 10 };
 /* Closing waits this long for the thread beyond the sound still to play
    (the wave output gives a block that does not come back 2 s itself). */
@@ -49,7 +52,7 @@ enum { look_ms = 50 };
 enum { reopen_ms = 1000 };
 
 static int follow_on;
-static int frames_gave_way; /* the oldest ones did: the following starts again */
+static int frames_gave_way; /* the oldest frames were dropped: following the card's clock has to start anew */
 static unsigned long drift_left_out, drift_repeated;
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
@@ -64,6 +67,8 @@ static unsigned width = 2; /* samples a frame: the output's channels, set at its
 static unsigned capacity, first, count;
 static unsigned lead;      /* frames the host plays behind the mixer */
 static uint64_t newest_us; /* when the newest queued frame came */
+/* CLOSING: the output is to end. FAILED: no host will take the sound any more, so the
+   mixer's next write returns 0. FINISHED: the thread is done with the output. */
 static int closing, failed, finished;
 static void (*call)(const char *); /* a call for the thread to make, until it has come back */
 static const char *call_name;
@@ -113,9 +118,7 @@ static int wait_for(const int *done, unsigned long us, unsigned long poll_us)
     uint64_t before = port_monotonic_us();
     for (unsigned long waited = 0; !*done && waited < us;) {
         rest(poll_us);
-        uint64_t now = port_monotonic_us();
-        waited += now - before < look_ms * 1000 ? (unsigned long)(now - before) : look_ms * 1000ul;
-        before = now;
+        waited += (unsigned long)port_monotonic_spent_us(&before, look_ms * 1000);
     }
     return *done;
 }
@@ -144,7 +147,7 @@ static void drop_oldest(unsigned frames)
    If the counts differ, skip or repeat frames at even intervals. */
 static void gather(int16_t *chunk, unsigned in, unsigned out)
 {
-    int16_t from[sound_output_most * (sound_host_period + follow_most_per_write)];
+    int16_t from[sound_output_most_channels * (sound_host_period + follow_most_per_write)];
     int16_t *to = in == out ? chunk : from;
     unsigned part = capacity - first < in ? capacity - first : in;
     memcpy(to, ring + width * first, part * width * sizeof(*ring));
@@ -259,6 +262,20 @@ static unsigned prepare_chunk(struct clock_follow *follow, int16_t *chunk)
 
 enum silence_notice { no_loss, silent, recovered };
 
+/* Hands CHUNK to the host, or silence in its place while an app closes the game. Returns 1 if the host takes every frame. */
+static int play_chunk(const struct sound_host *output, const int16_t *chunk, unsigned frames)
+{
+#ifdef PORT_APP
+    static const int16_t silence[sound_output_most_channels * sound_host_period];
+    port_app_output_begin();
+    int ok = output->play(port_app_closing() ? silence : chunk, frames);
+    port_app_output_end();
+    return ok;
+#else
+    return output->play(chunk, frames);
+#endif
+}
+
 /* Writes CHUNK to the host and returns 1 if the host takes every frame.
    HOST_HAS receives the host's count of frames still to play, which may
    be sound_host_unknown. It receives 0 if the write fails or the host
@@ -269,13 +286,7 @@ static int write_chunk(const struct sound_host *output, const int16_t *chunk, un
                        enum silence_notice *silence, unsigned *host_has)
 {
     pthread_mutex_unlock(&lock);
-#ifdef PORT_APP
-    port_app_output_begin();
-#endif
-    int ok = output->play(chunk, frames), first_loss = !ok && open_again && *silence == no_loss;
-#ifdef PORT_APP
-    port_app_output_end();
-#endif
+    int ok = play_chunk(output, chunk, frames), first_loss = !ok && open_again && *silence == no_loss;
     if (first_loss) {
         sound_tell_where("sound: %s output: no sound device now, silence until one opens. Plug in or switch on "
                          "speakers or headphones: the sound comes by itself\n", output->name);
@@ -319,9 +330,12 @@ static int reopen_served(struct serving *now)
 /* Waits for a full period and returns 1 when frames are ready to send.
    On close, send even a partial period. Return 0 when the queue drains
    or the game abandons the thread.
-   While pitch or level varies, the mixer supplies as few as 32 frames
-   at a time (modulation.c). The wave output holds ten writes regardless
-   of their length, so full writes give it the most sound to play.
+   The mixer can send less than a full period. Each stream normally
+   splits its own block into oscillator steps. When a packet needs a
+   callback and its pitch varies, the mixer can also end the whole block
+   at a step boundary (sound_stream_interval in stream.c). A step lasts
+   32 frames. The wave output holds ten writes regardless of their
+   length, so full writes give it the most sound to play.
    If the host runs dry during the wait, the queue counts the underrun
    unless the host reports its own underruns. */
 static int wait_for_frames(struct serving *now)
@@ -335,7 +349,7 @@ static int wait_for_frames(struct serving *now)
     if (!count || thread_abandoned)
         return 0;
     if (idle && port_monotonic_us() - idle > frames_us(now->output->reserve) + idle_margin_us) {
-        if (now->output->held && now->streamed >= now->output->held)
+        if (now->output->queue_counts_underruns && now->streamed >= now->output->reserve)
             add(&underruns, 1);
         now->streamed = 0;
         now->holding = 1;
@@ -378,7 +392,7 @@ static void catch_up(struct serving *now, unsigned host_has)
    for the lead and let the device finish the frames it has taken. */
 static void serve(void)
 {
-    int16_t chunk[sound_output_most * sound_host_period];
+    int16_t chunk[sound_output_most_channels * sound_host_period];
     unsigned long lead_us = frames_us(lead);
     struct serving now = {.output = host, .silence = open_pending ? silent : no_loss, .holding = 1};
     int open = !open_pending;
@@ -482,7 +496,8 @@ static void *feed(void *unused)
     return NULL;
 }
 
-/* Started once, at the first call or output (under the lock). */
+/* Starts the writer thread if needed and returns 1 if it is running.
+   The caller holds the lock. The first call or output starts the thread. */
 static int thread_runs(void)
 {
     if (!thread_started && !pthread_create(&thread, NULL, feed, NULL)) {

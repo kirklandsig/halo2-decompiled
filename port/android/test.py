@@ -15,6 +15,7 @@ import tempfile
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "port/compat/not_x86"))
+import family_test
 import film_in_app
 import made_of
 from link_arm import HERE, IMAGE_PAGES, load
@@ -22,6 +23,9 @@ from link_arm import HERE, IMAGE_PAGES, load
 HOST = "port/android/host/"
 # The page sizes a phone can have, each with the name of family_test.py's start whose picture has to be the same.
 PAGE_SIZES = ((4096, "start"), (16384, "moved"))
+# The compiler option that gives the C tests family_test.py's PICTURE_FRAME, the number of the frame whose picture a
+# start writes.
+PICTURE_FRAME_OPTION = '-DPICTURE_FRAME="%d"' % family_test.PICTURE_FRAME
 # Both window tests link these parts. The surface test includes window.c and window_draw.c itself.
 WINDOW_PARTS = ["port/window/window_%s.c" % part for part in ("counts", "map", "player", "script", "title")]
 
@@ -46,7 +50,8 @@ def headless_driver():
 
 
 def run_test(out, name, command, env=None):
-    """Save the full log and print its results, or exit with the log if the test failed."""
+    """Run a test's command and print its result lines. Return its whole output, which is also kept in out as name.log.
+    End the program with the output if the command fails or prints no PASS."""
     log = out / (name + ".log")
     with log.open("w") as stream:
         result = subprocess.run(command, env=env or {"PATH": os.environ["PATH"]},
@@ -112,12 +117,12 @@ def require_current_links(base, linux):
 
 
 def check_exports(tools, base):
-    """Require exactly the eleven calls the Android app expects from the game library."""
+    """Require exactly the twelve calls the Android app expects from the game library."""
     exports = subprocess.check_output([tools / "bin/llvm-nm", "-D", "--defined-only", base / "libgame.so"], text=True)
-    calls = ("start", "status", "pause", "resume", "stop", "last", "window", "pad", "rumble", "film", "tilt")
+    calls = ("start", "status", "pause", "resume", "close", "stop", "last", "window", "pad", "rumble", "film", "tilt")
     if {line.split()[-1] for line in exports.splitlines()} != {"port_" + name for name in calls}:
         sys.exit("unexpected exports\n" + exports)
-    print("PASS eleven app exports")
+    print("PASS twelve app exports")
 
 
 def same_picture(frame, linux, name, picture_label):
@@ -144,9 +149,9 @@ def play_on_loan(out, linux, answers):
     """
     _, cc, flags, qemu = answers.KINDS["arm64-32"]
     program = out / "heap-loan"
-    subprocess.run(["clang", *cc, *flags, IMAGE_PAGES, "-O2", "-Wall", "-Wextra", "-fPIE", "-pie", "-I" + HERE,
-                    HOST + "heap_loan_game_test.c", "port/android/app/heap_loan.c", "port/android/app/low_map.c",
-                    "-pthread", "-ldl", "-o", program], check=True)
+    subprocess.run(["clang", *cc, *flags, IMAGE_PAGES, PICTURE_FRAME_OPTION, "-O2", "-Wall", "-Wextra", "-fPIE", "-pie",
+                    "-I" + HERE, HOST + "heap_loan_game_test.c", "port/android/app/heap_loan.c",
+                    "port/android/app/low_map.c", "-pthread", "-ldl", "-o", program], check=True)
 
     def play(page_size):
         """Play at one page size and compare the picture."""
@@ -168,7 +173,7 @@ def compare_bionic_pictures(tools, base, out, linux, answers):
     # Stand-ins supply the Android services that QEMU lacks, and the films' decoder.
     program = out / "bionic"
     subprocess.run([tools / "bin/clang", "--target=aarch64-linux-android30", "-static", "-O2", "-DPORT_APP",
-                    "-I" + HERE, "-Wall", "-Wextra", IMAGE_PAGES, "-Xassembler", "-I" + str(base),
+                    "-I" + HERE, "-Wall", "-Wextra", IMAGE_PAGES, PICTURE_FRAME_OPTION, "-Xassembler", "-I" + str(base),
                     HERE + "/app.c", HERE + "/loader.c", HOST + "start_test.c", HOST + "audio_test.c",
                     "-DPORT_TEST_FILM_LINKED", "port/library/film_test_decoder.c",
                     base / "image.s", base / "imports.s", "-lm", "-ldl", "-o", program], check=True)

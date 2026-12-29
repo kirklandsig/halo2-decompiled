@@ -20,7 +20,7 @@
 
 /* a power of two; a heavy picture has some three thousand pieces */
 #define PORT_KEPT_PIECES 16384
-#define PORT_KEPT_LINES 20      /* a run's, at most */
+#define PORT_KEPT_LINES 20      /* the most changes a run reports, a line each */
 
 static struct port_kept_piece
 {
@@ -32,7 +32,8 @@ static struct port_kept_piece
 static unsigned port_kept_places[PORT_KEPT_PIECES], port_kept_count;
 static unsigned long port_kept_compared, port_kept_changed;
 
-/* Strip the cached or write-combined address bits before checking the game and video memory range. */
+/* PORT_PHYSICAL_MASK strips the cached or write-combined address bits before the game and video memory range is
+   checked. PORT_PHYSICAL_START is where that range begins, with the game's own memory (graphics_core.h). */
 #define PORT_PHYSICAL_MASK 0x0fffffffu
 #define PORT_PHYSICAL_START 0x61000u
 

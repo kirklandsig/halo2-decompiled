@@ -23,8 +23,11 @@ import pathlib
 import re
 import shutil
 import subprocess
+import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
+sys.path.append(str(ROOT / "tools"))
+import source_tree  # noqa: E402  (where a file of the game lies)
 HERE = pathlib.Path("port/macos/graphics")
 OUT = ROOT / "build" / "port" / "macos-gfx"
 LLVM = "/opt/homebrew/opt/llvm@22/bin/"
@@ -160,10 +163,10 @@ def build_tests(say, where, tests, library, link_more=()):
 
 def write_game_program():
     """Write the game's built-in vertex program to OUT/game_program.h.
-    Read the source path and array name from GAME_PROGRAM in port/graphics/test.py."""
+    Read the source's name and the array's from GAME_PROGRAM in port/graphics/test.py."""
     text = (ROOT / "port" / "graphics" / "test.py").read_text()
-    path, name = re.search(r'^GAME_PROGRAM = \("([^"]+)", "(\w+)"\)', text, re.M).groups()
-    source = (ROOT / path).read_text(errors="replace")
+    file, name = re.search(r'^GAME_PROGRAM = \("([^"]+)", "(\w+)"\)', text, re.M).groups()
+    source = (ROOT / source_tree.path_of(file)).read_text(errors="replace")
     m = re.search(r"\b%s\[(\d+)\]\s*=\s*\{([^}]*)\}" % name, source)
     words = re.findall(r"0x[0-9a-fA-F]+", m.group(2))
     (OUT / "game_program.h").write_text("static DWORD const game_program[%s] = {\n%s\n};\n" % (m.group(1), ", ".join(words)))

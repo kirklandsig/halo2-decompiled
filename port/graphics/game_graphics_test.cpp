@@ -1,8 +1,9 @@
 /* port/graphics/game_graphics_test.cpp tests the game's graphics functions on the headless device.
-   Start at main. The first run checks textures, palettes, push buffer reservations and releases.
-   The second run turns on the push recorder and checks that each reservation goes through the device.
+   Start at main. It creates the device twice. With the first device it checks textures, palettes,
+   push buffer reservations and releases. It creates the second with the push recorder on and checks
+   that each reservation goes through the device.
 
-   test.py compiles src/texture_creation.cpp and src/push_buffer_reserve.cpp as game objects
+   test.py compiles src/rendering/texture_creation.cpp and src/rendering/push_buffer_reserve.cpp as game objects
    and links them with this test and the device. The first supplies the texture, cube, volume
    and palette creation functions, the map's palette headers, palette lookups and releases.
    The second reserves push buffer space for the game.
@@ -47,7 +48,8 @@ static unsigned int video_used(void)
 	return used;
 }
 
-/* Both test runs use the size, colour format and refresh rate of render_device_create_basic. */
+/* Returns the settings that both devices share: the size, color format and refresh rate of
+   render_device_create_basic. */
 static D3DPRESENT_PARAMETERS basic_parameters(void)
 {
 	D3DPRESENT_PARAMETERS parameters;
@@ -212,7 +214,10 @@ static void push_buffer_space(void)
 	TEST_CHECK("push_buffer_reserve", "0x2e words at the push pointer", ok && push != NULL && test_writable(push, 0x2f * 4, 1));
 	DWORD *words = (DWORD *)D3D__pDevice;
 	D3DDevice_EndPush((DWORD *)push + 0x2e);
-	/* at the limit, the game asks the device for the space itself */
+	/* Put the pointer 0x40 words past the device's limit. In push_buffer_reserve.cpp the game
+	   adds one word to the requested end and checks that it falls strictly below the limit
+	   plus 0x80 words. A reservation can therefore end up to 126 words past the limit.
+	   The pointer alone still leaves room, but the request for 0x7ff words forces a refill. */
 	words[_device_push_current] = words[_device_push_limit] + 0x40 * 4;
 	ok = push_buffer_reserve(&push, 0x7ff);
 	TEST_CHECK("push_buffer_reserve", "0x7ff words past the limit come from D3D::MakeRequestedSpace",

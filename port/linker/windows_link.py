@@ -1,7 +1,8 @@
 """With --windows, link one Windows executable per C library after the Linux link.
 Reuse its generated inline units, symbol groups and choices between duplicate definitions.
 Start at link_windows. WindowsLink.make shows the build order. compare_programs checks the
-Linux and Windows game objects for differences that can make a network game drift apart."""
+Linux and Windows game objects for differences that can make a network game drift apart.
+windows_work_call puts a counter in front of the game's calls to the port's sound update."""
 
 import collections
 import os
@@ -11,6 +12,8 @@ import time
 from pathlib import Path
 
 import inside
+import object_files
+import source_tree
 import two_programs_test
 import whole
 
@@ -67,8 +70,11 @@ class WindowsLink:
     # ---- what the linker takes
 
     def make_import_libraries(self):
-        """The import libraries, from the DLLs' export lists and the port and start-up objects' names,
-        and the C libraries a program is made for."""
+        """Make the import libraries from the DLLs' export lists and the port and start-up objects' names,
+        and choose the C libraries a program is made for.
+        system has the import libraries with decorated names. own maps each Name that these objects define
+        as _Name@N to N, the bytes of its arguments. owner maps _Name@N to its object file. namesakes has
+        the names in own that a DLL exports too (windows_decorated_libraries in port/probe.py)."""
         files, tools = self.files, self.files.tools
         self.ports, self.games = [obj for _, obj in files.port], [obj for _, obj in files.game]
         self.c_libraries = self.probe.windows_import_libraries(tools, self.dlls, self.out, files.run)
@@ -80,6 +86,9 @@ class WindowsLink:
             raise NotMade("no C library DLL (%s) in %s with a start-up part" % (", ".join(wanted), self.dlls))
 
     def count_sound_work(self):
+        """Put a counting entry in front of the game's sound work call, where that can be done, and list the
+        linker's inputs. object_names has each object's own name. paths has, in the same order, the file that
+        the linker reads for it."""
         copies, self.entry, self.work_note = windows_work_call(self.out, self.files.run, self.files.tools["nm"], self.games,
                                                                self.ports)
         self.files.source_of.update((o.name, from_root(o.with_suffix(".s"))) for o in self.entry)
@@ -101,7 +110,7 @@ class WindowsLink:
         rows = [r._replace(homes=tuple(here.get(key, key) for key in r.homes), record_home=here.get(r.record_home, r.record_home))
                 for r in joined]
         try:
-            self.paths = inside_join(rows, self.object_names, self.paths, self.out / "inside", windows_coff_name, inside.Coff)
+            self.paths = inside_join(rows, self.object_names, self.paths, self.out / "inside", windows_coff_name, object_files.Coff)
         except (ValueError, KeyError) as e:
             link.not_joined.append("windows: not joined: %s" % e)
             raise NotMade("a name inside a record could not be joined to it: %s" % e)
@@ -121,7 +130,7 @@ class WindowsLink:
         self.choices = whole.choose(self.program, [self.runtime.WINDOWS_ENTRY], doubles, nowhere, link.doubled_known,
                                     dict((r.name, r) for r in link.choices))
         try:
-            self.paths = set_doubles_aside(self.choices, doubles, self.object_names, self.paths, self.out / "aside", inside.Coff,
+            self.paths = set_doubles_aside(self.choices, doubles, self.object_names, self.paths, self.out / "aside", object_files.Coff,
                                            windows_coff_name)
         except ValueError as e:
             raise NotMade("a definition could not be set aside: %s" % e)
@@ -172,7 +181,8 @@ class WindowsLink:
                                for name, record, at, where in off)
 
     def namesake_words(self, homes):
-        """The names the console's libraries and Windows' DLLs share: each has to be the port's own."""
+        """Return the summary's words on the names that the console's libraries and Windows' DLLs share.
+        Each has to be the port's own. The words name those that are not, and those that are imported."""
         spelled = dict((name, "_%s@%d" % (name, self.own[name])) for name in self.namesakes)
         wrong = sorted(name for name, coff in spelled.items() if homes.get(coff) != self.owner.get(coff))
         imported = sorted(name for name, coff in spelled.items() if "__imp_" + coff in homes)
@@ -318,10 +328,12 @@ def compare_programs(link, pairs):
     total, same, asks, turned = test.compare(pairs, link.args.jobs, plain_build)
     plain = demangle_all(sorted(set(n for _, name, a, b in asks + turned for n in (name, a, b) if isinstance(n, str))))
     said = lambda name: bare_name(plain.get(name, name))
-    link.differ = ["%s (src/%s.cpp) asks for %s on Linux and %s on Windows" % (
-        said(name), stem, ", ".join(linux) or "nothing", ", ".join(windows) or "nothing") for stem, name, linux, windows in asks]
-    link.differ += ["%s (src/%s.cpp) calls %s on Linux where it calls %s on Windows" % (
-        said(name), stem, said(linux), said(windows)) for stem, name, linux, windows in turned]
+    game_files = source_tree.by_name()
+    link.differ = ["%s (%s) asks for %s on Linux and %s on Windows" % (
+        said(name), game_files[stem + ".cpp"], ", ".join(linux) or "nothing", ", ".join(windows) or "nothing")
+        for stem, name, linux, windows in asks]
+    link.differ += ["%s (%s) calls %s on Linux where it calls %s on Windows" % (
+        said(name), game_files[stem + ".cpp"], said(linux), said(windows)) for stem, name, linux, windows in turned]
     if total and same < test.SAME_AT_LEAST * total and link.whole_game:
         link.differ.append("only %.1f %% of the functions have the same instructions, and %.0f %% is usual: a flag or a header is "
                            "not the same for both" % (100 * same / total, 100 * test.SAME_AT_LEAST))
@@ -375,7 +387,7 @@ def link_windows(link):
         link.tell("windows", *windows.words())
         link.windows_not_made = windows.not_made()
         link.tell("windows", *("  " + line for line in compare_programs(link, windows.files.pairs)))
-        if link.args.windows_run:
+        if link.args.windows_run is not None:
             why_not = why_not_run(windows)
             link.tell("windows", *(["  windows run: not made: " + why_not] if why_not else run_windows_program(windows)))
     except NotMade as e:

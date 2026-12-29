@@ -279,6 +279,7 @@ static int film_decoder_init(struct film_decoder *decoder, const char *name, uin
 	return good;
 }
 
+/* Opens the picture decoder and returns 1 on success. On failure, closes it and returns 0. */
 static int film_picture_open(struct film_decoder *decoder, uint32_t tag, uint32_t flags,
 	unsigned width, unsigned height)
 {
@@ -294,13 +295,15 @@ static int film_picture_open(struct film_decoder *decoder, uint32_t tag, uint32_
 	return 0;
 }
 
-/* The library owns the three planes until the next decode. */
+/* One decoded picture: a plane of brightness and two planes of color differences, and for each plane the bytes from
+   one row to the next. The library owns the planes until the next decode. */
 struct film_picture {
 	const uint8_t *plane[3];
-	int row[3];
+	int stored_row_length[3];
 };
 
-/* An oversized packet or a failed allocation gives packet_unavailable
+/* What came of handing one packet to a decoder, as film_send_packet returns it.
+   An oversized packet or a failed allocation gives packet_unavailable
    and ends decoding for that stream. If the decoder rejects a packet,
    pictures stop, but the sound feeder substitutes silence and continues. */
 enum film_packet_result { packet_unavailable, packet_rejected, packet_sent };
@@ -336,7 +339,7 @@ static int film_picture_decode(struct film_decoder *decoder, const uint8_t *byte
 		if (!frame->data[i] || frame->line[i] < needed)
 			return 0;
 		picture->plane[i] = frame->data[i];
-		picture->row[i] = frame->line[i];
+		picture->stored_row_length[i] = frame->line[i];
 	}
 	return 1;
 }

@@ -4,7 +4,8 @@
 struct IDirectSound sound_device;
 ENTRY(IDirectSoundBuffer_Release, 4);
 
-/* sound_driver_begin_frame reloads the effects after a reset. The native mixer has no processor resets. */
+/* How often the console's sound processor was reset. It stays 0 here, since the native mixer has no
+   processor resets. sound_driver_begin_frame reloads the effects when it changes. */
 DWORD g_sound_processor_restart_count;
 
 /* Starts the mixer and returns a reference to the shared sound device.
@@ -52,6 +53,7 @@ HRESULT WINAPI IDirectSound_GetSpeakerConfig(LPDIRECTSOUND sound, DWORD *config)
 }
 
 /* Sets the listener's distance scale immediately or at the next commit.
+   The value is only stored: the mixer does not use it.
    Returns S_OK. sound_driver_initialize sets the scale to 3.048 and checks success. */
 ENTRY(IDirectSound_SetDistanceFactor, 12);
 HRESULT WINAPI IDirectSound_SetDistanceFactor(LPDIRECTSOUND sound, float factor, DWORD apply)
@@ -61,6 +63,7 @@ HRESULT WINAPI IDirectSound_SetDistanceFactor(LPDIRECTSOUND sound, float factor,
 }
 
 /* Sets the listener's Doppler factor immediately or at the next commit.
+   The value is only stored: the mixer does not use it.
    Returns S_OK. sound_driver_initialize turns Doppler off with the next commit. */
 ENTRY(IDirectSound_SetDopplerFactor, 12);
 HRESULT WINAPI IDirectSound_SetDopplerFactor(LPDIRECTSOUND sound, float factor, DWORD apply)
@@ -112,10 +115,11 @@ ENTRY(IDirectSound_SetOrientation, 32);
 void WINAPI IDirectSound_SetOrientation(LPDIRECTSOUND sound, float x, float y, float z,
                                         float ux, float uy, float uz, DWORD apply)
 {
-    sound_lock_and_mix();
+    sound_lock_without_mixing();
     sound->staged.forward = (struct sound_vector){x, y, z};
     sound->staged.up = (struct sound_vector){ux, uy, uz};
     if (apply == DS3D_IMMEDIATE) {
+        sound_mix_if_step_due();
         sound->listener.forward = sound->staged.forward;
         sound->listener.up = sound->staged.up;
     }
@@ -148,7 +152,8 @@ void WINAPI IDirectSound_CommitDeferredSettings(LPDIRECTSOUND sound)
     sound_unlock();
 }
 
-/* sound_driver_synchronize_controller_streams starts every stream armed for this instant with one clock reading. */
+/* Starts every stream that waits for a common start, all at the same output frame.
+   sound_driver_synchronize_controller_streams first puts the streams of one controller into that wait. */
 ENTRY(IDirectSound_SynchPlayback, 4);
 void WINAPI IDirectSound_SynchPlayback(LPDIRECTSOUND sound)
 {

@@ -2,18 +2,19 @@
 
 Some checks can go by no clock but the PC's: sound that a device takes
 in real time, or two whole games that answer each other. When such a
-    check fails during a delay, the delay may explain the failure. A test
-    then repeats the run a few times at most and reports each retry.
-    A successful retry does not rule out an intermittent fault in the port.
+check fails during a delay, the delay may explain the failure. A test
+then repeats the run a few times at most and reports each retry.
+A successful retry does not rule out an intermittent fault in the port.
 
     with test_witness.Witness() as witness:
         good = run()
     if not good and witness.saw_a_hold_up():
         ...
 
-A program can wait for more than a processor. A test whose programs ask
-the system for something that others may hold gives the witness that
-question too: network_cards, for the kernel's one lock on all networks.
+A program can also wait for a system resource that another program holds.
+The witness can time a call that needs the same resource. For example,
+network_cards asks for the list of network cards and can wait for the
+kernel's lock on all networks.
 
 It needs nothing else of the port, as test_settings.py beside it.
 Python 3's standard library only.
@@ -31,8 +32,9 @@ def network_cards():
 
 class Witness(threading.Thread):
     """Measure the longest delay beyond a requested 5 ms sleep while a test runs.
-    If supplied, the function question runs after every fiftieth sleep.
-    Its running time counts toward that sleep's delay."""
+    If the caller supplies a function, the witness calls it after every fiftieth sleep.
+    The time the call takes counts toward that sleep's delay.
+    saw_a_hold_up says whether the longest delay reached HELD_UP seconds, or another limit given to it."""
     NAP, HELD_UP, NAPS_A_QUESTION = 0.005, 0.03, 50
 
     def __init__(self, question=None):

@@ -14,6 +14,10 @@
    saves.c) until it is closed. Once the disk is back it makes that file anew.
    The old save stays on the disk until the new one is whole there.
 
+   The save's folder alone can go too, as by a delete on another PC that
+   shares it (save_known.c). When the new file cannot take its place for that
+   reason, it is made anew in the same way.
+
    A disk with no room for a second file has the new save written over the old
    one (save_full_disk.c). Then neither is whole when the disk goes away, and
    what is kept in memory is written over it once more. */
@@ -98,8 +102,20 @@ static int port_save_over_again(const struct port_file *file)
 	return -1;
 }
 
-/* Makes the new file of a save once more from what is kept of it, after a call that failed as the save's disk was lost. Waits
-   for the disk if that of the maps' copies is away too (port_copies_waited). Else the save's own has to be back already.
+/* Tries to restore a missing save folder or its files (save_known.c).
+   Returns 1 only if the file on drive u: is closed, the operation failed
+   with ENOENT and the repair succeeds. Otherwise returns 0. Preserves errno. */
+static int port_save_folder_is_back(const struct port_file *file)
+{
+	const int error = errno;
+	const int back = error == ENOENT && file->descriptor < 0 && file->drive == 'u' && port_save_bring_back(file->save_target);
+	errno = error;
+	return back;
+}
+
+/* Makes the new file of a save once more from what is kept of it, after a call that failed as the save's disk or folder was
+   lost. Waits for the disk if that of the maps' copies is away too (port_copies_waited). Else the save's own has to be back
+   already.
    Returns 1 if the call may be tried again; else 0, with errno as it was. */
 int port_save_written_again(struct port_file *file)
 {
@@ -109,7 +125,8 @@ int port_save_written_again(struct port_file *file)
 	for (tries = 0; descriptor < 0 && file->kept && tries < PORT_SAVE_ANEW_MOST; tries++)
 	{
 		/* (a disk that is there may have failed for another reason, and the game hears of that) */
-		if (!port_copies_waited(file->drive, PORT_DRIVE_WRITE) || (file->descriptor >= 0 && !port_file_is_dead(file)))
+		if (!port_save_folder_is_back(file) && (!port_copies_waited(file->drive, PORT_DRIVE_WRITE) ||
+			(file->descriptor >= 0 && !port_file_is_dead(file))))
 			break;
 		descriptor = file->side_target ? port_side_make_anew(file) : port_save_over_again(file);
 	}

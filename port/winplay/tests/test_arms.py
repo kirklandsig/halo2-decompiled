@@ -2,7 +2,10 @@
 
 Start with armed_run() for weapon changes, close combat and nearby pickups. The next checks cover
 who holds a weapon, overheating and trigger behavior. charge_run() supplies weapons that use a charge.
-fetch_run() supplies a route planner for tests of detours, pickups and plans that arrive late."""
+fetch_run() supplies a route planner for tests of detours, pickups and plans that arrive late.
+
+planner_request, planner_wait and level_plan_stale check the questions to that planner (player/plans.py), for a way to a
+volume too."""
 
 import struct
 import types
@@ -127,7 +130,9 @@ def level_trigger_kind():
     not read the magazine says it."""
     class Kinds:
         mem = True
-        # (a weapon's handle at its address, its definition, the definition's triggers, the first trigger's behavior)
+        # {a weapon: what its first trigger does while held, None for a weapon without a trigger}. The key is the weapon's
+        # address and its definition's handle at once. read_at() gives the handle at the weapon's address, the definition's
+        # triggers and the first trigger's behavior.
         triggers = {0x10: 0, 0x20: 1, 0x30: 2, 0x40: None}
 
         def record(self, step, handle):
@@ -257,7 +262,8 @@ def level_charge_blade():
 
 @check
 def planner_request():
-    """Carrier details survive route construction and explicit route options have the final say."""
+    """Check the question that ask_way() puts to the planner. It keeps the "on" entry of carriers_asked(), but its own two
+    places count. It names only the newest HELD_TOLD places that held the unit. An "avoid" of the caller's replaces its own."""
     lv = still_answer()
     lv.planner = types.SimpleNamespace(ask=lambda request: request)
     lv.carriers_asked = lambda u: {"on": [1, 2], "from": None}

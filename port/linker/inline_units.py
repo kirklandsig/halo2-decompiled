@@ -14,7 +14,7 @@ from .leftovers import delete_leftovers
 from .names import demangle_all, name_parts, nonstatic_member, other_variant, split_signature
 from .objects import STRONG_TYPES, Symbols, WEAK_TYPES, read_symbols, symbols_of
 from .reuse import headers_state, made_of, reusable, reuse_record, tools_state, write_record
-from .source_index import split_top
+from .source_index import GAME_BUILD_ONLY, NEVER_BUILT, split_top
 
 
 # A compiler may omit an inline function that its own file never calls. Include the unchanged game file in a
@@ -55,9 +55,10 @@ FILE_LOCAL_TYPES = "tdbr"  # nm letters for code and data private to the object.
 
 def keep_statement(template_number, mangled, demangled, qualified_name, form):
     """Return (template text, statement) to make the compiler emit the named function, or (None, reason).
-    Except for constructors and destructors, "plain" takes its address and "typed" selects an overload.
-    A virtual function's address can point to code that calls the function. The "call" form calls
-    the function directly with placeholder arguments. The generated function never runs."""
+    form says how the statement uses the function. "plain" takes its address. "typed" takes it through a template
+    with the full type, which selects an overload. "call" calls the function with placeholder arguments, since
+    a virtual function's address can point to code that calls the function. Constructors and destructors ignore form.
+    The generated function never runs."""
     ident = qualified_name.split("::")[-1]
     scope = qualified_name.rsplit("::", 1)[0] if "::" in qualified_name else ""
     sig = split_signature(demangled)
@@ -144,7 +145,9 @@ class Unit:
         self.symbols, self.rows = None, []
 
     def attempt(self, forms, plain_inline=False):
-        """Save and return the numbered attempt, with symbols set to None if compilation failed."""
+        """Compile the unit once, or with --reuse keep its object. Save the attempt under its number and return it.
+        symbols is None if the compile failed. The reuse record holds the source's full path, so that command_key can
+        replace the tag's folder in it. The compiler gets the path from the tree's root."""
         text, skipped = keep_unit_text(self.file, self.source.stem, self.entries, forms, plain_inline)
         self.source.write_text(text)
         command = self.command + ["-c", "-o", from_root(self.object), str(self.source)]
@@ -172,7 +175,7 @@ class Unit:
 
     def wanted_in(self, symbols):
         """The names of the entries an object emits. A constructor or destructor counts by its other variant too, to which
-        the names bridge can jump when the game's source has no virtual bases."""
+        the bridge of linux_names.py can jump when the game's source has no virtual bases."""
         names = emitted(symbols or ())
         return {name for name, _, _ in self.entries if emitted_name(name, names) is not None}
 
@@ -234,9 +237,6 @@ class Unit:
             self.rows.append((self.file, plain, name, said))
 
 
-GAME_BUILD_ONLY = 1  # SourceIndex.branch_at returns this for lines inside #if GAME_BUILD.
-
-
 def wanted_functions(link, tables):
     """Find functions missing from the game objects whose definitions appear in built game source files.
     Return entries grouped by source file and report rows for functions with only file-local definitions."""
@@ -250,7 +250,7 @@ def wanted_functions(link, tables):
             continue                            # data, or a name of the compiler's own making
         defs = [d for d in link.index.defs.get(qualified, []) if d.kind == "function" and d.type_or_qualified_name == qualified and
                 d.file in built and d.file.startswith("src/") and d.file.endswith(".cpp") and
-                link.index.branch_at(d.file, d.line) not in (GAME_BUILD_ONLY, "never")]
+                link.index.branch_at(d.file, d.line) not in (GAME_BUILD_ONLY, NEVER_BUILT)]
         if not defs:
             continue
         d = min(defs, key=lambda d: d.linkage == "internal")
@@ -269,7 +269,8 @@ def keep_inline_functions(link):
     if wanted:
         (link.out / "keep").mkdir(parents=True, exist_ok=True)
         tools_state(), headers_state()          # read before the first compile, on one thread
-        # the included file's __FILE__ as its own compile spells it; clang writes a changed path the target's way unless told
+        # Give __FILE__ in the included file the spelling it has in the file's own compile. Without -fno-file-reproducible
+        # clang would write the mapped path the target's way.
         command = link.compile_cmd + ["-fmacro-prefix-map=%s/=" % ROOT] + \
             (["-fno-file-reproducible"] if link.args.compiler == "clang" else [])
         results = dict((r["file"], r) for r in link.built)
@@ -284,7 +285,7 @@ def keep_inline_functions(link):
     link.settle()
     kept = [r for r in rows if r[3].startswith("kept")]
     say("inline-only functions: %d of %d kept, from %d files" % (len(kept), len(rows), len(set(r[0] for r in kept))))
-    link.list("keep.tsv", ("file", "symbol", "mangled", "status"), sorted(rows))
+    link.write_list("keep.tsv", ("file", "symbol", "mangled", "status"), sorted(rows))
     link.tell("inline units", "inline-only functions: %d kept by generated units in %d files, %d not kept (keep.tsv)" % (
         len(kept), len(set(r[0] for r in kept)), len(rows) - len(kept)))
     link.record["kept"] = len(kept)

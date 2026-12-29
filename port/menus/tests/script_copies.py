@@ -57,8 +57,9 @@ def dry_run_commands():
 
 @check
 def copies_of_a_game_share_one_clock():
-    """A host and a guest that joins between its two games: the guest's own steps lie on the host's clock where its
-    level begins, which is the second game's. Scripts are grouped by the bases they name, and one with none is alone."""
+    """Check that the steps of all copies of a game lie on one clock.
+    The guest here joins between the host's two games, so its level begins with the second game. A level begins 12 s
+    after the A that starts it. Scripts are grouped by the port bases they name, and one with none is alone."""
     host = """\
 # menus: --online-loopback 51800,51900 --game-start
 60    press start-button 8    # title screen [0x9]: start
@@ -92,7 +93,9 @@ level mark                    # [any]: this copy's first level (at 412 s)
 
 @check
 def only_the_last_loopback_setting_supplies_port_bases():
-    """An absent or empty list supplies no ports. Keep the script's own base first."""
+    """Check that the last --online-loopback of a script gives its port bases, the script's own first.
+    An absent or empty list gives none. Scripts are grouped by the spelling of their bases, so 050200 and 50200 do not
+    go together."""
     assert bases_of({}) == bases_of({"--online-loopback": []}) == []
     assert bases_of({"--online-loopback": ["50000", "50200,50100"]}) == [50200, 50100]
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
@@ -137,34 +140,34 @@ def pace_shortens_every_wait_alike():
         assert [g.split("#", 1)[1] for g in got[2:]] == [t.split("#", 1)[1] for t in text.splitlines()[2:]], got
         # a path that walks in its game keeps its own limit where the runner makes the readings, and only there
         walks = written(os.path.join(d, "w.txt"),
-                        text +
-                        "    +60   tap dpad-left           # in the game [any]: nothing {game primes 2}\n".lstrip())
-        for of, reads, most in ((path, True, 450 + PACE_ROOM), (walks, False, 450 + PACE_ROOM), (walks, True, 900)):
-            said = read_file(pace_copy(of, 0.5, out, reads)).splitlines()
-            assert "--seconds %d " % most in said[1] and said[2].split()[0] == "30", (of, reads, said[:3])
-        for path in scripts():
-            copy = pace_copy(path, 0.4, out)
+                        text + "+60   tap dpad-left           # in the game [any]: nothing {game primes 2}\n")
+        for script, runner_reads, most in (
+                (path, True, 450 + PACE_ROOM), (walks, False, 450 + PACE_ROOM), (walks, True, 900)):
+            said = read_file(pace_copy(script, 0.5, out, runner_reads)).splitlines()
+            assert "--seconds %d " % most in said[1] and said[2].split()[0] == "30", (script, runner_reads, said[:3])
+        for script in scripts():
+            copy = pace_copy(script, 0.4, out)
             new, problems = check_script(PLAY, copy)
-            assert not problems, (path, problems)
-            old = read_steps(PLAY, path)[0]
-            assert len(old) == len(new), path
+            assert not problems, (script, problems)
+            old = read_steps(PLAY, script)[0]
+            assert len(old) == len(new), script
             for a, b in zip(old, new):
                 assert [a[k] for k in ("line", "action", "pad", "note")] == [b[k] for k in (
-                    "line", "action", "pad", "note")], (path, a, b)
-                assert a["time"] is None or abs(a["time"] * 0.4 - b["time"]) < 0.011, (path, a, b)
-            (was, mark), (now, same) = level_offsets(path), level_offsets(copy)
+                    "line", "action", "pad", "note")], (script, a, b)
+                assert a["time"] is None or abs(a["time"] * 0.4 - b["time"]) < 0.011, (script, a, b)
+            (was, mark), (now, same) = level_offsets(script), level_offsets(copy)
             # (each wait is rounded to a hundredth, so a sum of them may be off by a few)
             assert mark == same and sorted(was) == sorted(now) and all(
-                abs(was[n] * 0.4 - now[n]) < 0.3 for n in was), path
+                abs(was[n] * 0.4 - now[n]) < 0.3 for n in was), script
         for option, value in (("--pace", "0.04"), ("--pace", "1.2"), ("--draw-frames", "0"), ("--draw-frames", "9s"),
                               ("--draw-frames", "often")):
-            bad = run_py("--dry-run", option, value, "--menus-out", d, os.path.join(d, "p.txt"))
+            bad = run_py("--dry-run", option, value, "--menus-out", d, path)
             assert bad.returncode == 1 and option in bad.stdout, (option, value, bad.stdout)
         # both options reach port/play's command, and the table says so
-        run = run_py("--dry-run", "--pace", "0.5", "--draw-frames", "1s", "--menus-out", d, os.path.join(d, "p.txt"))
+        run = run_py("--dry-run", "--pace", "0.5", "--draw-frames", "1s", "--menus-out", d, path)
         assert run.returncode == 0 and "--env=HALO2_PORT_DRAW_FRAMES=1s" in run.stdout, run.stdout + run.stderr
         assert "--seconds %d " % (450 + PACE_ROOM) in run.stdout and os.path.join(d, "scripts") in run.stdout
-        plain = run_py("--dry-run", "--menus-out", d, os.path.join(d, "p.txt"))
+        plain = run_py("--dry-run", "--menus-out", d, path)
         assert plain.returncode == 0 and "DRAW_FRAMES" not in plain.stdout and "--seconds 900 " in plain.stdout
     said = table_text({"name": "p", "settings": {"pace": 0.4, "draw frames": "1s"}}, {})
     assert "every wait of the script times 0.4" in said and "one every 1 s" in said, said
@@ -266,9 +269,9 @@ def every_path_plays_what_a_player_gets():
 
 @check
 def a_call_moves_its_copies_to_free_ports():
-    """The bases of a call's copies stay as the scripts give them while their ports are free. Where another program uses
-    one of the ports, or another runner plays there, all of them move up together; a call that ends gives its own back,
-    and one that finds none is told so."""
+    """Check that the copies started by one run of run.py keep the port bases of their scripts while the ports are free.
+    Where another program uses one of the ports, or another runner plays there, all the bases move up together. A run
+    that ends frees its ports for others, and one that finds no free ports is told so."""
     # (two bases that are free with every move, looked for from another place in each run)
     base = next(base for base in range(10000 + os.getpid() % 150 * 100, 60000, 100) if not any(
         PLAY.network.ports_in_use(base + more + shift) for more in (0, 100) for shift in SHIFTS))
@@ -321,7 +324,8 @@ def the_windows_commands():
     given = winplay_command(None, "p", "n", alone, ["PORT_ONLINE_ADDRESS=192.0.2.1"])
     assert [w for w in given if "ONLINE" in w] == ["--env=PORT_ONLINE_ADDRESS=192.0.2.1"], given
     rule = read_file(os.path.join(ROOT, "port", "linker", "run_settings.py"))
-    for name, value in (("ONLINE_SETTINGS", NETWORK_SETTINGS), ("ONLINE_ADDRESS_SETTING", NETWORK_OFF[:-4])):
+    address_setting = NETWORK_OFF.partition("=")[0]
+    for name, value in (("ONLINE_SETTINGS", NETWORK_SETTINGS), ("ONLINE_ADDRESS_SETTING", address_setting)):
         assert re.search(r'^(\w+, )?%s\b.* = .*"%s"' % (name, value), rule, re.M), (name, value)
     # the words of a crash, an exit and a missing function
     for stop, words in (({"kind": "crash", "what": "a bad memory access", "at": {"text": "f (x.cpp)"}, "stack": [

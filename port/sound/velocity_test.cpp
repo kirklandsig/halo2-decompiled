@@ -1,9 +1,9 @@
 /* The game's own Doppler shift and its own writer of a channel's pitch, for
    processing_test.cpp: they give a stream of the device its pitch. */
-#include "../../src/sound_playback.cpp"
+#include "../../src/sound/sound_playback.cpp"
 /* The pitch writer's view of a channel's record gets a name of its own. */
 #define s_sound_channel s_sound_updated_channel
-#include "../../src/sound_driver_channel_properties.cpp"
+#include "../../src/sound/sound_driver_channel_properties.cpp"
 #undef s_sound_channel
 
 s_sound_system_clock_view *g_sound_system_globals;
@@ -20,7 +20,7 @@ void program_pitch(LPDIRECTSOUNDSTREAM stream, long format, real cents)
     driver.channels[0].stream = stream;
     driver.channels[0].is_initialized = 1;
     driver.channels[0].pitch = 32767;
-    s_looping_channel_properties input;
+    s_driver_channel_properties input;
     memset(&input, 0, sizeof(input)); /* its levels' own constructor sets nothing */
     input.output_voice_index = NONE;
     input.sample_rate_index = format;
@@ -29,8 +29,10 @@ void program_pitch(LPDIRECTSOUNDSTREAM stream, long format, real cents)
     g_sound_driver_globals = saved_driver;
 }
 
-/* The pitch of a source 10 units in front of the listener, both moving along
-   the line between them. SCALE multiplies the shift. */
+/* Sets the stream's pitch using the game's Doppler shift for a source
+   10 units in front of the listener. Both move along the line between them.
+   Positive speeds point from the listener toward the source.
+   SCALE multiplies the shift. */
 void program_velocity(LPDIRECTSOUNDSTREAM stream, real source_speed, real listener_speed, real scale)
 {
     s_sound_system_view system = {};

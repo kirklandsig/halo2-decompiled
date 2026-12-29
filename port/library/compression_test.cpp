@@ -8,10 +8,10 @@
 #include <string.h>
 #include "checks.h"
 
-dword __stdcall zlib_output_checksum_update(dword, const byte *, dword);
-long zlib_inflate_stream_initialize(s_inflate_stream *, long, const char *, long);
-long zlib_inflate_stream_reset(s_inflate_stream *);
-long zlib_inflate_stream_free(s_inflate_stream *);
+dword __stdcall zlib_output_checksum_update(dword checksum, const byte *buffer, dword size);
+long zlib_inflate_stream_initialize(s_inflate_stream *stream, long window_log, const char *version, long stream_size);
+long zlib_inflate_stream_reset(s_inflate_stream *stream);
+long zlib_inflate_stream_free(s_inflate_stream *stream);
 
 // More than one stored block (65,535 bytes) and more than two windows (32 KB).
 static byte source[70001], decoded[sizeof(source) + 1], wire[sizeof(source) + 128];
@@ -22,6 +22,8 @@ enum { stored_limit = 65535, stored_header = 5 };
 enum { block_header_mask = 7, nonfinal_stored = 0, final_stored = 1, final_fixed = 3, final_reserved = 7 };
 
 static const byte abc[] = {65, 66, 67};
+// The same three bytes as a whole stream: two header bytes, a final stored block with
+// the length 3 and its complement, and a checksum of the sums 397 and 199.
 static const byte stored_abc[] = {deflate_32k_window, 0x01, final_stored, 3, 0, 0xfc, 0xff, 65, 66, 67, 1, 0x8d, 0, 0xc7};
 
 // Match the game's packing and unpacking pools.
@@ -176,6 +178,7 @@ static void examples()
 }
 
 // A stream that is stopped and begun again, then fed and emptied a byte at a time.
+// The limit of 80 steps is more than the stream needs. It ends the loop if the stream never finishes.
 static void fragments()
 {
 	s_inflate_stream stream = {};
@@ -194,8 +197,8 @@ static void fragments()
 	for (unsigned step = 0; step < 80 && result <= 0; ++step) {
 		if (!stream.input_left && stream.total_input < sizeof(dynamic_stream))
 			stream.input_left = 1;
-		if (!stream.output_size && stream.total_output < 4)
-			stream.output_size = 1;
+		if (!stream.output_left && stream.total_output < 4)
+			stream.output_left = 1;
 		result = zlib_inflate_stream_run(&stream, 0);
 		if (result < 0 && result != _zlib_buffer_error)
 			break;
@@ -243,13 +246,13 @@ static void large_blocks()
 		stream.input = wire;
 		stream.input_left = suffix_offset + sizeof(suffix);
 		stream.output = decoded;
-		stream.output_size = window_size + copied;
+		stream.output_left = window_size + copied;
 		long status = zlib_inflate_stream_run(&stream, 0);
 		if (bits == short_window_bits) {
 			CHECK("distance exceeds configured window", status == _zlib_data_error);
 		} else {
 			CHECK("pause inside a wrapped match", status == 0 && stream.total_output == window_size + copied);
-			stream.output_size = match_length - copied;
+			stream.output_left = match_length - copied;
 			CHECK("raw finish keeps following bytes",
 				zlib_inflate_stream_run(&stream, _zlib_finish) == _zlib_stream_end &&
 				stream.input_left == 2 && *stream.input == 0xa5);

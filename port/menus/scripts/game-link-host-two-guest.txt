@@ -3,18 +3,18 @@
 # has two players and quits the game one player after the other (run with
 # game-link-host-two-quits.txt, which hosts, at the same time: python3
 # port/menus/run.py game-link-host-two-quits game-link-host-two-guest
-# --parallel; base 51900, naming the host's 51800). One down and A join the
-# host's lobby at 530 s (the host's two players are in it), and the host starts
-# the game. In the game (steps counted from this copy's own level start, each a
-# tap): start and A on the pause screen's first entry (quit): the dialog of a
-# copy that does not lead (0x37), B closes it. The host's first player quits:
-# the host's copy stays with its second player, so two players are left and the
-# game goes on: the dialog again (0x37 still), B. Then the host's second player
-# quits, which takes the host's copy out of the session: this copy takes it
-# over, its player is the game's last and the game ends by itself. B on the
-# post-game statistics takes this copy, the leader now, back to its lobby; B
-# leaves it, B back out of the games list and the sign-in, and B and B on the
-# main menu's sign-out dialog. Needs the player's executable
+# --parallel; base 51900, naming the host's 51800). Down at 530 s and A at
+# 531 s join the host's two players in the lobby. The host starts the game.
+# Count taps from this copy's level start. Start and A on Quit open dialog
+# 0x37 on choice screen 0x7 because this copy does not lead. B closes it.
+# The host's first player quits. Its second player remains, so the game goes
+# on with two players. Open Quit again and dismiss the same dialog with B.
+# When the host's second player quits, this copy takes over the session.
+# Only one player remains and the game ends by itself. This copy now leads,
+# so B on the results takes it back to the lobby. B leaves the lobby, then
+# backs out of the games list and sign-in. Two more presses of B open and
+# dismiss the main menu's sign-out dialog.
+# Needs the player's executable
 # (port/menus/README.md, "Running it").
 # menus: --seconds 1180 --tag menus-g --online-loopback 51900,51800 --game-start --cache menus-game-g
 60    press start-button 8    # title screen [0x9 1/1]: start

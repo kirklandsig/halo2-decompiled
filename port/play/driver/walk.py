@@ -4,7 +4,9 @@ Start with Walk.approach. It checks the last push and chooses how to continue.
 Walk.follow_way handles the next waypoint and obstacles on a known route.
 
 A known route lists waypoints in the start's frame as (x, y), (x, y, height) or (x, y, height, "jump").
-The driver calls these routes hints. In s, "known_line" selects a route and "known_point" its next waypoint.
+The code calls a route a way, and a line where it is one of several to the same goal. The option "hints" turns the
+known routes on, and a push along one has the reason "hint".
+In s, "known_line" selects a route and "known_point" its next waypoint.
 "known_fails" counts consecutive pushes that move less than 0.3, excluding fine adjustments.
 "known_over" marks a route as finished or abandoned."""
 import math
@@ -22,12 +24,23 @@ PUSH, PUSH_LEVEL = 60, 14
 # Where a push would otherwise cap at PUSH_LEVEL, it lasts RUN_PUSH ticks at most in a run or on a goal of HURRY.
 # In a run the next push follows after RUN_NEXT ticks, while the stick is still held.
 RUN_PUSH, RUN_NEXT = 20, 12
-# A blocked waypoint allows two detours on ordinary ground and six over the shaft.
+# Allow two detour attempts on ordinary ground and six over the shaft.
+# Moving to the next waypoint does not reset the count.
 FAILURE_LIMIT, DETOUR_LIMIT, SHAFT_DETOUR_LIMIT = 3, 2, 6
 STRAIGHT_FAILURE_LIMIT = 2
+RUN_UP_AIM_LIMIT = 8                        # short pushes to line up a jump
+JUMP_MISS_LIMIT = 12                        # failed jumps with a run-up
+DROP_PUSH_LIMIT = 10                        # slow pushes onto the edge
+DROP_PUSH_TICKS = 8                         # duration of each slow push
+DROP_SETTLE_TICKS = 10                      # steady height for this long means the unit has stopped falling
+RESTART_LIMIT, JUMP_RESTART_LIMIT = 4, 12   # restarts on the wrong floor, without and with a jump on the route
+STAIR_RETRY_LIMIT = 4                       # returns to an earlier waypoint beside a stair
+STALLED_PUSH_LIMIT = 4                      # pushes without getting closer to the waypoint
+SKIP_LIMIT, REJOIN_LIMIT = 3, 3             # skips ahead and changes of route, counted separately per goal
+WAY_RETRY_LIMIT = 2                         # returns to a blocked route after a failed straight walk
 WALK_STATE = ("pending", "search", "inside_since", "straight_fail", "no_way_said", "climb", "known_point", "known_fails",
               "known_over", "detours")
-# and what else reset_walk forgets
+# and what else reset_walk forgets (forget_walk in levels/level2.py clears WALK_STATE alone)
 WALK_MORE = ("stand_walks", "stand_said", "walk_way", "known_restarts", "hold_said", "hold_open", "known_line", "faced",
              "aims", "hunted", "foot", "search_kept", "drops", "falls", "rejoin_bad", "known_shut")
 
@@ -37,9 +50,19 @@ def push_ticks(far, least=6, most=PUSH, extra=2):
     return max(least, min(most, int(far / SPEED) + extra))
 
 
+def counts_for_progress(push):
+    """Return True for a push along a known route, excluding fine adjustments."""
+    return bool(push) and push["why"] == "hint" and not push.get("aim")
+
+
 class Walk:
-    """How the driver walks. s["pending"] is the push under way: its first tick, its ticks, from
-    where to where, and why."""
+    """How the driver walks. In all of it pos is the unit's place and fw the direction it faces, both in the world.
+
+    s["pending"] is the push under way: "t0" its first tick, "n" its ticks, "from" and "target" its two ends, and
+    "why" its reason. The reason is more than a word for the log: push_lasts, settle and follow_way read it.
+    "hint" is a push along a known route, "straight" one at the volume's middle. "careful" forbids fire on the move,
+    "aim" marks a fine adjustment that counts as no failure, and "up" a crouched jump up to a landing.
+    A step of the search also has "cell", "to" and "floor" (search.py)."""
 
     # ---- the start's frame
 
@@ -64,7 +87,7 @@ class Walk:
 
     def push(self, pos, fw, target, ticks, tick, why, jump=False, pace=1.0):
         """Push toward target in world coordinates. pace scales the stick movement. Return False if already there.
-        Jump 3 ticks into the push. For a "crouched" jump, extend the push by 6 ticks to clear the edge,
+        With jump set, jump 3 ticks into the push. For a "crouched" jump, extend the push by 6 ticks to clear the edge,
         with a minimum of 24 ticks. Start crouching 6 ticks after the jump and hold for at least 24 ticks."""
         dx, dy = target[0] - pos[0], target[1] - pos[1]
         far, ahead = math.hypot(dx, dy), math.hypot(fw[0], fw[1]) or 1.0
@@ -88,10 +111,17 @@ class Walk:
             self.s["pending"]["careful"] = True         # (no fire on the move meanwhile)
         return True
 
-    def pending_push(self, tick):
-        """Return True during a push and the five ticks allowed for it to finish."""
+    def pending_push(self, tick, extra=5):
+        """Return True during a push and the extra ticks allowed for it to finish."""
         push = self.s.get("pending")
-        return bool(push) and tick < push["t0"] + push["n"] + 5
+        return bool(push) and tick < push["t0"] + push["n"] + extra
+
+    def wait_for_push(self, tick):
+        """Return True through the push and eight settling ticks, then clear the push and return False."""
+        if self.pending_push(tick, extra=8):
+            return True
+        self.s.pop("pending", None)
+        return False
 
     def reset_walk(self):
         """The walk begins again."""
@@ -163,6 +193,7 @@ class Walk:
         return last["n"] + 10
 
     def came_in(self, goal, pos, tick, seconds):
+        """Record the first tick inside the volume and release the move stick if a push is still pending."""
         s, search = self.s, self.s.get("search")
         if s.get("inside_since") is not None:
             return
@@ -172,6 +203,10 @@ class Walk:
         self.log("%.1f s t%d: inside volume %s at %s%s" % (
             seconds, tick, goal, self.where(pos), " after %d steps, %d failed" % (search["steps"], search["failed"])
             if search else ""))
+
+    def log_push_end(self, tick, why, pos, moved):
+        """Log the end position and horizontal distance covered by a push."""
+        self.log("t%d %s ended at %s: moved %.2f" % (tick, why, self.where(pos), moved))
 
     def settle(self, pend, pos, b, tick):
         """Judges the push that has ended."""
@@ -191,7 +226,7 @@ class Walk:
         elif "search" in s and "cell" in pend:
             self.settle_step(pend, pos, tick, moved, want)
         else:
-            self.log("t%d %s ended at %s: moved %.2f" % (tick, why, self.where(pos), moved))
+            self.log_push_end(tick, why, pos, moved)
 
     def settle_straight(self, pend, pos, b, tick, moved, want):
         """Update the count of consecutive straight walks that make too little progress toward the volume.
@@ -225,8 +260,9 @@ class Walk:
 
     def lines_to(self, goal, pos, tick, ways):
         """Return the main route and any alternatives that join it. Each LEADS entry gives an approach
-        and the index where it joins the main route. Keep the nearest route in s["known_line"] unless
-        the unit falls to the height of another route."""
+        and the index where it joins the main route. When no route is under way, put the nearest one in
+        s["known_line"]. Keep it from then on unless the unit falls to the height of another route.
+        After SEARCH_FOR ticks of a search, first put the search aside so that the known route is tried again."""
         s, own = self.s, ways is None
         way = (self.ways if own else ways).get(goal)
         if way and self.o["hints"] and own and "search" in s and \
@@ -264,7 +300,7 @@ class Walk:
         Try this after a blocked route and a failed straight walk, before starting a search.
         Resume this way at most twice per goal."""
         s, again = self.s, self.s.setdefault("known_again", {})
-        if not way or not self.o["hints"] or s.get("known_shut") is None or again.get(goal, 0) >= 2:
+        if not way or not self.o["hints"] or s.get("known_shut") is None or again.get(goal, 0) >= WAY_RETRY_LIMIT:
             return False
         first = s["known_shut"] + 1
         if first >= len(way):
@@ -290,7 +326,7 @@ class Walk:
             s["known_point"], s["known_fails"] = self.nearest_point(way, pos), 0
             self.log("t%d the known way to volume %s, from its point %d of %d, at %s" % (
                 tick, goal, s["known_point"] + 1, len(way), self.where(pos)))
-        if last and last["why"] == "hint" and not last.get("aim"):
+        if counts_for_progress(last):
             s["known_fails"] = s["known_fails"] + 1 if flat(pos, last["from"]) < 0.3 else 0
         self.after_jump(way, pos, tick, last)
         while s["known_point"] < len(way) and self.away_from(way, pos) < self.near_enough(way) and \
@@ -300,7 +336,7 @@ class Walk:
         if self.over_drop(way, pos, fw, tick):
             return True
         self.off_the_way(way, pos, tick)
-        if own and s["known_point"] < len(way) and self.gains_nothing(goal, way, lines, pos, tick, last):
+        if own and s["known_point"] < len(way) and self.reroute_if_stalled(goal, way, lines, pos, tick, last):
             return True
         ended = s["known_point"] >= len(way)
         if ended or s["known_fails"] >= FAILURE_LIMIT:
@@ -315,7 +351,8 @@ class Walk:
         return self.push_on(goal, way, pos, fw, tick)
 
     def push_on(self, goal, way, pos, fw, tick):
-        """Move toward the next waypoint. Jump up to marked landings. After a failed push, try a hop
+        """Move toward the next waypoint. Return True if the unit waits for the view to turn or starts a push.
+        Return False if neither happens. Jump up to marked landings. After a failed push, try a hop
         unless the unit is at an edge or the goal is in NO_HOP."""
         s, w = self.s, way[self.s["known_point"]]
         spot, away, up = self.unframe(w), self.away_from(way, pos), len(w) > 3
@@ -344,6 +381,10 @@ class Walk:
             return True
         return False
 
+    def mark_way_blocked(self):
+        """Exhaust ordinary detours but leave the extra attempts over the shaft to round_block."""
+        self.s["known_fails"], self.s["detours"] = FAILURE_LIMIT, DETOUR_LIMIT
+
     def after_jump(self, way, pos, tick, last):
         """Advance along the route after a successful jump or return to the previous waypoint for another run-up.
         Every twelfth failed jump with a run-up resets the failure count for jumps and marks the route
@@ -359,15 +400,16 @@ class Walk:
         elif last and last.get("up") and s["known_point"]:
             s["ups"] = s.get("ups", 0) + 1
             s["known_point"], s["known_fails"] = s["known_point"] - 1, 0
-            if s["ups"] >= 12:
+            if s["ups"] >= JUMP_MISS_LIMIT:
                 s["ups"] = 0
-                s["known_fails"], s["detours"] = FAILURE_LIMIT, DETOUR_LIMIT
+                self.mark_way_blocked()
 
     def over_drop(self, way, pos, fw, tick):
-        """Over the foot of a drop that is part of the way: on to the edge by short, slow pushes, for a full one flies
-        far past it. True while the unit is at it, or in the air already."""
+        """Push the unit slowly on to the edge of a drop once it is right over the next place, the drop's foot.
+        The pushes are short and slow, for a full one flies far past it. Return True while the unit makes them, ten
+        at most, or is in the air already."""
         s, i = self.s, self.s["known_point"]
-        if s.get("drops", 0) >= 10 or not self.drops_to(way, i, pos) or self.away_from(way, pos) >= NEAR:
+        if s.get("drops", 0) >= DROP_PUSH_LIMIT or not self.drops_to(way, i, pos) or self.away_from(way, pos) >= NEAR:
             return False
         height = self.frame(pos)[2]
         if height < way[i - 1][2] - 0.2:
@@ -376,7 +418,7 @@ class Walk:
             if abs(height - before) > 0.05 or since > tick:
                 since = tick
             s["falls"] = since, height
-            if tick - since < 10:
+            if tick - since < DROP_SETTLE_TICKS:
                 return True
         start, end = self.unframe(way[i - 1]), self.unframe(way[i])
         far = max(flat(end, start), 0.01)
@@ -384,54 +426,59 @@ class Walk:
         self.log("t%d over the known way's point %d, at the foot of a drop, at %s: slowly on to the edge" % (
             tick, i + 1, self.where(pos)))
         self.push(pos, fw, (pos[0] + 0.2 * (end[0] - start[0]) / far, pos[1] + 0.2 * (end[1] - start[1]) / far),
-                  8, tick, "hint", pace=0.5)
+                  DROP_PUSH_TICKS, tick, "hint", pace=0.5)
         s["pending"]["aim"] = True          # (a push this short counts as no failure)
         return True
 
     def off_the_way(self, way, pos, tick):
-        """The unit has come off the way's floor: under or over its next place, or beside a stair and below it. The way
-        again from its nearest place, a few times."""
+        """Begin the way again from its nearest place when the unit has come off the way's floor.
+        Under or over the next place, do so at most 4 times, or 12 on a way with a jump, and then mark the way as
+        blocked. Beside a stair and below it after a failed push, go back to one of the places before the next one,
+        at most 4 times."""
         s = self.s
         if s["known_point"] < len(way) and self.away_from(way, pos) < NEAR and not self.level_with(way[s["known_point"]], pos):
             # (each fall from a landing takes one)
-            if s.get("known_restarts", 0) < (12 if any(len(w) > 3 for w in way) else 4):
+            limit = JUMP_RESTART_LIMIT if any(len(w) > 3 for w in way) else RESTART_LIMIT
+            if s.get("known_restarts", 0) < limit:
                 s["known_restarts"] = s.get("known_restarts", 0) + 1
                 s["known_point"], s["known_fails"] = self.nearest_point(way, pos), 0
                 self.log("t%d under or over the known way's point at %s: the way again from its point %d" % (
                     tick, self.where(pos), s["known_point"] + 1))
             else:
-                s["known_fails"], s["detours"] = FAILURE_LIMIT, DETOUR_LIMIT
-        if 0 < s["known_point"] < len(way) and s["known_fails"] and s.get("foot", 0) < 4 and \
+                self.mark_way_blocked()
+        if 0 < s["known_point"] < len(way) and s["known_fails"] and s.get("foot", 0) < STAIR_RETRY_LIMIT and \
                 self.off_side(way, s["known_point"], pos):
             at, s["foot"] = s["known_point"] + 1, s.get("foot", 0) + 1
             s["known_point"], s["known_fails"] = self.nearest_point(way[:s["known_point"]], pos), 0
             self.log("t%d beside and below the known way's point %d at %s: again from its point %d" % (
                 tick, at, self.where(pos), s["known_point"] + 1))
 
-    def gains_nothing(self, goal, way, lines, pos, tick, last):
-        """After four pushes without gaining more than 0.2, try to rejoin a route.
-        Return True if rejoin succeeds. Otherwise skip to the nearest later waypoint up to three times
-        per goal, then try to get around the block."""
+    def reroute_if_stalled(self, goal, way, lines, pos, tick, last):
+        """Track progress and return True if the walk rejoins a route at an earlier point or on another line.
+        After four pushes without gaining more than 0.2, try to rejoin. If that fails, skip ahead up to
+        three times per goal or mark the point blocked. Both leave follow_way to continue this sample."""
         s, gain, away, here = self.s, self.s.get("known_gain"), self.away_from(way, pos), (goal, self.s["known_point"])
         if not gain or gain["at"] != here or away < gain["nearest"] - 0.2:
             s["known_gain"] = {"at": here, "nearest": away, "pushes": 0}
             return False
-        if last and last["why"] == "hint" and not last.get("aim"):
-            gain["pushes"] += 1
-            if gain["pushes"] >= 4:
-                skips, rest = s.setdefault("known_skips", {}), way[s["known_point"] + 1:]
-                s.pop("known_gain")
-                if self.rejoin(lines, pos, tick, goal, away):
-                    return True
-                if rest and skips.get(goal, 0) < 3:
-                    skips[goal] = skips.get(goal, 0) + 1
-                    at, s["known_fails"] = s["known_point"] + 1, 0
-                    s["known_point"] = at + self.nearest_point(rest, pos)
-                    self.log("t%d four pushes at the known way's point %d brought the unit no nearer than %.2f (at "
-                             "%s): on from its point %d" % (
-                        tick, at, gain["nearest"], self.where(pos), s["known_point"] + 1))
-                else:
-                    s["known_fails"] = FAILURE_LIMIT
+        if not counts_for_progress(last):
+            return False
+        gain["pushes"] += 1
+        if gain["pushes"] < STALLED_PUSH_LIMIT:
+            return False
+        skips, rest = s.setdefault("known_skips", {}), way[s["known_point"] + 1:]
+        s.pop("known_gain")
+        if self.rejoin(lines, pos, tick, goal, away):
+            return True
+        if rest and skips.get(goal, 0) < SKIP_LIMIT:
+            skips[goal] = skips.get(goal, 0) + 1
+            at, s["known_fails"] = s["known_point"] + 1, 0
+            s["known_point"] = at + self.nearest_point(rest, pos)
+            self.log("t%d four pushes at the known way's point %d brought the unit no nearer than %.2f (at "
+                     "%s): on from its point %d" % (
+                tick, at, gain["nearest"], self.where(pos), s["known_point"] + 1))
+        else:
+            s["known_fails"] = FAILURE_LIMIT
         return False
 
     def round_block(self, goal, way, lines, pos, fw, tick, own):
@@ -474,7 +521,7 @@ class Walk:
         penalty and any penalty for earlier attempts, must be at least 0.5 less than the horizontal
         distance to the current waypoint. Penalize the current waypoint even if the attempt fails."""
         s = self.s
-        if any(w is None for w in lines) or s.setdefault("rejoins", {}).get(goal, 0) >= 3:
+        if any(w is None for w in lines) or s.setdefault("rejoins", {}).get(goal, 0) >= REJOIN_LIMIT:
             return False
         bad = s.setdefault("rejoin_bad", [])
         bad.append(lines[s.get("known_line", 0)][s["known_point"]])
@@ -482,7 +529,7 @@ class Walk:
         far = [self.off_place(line[i], pos) + (100.0 if line[i] in bad else 0.0) for line, i in zip(lines, at)]
         n = far.index(min(far))
         if far[n] > away - 0.5 or n == s.get("known_line", 0) and at[n] >= s["known_point"]:
-            return False                    # (a later place of the same line is gains_nothing's to skip to)
+            return False                    # reroute_if_stalled handles skips ahead on the same line
         s["rejoins"][goal] = s["rejoins"].get(goal, 0) + 1
         self.log("t%d blocked before the known way's point %d at %s: on from point %d of its line %d, %.2f away" % (
             tick, s["known_point"] + 1, self.where(pos), at[n] + 1, n + 1, far[n]))
@@ -504,7 +551,9 @@ class Walk:
         """How near the way's next place counts as come to: nearer for one that a jump begins at, where the run-up
         decides whether it is up, until eight short pushes have aimed at it."""
         i = self.s["known_point"]
-        return NEAR_JUMP if i + 1 < len(way) and len(way[i + 1]) > 3 and self.s.get("aims", 0) < 8 else NEAR
+        if i + 1 < len(way) and len(way[i + 1]) > 3 and self.s.get("aims", 0) < RUN_UP_AIM_LIMIT:
+            return NEAR_JUMP
+        return NEAR
 
     def nearest_point(self, way, pos):
         """Returns the index of the waypoint nearest pos, giving extra weight to differences in height.

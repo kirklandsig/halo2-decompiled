@@ -3,7 +3,12 @@
 For the link start at program_of, which makes the graph of references of one made-up object, and at
 test_walk_resolves_entry_points_and_references: the link follows the references from the entry points and tells which
 names it misses. For the player's folder start at test_prepared_player_scripts, and for the check of a first start at
-test_random_start_keeps_failure_evidence."""
+test_random_start_keeps_failure_evidence.
+
+The tools beside the link are here too. For reach.py, which finds accesses outside a variable, start at
+test_private_global_through_another_files_pointer. For loops.py, which finds loops that can run forever, start at
+test_loop_findings. For the comparison of two builds' objects start at test_order_of_object_differences. The Windows
+version block has test_version_padding_between_children."""
 
 import struct
 import sys
@@ -19,7 +24,10 @@ def link_path(monkeypatch):
 
 
 def test_section_stride_in_player_folder():
-    """Leave padding between section headers, including those for the build ID and library list."""
+    """The player's folder steps through a program's section headers by the stride in the ELF header.
+
+    With padding after each header, two programs that differ only in build ID and debug checksum still settle to the
+    same bytes, and the needed libraries are still found."""
     from folder_tests import common as folders
     import whole
 
@@ -53,6 +61,27 @@ def test_comparisons_require_a_symbol_table(tmp_path):
         two_programs_test.elf_functions(path)
 
 
+def test_player_folder_test_lists_its_parts(monkeypatch, capsys):
+    """Help and the error for an unknown part must list the same parts, in order, with game last."""
+    import player_folder_test
+
+    monkeypatch.setattr(player_folder_test, "PARTS", ("first", "second"))
+    monkeypatch.setattr(player_folder_test, "LACKS", {"missing library": None})
+    monkeypatch.setattr(player_folder_test, "OTHERS", {"another system, desktop": None})
+    for option, status in (("--help", 0), ("missing", 2)):
+        monkeypatch.setattr(sys, "argv", ["player_folder_test.py", option])
+        with pytest.raises(SystemExit) as end:
+            player_folder_test.main()
+        assert end.value.code == status
+        output = capsys.readouterr()
+        if option == "--help":
+            help_text = " ".join(output.out.split())
+            assert "first, second or game (default: all but game)" in help_text
+            assert "for game: these of missing library; another system, desktop" in help_text
+        else:
+            assert "the parts are first, second and game" in output.err
+
+
 def test_player_folder_checks_both_scripts_before_build(monkeypatch, capsys):
     """Even a Windows-only build must stop when the second start script cannot be made."""
     import player_folder as maker
@@ -72,6 +101,11 @@ def test_player_folder_checks_both_scripts_before_build(monkeypatch, capsys):
     assert maker.main() == 1
     assert checked == ["windows", "linux"]
     assert capsys.readouterr().err == "player_folder.py: changed start script\n"
+
+
+def reach_forms(*files):
+    """Collect parsed files in the order reach.Program sees them."""
+    return [(f.source, (f.globals, f.functions, f.starts, f.loose)) for f in files]
 
 
 def test_private_global_through_another_files_pointer():
@@ -95,15 +129,80 @@ define void @indirect() {
   store i8 0, ptr %end
 }
 """)
-    forms = [(f.source, (f.globals, f.functions, f.starts, f.loose)) for f in (owner, reader)]
+    forms = reach_forms(owner, reader)
     rows = reach.Program(forms).rows(forms)
     assert {key: row[:2] for key, row in rows.items()} == {
         ("global", "write", "owner", name, "item"): (16, 17) for name in ("direct", "indirect")
     }
 
 
+def test_global_pointer_offset():
+    """Count a global pointer's initial offset once and keep the call that led to the write."""
+    import reach
+
+    file = reach.File("source", """@item = global i32 0
+@address = global ptr getelementptr (i8, ptr @item, i32 1)
+define void @write(ptr %p) {
+  store i32 0, ptr %p, !dbg !1
+}
+define void @caller() {
+  %p = load ptr, ptr @address
+  call void @write(ptr %p), !dbg !2
+}
+!1 = !DILocation(line: 4)
+!2 = !DILocation(line: 8)""")
+    forms = reach_forms(file)
+    assert reach.Program(forms).rows(forms) == {
+        ("global", "write", "source", "caller", "item"): (4, 5, "source:4", (("write", "source:8"),)),
+    }
+
+
+def test_by_value_access():
+    """A by-value argument reads the caller's storage and gives the callee its own copy."""
+    import reach
+
+    file = reach.File("source", """%pair = type { i32, i32 }
+define void @take(ptr byval(%pair) %copy) {
+  %past = getelementptr i8, ptr %copy, i32 8
+  store i8 0, ptr %past, !dbg !1
+}
+define void @caller() {
+  %item = alloca i32
+  call void @take(ptr byval(%pair) align 4 %item), !dbg !2
+}
+!1 = !DILocation(line: 10)
+!2 = !DILocation(line: 20)""")
+    forms = reach_forms(file)
+    assert reach.Program(forms).rows(forms) == {
+        ("parameter", "write", "source", "take", "copy"): (8, 9, "source:10", ()),
+        ("local", "read", "source", "caller", "item"): (4, 8, "source:20", ()),
+    }
+
+
+def test_function_lookup():
+    """Follow calls in the defining file, where a private function can hide a shared one."""
+    import reach
+
+    owner = reach.File("owner", """define internal void @set(ptr %p) {
+  store i32 0, ptr %p
+}
+define void @wrapper(ptr %p) {
+  call void @set(ptr %p)
+}""")
+    other = reach.File("other", """define void @set(ptr %p) {
+  store i8 0, ptr %p
+}""")
+    program = reach.Program(reach_forms(owner, other))
+    assert program.reach("other", "wrapper", 0)["write"][1] == (4, "owner", (("set", "owner"),))
+    assert program.reach("other", "set", 0)["write"][1] == (1, "other", ())
+    assert program.reach("other", "missing", 0) == {}
+
+
 def program_of(pieces):
-    """Build a reference graph from one object's pieces without needing a compiler."""
+    """Build a reference graph from one object's pieces without needing a compiler.
+
+    An entry of pieces.defines is (name, strong, section, offset). An entry of pieces.refs is (source section, offset,
+    target name, target section, target offset, exact). whole.Pieces explains them."""
     import whole
 
     program = whole.Program([])
@@ -165,11 +264,11 @@ def test_global_list_caches_an_absent_file(tmp_path, monkeypatch):
 
 def test_relocation_addends_in_range():
     """Read signed addends from either the field or the record. Ignore missing addends outside the field."""
-    import inside
+    import object_files
     import object_readers_test as objects
     import whole
 
-    obj = inside.Elf(objects.linux_object(whole.ELF_SYMBOLS))
+    obj = object_files.Elf(objects.linux_object(whole.ELF_SYMBOLS))
     obj.write("a\ufffd", 0, struct.pack("<i", -7))
     symbol = obj.named["a\ufffd"] << 8
     start = len(obj.data)
@@ -257,6 +356,24 @@ def test_version_padding_between_children():
     assert struct.unpack_from("<H", parent)[0] == len(parent)
 
 
+def test_wrong_image_bytes(tmp_path):
+    """Overwrite several files by their literal names, including underscores that could be mistaken for punctuation."""
+    from first_start_tests import images
+    from test_discs import make_image
+
+    files = {"maps/a__b.map": b"abcd", "maps/a_map": b"efgh"}
+    original = tmp_path / "original.iso"
+    offsets = make_image(original, files)
+    wrong = images.WrongImages(tmp_path)
+    wrong.image("unchanged", [], held=files, bytes_at={})
+    assert wrong.cases[0][1].read_bytes() == original.read_bytes()
+    wrong.image("two changes", [], held=files, bytes_at={"maps/a__b.map": (0, b"X"), "maps/a_map": (3, b"Y")})
+    expected = bytearray(original.read_bytes())
+    expected[offsets["maps/a__b.map"]] = ord("X")
+    expected[offsets["maps/a_map"] + 3] = ord("Y")
+    assert wrong.cases[1][1].read_bytes() == expected
+
+
 def test_random_start_keeps_failure_evidence(tmp_path, monkeypatch):
     """Keep unexpected exits and stray files for inspection, including a stray file on a successful start."""
     from first_start_tests import common as first, images
@@ -290,6 +407,46 @@ def test_copy_advice_spelling():
         results = []
         damaged.check_given_up(lambda name, good, *seen: results.append(good), "test", lambda name: reports.get(name, []))
         assert results == [expected] * len(reports) + [True]
+
+
+def test_linux_crash_addresses():
+    """Only a reported zero address matches a signal at zero. The runtime's callers win a tie."""
+    import name_report
+    import name_report_test
+
+    zero = "0x00000000"
+    runtime = name_report_test.linux_crash_line(zero, "0x00000001")
+    signal = "port link: signal 0x0000000b at 0x00000000, address 0x00000010\nport link: frame 0x00000002\n"
+    merged = name_report.linux_crashes(runtime + signal)
+    assert [(crash.place.at, crash.known) for crash in merged] == [(0, [1])]
+    no_address = "port runtime: the game crashed: it stopped itself (signal 6); callers 0x00000001\n"
+    separate = name_report.linux_crashes(no_address + signal)
+    assert [(crash.place.at, crash.known) for crash in separate] == [(None, [1]), (0, [2])]
+
+
+def test_partial_register_writes():
+    """A second write to the same byte replaces the first, while a write to the other byte keeps it."""
+    import loops
+
+    state = loops.State()
+    before = state.reg("eax")
+    first, second = state.reg("bl"), state.reg("cl")
+    state.set_reg("al", first)
+    assert state.reg("al") == first
+    state.set_reg("al", second)
+    assert state.reg("eax") == loops.make("part", "low", second, before)
+    low = state.reg("eax")
+    state.set_reg("ah", first)
+    assert state.reg("ah") == first
+    assert state.reg("eax") == loops.make("part", "high", first, low)
+
+
+def test_instruction_successors():
+    """Follow both branches in order, stop at calls and indirect jumps, and keep a jump back to entry."""
+    import loops
+
+    code = [(0, "nop", []), (1, "je", ["a"]), (3, "call", ["a"]), (8, "jmp", ["%eax"]), (10, "jmp", ["0"])]
+    assert loops.find_successors(code) == [[1], [4, 2], [], [], [0]]
 
 
 def test_loop_findings():
@@ -334,6 +491,37 @@ def test_first_farthest_access():
     assert rows[key] == (4, -6, "first", ())
     reach.keep_farthest(rows, key, (4, 7, "farther", ()))
     assert rows[key] == (4, 7, "farther", ())
+
+
+def test_included_files(tmp_path):
+    """Follow a cycle once and keep an unreadable forced header in the comparison."""
+    import same_objects_test as same
+
+    (tmp_path / "a.h").write_text('#include "b.h"\n')
+    (tmp_path / "b.h").write_text('#include "a.h"\n')
+    tree = same.Tree(tmp_path, same.ROOT)
+    tree.forced = ["missing.h"]
+    digests = dict(tree.reads("a.h"))
+    assert digests.keys() == {"a.h", "b.h", "missing.h"}
+    assert digests["missing.h"] == ""
+    assert digests["a.h"] and digests["b.h"] and digests["a.h"] != digests["b.h"]
+    assert dict(tree.reads("b.h")) == digests
+
+
+def test_object_report(capsys):
+    """Print exactly one newline per line, including when there are no details."""
+    import same_objects_test as same
+
+    assert same.report_build(same.GAME, same.Found([], [], {}, {}), True)
+    assert capsys.readouterr().out == "ok   game build: 0 files read a changed text; every object is the same\n"
+    found = same.Found(["a"], [], {"a": [("new", "f"), ("gone", "g")]}, {})
+    assert not same.report_build(same.MATCHING, found, False)
+    assert capsys.readouterr().out == (
+        "FAIL matching build: 1 files read a changed text; 1 objects are not the same\n"
+        "  a: f is new\n"
+        "  a: g is gone\n"
+        "  a change that only writes the code another way may match all the same: tools/check.py on these files says\n"
+    )
 
 
 def test_order_of_object_differences():
@@ -402,10 +590,10 @@ def test_prepared_player_scripts(monkeypatch, tmp_path):
 
 def test_report_paragraphs():
     """Keep both commands, the privacy notice and the two-game limit on the player pages."""
-    import player_folder as maker
+    import player_page
 
-    for page, command in ((maker.WINDOWS_PAGE, "double-click make-report.cmd"),
-                          (maker.LINUX_PAGE, 'right-click make-report.sh and choose "Run as a Program",')):
+    for page, command in ((player_page.WINDOWS_PAGE, "double-click make-report.cmd"),
+                          (player_page.LINUX_PAGE, 'right-click make-report.sh and choose "Run as a Program",')):
         help_text = " ".join(page["CHECK"].split())
         assert "To ask for help, " + command + " and send the file it leaves here, report.txt:" in help_text
         assert "Your name, your folders and network addresses are left out" in help_text
@@ -415,7 +603,7 @@ def test_report_paragraphs():
 
 def test_coff_editor_name_limits():
     """Ignore a local symbol's bad name but reject an external name past the declared table."""
-    import inside
+    import object_files
     import whole
 
     header = whole.COFF_HEADER.pack(whole.COFF_I386, 0, 0, whole.COFF_HEADER.size, 1, 0, 0)
@@ -423,6 +611,6 @@ def test_coff_editor_name_limits():
     strings = struct.pack("<I", 4)
     local = whole.COFF_SYMBOL.pack(name, 0, 0, 0, whole.COFF_STATIC, 0)
     external = whole.COFF_SYMBOL.pack(name, 0, 0, 0, whole.COFF_EXTERNAL, 0)
-    assert not inside.Coff(header + local + strings).named
+    assert not object_files.Coff(header + local + strings).named
     with pytest.raises(ValueError):
-        inside.Coff(header + external + strings + b"outside\0")
+        object_files.Coff(header + external + strings + b"outside\0")

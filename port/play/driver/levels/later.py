@@ -1,7 +1,7 @@
 """Define the goals and actions for campaign levels 8 through 15.
 Start with LEVELS, keyed by the number of trigger volumes in each level. Follow "goals" in order.
 Look up each named wait in "waits". LaterPlay.one_step runs its current step.
-The planner in floors.py finds routes while the game runs.
+The planner in port/play/planner/floors.py finds routes while the game runs.
 
 "friends": the teams the player does not fight there. "goals": a number is a trigger volume, the level's own
 number and its thousand (5000 for the eighth level, 6000 for the ninth and so on). A name marks the level's end
@@ -15,6 +15,7 @@ or a wait told in its "waits":
                                     An optional (x, y) before the conditions gives the offset from the
                                     control's center to the side from which to use it.
   ("stand", (x, y, z), condition...)  go there and wait there, or go to the enemies near it
+  ("keep", (x, y, z), condition...)   the same without going to anybody: for a place that is safer than any other near
   ("aboard", (n, r), condition...)  keep r from the middle of the object n, which moves, away from the enemies
   ("fall", (x, y, z), condition...)   approach the target, then walk straight toward it even over an edge
                                       The approach radius is 3 unless a fourth number sets it.
@@ -35,10 +36,12 @@ has changed by less than 0.02 between successive samples for at least 10 ticks (
   ("device", n, least)  the device with script object n is at least so far; ("device", n, least, most) between the two
   ("structure", n)  the level has gone over to it     ("runs", n)  script n is running
   ("ended", n)  it ran and is over                    ("ticks", n)  so many since this step began
+  ("checkpoint",)  the game has made one since this step began
   ("below", z)  the unit is lower than that; ("below", z, (x, y, ..), r) and within r of that place, seen from above
-                                                      ("again", n)  the device is back near 0: start again
+  ("again", n)  restart the wait if device n reads 0.02 or less and more than 30 ticks have passed since the step began
   ("above", z)  the unit stands higher than that      ("lost", z)  it stands at or below that height: start again
-  ("presses", n)  the button was held before the control so often: where nothing else tells that it has answered
+  ("presses", n)  the unit presses the button at least n times during this step and the last press is over 45 ticks ago
+                  Use this when nothing else shows whether the control responds.
   ("inside", n)  the unit is in the level's volume n
   ("near", (x, y, z), r)  the horizontal distance is less than r and the height differs by less than 1.5
   ("at", z)      the unit stands at a height less than 0.5 from z
@@ -48,10 +51,13 @@ has changed by less than 0.02 between successive samples for at least 10 ticks (
 
 "carried": from where to where a column carries whoever stands in it, by structure. "at once": volumes that count as
 soon as the unit is in them. "middle": the line a car goes along, by the goal that is a stand on it: which of x and y
-stays, and at what; a fight steps only back toward it. "machines": what is not in a structure's floors and does not move
-while the unit is on it, by script object, where it was placed or so far from there.
+stays, and at what; a fight steps only back toward it. "machines": by structure, the script objects that are floors too
+though the structure's own do not have them, and that do not move while the unit is on them. A number alone is one where
+it was placed, (number, (x, y, z)) one that far from there.
 Each entry in "switches" gives the trigger volume, the structure the unit leaves and the structure it enters.
 "both" lists the volumes where a script waits for every player to be inside.
+"cover": by goal, places out of sight for a unit with a low shield, each with the way there and the area it starts in, as
+the third level's COVER.
 "near" lists the trigger volumes that bound the planner's grid for each structure.
 "open" lists machine indices for doors the planner treats as passable.
 "jump" sets the maximum ledge height the planner allows for a crouched jump."""
@@ -68,12 +74,26 @@ def plug(control, device, hole):
 
 
 def tube(entrance, exit_point, distance):
-    """Enter a tube at the middle of its mouth and walk straight toward the exit.
-    A gap beside the entrance drops the unit outside the tube."""
+    """Return the steps to enter a tube at the middle of its mouth and walk straight toward the exit.
+    A gap beside the entrance drops the unit outside the tube. distance is the approach radius of the last step. It is
+    a little more than the tube's length, so that the unit walks straight on from the mouth without the planner."""
     return (("stand", entrance, ("near", entrance, 1.0)),
             ("fall", (*entrance, 3.0), ("near", entrance, 0.2), ("ticks", 300)),
             ("fall", (*exit_point, distance), ("near", exit_point, 2.5)))
 
+
+def behind_pillars(lane, z, spots):
+    """Cover behind the pillars on both sides of a lane that runs along x, for enemies that come from greater x.
+    LANE is its middle, Z its height and SPOTS are (x, y) behind each pillar. The way goes along the lane."""
+    return tuple((((x, lane, z), (x, y, z)), (x, x + 12.0, lane - 1.0, lane + 1.0, z - 0.6, z + 2.5)) for x, y in spots)
+
+
+# the bridge of the twelfth level's last hall, with a pair of pillars at each x; and behind the last pair from the floor above
+BRIDGE = behind_pillars(-172.0, -9.9, [(x, y) for x in (372.3, 377.3, 379.7, 384.9, 387.3) for y in (-173.5, -170.5)]) + tuple(
+    (((387.3, -172.0, -9.9), (387.3, y, -9.9)), (391.5, 409.0, -174.4, -169.8, -9.2, -7.0)) for y in (-173.5, -170.5))
+
+# the fourteenth level's platform behind its second carrier, and the bridge that leads on from there
+ACROSS = ("inside", 25), ("near", (398.0, -172.0, 99.7), 5.0)
 
 LEVELS = {
     121: {
@@ -143,7 +163,7 @@ LEVELS = {
           "name": "tenth", "thousand": 7000, "friends": (3, 7),
           "goals": ("down10a", "down10b", 7002, 7020, "down10c", 7003, 7022, 7023, "down10d", 7004, 7024,
                     "down10e", 7005, "plug10", 7064, "ride10", 7033, "sill10", "down10f", 7035, "down10g", 7007, 7036,
-                    7037, 7038, 7039, 7040, "down10h", 7008, 7041, 7043, 7044, 7045, "down10i", 7009, 7051, 7052, 7053,
+                    7037, 7038, 7039, 7040, "down10h", 7008, 7041, 7043, 7044, 7045, "down10i", 7009, 7051, "safe10", 7052, 7053,
                     7054, 7055, "down10j", "down10k", 7010, "down10l", "down10m", 7012, 7058, 7059, 7013,
                     "last10", "over10"),
           "waits": {
@@ -182,6 +202,9 @@ LEVELS = {
             # (over a low plinth that goes from wall to wall, and not beside its pillar, which holds a unit)
             "sill10": (("fall", (-214.8, 149.3, 1.2, 1.5), ("near", (-214.8, 149.3, 1.2), 0.4)),
                        ("leap", (-214.8, 147.0, 1.2), (-214.8, 149.3, 1.2), ("near", (-214.8, 146.8, 1.2), 1.0))),
+            # (volume 51 asks for a checkpoint for as long as it takes, and sends another squad into the hall behind it: back
+            # to where nobody is left, until the game has made it)
+            "safe10": (("keep", (-211.2, 65.0, -12.6), ("checkpoint",), ("ticks", 3600)),),
             "last10": (("wait", ("ticks", 6000)),),
         },
           "switches": ((0, 0, 1), (1, 1, 2)),
@@ -190,17 +213,20 @@ LEVELS = {
     },
     79: {
          "name": "eleventh", "thousand": 8000, "friends": (3, 7),
-         "at once": (8017,),                    # (its scene puts the unit on the car some 40 ticks after it came in)
+         # (volume 17's scene puts the unit on the car some 40 ticks after it came in; the other two lie under guns far
+         # off, and the script that waits for them looks every 5 ticks)
+         "at once": (8017, 8042, 8045),
          "middle": {"car11": (1, -39.3)},
          "goals": (8000, 8005, 8030, 8031, 8032, 8033, 8006, 8029, 8066, 8067, 8034, 8035, 8036, 8072, 8016, 8078, 8071,
                    8007, 8012, 8037, 8038, 8039, 8040, 8013, 8075, 8042, 8045, "back11", "cover11", 8043, 8044, 8046,
                    8014, 8017, "car11", "land11", 8015, "over11"),
          "waits": {
-            # (guns far off fire at whoever stands in volume 42, and the game makes the checkpoint its script asks for
-            # there only once nobody does)
+            # (guns far off fire at whoever stands in volume 42. The script behind volume 45 asks for a checkpoint for as
+            # long as it takes, and the game makes none while a shot is in the air anywhere (checkpoint_can_save). So the
+            # unit goes back into cover and waits there, for 3,600 ticks at most: it can take 2,100)
             "back11": (("fall", (287.96, -36.15, -197.47, 14.0), ("near", (287.96, -36.15, -197.47), 1.0),
                         ("ticks", 900)),),
-            "cover11": (("stand", (287.96, -36.15, -197.47), ("ticks", 900)),),
+            "cover11": (("keep", (287.96, -36.15, -197.47), ("checkpoint",), ("ticks", 3600)),),
             # (a scene of the game's own puts the unit on the car, which takes some five minutes over the gap)
             "car11": (("hold", ("global", 72)),),
             # (over its middle and down onto the landing)
@@ -255,8 +281,13 @@ LEVELS = {
             # (two tubes without a floor that carry along them, each from one building to the next)
             "tube12": tube((114.0, -172.0, -15.6), (158.0, -172.0, -15.6), 46.0),
             "tube12b": tube((206.5, -172.0, -15.6), (250.0, -172.0, -15.65), 44.0),
-            "last12": (("wait", ("runs", 271)),),
+            # (its last fight is over once one of its two groups has fallen, and after ten minutes in any case (425). The
+            # bridge before the room's only doorway lies lower than the sill: nobody inside sees the unit there, and who
+            # comes out comes singly)
+            "last12": (("keep", (384.5, -172.9, -9.9), ("runs", 271)),),
         },
+          "cover": dict.fromkeys((9073, 9074, 9075, 9018, 9047, "last12"), BRIDGE),
+          "at once": (9075,),       # (its script sends in the next enemies close by, and the bridge before it has the cover)
           "switches": ((1, 0, 1), (2, 1, 0), (3, 1, 2), (4, 2, 3), (5, 3, 4), (6, 4, 5), (7, 5, 4),
                        (119, 3, 2), (123, 4, 3)),
     },
@@ -283,9 +314,10 @@ LEVELS = {
                         ("fall", (443.7, -172.0, 99.7, 11.0), ("near", (443.7, -172.0, 99.7), 0.5)),
                         ("fall", (443.7, -174.4, 99.7, 11.0), ("inside", 15)),
                         ("hold", ("device", 148, 0.96), ("ticks", 1500))),
-            "ring14b": (("fall", (421.8, -191.6, 99.7, 14.0), ("inside", 17)),
-                        ("hold", ("device", 150, 0.96), ("ticks", 1500)),
-                        ("fall", (404.6, -172.0, 99.7, 14.0), ("inside", 25))),
+            # (a unit that fights as the second one sets off comes over with no look at it in between)
+            "ring14b": (("fall", (421.8, -191.6, 99.7, 14.0), ("inside", 17), *ACROSS),
+                        ("hold", ("device", 150, 0.96), *ACROSS, ("ticks", 1500)),
+                        ("fall", (404.6, -172.0, 99.7, 14.0), *ACROSS)),
             # (the control rides on the lift: from farther off than its foot the game has it still at the top)
             # (or up there already: the game makes a checkpoint on the ride)
             "lift14": (("stand", (401.7, -92.6, 97.9), ("near", (401.7, -92.6, 97.9), 1.0), ("above", 110.0)),

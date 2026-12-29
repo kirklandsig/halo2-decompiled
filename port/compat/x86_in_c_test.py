@@ -4,9 +4,9 @@
 The sampled tests accept two NaNs as equal.
 Start at main for the order of the tests. To add a test, start at BLOCKS.
 
-Read assembly blocks from the game source and their replacements from
-port/compat/not_x86/source.py. Match blocks by instruction sequence so a
-renamed variable still matches. Give both forms the local names expected
+The test reads the assembly blocks from the game source and their replacements
+from port/compat/not_x86/source.py. It matches blocks by instruction sequence, so
+a renamed variable still matches. It gives both forms the local names expected
 by the wrappers in x86_in_c_test_blocks.h.
 
 Every entry in source.py's CALLS must have a test in BLOCKS or a reason
@@ -37,6 +37,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
+sys.path.append(str(ROOT / "tools"))
+import source_tree  # noqa: E402
 OUT = ROOT / "build" / "port" / "x86-in-c"
 TEST = "port/compat/x86_in_c_test.cpp"
 VECTORS = "port/compat/vectors_test.c"
@@ -97,7 +99,8 @@ def arm_run():
 
 
 def source_program():
-    """Load the assembly replacements when running this driver. ARM builds also import its compiler flags alone."""
+    """Return port/compat/not_x86/source.py, which holds the assembly replacements, as a module.
+    The import stands in here because port/runtime/arm_test.py loads this file for ARM_CC and arm_run alone."""
     import game_tests
     return game_tests.load("not_x86_source", ROOT / "port" / "compat" / "not_x86" / "source.py")
 
@@ -125,11 +128,11 @@ def source_blocks(source):
     Store its path, block text, instructions and operand names.
     """
     found = {}
-    for path in sorted([*ROOT.glob("src/**/*.cpp"), *ROOT.glob("src/**/*.h"), *ROOT.glob("include/**/*.h")]):
-        code = source.without_comments(path.read_text(errors="surrogateescape"))
+    for path in source_tree.headers() + source_tree.sources():
+        code = source.without_comments((ROOT / path).read_text(errors="surrogateescape"))
         for start, end, instructions in source.blocks(code):
             block, names = source.numbered(instructions)
-            found.setdefault(block, (path.relative_to(ROOT).as_posix(), code[start:end], instructions, names))
+            found.setdefault(block, (path, code[start:end], instructions, names))
     return found
 
 
@@ -182,7 +185,9 @@ def write_blocks(source, found):
 
 
 def build_and_run(kind, level, processor, inputs, every, arm):
-    """Build and run the bodies or vectors test. Return (exit code, ordinary output lines, checksum lines)."""
+    """Build and run one test program. Return (exit code, ordinary output lines, checksum lines).
+    kind is "bodies" for the C++ replacements of assembly blocks (TEST) or "vectors" for the vector operations (VECTORS).
+    processor is "pc" or "arm". arm holds the words in front of an ARM program, from arm_run."""
     program = OUT / ("%s-%s-O%s" % (kind, processor, level))
     cmd = ["clang++", "-std=gnu++11", "-fms-extensions", "-fms-compatibility", "-fno-strict-aliasing", "-fwrapv",
            "-U__OPTIMIZE__", "-iquote", str(OUT), TEST, "-lpthread"] if kind == "bodies" else \

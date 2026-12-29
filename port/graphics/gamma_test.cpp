@@ -2,7 +2,7 @@
    while the front buffer after Swap still holds the four bands as drawn.
 
    Frame 1 has no ramp. Frames 2 and 64 use gamma 0.9, and frames 3 through 63 use 1.0.
-   Frame 64 reaches the start of the 64-entry ramp table again (graphics_present.c).
+   The table of ramps has 64 places. Frame 64 is the first to go into place 0 (graphics_present.c).
 
    picture_tests.py selects a frame with HALO2_PORT_FRAME_NUMBER and compares its
    "shown" colours with both the frame file and the picture sent to the window. */

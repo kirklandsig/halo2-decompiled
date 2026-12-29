@@ -13,7 +13,8 @@ writes other tables from a run already made (--analyse, --compare).
     python3 port/speed/run.py --script title --dry-run      # the command alone
 
 The data folder (HALO2_PORT_DRIVE_D or --data) is only read, and the run's writable drives are deleted at its end.
-Nothing here names a map file. The parts are in measure/, by subject. Python 3, standard library only; clang, nm and
+Nothing here names a map file. Start at main: new_run plays the game and writes its table, analyse and compare write
+tables from runs already made. The parts are in measure/, by subject. Python 3, standard library only; clang, nm and
 addr2line from the host.
 """
 import argparse
@@ -31,12 +32,12 @@ from measure.run_tables import write_tables  # noqa: E402
 from measure.symbols import copy_program  # noqa: E402
 
 FRAME_FILE = "frame.bmp"
-# the harness's files that a run's folder gets a copy of, and those that have what the program printed: all of it, where it
-# is long, or its end
+# PLAY_FILES are the harness's files that are copied into the run's folder. LOG_END has the last part of what the program
+# printed. WHOLE_LOG has all of its standard error, and is there only when that was too long for LOG_END.
 PLAY_FILES = ("progress.tsv", "report.json", "report.txt")
 WHOLE_LOG, LOG_END = "run-stderr.txt", "run.log"
 POLL_SECONDS = 0.5              # between two looks at the device's notes
-SCENE_TOP, LINES_TOP = 30, 40   # the least functions in these tables
+SCENE_TOP, LINES_TOP = 30, 40   # the smallest --top that the scene and the line tables use
 # a press as the runtime says it: the second, the script's line, the button
 PRESS = re.compile(r"^port runtime: gamepad script: ([\d.]+) s \(line (\d+)(?:,[^)]*)?\): (?:pad \d: )?(\S+) (?:down|tap)\b")
 

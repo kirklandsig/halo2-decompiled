@@ -10,7 +10,8 @@
    the test program, with its calls exported under the system's names); built
    without, it is the test. Its parts:
 
-     gamepad_windows_test_pads.h         the records both sides share
+     gamepad_windows_test_pads.h         the records both sides share, but for
+                                         fake_gamepad, which is below
      gamepad_windows_test_library.h      the stand-in library
      gamepad_windows_test_ends.h         the motors as the program ends
      gamepad_windows_test_joypads.h      pads read by the joystick calls
@@ -158,19 +159,26 @@ static bool read_state(HANDLE pad)
 	return SUCCEEDED(XInputGetState(pad, &g_state));
 }
 
-/* Step the reader explicitly for checks that move a stick through
-   every position. The game's read itself must never poll a driver. */
+/* Two steps of the backend that the test takes itself: read every pad once,
+   and send the pads their reports. */
 extern "C" void __cdecl port_winpad_read_all(void);
 extern "C" void __cdecl port_report_pads_send(void);
 
+/* Has the backend read the pads now, then reads the state as the game does.
+   Returns true if the game's read succeeds. This is for checks that move a
+   stick through every position. The game's read itself must never poll a
+   driver. */
 static bool sample_and_read(HANDLE pad)
 {
 	port_winpad_read_all();
 	return read_state(pad);
 }
 
-/* the state last read: the digital buttons, one analog button at a value
-   and the others at 0 (index -1: all eight at 0) */
+/* Returns true if the state last read has exactly these digital buttons, one
+   analog button at a value and the others at 0 (index -1: all eight at 0).
+   The digital bits are up 1, down 2, left 4, right 8, start 0x10, back 0x20,
+   left stick press 0x40 and right stick press 0x80. The analog indices 0 to 7
+   are A, B, X, Y, black, white, left trigger and right trigger. */
 static bool buttons_are(unsigned short digital, int analog_index, BYTE analog_value)
 {
 	if (g_state.Gamepad.wButtons != digital)
@@ -195,6 +203,8 @@ static void set_buttons(int number, unsigned short buttons)
 	g_fake[number].buttons = buttons;
 }
 
+/* Asks for motor speeds through the game's call. The status starts as a number
+   other than ERROR_SUCCESS, so a caller can tell that the call set it. */
 static void rumble(HANDLE pad, WORD left, WORD right, XINPUT_FEEDBACK *feedback)
 {
 	test_fill(feedback, 0, sizeof(*feedback));
@@ -225,8 +235,9 @@ static int test_done()
 	return test_failures != 0;
 }
 
-/* Returns the trigger value the game should read, with values in
-   the release range of input.c treated as zero. */
+/* Returns the value the game should read for a trigger at PLACE, 0 to 255.
+   The runtime takes 30 and less as let go and gives 0
+   (PORT_INPUT_TRIGGER_REST in input_presses.h). */
 static int trigger_place(long place)
 {
 	return place > 30 ? (int)place : 0;
@@ -268,7 +279,7 @@ static bool reports_can_be_read(void *library)
 	return true;
 }
 
-/* ---- the ways without the stand-in's gamepads or with other pads beside them ---- */
+/* ---- the modes without the stand-in's gamepads or with other pads beside them ---- */
 
 /* Checks that no gamepad library loads and no pad opens when the backend
    is turned off ("off") or HALO2_PORT_GAMEPAD_LIBRARY names a library
@@ -427,10 +438,11 @@ static void __cdecl slow_library(int call)
 
 enum { TAPS = 20, TAP_NUMBER = 2 };
 
-/* sets the pad's buttons until the backend has read them, and for so long after
-   that: when its second read from now on begins, the first one is over. Tells
-   whether it read them. (The game sees a press that lasts a picture or longer,
-   counted from that read: port_input_console_looks) */
+/* Sets the pad's buttons, waits until the backend has read them, and then waits
+   MILLISECONDS more. Returns true if the backend has read them. It has when its
+   second read from now on begins, since the first one is over then. (The game
+   sees a press that lasts a frame of the console or longer, counted from that
+   read: port_input_console_looks in input_presses.h) */
 static bool buttons_until_read(unsigned short buttons, DWORD milliseconds)
 {
 	set_buttons(TAP_NUMBER, buttons);
@@ -575,7 +587,7 @@ static int run_taps(const char *, void *library)
 	TEST_CHECK("XInputSetState", "the gamepad's motors run", motors_reach(TAP_NUMBER, 3000, 6000));
 	g_slow_empty = 100;
 	g_slow_motors = 100;
-	Sleep(1100);
+	Sleep(1100); /* longer than from one search to the next, so a search meets the slow library */
 	g_way_out = "main returns while the library is slow: the stop at exit is heard";
 	_flushall();
 	*hook = way_out_heard;
@@ -657,7 +669,7 @@ static void check_buttons()
 }
 
 /* Checks the full range of both triggers and both sticks. Trigger values
-   through 30 read as zero in input.c. Higher values pass through unchanged.
+   through 30 read as zero (input_presses.h). Higher values pass through unchanged.
    Stick values are positive up and right. Near the edge, input.c extends
    the stick's reach. */
 static void check_sticks_and_triggers()
@@ -672,7 +684,9 @@ static void check_sticks_and_triggers()
 	TEST_CHECK("XInputGetState", "triggers past their rest and sticks as the library gives them",
 		sample_and_read(g_first) && g_state.Gamepad.bAnalogButtons[6] == 31 && g_state.Gamepad.bAnalogButtons[7] == 254 &&
 		stick_values_are(-32768, 32767, 1234, -4321));
-	/* and so at every place past a trigger's rest, but for the sticks' reach near their edge */
+	/* and so at every place past a trigger's rest, but for the sticks' reach near their edge.
+	   The exclusive or with 0x5555 and with its complement, -0x5556, gives each of the four
+	   axes a different number, so a mix-up of two shows */
 	bool every = true;
 	for (long value = -32768; value <= 32767 && every; value++)
 	{
@@ -843,7 +857,52 @@ static int run_with_gamepads(const char *, void *)
 	return test_done();
 }
 
-/* ---- the ways ---- */
+/* ---- a pad that comes back ---- */
+
+/* the backend looks for a pad that had a port every 250 ms, and for a new one once a second */
+enum { SOON_BACK_MS = 300 };
+
+/* "returning": pads that the library does not present go and come back, one that
+   the joystick calls read and one read by its reports. The backend's two threads
+   have the test's clock. */
+static int run_returning(const char *, void *library)
+{
+	DWORD in, out;
+	if (!joypads_there(library) || !report_pads_there(library))
+		return 1;
+	test_clock_take(2);
+	joypad_in(0, 0x046d, 0xc216, TWO_STICKS);
+	*g_listed = FAKE_LIST_TWO_STICKS;
+	XInitDevices(3, g_device_types);
+	bool back = changes_are(1, 0);
+	for (int i = 0; i < 4; i++)
+	{
+		g_joypads[0].plugged_in = 0;
+		*g_listed = 0;
+		back = changes_are(0, 1) && back;
+		*g_listed = FAKE_LIST_TWO_STICKS;
+		g_joypads[0].plugged_in = 1;
+		Sleep(SOON_BACK_MS);
+		back = XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &in, &out) && in == 1 && back;
+	}
+	TEST_CHECK("XGetDeviceChanges", "a pad read by the joystick calls is back in its port a quarter of a second after it wakes", back);
+	report_pad_in(0);
+	back = changes_are(2, 0);
+	for (int i = 0; i < 4; i++)
+	{
+		report_pad_out(0);
+		back = changes_are(0, 2) && back;
+		const long opened = g_report_pads[0].opened;
+		report_pad_in(0);
+		Sleep(SOON_BACK_MS);
+		back = g_report_pads[0].opened == opened + 1 && back;
+		back = changes_are(2, 0) && back; /* (with its first report) */
+	}
+	TEST_CHECK("XGetDeviceChanges", "and so soon is one read by its reports", back);
+	return test_done();
+}
+
+/* ---- the test modes ---- */
 
 static const struct
 {
@@ -859,6 +918,7 @@ static const struct
 	{"taps", true, run_taps},
 	{"others", true, run_with_others},
 	{"others-playing", true, run_with_others},
+	{"returning", true, run_returning},
 	{"crash", true, run_way_out},
 	{"timed", true, run_way_out},
 	{"overflow", true, run_way_out},

@@ -15,7 +15,7 @@ from winplay.tests.support import Skip, check, scratch_folder
 
 @check
 def driven_pieces():
-    """Check that the bridge can use the driver from port/play and splits its script as port/play does.
+    """Check that driven.py can use the driver from port/play and splits its script as port/play does.
     Check that every rule in driver_rules/ reaches the driver that plays. The view exposes the latest
     readings while the sampler keeps two samples."""
     if not os.path.isfile(d.DRIVER):
@@ -101,13 +101,34 @@ def driven_record():
 
 
 @check
+def driven_harm():
+    """Check that a run's account says for how many ticks nothing could hurt the unit. Scenes, times without a unit
+    and the jump of the game's clock at a set back do not count."""
+    class Watches:
+        UNIT, SCENE = "unit->", "scene"
+
+    hurt, unhurt = 0x0002, 0x0082
+    for looks, words in (
+            ([(100, hurt, 0), (104, hurt, 0), (110, hurt, 0)], "could be hurt in all of its 10 ticks"),
+            ([(100, unhurt, 0), (104, unhurt, 0), (110, hurt, 0)], "in 4 of its 10 ticks"),
+            ([(100, unhurt, 1), (104, unhurt, 1), (106, hurt, 0), (108, hurt, 0)], "could be hurt in all of its 2 ticks"),
+            ([(100, hurt, 0), (104, None, 0), (108, unhurt, 0), (9000, unhurt, 0), (200, unhurt, 0), (203, unhurt, 0)],
+             "in 3 of its 3 ticks"),
+            ([(None, hurt, 0), (5, hurt, 0)], "all of its 0 ticks")):
+        harm = d.Harm(Watches)
+        for tick, flags, scene in looks:
+            harm.look({"unit->" + d.DAMAGE_FLAGS: flags, "scene": scene}, tick)
+        assert words in harm.words(), (looks, harm.words())
+
+
+@check
 def play_is_only_read():
     """port/play's files are used as they are: loading them leaves nothing behind in port/play, and the scripts the harness
     names are there."""
     cache = os.path.join(ROOT, "port", "play", "__pycache__")
     before = sorted(os.listdir(cache)) if os.path.isdir(cache) else None
     play = paths.load_play()
-    for name in ("read_script", "find_script", "FrameKeeper", "frame_numbers", "frame_note_number", "MapLetters",
+    for name in ("read_script", "find_script", "FrameKeeper", "picture_counts", "frame_note_number", "MapLetters",
                  "game_path", "file_result", "bmp_pixels", "copy_saves"):
         assert hasattr(play, name), "port/play/run.py has no %s" % name
     assert play.folders.SAVES_DRIVES == drives.SAVES_DRIVES

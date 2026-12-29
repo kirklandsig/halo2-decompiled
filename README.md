@@ -9,7 +9,7 @@ game on Windows PCs, Macs, Linux and Android.
 
 | | |
 | --- | --- |
-| **Is it finished?** | The decompilation is, since 24 December 2026: all 11,326 of the game's own functions match byte for byte, and all 1,436 of Havok, its physics library. The console's own library code in the program matches too, in [a project of its own](https://github.com/andrewnakas/halo2-xbox-libs) |
+| **Is it finished?** | The decompilation is, since 24 December 2026: all 11,326 of the game's own functions match byte for byte, and all 1,436 of the physics library. The console's own library code in the program matches too, in [a project of its own](https://github.com/andrewnakas/halo2-xbox-libs) |
 | **Is it the first?** | As far as we know, it is the first complete decompilation of the retail Xbox game. [#2330](https://github.com/kirklandsig/halo2-decompiled/pull/2330) brought in the last function on 24 December 2026 at 01:50 UTC, by GitHub's own clock |
 | **Which version?** | The retail disc release for the original Xbox (2004), without title updates |
 | **Can I play it?** | Yes, as [test builds](#play-it) for Windows, Mac and Android, and on Linux from source |
@@ -91,8 +91,9 @@ were none.
 
 **That was [@andrewnakas](https://github.com/andrewnakas).** They matched 69 of
 those 82 functions, and the last one of all, 0x206090, was finished from their
-code. Before that they had matched 90 of the last 91 functions of Havok. In all
-about 330 matches are theirs, among them most of the hardest in the game.
+code. Before that they had matched 90 of the last 91 functions of the physics
+library. In all about 330 matches are theirs, among them most of the hardest in
+the game.
 
 <p>
 <a href="docs/POSTMORTEM.md"><img src="docs/postmortem/last-82.svg" width="640" alt="Step chart: 82 open functions to none in 47 hours, with 19 and 10 functions in the two largest landings"></a>
@@ -189,9 +190,9 @@ under the terms of the [license](#license).
 - Halo 2 game assets: maps, textures, models, audio or cinematics.
 - The game executable (XBE) or a disc image.
 - Microsoft Xbox SDK/XDK files: the compiler, libraries or headers.
-- Havok SDK material: headers, documentation, samples or source. The
-  Havok code here is recreated from the retail executable and named by what it
-  does.
+- Anything from the physics library's SDK: headers, documentation, samples or
+  source. The library's code here is recreated from the retail executable and
+  named by what it does.
 - Original or leaked Halo 2 source code.
 - Leaked symbols, PDBs or linker maps. Names that came from such sources
   through a third-party dataset have been removed from the inventory, and
@@ -215,12 +216,12 @@ Analysis, documentation and review do not need it.
 
 ## Status
 
-The decompilation is finished: every function of the game and of Havok matches
-byte for byte. The checker reports:
+The decompilation is finished: every function of the game and of the physics
+library matches byte for byte. The checker reports:
 
 ```
 matched 11326 of 11326 game functions (2786206 of 2786206 bytes, 100.00%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 matched 12797 of 17654 functions in scope (3081202 of 3904218 bytes, 78.92%)
 ```
 
@@ -237,8 +238,8 @@ executable, stays below 100% here.
 The matched code is the whole game: the script engine, AI and actor behaviours,
 objects, vehicles, weapons and damage, the network sessions and their messages,
 menus and the game engines of multiplayer, rendering, sound, films, saves, input
-and the maths under all of it; and the whole of Havok, from collision agents and
-constraints to ragdolls and file streams.
+and the maths under all of it; and the whole of the physics library, from
+collision agents and constraints to ragdolls and file streams.
 
 Every function is checked again before anything lands, so a match stays a match.
 [docs/PROGRESS.md](docs/PROGRESS.md) is the record of how it went.
@@ -249,8 +250,8 @@ Matching is done. What goes on is making it all easy to read, and the port:
 
 | | Where it stands |
 | --- | --- |
-| The game's source, easy to read | 3,382 of 3,737 (91%) files have full marks from a first reader, 1,524 of 3,737 (41%) from two. The average is 4.82 of 5 |
-| The port's code, easy to read | 521 of 1,736 (30%) files have full marks from a first reader. The average is 4.04 of 5 |
+| The game's source, easy to read | Every file has been read whole by strict readers, 3,751 of 3,762 by two of different companies, and what held of their remarks is mended. The first reader gave full marks to 3,374 (90%). The average is 4.81 of 5 |
+| The port's code, easy to read | 517 of 1,730 (30%) files have full marks from a first reader. The average is 4.04 of 5 |
 | The port, playable | campaign, split screen, system link and your own map packs, on Windows, Linux, Android and the Mac ([what works where](docs/TRACKER.md#the-port)) |
 
 **Full marks is a high bar:** a strict reader who has never seen the project
@@ -283,8 +284,9 @@ values with the retail XBE. Reachability is measured separately.
 | 2026-12-25, after the pull requests up to #2381 | all 1838 | yes | 18 | 5 | 8 of 2794 |
 | 2026-12-26, after the pull requests up to #2488 and the mend of two calls into the port | all 1877 | yes | 18 | 5 (counted on 2026-12-25) | 8 of 2769 |
 | 2026-12-27, after the pull requests up to #2499 | all 1929 | yes | 18 | 5 (counted on 2026-12-25) | 8 of 2767 |
+| 2026-12-29, after the pull requests up to #2546 and the mend of a stand-in and a starting value | all 1929 | yes | 19 | 5 (counted on 2026-12-25) | 8 of 2762 |
 
-The goal is 0 in the last three columns, apart from library code: the 18 symbols
+The goal is 0 in the last three columns, apart from library code: the 19 symbols
 still unresolved are all library code, which the console build takes from the
 SDK and the native port replaces. Seven of the 8 globals are the physics
 library's license data, left out on purpose.
@@ -341,19 +343,19 @@ So the work runs in stages:
    to the source. [docs/RENAMES.tsv](docs/RENAMES.tsv) has the old names. The
    fields of the game's records come next, then fewer workarounds for the
    compiler, all without changing a byte of the build.
-5. **Havok (done).** The physics library was decompiled the same way, and
-   all 1,436 of its functions match. It was a prebuilt library compiled
-   without LTCG, so it matched with plain per-file flags; see
-   [docs/DECOMPILING.md](docs/DECOMPILING.md#havok).
+5. **The physics library (done).** It was decompiled the same way, and all
+   1,436 of its functions match. It was a prebuilt library compiled without
+   LTCG, so it matched with plain per-file flags; see
+   [docs/DECOMPILING.md](docs/DECOMPILING.md#the-physics-library).
 6. **Whole-game build (nearly done).** The matched source, linked on its own,
    makes the complete game: every call, table and starting value comes from
    this repository. [docs/RECOMPILING.md](docs/RECOMPILING.md) tracks the
    last gaps.
-7. **Native port (playable, being tested).** The game and Havok code from
-   stages 3 and 5, with the console's libraries replaced by the native code in
-   [port/](port/README.md). It runs on Linux and on Windows, with graphics
-   through Vulkan or the processor, sound, music, films, gamepads, saves,
-   split screen and system link. Testers play it on their own PCs
+7. **Native port (playable, being tested).** The game and physics library code
+   from stages 3 and 5, with the console's libraries replaced by the native
+   code in [port/](port/README.md). It runs on Linux and on Windows, with
+   graphics through Vulkan or the processor, sound, music, films, gamepads,
+   saves, split screen and system link. Testers play it on their own PCs
    ([#2316](https://github.com/kirklandsig/halo2-decompiled/issues/2316)), and
    what they find is mended here. It also runs on Macs with Apple Silicon, by
    [Scarlet-Noble](https://github.com/Scarlet-Noble), and there is a first
@@ -454,7 +456,7 @@ who don't.
 
 | | Where we are | What is left |
 | --- | --- | --- |
-| Matching | done: every function of the game and of Havok, and the library code [in its own project](https://github.com/andrewnakas/halo2-xbox-libs) | nothing |
+| Matching | done: every function of the game and of the physics library, and the library code [in its own project](https://github.com/andrewnakas/halo2-xbox-libs) | nothing |
 | Readable source | [most files](docs/TRACKER.md#the-games-source) have full marks | the [open files](docs/tracker/open_files.tsv): names, comments, numbers without a meaning |
 | Readable port | [the longer road](docs/TRACKER.md#the-port): it began later | long functions, things written twice, numbers without a meaning |
 | The port itself | playable on four systems | network play on Android and the Mac, slow phones, untried hardware, a comparison with a real console |
@@ -505,17 +507,17 @@ and are listed after it.
 
 | Contributor | Merged pull requests | Work |
 | --- | ---: | --- |
-| [@andrewnakas](https://github.com/andrewnakas) | 380 | the hardest functions of the game and Havok, the compiler's rules, tools |
+| [@andrewnakas](https://github.com/andrewnakas) | 380 | the hardest functions of the game and the physics library, the compiler's rules, tools |
 | [@coldspear](https://github.com/coldspear) | 243 | matches across the game, tooling, analysis, the whole-game build |
 | [@NiceLikeTryce](https://github.com/NiceLikeTryce) | 51 | the whole-game build's tables and links, rendering, tests |
 | [@BirchWoodGod](https://github.com/BirchWoodGod) | 46 | matched ranges all over the game, network analysis |
 | [@Banshee64](https://github.com/Banshee64) | 36 | the first recovered systems, from input to vehicles |
 | [@ccgman123](https://github.com/ccgman123) | 36 | matches, careful near-miss notes, permuter and search tools |
 | [@marioag0412](https://github.com/marioag0412) | 33 | matches and score cuts across the game, render-state analysis |
-| [@Roasted-Codes](https://github.com/Roasted-Codes) | 31 | Havok, sign-in and session code, the whole-game build |
+| [@Roasted-Codes](https://github.com/Roasted-Codes) | 31 | the physics library, sign-in and session code, the whole-game build |
 | [Scarlet-Noble](https://github.com/Scarlet-Noble) | 18 | the port for Macs, the whole-game build's classes and globals, tools |
 | [@alosec](https://github.com/alosec) | 16 | behaviour fixes checked against retail, a macOS port |
-| [@averycpawelek](https://github.com/averycpawelek) | 16 | Havok, unit code |
+| [@averycpawelek](https://github.com/averycpawelek) | 16 | the physics library, unit code |
 | [@BrassMonkey71](https://github.com/BrassMonkey71) | 16 | unit, biped and AI code |
 | [@ultragi-st](https://github.com/ultragi-st) | 16 | matches and big score cuts across the game |
 | [DigitalEpidemic](https://github.com/DigitalEpidemic) | 7 | matches, macOS support, faster checks |
@@ -537,12 +539,13 @@ to [@Roasted-Codes](https://github.com/Roasted-Codes), 0x1995a0 to
 maintainers' lanes.
 
 - [@andrewnakas](https://github.com/andrewnakas): about 330 matches, more than
-  90 of them in Havok, among them most of the hardest functions in the game.
+  90 of them in the physics library, among them most of the hardest functions
+  in the game.
   - **The console's libraries.** All 5,687 library functions of the program,
     in [halo2-xbox-libs](https://github.com/andrewnakas/halo2-xbox-libs).
-  - **The parts of Havok that nobody sees.** With every function matched, the
-    code that cleans up when a constructor fails still differed in 71 of them.
-    #2502 made 70 match, and the source simpler.
+  - **The parts of the physics library that nobody sees.** With every function
+    matched, the code that cleans up when a constructor fails still differed in
+    71 of them. #2502 made 70 match, and the source simpler.
   - **The last hard functions.** Most were written again from the retail
     listing instead of patching the old near miss: 0x22cf0 (417 differences
     before), 0x1fe620 (373), 0x262ba0 (338), 0x127400 (336), 0x1f5c0 (296),
@@ -588,10 +591,10 @@ maintainers' lanes.
   mutations, `masked.py`, the near-miss report, claim-aware `tools/matching/ready.py`, the
   ByteMatch report (then decomp.dev) and the hardening of the disc and XBE
   readers); analysis documents for the object core, weapons, surface lighting,
-  Havok, the Xbox Live logon and more; and, for the whole-game build, the UI
-  lists' and widgets' classes brought to retail's, the object and item type
-  definitions at retail's full size, the behaviour slot handlers' start-up
-  masks, the Havok service registrations and more.
+  the physics library, the Xbox Live logon and more; and, for the whole-game
+  build, the UI lists' and widgets' classes brought to retail's, the object and
+  item type definitions at retail's full size, the behaviour slot handlers'
+  start-up masks, the physics library's service registrations and more.
 - [@BirchWoodGod](https://github.com/BirchWoodGod): about 90 matches all
   over the game, from units and bipeds to network voice, team balancing, map
   paths, animation channels and lights, analysis of the network channel and
@@ -607,19 +610,19 @@ maintainers' lanes.
 - [@RWayne93](https://github.com/RWayne93): online messages, a documented
   near miss, and the match of 0x119280, the creature death timer.
 - [@Roasted-Codes](https://github.com/Roasted-Codes): the first contributor
-  matches in Havok, the physics library, and more than 200 of its functions in
+  matches in the physics library, and more than 200 of its functions in
   all: its collision-pair dispatch and collision agents, constraint
   serialization, motion steps, and the library's file streams and string
   helpers. Then session, sign-in, sound, particle and decal functions in the
   game, up to 0x252554 (#2209), and class tables of the whole-game build
   brought to retail's (#1758, #1785, #1790, #1792, #1794, #1844, #1966).
-- [@ccgman123](https://github.com/ccgman123): matches in the game and Havok
-  (0x9d1c0, 0x1f3230, 0xd6790, 0xf0f90, 0x29f400, 0x26f060, 0x755d0, 0x1de6d0,
-  0x2de0a0, 0x61ef0, 0x869a0, 0x1733e0 and more); score cuts and careful notes
-  on what still differs in dozens of near misses; better, faster and more
-  reliable permuter searches; tools that sweep a file's build flags and probe
-  a function's frame; and the tools that keep disabled drafts out of the ready
-  and open-work lists.
+- [@ccgman123](https://github.com/ccgman123): matches in the game and the
+  physics library (0x9d1c0, 0x1f3230, 0xd6790, 0xf0f90, 0x29f400, 0x26f060,
+  0x755d0, 0x1de6d0, 0x2de0a0, 0x61ef0, 0x869a0, 0x1733e0 and more); score cuts
+  and careful notes on what still differs in dozens of near misses; better,
+  faster and more reliable permuter searches; tools that sweep a file's build
+  flags and probe a function's frame; and the tools that keep disabled drafts
+  out of the ready and open-work lists.
 - [@marioag0412](https://github.com/marioag0412): matches across the game,
   starting with 0x1e3480 (an object's actor index) and taking in the global
   preferences, network voice, online tasks and AI code, big score cuts in
@@ -628,7 +631,7 @@ maintainers' lanes.
   project referenced here (#821) and the render-state section tails (#683).
 - [@averycpawelek](https://github.com/averycpawelek): matches in the unit
   code and nearby (0xc7100, 0xe5840, 0xe2d80 and more) and near misses
-  brought closer, then much of Havok (about 150 matches there): its
+  brought closer, then much of the physics library (about 150 matches there): its
   constraint helpers, ragdoll and hinge descriptions, service lifecycle and
   stream helpers, and shared physics helpers.
 - [@alosec](https://github.com/alosec): behaviour fixes checked against
@@ -649,8 +652,9 @@ maintainers' lanes.
 - [@ultragi-st](https://github.com/ultragi-st): eleven matches across the game
   (0xa9f70, 0x274e70, 0x2e540, 0x1eb00, 0x40890, 0x2902b0, 0xd9110, 0x127010,
   0x8d9f0 and 0x289e0) and big score cuts in near misses such as 0x1fc7e0,
-  0x1ec690 and 0x2284c0. Later the Python tests on Windows (#2537), and the first
-  trial of the port's update file on a real Windows PC (#2516).
+  0x1ec690 and 0x2284c0. Later the Python tests on Windows (#2537), the
+  comparison tests with the source's names of today (#2541), and the first trial
+  of the port's update file on a real Windows PC (#2516, #2538).
 - [@kierzo89](https://github.com/kierzo89): repairs to the retail
   differential tests, and recorded checks of the team-balancing code.
 - [slickwarren](https://github.com/slickwarren): the match of 0x1995a0, one of
@@ -689,8 +693,8 @@ People who took part without a merged pull request of their own:
   iPhone 16 Pro Max, and shared a video of it (#792).
 - [Urshak84](https://github.com/Urshak84): pointed out a mistake in this
   README's wording (#1144), fixed in #1145.
-- [Fortune090](https://github.com/Fortune090): took on a range of Havok
-  functions (#1115).
+- [Fortune090](https://github.com/Fortune090): took on a range of the physics
+  library's functions (#1115).
 - [applesauceman](https://github.com/applesauceman): offered an early pull
   request (#49).
 - [ConeLordDaytona](https://github.com/ConeLordDaytona): the first to play the
@@ -742,6 +746,8 @@ People who took part without a merged pull request of their own:
 - [mikedreambooth](https://github.com/mikedreambooth): found black blocks in the
   picture on an Intel Arc chip (#2536), with a video and a log, and tries
   switches with us to find the cause.
+- [polyzitas](https://github.com/polyzitas): asked for touch buttons that a player
+  can move and resize (#2548). The app has a page for that now.
 
 If you took part and are not named here, or your entry leaves something out,
 open an issue and it will be put right.

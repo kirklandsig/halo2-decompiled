@@ -1,5 +1,5 @@
-"""Tests the speed test runner's tables using made-up runs.
-The checks cover comparisons between runs, scenes, slow places and samples by source line."""
+"""Tests of the tables that run.py writes from runs already made, on made-up runs: runs compared (--compare), one scene
+(--scene), the slowest places (--slowest) and samples by source line (--lines)."""
 import json
 import os
 import shutil
@@ -29,8 +29,9 @@ def analysed(out, name, **kept):
 
 
 def compared():
-    """--compare: the processor time a frame of all sampled threads, the host device's among them and not twice, and the
-    compiled shaders' over the whole run."""
+    """--compare gives each run's processor time a frame, for all sampled threads and for the host device's compiled
+    shaders. The device's threads are among the sampled ones and must be counted once.
+    The shaders' time is over the whole run."""
     out = scratch("compared")
     for name, others, device, frames, shaders in (("a", 1.5, 1.0, 10, 500), ("b", 0.5, 0.5, 20, 250)):
         analysed(out, name, windows=[window(0, 10, frames, 0.5, others, device)], functions=[
@@ -74,7 +75,8 @@ def thread_samples(main, worker):
 
 
 def scene():
-    """--scene: a run whose middle third has 7 draws a frame and whose ends have 3."""
+    """--scene: a run whose middle third has 7 draws a frame and whose ends have 3.
+    A sample stands for 2 ms of processor time: 2.0 and 0.002 below are one sample in milliseconds and in seconds."""
     samples = thread_samples(300, 600)
     run = KeptRun(made_run("scene", samples, progress=frames_by(30, lambda at: (2, 14) if 10 <= at < 20 else (4, 12))))
     found, other = scenes.find_scene(run, 7), scenes.find_scene(run, 3)
@@ -130,7 +132,7 @@ def lines():
     if not sites:
         return
     program, at, three, one, mapping = sites
-    # 0 to 10 s: 60 samples in one function; 10 to 20: 30 in another, and 10 in a library
+    # 0 to 10 s: 60 samples in speed_test_three; 10 to 20: 30 in speed_test_one, and 10 in a library
     samples = [(i * 100, MAIN, three) for i in range(60)] + [(10000 + i * 300, MAIN, one) for i in range(30)]
     samples += [(10000 + i * 900, MAIN, 0xef000010) for i in range(10)]
     mapping += "ef000000-ef100000 r-xp 00000000 00:00 0 /lib/libc.so.6\n"

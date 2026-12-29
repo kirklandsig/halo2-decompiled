@@ -62,7 +62,7 @@ class Games:
         yield from self.shared_begins()
         self.note("GAME with players %s on map %s" % (pads, self.game.map))
         yield from self.wait(12)
-        self.stop(place + " start")
+        self.measure_at(place + " start")
 
     def shared_game(self, pads, seconds, place):
         """The lobby's start, SECONDS of walking, the game's end by the first player and the way back to the lobby."""
@@ -71,7 +71,7 @@ class Games:
         yield from self.record_shared_start(pads, place)
         yield from self.walk(seconds, pads)
         self.check_settings("in the split screen game")
-        self.stop(place + " end")
+        self.measure_at(place + " end")
         for pad in pads[1:]:
             yield from self.own_pause(pad, place if pad == pads[-1] else None)
         yield from self.end_shared()
@@ -83,7 +83,7 @@ class Games:
         if (yield from self.answered(lambda: self.game.screens.get(window) == screens.SHARED_PAUSE, 8)):
             yield from self.wait(1.5)
             if measured:
-                self.stop("%s pause of player %d" % (measured, pad))
+                self.measure_at("%s pause of player %d" % (measured, pad))
             self.tap("b-button", pad)
             yield from self.until(lambda: window not in self.game.screens, 8)
         elif self.game.state == SHARED:
@@ -116,7 +116,7 @@ class Games:
         """The game ended, its statistics, and the lobby again."""
         yield from self.to_statistics()
         yield from self.wait(6)
-        self.stop("statistics")
+        self.measure_at("statistics")
         for _ in range(4):
             if self.shows(screens.LOBBY):
                 break
@@ -126,8 +126,9 @@ class Games:
             raise GaveUp("no lobby after the statistics")
         yield from self.wait(5)
 
-    def quit_campaign(self):
-        """Save and quit from the pause screen, behind which the level must stand still."""
+    def quit_campaign(self, way_out=screens.MAIN):
+        """Quit from the pause screen, behind which the level must stand still. A level of one player is saved and leads to the
+        main menu, one of several to the title."""
         for _ in range(5):
             if self.game.state != CAMPAIGN:
                 break
@@ -136,12 +137,12 @@ class Games:
                 if not (yield from self.until(lambda: self.shows(screens.PAUSE), 8)):
                     continue
             yield from self.wait(2)
-            self.stop("campaign pause")
+            self.measure_at("campaign pause")
             held = self.game.tick
             yield from self.wait(3)
             if self.game.tick != held:
                 self.fault("the game goes on behind the pause screen")
             yield from self.leave_by_pause(screens.PAUSE, 40)
-        if not (yield from self.until(lambda: self.shows(screens.MAIN), 60)):
-            raise GaveUp("no main menu after the campaign")
+        if not (yield from self.until(lambda: self.shows(way_out), 60)):
+            raise GaveUp("screen 0x%x did not come after the campaign" % way_out)
         yield from self.wait(4)

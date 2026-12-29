@@ -13,7 +13,8 @@
    up to twelve) */
 #define PORT_REPORT_CALLERS 12
 
-/* the stack whose frames are followed: that of the thread that crashed (start_crash.h) */
+/* The bounds of the stack whose frames are followed. port_thread_callers (start_crash.h) sets them
+   for the thread that crashed or for one that is held still. */
 static uint32_t port_walked_low, port_walked_high;
 
 static int port_program_read(uint32_t address, void *bytes, size_t length);
@@ -32,9 +33,10 @@ enum
 	port_section_executable = 0x20000000
 };
 
-/* Finds the span of executable sections once for the reporting thread.
-   A crash can overlap a time limit. Each thread's read callback sees its
-   own complete bounds without waiting for the other thread. */
+/* Finds the span of executable sections once for each reporting thread.
+   A crash can overlap a time limit. Each thread keeps its own code
+   bounds so it can read code without waiting for the other thread.
+   The stack bounds that port_program_read uses are shared. */
 static const struct port_program_code *port_program(void)
 {
 	static __thread struct port_program_code program;
@@ -76,10 +78,11 @@ static int port_program_read(uint32_t address, void *bytes, size_t length)
 	return 1;
 }
 
-/* "; stack: " and the possible return addresses found on a stack from
-   its pointer to its top (the words between are read only when the
-   pointer is inside the bounds given), nearest the pointer first;
-   nothing when none is found */
+/* Appends "; stack: " and up to PORT_REPORT_CALLERS possible return
+   addresses, nearest the stack pointer first. Returns the next free
+   position in the text. Appends nothing when it finds none.
+   STACK is the stack pointer. The words from there up to STACK_HIGH are
+   read only when the pointer is inside the bounds given. */
 static char *port_callers(char *at, const unsigned long *stack, unsigned long stack_low, unsigned long stack_high)
 {
 	const struct port_program_code *program;
@@ -101,9 +104,10 @@ static char *port_callers(char *at, const unsigned long *stack, unsigned long st
 
 /* ---- the threads' places ---- */
 
-/* the thread that crashed, for its line in the list: its id, its
-   instruction and stack pointers as the exception left them, and its
-   stack's committed part */
+/* Where a thread is: its instruction and stack pointers, and the lowest
+   address and the top of its stack's committed part. For the thread that
+   crashed the pointers are as the exception left them. The id is filled
+   in for that thread only. */
 struct port_thread_context
 {
 	unsigned long id, eip, esp, stack_low, stack_top;
@@ -158,8 +162,10 @@ static unsigned long port_main_stack_high, port_main_thread_id;
 #define PORT_PLACE_THREADS 512
 static unsigned long port_place_words = PORT_PLACE_WORDS;
 
-/* the fallback's thread (left out of the places, as the time limit's own
-   is), and whether the places are done */
+/* The ID of the thread that ends a timed run when it takes too long
+   (port_time_fallback in start_watch.h), and whether the threads' places
+   are done, which that thread waits for. The list leaves that thread out,
+   as it does the time limit's own. */
 static volatile unsigned long port_fallback_thread_id;
 static volatile int port_places_done;
 
@@ -176,9 +182,13 @@ typedef char port_registers_size[sizeof(struct port_registers) == 0x2cc &&
 	__builtin_offsetof(struct port_registers, esp) == 0xc4 ? 1 : -1];
 #define PORT_REGISTERS_CONTROL 0x00010001ul
 
-/* where the main thread is: held still for the moment its registers and
-   its callers are read (memory reads only: it may hold any lock), then
-   let go before the line is written */
+/* Writes a line with the main thread's place and its possible callers.
+   Writes nothing when there is no handle or the thread cannot be held.
+   Use the handle and stack top saved at startup. port_thread_hold would
+   open a new handle and query the stack again at the time limit.
+   The thread is held still while its registers and its callers are read
+   (memory reads only: it may hold any lock). It is let go before the line
+   is written. */
 static void port_main_thread_place(void)
 {
 	static struct port_registers registers __attribute__((aligned(16)));
@@ -222,25 +232,27 @@ static unsigned long port_copy_stack_words(const struct port_thread_context *pla
 	return count;
 }
 
-/* Holds a thread still, reads its registers and puts its place and its stack's bounds into *PLACE.
-   Returns the thread's handle, which the caller gives to port_thread_go_on. Returns null when it cannot be
-   done, and *WHY is then the rest of the thread's line.
-   The system's calls that may take a lock come before the thread is held. */
+/* Holds a thread still and copies its instruction and stack pointers into *PLACE.
+   The caller initializes the stack bounds in *PLACE to zero. This function fills
+   them in if it gets the address of the thread's information block.
+   Returns the thread's handle, which the caller gives to port_thread_go_on.
+   On failure it returns null and puts the rest of the thread's line in *WHY.
+
+   System calls that may take a lock come before the thread is held. Read the
+   information block while the thread is held. Until then the thread may end
+   and its information block may disappear. */
 static void *port_thread_hold(unsigned long id, struct port_registers *registers, struct port_thread_context *place,
 	const char **why)
 {
 	/* THREAD_BASIC_INFORMATION gives the information block, with the stack
 	   base and limit at offsets 4 and 8. */
-	unsigned long basic[7];
+	unsigned long basic[7], block = 0;
 	void *thread = OpenThread(port_thread_report_access, 0, id);
 	*why = " could not be opened (it may have ended)";
 	if (!thread)
 		return 0;
-	if (NtQueryInformationThread(thread, 0, basic, sizeof(basic), 0) == 0 && basic[1])
-	{
-		place->stack_top = ((const unsigned long *)basic[1])[1];
-		place->stack_low = ((const unsigned long *)basic[1])[2];
-	}
+	if (NtQueryInformationThread(thread, 0, basic, sizeof(basic), 0) == 0)
+		block = basic[1];
 	*why = " at an unknown place (it could not be held still)";
 	if (SuspendThread(thread) != 0xfffffffful)
 	{
@@ -249,6 +261,11 @@ static void *port_thread_hold(unsigned long id, struct port_registers *registers
 		{
 			place->eip = registers->eip;
 			place->esp = registers->esp;
+			if (block)
+			{
+				place->stack_top = ((const unsigned long *)block)[1];
+				place->stack_low = ((const unsigned long *)block)[2];
+			}
 			return thread;
 		}
 		ResumeThread(thread);

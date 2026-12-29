@@ -1,6 +1,10 @@
-/* port/graphics/graphics_target.h: colour targets, depth buffers and the clear (graphics_target.c), a draw's way to
-   the path that draws it (graphics_target_draw.c) and the present (graphics_present.c), with what keeps the game's
-   memory and the drawing backend's images in step. */
+/* port/graphics/graphics_target.h declares color targets, depth buffers and the clear (graphics_target.c), a draw's way
+   to the path that draws it (graphics_target_draw.c) and the present (graphics_present.c).
+
+   It also declares what keeps the game's memory, the queued software draws and the drawing backend's images in step.
+   port_raster_wait waits for the queued draws. port_memory_epoch moves on when the memory under a texture may change.
+   port_target_memory_access brings the backend's pixels to the memory. port_target_counts holds the counts for the
+   notes and the tests. */
 #ifndef PORT_GRAPHICS_TARGET_H
 #define PORT_GRAPHICS_TARGET_H
 
@@ -104,10 +108,16 @@ void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out *vertic
 	unsigned const *order, unsigned count);
 /* whether a draw's triangles may be made from its different vertices (HALO2_PORT_PLACES) */
 int port_target_places_on(void);
+/* Returns 1 if port_target_draw first tries to make the triangles of a draw of COUNT corners from its different vertices.
+   The vertices may then come with x, y, z and w alone (port_vertices_unfinished): port_target_draw itself
+   works out the other results of those that it needs */
+int port_target_takes_unfinished(D3DPRIMITIVETYPE primitive, unsigned count);
 /* D3DDevice_Clear on the render target and the depth target, within the viewport: the colour part (flags 0xf0, or some
    of its bits), the depth (flag 1) and the stencil (flag 2) */
 void port_target_clear(DWORD flags, D3DCOLOR color, float z, DWORD stencil);
-/* the game is about to read or write a resource's memory itself; why: PORT_DOWNLOAD_LOCK or PORT_DOWNLOAD_FIND */
+/* Bring the drawing backend's newer pixels of a resource to its memory. Call it when the game is about to read or write
+   that memory itself. The memory then counts as newer than the backend's images over it, except with the check, where
+   it is never behind. Does nothing with the backend off. why is PORT_DOWNLOAD_LOCK or PORT_DOWNLOAD_FIND */
 void port_target_memory_access(struct D3DPixelContainer const *container, int why);
 /* what asked for a copy of an image's pixels back to the memory */
 enum port_download_why
@@ -122,11 +132,15 @@ enum port_download_why
 	PORT_DOWNLOAD_ROOM,     /* the same, the table full: the image unused for longest */
 	PORT_DOWNLOAD_REASONS
 };
-/* a frame ends (D3DDevice_Swap): the back buffer is the frame */
+/* Give the finished picture in the back buffer to the window and the frame file. D3DDevice_Swap calls this
+   as a frame ends. A skipped frame has no new picture. It still submits Vulkan work on targets the game
+   keeps, answers window events and can deliver pending copies of an earlier picture. */
 void port_target_present(void);
 /* the device is released: discard all the backend's target images and carried bytes */
 void port_target_forget_all(void);
 /* Discards every active or parked backend image that covers this address, along with its carried bytes.
+   An image is parked when another target takes over its memory. Its newer pixels are then carried in a buffer of the
+   backend or copied to the game's memory (vulkan/shared_memory.h).
    The game is freeing the block of video memory. */
 void port_target_forget(void const *memory);
 
@@ -140,7 +154,7 @@ struct port_target_counts
 	unsigned long uploads;           /* memory to the backend's image */
 	unsigned long downloads;         /* the backend's image to memory */
 	unsigned long downloads_by[PORT_DOWNLOAD_REASONS]; /* of them, by what asked */
-	unsigned long frames_written;    /* frame files written, or handed to the thread that writes them */
+	unsigned long frames_written;    /* Frame captures, including notes alone and captures waiting for pixels or the writer. */
 	unsigned long frames_checked;    /* the check: frames whose image was compared with the memory */
 	unsigned long frames_different;  /* and how many of them differed by more than one step in a byte */
 	unsigned long frames_one_step_off;       /* Frames with differences of at most one step per byte in at most
@@ -153,11 +167,13 @@ struct port_target_counts
 	unsigned long depth_checked;           /* the check: depth images compared with the memory */
 	unsigned long depth_different;         /* and how many differed by more than one depth step or in the stencil */
 	/* drawing */
-	unsigned long software_draws;          /* primitives drawn in the device's memory */
+	unsigned long software_draws;          /* Software draws, including checks of backend draws and
+                                           failed swizzled allocations. Excludes checks of draws
+                                           dropped outside the rectangle. */
 	unsigned long backend_draws;           /* drawn by the drawing backend on its image */
 	unsigned long undrawn;                 /* no program, no memory, no target the device works on, or a kind not drawn */
 	unsigned long triangles;               /* triangles after culling, before the guard and viewport cuts */
-	unsigned long pixels;                  /* pixels the software rasteriser wrote */
+	unsigned long pixels;                  /* pixels the software rasterizer wrote, without those port_raster_queued_pixels still gives */
 	unsigned long line_draws, point_draws; /* draws of lines and of points (each line or point two triangles) */
 	/* memory the game hands on (port_vulkan_handed_on) */
 	unsigned long memory_handed_on;        /* its page-protection calls that the backend heard */

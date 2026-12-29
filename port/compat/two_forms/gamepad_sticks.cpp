@@ -1,9 +1,9 @@
 // Compares how input_apply_layouts maps gamepad sticks to movement and look controls.
 // Tries every signed value of left X and right Y with random values on the other axes.
-// Records the trigger pressures as well.
+// Records the trigger pressures as well. The triggers stay released, so both are always 0.
 // @part a agree: a gamepad's sticks
 
-#include "../../../src/input_gamepad_mapping.cpp"
+#include "../../../src/players/input_gamepad_mapping.cpp"
 #include "numbers.h"
 
 s_input_globals g_input_globals;
@@ -17,7 +17,7 @@ static void port_test(void)
 	{
 		for (int j = 0; j < k_maximum_gamepads; j++)
 		{
-			s_input_state *state = &g_input_globals.gamepad_states[j];
+			s_input_controller_sample *state = &g_input_globals.gamepad_states[j];
 			s_gamepad_preferences *preferences = &GAMEPAD_STORAGE->preferences[j];
 
 			short const swept_value = (short)(i + j - 32768);

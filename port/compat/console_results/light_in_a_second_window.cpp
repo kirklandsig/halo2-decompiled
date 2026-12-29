@@ -2,11 +2,11 @@
 // The console lights the object once per picture at the first window's level. Parts at another
 // level find no light and look flat. HALO2_PORT_SPLIT_SCREEN_DETAIL asks light_transfer_light_object
 // to light the object again for that window. With the setting off, the console's result must stand.
-// @with src/spherical_harmonics.cpp src/matrix4x3.cpp src/matrix_products.cpp
+// @with src/rendering/spherical_harmonics.cpp src/base/math/matrix4x3.cpp src/base/math/matrix_products.cpp
 //
 // The model is made up: two levels of detail with one part each, and light numbers of their own for each level.
 
-#include "../../../src/fullscreen_passes.cpp"
+#include "../../../src/rendering/fullscreen_passes.cpp"
 #include "check.h"
 
 s_structure_bsp_tag *g_loaded_level_section;
@@ -19,8 +19,9 @@ bool geometry_cache_block_acquire(s_geometry_block_info *, dword) { return true;
 /* the finest level of detail and the next one, and the part of the model that each draws */
 enum { k_near = k_light_transfer_max_detail_level, k_far = k_near - 1, k_near_part = 0, k_far_part = 16 };
 
-// One group has a base color and one column of changes.
-// Each uses nine coefficients per color channel, for 54 input values.
+// A vertex takes its light from a color group, which has a base color and one color change per vertex weight.
+// This model has one group and one weight. The base and the change each use nine coefficients per color
+// channel, for 54 input values.
 // The result holds three base values, one unused slot and three changes.
 enum { k_level_reals = 54, k_node_reals = 7 };
 
@@ -52,9 +53,10 @@ static void begin_picture()
 	g_render_memory_arena.workspace.size = 0;
 }
 
-/* Shows the object at the requested level of detail. Returns true if the part finds light to draw with.
+/* Requests lighting for the object at the given level of detail and looks up the part's vertex stream.
+   Returns true if the part finds a stream to draw with.
    If light is supplied and the object has a cache entry, copies the cached light even when the part
-   finds none. Without an entry, the output stays unchanged. */
+   finds no stream. Without an entry, the output stays unchanged. */
 static bool window_shows(long object, long level, real *light = NULL)
 {
 	static s_render_model_matrix_set const nodes = {

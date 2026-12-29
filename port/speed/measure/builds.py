@@ -9,7 +9,7 @@ from measure.folders import HOST, ROOT, write
 CLANG_32 = ["clang", "--target=i686-linux-gnu", "-shared", "-fPIC", "-O2", "-Wall", "-Wextra"]
 SAMPLER = os.path.join(HOST, "sampler.c")
 # The loader expands $LIB in LD_PRELOAD for each program. The 32-bit game gets the sampler.
-# The 64-bit tools it runs get an empty library with the same name.
+# The 64-bit programs that a run starts get an empty library with the same name.
 LIB_32, LIB_64 = os.path.join("lib", "i386-linux-gnu"), os.path.join("lib", "x86_64-linux-gnu")
 SAMPLER_LIBRARY = "sampler.so"
 

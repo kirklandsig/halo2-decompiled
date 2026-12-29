@@ -18,13 +18,17 @@ SCRIPT_NUMBER = 0xac        # signed short in the object record
 VITALITY_OFFSET = 0xe4
 DAMAGE_FLAGS, INVULNERABLE = 0x10a, 1 << 7
 
+CORE_LIFT_DEVICE, LIFT_UP = 372, 0.94   # device reading at which the unit can leave the lift
+TOP_MIN_HEIGHT, TOP_MAX_HEIGHT = 91.0, 95.0
+
 # The floor at that lift's top, 92.1 high in the middle and 93.65 on the ring round it, with three necks between the
 # two. The great machine over it hangs by three parts, script objects 378 to 380, which only a blade cuts, each at its
 # mark, objects 93, 92 and 91. Three blades lie there. The floor itself is one object, 392 until the third cut and 393,
 # let down by 2.5, from then on; it swings by a point far over it
 PARTS, BLADES = {378: 93, 379: 92, 380: 91}, ((10.47, 2.66, 93.65), (-4.58, -6.70, 92.1), (-8.36, 5.46, 93.65))
-# how near an enemy gets a blow with the blade, and a part from its stand. An enemy's is by the button: the trigger's is a
-# leap at it, which has carried the unit ten across the floor, over the edge
+# STRIKE is the range for hitting an enemy. ARM is the horizontal reach from a cutting position to a part's mark.
+# Use the melee button against enemies. The trigger makes the unit leap at them and can carry it ten units
+# across the floor and over the edge.
 STRIKE, ARM = 1.0, 1.05
 TOP_FLOOR, HANGS_BY = (392, 393), (0.0, 0.0, 114.8)
 TOP_OBJECTS = tuple(PARTS) + tuple(PARTS.values()) + TOP_FLOOR
@@ -111,7 +115,7 @@ class Top:
         """Run cut7 and return True when the unit reaches the top floor with cut7 as its goal.
         The floor has no cover and enemies come within arm's reach. Skip the usual wait after
         a setback, retreat and gunfight while this method handles the sample."""
-        if goal != "cut7" or pos[2] < 91.0:
+        if goal != "cut7" or pos[2] < TOP_MIN_HEIGHT:
             return False
         self.cut7(seconds, tick, reads, pos, fw)
         return True
@@ -119,7 +123,7 @@ class Top:
     def brink(self, pos):
         """Whether the unit is on that floor or on the landing under the core, where a jump at what blocks a step would
         carry it over the edge."""
-        return self.level == 7 and (91.0 < self.swung(pos, True)[2] < 95.0 or
+        return self.level == 7 and (TOP_MIN_HEIGHT < self.swung(pos, True)[2] < TOP_MAX_HEIGHT or
                                     11.0 < pos[2] < 15.8 and abs(pos[0]) < 15.0 and -13.0 < pos[1] < 16.5)
 
     def tower_footing(self, to):
@@ -128,7 +132,7 @@ class Top:
         x, y, z = self.frame(to)
         z += level6.START[2]
         at = self.swung((x, y, z), True)
-        if self.level == 7 and 91.0 < at[2] < 95.0:
+        if self.level == 7 and TOP_MIN_HEIGHT < at[2] < TOP_MAX_HEIGHT:
             return top_floor(*at[:2])
         if self.brink((x, y, z)):
             return level7.under_core(x, y)
@@ -181,6 +185,7 @@ class Top:
     def swung(self, p, still=False):
         """Convert a point on the still floor to its current world position.
         With still=True, convert a world position back to the still floor.
+        The still floor's points are world positions. Rotate their offsets from HANGS_BY about the current pivot.
         Return the original coordinates if the floor's axes are unavailable."""
         if "hung7" not in self.s:
             return tuple(p)
@@ -237,13 +242,14 @@ class Top:
 
     def cut7(self, seconds, tick, reads, pos, fw):
         """Cut the three parts one at a time with a blade at each part's mark.
-        Wait if the part is invulnerable or if global 36 is set while global 30 is clear.
+        Wait until the core's lift, device 372, has brought the unit up.
+        Wait too if the part is invulnerable or if global 36 is set while global 30 is clear.
         Global 3 signals that all three cuts are complete."""
         s = self.s
         if self.script_global(3):
             self.passed(seconds, tick, pos, "the three parts are cut (global 3)")
             return
-        if pos[2] < 91.0 or (self.device(372) or 0.0) < 0.94:
+        if pos[2] < TOP_MIN_HEIGHT or (self.device(CORE_LIFT_DEVICE) or 0.0) < LIFT_UP:
             self.rest(fw, tick)
             return
         found = self.named(tick, reads, TOP_OBJECTS)
@@ -350,8 +356,10 @@ class Top:
         return True
 
     def pull_at(self, a, what, tick, pos, fw):
-        """The view turned to an enemy, for a blow the less exactly the nearer it is, and then, every 30 ticks, the
-        button for a blow, or a pull of the trigger for shots: a long one for a gun that fires on."""
+        """Turn the view to an enemy, then shoot at it if what is "shots", or strike it with the blow's button.
+        Any other text in what means a blow. The log tells what as it is. Press at most once every 30 ticks.
+        For a blow the view may be less exact the nearer the enemy is. A pull for shots is a long one for a gun
+        that fires on."""
         s, body = self.s, math.degrees(math.atan2(0.35, flat(a.place, pos)))
         most = 14.0 if what == "shots" else min(max(14.0, body), 40.0)
         if self.look_to((a.place[0], a.place[1], a.place[2] + 0.45), pos, fw, tick, most) or \

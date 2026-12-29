@@ -27,16 +27,18 @@
    The last five commands use report 0x01. A counter and eight motor bytes
    precede the command and its arguments. The reply is report 0x21.
    Skip an optional command after three unanswered attempts. Keep trying
-   required commands (port_switch_needs). Send 0x80 0x04 only once.
+   required commands (port_switch_needs). On a cable, go back to the greeting
+   when three attempts at a later one get no answer (port_switch_is_lost).
+   Send 0x80 0x04 only once each time its turn comes.
 
    The Joy-Con are a gamepad in two halves. Each half is a device of its own
    that sends the same reports with its own side filled in: the left one has
    the direction pad, minus, L, ZL and the left stick, the right one the rest.
-   gamepad_reports_halves.c makes one gamepad of the two. A half's short reports are
-   made for one that is held on its side and played alone, so they are not
-   used. Its two small buttons, SL and SR (the fifth and sixth bit of its byte
-   of keys), do nothing, since the console's pad has none like them. In the
-   charging grip, on a cable, both halves have the grip's model number.
+   gamepad_reports_halves.c makes one gamepad of the two. A half's short
+   reports are made for one that is held on its side and played alone, so they
+   are not used. Its two small buttons, SL and SR (the fifth and sixth bit of
+   its byte of keys), do nothing, since the console's pad has none like them.
+   In the charging grip, on a cable, both halves have the grip's model number.
 
    The lamps. Nothing on Windows lights the pad's four lamps, and without a
    cable they blink on as if it had found nobody. So a pad that has a port is
@@ -92,8 +94,11 @@ enum
 #define PORT_SWITCH_TRIES 3       /* attempts before skipping a step or slowing down */
 #define PORT_SWITCH_SILENT_MS 1000 /* retry interval for a required step after those attempts */
 
-/* Each reply identifies the command it answers. Cable commands include
-   the 0x80 report byte to distinguish them from ordinary commands. */
+/* This table identifies the command for each startup step. For a cable
+   command, the high byte is the outgoing report number 0x80. The command
+   0x8004 has no reply. Other cable commands get a reply that starts
+   with 0x81. port_switch_read adds 0x8000 to its command byte
+   so it matches this table and stays distinct from ordinary commands. */
 static const unsigned short port_switch_commands[PORT_SWITCH_OVER] = {
 	[PORT_SWITCH_GREET] = 0x8002,
 	[PORT_SWITCH_LINE] = 0x8003,
@@ -106,7 +111,7 @@ static const unsigned short port_switch_commands[PORT_SWITCH_OVER] = {
 	[PORT_SWITCH_FULL] = 0x03,
 };
 
-/* where the sticks' measures are in the pad, and how long each is */
+/* where the pad keeps the sticks' measures, the maker's and then the player's, and how many bytes each has */
 static const struct { unsigned short at; unsigned char size; } port_switch_measures[2] = {{0x603d, 18}, {0x8010, 22}};
 
 /* ---- the start-up ---- */
@@ -137,7 +142,10 @@ static int port_switch_next(const struct port_report_pad *pad, int step)
 	return step + 1 == PORT_SWITCH_WHICH && pad->model != PORT_HOST_JOY_CON_GRIP ? PORT_SWITCH_MAKERS : step + 1;
 }
 
-/* what the motors want for one side: STRENGTH from 0 to 255 */
+/* Write the four bytes for one motor to TO. STRENGTH, from 0 to 255, is
+   rounded up to one of the pad's 101 steps. The step is written as two
+   numbers: doubled in byte 1, and halved in byte 3 with its lowest bit at
+   the top of byte 2. The other bits are the same for every strength. */
 static void port_switch_side(unsigned strength, unsigned char *to)
 {
 	/* Find the first step strong enough. Each step gives a fraction of
@@ -217,7 +225,8 @@ static long port_switch_lamps(struct port_report_pad *pad, int port, long long n
 	return (long)pad->out_length;
 }
 
-/* what the player can do for a pad that says nothing to what it needs */
+/* Tell the player that the pad does not answer a required start-up step
+   (port_switch_needs), and what to do about it. */
 static void port_switch_tell_silent(const struct port_report_pad *pad)
 {
 	const unsigned long maker = pad->model >> 16, model = pad->model & 0xffff;
@@ -229,10 +238,20 @@ static void port_switch_tell_silent(const struct port_report_pad *pad)
 			model, port_switch_cable(pad) ? "Pull its cable out and put it in again." : "Switch it off and on again.");
 }
 
+/* whether a pad on a cable has left a required step behind the greeting unanswered: the half in that side of the grip may be
+   out again, or another one by now, which has to be greeted first */
+static int port_switch_is_lost(const struct port_report_pad *pad, int step, long long since)
+{
+	return step != PORT_SWITCH_GREET && port_switch_needs(pad, step) && port_switch_cable(pad) &&
+		pad->begun.tries >= PORT_SWITCH_TRIES && since >= PORT_SWITCH_ANSWER_MS;
+}
+
 /* Builds the next startup or lamp report and returns its length in bytes.
    Returns 0 to wait or -1 to let the caller send a motor report.
    A reply completes a startup step. An optional step also ends after
    enough attempts. A required step keeps trying until the pad answers.
+   On a cable, a required step after the greeting goes back to the
+   greeting when that many attempts get no answer (port_switch_is_lost).
    Once startup ends, later calls handle the lamps. */
 static long port_switch_begin(struct port_report_pad *pad, int port, long long now, unsigned char *report)
 {
@@ -262,6 +281,11 @@ static long port_switch_begin(struct port_report_pad *pad, int port, long long n
 	else if (!port_switch_needs(pad, step) && begun->tries >= (stays ? 1 : PORT_SWITCH_TRIES) &&
 		since >= (stays ? PORT_SWITCH_STAY_MS : PORT_SWITCH_ANSWER_MS))
 		next = port_switch_next(pad, step);
+	else if (port_switch_is_lost(pad, step, since))
+	{
+		next = PORT_SWITCH_GREET;
+		__atomic_store_n(&begun->answered, 0, __ATOMIC_RELEASE);
+	}
 	if (next != step)
 	{
 		begun->tries = 0;
@@ -271,8 +295,11 @@ static long port_switch_begin(struct port_report_pad *pad, int port, long long n
 	}
 	else if (begun->tries && since < (begun->tries < PORT_SWITCH_TRIES ? PORT_SWITCH_ANSWER_MS : PORT_SWITCH_SILENT_MS))
 		return 0;
-	if (port_switch_needs(pad, next) && begun->tries == PORT_SWITCH_TRIES)
+	if (port_switch_needs(pad, next) && begun->tries == PORT_SWITCH_TRIES && !begun->told_silent)
+	{
+		begun->told_silent = 1;
 		port_switch_tell_silent(pad);
+	}
 	begun->tries++;
 	begun->sent_at = now;
 	port_switch_step(pad, next, report);
@@ -281,7 +308,8 @@ static long port_switch_begin(struct port_report_pad *pad, int port, long long n
 
 /* Records the pad's reply to the current startup command on the pad's
    reader thread. WHAT is the command number, with 0x8000 added for a
-   cable command. Ignore replies to other startup commands.
+   cable command. MORE is the data behind it, SIZE bytes long, or NULL for
+   a cable command. Ignore replies to other startup commands.
 
    Save the side in the grip or the requested stick calibration before
    marking the step complete. Ignore a short answer to either request.
@@ -326,8 +354,12 @@ static void port_switch_pair(const unsigned char *from, int pair[2])
 	pair[1] = from[1] >> 4 | from[2] << 4;
 }
 
-/* Finds each stick axis's minimum, center and maximum from the player's marked calibration
-   or, if absent, the maker's. It uses defaults for missing or invalid measurements.
+/* Find each stick axis's minimum, center and maximum. Use the player's
+   calibration if marked, otherwise the maker's. Use defaults for missing
+   or invalid measurements.
+   The maker stores 9 bytes per stick, three pairs of 12-bit values.
+   The player record takes 11 bytes per stick. Its first two bytes must
+   be 0xb2 and 0xa1, in that order, for the calibration to count.
    The left stick stores positive travel, center and negative travel.
    The right stores center, negative travel and positive travel. */
 static void port_switch_measure(struct port_switch_pad *begun)
@@ -372,8 +404,11 @@ static short port_switch_stick(const int ends[3], int value)
 
 /* ---- a report ---- */
 
-/* the short report: the buttons by number, the direction pad as a number and
-   the sticks from 0 to 65535, right and down positive */
+/* Decode the short report (0x3f) of a whole pad into STATE. Bytes 1 and 2
+   hold the buttons, one bit each in the order of places[]. The two zeros
+   there are ZL and ZR, which are read as triggers. Byte 3 holds the
+   direction pad as a number. Bytes 4 to 11 hold the sticks from 0 to 65535,
+   right and down positive. */
 static int port_switch_read_short(const struct port_report_pad *pad, const unsigned char *report, struct port_report_state *state)
 {
 	static const unsigned short places[12] = {PORT_PLACE_SOUTH, PORT_PLACE_EAST, PORT_PLACE_WEST, PORT_PLACE_NORTH, PORT_PLACE_LEFT_BUMPER,
@@ -463,8 +498,9 @@ static int port_switch_read(struct port_report_pad *pad, const unsigned char *re
 		return PORT_REPORT_UNREADABLE;
 	port_switch_hear(pad, report, got);
 
-	/* Wait for start-up to finish before using the sticks. If writes are
-	   disabled, use whatever calibration is available. */
+	/* Process startup replies above, but wait until startup ends to use
+	   the controls in full reports. Stick calibration may still be
+	   incomplete. If writes are disabled, use whatever calibration is available. */
 	if (__atomic_load_n(&pad->begun.step, __ATOMIC_ACQUIRE) < PORT_SWITCH_OVER &&
 		__atomic_load_n(&pad->refused, __ATOMIC_RELAXED) < PORT_REPORT_REFUSED_MOST)
 		return PORT_REPORT_NOTHING;
@@ -476,10 +512,11 @@ static int port_switch_read(struct port_report_pad *pad, const unsigned char *re
 
 /* ---- what it is sent later ---- */
 
-/* on a cable a pad that has fallen silent is greeted again: another half may
-   sit in the grip by now. (Its reports are numbered on, since it may be the
-   same one.) Without a cable it needs starting again only if it comes
-   back with short reports */
+/* Forget the pad's start-up where it has to go through it again.
+   On a cable that is when the pad has fallen silent, since another half may
+   sit in the grip by now. Without a cable it is only when the pad comes back
+   with short reports. The count of its reports goes on, since it may be the
+   same pad. */
 static void port_switch_restart(struct port_report_pad *pad)
 {
 	const unsigned char turn = pad->begun.turn;

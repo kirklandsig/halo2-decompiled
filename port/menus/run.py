@@ -44,7 +44,8 @@ from runner.script_copies import pace_copy  # noqa: E402
 from runner.scripts import DEFAULTS, check_script, script_paths, script_settings  # noqa: E402
 from runner.tables import kept_table, summary_text, write_whole  # noqa: E402
 from runner.windows_program import build_windows_image, lay_film_decoder  # noqa: E402
-# names this file makes available for reading a lobby's game options
+# names that port/winplay/games.py takes from this file to read a lobby's game options (tests/readings.py checks that they
+# are the ones it uses)
 from runner.facts import SESSION_VARIANT, TAGS, read_option_rows  # noqa: E402, F401
 from runner.memory import read_word  # noqa: E402, F401
 from runner.screens import MANAGER, SCREEN_DETAILS, WINDOWS, read_focus  # noqa: E402, F401
@@ -75,7 +76,7 @@ class Pass:
             print(text, end="" if text.endswith("\n") else "\n", flush=True)
 
     def checked(self, path):
-        """The steps of a script that has nothing wrong with it."""
+        """Returns the steps of the script at PATH. Raises Refused with every problem found in it."""
         steps, problems = check_script(self.play, path)
         if problems:
             raise Refused("\n".join("%s: line %d: %s" % (os.path.relpath(path, ROOT), line, why)
@@ -101,8 +102,8 @@ class Pass:
         args, paths = self.args, [path for path, _ in self.scripts]
         own = {path: script_settings(path)[0] for path in paths}
         for option, values in (("--tag", listed(args.tags)), ("--cache", listed(args.caches))):
-            whole = len(values) == len(paths) and all(arguments.TAG_RE.match(v) and "." not in v for v in values)
-            if values and not whole:
+            one_each = len(values) == len(paths) and all(arguments.TAG_RE.match(v) and "." not in v for v in values)
+            if values and not one_each:
                 raise Refused("%ss takes a name for each script (letters, digits, '-', '_'): %d for %d" % (
                     option, len(values), len(paths)))
             for path, value in zip(paths, values):
@@ -127,7 +128,7 @@ class Pass:
                 raise Refused("the ports of these copies' bases (%s) are in use, and so are the next ones that they "
                               "could move to" % ", ".join(map(str, bases)))
             self.own = {path: moved(own, shift) for path, own in self.own.items()}
-            names = screen_names(self.args.src)
+            names = screen_names()
             if self.args.parallel:
                 self.play_side_by_side(names)
             else:
@@ -200,7 +201,7 @@ def play_pass(args):
     if args.plays:
         one_pass.play_on_free_ports()
     else:
-        one_pass.play_paths(one_pass.scripts, screen_names(args.src))
+        one_pass.play_paths(one_pass.scripts, screen_names())
     if one_pass.results:
         one_pass.write_summary()
     good = sum(not table["wrong"] for table in one_pass.results)

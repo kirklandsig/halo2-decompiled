@@ -1,5 +1,7 @@
 /* port/graphics/vulkan/device.h: opens the backend's Vulkan device, chooses its features and formats
    and creates the command buffers, fences and render passes shared by all frames.
+   It also has the calls with which the other files make images and buffers
+   (port_vk_image_make, port_vk_create_buffer, port_vk_bind_and_map).
    Start at port_vulkan_start_one to see how the backend sets up one card.
    Vulkan 1.0 is enough. "What it asks of the card" in ../docs/vulkan.md covers optional features and fallbacks.
    Part of graphics_vulkan.c. */
@@ -129,22 +131,32 @@ static VkResult port_vk_instance_make(VkInstance *instance, int *version_11)
 #endif
 #endif
 
+/* Returns 1 if the chosen card is one of Qualcomm's, the Adreno chips of many phones. */
+static int port_vk_is_qualcomm(void)
+{
+	enum { QUALCOMM = 0x5143 }; /* the maker's number in every driver's answer */
+	port_vk_physical_device_properties card;
+	vkGetPhysicalDeviceProperties(port_vk_physical, &card);
+	return card.vendorID == QUALCOMM;
+}
+
 /* Chooses lighter or exact shading, and tells the app's report which one and why. HALO2_PORT_VULKAN_LIGHT selects lighter
-   shading with 1 and exact with 0. Otherwise a PC gets the exact one, and so does a phone whose chip works on 64 or more
-   pixels at once. A phone whose chip works on fewer, or does not say, gets the lighter one. The number is no measure of
-   speed: see "Which way is taken" in ../docs/shaders.md. */
+   shading with 1 and exact with 0. Otherwise a PC gets the exact one. A phone gets the lighter one if its chip is one of
+   Qualcomm's, works on fewer than 64 pixels at once or does not say on how many. The number is no measure of speed: see
+   "Which way is taken" in ../docs/shaders.md. */
 static void port_vk_light_choose(port_vk_physical_device_features const *has)
 {
 	char const *asked = getenv("HALO2_PORT_VULKAN_LIGHT");
 	int const chosen = asked && (*asked == '0' || *asked == '1') && !asked[1];
+	int const qualcomm = port_vk_is_qualcomm();
 	VkPhysicalDeviceSubgroupProperties subgroups;
 	int const says = port_vk_subgroups_of(&subgroups) && subgroups.subgroupSize;
 	int const wide = says && subgroups.subgroupSize >= 64;
-	port_vk_light = chosen ? *asked == '1' : PORT_VK_PHONE && !wide;
+	port_vk_light = chosen ? *asked == '1' : PORT_VK_PHONE && (qualcomm || !wide);
 	port_vk_slants = port_vk_light && has->words[PORT_VK_FEATURE_SAMPLER_ANISOTROPY];
 	port_vk_clamps = port_vk_light && has->words[PORT_VK_FEATURE_DEPTH_CLAMP];
-	/* (The app's report knows these five lines by how they begin: port/android/app/java/Report.java. After a change look
-	   at port/android/app/test/Test.java, which reads all five out of this file, and at port/graphics/card_tests.py, which
+	/* (The app's report knows these six lines by how they begin: port/android/app/java/Report.java. After a change look
+	   at port/android/app/test/Test.java, which reads all six out of this file, and at port/graphics/card_tests.py, which
 	   has their words. A PC writes one only when the player chose.) */
 	if (chosen)
 		port_graphics_note(port_vk_light ?
@@ -152,6 +164,7 @@ static void port_vk_light_choose(port_vk_physical_device_features const *has)
 			"graphics: the exact way of shading, as the player chose (HALO2_PORT_VULKAN_LIGHT=0)");
 	else if (PORT_VK_PHONE)
 		port_graphics_note(
+			qualcomm ? "graphics: the lighter way of shading, as the phone's chip is one of Qualcomm's" :
 			wide ? "graphics: the exact way of shading, as the phone's chip works on 64 or more pixels at once" :
 			says ? "graphics: the lighter way of shading, as the phone's chip works on fewer than 64 pixels at once" :
 			"graphics: the lighter way of shading, as the phone's driver does not say how many pixels its chip works on at once");
@@ -290,8 +303,9 @@ static int port_vk_device_open(port_vk_physical_device_features const *has)
 	return 1;
 }
 
-/* Choose the card's shading and its depth format and open the device. The card is asked once for its features and once for
-   its kinds of memory, and then for each depth format that would do. Return 1 if the device is open and has its queue. */
+/* Chooses the shading and depth format and opens the device. Returns 1 if the device is open and has its queue.
+   First query the card's basic features and memory types, then check the candidate depth formats.
+   When opening the device, port_vk_ordered_ask may also query support for ordered color and depth reads. */
 static int port_vk_prepare_device(void)
 {
 	port_vk_physical_device_features has = { 0 };
@@ -353,7 +367,8 @@ static void port_vk_add_colour(VkSubpassDescription *subpass, VkAttachmentDescri
 		subpass->flags |= VK_SUBPASS_DESCRIPTION_RASTERIZATION_ORDER_ATTACHMENT_COLOR_ACCESS_BIT_EXT;
 }
 
-/* Add the depth and stencil attachment, loading or clearing both parts together. */
+/* Add the depth and stencil attachment, loading or clearing both parts together.
+   read means that the shader reads the depth too, in the order the pixels are drawn. */
 static void port_vk_add_depth(VkSubpassDescription *subpass, VkAttachmentDescription *part,
 	VkAttachmentReference *ref, int depth, int read)
 {
@@ -368,7 +383,9 @@ static void port_vk_add_depth(VkSubpassDescription *subpass, VkAttachmentDescrip
 		subpass->flags |= VK_SUBPASS_DESCRIPTION_RASTERIZATION_ORDER_ATTACHMENT_DEPTH_ACCESS_BIT_EXT;
 }
 
-/* The shader reads color first and optionally depth, in the same order and layouts as the attachments. */
+/* Names the attachments that the shader reads as the subpass's inputs. Without a color attachment or
+   without shader blending there are none. The shader reads color first and optionally depth, in the
+   same order and layouts as the attachments. */
 static void port_vk_set_pass_inputs(VkSubpassDescription *subpass, VkAttachmentReference const *attachment_refs)
 {
 	if (subpass->colorAttachmentCount && port_vk_blend_reads)
@@ -378,16 +395,21 @@ static void port_vk_set_pass_inputs(VkSubpassDescription *subpass, VkAttachmentR
 	}
 }
 
+/* the stages in which a pass writes its images, and those writes */
+#define PORT_VK_PASS_STAGES (VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | \
+	VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT)
+#define PORT_VK_PASS_WRITES (VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT)
+
 /* Wait for earlier writes and layout changes and make this pass's writes visible to later accesses.
    The incoming dependency covers the stages where port_vk_layout ends its barriers. Without it, the pass's
-   own layout transition can race an earlier draw or barrier, leaving a tile missing or testing stale depth. */
-static void port_vk_set_pass_dependencies(VkSubpassDependency order[2])
+   own layout transition can race an earlier draw or barrier, leaving a tile missing or testing stale depth.
+   The third dependency is the subpass's on itself, for a pass whose shaders read its images. It allows the barrier
+   after a clear (port_vk_clears_before_reads). */
+static void port_vk_set_pass_dependencies(VkSubpassDependency order[3])
 {
-	VkFlags const stages = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
-		VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
-	VkFlags const writes = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+	VkFlags const stages = PORT_VK_PASS_STAGES, writes = PORT_VK_PASS_WRITES;
 	VkFlags const reads = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
-	memset(order, 0, 2 * sizeof(*order));
+	memset(order, 0, 3 * sizeof(*order));
 	order[0].srcSubpass = VK_SUBPASS_EXTERNAL;
 	order[0].srcStageMask = stages;
 	order[0].srcAccessMask = writes;
@@ -398,16 +420,22 @@ static void port_vk_set_pass_dependencies(VkSubpassDependency order[2])
 	order[1].srcAccessMask = writes;
 	order[1].dstStageMask = stages;
 	order[1].dstAccessMask = reads | writes;
+	order[2].srcStageMask = stages;
+	order[2].srcAccessMask = writes;
+	order[2].dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+	order[2].dstAccessMask = VK_ACCESS_INPUT_ATTACHMENT_READ_BIT;
+	order[2].dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT;
 }
 
-/* Creates a render pass with each color or depth attachment absent, loaded or cleared at the start (state.h).
-   format is the color image's. Attachments the shader reads use the general layout during the subpass. */
+/* Creates a render pass and returns 1 on success. On failure, sets *pass to VK_NULL_HANDLE and returns 0.
+   Each color or depth attachment is absent, loaded or cleared at the start (state.h).
+   format gives the color image's format. Attachments the shader reads use the general layout during the subpass. */
 static int port_vk_pass_make(uint32_t format, int colour, int depth, VkRenderPass *pass)
 {
 	VkAttachmentDescription parts[2] = { 0 };
 	VkAttachmentReference attachment_refs[2];
 	VkSubpassDescription subpass = { 0 };
-	VkSubpassDependency order[2];
+	VkSubpassDependency order[3];
 	VkRenderPassCreateInfo info = { 0 };
 	uint32_t count = 0, i;
 	subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
@@ -434,7 +462,7 @@ static int port_vk_pass_make(uint32_t format, int colour, int depth, VkRenderPas
 	info.pAttachments = parts;
 	info.subpassCount = 1;
 	info.pSubpasses = &subpass;
-	info.dependencyCount = 2;
+	info.dependencyCount = subpass.inputAttachmentCount ? 3 : 2;
 	info.pDependencies = order;
 	if (vkCreateRenderPass(port_vk_device, &info, NULL, pass) == VK_SUCCESS)
 		return 1;
@@ -444,6 +472,8 @@ static int port_vk_pass_make(uint32_t format, int colour, int depth, VkRenderPas
 
 /* Creates every render pass with at least one attachment, loading or clearing each
    attachment at the start. Includes depth only if the card has a suitable format.
+   With such a format it also makes port_vk_stencil_pass, whose color image holds
+   a depth buffer's stencil bytes, one byte a pixel (stencil_bytes.h).
    Returns 1 if all the required passes are ready. */
 static int port_vk_passes_make(void)
 {
@@ -456,10 +486,11 @@ static int port_vk_passes_make(void)
 	return !port_vk_depth_format || port_vk_pass_make(VK_FORMAT_R8_UNORM, PORT_VK_KEPT, PORT_VK_KEPT, &port_vk_stencil_pass);
 }
 
-/* The backend's start on one card: the loader, an instance, the card, the device on it
-   and what every frame needs. 0, and the reason in port_vk_why, where that card cannot
-   be used: port_vulkan_start then lets what was made go and tries another card, if there
-   is one */
+/* Starts the backend on one card and returns 1 on success. Loads Vulkan, creates an instance,
+   selects a card, opens its device and creates the resources shared by all frames.
+   On failure, returns 0 and leaves the reason in port_vk_why. If a card was selected and another
+   eligible card remains, port_vulkan_start releases these resources and tries the next card.
+   Asking for a card by name limits the choice. */
 static int port_vulkan_start_one(void)
 {
 	VkResult made;

@@ -15,7 +15,8 @@ Start at main to see which programs the driver builds and runs. There are two te
   with the Linux C library.
 
 Windows builds need lld-link and 32-bit Windows DLLs, Wine's if no others are named. To run the programs, Wine needs a
-prefix that is up to date or has updates disabled. Without one the driver only links them, and says so.
+prefix that is up to date or has updates disabled. Without one, or without --wine, the driver links only the ordinary
+test build and says why it skips the runs. It skips the checks build and the print test.
 Build files and logs go in build/port/msvc-runtime/. The exit status is 0 if no check or build step fails."""
 
 import argparse
@@ -87,9 +88,11 @@ def refuses_delete(status, output, errors):
 
 
 def reports_types(status, output, errors):
-    """The runtime reports each of these once, and the program goes on with the console's results: four bools that hold
-    neither 0 nor 1, two functions of another type called at one place, and two numbers too large for what they are made: a
-    float for a long and a double for an unsigned long."""
+    """Check that the program continues and the runtime reports each case once.
+    The four invalid bool values are read by their low bit. Clang reads 2 and 4 as false where the console reads
+    them as true. One call site calls two functions through a pointer of the wrong type. Two reported conversions
+    give different integers on the console and here. The float is too large for long and the double is too large
+    for unsigned long."""
     bools = sorted((m.group(3), bool(m.group(4))) for m in type_reports.BOOL.finditer(errors))
     calls = [m.groups()[:3] for m in type_reports.CALL.finditer(errors)]
     floats = sorted(m.group(3, 4, 5, 6) for m in type_reports.FLOAT.finditer(errors))
@@ -266,9 +269,9 @@ def try_runs(build, say):
 
 def try_prints(build, host, count, say):
     """Compare each program's printed floats with print_model.py and its integers with the Linux host's C library.
-    host is the Linux build, whose program prints the runtime's answer and the C library's for an integer. count is the number
-    of random inputs of each kind. The exit status is not looked at: each line that a program or the host lacks counts as
-    wrong."""
+    host is the Linux build. Its program prints both the runtime's answer and the C library's answer for each integer.
+    count is the number of random inputs of each kind. Ignore the exit status. Count a missing result from the program
+    under test as wrong. A missing Linux reference answer also counts as wrong for an integer."""
     cases = [("f", *case) for case in print_model.random_doubles(count)] + \
             [("i", *case) for case in print_model.random_integers(count)]
     lines = "".join("%s %s %x\n" % (kind, form.replace(" ", "_"), bits) for kind, form, bits in cases)

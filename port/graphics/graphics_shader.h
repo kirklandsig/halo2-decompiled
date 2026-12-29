@@ -1,6 +1,10 @@
-/* port/graphics/graphics_shader.h: the backend's shaders (graphics_shader_*.c): a draw's shape, from which its shader is
-   written, and the numbers the shaders and the backend must agree on (a depth word as a fraction, a triangle in the
-   corners' buffer, the uniform block). */
+/* port/graphics/graphics_shader.h declares the backend's shaders (graphics_shader_*.c) and the numbers that the shaders
+   and the backend must agree on: a depth word as a fraction, a triangle in the corners' buffer, the uniform block.
+
+   Start with struct port_shader_key, a draw's shape. port_shader_fragment writes the draw's fragment shader from it.
+
+   There are two ways to draw. The exact shaders repeat the software path's arithmetic. The lighter ones, for small
+   graphics chips, leave the interpolation, the blend and most of the filtering to the card (graphics_shader_light.c). */
 #ifndef PORT_GRAPHICS_SHADER_H
 #define PORT_GRAPHICS_SHADER_H
 
@@ -28,9 +32,10 @@ void port_shader_nearest_told(int on);
 /* exact is 1 when the device is known to round division to the nearest float.
    Otherwise port_inverse corrects the device's result in the exact path. */
 void port_shader_divider(int exact);
-/* few is 1 when the device cannot pass all the vertex shader's outputs.
-   It passes the triangle record's index in place of its flat rows (graphics_shader_vertex.c). */
-void port_shader_few_parts(int few);
+/* few is 1 when the device cannot pass all 96 components from the vertex to the fragment shader.
+   The vertex shader then passes the index of the triangle record's first vector in place of the
+   record's flat rows (graphics_shader_vertex.c). */
+void port_shader_set_few_outputs(int few);
 /* Each pair of floats lets port_over_constant compute k divided by a constant without division.
    Multiplying k by the first float gives an exact result. Adding k times the second gives the
    nearest float to the quotient.
@@ -119,15 +124,19 @@ void port_shader_key_of(struct port_pixel_state const *state, struct port_shader
 
 /* ---- the bits of a stage's fixed ---- */
 
-/* in the lighter way, the kind of the stage's image, two bits */
-enum { PORT_LIGHT_FLAT, PORT_LIGHT_CUBE, PORT_LIGHT_VOLUME };
+/* These numbers identify the kind of texture a stage reads. The software path
+   and the exact shaders use them too. In the lighter shader, when PORT_FIXED_SET
+   is clear, two bits starting at PORT_FIXED_LIGHT_KIND give the image kind.
+   This includes shadow maps, whose comparisons the shader filters itself.
+   When PORT_FIXED_SET is set, those two bits do not give the image kind. */
+enum { PORT_IMAGE_FLAT, PORT_IMAGE_CUBE, PORT_IMAGE_VOLUME };
 #define PORT_FIXED_LIGHT_KIND 29
 #define PORT_LIGHT_KIND_OF(fixed) ((int)((fixed) >> PORT_FIXED_LIGHT_KIND & 3u))
 #define PORT_FIXED_SET 1u             /* the stage's numbers below are the key's */
 #define PORT_FIXED_MAG_LINEAR 2u
 #define PORT_FIXED_MIN_LINEAR 4u
 #define PORT_FIXED_TEXELS 8u          /* coordinates in texels */
-#define PORT_FIXED_BYTES 0x10u        /* an image of bytes */
+#define PORT_FIXED_BYTES 0x10u        /* an image of bytes: its texels are four bytes each, not four floats */
 #define PORT_FIXED_POWERS 0x20u       /* level 0's sizes are powers of two: remainders by the low bits */
 #define PORT_FIXED_MIP_LINEAR 0x40u
 #define PORT_FIXED_MIP_READS 0x80u    /* the stage can read levels beyond level 0 */
@@ -156,8 +165,8 @@ enum { PORT_LIGHT_FLAT, PORT_LIGHT_CUBE, PORT_LIGHT_VOLUME };
 
    In the exact path, vulkan/corners.h writes three corners followed by a record shared by the triangle.
    Each triangle starts at a multiple of PORT_PIXEL_TRIANGLE_FLOATS, so the vertex index locates it.
-   The vertex shader passes on one corner and either the record or its index. The fragment shader
-   reads all three corners to interpolate their values. */
+   The vertex shader passes on one corner and either the record or the index of its first vector.
+   The fragment shader reads all three corners to interpolate their values. */
 #define PORT_PIXEL_CORNER_FLOATS 32
 #define PORT_PIXEL_CORNER_W 3           /* (its place is 0 to 3) */
 #define PORT_PIXEL_CORNER_COLOR 4
@@ -167,14 +176,15 @@ enum { PORT_LIGHT_FLAT, PORT_LIGHT_CUBE, PORT_LIGHT_VOLUME };
 #define PORT_PIXEL_CORNER_OVER_W 29     /* one over its w, in a triangle weighed through 1/w */
 #define PORT_PIXEL_CORNER_X 30          /* window x and y, in rasteriser steps for perspective interpolation */
 #define PORT_PIXEL_CORNER_Y 31          /* and in pixels otherwise (vulkan/corners.h) */
-/* the triangle record, shared by all three corners */
+/* The triangle record, shared by all three corners. The places count floats from its start. A number before a colon
+   is how many floats a part has. A part without one is a single float. */
 #define PORT_PIXEL_RECORD (3 * PORT_PIXEL_CORNER_FLOATS)
 #define PORT_PIXEL_RECORD_FLOATS 64
 #define PORT_PIXEL_TRIANGLE_FLOATS (PORT_PIXEL_RECORD + PORT_PIXEL_RECORD_FLOATS)
-#define PORT_PIXEL_RECORD_LODS 0        /* 4: its level of detail on each stage */
+#define PORT_PIXEL_RECORD_LODS 0        /* 4: its level of detail on each stage, below 0 where the shader works it out at the pixel */
 #define PORT_PIXEL_RECORD_PLANE 4       /* 5: its depth plane or its plane of 1/w (port_triangle_depth_plane) */
 #define PORT_PIXEL_RECORD_FIRST 9       /* offset of the triangle's first corner from the buffer start, in floats */
-#define PORT_PIXEL_RECORD_THROUGH_W 10  /* 1: it is weighed through 1/w */
+#define PORT_PIXEL_RECORD_THROUGH_W 10  /* 1 where it is weighed through 1/w, else 0 */
 #define PORT_PIXEL_RECORD_OVER_AREA 11  /* one over what its weighing divides by: through 1/w its area in steps, with the
                                            area's sign; else its planes' denominator (graphics_planes.c) */
 #define PORT_PIXEL_RECORD_LOD_PLANES 12 /* 48: the plane of each coordinate over w on each stage (port_lod_planes's p) */
@@ -184,7 +194,7 @@ enum { PORT_LIGHT_FLAT, PORT_LIGHT_CUBE, PORT_LIGHT_VOLUME };
 /* ---- the uniform block ----
 
    Vectors of four floats, which the backend fills for each draw (port_vk_pixel_uniforms) and the shaders read by these
-   numbers. */
+   numbers. A number before a colon is how many vectors a part has. */
 enum
 {
 	PORT_U_C0 = 0,           /* 8: each combiner stage's first constant */
@@ -205,7 +215,7 @@ enum
 	                            minifying filters (1 linear), 1 for coordinates in texels (a linear texture), 1 for
 	                            an image of bytes; the border colour */
 	PORT_U_PUSH = 43,        /* 1 a stage: its four numbers under texture mode 6 (D3DTSS_BUMPENVMAT00, 01, 10, 11) */
-	/* Each channel divisor has a reciprocal in two parts (port_shader_over_parts).
+	/* Each channel divisor has a reciprocal in two parts (port_shader_store_reciprocals).
 	   Render targets use 255 for every divisor. Blue always shares red's divisor. */
 	PORT_U_OVER = 47,        /* first parts in RGBA order, one vector per stage */
 	PORT_U_OVER_REST = 51,   /* second parts in RGA order, four stages packed into three vectors */
@@ -215,9 +225,9 @@ enum
 	PORT_U_STIPPLE = 54,
 	PORT_U_STIPPLE_VECTORS = 8
 };
-/* one over a stage's divisors of an image of bytes, put into the draw's uniform vectors (u):
-   PORT_U_OVER and PORT_U_OVER_REST */
-void port_shader_over_parts(int stage, float const divisors[4], float *u);
+/* Writes one over each of a stage's four channel divisors, in two parts, into the draw's uniform block. u is the start
+   of the whole block. The parts go to the stage's places in PORT_U_OVER and PORT_U_OVER_REST. */
+void port_shader_store_reciprocals(int stage, float const divisors[4], float *u);
 
 /* ---- the shaders ----
 
@@ -234,8 +244,8 @@ uint32_t *port_shader_fill_fragment(size_t *count);
 /* and two compute shaders: one makes a depth buffer's words, one puts a swizzled target's in the other order */
 #define PORT_SHADER_WORDS_GROUP 64    /* words a group of either works on */
 #define PORT_WORDS_FLOAT 1            /* the depths are floats, not whole numbers of 24 bits */
-#define PORT_WORDS_RAW 2              /* the result is the depth alone, as a float */
-#define PORT_WORDS_OVER 4             /* reciprocal depth (port_vulkan_depth_over). Zero maps to 1 and PORT_DEPTH_MAX maps to 0. */
+#define PORT_WORDS_RAW 2              /* the result is the depth alone, as a float from 0 to PORT_DEPTH_MAX */
+#define PORT_WORDS_OVER 4             /* reciprocal depth (port_vulkan_depth_over), a float: set PORT_WORDS_FLOAT too. Zero maps to 1 and PORT_DEPTH_MAX to 0. */
 uint32_t *port_shader_depth_words(size_t *count);
 #define PORT_SHADER_SIDE_BITS 12      /* of a swizzled target's side: 4,096 pixels at most */
 uint32_t *port_shader_pixel_order(size_t *count);

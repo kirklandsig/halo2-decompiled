@@ -1,7 +1,6 @@
 /* port/runtime/gamepad_evdev_binds.c translates Linux gamepad events into
    the game's buttons and sticks using an SDL mapping from gamepad_evdev_maps.c.
    For example, a:b1 binds the device's button numbered 1 to SDL's A button.
-   These comments call SDL "the library".
 
    Start with port_evdev_init_map. It builds the bindings from one mapping
    line. port_map_key, port_map_abs and port_map_hat update the mapped
@@ -28,7 +27,7 @@ static const char *const port_map_axis_names[PORT_MAP_AXIS_COUNT] = {
 	"leftx", "lefty", "rightx", "righty", "lefttrigger", "righttrigger",
 };
 
-/* the device's key code for the library's button N, or -1 */
+/* the device's key code for SDL's button N, or -1 */
 static int port_map_button_code(const struct port_evdev_description *description, int n)
 {
 	int code;
@@ -63,7 +62,7 @@ static int port_map_axis_code(const struct port_evdev_description *description, 
 	return -1;
 }
 
-/* its hat, 0 to 3, for the library's hat N, or -1 */
+/* the device's hat, 0 to 3, for SDL's hat N, or -1 */
 static int port_map_hat_number(const struct port_evdev_description *description, int n)
 {
 	int hat;
@@ -88,8 +87,9 @@ static int port_map_number(const char *text, const char *limit, const char **end
 	return number;
 }
 
-/* what an element's name, KEY, says that the binding sets; 0 for a field that is
-   none of a gamepad's (platform, hint, crc and the rest) */
+/* Fills in what BIND sets, from a field's name, KEY: the button, or the axis
+   and its range. Returns 1, or 0 for a field that names no control (platform,
+   hint, crc and the rest). */
 static int port_map_parse_output(const char *key, size_t key_length, struct port_evdev_bind *bind)
 {
 	char half_output = 0;
@@ -130,9 +130,9 @@ static int port_map_parse_output(const char *key, size_t key_length, struct port
 	return 1;
 }
 
-/* what its VALUE says that the binding reads: bN a button, aN an axis (+aN and
-   -aN a half of it, aN~ reversed), hN.M a hat's directions. 0: the device has no
-   such part, or the library would not read the value */
+/* Fills in what BIND reads, from a field's VALUE: bN a button, aN an axis
+   (+aN and -aN a half of it, aN~ reversed), hN.M a hat's directions. Returns 1,
+   or 0 when the device has no such part or SDL would not read the value. */
 static int port_map_parse_input(const char *value, size_t value_length,
 	const struct port_evdev_description *description, struct port_evdev_bind *bind)
 {
@@ -184,8 +184,9 @@ static int port_map_parse_input(const char *value, size_t value_length,
 	return bind->code >= 0;
 }
 
-/* Binds a line's elements to the device's codes: how many are in BINDS. One that
-   the device lacks, or that the library would not read, is left out */
+/* Binds a line's controls to the device's codes. Writes the bindings to BINDS
+   and returns how many there are. A control that the device lacks, or that SDL
+   would not read, is left out. */
 static int port_map_binds(const char *line, const struct port_evdev_description *description, struct port_evdev_bind *binds)
 {
 	const char *end = line + strlen(line), *field;
@@ -229,15 +230,6 @@ void port_evdev_init_map(struct port_evdev_pad *pad, const struct port_evdev_des
 			pad->abs_maximum[i] = info.maximum;
 		}
 	}
-	memset(pad->axis_match, -1, sizeof(pad->axis_match));
-}
-
-static void port_map_button(struct port_evdev_pad *pad, int target, int down)
-{
-	if (down)
-		pad->map_buttons |= 1u << target;
-	else
-		pad->map_buttons &= ~(1u << target);
 }
 
 /* Clamp before narrowing because a device can report values far outside its range. */
@@ -246,69 +238,85 @@ static int port_map_clamp(long long value)
 	return value < PORT_MAP_AXIS_MIN ? PORT_MAP_AXIS_MIN : value > PORT_MAP_AXIS_MAX ? PORT_MAP_AXIS_MAX : (int)value;
 }
 
-static void port_map_axis(struct port_evdev_pad *pad, int target, int value)
+/* Notes what a binding gives its control now: 1 for a button that is down, an
+   axis's value, or 0 at rest. Several bindings can have one control. A button is
+   down while one of them holds it, and an axis has the value furthest from rest,
+   so letting one go leaves the control to another that is still held. */
+static void port_map_give(struct port_evdev_pad *pad, struct port_evdev_bind *bind, int value)
 {
-	pad->map_axes[target] = (short)port_map_clamp(value);
-}
-
-/* puts a binding's output back at rest: a button up, an axis at 0 */
-static void port_map_reset(struct port_evdev_pad *pad, const struct port_evdev_bind *bind)
-{
+	int i, furthest = 0;
+	if (bind->gives == value)
+		return;
+	bind->gives = value;
+	for (i = 0; i < pad->bind_count; i++)
+	{
+		const struct port_evdev_bind *other = &pad->binds[i];
+		if (other->output == bind->output && other->target == bind->target && abs(other->gives) > abs(furthest))
+			furthest = other->gives;
+	}
 	if (bind->output == PORT_BIND_AXIS)
-		port_map_axis(pad, bind->target, 0);
+		pad->map_axes[bind->target] = (short)furthest;
+	else if (furthest)
+		pad->map_buttons |= 1u << bind->target;
 	else
-		port_map_button(pad, bind->target, 0);
+		pad->map_buttons &= ~(1u << bind->target);
 }
 
-/* a key sets what its first binding says */
+/* what a pressed key or direction gives */
+static int port_map_pressed(const struct port_evdev_bind *bind)
+{
+	return bind->output == PORT_BIND_AXIS ? bind->output_end : 1;
+}
+
+/* a key gives what its first binding says */
 void port_map_key(struct port_evdev_pad *pad, int code, int value)
 {
 	int i;
 	for (i = 0; i < pad->bind_count; i++)
 	{
-		const struct port_evdev_bind *bind = &pad->binds[i];
+		struct port_evdev_bind *bind = &pad->binds[i];
 		if (bind->input != PORT_BIND_BUTTON || bind->code != code)
 			continue;
-		if (bind->output == PORT_BIND_AXIS)
-			port_map_axis(pad, bind->target, value ? bind->output_end : bind->output_start);
-		else
-			port_map_button(pad, bind->target, value != 0);
+		port_map_give(pad, bind, value ? port_map_pressed(bind) : 0);
 		break;
 	}
 }
 
-/* a hat sets the bindings of the directions that have changed */
+/* Update every binding for this hat. A binding is active if the hat
+   points in any of the directions in its mask. */
 void port_map_hat(struct port_evdev_pad *pad, int hat, int axis, int value)
 {
-	unsigned char mask, changed;
-	int i;
+	const signed char *axes = pad->hat_axes[hat];
+	int i, mask;
 	pad->hat_axes[hat][axis] = (signed char)(value < 0 ? -1 : value > 0 ? 1 : 0);
-	mask = (unsigned char)((pad->hat_axes[hat][1] < 0 ? PORT_HAT_UP : 0) | (pad->hat_axes[hat][0] > 0 ? PORT_HAT_RIGHT : 0) |
-		(pad->hat_axes[hat][1] > 0 ? PORT_HAT_DOWN : 0) | (pad->hat_axes[hat][0] < 0 ? PORT_HAT_LEFT : 0));
-	changed = (unsigned char)(mask ^ pad->hat_mask[hat]);
+	mask = (axes[1] < 0 ? PORT_HAT_UP : 0) | (axes[0] > 0 ? PORT_HAT_RIGHT : 0) |
+		(axes[1] > 0 ? PORT_HAT_DOWN : 0) | (axes[0] < 0 ? PORT_HAT_LEFT : 0);
 	for (i = 0; i < pad->bind_count; i++)
 	{
-		const struct port_evdev_bind *bind = &pad->binds[i];
-		if (bind->input != PORT_BIND_HAT || bind->code != hat || !(changed & bind->hat_mask))
-			continue;
-		if (!(mask & bind->hat_mask))
-			port_map_reset(pad, bind);
-		else if (bind->output == PORT_BIND_AXIS)
-			port_map_axis(pad, bind->target, bind->output_end);
-		else
-			port_map_button(pad, bind->target, 1);
+		struct port_evdev_bind *bind = &pad->binds[i];
+		if (bind->input == PORT_BIND_HAT && bind->code == hat)
+			port_map_give(pad, bind, mask & bind->hat_mask ? port_map_pressed(bind) : 0);
 	}
-	pad->hat_mask[hat] = mask;
 }
 
-/* An axis sets what the first binding says whose range holds its value (scaled
-   from the device's range). Where another output takes over, the one before is
-   put back at rest */
+/* what a binding gives for an axis's VALUE, which is in its range: a stick's or a
+   trigger's place, or a button that is down from the middle of the range on */
+static int port_map_axis_gives(const struct port_evdev_bind *bind, int value)
+{
+	const int input_length = bind->input_end - bind->input_start;
+	if (bind->output == PORT_BIND_AXIS)
+		return port_map_clamp(bind->output_start + ((long long)value - bind->input_start) *
+			(bind->output_end - bind->output_start) / input_length);
+	return input_length < 0 ? value <= bind->input_start + input_length / 2 : value >= bind->input_start + input_length / 2;
+}
+
+/* Takes an axis's new value, RAW, and scales it from the device's range. The
+   first binding whose range holds the scaled value gives what it says. The
+   axis's other bindings give nothing. */
 void port_map_abs(struct port_evdev_pad *pad, int code, int raw)
 {
-	const struct port_evdev_bind *match = NULL, *last;
-	long long range, scaled;
-	int i, value, found = -1;
+	long long range;
+	int i, value, found = 0;
 	if (code < 0 || code >= ABS_CNT)
 		return;
 	if (port_map_is_hat(code, pad->slides))
@@ -316,43 +324,24 @@ void port_map_abs(struct port_evdev_pad *pad, int code, int raw)
 		port_map_hat(pad, (code - ABS_HAT0X) / 2, (code - ABS_HAT0X) % 2, raw);
 		return;
 	}
-	/* An invalid range leaves the last binding in effect. Unlike port_stick,
+	/* An invalid range leaves the last value in effect. Unlike port_stick,
 	   this step keeps SDL's Y direction until port_map_state reads the stick. */
 	range = (long long)pad->abs_maximum[code] - pad->abs_minimum[code];
 	if (range <= 0)
 		return;
-	scaled = ((long long)raw - pad->abs_minimum[code]) * (PORT_MAP_AXIS_MAX - PORT_MAP_AXIS_MIN) / range + PORT_MAP_AXIS_MIN;
-	value = port_map_clamp(scaled);
+	value = port_map_clamp(((long long)raw - pad->abs_minimum[code]) * (PORT_MAP_AXIS_MAX - PORT_MAP_AXIS_MIN) / range +
+		PORT_MAP_AXIS_MIN);
 	for (i = 0; i < pad->bind_count; i++)
 	{
-		const struct port_evdev_bind *bind = &pad->binds[i];
-		int low = bind->input_start < bind->input_end ? bind->input_start : bind->input_end;
-		int high = bind->input_start < bind->input_end ? bind->input_end : bind->input_start;
-		if (bind->input == PORT_BIND_AXIS && bind->code == code && value >= low && value <= high)
-		{
-			match = bind;
-			found = i;
-			break;
-		}
+		struct port_evdev_bind *bind = &pad->binds[i];
+		const int low = bind->input_start < bind->input_end ? bind->input_start : bind->input_end;
+		const int high = bind->input_start < bind->input_end ? bind->input_end : bind->input_start;
+		const int holds = value >= low && value <= high;
+		if (bind->input != PORT_BIND_AXIS || bind->code != code)
+			continue;
+		port_map_give(pad, bind, holds && !found ? port_map_axis_gives(bind, value) : 0);
+		found |= holds;
 	}
-	last = pad->axis_match[code] >= 0 ? &pad->binds[pad->axis_match[code]] : NULL;
-	if (last && (!match || last->output != match->output || last->target != match->target))
-		port_map_reset(pad, last);
-	if (match && match->output == PORT_BIND_AXIS)
-	{
-		/* A full stick axis usually needs no second division. */
-		if (match->input_start != match->output_start || match->input_end != match->output_end)
-			value = (int)(match->output_start + ((long long)value - match->input_start) *
-				(match->output_end - match->output_start) / (match->input_end - match->input_start));
-		port_map_axis(pad, match->target, value);
-	}
-	else if (match)
-	{
-		int threshold = match->input_start + (match->input_end - match->input_start) / 2;
-		port_map_button(pad, match->target,
-			match->input_end < match->input_start ? value <= threshold : value >= threshold);
-	}
-	pad->axis_match[code] = (signed char)found;
 }
 
 /* Round to the nearest trigger byte. Earlier scaling may already have

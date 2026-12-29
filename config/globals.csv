@@ -1,49 +1,49 @@
 address,name,description
 00386ad8,g_sound_processor_restart_count,Counts how often the sound library had to restart both signal processors of the console.
-00411e1c,g_havok_timing_end_label,Supplies the Fd label written after the last mark in a saved timing stream.
-00411fa8,g_havok_type_descriptor_callback_table,Lists the callbacks that create type descriptors and export their descriptions.
-00412368,g_havok_swept_shape_callback_table,Lists the callbacks for creating swept shapes and reading and applying their settings.
-00412420,g_havok_interpolation_ones,Supplies four ones for computing complementary weights in vector interpolation.
-004124a0,g_havok_vector_sign_mask,Selects the sign bit of each of four floats to extract or reverse vector signs.
-004124d0,g_havok_capsule_callback_table,Lists the callbacks that create capsules and read and write their descriptions.
-00412508,g_havok_sphere_callback_table,"Lists the callbacks that create spheres, export their descriptions and apply user values."
-00412550,g_havok_transform_shape_callback_table,Lists the callbacks that create and describe a child shape placed by a transform.
-004125c0,g_havok_sweep_quantization_bias,Shifts scaled sweep coordinates so their integer parts can be extracted as 16-bit words.
-004125d0,g_havok_sweep_box_ceiling,Caps scaled box coordinates at 65532 before the sweep assigns endpoint bits.
-004125e0,g_havok_sweep_coordinate_floor,Sets zero as the minimum scaled sweep coordinate before conversion to 16-bit words.
-004125f0,g_havok_sweep_cast_ceiling,Caps ray starts and moving box corners at 65531 before sweep casts.
-00412ff0,g_havok_default_collision_mask_table,Sets every bit in the first collision mask and clears the other 31 masks in a new filter.
-00413090,g_havok_mask_filter_callback_table,Lists the callbacks for creating a collision mask filter and importing and exporting its settings.
-00413178,g_havok_child_wrapper_callback_table,Lists the callbacks for creating and describing a wrapper around a child shape.
-004131fc,g_havok_multisphere_callback_table,Lists the callbacks for creating a multisphere shape and managing its array of sphere descriptions.
-00413264,g_havok_triangle_callback_table,"Lists the callbacks for creating triangle shapes, exporting their descriptions and applying user values."
-004132b4,g_havok_convex_hull_callback_table,Lists the callbacks for creating convex hulls and managing storage for their descriptions.
-00413324,g_havok_shape_list_callback_table,"Lists the callbacks for creating shape lists and exporting, applying and releasing their descriptions."
-00413394,g_havok_tree_shape_callback_table,Lists the callbacks for creating and describing shapes that pair a child with tree code.
-004133e0,g_havok_paired_shape_callback_table,"Lists the callbacks for creating paired shapes, exporting their descriptions and applying user values."
-00413428,g_havok_box_shape_callback_table,"Lists the callbacks for creating box shapes, exporting their descriptions and applying user values."
-00413460,g_havok_box_tag_sign_table,Maps each support tag to the three signs used to recover a box corner from its half extents.
-004134e0,g_havok_box_vertex_sign_table,Supplies signs for all eight box vertices while preserving the radius in the fourth component.
-004135c0,g_havok_first_box_axis_table,Gives the edge axis of the first box for each edge pair and cycles through the axes beside a face.
-004135e4,g_havok_second_box_axis_table,Gives the edge axis of the second box for each of the nine pairs of edge directions.
-00413610,g_havok_box_contact_sign_table,Supplies the signs that reconstruct a box corner from the corner bits of a contact key.
-00413690,g_havok_box_corner_flip_table,Lists the masks that flip corner bits when testing additional contacts on a box face.
+00411e1c,g_physlib_timing_end_label,Supplies the Fd label written after the last mark in a saved timing stream.
+00411fa8,g_physlib_type_descriptor_callback_table,Lists the callbacks that create type descriptors and export their descriptions.
+00412368,g_physlib_swept_shape_callback_table,Lists the callbacks for creating swept shapes and reading and applying their settings.
+00412420,g_physlib_interpolation_ones,Supplies four ones for computing complementary weights in vector interpolation.
+004124a0,g_physlib_vector_sign_mask,Selects the sign bit of each of four floats to extract or reverse vector signs.
+004124d0,g_physlib_capsule_callback_table,Lists the callbacks that create capsules and read and write their descriptions.
+00412508,g_physlib_sphere_callback_table,"Lists the callbacks that create spheres, export their descriptions and apply user values."
+00412550,g_physlib_transform_shape_callback_table,Lists the callbacks that create and describe a child shape placed by a transform.
+004125c0,g_physlib_sweep_quantization_bias,Shifts scaled sweep coordinates so their integer parts can be extracted as 16-bit words.
+004125d0,g_physlib_sweep_box_ceiling,Caps scaled box coordinates at 65532 before the sweep assigns endpoint bits.
+004125e0,g_physlib_sweep_coordinate_floor,Sets zero as the minimum scaled sweep coordinate before conversion to 16-bit words.
+004125f0,g_physlib_sweep_cast_ceiling,Caps ray starts and moving box corners at 65531 before sweep casts.
+00412ff0,g_physlib_default_collision_mask_table,Sets every bit in the first collision mask and clears the other 31 masks in a new filter.
+00413090,g_physlib_mask_filter_callback_table,Lists the callbacks for creating a collision mask filter and importing and exporting its settings.
+00413178,g_physlib_child_wrapper_callback_table,Lists the callbacks for creating and describing a wrapper around a child shape.
+004131fc,g_physlib_multisphere_callback_table,Lists the callbacks for creating a multisphere shape and managing its array of sphere descriptions.
+00413264,g_physlib_triangle_callback_table,"Lists the callbacks for creating triangle shapes, exporting their descriptions and applying user values."
+004132b4,g_physlib_convex_hull_callback_table,Lists the callbacks for creating convex hulls and managing storage for their descriptions.
+00413324,g_physlib_shape_list_callback_table,"Lists the callbacks for creating shape lists and exporting, applying and releasing their descriptions."
+00413394,g_physlib_tree_shape_callback_table,Lists the callbacks for creating and describing shapes that pair a child with tree code.
+004133e0,g_physlib_paired_shape_callback_table,"Lists the callbacks for creating paired shapes, exporting their descriptions and applying user values."
+00413428,g_physlib_box_shape_callback_table,"Lists the callbacks for creating box shapes, exporting their descriptions and applying user values."
+00413460,g_physlib_box_tag_sign_table,Maps each support tag to the three signs used to recover a box corner from its half extents.
+004134e0,g_physlib_box_vertex_sign_table,Supplies signs for all eight box vertices while preserving the radius in the fourth component.
+004135c0,g_physlib_first_box_axis_table,Gives the edge axis of the first box for each edge pair and cycles through the axes beside a face.
+004135e4,g_physlib_second_box_axis_table,Gives the edge axis of the second box for each of the nine pairs of edge directions.
+00413610,g_physlib_box_contact_sign_table,Supplies the signs that reconstruct a box corner from the corner bits of a contact key.
+00413690,g_physlib_box_corner_flip_table,Lists the masks that flip corner bits when testing additional contacts on a box face.
 004136a8,g_triangle_corner_tables,
-004136b0,g_havok_triangle_neighbor_table,Gives the previous and next triangle corner indices for tracing edges around a vertex.
-004137f4,g_havok_transform_volume_callback_table,Lists the callbacks for creating query volumes and reading and applying placed shape descriptions.
-00413bf8,g_havok_world_callback_table,"Lists the callbacks for creating a physics world, exchanging settings and collecting object references."
-00414108,g_havok_rigid_body_callback_table,"Lists the callbacks that create rigid bodies, exchange motion descriptions and release properties."
-004144c4,g_havok_box_volume_callback_table,Lists the callbacks for creating box query volumes and reading and applying their bounds.
-004145f8,g_havok_ragdoll_callback_table,Lists the callbacks for creating ragdoll joints and importing and exporting their descriptions.
-004147c8,g_havok_limited_hinge_callback_table,Lists the callbacks for creating limited hinges and reading and writing their settings.
-004148e0,g_havok_hinge_callback_table,Lists the callbacks for creating hinges and importing and exporting their descriptions.
-00414958,g_havok_ball_socket_callback_table,Lists the callbacks for creating ball and socket joints and exchanging their settings.
-00414a08,g_havok_motion_deactivator_callback_table,Lists the callbacks for creating motion deactivators and exchanging their sleep settings.
-00414b0c,g_havok_spring_callback_table,Lists the callbacks for creating springs and importing and exporting their descriptions.
-00414c08,g_havok_prismatic_joint_callback_table,Lists the callbacks for creating prismatic joints and reading and writing their settings.
-00415120,g_havok_motion_xyz_mask,Preserves the first three components of velocity and spin vectors and clears the fourth.
-004153f4,g_havok_solver_jacobian_count_label,Labels the Jacobian count written to the timing stream after solving island constraints.
-00415404,g_havok_shared_deactivator_callback_table,Lists the type callbacks for the shared deactivator that rejects both sleep tests.
+004136b0,g_physlib_triangle_neighbor_table,Gives the previous and next triangle corner indices for tracing edges around a vertex.
+004137f4,g_physlib_transform_volume_callback_table,Lists the callbacks for creating query volumes and reading and applying placed shape descriptions.
+00413bf8,g_physlib_world_callback_table,"Lists the callbacks for creating a physics world, exchanging settings and collecting object references."
+00414108,g_physlib_rigid_body_callback_table,"Lists the callbacks that create rigid bodies, exchange motion descriptions and release properties."
+004144c4,g_physlib_box_volume_callback_table,Lists the callbacks for creating box query volumes and reading and applying their bounds.
+004145f8,g_physlib_ragdoll_callback_table,Lists the callbacks for creating ragdoll joints and importing and exporting their descriptions.
+004147c8,g_physlib_limited_hinge_callback_table,Lists the callbacks for creating limited hinges and reading and writing their settings.
+004148e0,g_physlib_hinge_callback_table,Lists the callbacks for creating hinges and importing and exporting their descriptions.
+00414958,g_physlib_ball_socket_callback_table,Lists the callbacks for creating ball and socket joints and exchanging their settings.
+00414a08,g_physlib_motion_deactivator_callback_table,Lists the callbacks for creating motion deactivators and exchanging their sleep settings.
+00414b0c,g_physlib_spring_callback_table,Lists the callbacks for creating springs and importing and exporting their descriptions.
+00414c08,g_physlib_prismatic_joint_callback_table,Lists the callbacks for creating prismatic joints and reading and writing their settings.
+00415120,g_physlib_motion_xyz_mask,Preserves the first three components of velocity and spin vectors and clears the fourth.
+004153f4,g_physlib_solver_jacobian_count_label,Labels the Jacobian count written to the timing stream after solving island constraints.
+00415404,g_physlib_shared_deactivator_callback_table,Lists the type callbacks for the shared deactivator that rejects both sleep tests.
 0043e86c,g_version_compatibility_table,Lists the build strings accepted when checking saved game states and cache headers.
 0043e8a8,g_texture_usage_flags_table,"Maps each usage index to the device flags for creating 2D, cube and volume textures."
 0043e8d8,g_device_palette_size_table,Maps palette size indices to the device codes used when allocating a palette.
@@ -1135,8 +1135,8 @@ address,name,description
 00453e04,g_matchmaking_hopper_download_filename,Holds the wide filename sent in the request for the matchmaking hopper file.
 00453e34,g_matchmaking_hopper_descriptions_path_literal,Holds the multiplayer resource path for matchmaking hopper descriptions.
 00453e60,g_matchmaking_hopper_cache_filename,Holds the filename appended to the cache drive root for the local matchmaking hopper file.
-00455940,g_havok_vector_absolute_value_mask,Clears the sign bits of four floating-point components to take their absolute values.
-00455978,g_havok_component_placement_direction_table,Lists the zero offset and 26 directions tried when seeking a clear position for a rigid body.
+00455940,g_physlib_vector_absolute_value_mask,Clears the sign bits of four floating-point components to take their absolute values.
+00455978,g_physlib_component_placement_direction_table,Lists the zero offset and 26 directions tried when seeking a clear position for a rigid body.
 00455b40,g_actor_kind_prophet_name,Names the prophet actor type in both the AI definitions and the script type list.
 00455b50,g_actor_kind_sentinel_name,Supplies the name for the sentinel actor type.
 00455b5c,g_actor_kind_flood_name,Supplies the name for the flood actor type.
@@ -1345,7 +1345,7 @@ address,name,description
 0045dd80,g_render_screen_base_width,Holds the 640-pixel width used to calculate the scaled screen bounds.
 0045dddc,g_math_real_pi,Read-only floating-point constant equal to pi used to initialize lighting and vector angle globals.
 0045df64,g_unit_animation_weight_scale,Holds the factor of 1/128 that converts periodic and channel weight bytes to animation weights.
-0045df78,g_havok_mass_ratio_floor,Holds the lower mass ratio limit of 1/16 for contact scaling.
+0045df78,g_physlib_mass_ratio_floor,Holds the lower mass ratio limit of 1/16 for contact scaling.
 0045e098,g_camera_first_person_fov_limit,Holds the upper limit of 110 degrees in radians for the first-person field of view.
 0045e4c8,g_camera_height_adjustment_guard,"Holds the lowest float as a double, keeping the camera height adjustment disabled."
 0045e628,g_view_fallback_horizontal_fov,Holds the 70-degree horizontal field of view in radians used when no camera placement is supplied.
@@ -1353,25 +1353,25 @@ address,name,description
 0045e638,g_character_flight_rest_threshold,Holds the angular speed threshold of two degrees per second in radians for the flight rest test.
 0045e64c,g_ai_forward_cone_half_angle,Holds the three-degree half angle in radians for the nine forward samples.
 0045e650,g_ai_outer_radial_angle,Holds the angle in radians for the ring of eight directions 55 degrees from forward.
-00461ddc,g_havok_pool_oversized_free_handler,Callback invoked when freeing a block larger than the Havok page pool limit.
-00461de0,g_havok_base_type_descriptor_name,Type name string passed to the root Havok type descriptor.
-00461de4,g_havok_object_name_registry_registration,Startup registration record for the Havok object name registry service.
-00461df0,g_havok_library_startup_callback,Function pointer called to initialize the Havok library during simulation start.
-00461df4,g_havok_library_shutdown_callback,Function pointer called to shut down the Havok library during simulation stop.
-00461df8,g_havok_startup_hook_registration,Startup registration record for the Havok startup hook service.
-00461e04,g_havok_timing_buffer_registration,Startup registration record for the Havok timing buffer owner service.
-00461e14,g_havok_timing_stream_open_label,Tag string written at the beginning of a saved Havok timing stream.
-00461e18,g_havok_timing_stream_close_label,Tag string written at the end of a saved Havok timing stream.
-00461e7c,g_havok_processor_clock_registration,Startup registration record for the Havok processor clock service.
-00461ea0,g_havok_identity_transform,Aligned 4x4 identity transform matrix used across Havok geometry and solver routines.
-00461ee0,g_havok_array_service_registration,Startup registration record for the Havok array service.
-00461eec,g_havok_default_convex_radius,Default collision radius copied into newly constructed Havok convex shape descriptions.
-00461f08,g_havok_tree_agent_reuse_enabled,Flag allowing Havok tree collision agents to reuse cached children within movement tolerance.
-00461f0c,g_havok_convex_pair_test_callback,Callback testing whether two Havok shape kinds are handled by a convex pair agent.
-00461f10,g_havok_box_edge_epsilon,Floating-point epsilon tolerance used to test interior box edge intersections.
-00461f20,g_havok_penetration_height_tolerance,Four-lane SIMD tolerance vector (0.001) testing face height convergence in convex penetration queries.
-00466de4,g_havok_pointer_array_registration,Startup registration record for the Havok pointer array service.
-00466df0,g_havok_text_record_registration,Startup registration record for the Havok text record service.
+00461ddc,g_physlib_pool_oversized_free_handler,Callback invoked when freeing a block larger than the physics library's page pool limit.
+00461de0,g_physlib_base_type_descriptor_name,Type name string passed to the physics library's root type descriptor.
+00461de4,g_physlib_object_name_registry_registration,Startup registration record for the physics library's object name registry service.
+00461df0,g_physlib_startup_callback,Function pointer called to initialize the physics library during simulation start.
+00461df4,g_physlib_shutdown_callback,Function pointer called to shut down the physics library during simulation stop.
+00461df8,g_physlib_startup_hook_registration,Startup registration record for the physics library's startup hook service.
+00461e04,g_physlib_timing_buffer_registration,Startup registration record for the physics library's timing buffer owner service.
+00461e14,g_physlib_timing_stream_open_label,Tag string written at the beginning of a saved timing stream of the physics library.
+00461e18,g_physlib_timing_stream_close_label,Tag string written at the end of a saved timing stream of the physics library.
+00461e7c,g_physlib_processor_clock_registration,Startup registration record for the physics library's processor clock service.
+00461ea0,g_physlib_identity_transform,Aligned 4x4 identity transform matrix used across the physics library's geometry and solver routines.
+00461ee0,g_physlib_array_service_registration,Startup registration record for the physics library's array service.
+00461eec,g_physlib_default_convex_radius,Default collision radius copied into new descriptions of convex shapes in the physics library.
+00461f08,g_physlib_tree_agent_reuse_enabled,Flag allowing the physics library's tree collision agents to reuse cached children within movement tolerance.
+00461f0c,g_physlib_convex_pair_test_callback,Callback testing whether two shape kinds of the physics library are handled by a convex pair agent.
+00461f10,g_physlib_box_edge_epsilon,Floating-point epsilon tolerance used to test interior box edge intersections.
+00461f20,g_physlib_penetration_height_tolerance,Four-lane SIMD tolerance vector (0.001) testing face height convergence in convex penetration queries.
+00466de4,g_physlib_pointer_array_registration,Startup registration record for the physics library's pointer array service.
+00466df0,g_physlib_text_record_registration,Startup registration record for the physics library's text record service.
 00467000,g_lightmap_active_palette_index,"Index of the most recently bound lightmap palette, or -1 when cleared."
 00467008,g_render_flicker_filter_level,"Last flicker filter level applied to the render device, or -1 before first set."
 0046700c,g_render_soft_display_filter_state,"Last soft display filter setting applied to the render device, or -1 before first set."
@@ -1566,7 +1566,7 @@ address,name,description
 0046e48c,g_async_file_max_write_bytes,Caps the maximum number of bytes written in a single asynchronous file task step.
 0046e490,g_network_heap_small_bucket_table,Defines the small allocation size classes (4 to 960 bytes) for the network paged heap allocator.
 0046e690,g_network_heap_large_bucket_table,Defines the large allocation size classes (1 KB to 64 KB) for the network paged heap allocator.
-0046e7a0,g_network_heap_bucket_scale_table,Supplies four power-of-four scaling factors passed to the network paged heap allocator.
+0046e7a0,g_network_heap_bit_vector_sizes,"Gives the lengths, in 32-bit words, of the bit vectors in which the allocator of the network heap marks the blocks of a page."
 0046e7b8,g_online_player_data,
 0046eeb8,g_actor_behavior_handler_table,Maps each actor behavior type index to its handler descriptor.
 0046f348,g_actor_behavior_decision_stamp,Tracks the decision step counter used to mark rejected or disabled behavior handlers.
@@ -1581,7 +1581,7 @@ address,name,description
 0046f3b4,g_actor_behavior_melee_mask,Holds the allowed actor state bitmask for the melee attack behavior.
 0046f3b8,g_actor_behavior_leap_melee_mask,Holds the allowed actor state bitmask for the leap melee attack behavior.
 0046f3bc,g_actor_behavior_vehicle_ram_mask,Holds the allowed actor state bitmask for the vehicle ramming behavior.
-0046f3c0,g_actor_behavior_vehicle_charge_mask,Holds the allowed actor state bitmask for the vehicle charge pursuit behavior.
+0046f3c0,g_actor_behavior_vehicle_charging_mask,Holds the allowed actor state bitmask for the vehicle charge pursuit behavior.
 0046f3c4,g_actor_behavior_cover_mask,Holds the allowed actor state bitmask shared by the take-cover and peek behaviors.
 0046f3c8,g_actor_behavior_vehicle_reposition_mask,Holds the allowed actor state bitmask for the vehicle reposition behavior.
 0046f3cc,g_actor_behavior_rally_range_trigger_mask,Holds the allowed actor state bitmask for the rally range trigger.
@@ -1601,7 +1601,7 @@ address,name,description
 0046f66c,g_actor_behavior_formation_mask,Holds the allowed actor state bitmask for the joint formation behavior.
 0046f670,g_actor_behavior_standby_child_table,Lists the five child behaviors evaluated by the standby actor behavior group.
 0046f6d4,g_actor_behavior_standby_mask,Holds the allowed actor state bitmask for the standby behavior group.
-0046f6d8,g_actor_behavior_tracking_mask,Holds the allowed actor state bitmask for the target tracking behavior.
+0046f6d8,g_actor_behavior_track_target_mask,Holds the allowed actor state bitmask for the target tracking behavior.
 0046f6dc,g_actor_behavior_enemy_body_mask,Holds the allowed actor state bitmask for the visit-enemy-body behavior.
 0046f6e0,g_actor_behavior_ally_body_mask,Holds the allowed actor state bitmask for the visit-ally-body behavior.
 0046f6e4,g_actor_behavior_postcombat_child_table,Lists the two child behaviors evaluated during the initial postcombat phase.
@@ -1620,8 +1620,8 @@ address,name,description
 0046f7f0,g_actor_behavior_retreat_group_child_table,Lists the four child behaviors evaluated by the retreat actor behavior group.
 0046f840,g_actor_behavior_retreat_group_mask,Holds the allowed actor state bitmask for the retreat behavior group.
 0046f848,g_actor_behavior_root_child_table,Lists the 26 top-level child behaviors evaluated by the root actor behavior group.
-0046fa50,g_actor_behavior_search_child_table,Lists the five child behaviors evaluated by the target search actor behavior group.
-0046fab4,g_actor_behavior_search_mask,Holds the allowed actor state bitmask for the target search behavior group.
+0046fa50,g_actor_behavior_target_search_child_table,Lists the five child behaviors evaluated by the target search actor behavior group.
+0046fab4,g_actor_behavior_target_search_mask,Holds the allowed actor state bitmask for the target search behavior group.
 0046fab8,g_actor_behavior_after_search_mask,Holds the allowed actor state bitmask for the after-search reposition behavior.
 0046fabc,g_actor_behavior_share_sightings_mask,Holds the allowed actor state bitmask for the joint share-sightings behavior.
 0046fac0,g_actor_behavior_search_area_mask,Holds the allowed actor state bitmask for the search-area behavior.
@@ -1632,7 +1632,7 @@ address,name,description
 0046fad8,g_actor_behavior_cover_group_child_table,Lists the eight child behaviors and triggers evaluated by the cover actor behavior group.
 0046fb78,g_actor_behavior_cover_group_mask,Holds the allowed actor state bitmask for the cover behavior group.
 0046fb7c,g_actor_behavior_impulse_mask,Holds the allowed actor state bitmask for the impulse reaction behavior.
-0046fb80,g_actor_behavior_suppress_mask,Holds the allowed actor state bitmask for the suppressive fire behavior.
+0046fb80,g_actor_behavior_suppressive_fire_mask,Holds the allowed actor state bitmask for the suppressive fire behavior.
 0046fb84,g_actor_behavior_stalk_mask,Holds the allowed actor state bitmask for the joint stalking behavior.
 0046fb88,g_actor_behavior_inspect_mask,Holds the allowed actor state bitmask for the position inspection behavior.
 0046fb8c,g_actor_behavior_vehicle_crouch_trigger_mask,Holds the allowed actor state bitmask for the vehicle crouch trigger.
@@ -1652,7 +1652,7 @@ address,name,description
 0046fbd4,g_actor_behavior_support_ally_mask,Holds the allowed actor state bitmask for the support-ally behavior.
 0046fbd8,g_actor_behavior_vehicle_board_mask,Holds the allowed actor state bitmask for the vehicle boarding behavior.
 0046fbdc,g_actor_behavior_deploy_max_range,Sets the maximum distance from an actor when searching for a weapon deployment firing position.
-0046fbe0,g_actor_behavior_prop_spacing_mask,Holds the allowed actor state bitmask for the behavior that keeps spacing from its target prop.
+0046fbe0,g_actor_behavior_close_approach_mask,Holds the allowed actor states for the behavior that brings an actor close to its target.
 0046fbe4,g_actor_behavior_result_none,Holds the sentinel return code (-1) indicating no behavior was chosen or the current one ended.
 0046fbe8,g_actor_behavior_result_continue,Holds the sentinel return code (-2) indicating the currently running child behavior should continue.
 0046fbec,g_actor_behavior_result_abort,Holds the sentinel return code (-3) signaling that a child ended and its parent group should exit.
@@ -1853,16 +1853,16 @@ address,name,description
 00479864,g_null_memory_allocator,Provides a no-op allocator for record pools built in existing storage.
 00479868,g_particle_tag_interface,Reads and renders particle tag definitions through the shared particle interface.
 00479874,g_particle_model_tag_interface,Reads and renders particle model tag definitions through the shared particle interface.
-00479880,g_havok_memory_initialized,Indicates whether the Havok memory pools are currently initialized.
-00479884,g_havok_last_rebuild_time,Stores the game time of the last Havok simulation rebuild during memory relief.
-00479888,g_havok_memory_block,Holds the page-aligned virtual memory block backing the Havok allocators.
-0047988c,g_havok_borrowed_texture_block,Stores the texture cache memory block borrowed for the Havok physical overflow pool.
-00479890,g_havok_memory_phase,Selects whether Havok allocations use the startup fixed pool or the runtime pools.
-00479894,g_havok_startup_pool,Points to the fixed Havok memory allocator used during physics startup.
-00479898,g_havok_runtime_pool,Points to the primary page-pool allocator used by Havok at runtime.
-0047989c,g_havok_scratch_pool,Points to the Havok overflow allocator placed in the AI scratch buffer.
-004798a0,g_havok_physical_pool,Points to the Havok overflow allocator backed by borrowed physical memory.
-004798b0,g_havok_game_allocator,Provides the game allocator instance that routes Havok allocations across pools.
+00479880,g_physlib_memory_initialized,Indicates whether the physics library's memory pools are currently initialized.
+00479884,g_physlib_last_rebuild_time,Stores the game time of the last rebuild of the physics simulation during memory relief.
+00479888,g_physlib_memory_block,Holds the page-aligned virtual memory block backing the physics library's allocators.
+0047988c,g_physlib_borrowed_texture_block,Stores the texture cache memory block borrowed for the physics library's physical overflow pool.
+00479890,g_physlib_memory_phase,Selects whether the physics library's allocations use the startup fixed pool or the runtime pools.
+00479894,g_physlib_startup_pool,Points to the physics library's fixed memory allocator used during physics startup.
+00479898,g_physlib_runtime_pool,Points to the primary page-pool allocator used by the physics library at runtime.
+0047989c,g_physlib_scratch_pool,Points to the physics library's overflow allocator placed in the AI scratch buffer.
+004798a0,g_physlib_physical_pool,Points to the physics library's overflow allocator backed by borrowed physical memory.
+004798b0,g_physlib_game_allocator,Provides the game allocator instance that routes the physics library's allocations across pools.
 0047d8e0,g_surface_material_none,Holds the constant invalid surface material index used when no material applies.
 0047d8e4,g_texture_cache_memory_source,Borrows and returns texture cache blocks as a memory source for loop allocators.
 0047d8f0,g_juggernaut_engine,Implements the Juggernaut multiplayer game engine instance.
@@ -1968,25 +1968,25 @@ address,name,description
 0047eeb8,g_actor_behavior_vehicle_board,Defines the behavior that boards an enemy vehicle to strike or eject the rider.
 0047ef08,g_actor_behavior_vehicle_melee,Defines the behavior that hovers above a target vehicle and performs a melee strike.
 0047ef58,g_actor_behavior_deploy_weapon,"Defines the behavior that moves to a firing position, deploys a weapon and mounts it."
-0047efa8,g_actor_behavior_keep_distance,Defines the behavior that keeps an actor at a safe standoff distance from enemy targets.
+0047efa8,g_actor_behavior_close_approach,Defines the behavior that brings an actor close to its target.
 0047eff8,g_actor_behavior_path_recovery,Defines the behavior that probes clear headings to recover an actor stuck off path.
-0047f044,g_havok_timing_recorder,Points to the optional timing recorder that captures per-step Havok performance marks.
-0047f048,g_havok_bsp_rigid_body,Points to the fixed Havok rigid body representing the active structure BSP geometry.
-0047f04c,g_havok_save_load_depth,Tracks the nesting depth of save or load callbacks suspending Havok simulation.
-0047f050,g_havok_world_entity_count,Counts the rigid body entities currently inserted into the Havok physics world.
-0047f054,g_havok_objects_rebuild_time,Records the game tick when Havok last rebuilt all object physics components.
-0047f058,g_havok_components_enabled,Indicates whether Havok physics simulation and component attachment are active.
-0047f059,g_havok_bsp_body_enabled,"Is clear while a save or a load keeps the structure BSP's rigid body out of the Havok world."
-0047f05a,g_havok_rebuilding_simulation,Indicates that Havok is restarting for memory recovery and skips scenery map rebuilds.
-0047f05b,g_havok_cleanup_in_progress,"Prevents re-entrant Havok memory relief, island recovery or shutdown passes."
-0047f05c,g_havok_contact_margin,Holds the world-unit collision tolerance margin used by Havok shapes and sweeps.
-0047f068,g_havok_bsp_polygon_margin,Holds the convex sweep radius applied to each Havok BSP surface vertex shape.
-0047f06d,g_havok_bsp_wrap_shape_enabled,Controls whether the BSP collision shape is wrapped in a child shape wrapper.
-0047f06e,g_havok_contact_threshold_enabled,Controls whether the Havok world installs the pair filter and contact threshold listener.
-0047f06f,g_havok_swept_collision_enabled,"Enables swept collision shapes, swept pair agents and the contact speed limiter."
-0047f074,g_havok_contact_penetration_limit,Sets the negative penetration tolerance used by the Havok contact time search.
+0047f044,g_physlib_timing_recorder,Points to the optional timing recorder that captures the physics library's performance marks for each step.
+0047f048,g_physlib_bsp_rigid_body,Points to the fixed rigid body representing the active structure BSP geometry.
+0047f04c,g_physlib_save_load_depth,Tracks the nesting depth of save or load callbacks suspending the physics simulation.
+0047f050,g_physlib_world_entity_count,Counts the rigid body entities currently inserted into the physics world.
+0047f054,g_physlib_objects_rebuild_time,Records the game tick when the physics library last rebuilt all object physics components.
+0047f058,g_physlib_components_enabled,Indicates whether the physics simulation and component attachment are active.
+0047f059,g_physlib_bsp_body_enabled,"Is clear while a save or a load keeps the structure BSP's rigid body out of the physics world."
+0047f05a,g_physlib_rebuilding_simulation,Indicates that the physics library is restarting for memory recovery and skips scenery map rebuilds.
+0047f05b,g_physlib_cleanup_in_progress,"Prevents re-entrant physics memory relief, island recovery or shutdown passes."
+0047f05c,g_physlib_contact_margin,Holds the world-unit collision tolerance margin used by the physics library's shapes and sweeps.
+0047f068,g_physlib_bsp_polygon_margin,Holds the convex sweep radius applied to each vertex shape of a BSP surface.
+0047f06d,g_physlib_bsp_wrap_shape_enabled,Controls whether the BSP collision shape is wrapped in a child shape wrapper.
+0047f06e,g_physlib_contact_threshold_enabled,Controls whether the physics world installs the pair filter and contact threshold listener.
+0047f06f,g_physlib_swept_collision_enabled,"Enables swept collision shapes, swept pair agents and the contact speed limiter."
+0047f074,g_physlib_contact_penetration_limit,Sets the negative penetration tolerance used by the physics library's contact time search.
 0047f07a,g_impacts_effects_enabled,Controls whether physics impacts trigger sounds and particle effects.
-0047f07d,g_havok_island_listener_enabled,Controls whether the Havok world attaches the island collision listener on creation.
+0047f07d,g_physlib_island_listener_enabled,Controls whether the physics world attaches the island collision listener on creation.
 0047f080,g_saved_game_hdmu_map_path_ref,Points to the saved game map path string pointer for the hdmu map file.
 0047f088,g_sound_driver_effects,Holds the sound driver effects instance managing effect sends and I3DL2 parameters.
 0047f0d0,g_sound_stream_wma_codec,Holds the singleton WMA stream codec used to decode streamed music and audio.
@@ -2043,77 +2043,77 @@ address,name,description
 0047ffc0,g_animation_quaternion_sign_mask,Masks the float sign bit when aligning quaternions along the shorter blend arc.
 0047ffd0,g_actor_flight_max_pitch_sine,Limits the vertical sine component of a flying actor normalized steering direction.
 0047ffd8,g_render_device_default_capabilities,Holds default device capability words copied into runtime state on device creation or reset.
-00480118,g_havok_memory_allocator,Points to the active memory allocator instance used across the Havok physics library.
-0048011c,g_havok_object_name_registry,Points to the registry mapping Havok reference-counted objects to their assigned names.
-00480120,g_havok_base_type_descriptor,Defines the root Havok serializable type descriptor inherited by physics classes.
-00480148,g_havok_startup_service,Points to the registered Havok startup service initialized after all library services.
-0048014c,g_havok_library_started,Indicates whether the Havok physics library services are currently started.
-00480150,g_havok_timing_buffer_start,Points to the start of the Havok timing-mark recording buffer.
-00480154,g_havok_timing_buffer_cursor,Points to the current write cursor within the Havok timing-mark recording buffer.
-00480158,g_havok_timing_buffer_limit,Points 16 bytes before the end of the timing buffer; no mark is added beyond it.
-0048015c,g_havok_timing_buffer_end,Points just past the last byte of the timing buffer.
-00480160,g_havok_timing_buffer_owner,Holds the shared object that frees the timing buffer when it is destroyed.
-00480174,g_havok_service_registrations,Heads the list of records that create the shared services and say where each is stored.
-00480178,g_havok_error_handler,Holds the shared object that errors and warnings are reported to.
-0048017c,g_havok_output_streams,Holds the shared pair of text streams for normal output and errors.
-00480180,g_havok_stream_factory,Holds the shared object that opens the standard output streams by number.
-004801ac,g_havok_descriptor_type,Describes the class of the type descriptors themselves.
-004801d4,g_havok_processor_clock,Holds the shared clock that reads the time stamp counter of the processor.
-004801d8,g_havok_clock_ticks_per_second,"Holds the measured rate of the time stamp counter, 0 until the first measurement."
-004801e0,g_havok_zero_vector,Holds four zeros that weights and differences are compared with.
-0048027c,g_havok_swept_shape_type,Describes the class of swept shapes.
-004802a4,g_havok_array_service,"Holds the shared object that owns a list of eight-byte elements, empty at first."
-004802a8,g_havok_rounded_shape_type,"Describes the class of shapes with a radius, the parent of box, capsule, hull and sphere."
-004802d0,g_havok_rounded_shape_parent_type,Describes the class between all shapes and those with a radius; multispheres derive from it too.
-004802f8,g_havok_shape_base_type,Describes the class that all shapes derive from.
-00480320,g_havok_capsule_type,Describes the class of capsules.
-00480348,g_havok_sphere_type,Describes the class of spheres.
-00480370,g_havok_transform_shape_type,Describes the class of shapes that place a child shape by a transform.
-00480398,g_havok_tree_update_in_place,Tells the tree agent to update its child agents in place instead of rebuilding the list.
-00480399,g_havok_box_neighbor_edges_enabled,Tells the box contact generator to add contacts of the edges beside a face too.
-0048039c,g_havok_mask_filter_type,Describes the class of the collision filter that tests group masks.
-004803c4,g_havok_shape_collection_type,Describes the base class of shapes that hold several child shapes.
-004803ec,g_havok_child_wrapper_type,Describes the class of shapes that wrap one child shape.
-00480414,g_havok_shape_reference_type,"Describes the class of shapes that refer to another shape, the parent of the tree shape."
-0048043c,g_havok_multisphere_type,Describes the class of shapes made of several spheres.
-00480464,g_havok_triangle_type,Describes the class of triangle shapes.
-0048048c,g_havok_convex_hull_type,Describes the class of convex hull shapes.
-004804b4,g_havok_shape_list_type,Describes the class of shapes that are a list of other shapes.
-004804dc,g_havok_contact_listener_type,Describes the class of shapes that listen for their contacts.
-00480504,g_havok_tree_shape_type,Describes the class of shapes that search their children through a tree.
-0048052c,g_havok_paired_shape_type,Describes the class of shapes made of a pair of shapes.
-00480554,g_havok_box_shape_type,Describes the class of box shapes.
-0048057c,g_havok_filter_type,Describes the base class of collision filters; the world takes such an object as its filter.
-004805a4,g_havok_empty_pair_agent,"Holds the shared agent that does nothing, for shape pairs that a filter excludes."
-004805b8,g_havok_transform_volume_type,Describes the class of query volumes with a shape and a transform.
-004805e0,g_havok_world_type,Describes the class of physics worlds.
-00480608,g_havok_rigid_body_type,Describes the class of rigid bodies; the world inserts such objects as entities.
-00480630,g_havok_box_volume_type,Describes the class of query volumes given by a lowest and a highest corner.
-00480658,g_havok_ragdoll_type,Describes the class of ragdoll joints.
-00480680,g_havok_limited_hinge_type,Describes the class of hinge joints with angle limits.
-004806a8,g_havok_hinge_type,Describes the class of plain hinge joints.
-004806d0,g_havok_ball_socket_type,Describes the class of ball and socket joints.
-004806f8,g_havok_motion_deactivator_type,Describes the class of deactivators that put a body to sleep by how little it moves.
-00480720,g_havok_spring_type,Describes the class of spring joints.
-00480748,g_havok_prismatic_type,Describes the class of joints that slide along one axis.
-00480770,g_havok_mass_scaled_contact_table,Points to the method table that a contact with scaled body masses takes.
-00480880,g_havok_velocity_bias_contact_table,Points to the method table that a contact with an added velocity takes.
-00480990,g_havok_unmodified_contact_table,Points to the method table of a plain contact; only such a contact may take a modifier.
-00480aa0,g_havok_property_type,Describes the record of one object property: a key and a value.
-00480ac8,g_havok_world_object_type,Describes the base class of the entities and query volumes in a world.
-00480af0,g_havok_query_volume_type,Describes the base class of volumes that track overlaps.
-00480b18,g_havok_placed_shape_type,"Describes the class of query shapes with a transform, the parent of the transform volume."
-00480b40,g_havok_entity_type,"Describes the class of physics entities, the parent of rigid bodies."
-00480b68,g_havok_action_type,Describes the base class of world actions.
-00480b90,g_havok_constraint_type,Describes the base class of constraints.
-00480bb8,g_havok_shared_deactivator,Holds the one deactivator shared by all entities that never go to sleep.
-00480bc0,g_havok_joint_base_type,Describes the class between constraints and the six kinds of joints.
-00480be8,g_havok_entity_deactivator_type,Describes the parent class of the motion deactivator and the shared deactivator.
-00480c10,g_havok_deactivator_base_type,Describes the class at the root of the deactivators.
-00480c38,g_havok_shared_deactivator_type,Describes the class of the deactivator that never lets a body sleep.
-00484b40,g_havok_pointer_array_service,"Holds the shared object that owns a list of pointers, made at startup."
-00484b44,g_havok_text_record_service,"Holds the shared object that owns a list of text records, made at startup."
-00484b4c,g_havok_default_filter_type,Describes the class of the default collision filter.
+00480118,g_physlib_memory_allocator,Points to the active memory allocator instance used across the physics library.
+0048011c,g_physlib_object_name_registry,Points to the registry mapping the physics library's reference-counted objects to their assigned names.
+00480120,g_physlib_base_type_descriptor,Defines the physics library's root type descriptor inherited by physics classes.
+00480148,g_physlib_startup_service,Points to the physics library's registered startup service initialized after all library services.
+0048014c,g_physlib_started,Indicates whether the physics library's services are currently started.
+00480150,g_physlib_timing_buffer_start,Points to the start of the physics library's buffer for timing marks.
+00480154,g_physlib_timing_buffer_cursor,Points to the current write cursor within the physics library's buffer for timing marks.
+00480158,g_physlib_timing_buffer_limit,Points 16 bytes before the end of the timing buffer; no mark is added beyond it.
+0048015c,g_physlib_timing_buffer_end,Points just past the last byte of the timing buffer.
+00480160,g_physlib_timing_buffer_owner,Holds the shared object that frees the timing buffer when it is destroyed.
+00480174,g_physlib_service_registrations,Heads the list of records that create the shared services and say where each is stored.
+00480178,g_physlib_error_handler,Holds the shared object that errors and warnings are reported to.
+0048017c,g_physlib_output_streams,Holds the shared pair of text streams for normal output and errors.
+00480180,g_physlib_stream_factory,Holds the shared object that opens the standard output streams by number.
+004801ac,g_physlib_descriptor_type,Describes the class of the type descriptors themselves.
+004801d4,g_physlib_processor_clock,Holds the shared clock that reads the time stamp counter of the processor.
+004801d8,g_physlib_clock_ticks_per_second,"Holds the measured rate of the time stamp counter, 0 until the first measurement."
+004801e0,g_physlib_zero_vector,Holds four zeros that weights and differences are compared with.
+0048027c,g_physlib_swept_shape_type,Describes the class of swept shapes.
+004802a4,g_physlib_array_service,"Holds the shared object that owns a list of eight-byte elements, empty at first."
+004802a8,g_physlib_rounded_shape_type,"Describes the class of shapes with a radius, the parent of box, capsule, hull and sphere."
+004802d0,g_physlib_rounded_shape_parent_type,Describes the class between all shapes and those with a radius; multispheres derive from it too.
+004802f8,g_physlib_shape_base_type,Describes the class that all shapes derive from.
+00480320,g_physlib_capsule_type,Describes the class of capsules.
+00480348,g_physlib_sphere_type,Describes the class of spheres.
+00480370,g_physlib_transform_shape_type,Describes the class of shapes that place a child shape by a transform.
+00480398,g_physlib_tree_update_in_place,Tells the tree agent to update its child agents in place instead of rebuilding the list.
+00480399,g_physlib_box_neighbor_edges_enabled,Tells the box contact generator to add contacts of the edges beside a face too.
+0048039c,g_physlib_mask_filter_type,Describes the class of the collision filter that tests group masks.
+004803c4,g_physlib_shape_collection_type,Describes the base class of shapes that hold several child shapes.
+004803ec,g_physlib_child_wrapper_type,Describes the class of shapes that wrap one child shape.
+00480414,g_physlib_shape_reference_type,"Describes the class of shapes that refer to another shape, the parent of the tree shape."
+0048043c,g_physlib_multisphere_type,Describes the class of shapes made of several spheres.
+00480464,g_physlib_triangle_type,Describes the class of triangle shapes.
+0048048c,g_physlib_convex_hull_type,Describes the class of convex hull shapes.
+004804b4,g_physlib_shape_list_type,Describes the class of shapes that are a list of other shapes.
+004804dc,g_physlib_contact_listener_type,Describes the class of shapes that listen for their contacts.
+00480504,g_physlib_tree_shape_type,Describes the class of shapes that search their children through a tree.
+0048052c,g_physlib_paired_shape_type,Describes the class of shapes made of a pair of shapes.
+00480554,g_physlib_box_shape_type,Describes the class of box shapes.
+0048057c,g_physlib_filter_type,Describes the base class of collision filters; the world takes such an object as its filter.
+004805a4,g_physlib_empty_pair_agent,"Holds the shared agent that does nothing, for shape pairs that a filter excludes."
+004805b8,g_physlib_transform_volume_type,Describes the class of query volumes with a shape and a transform.
+004805e0,g_physlib_world_type,Describes the class of physics worlds.
+00480608,g_physlib_rigid_body_type,Describes the class of rigid bodies; the world inserts such objects as entities.
+00480630,g_physlib_box_volume_type,Describes the class of query volumes given by a lowest and a highest corner.
+00480658,g_physlib_ragdoll_type,Describes the class of ragdoll joints.
+00480680,g_physlib_limited_hinge_type,Describes the class of hinge joints with angle limits.
+004806a8,g_physlib_hinge_type,Describes the class of plain hinge joints.
+004806d0,g_physlib_ball_socket_type,Describes the class of ball and socket joints.
+004806f8,g_physlib_motion_deactivator_type,Describes the class of deactivators that put a body to sleep by how little it moves.
+00480720,g_physlib_spring_type,Describes the class of spring joints.
+00480748,g_physlib_prismatic_type,Describes the class of joints that slide along one axis.
+00480770,g_physlib_mass_scaled_contact_table,Points to the method table that a contact with scaled body masses takes.
+00480880,g_physlib_velocity_bias_contact_table,Points to the method table that a contact with an added velocity takes.
+00480990,g_physlib_unmodified_contact_table,Points to the method table of a plain contact; only such a contact may take a modifier.
+00480aa0,g_physlib_property_type,Describes the record of one object property: a key and a value.
+00480ac8,g_physlib_world_object_type,Describes the base class of the entities and query volumes in a world.
+00480af0,g_physlib_query_volume_type,Describes the base class of volumes that track overlaps.
+00480b18,g_physlib_placed_shape_type,"Describes the class of query shapes with a transform, the parent of the transform volume."
+00480b40,g_physlib_entity_type,"Describes the class of physics entities, the parent of rigid bodies."
+00480b68,g_physlib_action_type,Describes the base class of world actions.
+00480b90,g_physlib_constraint_type,Describes the base class of constraints.
+00480bb8,g_physlib_shared_deactivator,Holds the one deactivator shared by all entities that never go to sleep.
+00480bc0,g_physlib_joint_base_type,Describes the class between constraints and the six kinds of joints.
+00480be8,g_physlib_rigid_body_deactivator_type,Describes the parent class of the motion deactivator and the shared deactivator.
+00480c10,g_physlib_deactivator_base_type,Describes the class at the root of the deactivators.
+00480c38,g_physlib_shared_deactivator_type,Describes the class of the deactivator that never lets a body sleep.
+00484b40,g_physlib_pointer_array_service,"Holds the shared object that owns a list of pointers, made at startup."
+00484b44,g_physlib_text_record_service,"Holds the shared object that owns a list of text records, made at startup."
+00484b4c,g_physlib_default_filter_type,Describes the class of the default collision filter.
 00484ce8,g_render_device_capabilities,"Holds a copy of the fixed description of the graphics device, made when the device is created."
 00484dbc,g_default_palette,
 00484dc0,g_lightmap_stage_palette_indices,"Holds the lightmap palette set in each of the four texture stages, or -1."
@@ -2133,7 +2133,7 @@ address,name,description
 00485a46,g_object_shadows_rendering,Is true while the shadows of the objects in the view are drawn.
 00485a58,g_shader_input_context,"Points to the function values and lighting of the object whose shader inputs are read, or null."
 00485a5c,g_render_model_transform_table,"Points to the node transforms of the model being drawn, with the range each section uses."
-00485a74,g_bloom_mask_drawn,"Is true once the pass that marks glowing parts has begun, so that the bloom also uses the alpha."
+00485a74,g_bloom_mask_pass_started,"Is true once the pass that marks glowing parts has begun, so that the bloom also uses the alpha."
 00485a75,g_transparent_objects_rendering,"Is true while a batch of see-through objects is drawn, which keeps passes from clearing the target."
 00485a76,g_first_person_rendering,Is true while the first person arms and weapon are drawn over the view.
 00485a77,g_light_shader_rendering,Is true while a light's own shader is drawn into the target that then serves as its bitmap.
@@ -2326,7 +2326,7 @@ address,name,description
 004e6389,g_main_time_vblank_sync_override,Tells if frames are timed to vertical blanks while a movie plays; the movie player clears it.
 004e638c,g_main_time_last_game_time,"Holds the game time at the last frame, or 0 when no game was in progress."
 004e6390,g_main_time_last_tick_count,"Holds the system time of the last frame in milliseconds, widened to 64 bits."
-004e6398,g_main_time_last_frame_vblank_count,Holds the vertical blank the last frame ends on; network connections also use it as their clock.
+004e6398,g_main_time_last_frame_target_vblank,Holds the vertical blank the last frame ends on; network connections also use it as their clock.
 004e63a0,g_main_time_last_update_vblank_count,Holds the vertical blank count as it stood when the last frame's time was worked out.
 004e63a8,g_main_time_wait_begin_vblank_count,"Holds the vertical blank count, plus one, from just before the wait for the next frame."
 004e63b0,g_main_time_wait_end_vblank_count,"Holds the vertical blank count, plus one, from just after the wait for the next frame."
@@ -2421,7 +2421,7 @@ address,name,description
 004f0a4c,g_actor_behavior_requested_groups,Holds one bit for each behavior group that has requested behaviors in this decision.
 004f0a60,g_actor_behavior_child_nodes,"Lists the child behaviors of every group and actor type, one run after another."
 004f2cc0,g_actor_behavior_children_table,Gives the first child and child count of each behavior group for each actor type.
-004f55b0,g_havok_bsp_surface_shape,"Points to the searchable shape of the breakable surfaces in the structure, or is null."
+004f55b0,g_physlib_bsp_surface_shape,"Points to the searchable shape of the breakable surfaces in the structure, or is null."
 004f55b4,g_ai_temporary_memory_blocks,"Holds the address, size and use flag of the two large temporary buffers of the AI."
 004f55cc,g_ai_player_records,"Points to what the AI keeps about each player: the player, the unit and vehicle use."
 004f55d0,g_ai_shared_state,"Points to the global state of the AI, starting with whether it is active."
@@ -2461,7 +2461,7 @@ address,name,description
 00502124,g_player_betrayal_timers,Holds the times when the betrayal score and the boot count were last lowered.
 00502138,g_impact_lowest_sorted_position,"Holds the position of the last live entry in the sorted impact list, or -1."
 0050213c,g_impacts_by_priority,Lists the live impacts in order of priority; deleted ones are set to -1.
-005021bc,g_impact_component_iterator,Remembers the havok component where the scan for unbound contacts goes on in the next update.
+005021bc,g_impact_component_iterator,Remembers the physics component where the scan for unbound contacts goes on in the next update.
 005021d0,g_new_hud_function_context,"Holds the function context the HUD draws with, which takes its values from the HUD evaluator."
 00502248,g_mission_objective_states,"Points to the state of each campaign objective in the game state: hidden, shown or completed."
 0050224c,g_postgame_statistics_game_type,"Holds the game type of the finished game, which picks the columns of the postgame screen."
@@ -2603,12 +2603,12 @@ address,name,description
 00510c2c,g_game_state_allocator,Points to the allocator that places data arrays inside the game state.
 00510c3c,g_sound_driver_static_block,Points to the fixed 204-byte block kept for one kind of sound library object.
 00510c40,g_sound_driver_static_block_used,Set while the fixed block of the sound driver is handed out.
-00510c44,g_visibility_query_buffer,"Points to the memory of the two visibility queries, which the ai and Havok borrow as scratch space."
+00510c44,g_visibility_query_buffer,"Points to the memory of the two visibility queries, which the ai and the physics library borrow as scratch space."
 00510c48,g_visibility_query_buffer_borrowed,Set while the memory of the visibility queries is lent out as scratch space.
 00510c4c,g_new_hud_state,"Points to the game state block of the new HUD, with visibility, scale and anchors per player."
 00510c50,g_cutscene_globals,"Points to the cutscene state: whether one is playing, the letterbox and the titles showing."
 00510c54,g_game_time_globals,"Points to the game clock: the current tick, the ticks per second and the seconds per tick."
-00510c58,g_havok_memory_mode_locked,Keeps Havok from changing its memory source when a structure starts or stops; nothing here sets it.
+00510c58,g_physlib_memory_mode_locked,Keeps the physics library from changing its memory source when a structure starts or stops; nothing here sets it.
 00510c5c,g_camera_effects_globals,Points to the state of the screen fade and of the camera shakes of each local player.
 00510c60,g_screen_fade_uses_scenario_color,"Set while the fade uses the opening color, white or black by a scenario flag, and not a given color."
 00510c64,g_bink_allocation_count,Counts the entries in use in the table of Bink decoder allocations.
@@ -2630,20 +2630,20 @@ address,name,description
 0051e994,g_motion_sensor_globals,Points to the last ten motion sensor samples of each local player.
 0051e998,g_ui_heap,"Points to the memory pool of the user interface, or null when there is none."
 0051e99c,g_aim_assist_sort_settings,"Points to the settings, with their flags, by which the aiming candidates are being sorted."
-0051e9a0,g_havok_object_count,"Points to the number of objects that have a Havok component, kept in the game state."
-0051e9a4,g_physics_simulation_world,Points to the Havok world that all bodies are simulated in.
-0051e9a8,g_havok_island_listener,Points to the listener that is told about the islands of the Havok world.
-0051e9ac,g_havok_overlap_listener,Points to the listener that watches for bodies that leave the bounds of the Havok world.
-0051e9b0,g_ai_scratch_havok_pool_suspended,Remembers that Havok had to give up the scratch memory and gets it back when the ai is done.
+0051e9a0,g_physlib_object_count,"Points to the number of objects that have a physics component, kept in the game state."
+0051e9a4,g_physics_simulation_world,Points to the physics world that all bodies are simulated in.
+0051e9a8,g_physlib_island_listener,Points to the listener that is told about the islands of the physics world.
+0051e9ac,g_physlib_overlap_listener,Points to the listener that watches for bodies that leave the bounds of the physics world.
+0051e9b0,g_ai_scratch_physlib_pool_suspended,Remembers that the physics library had to give up the scratch memory and gets it back when the ai is done.
 0051e9b4,g_ai_scratch_buffers_active,Set while the scratch memory is divided into the two buffers of the ai.
-0051e9b8,g_havok_components,"Points to the pool of up to 512 Havok components, which join objects to their bodies."
+0051e9b8,g_physlib_components,"Points to the pool of up to 512 physics components, which join objects to their bodies."
 0051e9bc,g_character_flight_jitter_enabled,Adds a small changing offset to the motion of flying characters; nothing here sets it.
 0051e9c0,g_player_hint_globals,"Points to the requests, hints and profile of each local player."
 0051e9c4,g_physics_globals,"Points to the gravity, the densities of water and air and the velocity set by scripts."
 0051e9c8,g_kill_volume_globals,"Points to the bits that say which kill volumes are disabled, and whether a map is running."
-0051e9cc,g_havok_scenery_map,"Points to the table that gives the object of each scenery placement in the active BSP, or -1."
-0051e9d0,g_havok_bsp_shape_collection,"Points to the shape that holds the BSP surfaces, the instanced geometry and the mapped scenery."
-0051e9d4,g_havok_bsp_shape_owner,Points to the shape that joins the BSP shape collection with its collision tree.
+0051e9cc,g_physlib_scenery_map,"Points to the table that gives the object of each scenery placement in the active BSP, or -1."
+0051e9d0,g_physlib_bsp_shape_collection,"Points to the shape that holds the BSP surfaces, the instanced geometry and the mapped scenery."
+0051e9d4,g_physlib_bsp_shape_owner,Points to the shape that joins the BSP shape collection with its collision tree.
 0051e9d8,g_squads,Points to the pool of up to 335 squads.
 0051e9dc,g_squad_groups,Points to the pool of up to 100 squad groups.
 0051e9ec,g_sound_permutation_history,"Points to the bits that say which permutations of each sound were played, and to its cooldown bits."
@@ -2665,7 +2665,7 @@ address,name,description
 0051ebf4,g_sound_effect_tracks,"Points to the two sound effect tracks, whose scale scripts can set."
 0051ebf8,g_checkpoint_cooldown_start_time,"Points to the game time from which the next checkpoint waits ten seconds, or -1."
 0051ebfc,g_impacts,Points to the pool of up to 32 impacts between bodies in contact.
-0051ec00,g_impact_arrays,Points to the pool of lists that hold the impacts of each Havok component.
+0051ec00,g_impact_arrays,Points to the pool of lists that hold the impacts of each physics component.
 0051ec04,g_widget_text_outline_enabled,Draws a white outline around the bounds of each text widget; nothing here sets it.
 0051ec08,g_postgame_player_count,Holds the number of players listed on the postgame statistics screens.
 0051ec0c,g_postgame_team_count,Counts the teams listed in the postgame standings.
@@ -2690,9 +2690,9 @@ address,name,description
 0051ec9c,g_firing_position_candidate_count,Records the number of firing positions submitted for ranking.
 0051eca0,g_firing_position_candidate_table,Points to the scored candidates used to compare firing position indices during sorting.
 0051eca4,g_ai_dynamic_firing_points,Holds sets of firing points generated at runtime for actors to use as cover.
-0051eca8,g_havok_component_listener,Receives activation and contact events from bodies added to the physics world.
-0051ecac,g_havok_bsp_contact_listener,Receives contact events from the structure BSP body.
-0051ecb0,g_havok_entity_iteration_depth,Counts nested traversals of the entities in simulation islands.
+0051eca8,g_physlib_component_listener,Receives activation and contact events from bodies added to the physics world.
+0051ecac,g_physlib_bsp_contact_listener,Receives contact events from the structure BSP body.
+0051ecb0,g_physlib_entity_iteration_depth,Counts nested traversals of the entities in simulation islands.
 0051ecb4,g_ai_flock_pool,Holds live flocks created from scenario definitions and updated as their members change.
 0051ecbc,g_online_feedback_pending_list,Points to the list holding the feedback choice while the confirmation dialog is open.
 0051ecc0,g_slayer_game_state,Points to the multiplayer state cleared when the Slayer engine starts.
@@ -2758,9 +2758,9 @@ address,name,description
 0054e858,g_camera_minimum_fov,Sets the lower field of view limit to one degree in radians.
 0054e85c,g_camera_maximum_fov,Sets the upper field of view limit to 110 degrees in radians.
 0054e860,g_camera_maximum_distance,Limits how far the observer camera can move back from its target along the viewing direction.
-0054e870,g_havok_minimum_mass_ratio,"Holds the smallest mass ratio of two touching bodies, 1 to 16, that needs no scaling."
+0054e870,g_physlib_minimum_mass_ratio,"Holds the smallest mass ratio of two touching bodies, 1 to 16, that needs no scaling."
 0054e880,g_player_look_test_pitch,"Holds the pitch, 15 degrees, from which scripts count a player as looking up or down."
-0054e898,g_havok_default_material_index,Holds the surface material used where a contact or surface names none of its own.
+0054e898,g_physlib_default_material_index,Holds the surface material used where a contact or surface names none of its own.
 0054e8a0,g_sound_audible_clusters,Marks with one bit each the clusters within earshot of a listener.
 0054e8e0,g_player_slots,"Holds the four player slots: sign-in, profile, settings and online tasks of each controller."
 00551ae8,g_matchmaking_hoppers,"Holds the 16 matchmaking hoppers read from the hopper file: names, limits and start delays."
@@ -2782,14 +2782,14 @@ address,name,description
 0055caf0,g_postgame_players,"Holds a row for each of 16 players of the postgame screen: name, place, score, kills and medals."
 0055dc30,g_postgame_teams,"Holds a row for each team of the postgame screen: name, score, place and color."
 0055e470,g_polygon2d_full_turn_radians,Holds two pi radians for wrapping negative turn angles when selecting the next convex hull vertex.
-0055e484,g_camera_minimum_field_of_view,"Holds the narrowest first person field of view, 1 degree."
-0055e488,g_camera_maximum_field_of_view,"Holds the widest first person field of view, 110 degrees."
+0055e484,g_first_person_camera_minimum_fov,"Holds the narrowest first person field of view, 1 degree."
+0055e488,g_first_person_camera_maximum_fov,"Holds the widest first person field of view, 110 degrees."
 0055e4d0,g_game_engine_table,"Lists the game engine object of each multiplayer game type, by engine index."
-0055e4fc,g_havok_island_recovery_pending,Is true when a simulation island used overflow memory and must be recovered.
-0055e500,g_havok_island_merge_start_overflow_bytes,Holds the overflow bytes in use when the current merge of two islands began.
-0055e504,g_havok_collision_detection_start_overflow_bytes,Holds the overflow bytes in use when the current collision detection of an island began.
-0055e508,g_havok_collision_detection_island,"Points to the island whose collision detection is running, or null; nothing reads it."
-0055e50c,g_havok_merging_island,"Points to the first of the two islands being merged, or null; nothing reads it."
+0055e4fc,g_physlib_island_recovery_pending,Is true when a simulation island used overflow memory and must be recovered.
+0055e500,g_physlib_island_merge_start_overflow_bytes,Holds the overflow bytes in use when the current merge of two islands began.
+0055e504,g_physlib_collision_detection_start_overflow_bytes,Holds the overflow bytes in use when the current collision detection of an island began.
+0055e508,g_physlib_collision_detection_island,"Points to the island whose collision detection is running, or null; nothing reads it."
+0055e50c,g_physlib_merging_island,"Points to the first of the two islands being merged, or null; nothing reads it."
 0055e530,g_animation_corrected_rotation_nodes,Marks the nodes whose rotation is corrected because their parent is set in object space.
 0055e550,g_animation_corrected_translation_nodes,Marks the nodes whose translation is corrected because their parent is set in object space.
 0055e570,g_animation_corrected_scale_nodes,Marks the nodes whose scale is corrected because their parent is set in object space.

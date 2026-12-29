@@ -7,7 +7,7 @@ choose the other. Each part of such an expression is followed through the calls 
 conflict when one writes what the other reads or writes.
 
     python3 port/compat/evaluation_order_test.py            # the whole source, a minute
-    python3 port/compat/evaluation_order_test.py --files src/weapons.cpp
+    python3 port/compat/evaluation_order_test.py --files src/weapons/weapons.cpp
     python3 port/compat/evaluation_order_test.py --list     # the known conflicts too
 
 It reads clang's syntax tree of every game file and builds nothing. Start at check_source. For each file, scan uses Reader
@@ -17,8 +17,9 @@ Memory is told apart by a global's name, a field's name or the type read through
 one: those are in KNOWN, each with its reason. The search is first tried on PLANTED, a small file with known answers, and
 on the two game files of ANSWERED.
 
-The exit status is 0 when clang reads all files, the known answers come out and every conflict is in KNOWN. A scan of the
-whole source must also find every function of KNOWN."""
+The exit status is 0 when clang reads all files, the known answers come out and every conflict is in a function listed
+in KNOWN. The check accepts every conflict in a listed function, even a new one. A scan of the whole source must also
+find at least one conflict in each listed function."""
 
 import argparse
 import collections
@@ -34,6 +35,8 @@ from pathlib import Path
 from components import components
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.append(str(ROOT / "tools"))
+import source_tree  # noqa: E402
 
 # Conflicts that are none: the function they are in, and which two parts the search takes for the same memory.
 KNOWN = {
@@ -45,7 +48,7 @@ KNOWN = {
 
 # Two places where the source as the console has it does depend on the order. There the port's part of it (GAME_BUILD) writes
 # out the console's order. Without that part the search has to find each: {file: function}.
-ANSWERED = {"src/camera_effects.cpp": "camera_effects_apply_motion", "src/view_projection_and_weather.cpp": "layered_fog_update"}
+ANSWERED = {"camera_effects.cpp": "camera_effects_apply_motion", "view_projection_and_weather.cpp": "layered_fog_update"}
 
 # In each function that begins with wrong_ two parts of an expression conflict, in the others none do. The search has to find
 # just those.
@@ -672,7 +675,7 @@ def files_with_every_header(files):
     """Return the files whose scans should include function bodies from headers.
     Every scan reads the declarations in its headers. Pick the file that adds the most
     uncovered headers each time until all are covered."""
-    named = {}
+    named, game_files = {}, source_tree.by_name()
 
     def included(path):
         """The headers a file includes, with those that they do, by their names in the text."""
@@ -680,8 +683,8 @@ def files_with_every_header(files):
             named[path] = set()
             text = Path(path).read_text(errors="replace")
             for h in re.findall(r'^\s*#\s*include\s*"([^"]+)"', text, re.M):
-                if Path("include", h).is_file():
-                    named[path] |= {h} | included("include/" + h)
+                if h in game_files:
+                    named[path] |= {h} | included(game_files[h])
         return named[path]
 
     headers = {file: included(file) for file in files}
@@ -711,7 +714,7 @@ def finds_what_is_planted(command, folder):
 def finds_what_the_port_answers(command, pool):
     """Whether each place of ANSWERED comes up in the console's own form of the source."""
     good = True
-    scans = pool.map(scan, [(command(source, port_parts=False), source, True) for source in ANSWERED])
+    scans = pool.map(scan, [(command(source, port_parts=False), source, True) for source in map(source_tree.path_of, ANSWERED)])
     for (source, function), result in zip(ANSWERED.items(), scans):
         _, _, conflicts = join([result])
         comes_up = any(of_function == function for _, _, of_function, _ in conflicts)
@@ -757,7 +760,7 @@ def main():
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(ROOT / "port"))
     import probe
-    files = args.files or sorted(map(str, Path("src").glob("*.cpp")))
+    files = args.files or source_tree.sources()
     with tempfile.TemporaryDirectory() as folder, ProcessPoolExecutor(max(1, args.jobs)) as pool:
         def command(source, port_parts=True):
             return probe.command(probe.settings(no_game_build=not port_parts), source, Path(folder))

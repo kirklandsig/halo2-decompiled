@@ -173,6 +173,7 @@ def watch_program_header():
         assert image.image_header(exe) == (None, None)
 
 
+# Each step: (its number, its second in the round, its script line, what the runtime notes of it).
 STEPS = ((1, 0, "stick left 0 1 # forward", "left stick 0.00 1.00"), (2, 4, "stick left 0 0", "left stick 0.00 0.00"),
          (3, 4, "stick right 0 1 # up", "right stick 0.00 1.00"), (4, 8, "release", "release"))
 
@@ -248,8 +249,9 @@ def watch_totals(summary):
 
 @check
 def watch_values_by_step():
-    """What a run's values did in each step's span: a point's path inside it, a direction's turn, the idle reads apart and a
-    jump left out; and watch.tsv is read back as it was written."""
+    """Check the summary of the watched values for each step of the second script.
+    It gives a point's path and a direction's turn inside the step's span. Idle reads are counted apart, and a
+    jump is left out of the path. Check too that watch.tsv is read back as it was written."""
     samples = two_rounds_of_samples()
     with scratch_folder() as d:
         spans = spans_of_two_rounds(copy_of_two_rounds(d))

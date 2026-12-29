@@ -2,7 +2,10 @@
    voice settings. Follow a packet from submit through sound_stream_mix to
    finish_first. The device writes the completed size and status at once.
    It delivers pending callbacks at the game's work call or when a stream
-   is flushed or released. */
+   is flushed or released.
+   The comments also name the game's own functions that make these calls,
+   such as sound_stream_update and sound_driver_channel_update. Those are in
+   src, although some begin with sound_stream_ like the functions here. */
 #include "state.h"
 #include <stdlib.h>
 
@@ -106,7 +109,9 @@ static void restart_voice(LPDIRECTSOUNDSTREAM s)
     s->glide.known = 0;
 }
 
-/* Gives every packet back as failed, each with the bytes that were played. */
+/* Ends what the stream plays now. Gives every packet back as failed, each with
+   the bytes that were played, starts the voice afresh and ends a flush that is
+   under way. The queue may be empty already. */
 static void discard_remaining(LPDIRECTSOUNDSTREAM s)
 {
     while (s->first) {
@@ -120,9 +125,25 @@ static void discard_remaining(LPDIRECTSOUNDSTREAM s)
     s->flushing = 0;
 }
 
-/* The frames until the stream has something to tell the game, FRAMES at most.
-   A block that ends there lets the game's function hand on the next packet
-   without a gap. */
+/* Whether an oscillator changes the stream's pitch as it plays. The present step then does not tell where a packet ends. */
+static int pitch_moves(LPDIRECTSOUNDSTREAM s)
+{
+    return s->lfo[1].dwDelta && s->lfo[1].lPitchModulation;
+}
+
+/* The output frames that the first packet still takes, 0 when it is over. Round up as sound_mix_span does. Even a fraction of
+   the last sample takes an output frame. */
+static uint64_t first_packet_left(LPDIRECTSOUNDSTREAM s)
+{
+    uint64_t end = s->first->samples.frames * frame_unit;
+    return s->player.phase < end ? 1 + (end - s->player.phase - 1) / s->player.step : 0;
+}
+
+/* Returns how many frames the mixer can play before it must check this
+   stream again, at most FRAMES. Stop at a packet completion or a flush
+   that needs a callback so the game can supply the next packet without
+   a gap. For a playing stream with a callback, pitch modulation also
+   limits the interval to the end of the current oscillator step. */
 unsigned sound_stream_interval(LPDIRECTSOUNDSTREAM s, unsigned frames)
 {
     if (!s->callback || !s->first)
@@ -130,15 +151,64 @@ unsigned sound_stream_interval(LPDIRECTSOUNDSTREAM s, unsigned frames)
     if (s->flushing && s->flush_at > sound_device.frame && s->flush_at - sound_device.frame < frames)
         frames = (unsigned)(s->flush_at - sound_device.frame);
     if (!s->pause) {
-        uint64_t end = s->first->samples.frames * frame_unit;
-        if (end <= s->player.phase)
-            return 0;
-        /* Round up as sound_mix_span does. Even a fraction of the last sample takes an output frame. */
-        uint64_t remaining = 1 + (end - s->player.phase - 1) / s->player.step;
-        if (remaining < frames)
-            frames = (unsigned)remaining;
+        /* a packet's end is then known for one step of the oscillator at a time */
+        if (pitch_moves(s))
+            frames = sound_modulate(s, frames);
+        uint64_t left = first_packet_left(s);
+        if (left < frames)
+            frames = (unsigned)left;
     }
     return frames;
+}
+
+/* Plays the queued packets into SAMPLES, or only moves on in them when that is
+   NULL, and gives back those that are over. AT is the device's frame at the
+   first sample. Returns the frames played, fewer than FRAMES when the queue ran
+   dry or the stream is paused. */
+static unsigned play_packets(LPDIRECTSOUNDSTREAM s, struct sound_pair *samples, unsigned frames, uint64_t at)
+{
+    unsigned count = 0;
+    while (!s->pause && s->first) {
+        struct sound_packet *p = s->first;
+        uint64_t end = p->samples.frames * frame_unit;
+        if (s->player.phase >= end) {
+            s->player.phase -= end;
+            finish_first(s, XMEDIAPACKET_STATUS_SUCCESS, p->samples.bytes);
+            s->player.block.data = NULL;
+            if (!s->first)
+                s->empty_at = at + count;
+        } else {
+            if (count == frames)
+                break;
+            count += sound_mix_span(&s->format, &s->player, &p->samples, p->next ? &p->next->samples : NULL,
+                                    samples ? samples + count : NULL, frames - count);
+        }
+    }
+    return count;
+}
+
+/* Plays the next FRAMES frames of the stream with its filter, envelope and
+   oscillators. Call sound_modulate first: it sets what the oscillators give
+   and says for how many frames that holds. The arguments are those of
+   play_packets. So is the answer, with one exception: where the last packet
+   ended, a filter is set and no flush waits, silence fills the rest of SAMPLES
+   and counts as played, so that the filter can ring out. */
+static unsigned play_step(LPDIRECTSOUNDSTREAM s, struct sound_pair *samples, unsigned frames, uint64_t at)
+{
+    unsigned count = play_packets(s, samples, frames, at);
+    /* a sound that ended here still rings in its filter */
+    if (samples && !s->first && !s->pause && !s->flushing && count < frames && s->voice.filter.dwMode) {
+        memset(samples + count, 0, (frames - count) * sizeof(*samples));
+        count = frames;
+    }
+    if (samples && count) {
+        sound_filter_apply(&s->filter, &s->voice.filter, s->format.wave.nChannels, s->cutoff_shift, samples, count);
+        sound_shape(s, samples, count, at);
+    }
+    if (frames)
+        s->source_tail = samples && !s->first && sound_filter_tail(&s->filter);
+    s->age += count;
+    return count;
 }
 
 /* Plays FRAMES frames of the stream into MIX, or moves it on in silence when
@@ -151,42 +221,18 @@ void sound_stream_mix(LPDIRECTSOUNDSTREAM s, struct sound_mix *mix, unsigned fra
     int expired = s->flushing && s->flush_at <= sound_device.frame + frames;
     if (expired)
         frames = s->flush_at > sound_device.frame ? (unsigned)(s->flush_at - sound_device.frame) : 0;
-    unsigned available = frames;
+    /* The oscillators hold still for one step at a time (sound_modulate), so the block is played in such
+       parts. Each stream splits the block for itself: a shorter block for the whole device would cut up
+       every other sound too. */
     struct sound_pair samples[sound_block_frames];
-    /* the packets, FRAMES counting what is still to fill */
-    while (!s->pause && s->first) {
-        struct sound_packet *p = s->first;
-        uint64_t end = p->samples.frames * frame_unit;
-        if (s->player.phase >= end) {
-            s->player.phase -= end;
-            finish_first(s, XMEDIAPACKET_STATUS_SUCCESS, p->samples.bytes);
-            s->player.block.data = NULL;
-            if (!s->first)
-                s->empty_at = sound_device.frame + available - frames;
-        } else {
-            if (!frames)
-                break;
-            unsigned used = sound_mix_span(&s->format, &s->player, &p->samples,
-                                           p->next ? &p->next->samples : NULL,
-                                           mix ? samples + (available - frames) : NULL, frames);
-            frames -= used;
-        }
-    }
-    unsigned count = available - frames;
-    /* a sound that ended here still rings in its filter */
-    if (mix && !s->first && !s->pause && !s->flushing && count < available && s->voice.filter.dwMode) {
-        memset(samples + count, 0, (available - count) * sizeof(*samples));
-        count = available;
-    }
-    if (mix && count) {
-        unsigned channels = s->format.wave.nChannels;
-        sound_filter_apply(&s->filter, &s->voice.filter, channels, s->cutoff_shift, samples, count);
-        sound_shape(s, samples, count);
+    unsigned count = 0, step, played;
+    do {
+        step = sound_modulate(s, frames - count);
+        played = play_step(s, mix ? samples + count : NULL, step, sound_device.frame + count);
+        count += played;
+    } while (played == step && count < frames && (s->first || s->source_tail));
+    if (mix && count)
         sound_stream_route(s, mix, samples, count);
-    }
-    if (available)
-        s->source_tail = mix && !s->first && sound_filter_tail(&s->filter);
-    s->age += count;
     if (expired || (s->flushing && !s->first))
         discard_remaining(s);
 }
@@ -242,14 +288,27 @@ static void METHOD release(LPDIRECTSOUNDSTREAM s)
    other two. */
 enum { stream_playing = 1 << 16 };
 
+/* Returns 1 if a packet or a flush of the stream may end within the frames that are due but not mixed yet, and 0 if none does.
+   It is always 1 while a packet plays with an oscillator on its pitch. */
+static int may_have_ended(LPDIRECTSOUNDSTREAM s)
+{
+    uint64_t due = sound_frames_due();
+    if (s->flushing && s->flush_at <= sound_device.frame + due)
+        return 1;
+    return s->first && !s->pause && (pitch_moves(s) || first_packet_left(s) <= due);
+}
+
 /* Reports whether the stream can take a packet, is paused or is still playing.
    An unpaused stream waiting for more packets still counts as playing until the game
-   marks the end of the batch. */
+   marks the end of the batch. The game asks some 25 times a picture, and the answer is
+   nearly always the same before and after what is due is mixed. */
 static HRESULT METHOD status(LPDIRECTSOUNDSTREAM s, DWORD *out)
 {
     if (!out)
         return E_FAIL;
-    sound_lock_and_mix();
+    sound_lock_without_mixing();
+    if (may_have_ended(s))
+        sound_mix_update(0);
     DWORD flags = !s->closing && !s->flushing && s->count < s->capacity ? DSSTREAMSTATUS_READY : 0;
     if (s->pause)
         flags |= DSSTREAMSTATUS_PAUSED;
@@ -262,7 +321,11 @@ static HRESULT METHOD status(LPDIRECTSOUNDSTREAM s, DWORD *out)
 
 /* Takes a packet into the queue (sound_stream_update). The description is a
    local of the caller's and is copied. The samples and the words for the
-   packet's state stay the game's, and are touched only if it is taken. */
+   packet's state stay the game's, and are touched only if it is taken.
+   Returns S_OK if the packet is taken. Returns E_FAIL if IN or its sample
+   buffer is NULL, OUT is not NULL, or the packet holds no whole frame.
+   It also returns E_FAIL if the stream is closing or flushing, the queue
+   is full or there is no memory. */
 static HRESULT METHOD submit(LPDIRECTSOUNDSTREAM s, XMEDIAPACKET *in, XMEDIAPACKET *out)
 {
     if (!in || out || !PORT_LOAD(LPVOID, in->pvBuffer) || !in->dwMaxSize)
@@ -291,15 +354,22 @@ static HRESULT METHOD submit(LPDIRECTSOUNDSTREAM s, XMEDIAPACKET *in, XMEDIAPACK
     else {
         /* At the very frame where the last packet ended this one goes on from it, with the part of a frame
            that was left over. Later than that it is a new start. */
-        if (s->empty_at != sound_device.frame)
+        if (s->empty_at != sound_device.frame) {
             restart_voice(s);
+            /* The buffer that the stream plays into forgets its gains too. The game gives a new sound the voice of
+               one that has ended. That voice may still sound for half a second behind a wall, and would glide from
+               the old sound's place to the new one's. A buffer that another stream still plays into keeps its gains. */
+            if (s->output && !sound_stream_feeds_buffer(s->output))
+                s->output->glide.known = 0;
+        }
         s->source_tail = 0;
         s->first = p;
     }
     s->last = p;
     ++s->count;
     s->end_of_segment = 0;
-    /* shorter than what was left over: over already */
+    /* A fast voice steps over several source frames at a time, so it can be past the end of a very short
+       packet already. That packet is given back now. */
     if (s->player.phase >= samples.frames * frame_unit && s->first == p)
         sound_stream_mix(s, NULL, 0);
     sound_unlock();
@@ -400,12 +470,19 @@ HRESULT WINAPI IDirectSound_CreateSoundStream(LPDIRECTSOUND sound, const DSSTREA
     return S_OK;
 }
 
-/* sound_driver_reset_channel pauses a stream, and sound_driver_synchronize_controller_streams
-   has some wait for a common start (sound_stream_sync). */
+/* Pauses the stream, resumes it or has it wait for a common start (sound_stream_sync).
+   PAUSE is one of the DSSTREAMPAUSE_ values. sound_driver_reset_channel pauses a stream, and
+   sound_driver_synchronize_controller_streams has some wait for the common start. */
 ENTRY(IDirectSoundStream_Pause, 8);
 void WINAPI IDirectSoundStream_Pause(LPDIRECTSOUNDSTREAM s, DWORD pause)
 {
-    STORE(s->pause, pause);
+    /* not a STORE: the sound stops or goes on at this very frame */
+    sound_lock_without_mixing();
+    if (s->pause != pause) {
+        sound_mix_update(0);
+        s->pause = pause;
+    }
+    sound_unlock();
 }
 
 /* Schedules a flush that lets the envelope fall while queued packets play.
@@ -422,10 +499,9 @@ void WINAPI IDirectSoundStream_FlushEx(LPDIRECTSOUNDSTREAM s, __int64 time, DWOR
     sound_lock_and_mix();
     s->end_of_segment = 1;
     if (s->first && !s->flushing) {
-        enum { envelope_frames = 512 };
         uint64_t ticks = flags & DSSTREAMFLUSHEX_ENVELOPE ? s->envelope.dwRelease : 0;
         s->release_gain = sound_attack_gain(s, s->age);
-        s->release_frames = ticks * envelope_frames;
+        s->release_frames = ticks * sound_envelope_frames;
         s->flush_at = sound_device.frame + s->release_frames;
         s->flushing = 1;
         if (!ticks)
@@ -436,7 +512,8 @@ void WINAPI IDirectSoundStream_FlushEx(LPDIRECTSOUNDSTREAM s, __int64 time, DWOR
     sound_unlock();
 }
 
-/* sound_driver_channel_update looks at the present list of bins before it changes the levels. */
+/* Writes the number of bins and each bin with its level into OUT. The rest of the record is zero.
+   sound_driver_channel_update looks at the present list of bins before it changes the levels. */
 ENTRY(IDirectSoundStream_GetVoiceProperties, 8);
 void WINAPI IDirectSoundStream_GetVoiceProperties(LPDIRECTSOUNDSTREAM s, DSVOICEPROPS *out)
 {
@@ -450,13 +527,14 @@ void WINAPI IDirectSoundStream_SetVolume(LPDIRECTSOUNDSTREAM s, LONG value)
     sound_set_volume(&s->voice, value);
 }
 
-/* A pitch counts from 48,000 samples a second, not from the format's own rate,
-   with 4,096 steps an octave (sound_driver_channel_update and
-   sound_driver_channel_playback_rate). */
+/* Sets the stream's pitch and the rate at which it reads samples.
+   Pitch zero means 48,000 samples a second regardless of the format's
+   own rate. An octave takes 4,096 steps (sound_driver_channel_update
+   and sound_driver_channel_playback_rate). */
 ENTRY(IDirectSoundStream_SetPitch, 8);
 void WINAPI IDirectSoundStream_SetPitch(LPDIRECTSOUNDSTREAM s, LONG pitch)
 {
-    sound_lock_and_mix();
+    sound_lock_and_mix_if_step_due();
     s->pitch = pitch;
     s->player.step = sound_rate(pitch);
     sound_unlock();
@@ -485,25 +563,31 @@ void WINAPI IDirectSoundStream_SetMixBinVolumes(LPDIRECTSOUNDSTREAM s, const DSM
     sound_set_levels(&s->voice, bins);
 }
 
-/* The kind of filter with its four numbers, or none (sound_driver_apply_channel_effects). */
+/* Sets the voice's filter, or none: its mode, its Q and its four coefficients
+   (sound_driver_apply_channel_effects). A change of mode clears what the filter
+   keeps of the samples before. */
 ENTRY(IDirectSoundStream_SetFilter, 8);
 void WINAPI IDirectSoundStream_SetFilter(LPDIRECTSOUNDSTREAM s, const DSFILTERDESC *filter)
 {
-    sound_lock_and_mix();
-    if (filter->dwMode != s->voice.filter.dwMode)
-        memset(&s->filter, 0, sizeof(s->filter));
-    s->voice.filter = *filter;
+    sound_lock_without_mixing();
+    if (memcmp(&s->voice.filter, filter, sizeof(*filter))) {
+        sound_mix_if_step_due();
+        if (filter->dwMode != s->voice.filter.dwMode)
+            memset(&s->filter, 0, sizeof(s->filter));
+        s->voice.filter = *filter;
+    }
     sound_unlock();
 }
 
-/* Oscillator 0 moves the filter's corner and the level, 1 the pitch
-   (sound_driver_apply_channel_effects). Each starts again here, and the pitch
-   is what the game set until the new one moves it. */
+/* Sets and restarts the selected oscillator (sound_driver_apply_channel_effects).
+   Oscillator 0 changes the filter's cutoff frequency and the level.
+   Oscillator 1 changes the pitch. Restarting oscillator 1 restores the pitch
+   the game set until the oscillator changes it again. */
 ENTRY(IDirectSoundStream_SetLFO, 8);
 void WINAPI IDirectSoundStream_SetLFO(LPDIRECTSOUNDSTREAM s, const DSLFODESC *lfo)
 {
     if (lfo->dwLFO < 2) {
-        sound_lock_and_mix();
+        sound_lock_and_mix_if_step_due();
         s->lfo[lfo->dwLFO] = *lfo;
         s->lfo_start[lfo->dwLFO] = s->age;
         if (lfo->dwLFO == 1)
@@ -518,10 +602,13 @@ void WINAPI IDirectSoundStream_SetLFO(LPDIRECTSOUNDSTREAM s, const DSLFODESC *lf
 ENTRY(IDirectSoundStream_SetEG, 8);
 void WINAPI IDirectSoundStream_SetEG(LPDIRECTSOUNDSTREAM s, const DSENVELOPEDESC *envelope)
 {
-    sound_lock_and_mix();
-    if (envelope->dwAttack != s->envelope.dwAttack || envelope->dwMode != s->envelope.dwMode)
-        s->envelope_start = s->age;
-    s->envelope = *envelope;
+    sound_lock_without_mixing();
+    if (memcmp(&s->envelope, envelope, sizeof(*envelope))) {
+        sound_mix_if_step_due();
+        if (envelope->dwAttack != s->envelope.dwAttack || envelope->dwMode != s->envelope.dwMode)
+            s->envelope_start = s->age;
+        s->envelope = *envelope;
+    }
     sound_unlock();
 }
 

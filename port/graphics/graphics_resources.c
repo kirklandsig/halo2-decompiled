@@ -302,7 +302,9 @@ void port_resource_unset(void *header)
 /* where the game's own physical memory begins (graphics_core.h): a data word below it is no resource's */
 #define PORT_PHYSICAL_START 0x61000u
 
-/* for the notes */
+/* Counts of the busy tests for the notes beside a frame file, by what each
+   test marked as possibly changed. The epoch is a count that moves on when
+   any of the game's texture memory may have changed (graphics_target.h). */
 enum
 {
 	PORT_BUSY_OWN_MEMORY,   /* busy tests of a texture or a surface, which mark its own memory alone */
@@ -318,8 +320,10 @@ static unsigned long long port_busy_marks[PORT_BUSY_COUNTS];
    one outside physical memory makes it wait for every queued draw.
 
    A rectangle lock covers the whole texture, including every face and level.
-   On the software path a busy test of a geometry cache block covers only
-   its first page. A queued draw already has its triangles and reads no vertex memory.
+   On the software path a busy test of a geometry cache block asks for
+   its first page. That page suffices because a queued draw already has
+   its triangles and reads no vertex memory. The range and mode rules
+   still apply.
 
    HALO2_PORT_RESOURCE_WAITS selects the wait. Unset or 1 uses the range.
    0 waits for every queued draw. With check, the device waits for the range,
@@ -393,8 +397,10 @@ static void port_busy_memory(struct D3DResource const *resource)
 	high = bytes ? ((unsigned long long)resource->Data + bytes + within) & ~(unsigned long long)within : 0;
 	if (!bytes || high > PORT_VIDEO_PHYSICAL_END)
 	{
-		/* not busy means here that every queued draw is drawn. For the geometry cache's blocks, on the
-		   software path alone, those on the block's first page are enough (port_resource_wait) */
+		/* Wait for every queued draw when the memory range is unknown.
+		   For a geometry cache block on the software path, ask
+		   port_resource_wait for just the first page. Queued draws
+		   already have their triangles and read no vertex memory. */
 		if (resource && type == 0 && !port_vulkan_on())
 			port_resource_wait(PORT_STEP_BUSY_VERTEX, resource->Data & ~within, PORT_VIDEO_PAGE);
 		else
@@ -450,9 +456,12 @@ void __stdcall port_BlockOnResource(struct D3DResource *resource)
 
 /* ---- locks ---- */
 
-/* a lock's bits and pitch for a container's face and level; the
-   rectangle (left, top, right, bottom words) moves the bits to its
-   corner; every caller passes none */
+/* Gives a lock's caller the address and pitch of a container's face and
+   level. First it waits for the queued draws on the container's memory and
+   moves the memory epoch on. A missing level gives a NULL address and a
+   pitch of 0. A container with no data gives a NULL address.
+   The rectangle (left, top, right, bottom words) moves the address to its
+   corner. Every caller passes none. */
 static void port_lock(struct D3DPixelContainer const *container, DWORD face, UINT level, D3DLOCKED_RECT *locked,
 	void const *rectangle)
 {
@@ -492,7 +501,9 @@ void WINAPI port_D3DTexture_LockRect(struct D3DTexture *texture, UINT level, D3D
 	port_lock((struct D3DPixelContainer const *)texture, 0, level, locked, rectangle);
 }
 
-/* the unlocks: nothing to write back (the memory is the texture's) */
+/* D3DTexture_UnlockRect moves the memory epoch on, as the game may have
+   written the texture. The other unlocks do the same. There is nothing to
+   write back, because the memory a lock gives is the texture's own. */
 PORT_GFX_CALL(D3DTexture_UnlockRect);
 void WINAPI port_D3DTexture_UnlockRect(struct D3DTexture *texture, UINT level)
 {

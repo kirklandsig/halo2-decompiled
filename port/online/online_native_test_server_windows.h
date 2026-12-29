@@ -52,14 +52,15 @@ struct wave_device
 	long long paused_at;
 	unsigned long pauses, taken;           /* for the log: pauses, and bytes handed over */
 	int number;                            /* in the process's count of devices */
-	int stuck, left;                       /* it hung (wave_hangs), and its user let it go so */
+	int stuck, left;                       /* it hung (wave_hangs); its user has tried to close it since */
 	pthread_mutex_t lock;
 	pthread_t thread;
 	volatile int stop;
 };
 
-/* the library's own reasons for a failure */
-enum { WAVE_NO_DEVICE = 2, WAVE_NO_DRIVER = 6, WAVE_STILL_PLAYING = 33 };
+/* The library's own reasons for a failure. A call returns 0 when it worked.
+   WAVE_REFUSED covers failures without a more specific reason. */
+enum { WAVE_REFUSED = 1, WAVE_NO_DEVICE = 2, WAVE_NO_DRIVER = 6, WAVE_STILL_PLAYING = 33 };
 
 /* PORT_TEST_WAVE_GONE simulates two device failures. Either setting prevents
    new devices from opening.
@@ -77,7 +78,8 @@ static int wave_gone(void)
 	return !how || !*how ? wave_there : !strcmp(how, "stuck") ? wave_stuck : wave_refuses;
 }
 
-/* a device that hung stays so for good */
+/* Returns 1 when the device hangs, 0 when not. A device begins to hang when this
+   is called while PORT_TEST_WAVE_GONE is "stuck", and stays so for good. */
 static int wave_hangs(struct wave_device *device)
 {
 	if (wave_gone() == wave_stuck)
@@ -167,8 +169,12 @@ static void *wave_thread(void *argument)
 	return NULL;
 }
 
-/* The default device and plain 16-bit samples: the headset's form from and to the
-   headset's files, other accepted forms played to the sound output's.
+/* Opens a stand-in device and starts its thread. Returns 0 with the device in *out.
+   Invalid arguments or formats return WAVE_REFUSED before the device check.
+   A nonempty PORT_TEST_WAVE_GONE then causes WAVE_NO_DEVICE.
+   Other failures return WAVE_REFUSED.
+   It takes only the default device and plain 16-bit samples: the headset's form from
+   and to the headset's files, other accepted forms played to the sound output's.
    The recording clock starts here; waveInStart does nothing. */
 static unsigned int wave_open(void **out, unsigned int which, const struct wave_format *format, int recording)
 {
@@ -176,20 +182,20 @@ static unsigned int wave_open(void **out, unsigned int which, const struct wave_
 	struct wave_device *device;
 	if (!out || which != WAVE_DEFAULT_DEVICE || !format || format->kind != WAVE_PLAIN || format->bits != 16 ||
 		format->step != 2 * format->channels || format->bytes_a_second != format->rate * format->step)
-		return 1;
+		return WAVE_REFUSED;
 	if (wave_gone())
 		return WAVE_NO_DEVICE;
 	name = stand_in_file(recording, format->rate, format->channels);
 	if (!name)
-		return 1;
+		return WAVE_REFUSED;
 	device = (struct wave_device *)calloc(1, sizeof(*device));
 	if (!device)
-		return 1;
+		return WAVE_REFUSED;
 	device->file = fopen(name, recording ? "rb" : "wb");
 	if (!device->file)
 	{
 		free(device);
-		return 1;
+		return WAVE_REFUSED;
 	}
 	if (recording)
 		fseek(device->file, SOUND_FILE_HEADER, SEEK_SET);
@@ -202,7 +208,7 @@ static unsigned int wave_open(void **out, unsigned int which, const struct wave_
 	{
 		fclose(device->file);
 		free(device);
-		return 1;
+		return WAVE_REFUSED;
 	}
 	device->number = stand_in_number();
 	wave_log("opened", device);
@@ -215,7 +221,7 @@ static unsigned int wave_open(void **out, unsigned int which, const struct wave_
 static unsigned int wave_prepare(struct wave_block *block, unsigned int size, int on)
 {
 	if (!block || size != sizeof(*block) || (block->flags & WAVE_IN_QUEUE))
-		return 1;
+		return WAVE_REFUSED;
 	block->flags = on ? WAVE_PREPARED : 0;
 	return 0;
 }
@@ -224,10 +230,10 @@ static unsigned int wave_prepare(struct wave_block *block, unsigned int size, in
    at once) to be played */
 static unsigned int wave_hand_over(struct wave_device *device, struct wave_block *block, unsigned int size, int recording)
 {
-	unsigned int result = 1;
+	unsigned int result = WAVE_REFUSED;
 	if (!device || device->recording != recording || !block || size != sizeof(*block) ||
 		!(block->flags & WAVE_PREPARED) || (block->flags & WAVE_IN_QUEUE))
-		return 1;
+		return WAVE_REFUSED;
 	if (wave_gone() == wave_refuses)
 		return WAVE_NO_DRIVER;
 	pthread_mutex_lock(&device->lock);
@@ -248,7 +254,7 @@ static unsigned int wave_hand_over(struct wave_device *device, struct wave_block
 static unsigned int wave_reset(struct wave_device *device)
 {
 	if (!device)
-		return 1;
+		return WAVE_REFUSED;
 	if (wave_hangs(device))
 		return WAVE_NO_DRIVER;
 	pthread_mutex_lock(&device->lock);
@@ -263,7 +269,7 @@ static unsigned int wave_reset(struct wave_device *device)
 static unsigned int wave_pause(struct wave_device *device, int pause)
 {
 	if (!device || device->recording)
-		return 1;
+		return WAVE_REFUSED;
 	pthread_mutex_lock(&device->lock);
 	if (pause && !device->paused)
 	{
@@ -280,7 +286,9 @@ static unsigned int wave_pause(struct wave_device *device, int pause)
 	return 0;
 }
 
-/* only a device without blocks can be closed */
+/* Ends the device's thread, closes its file and frees it. Returns 0. Only a device
+   without blocks can be closed. With blocks left it stays open, and the result is WAVE_REFUSED,
+   or WAVE_STILL_PLAYING for a device that hung, which is marked as left (wave_gone). */
 static unsigned int wave_close(struct wave_device *device)
 {
 	if (device && wave_hangs(device) && device->count)
@@ -289,7 +297,7 @@ static unsigned int wave_close(struct wave_device *device)
 		return WAVE_STILL_PLAYING;
 	}
 	if (!device || device->count)
-		return 1;
+		return WAVE_REFUSED;
 	stand_in_listed(device, NULL);
 	device->stop = 1;
 	pthread_join(device->thread, NULL);
@@ -305,12 +313,7 @@ static unsigned int wave_close(struct wave_device *device)
 unsigned int __stdcall port_test_wave_in_open(void **device, unsigned int which, const struct wave_format *format,
 	uintptr_t notice, uintptr_t word, unsigned long flags)
 {
-	return notice || word || flags ? 1 : wave_open(device, which, format, 1);
-}
-
-unsigned int __stdcall port_test_wave_in_prepare(void *device, struct wave_block *block, unsigned int size)
-{
-	return device ? wave_prepare(block, size, 1) : 1;
+	return notice || word || flags ? WAVE_REFUSED : wave_open(device, which, format, 1);
 }
 
 unsigned int __stdcall port_test_wave_in_add(void *device, struct wave_block *block, unsigned int size)
@@ -320,20 +323,27 @@ unsigned int __stdcall port_test_wave_in_add(void *device, struct wave_block *bl
 
 unsigned int __stdcall port_test_wave_in_start(void *device)
 {
-	return device ? 0 : 1;
+	return device ? 0 : WAVE_REFUSED;
 }
 
-unsigned int __stdcall port_test_wave_in_reset(void *device)
+/* Recording and playback share these four calls. The DLL exports
+   each under both the waveIn and waveOut names. */
+unsigned int __stdcall port_test_wave_prepare(void *device, struct wave_block *block, unsigned int size)
+{
+	return device ? wave_prepare(block, size, 1) : WAVE_REFUSED;
+}
+
+unsigned int __stdcall port_test_wave_reset(void *device)
 {
 	return wave_reset((struct wave_device *)device);
 }
 
-unsigned int __stdcall port_test_wave_in_unprepare(void *device, struct wave_block *block, unsigned int size)
+unsigned int __stdcall port_test_wave_unprepare(void *device, struct wave_block *block, unsigned int size)
 {
-	return device ? wave_prepare(block, size, 0) : 1;
+	return device ? wave_prepare(block, size, 0) : WAVE_REFUSED;
 }
 
-unsigned int __stdcall port_test_wave_in_close(void *device)
+unsigned int __stdcall port_test_wave_close(void *device)
 {
 	return wave_close((struct wave_device *)device);
 }
@@ -341,32 +351,12 @@ unsigned int __stdcall port_test_wave_in_close(void *device)
 unsigned int __stdcall port_test_wave_out_open(void **device, unsigned int which, const struct wave_format *format,
 	uintptr_t notice, uintptr_t word, unsigned long flags)
 {
-	return notice || word || flags ? 1 : wave_open(device, which, format, 0);
-}
-
-unsigned int __stdcall port_test_wave_out_prepare(void *device, struct wave_block *block, unsigned int size)
-{
-	return device ? wave_prepare(block, size, 1) : 1;
+	return notice || word || flags ? WAVE_REFUSED : wave_open(device, which, format, 0);
 }
 
 unsigned int __stdcall port_test_wave_out_write(void *device, struct wave_block *block, unsigned int size)
 {
 	return wave_hand_over((struct wave_device *)device, block, size, 0);
-}
-
-unsigned int __stdcall port_test_wave_out_reset(void *device)
-{
-	return wave_reset((struct wave_device *)device);
-}
-
-unsigned int __stdcall port_test_wave_out_unprepare(void *device, struct wave_block *block, unsigned int size)
-{
-	return device ? wave_prepare(block, size, 0) : 1;
-}
-
-unsigned int __stdcall port_test_wave_out_close(void *device)
-{
-	return wave_close((struct wave_device *)device);
 }
 
 unsigned int __stdcall port_test_wave_out_pause(void *device)

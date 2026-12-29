@@ -22,7 +22,8 @@
    strips   a strip of quads is its quads, however its corners are given
    larger   blue drawn into a depth buffer's memory while a larger one there does the depth test
    border   the lighter way's draws into the stencil bytes have a texture's border color
-   counted  with the check on, each triangle that samples past texture level 0 counts once
+   counted  with the check on, each triangle counts once if any texture stage
+            has a calculated level of detail above 0.25
 
    Each check prints a line of test.h's; a line "note ..." has the counts. */
 
@@ -692,7 +693,8 @@ static void square_with(DWORD bits, int corners, int apart)
 	D3DDevice_End();
 }
 
-/* that square drawn: how many of its inner pixels are not the wanted colour */
+/* Clear the window, draw the square of square_with and return how many of its inner pixels are not the wanted color.
+   The parameter address is the texture's address mode. */
 static long nowhere_apart(DWORD bits, int corners, int apart, DWORD address, DWORD wanted)
 {
 	long wrong = 0;
@@ -931,7 +933,7 @@ static void busy_part(void)
 
 /* ---- bias ---- */
 
-/* the wall's 1 / w runs evenly over the window */
+/* Return the wall's w at a window position. Its 1 / w runs evenly over the window. */
 static float w_of(float x, float y)
 {
 	return 1.0f / (1.0f / 9.0e4f + (x - 100.0f) * 3.1e-8f + (y - 100.0f) * 1.7e-8f);
@@ -1064,17 +1066,17 @@ static void tint_part(void)
 	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
 }
 
-/* ---- strips ---- */
+/* ---- strips ----
+
+   In a strip of quads each two corners after the first two make a quad with the two before them.
+   The weather's drifting fog is drawn so. The strips here are random. Some have an odd corner too many,
+   some lie past the view's edges or behind the eye, some name a corner twice, and they are turned either way.
+   Each is drawn three ways, which must give the same picture: its triangles as a plain list, the strip
+   corner after corner, and the strip through indices from a stream. */
 
 enum { QUAD_STRIP = 9 };     /* the primitive's number, which the platform headers do not name */
 
-/* in a strip of quads each two corners after the first two make a quad with
-   the two before them (the weather's drifting fog is drawn so). The strips
-   are random: some have an odd corner too many, some lie past the view's
-   edges or behind the eye, some name a corner twice, and they are turned
-   either way. Each is drawn three ways, which must give the same picture:
-   its triangles as a plain list, the strip corner after corner, and the
-   strip through indices from a stream */
+/* One corner of a strip: its x, y and z, each already multiplied by w, then w, and its color. */
 struct strip_vertex
 {
 	float place[4];
@@ -1411,7 +1413,9 @@ int main(int count, char **words)
 		{ "counted", counted_part }
 	};
 	set_for(part);
-	/* (before the device: the queue takes no new starting number once its threads start) */
+	/* Start the draw numbers 400 before the wrap for the wrap test, or 400 before 2^31 for half.
+	   The 900 draws of the first blended_frames then cross that point.
+	   Do this before the device starts: the queue takes no new starting number once its threads start. */
 	if (!strcmp(part, "wrap") || !strcmp(part, "half"))
 		port_raster_number_from((part[0] == 'w' ? 0ul : 0x80000000ul) - 400);
 	if (!start())

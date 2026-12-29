@@ -7,18 +7,24 @@ The actor counts down the firing inhibit timer before testing it. Gunfire requir
 expired timer, a usable weapon and a raised weapon animation. A crouching actor in a
 vehicle or a stunned biped cannot fire. Timed primary fire needs no target.
 
+The actor uses the target's stored visibility when available. Otherwise it tests sight
+from its head about three times a second. It checks aim with the first barrel. With
+the weapon settings already found, this check fails and clears the target only if the
+weapon has no barrel.
+
 For a burst, the actor must be aiming. A request to fire at a point skips the separate
-tests for aiming and looking at the target. The actor first checks aim with the first
-barrel. Failure clears the target.
+tests for aiming and looking at the target. A burst already in progress skips the
+visibility, range and aim tolerance requirements.
 
 The blast check uses the first barrel's projectile even for secondary fire. A positive
 `hazard_radius` sets a safety distance of that radius plus one world unit from the aim
 point, before tracking and lead. A friend strictly inside that distance prevents firing.
 
-The check visits nonhostile groups of actors, called clumps, whose centers are less than
-six units beyond the safety distance. It tests each member's unit position, including the
-shooter's own. If it finds no friend and the player team is not an enemy, it also tests
-the center of each player unit's bounds.
+[`actor_has_friend_near_point`](../../src/ai/actor_grenade_preparation.cpp) visits groups
+of actors, called clumps, whose centers are less than the safety distance plus six units
+from the aim point. In a nonhostile clump it tests members' unit positions until it finds
+a friend. The shooter can count as a friend. If no clump yields a friend and the player
+team is not an enemy, it also tests the centers of the player units' bounds.
 
 For an observed object, the firing pattern separates two corrections to the point saved
 at the start of the burst. Neither applies to a fixed point target.
@@ -46,15 +52,14 @@ Possible blockers include other bipeds on foot in the shooter's clump and percei
 nonhostile bipeds on foot with body vitality left. If the player team is not an enemy,
 the check also includes player bipeds outside the shooter's vehicle.
 
-The earlier visibility check uses the target's stored visibility when available.
-Otherwise the actor tests sight from its head about three times a second. A burst
-already in progress skips the visibility, range and aim tolerance requirements.
-
 A clear line resets `blocked_ticks` and selects primary or secondary fire. A blocked line
 increments that counter up to 60 seconds in ticks. It also extends the burst by one tick.
 
-In campaign, modifier 13 doubles the primary rate in shots per second for enemies of
-the player team (team 1). A rate below 0.0001 holds the trigger down. Otherwise the
-actor converts the interval between shots to ticks and waits at least two ticks.
+In campaign, modifier 13 (`_campaign_modifier_double_enemy_fire_rate`) doubles the
+primary rate in shots per second for enemies of the player team (team 1).
+A rate below 0.0001 holds the trigger down. Otherwise the
+actor converts the interval between shots to ticks and waits at least two ticks. While a
+special shot is held back (`special_pending`), the actor instead holds the primary trigger
+down and releases it on the tick that would fire.
 
-[ai.cpp](../../src/ai.cpp) · [actor_firing_update.cpp](../../src/actor_firing_update.cpp)
+[ai.cpp](../../src/ai/ai.cpp) · [actor_firing_update.cpp](../../src/ai/actor_firing_update.cpp)

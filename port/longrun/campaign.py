@@ -7,27 +7,35 @@ against what the game's own code says after each step.
 
 starts port/play/run.py with those words (they need --drive) and puts this file between the run and the level driver
 (port/play/drive.py, or --driver): the driver plays, this file looks on. It reads the game's record of its last save
-(src/game_state_memory.cpp) beside the game's time and writes a line for each thing that touches the progress, with the
+(game_state_memory.cpp) beside the game's time and writes a line for each thing that touches the progress, with the
 word FAULT where the game did not do what its code says:
 
-- a save (game_state_write_next_copy) keeps the game time it is made at;
-- a death, or "go back to the last save" (main_perform_revert, game_state_restore_selected_save), puts the game back to
-  exactly that time, on the same map;
-- save and leave (game_state_save_to_profile) keeps the last save's time, or the current time if there is no save;
-- going on (game_state_load_from_profile) comes back to the time the profile has, on the same map, and makes a save of
-  its own there;
-- a new level (its game time begins again) has no save of the level before. (As its opening scene ends, the game goes
+- A save (game_state_write_next_copy) keeps the game time when the game makes it.
+- A death or "go back to the last save" (main_perform_revert, game_state_restore_selected_save) restores the
+  selected checkpoint's time on the same map. Five quick reverts in a row can select the older checkpoint.
+  The script can report a fault for that return.
+- Save and leave (game_state_save_to_profile) tries to restore the selected checkpoint and saves the resulting
+  state. With no checkpoint or a failed restore, it saves the current state.
+- Going on (game_state_load_from_profile) returns to the time and map in the profile and makes a save there.
+  The script checks the map on return. It checks the time only if the expected tick is nonzero.
+  It does not check that the game makes this new save.
+
+The script samples the game at intervals. Its time checks allow for ticks between samples (rules/progress.py).
+- a new level (its game time begins again) has no save of the level before. This one is only told as NEW LEVEL and not
+  checked. (As its opening scene ends, the game goes
   back to the save made at its first tick: that is told as SET BACK too.)
 
 DIED marks a change from a player unit to no unit in the campaign after tick 60.
 It helps distinguish a return after a death from one the game script requests.
 
 --leave takes control from the level driver at the given second. Zero disables it.
-In the campaign the player asks to save and leave. Outside the campaign it waits for the profile write
-before asking the game to close. kept.tsv records what the profile must hold. Use --kept to give that
+In the campaign the player asks to save and leave. The first sample outside the campaign starts a timer.
+To give the game time to write the profile, the script asks it to close at the first sample outside the campaign
+more than 15 seconds later. kept.tsv records what the profile must hold. Use --kept to give that
 file to a later run that starts from those saves (run.py --keep-saves, --saves-from).
 
-OUT (default: beside the driver's log) gets progress.tsv. Maps get letters in order seen, with A reserved for --kept's map.
+--out (default: build/port/longrun/campaign) gets progress.tsv, begun anew by each run. Maps get letters in order seen, with A
+reserved for --kept's map. A FAULT gives the script status 1.
 """
 
 import importlib.util
@@ -38,6 +46,8 @@ import time
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(os.path.dirname(os.path.dirname(HERE)), "build", "port", "longrun", "campaign")
+PROGRESS = "progress.tsv"           # in --out: a line for each thing that touched the saved progress
 sys.path.insert(0, HERE)
 from person import addresses                                                                                # noqa: E402
 from person.reading import CAMPAIGN, NAMES, Game, Memory, symbols                                           # noqa: E402
@@ -83,10 +93,8 @@ class Beside:
 
     def __init__(self, view):
         self.driver = load(os.environ["HALO2_LONGRUN_DRIVER"])
-        words = view.words
-        self.folder = os.environ.get("HALO2_LONGRUN_OUT") or os.path.dirname(words[words.index("--log") + 1])
-        os.makedirs(self.folder, exist_ok=True)
-        self.file = open(os.path.join(self.folder, "progress.tsv"), "a")
+        self.folder = os.environ["HALO2_LONGRUN_OUT"]
+        self.file = open(os.path.join(self.folder, PROGRESS), "w")
         self.game = self.unit = self.place = self.wrote = None
         self.now, self.room_at = 0.0, float("-inf")
         self.progress = Progress(self.note)
@@ -114,6 +122,8 @@ class Beside:
             self.progress.pending_resume = self.game.letter_for(key), int(kept), True
 
     def sample(self, view):
+        """One look at the game: what touched the saved progress goes to the file. Then the driver has its turn, unless the
+        level is being left."""
         self.now = view.seconds
         if self.game is None:
             self.meet(view)
@@ -133,7 +143,7 @@ class Beside:
             self.driver.sample(view)
 
     def keep(self):
-        """What the profile must hold once a level is left, for --kept of a later run."""
+        """Write kept.tsv once a level is left: the map and the tick that the profile must hold, for --kept of a later run."""
         pending_resume = self.progress.pending_resume
         if self.game.state == CAMPAIGN:
             self.place = self.game.map_key
@@ -143,12 +153,14 @@ class Beside:
                 f.write("%s\t%s\n" % (self.place, pending_resume[1]))
 
     def measure(self, pid):
+        """A line with the program's memory and addresses."""
         taken, free = addresses.room(addresses.pieces(pid))
         memory, _, threads, _, _ = addresses.process(pid)
         self.note("room: %d MB of addresses taken, the largest free piece %d MB, own memory %s MB, %s threads; map %s tick %s" % (
             taken, free, memory // 1024 if memory != "-" else "-", threads, self.game.map, self.game.tick))
 
     def end(self, view):
+        """The last line: how often each thing happened, and the faults."""
         counts = ", ".join("%d %s" % (n, k) for k, n in sorted(self.progress.counts.items()))
         self.note("END %s, %d faults" % (counts, self.progress.faults))
         self.file.close()
@@ -156,12 +168,15 @@ class Beside:
 
 
 def load(path):
+    """The level driver in the file PATH, as a module of its own."""
     spec = importlib.util.spec_from_file_location("longrun_driver", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
+# ---- the calls of port/link.py --sample-module, for which main puts this file in the level driver's place
+# BESIDE holds the run's one Beside.
 BESIDE = []
 
 
@@ -179,8 +194,17 @@ def end(view):
         BESIDE[0].end(view)
 
 
+def told_a_fault(path):
+    """Whether the run that wrote the lines in PATH, if there was one, found a fault."""
+    if not os.path.exists(path):
+        return False
+    with open(path) as f:
+        return any("FAULT " in line for line in f)
+
+
 def main():
-    words, own = sys.argv[1:], {"--leave": "", "--kept": "", "--out": ""}
+    """Take this script's own options off the command line, and run port/play/run.py on the rest with this file as its driver."""
+    words, own = sys.argv[1:], {"--leave": "", "--kept": "", "--out": OUT}
     own["--driver"] = os.path.join(os.path.dirname(HERE), "play", "drive.py")
     while words and words[0] in own:
         own[words[0]] = words[1]
@@ -190,12 +214,16 @@ def main():
     os.environ["HALO2_LONGRUN_DRIVER"] = os.path.abspath(own["--driver"])
     os.environ["HALO2_LONGRUN_LEAVE"] = own["--leave"]
     os.environ["HALO2_LONGRUN_KEPT"] = os.path.abspath(own["--kept"]) if own["--kept"] else ""
-    os.environ["HALO2_LONGRUN_OUT"] = os.path.abspath(own["--out"]) if own["--out"] else ""
+    os.environ["HALO2_LONGRUN_OUT"] = os.path.abspath(own["--out"])
+    os.makedirs(own["--out"], exist_ok=True)
+    progress = os.path.join(own["--out"], PROGRESS)
+    if os.path.exists(progress):
+        os.remove(progress)             # an earlier run's, whose faults are not this one's
     sys.path.insert(0, os.path.join(os.path.dirname(HERE), "play"))
     import run
     run.DRIVE = os.path.abspath(__file__)
     run.drive_module = lambda: load(own["--driver"])
-    sys.exit(run.main(words))
+    sys.exit(run.main(words) or int(told_a_fault(progress)))
 
 
 if __name__ == "__main__":

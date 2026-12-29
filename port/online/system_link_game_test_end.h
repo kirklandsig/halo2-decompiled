@@ -13,12 +13,12 @@ static bool back_in_the_menu;	/* a game has ended, and the main menu's map is lo
    happened, as client_file has it), or the milliseconds are over */
 static void wait_for_the_clients(const char *directory, const char *what, unsigned int milliseconds)
 {
-	unsigned int wait = port_link_test_milliseconds();
+	unsigned int start = port_link_test_milliseconds();
 	for (long k = 1; k < members_expected; k++)
 	{
 		char name[48];
 		client_event_file(name, k, what);
-		while (!file_there(directory, name) && port_link_test_milliseconds() - wait < milliseconds)
+		while (!file_there(directory, name) && port_link_test_milliseconds() - start < milliseconds)
 			frames(100, NULL);
 	}
 }
@@ -51,7 +51,7 @@ static bool to_the_lobby(void)
 /* Returns true and sets game_number to 2 if a second game is requested
    and this copy returns through the main menu to the lobby. Otherwise
    it leaves the game number unchanged. */
-static bool start_second_game_if_ready(void)
+static bool return_for_second_game(void)
 {
 	if (!port_link_test_setting_number("PORT_TEST_SECOND_GAME", 1) || !back_in_the_menu || !to_the_lobby())
 		return false;
@@ -63,7 +63,7 @@ static bool start_second_game_if_ready(void)
    menu does. The game then counts down 210 ticks (game_finish 0x1388e0), the
    session's states leave it, and the main menu's map is loaded again. All run
    frames until five seconds after that, 90 s at most */
-static void end_of_game(const char *directory)
+static void end_of_game(void)
 {
 	/* after the host has gone, the member the session made its host */
 	c_network_game_session *own_session = session();
@@ -75,7 +75,6 @@ static void end_of_game(const char *directory)
 		step("the host ends the game");
 		bool asked = session_party_request_game_end();
 		check(asked, "the host ends the game as its pause menu does (session_party_request_game_end 0x19a1bd)");
-		tell(directory, numbered("ending"));
 	}
 	else
 		step("the client waits for the game's end");
@@ -83,8 +82,8 @@ static void end_of_game(const char *directory)
 	/* Report changes in session state, session mode or owner state.
 	   Also report when the countdown starts or stops and every 5 seconds. */
 	unsigned int start = port_link_test_milliseconds(), shown = 0;
-	long last_state = -1, last_owner = -1, last_session_mode = -1, last_left = -2;
-	bool left = false, menu_again = false;
+	long last_state = -1, last_owner = -1, last_session_mode = -1, last_ticks_left = -1;
+	bool left_the_game = false, menu_again = false;
 	unsigned int menu_at = 0;
 	while (port_link_test_milliseconds() - start < 90000)
 	{
@@ -92,17 +91,17 @@ static void end_of_game(const char *directory)
 		pace();
 		c_network_game_session *s = session();
 		long ticks_left = g_current_game && g_current_game->finish_countdown_started ? g_current_game->finish_ticks_left : -1;
-		bool counting = (ticks_left > 0) != (last_left > 0);
+		bool countdown_changed = (ticks_left > 0) != (last_ticks_left > 0);
 		bool state_changed = (s && (s->state != last_state || s->session_mode != last_session_mode)) ||
 			g_session_lifecycle_state.state != last_owner;
-		if (state_changed || counting || port_link_test_milliseconds() - shown >= 5000)
+		if (state_changed || countdown_changed || port_link_test_milliseconds() - shown >= 5000)
 		{
 			if (state_changed)
 				step("the session's state changes");
 			last_state = s ? s->state : -1;
 			last_session_mode = s ? s->session_mode : -1;
 			last_owner = g_session_lifecycle_state.state;
-			last_left = ticks_left;
+			last_ticks_left = ticks_left;
 			shown = port_link_test_milliseconds();
 			printf("%safter the game: finish countdown %ld ticks left, map '%.48s' loaded %d\n", who, ticks_left,
 				g_current_game ? g_current_game->map_path : "", g_current_game ? (int)g_current_game->is_running : -1);
@@ -110,8 +109,8 @@ static void end_of_game(const char *directory)
 			status("after the game");
 		}
 		if (g_session_lifecycle_state.state != _session_manager_state_in_game)
-			left = true;
-		if (left && !menu_again && menu_is_loaded())
+			left_the_game = true;
+		if (left_the_game && !menu_again && menu_is_loaded())
 		{
 			menu_again = true;
 			menu_at = port_link_test_milliseconds();
@@ -123,13 +122,13 @@ static void end_of_game(const char *directory)
 
 	session_status("after the game, at the end");
 	status("after the game, at the end");
-	if (!left)
+	if (!left_the_game)
 		printf("%sstop: the session's states stay in the game after the host asked for its end\n", who);
-	check(left, "the session's states leave the game after the host ends it (0x6ea20)");
-	if (left && !menu_again)
+	check(left_the_game, "the session's states leave the game after the host ends it (0x6ea20)");
+	if (left_the_game && !menu_again)
 		printf("%sstop: the game is over but the main menu's map is not loaded again within 90 s\n", who);
 	check(menu_again, "the main menu's map is loaded again after the game");
-	back_in_the_menu = left && menu_again;
+	back_in_the_menu = left_the_game && menu_again;
 	c_network_game_session *s = session();
 	check(s != NULL && s->member_count == members_expected, "the session still has its members after the game");
 	fflush(NULL);
@@ -156,20 +155,30 @@ static bool vanishing(void)
 	return vanish_asked == VANISH_CLIENT && this_is_the_last_client();
 }
 
-/* ends this copy's program, once it has told the checks it made */
+/* Reports this copy's checks and exits with failure if any check failed. */
+static void report_checks_and_exit(void)
+{
+	printf("%s%d of %d checks pass\n", who, checks - failures, checks);
+	fflush(NULL);
+	port_link_test_exit(failures != 0);
+}
+
+/* Signals the other copies before this one exits without leaving the session. */
 static void vanish(const char *directory)
 {
 	step("this machine goes without a word");
 	if (!this_is_the_host())
 		tell(directory, client_file("done"));
 	tell(directory, "vanished");
-	printf("%s%d of %d checks pass\n", who, checks - failures, checks);
-	fflush(NULL);
-	port_link_test_exit(failures != 0);
+	report_checks_and_exit();
 }
 
-/* The two clocks can disagree. gone and noticed are milliseconds on this
-   machine, while the game counts ticks and may restart after a host change. */
+/* What this copy records of the loss of a machine. gone is when it sees the
+   file "vanished", and noticed is when its session has one member less. Both
+   are milliseconds on this machine, and 0 until then. The three times are the
+   game's ticks, or -1 while not known. From noticed on, ran_on counts the ticks
+   that ran and restarts counts how often the game's clock started over.
+   The two clocks can disagree: the game's may restart after a host change. */
 struct s_machine_loss
 {
 	unsigned int gone, noticed;
@@ -193,7 +202,9 @@ static void count_ticks_after_loss(s_machine_loss &loss, long time)
 	loss.time_last = time;
 }
 
-/* Runs frames until the session notices the loss and plays on, or time runs out. */
+/* Runs frames until VANISH_AFTER has passed since the session noticed the loss,
+   and records in loss what it sees. It stops earlier if the session leaves the
+   in-game state after the first second. It gives up after VANISH_LIMIT. */
 static void play_after_loss(const char *directory, s_machine_loss &loss)
 {
 	unsigned int start = port_link_test_milliseconds(), shown = 0;
@@ -298,14 +309,17 @@ static bool without_the_vanished(const char *directory)
 enum
 {
 	LATE_LIMIT = 120000,	/* milliseconds, for the late one to come and walk */
+	LATE_ARRIVE_LIMIT = 90000,	/* milliseconds from joining to getting a unit */
 	LATE_WALK = 10000,
-	LATE_HOST_WALK = 9000	/* the host's stick stops first */
+	LATE_HOST_WALK = 9000	/* the host's stick stops first: pad_frame then gets time 0, at which the stick stands still */
 };
 
 static bool joins_late;
 
-/* Decide who waits for the invitation before reducing the initial lobby size.
-   The late client expects the full session when it joins. */
+/* Sets joins_late and members_expected for the start of the run. If a late join
+   is asked for, joins_late is true on the last client alone. The late client
+   expects the full session when it joins. The others expect one member fewer
+   at first. A session size outside 2 to 4 counts as 2. */
 static void set_initial_members(long session_size, bool client, long client_number)
 {
 	if (session_size < 2 || session_size > 4)
@@ -411,7 +425,7 @@ static long late_one_arrives(bool *in_map)
 	long last_state = -1, last_owner = -1, own = NONE;
 	bool here = false;
 	step("the late client: frames until it is in the map with a unit");
-	while (!here && port_link_test_milliseconds() - start < LATE_LIMIT - 30000)
+	while (!here && port_link_test_milliseconds() - start < LATE_ARRIVE_LIMIT)
 	{
 		frame();
 		pace();
@@ -463,8 +477,10 @@ static void late_one_walks(const char *directory)
 	tell(directory, "late-walked");
 }
 
-/* the late client: where it had the players, its own among them, beside where the
-   host had them; have: the host's samples came */
+/* Checks the late client's samples against the host's. Every player has a unit
+   on both and is near the host's path. The host's player walks here, and the
+   late client's own player walks here and on the host.
+   own: the late client's player. have: the host's samples came */
 static void late_one_compares(long own, bool have)
 {
 	long all_common = 0, all_near = 0;

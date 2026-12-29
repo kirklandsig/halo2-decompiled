@@ -8,6 +8,7 @@ import struct
 import time
 from pathlib import Path
 
+from .common import plural
 from .windows_objects import WINDOWS_BASE
 
 
@@ -47,8 +48,8 @@ WINDOWS_PLACES_FAILED_RE = re.compile(r"^port windows: the threads' places(?::| 
 # a list's last line wherever it stands in a stream's raw bytes
 WINDOWS_PLACES_LAST_RE = re.compile(r"port windows: the threads' places end \(lines written: \d+\)")
 WINDOWS_PLACE_RE = re.compile(
-    r"^port windows: thread 0x([0-9a-f]{8})( \(the main thread\))?(?: at 0x([0-9a-f]{8}) \(image base "
-    r"0x([0-9a-f]{8})\); stack pointer 0x([0-9a-f]{8}), top (0x[0-9a-f]{8}|unknown)(?:; stack words:(?:((?: "
+    r"^port windows: thread 0x([0-9a-f]{8})( \(the main thread\))?(?: at 0x(?P<pc>[0-9a-f]{8}) \(image base "
+    r"0x([0-9a-f]{8})\); stack pointer 0x([0-9a-f]{8}), top (0x[0-9a-f]{8}|unknown)(?:; stack words:(?:(?P<words>(?: "
     r"0x[0-9a-f]{8})+)| none \(([^)]*)\)))?| (could not be opened \(.*\))| at (an unknown place \(.*\)))$", re.M)
 WINDOWS_PLACE_FRAMES = 24           # the callers a thread's row gives at most, as the Linux run's
 WINDOWS_SUMMARY_FRAMES = 8          # callers shown in the thread summary
@@ -87,34 +88,37 @@ def windows_request_lists(text, mark=None):
     if not heads:
         return [], text
     starts = sorted([m.start() for m in heads] + [m.start() for m in WINDOWS_PLACES_HEAD_RE.finditer(text)])
+    # cuts has (start, end, the line put there or None) for each stretch that is taken out of text.
     lists, cuts = [], []
-    for h in heads:
-        stop = next((a for a in starts if a > h.start()), len(text))
-        e = WINDOWS_PLACES_END_RE.search(text, h.end(), stop)
-        last = e.start() if e else stop
-        own, places = [], []
-        at = h.end()
+    for head in heads:
+        stop = next((start for start in starts if start > head.start()), len(text))
+        end_line = WINDOWS_PLACES_END_RE.search(text, head.end(), stop)
+        last = end_line.start() if end_line else stop
+        thread_lines, places = [], []
+        at = head.end()
         while at < last:
-            nl = text.find("\n", at, last)
-            nl = last if nl < 0 else nl
+            line_end = text.find("\n", at, last)
+            if line_end < 0:
+                line_end = last
             if text.startswith("port windows: thread ", at):
-                own.append((at, nl))
-                match = WINDOWS_PLACE_RE.match(text, at, nl)
+                thread_lines.append((at, line_end, None))
+                match = WINDOWS_PLACE_RE.match(text, at, line_end)
                 if match:
                     places.append(match)
-            at = nl + 1
-        lists.append({"number": int(h.group(1)), "said": int(h.group(2)), "words": int(h.group(3)),
-                      "places": places, "lines": len(own), "ended": int(e.group(1)) if e else None})
-        cuts.append((h.start(), h.end(), mark(lists[-1]) if mark else None))
-        cuts.extend((a, b, None) for a, b in own)
-        if e:
-            cuts.append((e.start(), e.end(), None))
+            at = line_end + 1
+        number, said, words = map(int, head.groups())
+        lists.append({"number": number, "said": said, "words": words, "places": places,
+                      "lines": len(thread_lines), "ended": int(end_line.group(1)) if end_line else None})
+        cuts.append((head.start(), head.end(), mark(lists[-1]) if mark else None))
+        cuts.extend(thread_lines)
+        if end_line:
+            cuts.append((end_line.start(), end_line.end(), None))
     rest, at = [], 0
-    for a, b, line in sorted(cuts, key=lambda c: c[0]):
-        rest.append(text[at:a])
+    for start, stop, line in cuts:
+        rest.append(text[at:start])
         if line is not None:
             rest.append(line + "\n")
-        at = b + 1 if text[b:b + 1] == "\n" else b
+        at = stop + 1 if text.startswith("\n", stop) else stop
     rest.append(text[at:])
     return lists, "".join(rest)
 
@@ -221,8 +225,10 @@ class WindowsPlaceRequests:
         self.offset, self.off, self.said, self.until = 0, "", [], None
 
     def read(self):
-        """The lists written since the last read whose last line is there, newest last; the next read starts after the last of
-        them."""
+        """Return the complete thread lists written since the last read, newest last. A list is complete if its last line is
+        there. The next read starts after the last of them.
+        Also add to said each new line in which the start-up reports that it cannot answer requests. Once there is one, the
+        next request without an answer is the last."""
         try:
             with open(self.errs_path, "rb") as f:
                 f.seek(self.offset)
@@ -301,7 +307,7 @@ class WindowsPlaceRequests:
     def words(self):
         """The requests in a few words, for the samples' note."""
         return "%d request%s, %d answered%s%s" % (
-            self.asked, "" if self.asked == 1 else "s", self.answered,
+            self.asked, plural(self.asked), self.answered,
             ", %d answer%s late and left out (the wait grown from %g s to %g s)" % (
-                self.late, "" if self.late == 1 else "s", self.first_wait, self.wait) if self.late else "",
+                self.late, plural(self.late), self.first_wait, self.wait) if self.late else "",
             "; no more were made: " + self.off if self.off else "")

@@ -13,8 +13,9 @@
    earlier commands.
    Part of graphics_vulkan.c. */
 
-/* whether a blend factor can be had where the image has blue alone, as its first channel: not one that takes the
-   target's alpha, which is a part of the depth, nor the blend color's own blue */
+/* Returns 1 if the card can blend with this factor in the stencil bytes' image, which has blue alone, as its first
+   channel. Returns 0 for a factor that takes the target's alpha, which is a part of the depth and not in that image.
+   Returns 0 too for one that takes the blend color's own channels, as the first of those is red and not blue */
 static int port_vk_factor_of_blue(DWORD factor)
 {
 	switch (port_vk_blend_factor(factor))
@@ -34,7 +35,8 @@ static int port_vk_factor_of_blue(DWORD factor)
    the stencil. */
 static int port_vk_writes_stencils(struct port_pixel_state const *pixel, VkFlags write)
 {
-	return write == 4 && !pixel->stencil && !(pixel->depth && pixel->writes_depth) &&
+	enum { PORT_VK_WRITES_BLUE = 4 };
+	return write == PORT_VK_WRITES_BLUE && !pixel->stencil && !(pixel->depth && pixel->writes_depth) &&
 		(!pixel->blend || (port_vk_factor_of_blue(pixel->source_factor) && port_vk_factor_of_blue(pixel->destination_factor)));
 }
 
@@ -46,7 +48,8 @@ static struct port_vulkan_image *port_vk_depth_under(struct port_target const *t
 		image->width == target->width && image->height == target->height && image->pitch == target->pitch ? image : NULL;
 }
 
-/* the image of a depth buffer's stencil bytes goes with all that was made for it. The caller has waited for the card */
+/* Destroys the separate stencil image, its framebuffer, its view and its memory.
+   The caller must wait for any commands that still use the image. */
 static void port_vk_stencils_forget(struct port_vulkan_image *depth)
 {
 	struct port_vulkan_image *bytes = depth->stencils;
@@ -66,7 +69,6 @@ static void port_vk_stencils_forget(struct port_vulkan_image *depth)
 static int port_vk_stencils_make(struct port_vulkan_image *depth)
 {
 	struct port_vulkan_image *bytes = calloc(1, sizeof(*bytes));
-	VkImageViewCreateInfo view;
 	if (!bytes)
 		return 0;
 	depth->stencils = bytes;
@@ -75,18 +77,12 @@ static int port_vk_stencils_make(struct port_vulkan_image *depth)
 	bytes->physical = depth->physical;
 	bytes->width = depth->width;
 	bytes->height = depth->height;
-	bytes->pitch = depth->width * 4;     /* (in texels of four bytes, as port_vk_copy_region has it) */
+	bytes->pitch = depth->width * 4;     /* port_vk_copy_region divides pitch by 4 to get the row length in texels.
+                                        The stencil image itself uses one byte per texel. */
 	bytes->layout = VK_IMAGE_LAYOUT_UNDEFINED;
-	memset(&view, 0, sizeof(view));
-	view.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-	view.viewType = VK_IMAGE_VIEW_TYPE_2D;
-	view.format = VK_FORMAT_R8_UNORM;
-	view.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-	view.subresourceRange.levelCount = 1;
-	view.subresourceRange.layerCount = 1;
-	if (port_vk_image_picture(bytes, VK_FORMAT_R8_UNORM))
+	if (port_vk_image_with_memory(bytes, VK_FORMAT_R8_UNORM))
 	{
-		view.image = bytes->image;
+		VkImageViewCreateInfo view = port_vk_describe_view(bytes->image, VK_FORMAT_R8_UNORM, VK_IMAGE_ASPECT_COLOR_BIT);
 		if (port_vk_create_view(&view, &bytes->view) == VK_SUCCESS && port_vk_both_framebuffer(bytes, depth))
 			return 1;
 	}
@@ -102,7 +98,8 @@ static int port_vk_stencils_move(struct port_vulkan_image *depth, int apart)
 {
 	struct port_vulkan_image *from = apart ? depth : depth->stencils, *to = apart ? depth->stencils : depth;
 	VkBufferImageCopy regions[2], own, *read = apart ? &regions[1] : &own, *written = apart ? &own : &regions[1];
-	/* (as much of the buffer as the conversion of this image takes, so that it grows once) */
+	/* (The copies need no compute shader, so the first call's result does not matter. The room is as much of the
+	   buffer as the conversion of this image takes, so that it grows once) */
 	port_vk_words_ready();
 	if (!port_vk_words_room((VkDeviceSize)PORT_VK_WORDS_GROUPS(depth->width * depth->height) * PORT_VK_WORDS_OF_ALL * 4) ||
 		!port_vk_begin())

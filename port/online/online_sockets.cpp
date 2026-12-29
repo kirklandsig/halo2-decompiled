@@ -2,7 +2,11 @@
    Start with sendto and recvfrom to follow a datagram. sendto chooses a
    peer, a broadcast or a host address. port_judge_datagram decides which
    incoming datagrams reach the game. The helpers above the socket calls
-   convert addresses, build and check headers, and limit reads and broadcasts. */
+   convert addresses, build and check headers, and limit reads and broadcasts.
+   The second subject is a port that is taken. port_is_taken tells the poll
+   of the link (XNetGetEthernetLinkStatus, online_native.cpp) when another
+   program holds a port the game needs. online_probes.cpp uses the header
+   helpers too, and voice_engine.cpp uses port_allowed. */
 
 #ifdef PORT_ONLINE_NATIVE
 
@@ -72,11 +76,12 @@ static int port_address_to_console(const port_net_address *plain, struct sockadd
 	return 0;
 }
 
-/* the socket options the game names (transport_endpoint_option_name
-   0xb4da0), always at SOL_SOCKET and as one 4-byte number; 0 for the two
-   the host is not asked for: SO_LINGER, which no caller sets or reads, and
-   0x4001, which has no host counterpart and whose one caller
-   (transport_endpoint_begin_connection 0xb51b0) ignores the result */
+/* Returns the host side's number (PORT_NET_OPTION_*) for a socket option,
+   or 0 for one that the host is not asked for. The game names its options in
+   transport_endpoint_option_name 0xb4da0, always at SOL_SOCKET and as one
+   4-byte number. Two of them give 0: SO_LINGER, which no caller sets or
+   reads, and 0x4001, which has no host counterpart and whose one caller
+   (transport_endpoint_begin_connection 0xb51b0) ignores the result. */
 static int port_option(int level, int name)
 {
 	if (level != SOL_SOCKET)
@@ -95,10 +100,12 @@ static int port_option(int level, int name)
 
 const unsigned char port_frame_magic[4] = { PORT_NET_MAGIC[0], PORT_NET_MAGIC[1], PORT_NET_MAGIC[2], PORT_NET_MAGIC[3] };
 
-/* A header of this machine's; for_whom NULL: for everybody. The machine's
-   other addresses are for the members of its session, who have them from
-   the game and compare the whole address; nobody else is told of the PC's
-   other networks */
+/* Fills in the header of a datagram that this machine sends. kind is a
+   PORT_NET_FRAME_* value. for_whom NULL means the datagram is for everybody.
+   kid NULL leaves the key ID zero. Only a secure header names the machine's
+   other addresses. They are for the members of its session, who have them
+   from the game and compare the whole address. Nobody else is told of the
+   PC's other networks. */
 void port_frame_start(port_net_frame *frame, int kind, const XNKID *kid, const XNADDR *for_whom)
 {
 	XNADDR own;
@@ -127,7 +134,9 @@ bool port_frame_ours(const port_net_frame *frame, const port_net_address *from)
 	return false;
 }
 
-/* a datagram for another machine that came here all the same */
+/* Returns true if the header's mark names another machine than this one.
+   A mark of 0 is for everybody, so it gives false. So does every mark while
+   this machine has no address. */
 bool port_frame_for_another(const port_net_frame *frame)
 {
 	XNADDR own;
@@ -135,9 +144,10 @@ bool port_frame_for_another(const port_net_frame *frame)
 	return mark && port_own_address(&own, NULL) && mark != port_mark_of(&own);
 }
 
-/* A datagram sent more than one way may come more than once at the same
-   socket: the last port_seen_room distinct arrivals of that kind are kept
-   across all sockets, and true is one that came before at this socket */
+/* port_came_before returns true if this datagram came before at this
+   socket. Only a datagram sent more than one way (frame->again) can come
+   more than once, so any other gives false. The last port_seen_room distinct
+   arrivals of that kind are kept across all sockets. */
 const int port_seen_room = 256;
 
 bool port_came_before(long s, const port_net_frame *frame)
@@ -273,10 +283,10 @@ static bool port_is_broadcast(const port_net_address *plain)
 }
 
 /* Returns true and uses one unit if the allowance has any left.
-   It holds at most most units and regains one every time milliseconds. */
-bool port_allowed(port_allowance *allowance, unsigned most, unsigned time)
+   Restore one unit every refill_ms milliseconds, up to capacity. */
+bool port_allowed(port_allowance *allowance, unsigned capacity, unsigned refill_ms)
 {
-	unsigned now = port_net_milliseconds(), back = (now - allowance->since) / time;
+	unsigned now = port_net_milliseconds(), back = (now - allowance->since) / refill_ms;
 	if (back >= allowance->used)
 	{
 		allowance->used = 0;
@@ -285,9 +295,9 @@ bool port_allowed(port_allowance *allowance, unsigned most, unsigned time)
 	else
 	{
 		allowance->used -= back;
-		allowance->since += back * time;
+		allowance->since += back * refill_ms;
 	}
-	if (allowance->used >= most)
+	if (allowance->used >= capacity)
 		return false;
 	allowance->used++;
 	return true;
@@ -300,9 +310,9 @@ bool port_allowed(port_allowance *allowance, unsigned most, unsigned time)
    20 answers a second are enough for 30 searching machines. */
 static port_allowance port_broadcasts;
 
-/* sends one plain datagram to everybody: the byte count when one is sent
-   or the broadcast limit stops it, or the last failure.
-   Without a host address there is no route. */
+/* Sends one plain datagram to everybody. Returns the byte count if any send
+   succeeds or the broadcast limit stops it. Otherwise it returns -1 with the
+   last failure recorded. Without a host address there is no route. */
 static int port_send_broadcast(int s, port_net_frame *frame, const char *buffer, int length, const port_net_address *to)
 {
 	static port_net_address ways[port_everybody_room];
@@ -315,7 +325,7 @@ static int port_send_broadcast(int s, port_net_frame *frame, const char *buffer,
 }
 
 /* ---- sockets ------------------------------------------------------------
-   The callers (network_socket.cpp, transport.cpp, include/network_socket.h):
+   The callers (network_socket.cpp, transport.cpp, include/network/network_socket.h):
    - transport_start_network_libraries 0x8d840 starts the sockets with
      WSAStartup(2.0) and goes on only on 0; it reads nothing back.
    - transport_endpoint_open_for_type 0xb53e0 asks for three kinds: datagrams
@@ -329,7 +339,7 @@ static int port_send_broadcast(int s, port_net_frame *frame, const char *buffer,
      waits for it); WSAEHOSTUNREACH means no route (transport_endpoint_send,
      transport_endpoint_send_to: -1); anything else is -3. The other reasons are
      the host's own error numbers, which can equal neither.
-   - transport_endpoint_set_nonblocking (include/network_socket.h) passes
+   - transport_endpoint_set_nonblocking (include/network/network_socket.h) passes
      FIONBIO and 1; network_link_open_endpoint 0x92ae0 needs SO_BROADCAST
      to be set; transport_endpoint_open_for_type reads SO_RCVBUF and only tests
      it for 0.
@@ -393,24 +403,30 @@ long __stdcall socket(int family, int type, int protocol)
    (network_link_on_transport_startup 0x8e090). The game shows an empty
    list. Reporting the link as down makes the menus show the same warning
    as an unplugged cable. The game restarts the transport and the link
-   when the port is free. The port retries every port_taken_again
-   milliseconds.
+   when the port is free. This copy tries the port again every
+   port_taken_again milliseconds.
 
    The first poll after a bind failure still reports the link as up.
    transport_layer_create 0x8d690 may start the transport before the
    first poll. The game stops it only after it sees the link up.
+   The second poll reports it as down even if the port is free by then,
+   as it can be after a start that took seconds: the game opens its ports
+   only when it starts the transport again.
 
-   If the port chooses its own base and finds none free, the link stays
+   If this copy chooses its own base and finds none free, the link stays
    down from the first poll. Even a momentary report that the link is up
    lets a player enter System Link and create a lobby nobody can find. */
 const unsigned port_taken_again = 1000;
 static port_net_address port_taken;               /* family 0: none is */
-static bool port_taken_shown;
+static int port_taken_polls;                      /* the polls since the bind failed, two at most */
 static unsigned port_taken_time;                  /* the host's clock when it was tried last */
 
 void port_ports_anew(void) { port_taken.family = 0; }
 
-/* whether the port of the setting's own base is still taken */
+/* Tries to bind the refused port (port_taken) again, on a socket that it
+   closes at once. Returns true while the port is still taken. Once the port
+   is free it clears port_taken and returns false. It is for a base that
+   PORT_ONLINE_PORT_BASE sets. The last failure stays as it was. */
 static bool port_still_taken(void)
 {
 	int reason = port_net_last_reason(), detail = port_net_last_detail();
@@ -431,10 +447,11 @@ bool port_is_taken(void)
 	{
 		if (!port_taken.family)
 			return false;
-		if (!port_taken_shown)
+		/* the first poll says up, the second down */
+		if (port_taken_polls < 2)
 		{
-			port_taken_shown = true;
-			return false;
+			port_taken_polls++;
+			return port_taken_polls > 1;
 		}
 	}
 	if (!again)
@@ -442,7 +459,7 @@ bool port_is_taken(void)
 	port_taken_time = now;
 	if (!port_net_base_chosen())
 		return port_still_taken();
-	/* the port chooses its base: a set that is free now, since another
+	/* this copy chooses its base: a set that is free now, since another
 	   program may keep the port it has */
 	port_taken.family = 0;
 	port_net_base_anew();
@@ -450,12 +467,13 @@ bool port_is_taken(void)
 	return port_net_base_refused() != 0;
 }
 
-/* the game binds its datagram ports on any address
-   (network_link_open_endpoint 0x92ae0: ports 1000, 1001, 1005 and 1006);
-   the host port is the game's plus the base. A port the host will not
-   give fails as the host says, and the port says so once
-   (port_net_report_bind): the game reads the reason but ignores it
-   (transport_endpoint_open_at_local_address 0xb4ed0). */
+/* Binds a socket to the host port, which is the game's port plus the base.
+   Returns 0, or -1 with the reason recorded. When the host refuses the port,
+   the address is kept for port_is_taken, and one line on the standard error
+   says so (port_net_report_bind). The game reads the reason but ignores it
+   (transport_endpoint_open_at_local_address 0xb4ed0).
+   The game binds its datagram ports on any address
+   (network_link_open_endpoint 0x92ae0: ports 1000, 1001, 1005 and 1006). */
 int __stdcall bind(long s, const struct sockaddr *address, int length)
 {
 	port_net_address plain;
@@ -470,7 +488,7 @@ int __stdcall bind(long s, const struct sockaddr *address, int length)
 		return 0;
 	port_net_report_bind(game_port, &plain);
 	port_taken = plain;
-	port_taken_shown = false;
+	port_taken_polls = 0;
 	port_taken_time = port_net_milliseconds();
 	return -1;
 }
@@ -482,9 +500,10 @@ static bool port_needs_peer(const port_net_address *address)
 	return address->family == PORT_NET_FAMILY_IPV4 && address->address[0] == 0;
 }
 
-/* streams (transport_endpoint_begin_connection 0xb51b0) carry no header and
-   take the port as it is; a peer's secure address goes to the peer's host
-   address, and an unknown one has no route */
+/* Connects a stream (transport_endpoint_begin_connection 0xb51b0). Returns
+   0, or -1 with the reason recorded. For a peer's secure address it connects
+   to the first host address that port_ways gives. An unknown peer has no
+   route. Streams carry no header, and the base is not added to their port. */
 int __stdcall connect(long s, const struct sockaddr *address, int length)
 {
 	port_net_address plain;
@@ -712,12 +731,10 @@ static int port_milliseconds(long seconds, long microseconds)
 	return (int)(seconds * 1000 + (microseconds + 999) / 1000);
 }
 
-const DWORD port_fd_capacity = sizeof(fd_set().port_sockets) / sizeof(fd_set().port_sockets[0]);
-
 /* Returns the number of members that fit in the console's socket array. */
 static DWORD port_fd_members(const fd_set *set)
 {
-	return set->port_count < port_fd_capacity ? set->port_count : port_fd_capacity;
+	return set->port_count < PORT_FD_CAPACITY ? set->port_count : PORT_FD_CAPACITY;
 }
 
 /* Returns the socket's index in the combined wait list, or count if absent. */
@@ -736,9 +753,9 @@ int __stdcall select(int ignored, fd_set *read_set, fd_set *write_set, fd_set *e
 	(void)ignored;
 	fd_set *sets[3] = { read_set, write_set, error_set };
 	static const BYTE bits[3] = { PORT_NET_READ, PORT_NET_WRITE, PORT_NET_ERROR };
-	int sockets[3 * port_fd_capacity];
-	BYTE wanted[3 * port_fd_capacity];
-	BYTE ready[3 * port_fd_capacity];
+	int sockets[3 * PORT_FD_CAPACITY];
+	BYTE wanted[3 * PORT_FD_CAPACITY];
+	BYTE ready[3 * PORT_FD_CAPACITY];
 	int count = 0;
 	for (int k = 0; k < 3; k++)
 	{

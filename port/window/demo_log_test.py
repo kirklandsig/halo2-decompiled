@@ -1,5 +1,6 @@
 """port/window/demo_log_test.py: what demo.py reads out of a run's log: the window's lines and counts, the stretches of frames,
-the files of frames, and a long log's end."""
+the files of frames, and a long log's end.
+Start with demo_logs, which demo_test.py calls. Each part returns a list of checks: (PASS or FAIL, "demo", what was checked)."""
 
 import contextlib
 import io
@@ -154,7 +155,8 @@ def demo_stretches():
 
 
 def demo_frame_files(log, work):
-    """the whole table of an earlier run (--frames), and beside a run's own log"""
+    """Check the whole frames' table: printed for an earlier run's log (--frames), and written to a file beside a run's
+    own log."""
     checks = []
     rows = demo_log.frame_rows(DEMO_COUNTED)
     (work / "out" / "windows").mkdir(parents=True)
@@ -316,7 +318,7 @@ def demo_long_windows_log(work):
 
 def demo_physics_startup_lines():
     """Check the physics start-up messages and the choice of logs.
-    Read only logs written since the run began, including the Windows program's with --windows."""
+    Read only logs written since the run began, including the Windows program's with --windows-run."""
     checks = []
     log = ["port link: building", "port window: line 1", DEMO_LOADER, "sound: auto output: alsa"]
     physics = demo_log.physics_startup_lines("\n".join(log))

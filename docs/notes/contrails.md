@@ -17,14 +17,16 @@ minification and filtering between texture resolutions.
 Mask 2 in `combiner_flags` at `0x28` requests extra pixel shader stages, called combiners,
 to give the ribbon a bright core.
 
-The transform starts as the identity. Call flag `0x20` fills its rows from the columns of the
-frame rotation and adds the camera position. The device receives three vertex shader constants
-starting at 78.
+The transform stays at the identity for every queued ribbon. The only caller leaves
+flag `0x20` clear. Setting it would take the rows of the transform from the columns of
+the frame rotation and add the camera position. The device receives three vertex shader
+constants starting at 78.
 
-The bright core takes three initial color (RGB) stages instead of one. Call flag 4 skips
-the next stage, which fades the ribbon using the vertex opacity (alpha). Otherwise blend
-mode 0 sets alpha. Modes 1 and 5 share an RGB operation, mode 2 has its own and modes 3,
-4 and 6 share another. Mode 7 sets both outputs. With flag 4 clear, the stage count
-advances even when no case matches.
+The bright core takes three initial color (RGB) stages instead of one. The next stage
+fades the ribbon using the vertex opacity (alpha). Call flag 4 would skip this stage.
+Blend mode 0 multiplies alpha by the vertex opacity. Modes 1 and 5 fade RGB toward
+white, mode 2 toward half intensity and modes 3, 4 and 6 toward black. Mode 7 multiplies
+both RGB and alpha by the vertex opacity. The stage count advances even for an
+unlisted mode.
 
-[render_device.cpp](../../src/render_device.cpp) · [contrail_rendering.cpp](../../src/contrail_rendering.cpp)
+[render_device.cpp](../../src/rendering/render_device.cpp) · [contrail_rendering.cpp](../../src/effects/contrail_rendering.cpp)

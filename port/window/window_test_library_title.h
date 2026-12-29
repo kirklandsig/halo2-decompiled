@@ -106,6 +106,8 @@ static void part_disk(void)
 	check("disk", "the close is taken while the game waits for a disk", interrupts == 1);
 }
 
+/* Make the frame black. The fourth byte of each pixel is not shown, so its
+   255 must not count as light. */
 static void dark_frame(void)
 {
 	int i;
@@ -142,6 +144,7 @@ static void part_dark(void)
 		pass(1);
 		updates_pass(9);
 		present();
+		/* The title tells of the load by now. It must not be set again. */
 		if (i == 1)
 			set = library.titles;
 	}

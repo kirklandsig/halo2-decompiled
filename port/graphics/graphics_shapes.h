@@ -1,34 +1,43 @@
 /* port/graphics/graphics_shapes.h: preparing shaders and pipelines before the first draw that needs them.
    A shape is the set of draw states that determines the shader and pipeline. Shapes come from a level's
    materials (graphics_level.c), the game's own passes (graphics_own.c) and earlier runs (graphics_shapes.c).
-   graphics_code.c keeps the driver's pipeline cache between runs. */
+   graphics_code.c keeps the driver's pipeline cache between runs.
+   This header also gives the width of the texture state table and the device state saved while visiting passes. */
 #ifndef PORT_GRAPHICS_SHAPES_H
 #define PORT_GRAPHICS_SHAPES_H
 
 #include "graphics_core.h"
 
-/* ---- a level's shapes (graphics_level.c) ---- */
+/* ---- device state shared by level passes and the game's own passes ---- */
 
-/* Keep each saved stage the size of the table the game sees (graphics_push.h). */
+/* The number of states that one texture stage has in D3D__TextureState, the table the game
+   sees (graphics_push.h). */
 #define PORT_TEXTURE_STATE_COUNT (sizeof(D3D__TextureState[0]) / sizeof(D3D__TextureState[0][0]))
 
-/* the device's states that a pass is set in, kept and put back */
-struct port_level_saved
+/* The device's render states, texture stage states, textures and pixel program.
+   port_device_save keeps them before port_level_passes or port_own_passes sets the device
+   for each pass. port_device_restore puts them back. */
+struct port_device_saved
 {
 	DWORD render[PORT_RENDER_STATE_COUNT], stages[PORT_TEXTURE_STAGES][PORT_TEXTURE_STATE_COUNT];
 	struct D3DBaseTexture *textures[PORT_TEXTURE_STAGES];
 	D3DPIXELSHADERDEF program;
 	int has_program;
 };
-void port_level_save(struct port_level_saved *saved);
-void port_level_restore(struct port_level_saved const *saved);
-/* 0: no level is there, 1: the one of the call before, 2: a new one */
+void port_device_save(struct port_device_saved *saved);
+void port_device_restore(struct port_device_saved const *saved);
+
+/* ---- a level's shapes (graphics_level.c) ---- */
+
+/* Check which level the game has loaded. Return 0 for none, 1 for the level of the call
+   before and 2 for a new one. */
 int port_level_arrived(void);
 /* whether the level there is the menus' */
 int port_level_menus(void);
 struct port_level_counts
 {
-	/* Materials and passes found, distinct passes kept, calls to the pass callback (including trails),
+	/* Materials and passes found, distinct passes kept, calls to the callback that
+	   port_level_passes is given (graphics_test_calls.h, trails included),
 	   and entries dropped when the table fills. */
 	unsigned long materials, passes, different, told, over;
 };
@@ -38,8 +47,12 @@ void port_level_counts_of(struct port_level_counts *out);
 
 /* whether a list is wanted at all (HALO2_PORT_SHAPES is not 0) */
 int port_shapes_wanted(void);
-/* Read records of size bytes and open the file for appending. Keep up to room distinct records,
-   favoring the most recent runs. Discard excess records from the file. Return the number kept, or 0 if none. */
+/* Read records of size bytes and try to open the file for appends.
+   Keep up to room distinct records, favoring the most recent runs.
+   Discard excess records from the file when the rewrite succeeds.
+   Return the number available through port_shapes_at, or 0 if none.
+   A new file can accept appends even when the count is zero.
+   If reopening fails, the records already read remain available. */
 int port_shapes_open(size_t size, int room);
 /* Return record i from the last open, counting from zero, or NULL for an invalid index.
    Newest runs come first, in order of use within each run. The pointer stays valid
@@ -77,7 +90,8 @@ int port_code_wanted(void);
    Do nothing on Windows, when the driver cache is disabled or when the player
    sets a cache option. The folder must have an absolute path and be usable. */
 void port_code_folder(void);
-/* Check that the cache fits the file, has a matching driver header and contains data after the header. */
+/* Return 1 if the cache bytes fit the file limit, begin with a driver header that matches
+   the card and hold data after that header. Return 0 if not. */
 int port_code_whole(struct port_code_card const *card, void const *bytes, size_t size);
 /* Return the saved cache bytes for this card and driver and set *size to their length.
    The caller frees the bytes. On failure return NULL and set *size to zero.

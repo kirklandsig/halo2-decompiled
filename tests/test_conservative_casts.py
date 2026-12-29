@@ -251,9 +251,9 @@ class Run:
 def test_conservative_casts(solver_images, precision, method, difficult, alias, mutate):
     retail, compiled, mapping = solver_images
     entries = [0x2fec10 if method else 0x2fe830,
-               symbol(mapping, 'c_havok_pair_cast_agent::havok_pair_agent_linear_cast' if method else 'havok_pair_linear_cast')]
-    copies = [0x2e7d80, symbol(mapping, 's_havok_placement_vectors::s_havok_placement_vectors')]
-    accepts = [0x301a00, symbol(mapping, 'c_havok_closest_hit_collector::add_hit')]
+               symbol(mapping, 'c_physlib_pair_cast_agent::physlib_pair_agent_linear_cast' if method else 'physlib_pair_linear_cast')]
+    copies = [0x2e7d80, symbol(mapping, 's_physlib_placement_vectors::s_physlib_placement_vectors')]
+    accepts = [0x301a00, symbol(mapping, 'c_physlib_closest_hit_collector::add_hit')]
     queried, reported, copied, accepted = set(), set(), 0, 0
     for seed in range(128):
         results = [Run(machine, entry, copy, accept, seed, precision, method, difficult, alias, mutate).run()

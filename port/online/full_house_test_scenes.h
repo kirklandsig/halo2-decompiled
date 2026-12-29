@@ -7,9 +7,10 @@
 #ifndef PORT_ONLINE_FULL_HOUSE_TEST_SCENES_H
 #define PORT_ONLINE_FULL_HOUSE_TEST_SCENES_H
 
-/* the PC of this copy sleeps: the script holds the program and takes its
-   network away once the file is there. Awake again, half a minute of
-   frames shows what became of its game */
+/* Lets the script put this copy's PC to sleep, and then shows for half a minute
+   what became of its game. The script holds the program and takes its network away
+   once the file NAME-tired is there. A gap of two seconds between two frames shows
+   that it did. The copy waits a minute for that. */
 static void sleep_and_wake(const char *directory)
 {
 	step("the PC goes to sleep");
@@ -116,7 +117,7 @@ static bool fill_the_lobby(const char *directory, const s_house_size *size)
 		frames(100, NULL);
 	if (locals > 1)
 		sign_in_controllers(1, locals);
-	bool full = house_is(size->members, size->players);
+	bool full = wait_for_house_size(size->members, size->players);
 	check(full, "the lobby has every machine and every player");
 	session_status("the lobby");
 	tell(directory, client_file("in-lobby"));
@@ -200,7 +201,11 @@ static void put_out_as_a_betrayer(const char *directory)
 	tell(directory, client_file("done"));
 }
 
-/* the others: they play on without it until it is back */
+/* Plays on while the member that left is away, and checks that the game goes on.
+   It waits up to a minute for the session to lose that member and writes
+   NAME-one-less, for which the leaver waits. Then it plays until the file "back" is
+   there or the game is over, for two minutes at most. members counts the one that
+   left too. */
 static void play_on_without_one(const char *directory, long members)
 {
 	enum { PLAY_TICK_THRESHOLD = 3 * 30 };	/* more than three seconds of game time */
@@ -229,6 +234,23 @@ static void play_on_without_one(const char *directory, long members)
 	check(game_ticks() > before + PLAY_TICK_THRESHOLD, "the game's time goes on");
 }
 
+/* Checks that this copy has a connection to every other member. Two clients say
+   nothing to each other in a game, so it could go on without one, until the host
+   leaves */
+static void check_connections(void)
+{
+	const c_network_game_session *s = session();
+	bool connected = true;
+	for (long i = 0; i < s->member_count; i++)
+	{
+		const s_network_session_member_state *member = &s->member_states[i];
+		if (i != s->local_member_index)
+			connected = connected && member->has_channel &&
+				(s->observer->channels[member->channel_index].flags & _network_observer_channel_connected_flag);
+	}
+	check(connected, "this copy is connected to every other member of the session");
+}
+
 /* the game after somebody left or came back. stayed: this copy was in it all the
    time, and its players keep their points */
 static void play_again(const char *directory, long players, bool stayed)
@@ -236,6 +258,7 @@ static void play_again(const char *directory, long players, bool stayed)
 	reset_play_records();
 	objective_anew(stayed);
 	play_the_house(SECOND_PLAY);
+	check_connections();
 	house_voice_report();
 	finish_play_report(directory, players);
 	objective_ends(directory);
@@ -248,15 +271,17 @@ static void only_joins(const char *directory, bool hosting, long machines, unsig
 	if (hosting)
 	{
 		wait_for_files(directory, "done", 1, machines, milliseconds + 60000);
-		check(house_is(1, locals), "the host is alone in its session at the end");
+		check(wait_for_house_size(1, locals), "the host is alone in its session at the end");
 		return;
 	}
 	join_again_and_again(milliseconds);
 	tell(directory, client_file("done"));
 }
 
-/* from the lobby with everybody in it to the game: the talk, who leaves there,
-   and the map. False on a copy that is done */
+/* Runs the enabled lobby voice and mute tests, handles a departing host
+   and starts the game on the current host. Returns true when this copy
+   enters the game and loads the map. Returns false if this copy leaves
+   the lobby as host or the game and map are not ready within a minute. */
 static bool lobby_to_the_map(const char *directory, bool hosting, bool last, s_house_size *size, long map_id, const char *map_path)
 {
 	house_voice_in_the_lobby(directory, hosting, size->members);
@@ -266,7 +291,7 @@ static bool lobby_to_the_map(const char *directory, bool hosting, bool last, s_h
 	{
 		if (!the_leader_leaves(hosting, size, "lobby"))
 			return false;
-		check(house_is(size->members, size->players), "the lobby goes on without the machine that left");
+		check(wait_for_house_size(size->members, size->players), "the lobby goes on without the machine that left");
 		frames(5000, NULL);
 	}
 	if (port_link_test_setting_number("PORT_TEST_LACKS", 0))
@@ -288,13 +313,13 @@ static bool somebody_leaves(const char *directory, bool hosting, bool last, long
 			play_on_without_one(directory, size->members);
 		else if (!leave_and_come_back(directory, machines))
 			return false;
-		check(house_is(size->members, size->players), "the member that left is back with its players");
+		check(wait_for_house_size(size->members, size->players), "the member that left is back with its players");
 	}
 	else if (scene == SCENE_HOST_LEAVES)
 	{
 		if (!the_leader_leaves(hosting, size, "game"))
 			return false;
-		check(house_is(size->members, size->players) && g_session_lifecycle_state.state == _session_manager_state_in_game,
+		check(wait_for_house_size(size->members, size->players) && g_session_lifecycle_state.state == _session_manager_state_in_game,
 			"the game goes on without the host that left");
 		/* a client's world joins the new host's before its players have units */
 		frames(8000, NULL);
@@ -307,7 +332,7 @@ static bool somebody_leaves(const char *directory, bool hosting, bool last, long
 			return false;
 		}
 		remove_member(size);
-		check(house_is(size->members, size->players), "the betrayer's machine is out of the game, and the others are in it");
+		check(wait_for_house_size(size->members, size->players), "the betrayer's machine is out of the game, and the others are in it");
 	}
 	else
 		return true;

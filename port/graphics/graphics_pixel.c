@@ -28,12 +28,14 @@
      1: the flat normal the game clears a normal map's target to,
      0x8080ff, is then 0, 0, 1). So the modes are 5 bits a stage and the
      mappings 4 bits a stage from stage 1. The game's map programs use
-     the cube map mode (3) and the reflection modes (11 and 12) with it.
+     the cube map mode (3) and the modes that read a cube map after three
+     dot products (11 at the products, 12 at the eye's reflection about
+     them) with it.
    - The stencil test: render_state_set_stencil_mode's modes (always or equal or not
      equal to a reference through a mask, keep or replace, a write mask)
      and render_queue.cpp's (always, replace).
 
-   The meaning of the texture modes and dot mappings and the reflection modes'
+   The meaning of the texture modes and dot mappings and the reflection mode's
    arithmetic follow the public, open-source descriptions of the graphics unit and
    the public texture shader specification, said here in the port's own words; every
    value above agrees with them. */
@@ -63,8 +65,10 @@ static int port_pixel_clip_planes(float *near_plane, float *far_plane)
 	return *far_plane > *near_plane && *near_plane >= 0.0f;
 }
 
-/* a stage of the draw's program: how it reads its texture, and the sampler for
-   that; a mode the pixel stage does not know reads 0 */
+/* Decode STAGE's texture mode, dot mapping and input stage from the pixel
+   program, and set up the sampler the mode reads. A mode the pixel stage does
+   not know, or one it does not run on this stage, is counted and set to 0, so
+   the stage reads 0. */
 static void port_pixel_begin_stage(struct port_pixel_state *state, DWORD stage)
 {
 	DWORD mode = (state->definition.PSTextureModes >> (5 * stage)) & 31;
@@ -84,23 +88,23 @@ static void port_pixel_begin_stage(struct port_pixel_state *state, DWORD stage)
 	case 0: case PORT_MODE_COORDINATES:
 		break;
 	case PORT_MODE_FLAT:
-		port_sampler_setup(stage, &state->samplers[stage], PORT_LIGHT_FLAT);
+		port_sampler_setup(stage, &state->samplers[stage], PORT_IMAGE_FLAT);
 		break;
 	case PORT_MODE_VOLUME:
 		/* a volume at the stage's three coordinates: the public descriptions of
 		   the graphics unit's texture modes give 2 for it, between the flat
 		   texture's 1 and the cube map's 3 */
-		port_sampler_setup(stage, &state->samplers[stage], PORT_LIGHT_VOLUME);
+		port_sampler_setup(stage, &state->samplers[stage], PORT_IMAGE_VOLUME);
 		break;
 	case PORT_MODE_CUBE:
-		port_sampler_setup(stage, &state->samplers[stage], PORT_LIGHT_CUBE);
+		port_sampler_setup(stage, &state->samplers[stage], PORT_IMAGE_CUBE);
 		break;
 	case PORT_MODE_BUMP:
 		/* a flat texture at the stage's own place moved by what an earlier
 		   stage read (the part headed "the water") */
 		known = stage >= 1;
 		if (known)
-			port_sampler_setup(stage, &state->samplers[stage], PORT_LIGHT_FLAT);
+			port_sampler_setup(stage, &state->samplers[stage], PORT_IMAGE_FLAT);
 		break;
 	case PORT_MODE_DOT:
 		/* a dot product alone: stages 1 and 2 */
@@ -111,14 +115,14 @@ static void port_pixel_begin_stage(struct port_pixel_state *state, DWORD stage)
 		   stage 1 (fullscreen_passes.cpp's 0x2621) */
 		known = stage == 2 && state->texture_modes[1] == PORT_MODE_DOT;
 		if (known)
-			port_sampler_setup(stage, &state->samplers[stage], PORT_LIGHT_FLAT);
+			port_sampler_setup(stage, &state->samplers[stage], PORT_IMAGE_FLAT);
 		break;
 	case PORT_MODE_DOT_CUBE:
 		/* a cube map at three dot products: stage 2, between a dot product on
 		   stage 1 and stage 3's */
 		known = stage == 2 && state->texture_modes[1] == PORT_MODE_DOT;
 		if (known)
-			port_sampler_setup(stage, &state->samplers[stage], PORT_LIGHT_CUBE);
+			port_sampler_setup(stage, &state->samplers[stage], PORT_IMAGE_CUBE);
 		break;
 	case PORT_MODE_REFLECTION:
 		/* a cube map at the reflection of the eye: stage 3 after dot products
@@ -126,7 +130,7 @@ static void port_pixel_begin_stage(struct port_pixel_state *state, DWORD stage)
 		known = stage == 3 && state->texture_modes[1] == PORT_MODE_DOT &&
 			(state->texture_modes[2] == PORT_MODE_DOT || state->texture_modes[2] == PORT_MODE_DOT_CUBE);
 		if (known)
-			port_sampler_setup(stage, &state->samplers[stage], PORT_LIGHT_CUBE);
+			port_sampler_setup(stage, &state->samplers[stage], PORT_IMAGE_CUBE);
 		break;
 	default:
 		known = 0;
@@ -176,7 +180,11 @@ static void port_pixel_begin_kill(struct port_pixel_state *state)
 	state->kill = 0;
 }
 
-/* the depth offset. The light passes that draw the casters into the shadow map
+/* Take the depth offset and its slope from the render states if the offset is
+   on and both are finite. Either depth mode uses the offset. Only the z
+   calculation uses the slope.
+
+   The light passes that draw the casters into the shadow map
    turn it on with the depth test on z (shadow_map_states_begin:
    D3DRS_SOLIDOFFSETENABLE 1, the offset 550.0 and the slope 2.0, both floats
    in the state's word) and off after them (shadow_map_states_end). Each
@@ -193,9 +201,7 @@ static void port_pixel_begin_kill(struct port_pixel_state *state)
    depth word nearer, before the surface everywhere. There the depth word is
    the pixel's w, and the offset is added to that w as it is tested and written
    (graphics_raster.c's loops and the backend's shader, the depth clip planes
-   tested on the pixel's own w). This function reads both the offset and
-   the slope for either depth mode. Both must be finite. Only the z
-   calculation uses the slope. The game sets it to 0 for w. */
+   tested on the pixel's own w). The game sets the slope to 0 for w. */
 static void port_pixel_begin_offset(struct port_pixel_state *state)
 {
 	float units, slope;
@@ -211,7 +217,39 @@ static void port_pixel_begin_offset(struct port_pixel_state *state)
 	}
 }
 
-/* the depth test, between the device's clip planes */
+/* how many steps of the depth word the later layers of a surface are laid nearer than it; -1 not read yet */
+static float port_pixel_layers_nearer = -1.0f;
+
+/* Chooses that number for pixel_test_depth.h and returns the one before. */
+float port_pixel_layers_nearer_choose(float steps)
+{
+	float const before = port_pixel_layers_nearer;
+	port_pixel_layers_nearer = steps;
+	return before;
+}
+
+/* Lays a draw nearer that tests the depth on w and writes none, as the game does with a mark on a surface
+   (port_pixel_begin_offset). HALO2_PORT_LAYERS_NEARER asks for it, to find a fault: the game draws a surface in several
+   layers with the same corners, and a card that does not find their equal depths equal leaves parts of the later ones
+   out. With some steps between them no two depths have to be equal. */
+static void port_pixel_begin_layer(struct port_pixel_state *state)
+{
+	if (port_pixel_layers_nearer < 0.0f)
+	{
+		char const *asked = getenv("HALO2_PORT_LAYERS_NEARER");
+		int const steps = asked ? atoi(asked) : 0;
+		port_pixel_layers_nearer = steps > 0 ? (float)steps : 0.0f;
+	}
+	if (port_pixel_layers_nearer == 0.0f || state->depth != D3DZB_USEW || state->writes_depth || state->depth_offset ||
+		(state->depth_function != D3DCMP_LESSEQUAL && state->depth_function != D3DCMP_EQUAL))
+		return;
+	state->depth_function = D3DCMP_LESSEQUAL;
+	state->depth_offset = 1;
+	state->depth_offset_units = -port_pixel_layers_nearer;
+}
+
+/* Set up the draw's depth test, depth writes and clip limits.
+   Use the full depth range if the device supplies no valid pair of planes. */
 static void port_pixel_begin_depth(struct port_pixel_state *state)
 {
 	float near_plane, far_plane;
@@ -323,6 +361,7 @@ int port_pixel_begin(struct port_pixel_state *state)
 			{
 				port_pixel_begin_depth(state);
 				port_pixel_begin_offset(state);
+				port_pixel_begin_layer(state);
 			}
 			if (D3D__RenderState[D3DRS_STENCILENABLE])
 				port_pixel_begin_stencil(state);
@@ -377,17 +416,11 @@ static inline __attribute__((always_inline)) float port_pixel_channel_byte(float
 	return port_floorf(port_clamp(value, 0.0f, 1.0f) * 255.0f + 0.5f);
 }
 
-/* Converts one texel channel to a signed component of a dot-product
-   vector. port_dot_vector takes RGB as x, y, z unchanged for mapping 0.
-   Mapping 1 maps byte 128 to 0 and 255 to 1. screen_transition_distort_begin
-   in fullscreen_passes.cpp uses it so the flat normal 0x8080ff gives
-   (0, 0, 1). Mappings 2 and 3 read a two's complement byte b and return
-   (b + 0.5) / 127.5 and b / 127 respectively.
-
-   Mappings 4 through 7 pack two 16-bit values, alpha above red and green
-   above blue. Mapping 4 divides each by 65535 and sets z to 1. The others
-   divide signed values by 32767 and take the nonnegative z that gives
-   unit length, or 0 if x and y alone exceed it. */
+/* Convert one texel channel to a signed component of a dot-product vector, for
+   mappings 1 to 3. Mapping 1 maps byte 128 to 0 and 255 to 1.
+   screen_transition_distort_begin in fullscreen_passes.cpp uses it so the flat
+   normal 0x8080ff gives (0, 0, 1). Mappings 2 and 3 read a two's complement
+   byte b and return (b + 0.5) / 127.5 and b / 127 respectively. */
 static float port_signed_byte(float value, DWORD mapping)
 {
 	float byte = port_pixel_channel_byte(value);
@@ -399,6 +432,14 @@ static float port_signed_byte(float value, DWORD mapping)
 	}
 }
 
+/* Turn TEXEL into the vector of a dot product, as MAPPING (PSDotMapping) says.
+   Mapping 0 takes red, green and blue as x, y and z unchanged. Mappings 1 to 3
+   convert each of the three with port_signed_byte.
+
+   Mappings 4 through 7 pack two 16-bit values, alpha above red and green
+   above blue. Mapping 4 divides each by 65535 and sets z to 1. The others
+   divide signed values by 32767 and take the nonnegative z that gives
+   unit length, or 0 if x and y alone exceed it. */
 void port_dot_vector(float const texel[4], DWORD mapping, float out[3])
 {
 	int c;
@@ -441,7 +482,9 @@ struct port_dots
 	float product[PORT_TEXTURE_STAGES], vector[PORT_TEXTURE_STAGES][3];
 };
 
-/* STAGE's first three coordinates times the vector that TEXEL maps to */
+/* Return the dot product of STAGE's first three coordinates (PLACE) and the
+   vector that TEXEL maps to. The vector is saved in DOTS, where
+   port_lookup_lod reads it. */
 static float port_dot_product(struct port_pixel_state const *state, DWORD stage, float const place[4], float const texel[4],
 	struct port_dots *dots)
 {
@@ -452,15 +495,16 @@ static float port_dot_product(struct port_pixel_state const *state, DWORD stage,
 
 /* Save this stage's dot product and calculate where to read its texture.
    Return 1 with the coordinates in PLACE if the caller should read it.
-   Return 0 for mode 17 or a sampler that is off.
+   Return 0 for PORT_MODE_DOT or a sampler that is off.
    TEXEL is the input texel selected by this stage. THIRD is the input
    texel selected by stage 3. Both come from earlier texture stages.
-   Mode 17 saves the product for later stages and leaves its color
-   register at 0. Mode 9 uses stage 1's product and its own as the two
-   coordinates of a flat texture.
-   Mode 11 uses the products of stages 1, 2 and 3 as a cube map direction.
-   It computes stage 3's product early using THIRD.
-   Mode 12 reflects the eye vector about that direction to read a cube map.
+   PORT_MODE_DOT saves the product for later stages and leaves its color
+   register at 0. PORT_MODE_DOT_FLAT uses stage 1's product and its own as
+   the two coordinates of a flat texture.
+   PORT_MODE_DOT_CUBE uses the products of stages 1, 2 and 3 as a cube map
+   direction. It computes stage 3's product early using THIRD.
+   PORT_MODE_REFLECTION reflects the eye vector about that direction to read
+   a cube map.
    The eye vector holds the fourth coordinates of stages 1, 2 and 3.
    For direction n and eye vector e, the reflection is
    2 * n * dot(n, e) / dot(n, n) - e. A zero direction gives -e.
@@ -640,9 +684,11 @@ static inline __attribute__((always_inline)) void port_pixel_load_colours(struct
 		registers[PORT_REG_FOG][3] = port_clamp(fog, 0.0f, 1.0f);
 }
 
-/* Return 1 for a regular flat or volume read. Both modes use shadow
-   comparison for depth textures, including the light passes' map on
-   stage 0 in mode 2 (PSTextureModes 0x22). Handle that read here. */
+/* Return 1 if the caller should read the stage's flat or volume texture.
+   Return 0 if nothing is left to read: the sampler is off, or the texture is
+   a depth texture, which this function has read into OUT through the shadow
+   comparison. Both modes read depth textures this way, including the light
+   passes' map on stage 0 in mode 2 (PSTextureModes 0x22). */
 static inline __attribute__((always_inline)) int port_pixel_regular_read(struct port_pixel_state const *state,
 	DWORD stage, float const coordinates[4], float out[4])
 {
@@ -739,7 +785,9 @@ static inline __attribute__((always_inline)) int port_pixel_survives_kill(struct
 	return 1;
 }
 
-/* Shade one pixel, leaving OUT untouched if a texture stage kills the pixel. */
+/* Shade one pixel and return 1 with its color in OUT.
+   Without a pixel program, copy the diffuse color to OUT.
+   If a texture stage kills the pixel, return 0 and leave OUT untouched. */
 int port_pixel_shade(struct port_pixel_state const *state, float const diffuse[4], float const specular[4],
 	float const texture[4][4], float fog, float out[4])
 {
@@ -849,21 +897,9 @@ int port_pixel_finish(struct port_pixel_state const *state, float color[4], DWOR
 	return 1;
 }
 
-/* Gathers the sampler settings used to calculate a stage's level of
-   detail. Software drawing and the backend's shader share these settings.
-   The level is log2 of the larger coordinate change across or down one
-   pixel, in level 0 texels, plus the stage's bias. port_lookup_lod works
-   this out per pixel for cube maps and dot-product reads.
-
-   A level at or below 0 selects magnification at level 0. A stage with
-   multiple levels and a mip filter clamps the level between its largest
-   allowed texture and the last level. If the first allowed level is past
-   0, the stage always uses minification. Linear mip filtering blends
-   adjacent levels. Point filtering rounds to the nearest level.
-
-   Without mip reads or with point mip filtering, 0.25 means level 0
-   alone under the minifying filter. port_pixel_lods returns 1 if any
-   stage's level for the triangle exceeds 0.25, otherwise 0. */
+/* Gathers the sampler settings that port_stage_lod uses to calculate a
+   stage's level of detail. Software drawing and the backend's shader share
+   these settings. */
 void port_stage_lod_numbers(struct port_sampler const *s, float numbers[PORT_LOD_FIELDS])
 {
 	int mip_reads = s->on && s->mip_reads;
@@ -879,8 +915,19 @@ void port_stage_lod_numbers(struct port_sampler const *s, float numbers[PORT_LOD
 }
 
 /* Calculates the texture level and selects the filter for one stage.
-   A result of 0 selects magnification. Without linear mip interpolation,
-   0.25 selects level 0 alone with the minifying filter.
+   The level is log2 of the larger coordinate change across or down one
+   pixel, in level 0 texels, plus the stage's bias. RHO is that change squared.
+   HALF_LOG is half the base 2 logarithm of RHO. port_lookup_lod works this out
+   per pixel for cube maps and dot-product reads.
+
+   A result of 0 selects magnification at level 0. A result above 0 selects
+   the minifying filter. For a minified stage, return 0.25 if the stage
+   reads no mip levels or point mip filtering rounds to level 0.
+   With linear mip filtering and two available levels, 0.25 instead gives
+   level 1 a quarter of the weight and level 0 the rest.
+   A stage that reads mip levels keeps the level between its first allowed
+   level and the last level. Linear mip filtering blends adjacent levels.
+   Point filtering rounds to the nearest level.
    If the first allowed level is past level 0 (numbers[PORT_LOD_HELD]), the stage
    always uses the minifying filter and reads no earlier level. */
 float port_stage_lod(float rho, float half_log, float const numbers[PORT_LOD_FIELDS])
@@ -987,7 +1034,8 @@ static inline __attribute__((always_inline)) int port_pixel_lods_read(struct por
 
 /* Calculates the triangle's texture levels with the plain method and
    returns 1 if any exceeds 0.25. Mode 0 uses this method alone.
-   Mode 2 also compares both methods and keeps the plain result.
+   Mode 2 also compares both methods and keeps the plain result. It reports
+   at each of the first 20 differences and at every 1048576th triangle.
    The default path skips this function. */
 static __attribute__((noinline)) int port_pixel_lods_other(int mode, struct port_pixel_state const *state,
 	float const dtdx[4][4], float const dtdy[4][4], float lods[PORT_TEXTURE_STAGES])
@@ -1085,10 +1133,20 @@ void port_pixel_lods_at(struct port_pixel_state *state, struct port_lod_planes c
 	}
 }
 
-/* how a pixel reads a stage of port_pixel_spreads: the count, their level
-   and the step they lie along, from the coordinates' changes
-   port_pixel_lods_at left at the pixel; one read at the stage's level for
-   a triangle without planes */
+/* Return the number of texture reads for STAGE under the anisotropic filter,
+   from 1 to MOST. Write their level of detail to *lod and their direction
+   and extent in u and v to STEP. For one read, set STEP to zero.
+   Use the coordinate changes across and down one pixel that
+   port_pixel_lods_at saves. Measure both lengths in level 0 texels.
+   If the longer length exceeds one texel, divide it by the shorter
+   length and round up to get the read count, up to MOST. A zero shorter
+   length gives MOST in this case. Otherwise take one read.
+   Spread multiple reads along the longer change. Choose the level from
+   the shorter length or the longer length divided by MOST, whichever
+   is greater. The code compares squared lengths to avoid square roots.
+   A triangle without planes gets one read at the stage's level.
+   NUMBERS holds the settings from port_stage_lod_numbers.
+   port_pixel_spreads identifies the stages that may take several reads. */
 unsigned port_spread_of(struct port_pixel_state const *state, DWORD stage, float const numbers[PORT_LOD_FIELDS], DWORD most,
 	float *lod, float step[2])
 {

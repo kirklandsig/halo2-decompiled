@@ -38,7 +38,7 @@ bitstream_read_logarithmic_real
 c_animation_channel::get_duration
 c_animation_channel::get_event_time
 c_animation_channel::get_frame_ratio
-c_havok_page_pool_allocator::get_used_fraction
+c_physlib_page_pool_allocator::get_used_fraction
 c_ui_widget::get_depth
 cache_copy_progress_for_map
 camera_track_find_pitch_time
@@ -66,8 +66,8 @@ game_get_allegiance_modifier
 game_get_campaign_modifier
 game_lookup_difficulty_modifier
 game_time_get_seconds
-havok_phantom_compute_velocity_change
-havok_shape_accumulate_extents
+physlib_phantom_compute_velocity_change
+physlib_shape_accumulate_extents
 holiday_get_function_value
 hud_marker_draw_pointer
 impact_distance_squared_to_nearest_player
@@ -125,8 +125,8 @@ real_from_half_float
 real_inverse_lerp_clamped
 real_random_step_clamped
 s_animation_state::blend_fraction_get
-s_havok_component::havok_component_body_radius_get
-s_havok_component::rigid_body_mass_get
+s_physlib_component::physlib_component_body_radius_get
+s_physlib_component::rigid_body_mass_get
 screen_get_fade
 screen_transition_smooth_progress
 segment_get_point_fraction
@@ -134,7 +134,7 @@ segment_to_segment_distance_squared
 shader_function_evaluate
 shader_input_get_scalar
 simulation_entities_get_relevance
-simulation_entity_get_update_relevance
+simulation_entity_get_update_priority
 simulation_position_get_relevance
 sky_get_scale
 smoothstep

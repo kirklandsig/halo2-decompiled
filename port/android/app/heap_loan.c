@@ -73,8 +73,9 @@ static int any_page_in_memory(uintptr_t start, uintptr_t end)
 	return 0;
 }
 
-/* Finds the part of a place that the heap has to lend. Returns NULL and gives the part in *loan, or returns in words why
-   the heap cannot lend it. *loan counts only with NULL. */
+/* Works out which part of a place the heap's main space can lend. Returns NULL and gives the part in *loan, or returns in
+   words why the heap cannot lend it. *loan counts only with NULL.
+   Call it only if something lies in the place. For a free one it returns NULL too, with a part that means nothing. */
 static const char *find_loan(const struct low_map *map, struct range place, struct range *loan)
 {
 	struct range space = {0, 0};

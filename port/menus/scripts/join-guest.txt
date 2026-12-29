@@ -1,26 +1,26 @@
-# port/menus/scripts/join-guest.txt: a scripted gamepad in port/runtime's
-# format for the joining copy of a two-copy system link join on one machine
-# (run with join-host.txt at the same time; port/play's --online-loopback
-# BASE,OTHER with the bases swapped). The slow presses to the main menu, the
-# online account choice, system link and its games list, where it waits until
-# the hosting copy's lobby has been open for about 100 s (so the host's game is
-# in the list, second after the new-game entry), then one d-pad down to the
-# host's game and A at once: the A is a tap too, so the runtime makes it only
-# after the move's release has been read, two reads after the move (the list
-# shows a game only while its latest reply has come, and the focus falls back
-# to the new-game entry within 5 s of a move). Then the joining screen (0xe7)
-# and the host's lobby as a member. B there asks whether to leave (the choice
-# dialog 0x8b when one player is signed in: session_lobby_back_pressed, session_lobby_ask_to_leave;
-# it opens with its second choice, stay, focused), so one up and A take the
-# first (leave); then B back out of the games list and the sign-in to the main
-# menu, B there (the sign-out dialog) and B again (the profile stays signed
-# in). The member never presses A on the lobby. Times are seconds after the
-# game's input start-up; each step's comment names the screen the press is
-# meant for and, in brackets, the screen id the game source gives it
-# (port/menus/README.md). A d-pad move is a tap: down for exactly one of the
-# game's reads, so it moves the focus once at any frame rate (the runner
-# appends the taps to the followed script once the game runs;
-# port/menus/README.md).
+# Join a system link lobby, then leave while the host stays
+# (run with join-host.txt on the same machine). Each copy lists its own
+# port base first and the other's second in --online-loopback.
+#
+# The host chooses a new game at 319 s. By 420 s its game should be the
+# second entry, just below New Game. Tap down and then A immediately.
+# The runtime waits for the game to read the release before sending A,
+# so A comes at least two reads after down. A delay risks losing focus.
+# After more than two seconds without a reply, system_link_search_update
+# drops the host's game from the list. Focus can return to New Game.
+#
+# After the joining screen (0xe7), this copy is a member of the lobby.
+# Press B here. A is only for the dialog. session_lobby_back_pressed
+# calls session_lobby_ask_to_leave. The dialog (ID 0x8b on screen 0x7)
+# opens on Stay. Up and A choose Leave. Cancel sign-out on the main menu.
+#
+# Times count seconds from the start of gamepad input. A d-pad tap lasts
+# one read, so the focus moves once at any frame rate.
+# [0xd 1/2] means screen 0xd with row 1 of 2 in focus before the press.
+# In 1/? the row count is unchecked. 0/? requires no row in focus.
+# With --ready the runner appends each step to a script copy the game reads.
+# It sends each press as a tap when the screen and row match or time runs out.
+# See port/menus/docs/screens.md and port/menus/docs/writing_a_path.md.
 # menus: --seconds 690 --tag menus-d --online-loopback 51600,51500
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

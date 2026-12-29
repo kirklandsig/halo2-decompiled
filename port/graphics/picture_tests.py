@@ -5,6 +5,10 @@ test program, the modes to run and the expected counts. The tests cover
 rectangles, stipple, depth, water, slanted texture reads, color programs,
 division and joined draws. run_sides_test checks both sides of a triangle
 and the gamma ramp in the frame file and the window.
+
+A mode named headless draws on the software path, and one named vulkan on the
+Vulkan backend. A vulkan mode with check in its name also compares each
+presented frame with the software path's.
 """
 
 import concurrent.futures
@@ -16,11 +20,13 @@ from graphics_tools import (
     OUT, ROOM_256, SOFTWARE_VULKAN_DEVICE, WINDOW_CLEARED, WINDOW_DRIVER, build_test, picture_rows, run_built,
     run_test)
 
-# Draw each scene twice, with and without discarding triangles outside the draw's rectangle.
+# Draw each of three scenes twice, with and without discarding triangles outside the draw's rectangle.
+# Then draw three scenes of meshes twice: each vertex gets its color together with its place, or only if a triangle
+# that is still to be drawn needs it. Each of the six scenes has two checks and presents two frames.
 # In vulkan-check mode the software path keeps every triangle for the frame comparison.
 OUTSIDE_TEST = "outside_test.cpp"
-OUTSIDE_CHECKS = 6
-OUTSIDE_FRAMES = 6
+OUTSIDE_CHECKS = 12
+OUTSIDE_FRAMES = 12
 OUTSIDE_MODES = ("headless", "vulkan", "vulkan-check")
 
 # the stipple pattern's holes (stipple_test.cpp), on the headless device, on the backend and there with its check.
@@ -34,14 +40,18 @@ STIPPLE_FRAMES = 60     # presented in the run with the check, at least
 # with reciprocal multiplication in all shaders or only those with an alpha test.
 DEPTH_TEST = "depth_test.cpp"
 DEPTH_FLOAT = {"HALO2_PORT_VULKAN_DEPTH_FLOAT": "1"}
-DEPTH_MODES = (("headless", None), ("vulkan", {}), ("vulkan-float", DEPTH_FLOAT),
+DEPTH_MODES = (("headless", {}), ("vulkan", {}), ("vulkan-float", DEPTH_FLOAT),
                ("vulkan-reciprocal", {"HALO2_PORT_VULKAN_DIVISION": "reciprocal"}),
                ("vulkan-float-reciprocal", dict(DEPTH_FLOAT, HALO2_PORT_VULKAN_DIVISION="reciprocal")),
                ("vulkan-some", {"HALO2_PORT_VULKAN_DIVISION": "reciprocal-some"}),
                ("vulkan-float-some", dict(DEPTH_FLOAT, HALO2_PORT_VULKAN_DIVISION="reciprocal-some")),
                ("vulkan-float-check", dict(DEPTH_FLOAT, HALO2_PORT_GRAPHICS_CHECK="1")))
-# the software path's loops: each band drawn a pixel at a time and eight (or four) side by side, and compared
-DEPTH_SOFT_MODES = (("headless-eight", "check"), ("headless-four", "check4"))
+# The software path's loops: HALO2_PORT_PIXEL_WIDE has each band drawn a pixel at a time and eight (or four) side by side,
+# and compares the two. DEPTH_LOOPS holds two other settings at their default. The caller may ask for the check of either
+# (port/speed/test.py --graphics), and under that check a band is drawn a pixel at a time alone
+DEPTH_LOOPS = {"HALO2_PORT_PIXEL_PLAN": "1", "HALO2_PORT_RASTER_BAND": "1"}
+DEPTH_SOFT_MODES = (("headless-eight", dict(DEPTH_LOOPS, HALO2_PORT_PIXEL_WIDE="check")),
+                    ("headless-four", dict(DEPTH_LOOPS, HALO2_PORT_PIXEL_WIDE="check4")))
 DEPTH_CHECKS = 6
 DEPTH_FRAMES = 10       # presented in the run with the check
 
@@ -75,9 +85,11 @@ COMBINE_TEST = "combine_test.cpp"
 COMBINE_MODES = ("headless", "vulkan", "vulkan-check")
 COMBINE_FRAMES = 8
 
-# what hangs on a quotient of the pixel stage (division_test.cpp): places on the lines between texels, levels half-way
-# between two, a shadow at its own depth. The backend as it is, with the exact quotients a card gets, and as a card that
-# multiplies by the reciprocal; settled shapes, open ones, and the numbers from the uniform buffer
+# Pictures that a small error in a division of the pixel stage can change (division_test.cpp): places on the lines
+# between texels, levels half-way between two, a shadow at its own depth, blends and combiner programs. Each of the
+# DIVISION_KINDS is one frame. The backend runs as it is, with the exact quotients a card gets, and as a card that
+# multiplies by the reciprocal. That last way also runs with settled shapes (one pipeline for each state), with the
+# numbers from the uniform buffer, and with the check.
 DIVISION_TEST = "division_test.cpp"
 DIVISION_KINDS = 14
 DIVISION_MODES = {"headless": None, "vulkan": {}, "vulkan-card": {"HALO2_PORT_VULKAN_DIVISION": "card"},
@@ -119,7 +131,8 @@ def backend_name(lines):
 
 
 def frames_checked(lines, missing=2):
-    """Read the frame counts and any draw counts. Supply zeros only if the line is missing."""
+    """Return the numbers of the "frames checked" line: frames compared, frames different and any draw counts.
+    Return `missing` zeros if the program printed no such line."""
     for line in lines:
         if line.startswith("frames checked "):
             return [int(n) for n in re.findall(r"\d+", line)]
@@ -138,7 +151,7 @@ def picture_checks(result, test):
     Depth prints that reason in its summary. The other tests print it after the individual failures.
     """
     name = test.removesuffix("_test.cpp")
-    checks = result["calls"].get(name, [])
+    checks = result["checks"].get(name, [])
     failures = ["  FAIL %s: %s" % (name, what) for state, what in checks if state != "PASS"]
     stopped = None
     if result["status"] != 0 or not result["done"]:
@@ -160,7 +173,8 @@ def picture_check_results(result, test, expected):
 def run_scene_test(objs, log, report, test, modes, expected, subject, summary):
     """Run a scene in each mode and return 0 if every run passes, or 1. A mode of the drawing backend is left out where there is
     no Vulkan. A run passes if it goes to its end with exit status 0, has exactly the expected number of checks, all of them
-    good, and no frame that differs. In the mode vulkan-check it also has to compare at least min_frames frames."""
+    good, and no frame that differs. In the mode vulkan-check it also has to compare at least min_frames frames.
+    expected is the pair (checks, min_frames). summary(lines, mode, good, failed) returns the run's line for the report."""
     checks, min_frames = expected
     status = 0
     for mode in modes:
@@ -235,19 +249,17 @@ def run_depth_test(objs, log, report):
     software path's loops made the same bands"""
     status = 0
     first = None
-    for mode, settings, loops in [m + (None,) for m in DEPTH_MODES] + [(m, None, how) for m, how in DEPTH_SOFT_MODES]:
-        env = picture_environment("vulkan" if settings is not None else "headless")
-        if loops:
-            env["HALO2_PORT_PIXEL_WIDE"] = loops
-        if settings is not None:
-            env.update(settings)
+    for mode, settings in DEPTH_MODES + DEPTH_SOFT_MODES:
+        on_card, both_ways = mode.startswith("vulkan"), mode in dict(DEPTH_SOFT_MODES)
+        env = picture_environment("vulkan" if on_card else "headless")
+        env.update(settings)
         result = run_test(DEPTH_TEST, objs, log, env=env, tag=mode)
         if result is None:
             report.append("%s: did not build" % DEPTH_TEST)
             return 1
         lines = result["output"].splitlines()
         backend = backend_name(lines)
-        if settings is not None and not backend.startswith("vulkan"):
+        if on_card and not backend.startswith("vulkan"):
             report.append("equal-depth passes (%s, %s): NOT RUN: no Vulkan here" % (DEPTH_TEST, mode))
             continue
         good, failures, stopped = picture_checks(result, DEPTH_TEST)
@@ -261,11 +273,11 @@ def run_depth_test(objs, log, report):
             wrong.append("%d of %d checks pass" % (good, DEPTH_CHECKS))
         if told != first:
             wrong.append("not the headless run's counts and depth words")
-        if settings is not None and on_float != ("HALO2_PORT_VULKAN_DEPTH_FLOAT" in settings):
+        if on_card and on_float != ("HALO2_PORT_VULKAN_DEPTH_FLOAT" in settings):
             wrong.append("not on the depth format asked for")
-        if settings and "HALO2_PORT_GRAPHICS_CHECK" in settings and not (compared[0] >= DEPTH_FRAMES and compared[1] == 0):
+        if "HALO2_PORT_GRAPHICS_CHECK" in settings and not (compared[0] >= DEPTH_FRAMES and compared[1] == 0):
             wrong.append("frames compared %d, different %d" % tuple(compared))
-        if loops:
+        if both_ways:
             bands = re.findall(r"raster wide check: at the end, (\d+) bands drawn both ways, (\d+) different", result["output"])
             if not bands or int(bands[-1][0]) == 0 or int(bands[-1][1]) != 0:
                 wrong.append("bands drawn both ways and different: %s" % (bands[-1:] or "none counted"))
@@ -342,7 +354,7 @@ def run_sides_test(objs, log, report):
     for mode, result in got.items():
         if mode.startswith("vulkan") and not vulkan:
             continue
-        checks = result["calls"].get("twosided", [])
+        checks = result["checks"].get("twosided", [])
         passed = sum(1 for state, _ in checks if state == "PASS")
         good += passed
         if passed != SIDES_CHECKS or result["status"] != 0:
@@ -357,8 +369,11 @@ def run_sides_test(objs, log, report):
 
 
 def run_spread_test(objs, log, report):
-    """spread_test.cpp in each of SPREAD_MODES; returns 0 when no frame of a run with the check differed and every run
-    makes the headless device's pictures, or those of one read where it asks for one"""
+    """Run spread_test.cpp in each of SPREAD_MODES and SPREAD_MEAN. Return 0 if all runs pass, or 1.
+    Vulkan modes are left out where there is no Vulkan. Each run must finish with all its frames, pass its own
+    checks and make the headless run's pictures, or the one-read run's where it takes one read. A Vulkan run must
+    leave no draw to the software path. A run with the check must compare every frame and find no difference.
+    The default and one-read runs must differ on every frame or on none."""
     status, pictures = 0, {}
     exe = build_test(SPREAD_TEST, objs, log)
     if exe is None:
@@ -403,7 +418,7 @@ def run_spread_test(objs, log, report):
         if pictures[mode] != pictures["one-read" if "one-read" in mode else "headless"][:frames]:
             status = 1
             report.append("  FAIL spread (%s): not the software path's pictures" % mode)
-        for state, what in [check for calls in result["calls"].values() for check in calls]:
+        for state, what in [check for group in result["checks"].values() for check in group]:
             if state != "PASS":
                 status = 1
                 report.append("  FAIL spread (%s): %s" % (mode, what))
@@ -462,7 +477,7 @@ def run_combine_test(objs, log, report):
 
 
 def run_division_test(objs, log, report):
-    """Run division_test.cpp and compare each kind of texture read with the headless run.
+    """Run division_test.cpp and compare the picture of each of its kinds with the headless run's.
     Skip unavailable Vulkan modes. Return 0 if all remaining runs finish successfully
     and match the reference pictures. Each Vulkan run must draw on the backend and
     leave no draws to the software path. The checked run must compare at least
@@ -509,7 +524,8 @@ def run_water_test(objs, log, report):
     """Run water_test.cpp in all three modes at once. Skip unavailable Vulkan modes.
     Return 0 if the remaining runs pass their checks and match the headless pictures.
     The checked Vulkan run must compare WATER_FRAMES frames and find no differences.
-    Only that run may copy images back to the CPU."""
+    Only that run may report copies back to the CPU when reading render targets
+    as textures. The count excludes copies made to calculate checksums."""
     status, pictures = 0, {}
     exe = build_test(WATER_TEST, objs, log)
     if exe is None:

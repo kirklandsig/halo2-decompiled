@@ -1,7 +1,7 @@
 /* port/checks/page_caches.c: the game's page caches under the address checker. Textures, geometry, animations and sounds
    each live in one piece of the console's memory that a manager of the game's cuts into blocks of whole pages
-   (include/physical_memory.h, src/physical_memory.cpp). The manager keeps no address, only page numbers, so the piece's
-   address is read from the global its owner keeps it in (src/texture_cache_bitmaps.cpp, geometry_cache_memory.cpp,
+   (physical_memory.h, physical_memory.cpp). The manager keeps no address, only page numbers, so the piece's
+   address is read from the global its owner keeps it in (texture_cache_bitmaps.cpp, geometry_cache_memory.cpp,
    animation_cache.cpp, sound_cache.cpp). The pages no block has are closed, and of a new block only the bytes its owner asked
    for are opened, with the rest of the 512 bytes they end in: the game reads an entry from the map file in whole sectors (the
    three callers round the size up so), on the console as here. A read or a write further past an entry's end is reported
@@ -14,7 +14,10 @@
    Two smaller caches work the same way and never read a file, so a new entry is opened in its own bytes, to the end of their
    last 8: the letters' pixels, in a block of the page allocator, and the decals' corners, in the game state. No global holds
    the second's address: the first call for one entry's memory tells it. The managers are seven; the last one gives out places
-   in the graphics chip's own program store, which is no memory a program could read past. */
+   in the graphics chip's own program store, which is no memory a program could read past.
+
+   Begin at port_checks_block_new: it finds the manager's cache, calls the game's function, and has port_checks_cache_follow
+   close the blocks that are gone and open the new ones. */
 
 #include "marks.h"
 
@@ -49,7 +52,7 @@ void *PORT_CHECKS_CALL port_checks_decal(int32_t handle) PORT_CHECKS_WRAP(NAME_D
 
 volatile unsigned long port_checks_blocks_opened, port_checks_blocks_closed, port_checks_caches_marked;
 
-/* the game's page manager (include/physical_memory.h, s_page_cache_allocator:
+/* the game's page manager (include/memory/physical_memory.h, s_page_cache_allocator:
    0x70 bytes) and one of its blocks (s_physical_block: 0x18 bytes) */
 struct port_checks_manager
 {
@@ -94,7 +97,7 @@ struct port_checks_cache
 	const char *name;      /* the manager's own name */
 	uint32_t *base_place;  /* where its owner keeps the piece's address */
 	uint32_t step;         /* a new entry is open to the end of its last so many bytes */
-	int said;
+	int said;              /* how often it was marked: the log has the first 16 times, then each power of two */
 	struct port_checks_manager *seen;    /* the manager of this name, marked or not */
 	struct port_checks_manager *manager; /* NULL: not marked now */
 	uintptr_t base;
@@ -147,6 +150,7 @@ static int32_t port_checks_block_count(const struct port_checks_manager *manager
 	return count < 0 ? 0 : count > PORT_CHECKS_BLOCKS ? PORT_CHECKS_BLOCKS : count;
 }
 
+/* Opens the whole piece of a cache that is marked. The cache is not marked from then on. */
 static void port_checks_cache_open(struct port_checks_cache *cache)
 {
 	if (cache->manager)
@@ -224,9 +228,10 @@ static void port_checks_cache_mark(struct port_checks_cache *cache, struct port_
 		", and the bytes behind each new entry's last 512" : ", and the bytes behind each new entry");
 }
 
-/* the cache of a manager, marked when it can be; NULL for a manager this
-   file does not mark (the vertex programs': its pages are places in the
-   graphics chip's own store, and no memory of the game's) */
+/* Returns the cache of a manager, or NULL when that cache is not marked now. With mark set, one that is not marked yet is
+   marked first where it can be. A cache whose owner gave it another piece is opened before that. The result is always NULL
+   for a manager this file does not mark (the vertex programs': its pages are places in the graphics chip's own store, and no
+   memory of the game's). */
 static struct port_checks_cache *port_checks_cache_of(struct port_checks_manager *manager, int mark)
 {
 	int i;
@@ -341,7 +346,7 @@ void PORT_CHECKS_THIS port_checks_cache_pages(struct port_checks_manager *manage
 }
 
 /* the game asks where an entry of the decals' vertices lies
-   (src/render_visibility_lists.cpp): the piece starts as many pages before it as the
+   (src/rendering/render_visibility_lists.cpp): the piece starts as many pages before it as the
    entry's first page says */
 void *PORT_CHECKS_CALL port_checks_decal(int32_t handle)
 {

@@ -12,6 +12,8 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "../runtime/monotonic.h"
+
 /* The library of either: the headset needs no package that the game's sound
    does not. */
 #define PULSE_LIBRARY "libpulse.so.0"
@@ -87,11 +89,14 @@ static inline int pulse_look_up_common(void *library)
     return pulse_look_up(library, common, sizeof(common) / sizeof(common[0]));
 }
 
-/* All NULL without a connection. */
+/* Each pointer is NULL until its object exists. A failed connection
+   attempt can leave the loop and context here until pulse_leave
+   releases them and clears all three pointers. */
 struct pulse_server {
     struct pa_mainloop *loop;
     struct pa_context *connection;
     struct pa_stream *stream;
+    int patience_ms; /* how long a wait goes on while the server says nothing (pulse_wait); 0: without an end */
 };
 
 /* Runs the library's main loop once to send pending data and call the
@@ -107,7 +112,29 @@ static inline int pulse_turn(struct pulse_server *server, int wait)
     return did;
 }
 
-/* Starts to connect to the user's server; 0 when that fails at once. */
+/* Waits until the server gives the loop something to do, and turns the loop.
+   Returns a negative value when the connection or stream is over, or when the
+   server has said nothing for patience_ms. Otherwise returns what pulse_turn
+   gives. Each look at the loop counts for at most 50 ms of the patience, however
+   long it lasted, so a PC that sleeps does not use it up. */
+static inline int pulse_wait(struct pulse_server *server)
+{
+    enum { pause_ms = 2, look_us = 50000 };
+    const struct timespec pause = {0, pause_ms * 1000000};
+    uint64_t waited_us = 0, before = port_monotonic_us();
+    int did;
+    if (!server->patience_ms)
+        return pulse_turn(server, 1);
+    while (!(did = pulse_turn(server, 0)) && waited_us < server->patience_ms * 1000ull) {
+        nanosleep(&pause, NULL);
+        waited_us += port_monotonic_spent_us(&before, look_us);
+    }
+    return did ? did : -1;
+}
+
+/* Starts a connection to the user's server. Returns 1 if the attempt
+   starts and 0 if it fails at once. In either case the caller must
+   call pulse_leave when it finishes with the server. */
 static inline int pulse_seek(struct pulse_server *server, int flags)
 {
     server->loop = pulse.loop_new();
@@ -115,28 +142,32 @@ static inline int pulse_seek(struct pulse_server *server, int flags)
     return server->connection && pulse.context_connect(server->connection, NULL, flags, NULL) >= 0;
 }
 
-/* Connects, and waits until the server has answered; 0 without one. */
+/* Connects, and waits until the server has answered. Returns 1 with a connection.
+   Returns 0 without one, or when the server says nothing for patience_ms
+   (pulse_wait). */
 static inline int pulse_reach(struct pulse_server *server)
 {
     int going = pulse_seek(server, 0);
     while (going && pulse.context_state(server->connection) != pulse_connected)
-        going = pulse_turn(server, 1) >= 0;
+        going = pulse_wait(server) >= 0;
     return going;
 }
 
-/* Waits until a stream that was asked for can play or record; 0 when the
-   server refuses it. */
+/* Waits until a stream that was asked for can play or record, and returns 1.
+   Returns 0 when the server refuses it, or says nothing for patience_ms
+   (pulse_wait). */
 static inline int pulse_await_stream(struct pulse_server *server)
 {
     while (pulse.stream_state(server->stream) != pulse_ready)
-        if (pulse_turn(server, 1) < 0)
+        if (pulse_wait(server) < 0)
             return 0;
     return 1;
 }
 
 /* Hands samples to the library as the server makes room for them.
    Returns 1 when the library accepts all BYTES. Returns 0 if a write or
-   the main loop fails, or if the connection or stream ends.
+   the main loop fails, if the connection or stream ends, or if there is no
+   room and the server says nothing for patience_ms (pulse_wait).
    The next turns of the loop send the last samples (pulse_send). */
 static inline int pulse_write(struct pulse_server *server, const void *samples, size_t bytes)
 {
@@ -144,7 +175,7 @@ static inline int pulse_write(struct pulse_server *server, const void *samples, 
     while (bytes) {
         size_t room = pulse.stream_room(server->stream), part = room < bytes ? room : bytes;
         if (!part) {
-            if (pulse_turn(server, 1) < 0)
+            if (pulse_wait(server) < 0)
                 return 0;
             continue;
         }
@@ -156,7 +187,9 @@ static inline int pulse_write(struct pulse_server *server, const void *samples, 
     return 1;
 }
 
-/* Turns the loop until it has nothing left to do; 0 when the stream is over. */
+/* Runs the loop without waiting until it has no more work.
+   Returns 1 when the loop is idle and 0 if the loop fails or
+   the connection or stream ends. */
 static inline int pulse_send(struct pulse_server *server)
 {
     int did;
@@ -175,7 +208,9 @@ static inline void pulse_leave(struct pulse_server *server)
     }
     if (server->loop)
         pulse.loop_free(server->loop);
-    memset(server, 0, sizeof(*server));
+    server->loop = NULL;
+    server->connection = NULL;
+    server->stream = NULL;
 }
 
 #endif

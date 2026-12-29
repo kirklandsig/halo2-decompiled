@@ -170,7 +170,9 @@ static int port_vk_record_planes(struct port_triangle const *triangle, struct po
 
 /* ---- a triangle's record ----
 
-   What a draw's triangles share, worked out once a draw (port_vk_recording_begin). */
+   struct port_vk_recording has what a draw's triangles share, worked out once a draw
+   (port_vk_recording_begin). struct port_vk_past_stage is one flat stage's test for a triangle that
+   reads past level 0. The wide writer uses it only to count such triangles (port_vk_wide_past). */
 struct port_vk_past_stage
 {
 	DWORD stage;
@@ -193,8 +195,9 @@ struct port_vk_recording
 
 /* Returns the nearest depth that any pixel of a triangle can have with the depth on w, as a depth buffer's fraction. All
    three corners get it as their z on the card. The shader writes each pixel's own depth, which the card sees only at the
-   shader's end. But the shader says that it never writes one nearer than the corners' (graphics_shader_fragment.c,
-   DepthGreater), so the card may test theirs first and leave out a pixel that is hidden even there.
+   shader's end. With depth based on w and early depth tests enabled, the shader tells the card that it never writes
+   a depth nearer than the corners' (DepthGreater in graphics_shader_fragment.c). The card may then test the corners'
+   depth first and skip a pixel that is hidden even there. HALO2_PORT_VULKAN_DEPTH_READ=0 turns this off.
 
    The result must never be too far: the card would leave out pixels it should draw. A little too near only shades a
    hidden pixel now and then. OVER is the plane of 1/w that the shader evaluates at each pixel, largest at a corner of the
@@ -227,7 +230,7 @@ struct port_vk_one
 	int through_w, even;
 	DWORD made;                   /* the stages whose planes it has, a bit each */
 	struct port_lod_planes planes;
-	float plane[8];               /* the plane of its depth, or of 1/w: five numbers */
+	float plane[5];               /* the plane of its depth, or of 1/w: five numbers */
 	float z_plane[5];             /* with the depth on z, the window z's, the depth offset in it */
 	float corners_z;              /* the corners' z on the card (port_vk_one_corners_z) */
 	float lods[PORT_TEXTURE_STAGES];
@@ -263,8 +266,9 @@ static void port_vk_one_planes(struct port_vk_recording const *draw, struct port
 		memcpy(one->plane, one->z_plane, sizeof(one->z_plane));
 }
 
-/* its level of detail on each stage, the software path's own number; -1 on the flat stages whose level is worked out
-   at each pixel. With no stage on no level is needed */
+/* Works out the triangle's level of detail on each stage, the software path's own number, and counts the triangle in
+   draw->past_level0 if a stage reads past level 0. A flat stage whose level is worked out at each pixel gets -1.
+   With no stage on no level is needed, and all are 0. */
 static void port_vk_one_lods(struct port_vk_recording *draw, struct port_triangle const *triangle, struct port_vk_one *one)
 {
 	float dtdx[4][4], dtdy[4][4];
@@ -283,7 +287,7 @@ static void port_vk_one_lods(struct port_vk_recording *draw, struct port_triangl
 /* Returns the z of its corners on the card: with the depth on w the nearest that a pixel can have, else the middle of the
    card's depth range. The card cuts nothing at either, and the shader writes the depth itself. */
 static float port_vk_one_corners_z(struct port_triangle const *triangle, struct port_pixel_state const *pixel,
-	float const plane[8])
+	float const plane[5])
 {
 	struct port_vk_plane_edges edges;
 	if (pixel->depth != PORT_VK_DEPTH_W)
@@ -324,8 +328,10 @@ static void port_vk_one_steps(struct port_triangle const *triangle, struct port_
 	one->over_area = area < 0 ? -over[3] : over[3];
 }
 
-/* one of its corners. The place in steps is what the software path takes for a triangle's edges, the place as it is
-   what it takes for the planes */
+/* Writes corner i of the triangle to corner, PORT_PIXEL_CORNER_FLOATS floats. The card gets the place divided by the
+   viewport's half size, times w. The shader gets the place in steps if the triangle is weighed through 1/w, and the
+   place as it is otherwise. The place in steps is what the software path takes for a triangle's edges, the place as it
+   is what it takes for the planes. */
 static void port_vk_one_corner(struct port_triangle const *triangle, struct port_vk_one const *one, int i, float *corner)
 {
 	float const scale = 1.0f / (float)PORT_HOST_VIEWPORT_HALF;     /* (port_vk_draw_set's viewport) */

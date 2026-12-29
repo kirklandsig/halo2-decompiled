@@ -52,8 +52,8 @@ static void a_scene_holds_the_retry()
 		"the countdown moves once beside the last grounded teammate");
 }
 
-/* Checks that a kept unit and what it carries still belong to the player. A change of structure can hide
-   or delete what belongs to no player. */
+/* Checks that a kept unit and what it carries still belong to the player. The structure is the loaded section
+   of the level. A change of structure can hide or delete what belongs to no player. */
 static void a_change_of_structure_leaves_it()
 {
 	campaign_begin(4);
@@ -74,7 +74,7 @@ static void a_change_of_structure_leaves_it()
 
 long unit_find_unused_weapon(long) { return NONE; }
 
-/* Return the player's first loadout for the next level. Its first byte says whether
+/* Return the player's first loadout for the next level. Its field valid says whether
    the player has a loadout. Each call rebuilds the same options and overwrites
    the previous result. Copy the bytes before calling again to compare two results. */
 static s_player_loadout const *taken_along(long number)

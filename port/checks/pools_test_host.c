@@ -1,11 +1,14 @@
-/* port/checks/pools_test_host.c: the host's side of port/checks/test.py's
-   small program: its main, the memory that stands for the game state, a
-   piece of the console's memory, and the console's page calls.
+/* port/checks/pools_test_host.c: the host's side of the small program of
+   pools_test.py: its main, the memory that stands for the game state, a
+   piece of the console's memory, and the console's page calls. At the end is
+   what the game's files ask of the port besides: a copy, the time, and the
+   compiler's stack probe.
 
        pools_test CASE
 
-   runs one case of pools_test.cpp and prints its result; what the
-   checkers found is in their own reports. */
+   runs one case of pools_test.cpp and prints its result. The exit status is
+   3 when the result is below 0 (the case could not be played), 2 when no case
+   is named, else 0. What the checkers found is in their own reports. */
 
 #include <stddef.h>
 #include <stdio.h>

@@ -32,7 +32,7 @@
 #include "xtl_net.h"
 #include "host_paths.h"
 
-/* the game declares these itself (havok_processor_clock.cpp, havok_debug_writer.cpp) */
+/* the game declares these itself (physlib_processor_clock.cpp, physlib_debug_writer.cpp) */
 extern "C" int __stdcall QueryPerformanceCounter(__int64 *count);
 extern "C" int __stdcall QueryPerformanceFrequency(__int64 *frequency);
 extern "C" void __stdcall OutputDebugStringA(char const *text);
@@ -127,7 +127,10 @@ static const own_call g_calls[] = {
 	{"ioctlsocket", (const void *)&ioctlsocket},
 };
 
-/* a handle of the runtime's table: 0x1000 + 4 * index (docs/calls.md, "Handles") */
+/* Returns true if the value has the form of a runtime handle.
+   The value is 0x1000 + 4 * index for one of 4096 slots.
+   This check does not tell whether the slot is in use.
+   See docs/calls.md, "Handles". */
 static bool runtime_handle(HANDLE handle)
 {
 	unsigned long value = (unsigned long)handle;
@@ -145,7 +148,7 @@ static HANDLE g_mutex, g_semaphore;
 static volatile long g_worker_step;
 static volatile DWORD g_worker_id, g_worker_error;
 
-static DWORD __stdcall worker(void *parameter)
+static DWORD __stdcall worker(void *)
 {
 	g_worker_id = GetCurrentThreadId();
 	/* the last error is per thread: this one starts clear */
@@ -157,7 +160,7 @@ static DWORD __stdcall worker(void *parameter)
 	ReleaseMutex(g_mutex);
 	WaitForSingleObject(g_semaphore, INFINITE);
 	g_worker_step = 2;
-	return (DWORD)(unsigned long)parameter;
+	return 0;
 }
 
 /* Checks the runtime's tick count, performance counter and sleep interval.
@@ -182,14 +185,17 @@ static void test_clock()
 	TEST_CHECK("OutputDebugStringA", "returns (the text goes to the standard error)", true);
 }
 
+static const DWORD MAIN_THREAD_ERROR = 1234;
+
 static void test_last_error()
 {
-	SetLastError(1234);
-	TEST_CHECK("SetLastError", "sets the runtime's last error", GetLastError() == 1234);
-	TEST_CHECK("GetLastError", "reads it back", GetLastError() == 1234);
+	SetLastError(MAIN_THREAD_ERROR);
+	TEST_CHECK("SetLastError", "sets the runtime's last error", GetLastError() == MAIN_THREAD_ERROR);
+	TEST_CHECK("GetLastError", "reads it back", GetLastError() == MAIN_THREAD_ERROR);
 }
 
-/* threads, a mutex and a semaphore: handles of the runtime's table */
+/* Checks threads, a mutex and a semaphore, whose handles are of the runtime's
+   table. Run test_last_error first to set this thread's MAIN_THREAD_ERROR. */
 static void test_threads()
 {
 	g_mutex = CreateMutexA(NULL, TRUE, NULL);
@@ -198,7 +204,7 @@ static void test_threads()
 	TEST_CHECK("CreateSemaphoreA", "a handle of the runtime's table", runtime_handle(g_semaphore));
 	WaitForSingleObject(g_mutex, INFINITE); /* taken again by its owner */
 	ReleaseMutex(g_mutex);
-	HANDLE thread = CreateThread(NULL, 0x4000, worker, (void *)5, 0, NULL);
+	HANDLE thread = CreateThread(NULL, 0x4000, worker, NULL, 0, NULL);
 	TEST_CHECK("CreateThread", "a handle of the runtime's table", runtime_handle(thread));
 	SetThreadPriority(thread, 1);
 	TEST_CHECK("SetThreadPriority", "returns", true);
@@ -211,7 +217,7 @@ static void test_threads()
 	TEST_CHECK("GetCurrentThreadId", "another thread has another id, never 0",
 		g_worker_id != 0 && GetCurrentThreadId() != 0 && g_worker_id != GetCurrentThreadId());
 	TEST_CHECK("GetLastError", "per thread: a new thread's starts clear, its own does not reach this one",
-		g_worker_error == 0 && GetLastError() == 1234);
+		g_worker_error == 0 && GetLastError() == MAIN_THREAD_ERROR);
 	LONG previous = -1;
 	ReleaseSemaphore(g_semaphore, 1, &previous);
 	TEST_CHECK("ReleaseSemaphore", "gives the count it had", previous == 0);
@@ -350,7 +356,8 @@ static void test_times()
 		CompareFileTime(&a, &b) == -1 && CompareFileTime(&b, &a) == 1 && CompareFileTime(&a, &a) == 0);
 }
 
-/* 2000-01-01 12:34:56.789 UTC */
+/* Checks the two conversions of a known file time: to a date and time, and to
+   local time. The known time is 2000-01-01 12:34:56.789 UTC. */
 static void test_known_time()
 {
 	unsigned __int64 known = 125912036967890000ull;

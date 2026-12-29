@@ -10,11 +10,13 @@ import struct
 import subprocess
 import zlib
 
+import source_tree
+
 from .common import ROOT, find_tool
 from .objects import NM_WRITABLE_DATA_TYPES
 
 
-# the globals that hold the game's script runtime, and the offsets its headers give (include/hs_scheduler.h, data_array.h,
+# the globals that hold the game's script runtime, and the offsets its headers give (hs_scheduler.h, data_array.h,
 # globals.h, hs.h)
 SCRIPT_GLOBALS = ("g_hs_threads", "g_hs_expression_nodes", "g_game_time_globals", "g_hs_functions_table")
 POOL_SIZE, POOL_HIGH_WATER, POOL_DATA = 0x24, 0x38, 0x44       # s_record_pool's size, high_water_index, data
@@ -28,19 +30,21 @@ HS_NODE_NEXT, HS_NODE_VALUE = 8, 0x10                          # s_hs_expression
 HS_POINTER_SIZE = 4                                           # bytes per pointer in g_hs_functions_table
 HS_EVALUATE_OFFSET = 4                                        # s_hs_builtin_signature::evaluate
 
-# e_hs_expression_node_flags in include/hs_scheduler.h
+# e_hs_expression_node_flags in include/scripts/hs_scheduler.h
 HS_PRIMITIVE, HS_SCRIPT_CALL, HS_GLOBAL_REFERENCE = 1, 2, 4
 HS_MAX_THREADS = 0x140                # k_maximum_hs_threads
 HS_FUNCTION_LIMIT = 0x1000            # reject function indexes at or above this value
 HS_FRAME_LIMIT = 32                   # frames to follow per thread
 
 # Limit call depth and arguments per call. All levels share one budget of nodes.
-HS_TREE_DEPTH, HS_TREE_ARGUMENTS, HS_TREE_NODE_FACTOR = 8, 16, 32
-HS_TREE_NODES = HS_TREE_DEPTH * HS_TREE_NODE_FACTOR
+HS_TREE_DEPTH, HS_TREE_ARGUMENTS, HS_TREE_NODES = 8, 16, 256
 
-# A script's whole body, from the level's script block (include/hs_scheduler.h): where a script's type, its return type and
-# its root node lie in its record, and how much is read: levels of calls, arguments of one call, nodes in all, and the most
-# scripts a level is taken to have.
+# Offsets and limits for reading a script's whole body from the level's script block.
+# HS_SCENARIO_SCRIPT_COUNT and HS_SCENARIO_SCRIPTS are offsets in s_loaded_scenario (globals.h).
+# A script's record is s_hs_script (hs_scheduler.h). Its type, return type and root node start at HS_SCRIPT_TYPE.
+# HS_BODY_DEPTH limits the levels of calls, HS_BODY_ARGUMENTS the arguments of one call and HS_BODY_NODES the nodes of a body.
+# HS_BODY_NODES is also the most nodes a level can have (k_maximum_hs_expression_nodes).
+# HS_SCRIPTS_MOST is the most scripts a level is taken to have.
 SCENARIO_GLOBAL = "g_scenario"
 HS_SCENARIO_SCRIPT_COUNT, HS_SCENARIO_SCRIPTS = 0x1b8, 0x1bc
 HS_SCRIPT_SIZE, HS_SCRIPT_TYPE = 0x28, 0x20                    # record size and offset of the first field after name
@@ -78,16 +82,18 @@ def next_node_index(node):
     return struct.unpack_from("<i", node, HS_NODE_NEXT)[0] if node else -1
 
 
-def hs_expression(node_at, evaluator, index, depth, budget, arguments=None):
+def hs_expression(node_at, evaluator, index, depth, budget, most_arguments=None):
     """Read an expression and return a tuple that describes it.
     The forms are ('call', function index, evaluator address, [arguments]), ('script', index, [arguments]),
     ('global', index), ('value', type, value) and ('...',).
     node_at returns a node's bytes by index. evaluator returns a function's evaluator address.
     depth counts the remaining levels of calls. All calls share the remaining node count in budget[0].
+    most_arguments limits each call separately. None uses HS_TREE_ARGUMENTS.
     A call's value identifies its name node. The next node after the name is the first argument.
     A limit or an unreadable expression produces ('...',). An unreadable name gives no arguments.
     An unreadable next link or a repeated argument index ends the argument list."""
-    most = HS_TREE_ARGUMENTS if arguments is None else arguments
+    if most_arguments is None:
+        most_arguments = HS_TREE_ARGUMENTS
     node = node_at(index) if budget[0] > 0 else None
     if node is None:
         return ("...",)
@@ -102,11 +108,11 @@ def hs_expression(node_at, evaluator, index, depth, budget, arguments=None):
         nxt = next_node_index(name_node)
         seen = set()
         while nxt != -1 and nxt not in seen:
-            if len(args) >= most:
+            if len(args) >= most_arguments:
                 args.append(("...",))
                 break
             seen.add(nxt)
-            args.append(hs_expression(node_at, evaluator, nxt, depth - 1, budget, arguments))
+            args.append(hs_expression(node_at, evaluator, nxt, depth - 1, budget, most_arguments))
             argument_node = node_at(nxt)
             nxt = next_node_index(argument_node)
     else:
@@ -253,9 +259,9 @@ def read_script_bodies(read_mem, addrs, wanted, cache=None):
 
 
 def hs_type_names():
-    """{number: name} of the script values' types, from include/hs.h; {} where it cannot be read so."""
+    """{number: name} of the script values' types, from hs.h; {} where it cannot be read so."""
     try:
-        text = (ROOT / "include" / "hs.h").read_text(errors="replace")
+        text = (ROOT / source_tree.path_of("hs.h")).read_text(errors="replace")
     except OSError:
         return {}
     m = re.search(r"enum\s+e_hs_type\s*\{(.*?)\}", text, re.S)
@@ -341,14 +347,15 @@ def script_bodies(args):
     texts = getattr(args, "script_body", None)
     if not texts:
         return None
-    wanted, wrong = script_body_list(texts)
-    return None if wrong else ScriptBodies(wanted)
+    # check_samples has already rejected invalid indexes.
+    return ScriptBodies(script_body_list(texts)[0])
 
 
 class ScriptBodies:
-    """--script-body, read at each sample. A body becomes a row (seconds, game time, script count, index, body) when it is
-    first read, when it differs from its last read, and when the level's script block changes. Then all the requested
-    bodies are kept."""
+    """The bodies that --script-body asks for, read at each sample by take.
+    take adds a row (seconds, game time, script count, index, body) when a body is first read and when it differs from its
+    last read. When the level's script block changes, it adds a row for every requested body, even an unchanged one.
+    reads counts the samples that found the scripts. counts holds the different script counts they found."""
 
     def __init__(self, wanted):
         self.wanted, self.rows, self.last, self.reads, self.counts = wanted, [], {}, 0, set()
@@ -361,10 +368,10 @@ class ScriptBodies:
         self.reads += 1
         count, bodies, block = got
         self.counts.add(count)
-        another = block != self.block
+        new_block = block != self.block
         self.block = block
         for i in sorted(bodies):
-            if another or self.last.get(i) != bodies[i]:
+            if new_block or self.last.get(i) != bodies[i]:
                 self.last[i] = bodies[i]
                 self.rows.append((seconds, game_time, count, i, bodies[i]))
 

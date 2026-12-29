@@ -12,8 +12,9 @@
    own size call, as the window system's would be, and the full-screen
    switch through its keys in the event queue; the picture and its bars
    are checked against the rule docs/picture.md gives for them, worked out here
-   again. One mode a run, the first argument (README.md, "Tests", has a table of
-   them); each check prints "PASS <part> <what>" or "FAIL <part> <what>".
+   again. One mode a run, the first argument: g_modes, run_mode and main
+   have them all, and README.md, "Tests", says what most of them check.
+   Each check prints "PASS <part> <what>" or "FAIL <part> <what>".
 
    Start at main. It handles the library checks and the tests that need
    no working window. It passes the other modes to run_mode, which finds
@@ -53,7 +54,9 @@ extern "C" host_handler __cdecl host_signal(int number, host_handler handler) __
    the calls wrapped by the linker: test.py) */
 extern "C" void __cdecl window_test_calls(unsigned long *clock_reads, unsigned long *lock_takings);
 
-/* a notch as a backend hands it on, and the library backend's 2-D renderer, for tests (window_backend.h) */
+/* Calls of window_backend.h that the tests use: a notch of the wheel as a backend hands it on, the name of the
+   library backend's 2-D renderer, and the read-back of the frames it drew. They are written out here with __cdecl
+   because that header names no calling convention, and this file's default is fast call (test.py). */
 extern "C" void __cdecl port_window_on_wheel(int steps);
 extern "C" const char *__cdecl port_window_library_renderer(void);
 extern "C" void __cdecl port_window_library_keep_drawn(int on);
@@ -166,7 +169,7 @@ static library_mode desktop_mode()
 
 /* whether SDL 2 is only a layer over SDL 3 here, as on newer Linux systems: its version's third number is 50 or more
    then. Its software renderer misses the first change of the window's size */
-static bool made_on_3()
+static bool library_is_layer_over_sdl3()
 {
 	void (__cdecl *ask)(unsigned char *version) = 0;
 	unsigned char version[3] = { 0, 0, 0 };
@@ -226,7 +229,7 @@ static void push_motion(int dx, int dy)
 static void push_wheel(int y)
 {
 	library_event event;
-	if (made_on_3())
+	if (library_is_layer_over_sdl3())
 	{
 		port_window_on_wheel(y);
 		return;
@@ -339,10 +342,11 @@ static bool read_pad(HANDLE pad)
 	return SUCCEEDED(XInputGetState(pad, &g_state));
 }
 
-static bool analog_is(int a0, int a1, int a2, int a3, int a4, int a5, int a6, int a7)
+static bool analog_is(int a, int b, int x, int y, int black, int white, int left_trigger, int right_trigger)
 {
-	const BYTE *b = g_state.Gamepad.bAnalogButtons;
-	return b[0] == a0 && b[1] == a1 && b[2] == a2 && b[3] == a3 && b[4] == a4 && b[5] == a5 && b[6] == a6 && b[7] == a7;
+	const BYTE *buttons = g_state.Gamepad.bAnalogButtons;
+	return buttons[0] == a && buttons[1] == b && buttons[2] == x && buttons[3] == y &&
+		buttons[4] == black && buttons[5] == white && buttons[6] == left_trigger && buttons[7] == right_trigger;
 }
 
 static bool sticks_are(int lx, int ly, int rx, int ry)
@@ -365,7 +369,7 @@ static void start_input()
 static int present_test_frame()
 {
 	make_frame(320, 240, 320 * 4, 9);
-	return port_window_present(g_frame, 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+	return port_window_present(g_frame, 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 }
 
 /* Present a frame to open the window and open its gamepad for the game.
@@ -477,7 +481,7 @@ int main(int argc, char **argv)
 	{
 		/* what this host has, for test.py */
 		if (test_same(mode, "library"))
-			printf("LIBRARY %s\n", !load_library() ? "no" : made_on_3() ? "yes, made on version 3" : "yes");
+			printf("LIBRARY %s\n", !load_library() ? "no" : library_is_layer_over_sdl3() ? "yes, made on version 3" : "yes");
 		else
 			printf("ACCELERATES %s\n", library_accelerates() ? "yes" : "no");
 		return 0;

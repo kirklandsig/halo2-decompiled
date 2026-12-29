@@ -1,12 +1,17 @@
 # Operand order, register ties and frame slots under c2 (VC 7.1)
 
-We traced the c2 back end of the project's compiler (VC 7.1) on small test programs compiled with `/GL-`
-and on a reduced build of the game with link-time code generation (LTCG). These rules describe what we
-observed and which source changes affect the result. Counter-examples are welcome.
+If a source edit changes the machine code, these rules can help you find out why.
+For moves between files, start with [section 4](#4-which-file-a-function-may-stand-in).
+
+We traced c2, the part of VC 7.1 that generates machine code, on small programs compiled
+one file at a time (`/GL-`) and on a reduced build of the game with link-time code
+generation (LTCG). These rules describe what we observed. Counter-examples are welcome.
 
 ## 1. Commutative operand order (float add and multiply)
 
-c2 sorts the operands of a commutative `ADD`/`MUL` by a rank, highest first, and the sort is stable.
+For a floating-point add or multiply, c2 puts the operand with the higher rank first.
+Equal ranks keep their original order. The order of the operands can differ from the
+order in which c2 computes them.
 
 **Ids follow the order of first appearance.** c2 assigns a symbol its id when it first encounters the symbol
 in the function's intermediate language (IL). A declaration alone does not give it an id.
@@ -15,9 +20,11 @@ in the function's intermediate language (IL). A declaration alone does not give 
 - In `x += y`, c2 visits `y` first.
 - A member first named inside an inlined helper gets a late id.
 - An early initializer gives the variable an early id if the function later reads the initial value.
-  In `projectile_trigger_explosion` at `0xfc330` (#2043), `real inverse_count = 1.0f;` comes before
-  the declaration of `center`. After the loop, `inverse_count /= (real)definition->maximum_attached_count;`
-  gives the scale factor. It ranks below the fields of `center`, so c2 loads each field first, as in retail.
+  In [`projectile_trigger_explosion`](../src/weapons/projectiles.cpp) at `0xfc330`,
+  `real inverse_count = 1.0f;` comes before the declaration of `center`. After the loop,
+  `inverse_count /= (real)definition->maximum_attached_count;` gives the scale factor.
+  In `center.x *= inverse_count` and the other two multiplies, `inverse_count` ranks
+  below the field of `center`, so c2 loads the field first, as in retail.
 
 **Variable ids come in groups of 32.** The first group supplies 31 ids, `1` through `0x1f`.
 The 32nd symbol gets `0x100`. The following group starts at `0x1e0`.
@@ -34,7 +41,7 @@ c2 uses to hold an expression for reuse during common subexpression elimination.
 So the class is a few bits of the address symbol's id. It is not a property of the load or of where the field is
 written.
 
-**Temp ids are value-table entry numbers.**
+**Temp ids** are the positions of expressions in c2's table of values.
 
 - They move in steps of 0x20 as IL size changes elsewhere, which leaves the class unchanged.
 - They move by 1 to 3 when the number of distinct expressions created before them changes.
@@ -55,8 +62,8 @@ The result wraps at 16 bits.
 - The review rules exclude changes whose only purpose is to shift a temporary's id.
 - When a shared inline helper first refers to several members, the helper determines their order of first
   appearance. Changing that order in the helper affects every caller. See the calls to `dot3f` in
-  `actor_find_open_direction` in [actor aim](../src/actor_aim_and_gaze.cpp) and to `cross3f_staged` in
-  `light_shape_build_projections` in [lights](../src/dynamic_lights.cpp).
+  `actor_find_open_direction` in [actor aim](../src/ai/actor_aim_and_gaze.cpp) and to `cross3f_staged` in
+  `light_shape_build_projections` in [lights](../src/rendering/dynamic_lights.cpp).
 
 ## 2. Register colouring ties
 
@@ -65,22 +72,29 @@ to decide which value gets a register first.
 
 - c2 scans the block backwards. Each value's stamp depends on its **earliest definition in the block**.
   The value defined earlier gets the higher stamp and is considered first.
-- Ids, first mentions and declaration order do not change it. A `/arch:SSE` probe with two equal-use float locals shows
-  this: swapping the declarations or the operand order at the first use leaves the code, ids, priorities and stamps
-  unchanged, while swapping the definitions swaps the stamps.
-- For integer candidates, ids do not break colouring ties either.
+- Symbol ids, first mentions and declaration order do not decide the tie.
+  In a test with `/arch:SSE`, two local floats had the same number of uses.
+  Swapping their declarations or their order at the first use left the stamps
+  unchanged. Swapping the assignments that gave them their values swapped the stamps.
+- Symbol ids do not break ties between integers either.
 
 ## 3. Frame slots
 
-- Each IL operand reference to a stack object counts 1, with no loop weighting.
+A slot is space in the function's stack frame. Several objects can use the same
+slot if none needs its value while another writes there.
+
+- Count each reference to a stack object as an operand in the intermediate language
+  once, even inside a loop.
 - **Packing order:** c2 packs smaller objects first. Among objects of the same size, it packs those with
   more references first. If the counts also tie, the object that reached the final count first goes first.
 - **Slot choice:** an object joins the most recently created slot it does not interfere with; otherwise it opens a new
   slot.
 - **Interference is recorded at definition points, on one side only.** X's list holds the objects that are live at
   one of X's own stores. A slot refuses X if X's list holds a member of the slot, *or* a member's list holds X.
-- **Layout:** frames of 0x80 bytes or less keep slot creation order. Larger frames sort slots by density
-  (refs*1000/size, summed over the slot's sharers), densest lowest, with an unstable sort for equal densities.
+- **Layout:** frames of `0x80` bytes or less keep slot creation order. For larger frames,
+  c2 works out `references * 1000 / size_in_bytes` for each object and adds the results
+  for all objects in a slot. The slots with the highest totals go lowest in the frame.
+  Slots with equal totals need not keep their original order.
 
 To change which objects share a slot, change their packing order or their interference. An extra reference
 can change the packing order, as can reaching a tied count earlier. A store while the other object is live
@@ -88,46 +102,58 @@ prevents the two from sharing a slot. Another option is to use one variable for 
 
 ## 4. Which file a function may stand in
 
-Most functions compile to the same code in any file and at any place in the link order. Full checks of the whole
-program (12,798 functions) show where that ends. Below, "changed" counts the functions that came out with other code.
+Most functions can move without changing their machine code. Check the compiler
+flags and link order first. A move can change the code of callers too.
 
-- **A file may be cut in two or more pieces.** The pieces stand next to each other in `config/source_order.txt`. In
-  one round 57 files gave away 221 functions, 182 of them to 52 new files: changed 0. A subject in the middle may
-  leave too, and what stood around it stays one file.
-- **A function may move to a file far away in the order.** In the same round 39 functions went to files that were
-  there already, up to 711 places away: changed 0. Their place inside the new file did not matter.
-- **The flags belong to the function.** 15 of these functions got other flags from their new file, with or without
-  `/Ob1` or `/arch:SSE`, and stayed the same. Four did not:
-  - `particle_get_tag_interface` has `/Ob1`. In a file without it, 38 callers change, at the old place in the order
-    and elsewhere: the original has its code in line, and now they call it. With `/Ob1` it may stand 1,469 places
-    away.
-  - `object_get_damage_info` is the other way round. In the `/Ob1` file of the damage code, three callers change. They
-    call it, and the original has it in line.
+- **When splitting a file**, put the new file names beside the old one in
+  `config/source_order.txt`. Use names without folders. Unlisted files come
+  last, in name order. You can take a group of functions out of the middle
+  and leave the rest together.
+- **When moving a function**, take its `// @retail` marker with it. The new
+  file need not be near the old one in the link order.
+- **Keep the same compiler flags.** Check the `// @flags` line in the first
+  30 lines of each file. If there is none, the checker uses `config/files.json`.
+  Even one option can change the result.
+  - [`particle_get_tag_interface`](../src/effects/particle_tag_interface.cpp)
+    needs `/Ob1`. Without it, some callers make a call where retail inlines the function.
+  - [`object_get_damage_info`](../src/weapons/object_damage_info.cpp) needs a file
+    without `/Ob1`. Moving it into `damage.cpp`, which has `/Ob1`, also turns
+    inlined code into calls.
   - `network_session_manager_get_active` has no floating point number and needs `/arch:SSE` all the same. The option
     also allows conditional moves (`cmovne`).
   - `array_fill_sixteen_longs` comes from a `/O2` file. In a `/O1` file it changes, and so does its caller.
 
-  The port reads the same line. In a file without `/arch:SSE` it rounds every step of float arithmetic as the float
-  unit does ([float_rounding.md](../port/compat/docs/float_rounding.md)). A function with such arithmetic can keep its
-  match in the other kind of file and still compute something else in the port.
-  `python3 port/compat/same_code.py COMMIT` shows it. It also lists functions that differ without harm: a function
-  they call came into their file or left it, or their constants have another place.
+  If no suitable file has the old flags, give the function a file of its own,
+  as in [particle_tag_interface.cpp](../src/effects/particle_tag_interface.cpp).
 
-  When the check refuses the flags of the new file, the function goes to another file with its old flags or gets a
-  small one, as in [particle_tag_interface.cpp](../src/particle_tag_interface.cpp).
-- **The order matters in two groups of functions that call each other.** With all 1,087 files of the whole-program
-  pass in a random order, 42 functions change: the hand-over of a network session
-  ([network_session_host_and_peers.cpp](../src/network_session_host_and_peers.cpp),
-  [party_and_match_sessions.cpp](../src/party_and_match_sessions.cpp),
-  [network_session_client.cpp](../src/network_session_client.cpp)) and what it reaches. With all files in the order of
-  their addresses, 283 change, most of them in the characters' AI. With 60 or 200 files at random places, none did.
-- **Declarations, records and constants move freely between headers.** A file then has to include the header that
-  declares what it names. Some files got a name through another header and need an include of their own.
-- **Files with `/GL-` are compiled one by one.** The physics library has these. They may be cut like the others (8
-  functions, changed 0), but the compiler sees only what the file and its headers hold. A helper that a function has
-  in line goes with it or into a header.
+  The port looks for `/arch:SSE` on the `// @flags` line too. If the option
+  or the line is missing, the port uses the x87 rules for all float arithmetic.
+  Intermediate results can keep extra precision until stored. Changing this
+  option can change [where the port rounds a float](../port/compat/docs/float_rounding.md)
+  even if the console code still matches.
 
-The full check has the last word: `python tools/check.py` without an address looks at the whole program.
+  From the repository root, run `python3 port/compat/same_code.py COMMIT`
+  with the commit before the move. It compares the port's machine code in
+  that commit and your checkout. Look for `0 differ, 0 in one only`.
+  Inspect any differences. Moving a callee into or out of the caller's file
+  can change the code without changing the result.
+- **Keep the link order when renaming a file.** Change its name in place in
+  `config/source_order.txt`. Reordering files can change the code for AI and
+  for handing a network session to another host
+  ([network_session_host_and_peers.cpp](../src/network/network_session_host_and_peers.cpp),
+  [party_and_match_sessions.cpp](../src/network/party_and_match_sessions.cpp),
+  [network_session_client.cpp](../src/network/network_session_client.cpp)).
+- **When moving declarations, records or constants between headers**, check
+  which files relied on another header to include them. Add the include where
+  needed. Under LTCG, even the order in which the compiler sees declarations
+  [can change the code](READING_THE_SOURCE.md#where-to-start).
+- **Files with `/GL-` are compiled one by one.** This includes files in the
+  physics library. If you split one, keep the definition of each inlined
+  helper with its caller or put it in a header the caller includes.
+
+Run `python tools/check.py` without addresses before and after the move.
+[Compare the full reports](../CONTRIBUTING.md#working) to check that no
+function lost its match.
 
 ## 5. Reading a compiler trace
 

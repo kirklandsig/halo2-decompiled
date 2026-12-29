@@ -6,7 +6,12 @@
    port_pixel_finish applies the alpha test and blending.
    The plan interface runs the same steps with a compiled pixel program.
    port_pixel_counts lists what the drawing code counts.
-   See graphics_pixel.c, graphics_samplers.c and graphics_texel_reads.c. */
+   port_sampler_decode, port_sampler_decode_bytes and port_sampler_bytes
+   unpack whole texture levels for the drawing backend.
+   "Both paths" below are the software path, which draws on the processor,
+   and the drawing backend, which draws through Vulkan.
+   See graphics_pixel.c, graphics_samplers.c, graphics_texel_reads.c,
+   graphics_texels.c and graphics_plan.c. */
 #ifndef PORT_GRAPHICS_PIXEL_H
 #define PORT_GRAPHICS_PIXEL_H
 
@@ -30,11 +35,11 @@ struct port_sampler_level
 struct port_sampler
 {
 	int on;
-	int kind;                    /* how a texel is read (graphics_texel_reads.c) */
+	int kind;                    /* how a texel is read (enum port_texel_kind in graphics_plan.h) */
 	unsigned signs;              /* the parts of a texel that are signed numbers (port_sampler_signs; a pair's
 	                                are in its kind) */
 	BYTE const *bits;            /* level 0, at the cached view */
-	int cube;                    /* a cube map: six faces, face_bytes apart (0: a flat texture
+	int cube;                    /* the stage reads a cube map: six faces, face_bytes apart (face_bytes 0: a flat texture
 	                                or a volume's first slice read as every face) */
 	DWORD face_bytes;
 	/* a volume: depth slices of slice bytes (a flat texture read as a volume:
@@ -68,7 +73,9 @@ struct port_sampler
 	float lod_bias;
 	int mip_reads;
 	DWORD mip_levels;
-	DWORD spread;                /* the most reads along the slant, 0 under any other filter (port_sampler_spread) */
+	DWORD spread;                /* the most reads a pixel takes under the anisotropic filter. They lie
+	                                along the slant: the longer side of what the pixel covers.
+	                                0 under any other filter (port_sampler_spread) */
 	struct port_sampler_level mips[PORT_SAMPLER_LEVELS];
 };
 
@@ -140,14 +147,16 @@ struct port_pixel_state
 	   pixel whose texel there has an alpha of 0 is left out */
 	unsigned kill;
 	struct port_sampler samplers[PORT_TEXTURE_STAGES];
-	/* the triangle's level of detail on each stage (port_pixel_lods) */
+	/* port_pixel_triangle sets each stage's level of detail for the triangle.
+	   The rasterizer updates the entries in planes->stages at each pixel.
+	   Cube maps and dot-product lookups calculate their levels separately. */
 	float lods[PORT_TEXTURE_STAGES];
 	/* for a cube map, the dot-product reads and several reads along the
 	   slant: each stage's four coordinates at the pixel
 	   being drawn and their changes across one pixel in x and in y, from
 	   the triangle's planes. port_pixel_lods_at sets them. Without planes,
-	   point_set is 0. Cube maps and dot-product reads use level 0.
-	   A flat texture that allows several reads along the slant gets one
+	   point_set is 0. Then cube maps and dot-product reads use level 0, and
+	   a flat texture that allows several reads along the slant gets one
 	   read at the triangle's level. */
 	float point[PORT_TEXTURE_STAGES][3][4];
 	int point_set;
@@ -191,7 +200,9 @@ struct port_pixel_state
 	   thread's own (graphics_bands.c adds them up after the draw) */
 	struct port_pixel_counts *counts;
 };
-/* the state of a draw; 1 when its pixels need the pixel stage */
+/* Gather a draw's state from the device's render states, textures and pixel
+   program. Return 1 when its pixels need the pixel stage, else 0. The call
+   adds to the counts and logs what the pixel stage does not read. */
 int port_pixel_begin(struct port_pixel_state *state);
 
 /* Texture sources in texture_stage_set_engine_source that need several shader shapes. */
@@ -210,8 +221,10 @@ void port_level_bind_texture(struct D3DBaseTexture *headers, DWORD stage, DWORD 
 
 /* Gather the state as port_pixel_begin does, without counting or logging the draw. */
 int port_pixel_begin_ahead(struct port_pixel_state *state);
-/* the depth clip control on z: a pixel outside the range is left out unless
-   0x10 (the clamp) is set without bit 0 */
+/* Whether the depth clip control leaves out a pixel outside the depth range.
+   It is 0 when 0x10 (the clamp) is set without bit 0. With the depth test on
+   z the triangles are then not cut at the range. With the test on w
+   port_pixel_begin then drops the far limit. */
 #define port_depth_culled() ((D3D__RenderState[D3DRS_DEPTHCLIPCONTROL] & 0x11) != 0x10)
 /* one level of a sampler's texture (one face of a cube map or one slice of a volume) as
    the pixel stage reads its texels: four floats a texel (red, green, blue,
@@ -348,7 +361,8 @@ static inline __attribute__((always_inline)) DWORD port_pixel_lookup_needs(DWORD
    are the coordinates' own (one over w taken as 1). */
 struct port_lod_planes
 {
-	float q[5];                                   /* port_triangle_depth_plane's */
+	float q[5];                                   /* the plane of 1/w: at the first corner, across x, across y,
+	                                                 then that corner's x and y (port_triangle_depth_plane) */
 	float p[PORT_TEXTURE_STAGES][4][3];           /* each coordinate over w: at the first corner, across x, across y */
 	DWORD stages;                                 /* a bit per stage whose level port_pixel_lods_at calculates */
 	DWORD needs;                                  /* a bit per stage whose coordinates a cube map or dot-product
@@ -377,6 +391,7 @@ static inline float port_floorf(float x)
 	return f > x ? f - 1.0f : f;
 }
 /* Fill in the eight numbers that determine a stage's level of detail.
+   The PORT_LOD_ names in graphics_shader_internal.h are their indices.
    The first two convert u and v to texels. They are the width and height,
    or both 1 for a linear texture. Next come the level bias (0 if the
    stage is off), the last level number and the first allowed level number.
@@ -395,11 +410,12 @@ float port_stage_lod(float rho, float half_log, float const numbers[8]);
    polynomial, with no division), so both paths get the same number;
    exact for a normal power of two */
 float port_log2(float x);
-/* the polynomial's numbers, first to last (single precision; the shader
-   takes the same bits): with x the mantissa less 1, from 0 to 1, x times
-   P(x) is nearest to log2(1 + x) at the place where it is farthest from
-   it, among those that give 1 at 1, so a logarithm that grows past a
-   power of two makes no step there */
+/* These are the coefficients of P(x), starting with the constant term.
+   The shader uses the same single-precision bits.
+   With x equal to the mantissa minus 1, x * P(x) approximates log2(1 + x)
+   from x = 0 to x = 1. The coefficients minimize the largest error over
+   that interval subject to P(1) = 1. This keeps the logarithm from
+   jumping as its input crosses a power of two. */
 #define PORT_LOG2_P0 1.44266641f
 #define PORT_LOG2_P1 -0.720554233f
 #define PORT_LOG2_P2 0.47332418f
@@ -407,10 +423,13 @@ float port_log2(float x);
 #define PORT_LOG2_P4 0.193029657f
 #define PORT_LOG2_P5 -0.0785349682f
 #define PORT_LOG2_P6 0.0152091086f
-/* the level of detail at a pixel (its column and row) on the stages the
-   planes name; the others keep theirs. And the state's point: the
-   coordinates there, with their changes, of the stages the planes name
-   for cube maps, dot products or several reads along the slant. */
+/* Calculate the levels of detail at the pixel in COLUMN and ROW.
+   Update LODS only for stages in planes->stages. Leave the other levels
+   unchanged.
+   For each stage in planes->needs, store the pixel's coordinates and
+   their changes across and down one pixel in state->point. Cube maps,
+   dot products and multiple reads along the slant use these values.
+   Set state->point_set to 1 if planes->needs is nonzero, else 0. */
 void port_pixel_lods_at(struct port_pixel_state *state, struct port_lod_planes const *planes, float column,
 	float row, float lods[PORT_TEXTURE_STAGES]);
 /* a pixel's color (red, green, blue, alpha) from its colors, texture
@@ -418,13 +437,14 @@ void port_pixel_lods_at(struct port_pixel_state *state, struct port_lod_planes c
    0 on alpha kill, with out untouched */
 int port_pixel_shade(struct port_pixel_state const *state, float const diffuse[4], float const specular[4],
 	float const texture[4][4], float fog, float out[4]);
-/* the fog colour a drawing thread holds for the queued draws it draws. A draw reads the fog
-   register's colour from the render state when it is drawn; a queued draw keeps the word as it stood
-   when it was queued (port_pixel_fog_word, the held word on a thread holding one, the render state's
-   otherwise) and each thread that draws it holds that word (port_pixel_fog_hold: 1 and the word, or 0
-   for none), so the draw reads the colour it would have read drawn at once; port_pixel_fog_holding
-   gives what the thread holds (1 and the word, or
-   0) */
+/* port_pixel_fog_word returns the fog color word a draw reads on this thread:
+   the word the thread holds, or the render state's when it holds none.
+   port_pixel_fog_hold makes the thread hold WORD when HELD is 1, and hold none
+   when HELD is 0. port_pixel_fog_holding returns 1 and gives the held word, or
+   returns 0 when the thread holds none.
+   A queued draw keeps the word as it stood when the draw was queued. Each
+   thread that draws it holds that word, so the draw reads the color it would
+   have read drawn at once. */
 void port_pixel_fog_hold(int held, DWORD word);
 int port_pixel_fog_holding(DWORD *word);
 DWORD port_pixel_fog_word(void);
@@ -432,14 +452,19 @@ DWORD port_pixel_fog_word(void);
    -PORT_ALPHA_KILLED and less than PORT_ALPHA_KILLED. The threshold
    is half a step of a byte. */
 #define PORT_ALPHA_KILLED (0.5f / 255.0f)
-/* the four numbers a stage of texture mode 6 moves its lookup by, as both paths use them (graphics_pixel.c, "the
-   water"): the numbers a thread is to hold (none: the device's) and those it holds are there for a queued draw.
-   port_pixel_push_hold keeps the pointer, not a copy */
+/* port_pixel_push_words writes the four numbers by which each stage of
+   PORT_MODE_BUMP moves its lookup, taken from the device, as the bits of
+   floats (graphics_pixel.c, "the water"). Both paths use them.
+   port_pixel_push_hold makes this thread use WORDS in place of the device's
+   numbers, for a queued draw. NULL goes back to the device's. It keeps the
+   pointer, not a copy. port_pixel_push_holding returns the held pointer, or
+   NULL when the thread holds none. */
 void port_pixel_push_words(DWORD words[PORT_TEXTURE_STAGES][4]);
 void port_pixel_push_hold(DWORD const (*words)[4]);
 DWORD const (*port_pixel_push_holding(void))[4];
-/* the alpha test (0: the pixel is not written) and the blend with the
-   target's word, into color */
+/* Run the alpha test, then blend COLOR with the target's word DESTINATION if
+   blending is on. Return 0 if the test fails: the pixel is not written and
+   COLOR stays as it was. Otherwise return 1 with the result in COLOR. */
 int port_pixel_finish(struct port_pixel_state const *state, float color[4], DWORD destination);
 /* port_pixel_plan_begin builds a compiled pixel program for one draw
    from its state (graphics_plan.c). Both begin functions return NULL
@@ -450,6 +475,10 @@ int port_pixel_finish(struct port_pixel_state const *state, float color[4], DWOR
    after the draw to release the plan.
    The plan runs the same steps as port_pixel_shade, port_pixel_lods_at
    and port_pixel_finish. HALO2_PORT_PIXEL_PLAN selects the mode.
+   port_pixel_plan_mode returns 0 for no plans, 1 for plans and 2 for plans
+   checked against the ordinary path. port_pixel_plan_checking returns 1 for
+   a plan that is checked. port_pixel_plan_bytes counts one checked pixel's
+   packed bytes for BAND. SAME is 1 if both ways of packing agree.
    port_pixel_rounds_nearest returns 1 if the host rounds a channel's
    byte to the nearest integer with ties to even. */
 struct port_pixel_plan;
@@ -530,7 +559,10 @@ struct port_pixel_counts
 	unsigned long past_level0;          /* triangles with a stage's triangle level of detail above 0.25 */
 	unsigned long lod_per_pixel;        /* triangles whose level of detail is worked out at each pixel (in memory) */
 	unsigned long lod_biases_unknown;   /* stages with a level bias that is no number within 16 levels (read as 0) */
-	unsigned long mip_weighed;          /* reads from two levels weighed (the linear mip filter) */
+	unsigned long mip_weighed;          /* reads from two levels weighed (the linear mip filter). The software path
+	                                       reads and counts none in the stretches of a row whose colors it leaves as
+	                                       they are. While it counts past_level0 it looks for no such stretch, except
+	                                       with HALO2_PORT_PIXEL_WIDE=check */
 	/* cube map and dot-product reads under the minifying filter (in
 	   memory), and those of them past level 0. A read whose level cannot
 	   matter (no level but the first read, one filter near and far) is in

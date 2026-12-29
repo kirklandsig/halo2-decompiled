@@ -1,8 +1,8 @@
 # The port's graphics
 
 `port/graphics/` is the native code behind every graphics call the game makes, from creating the device to presenting a
-frame. The device answers each call as the console's would, as far as the game can tell, and the game's source is not
-changed for it.
+frame. The device answers each call as the console's would, as far as the game can tell. The game's source is hardly
+changed for it: `sprite_set_default_states` makes a call where the console's code writes into the device's own tables.
 
 [The words used here](docs/words.md), such as shape, band, plan, rho and the lighter way, have a page of their own.
 
@@ -30,10 +30,11 @@ To read the code, follow a frame through these files, in this order:
 3. `graphics_draw.c`, `graphics_streams.c`, `graphics_push.c`: the three ways a
    draw comes in;
 4. `graphics_program.c`: the draw's vertices go through the game's vertex program;
-5. `graphics_triangles_named.c`: they become triangles, each named by its corners' numbers;
-   `graphics_triangles.c` writes out the few draws that this one gives back;
-6. `graphics_target_draw.c`: the triangles go to one of the two paths, which are
-   `graphics_raster.c` with `graphics_pixel.c`, and `graphics_vulkan.c` with `vulkan/`;
+5. `graphics_target_draw.c`: `port_target_draw_on` first tries `graphics_triangles_named.c`,
+   which gives each triangle by its three vertex numbers. For lines, points and other draws
+   it cannot handle, `graphics_triangles.c` writes out the triangles in full;
+6. `graphics_target_draw.c` sends the triangles to `graphics_vulkan.c` and `vulkan/` if Vulkan
+   takes the draw. Otherwise `graphics_queue.c` queues them for `graphics_raster.c` and `graphics_pixel.c`;
 7. `graphics_present.c`: the finished frame goes to the window.
 
 Both paths run the game's vertex program on the processor. The software path queues the triangles for its
@@ -97,20 +98,24 @@ The tests compare the two paths pixel for pixel.
 | **Tests** | |
 | `test.py`, `*_tests.py`, `graphics_tools.py` | what builds and runs the tests, a file for each subject, and what those share ([Building and testing](#the-tests)) |
 | `*_test.cpp`, `pixel_test*.h` | the tests, written as the game calls the device; the parts of the longest one |
-| `test.h`, `test_drawing.h`, `test_scenes.h`, `test_looks.h`, `levels_test.h` | what they share: the checks; a device, vertex programs, random numbers and shared scenes; a frame's pixels read back; made-up levels |
+| `test.h`, `test_drawing.h`, `test_scenes.h`, `test_looks.h`, `levels_test.h` | what they share: the checks; a device, vertex programs, random numbers and a target's pixels read back; shared scenes; the tests' own questions to the device, each of which waits for the second thread; made-up levels |
 | `host/` | the tests that call the port's own functions, and the stand-in for the Vulkan loader ([host/README.md](host/README.md)) |
 | `port/speed` | the tests and notes on speed of the software path |
 
 ## The tests
 
     python3 port/graphics/test.py                    # build and run everything
-    python3 port/graphics/test.py --require-vulkan   # fail where there is no Vulkan device
+    python3 port/graphics/test.py --require-vulkan   # fail where frame_test.cpp, draw_test.cpp or pixel_test.cpp finds no Vulkan device
     python3 port/graphics/test.py --compat DIR       # with another compiler layer
     python3 port/graphics/test_graphics_tools.py     # what the runner reports when a build or a test fails; at once
 
-Use the [Linux build tools](../docs/building.md#the-tools). The tests build 32-bit programs. For the Vulkan tests
-install a 32-bit Vulkan driver. They look for `llvmpipe` unless `HALO2_PORT_VULKAN_DEVICE` names another device.
-Without `--require-vulkan`, a run can exit 0 with Vulkan tests marked `NOT RUN`.
+Run these commands from the checkout's root with the [Linux build tools](../docs/building.md#the-tools).
+Most tests are 32-bit programs, so the Vulkan tests need a 32-bit Vulkan driver. Two steps need a 64-bit
+driver, the Vulkan validation layer check and the check for data races between threads.
+Tests on the host's Vulkan device normally look for `llvmpipe`. Set `HALO2_PORT_VULKAN_DEVICE` to
+part of another device's name to try it. A run can exit 0
+with Vulkan tests marked `NOT RUN`. With `--require-vulkan` it fails if `frame_test.cpp`, `draw_test.cpp` or
+`pixel_test.cpp` is among them.
 
 Read `build/port/graphics/summary.txt` for the results and `test.log` beside it for the commands and their output.
 [The tests, step by step](docs/tests.md) says what each part runs and shows. After a change in the software path
@@ -135,8 +140,9 @@ run `python3 port/speed/test.py` too.
 ## What is not done
 
 **Little measured on a real graphics card.** Players run the game on cards under
-Windows and on three phones. The lighter way has been seen on one of them. The tests run
-on `llvmpipe` alone, and the stand-in for the loader plays other cards. A card's
+Windows and on three phones. The lighter way has been seen on one of them. The tests draw
+on `llvmpipe`, and the stand-in for the loader plays other cards. Where the Radeon driver is
+installed, it makes the shaders of six kinds of its cards without a card. A card's
 arithmetic and the time its driver takes to make a pipeline or allocate memory still
 need measuring. The defaults for [pipelines and shapes](docs/shapes.md),
 [texture storage](docs/vulkan.md#memory-on-the-card) and [how long to wait](docs/lost_card.md)
@@ -148,16 +154,18 @@ are estimates.
   numbers; the console gives it the bytes. The game was not seen to do it;
 - 32-bit colour targets alone are drawn into; a clear or a draw on another kind
   is counted in the notes and not done;
-- the floating-point depth format (0x2b) is counted and not cleared; the game
-  asks for it only by a setting of its own;
+- a clear of the floating-point depth format (0x2b) is counted and not done, and
+  draws neither test nor write such a depth; the game asks for it only by a
+  setting of its own;
 - a driver that never returns from a call on the game's own thread stops the game;
-- a Vulkan driver that draws on the processor prepares only the 120 likeliest
-  shapes of a new level by default. Other shapes may hold up their first draw;
+- a Vulkan driver that draws on the processor prepares the 120 likeliest
+  shapes of a new level by default, plus shapes drawn before. Other shapes may hold up their first draw;
 - a level's materials do not say everything the game may do with them, so a card
   may still make a shape at its first draw;
-- textures are decoded on the game's thread;
-- the palette header call gets its address with the top bit cleared, so a map's
-  palette above 2 GB in the host's memory would not be found again.
+- for Vulkan a texture is decoded on the thread that draws with it;
+- the palette header call gets its address with the top bit cleared. The device
+  sets it again for the console's own 64 MB alone, so a palette elsewhere above
+  2 GB in the host's memory would not be found.
 
 **On Windows** the two paths were compared under Wine alone, in campaign levels, on
 multiplayer maps with vehicles, in a network game and in the wide picture; no

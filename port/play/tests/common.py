@@ -1,5 +1,9 @@
-"""Shared test helpers for running run.py, loading the driver and simulating game state.
-Importing this module clears the drive and executable settings."""
+"""Provides helpers for running run.py, loading the driver and simulating game state.
+Importing this module clears the drive and executable settings.
+
+Start with check to register a test, scratch for its files and capture to run run.py.
+Use load_drive to load a fresh driver module or a_driver to get a driver with its
+commands and log. Waits tests how the driver handles goals in levels 6 and 7."""
 import contextlib
 import importlib.util
 import io
@@ -12,19 +16,21 @@ import run
 from driver import geometry, look, options, watches
 from driver.levels import level3
 from driver.watches import Vitality
-from harness import launch, pad_script
+from harness import PLAY as HERE, ROOT, launch, pad_script
 
 
-HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ROOT = os.path.dirname(os.path.dirname(HERE))
 CHECKS = []
-SCRATCH = []                # the run's scratch folder, once one is made
+SCRATCH = []                # this check's scratch folder, once one is made (each check has its own process)
 ORIGIN, AHEAD = (0.0, 0.0, 0.0), (1.0, 0.0, 0.0)            # where a made-up unit stands, and the way it looks
+SECOND = watches.other_specs(2)     # what is read of the second player
+WALK_STEP = 0.26                    # distance on foot at full stick in the four ticks between samples
+AVAILABLE_SEAT = 5                  # one of other_player.OFFERED in the low two bytes, seat 0 in the third
+NO_SEAT = 0xffff                    # the seat number read on foot
 # boxes no walk of a check comes to
 FAR_BOX = geometry.level_box((30.0, 30.0, -1.0), (2.0, 2.0, 2.0))
 FAR_BOX_2 = geometry.level_box((22.0, -44.0, -7.0), (3.0, 3.0, 2.0))
-# a rule for the look stick without a curve or a ramp: so far past the dead zone turns the view that
-# share of 100 degrees a second
+# a rule for the look stick with a straight curve and no ramp: a deflection V past the dead zone, from 0 to 1,
+# turns the view at V times 100 degrees a second. No deflection reaches the threshold of 2.0, so no turn speeds up
 EVEN_LOOK = look.Look([0.0, 1.0], 2.0, ((0.0, 1.0), (0.0, 1.0)), (100.0, 100.0))
 
 
@@ -54,7 +60,7 @@ class Skip(Exception):
 
 
 def scratch():
-    """A folder for the checks' files, deleted at the end."""
+    """Return this check's folder for its files, made at the first call. one_check in test.py deletes it."""
     if not SCRATCH:
         base = os.path.join(ROOT, "build", "play")
         os.makedirs(base, exist_ok=True)
@@ -71,13 +77,34 @@ def capture(argv):
 
 
 def refused(words, *said):
-    """run.py takes no such words, and its refusal says why."""
+    """Check that run.py refuses these words, and that its message holds each of the texts in said."""
     try:
         run.main(words)
     except SystemExit as e:
         assert all(w in str(e) for w in said), e
         return
     raise AssertionError("taken: %s" % " ".join(words))
+
+
+def check_rejected(parse, inputs, errors=ValueError, message="taken: %r"):
+    """Require the parser to raise one of the expected errors for each invalid input."""
+    for bad in inputs:
+        try:
+            parse(bad)
+        except errors:
+            continue
+        raise AssertionError(message % (bad,))
+
+
+def check_bad_options(words, errors=ValueError, message="taken: %s"):
+    """Check each bad driver option separately so an earlier failure cannot hide a later one."""
+    check_rejected(lambda word: options.parse_opts([word]), words, errors, message)
+
+
+def script_text(name):
+    """Read a gamepad script from port/play/scripts by name without the .txt suffix."""
+    with open(os.path.join(pad_script.SCRIPTS, name + ".txt"), encoding="ascii") as f:
+        return f.read()
 
 
 def scripts():
@@ -88,7 +115,8 @@ def scripts():
 
 def write_bmp(path, width, height, pixel):
     """A 32-bit bitmap picture as the graphics device writes it: rows from the bottom up; pixel(x, y) gives (red, green,
-    blue) for row y from the top."""
+    blue) for row y from the top. The pixels begin at byte 54, after a file header of 14 bytes and a picture header of
+    40. 2835 pixels a meter are 72 an inch."""
     rows = []
     for y in range(height - 1, -1, -1):
         row = bytearray()
@@ -113,7 +141,7 @@ def line(text, prefix):
 
 
 def dist3(a, b):
-    return math.sqrt(sum((x - y) ** 2 for x, y in zip(a, b)))
+    return math.dist(a, b)
 
 
 # ---- the driver
@@ -145,8 +173,16 @@ def a_driver(opts=()):
     return load_drive().Driver(sent.extend, lambda: "", logs.append, [], options.parse_opts(list(opts))), sent, logs
 
 
+def driver_at_goal(goal, tick=100):
+    """Start a level at this goal and return the driver, its commands and its log."""
+    d, sent, logs = a_driver()
+    d.begin_level(1.0, tick, ORIGIN, goal, "a check")
+    return d, sent, logs
+
+
 def at_third_level_end(opts=(), tick=9000, **more):
-    """Start at the closing scene of level 3, having passed the last fight at tick 9000."""
+    """Return (a driver, what it sends, its log) at the closing scene of level 3, the last fight passed at tick 9000.
+    tick is the highest game tick the driver has seen."""
     d, sent, logs = a_driver(opts)
     d.s.update(play=1.0, level_seen_at=0.5, goal=level3.GOALS.index("end"), passed=[("last", 9000)],
                max_tick=tick, **more)
@@ -167,7 +203,7 @@ def framed(d):
 
 
 def in_world(d, q):
-    """A place of the driver's start frame in the world."""
+    """Convert a position relative to the driver's starting position and facing to world coordinates."""
     return d.unframe(q) + (q[2] + d.s["origin"][2],)
 
 
@@ -176,6 +212,12 @@ def facing(side, up=0.0):
     yaw, pitch = math.radians(side), math.radians(up)
     horizontal = math.cos(pitch)
     return math.cos(yaw) * horizontal, math.sin(yaw) * horizontal, math.sin(pitch)
+
+
+def player_reads(place, faces=AHEAD, specs=SECOND, unit=5):
+    """Return a player's unit number, position and facing under that player's watch names.
+    The default 5 is arbitrary. A unit number of -1 means no unit."""
+    return {specs.index: unit, specs.place: struct.pack("<3f", *place), specs.facing: struct.pack("<3f", *faces)}
 
 
 def box_reads(volumes):
@@ -204,10 +246,9 @@ class Waits:
     Record requests to stand, pass a goal or rest without carrying them out."""
 
     def __init__(self, goal, since=100, **more):
-        self.d, self.lines_sent, self.logs = a_driver()
+        self.d, self.lines_sent, self.logs = driver_at_goal(goal, tick=50)
         self.stood, self.passed, self.rested, self.looks, self.place = [], [], [], [], None
         d = self.d
-        d.begin_level(1.0, 50, ORIGIN, goal, "a check")
         d.s.update(passed=[("before", since)], told={"structure": 0}, devices={}, globals={}, threads={}, actors=[], team=1,
                    vitality=Vitality(1, 1, 1.0, 1.0))
         d.s.update(more)
@@ -233,7 +274,8 @@ class Waits:
         return self.wait(goal, pos, tick) and not self.stood and bool(self.passed) and self.passed.pop()
 
     def matches_wait(self, goal, pos, tick, done):
-        """Check that the driver passes a completed goal or stands at a pending one."""
+        """Return the driver's note if it passes a completed goal, or False if it fails that check.
+        For a pending goal, return True if the driver stands at the goal and False otherwise."""
         return self.passes(goal, pos, tick) if done else self.stands(goal, pos, tick)
 
     def slow_look(self, looks=3):

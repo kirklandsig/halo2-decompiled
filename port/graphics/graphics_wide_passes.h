@@ -1,15 +1,17 @@
-/* port/graphics/graphics_wide_passes.h: what a pass over the screen keeps from one group of eight pixels to the next. Where
-   every stage steps a texel a pixel and begins on the grid of whole pixels, that is a list of the texels that the stages read
-   in common. Otherwise it is two of the texture's rows for each stage, filtered along the row.
-   graphics_pixel_lanes_passes.h works with it, whether eight pixels go in one vector or in two halves. A part of
-   graphics_wide.c. */
+/* port/graphics/graphics_wide_passes.h: what a pass over the screen keeps from one group of eight pixels to the next.
+   Start with port_wide_even below and PORT_W(even_begin) in graphics_pixel_lanes_passes.h.
+   When every stage steps one texel per pixel on a grid of 1/256 (PORT_W(even_on_grid)), the stages
+   share a list of texels. Otherwise each stage keeps two texture rows filtered along the row.
+   Both forms of eight pixels in graphics_wide.c use these records, one vector or two halves. */
 
 #define PORT_EVEN_TEXELS 16      /* texels a pass's stages read at a pixel, four a stage */
 #define PORT_EVEN_FAR 4096.0f    /* how far out a place in texels may lie */
-#define PORT_EVEN_COLUMNS 640
+#define PORT_EVEN_COLUMNS 640    /* the most columns, from a multiple of eight on, of a pass that goes by rows */
 static int port_pixel_even_value = -1;
 
-/* Fills the 25 inputs to PORT_W(span) for eight pixels starting at COLUMN on ROW.
+/* Computes the inputs PORT_W(span) needs for eight pixels starting at COLUMN on ROW.
+   The 25 vectors hold two four-part colors, four stages' four-part coordinates and fog.
+   Inputs the draw does not use can stay unset.
    The first argument supplies the triangle data for the ordinary raster calculation. */
 typedef void (*port_even_places)(void const *triangle_data, long column, long row, void *inputs);
 
@@ -19,7 +21,7 @@ static struct __attribute__((aligned(64))) port_wide_even
 	int scaled;                      /* some stage steps other than a texel a pixel, or lies off the grid: ROWS, below */
 	int plain;                       /* every stage reads its four parts, none a gray */
 	int moved;                       /* stage 2's place comes from a texel: PORT_MODE_DOT and PORT_MODE_DOT_FLAT */
-	int given;                       /* some stage's places are off the grid: from PLACES */
+	int given;                       /* some stage lies off the grid, or its step is no power of two from 1/8 to 8: from PLACES */
 	port_even_places places;
 	void const *triangle_data;                 /* what PLACES is given first */
 	long row;                                  /* the row AT is for */
@@ -34,7 +36,10 @@ static struct __attribute__((aligned(64))) port_wide_even
 	} texel[PORT_EVEN_TEXELS];
 	struct
 	{
-		int slot, weighed, own, grey;
+		int slot;                              /* the pixel program register that receives the stage's color */
+		int weighed;                           /* combine four texels instead of taking the first */
+		int own;                               /* one bit per channel to read, excluding copies and constant ones */
+		int grey;                              /* how many channels starting with red share its value (0 for no copies) */
 		uint32_t dark;                         /* port_even_dark_bits */
 		int from[4];                           /* its four texels (the first alone when it weighs none) */
 		float weight_x, weight_y;              /* of the second column and of the second row */
@@ -52,7 +57,8 @@ static struct __attribute__((aligned(64))) port_wide_even
    plus two rows of horizontally filtered values scaled by 2^24.
    Matching across lets the next triangle reuse the columns and weights.
    Matching both across and down lets it reuse the rows too
-   (PORT_W(even_stage_of)). */
+   (PORT_W(even_stage_of)). A unit is a group of eight columns. The
+   first one starts at a multiple of eight. */
 #define PORT_EVEN_UNITS (PORT_EVEN_COLUMNS / 8 + 1)
 enum { PORT_EVEN_LIT = 1, PORT_EVEN_DARK };    /* eight columns worked out: some texel counts, or all leave a pixel as it is */
 struct port_even_rows
@@ -63,8 +69,8 @@ struct port_even_rows
 		{
 			long from, to;                     /* the columns, FROM a multiple of eight */
 			float x, step;                     /* column 0's place in texels, and the step */
-			float corner, scale;               /* GIVEN: the first corner's coordinate at X, a STEP a column, */
-			int last, wrap, linear, given;     /* and the texels a unit */
+			float corner, scale;               /* with GIVEN: the coordinate at screen column X (it changes by STEP a column), and the texels in a unit of it */
+			int last, wrap, linear, given;     /* the level's last column and wrap mask; whether it filters; whether PLACES gives the columns */
 		} across;
 		struct port_even_down
 		{
@@ -118,8 +124,10 @@ static struct port_even_rows *port_even_rows_ready(void)
 	return port_even_rows_own;
 }
 
-/* The bits of a texel's word of STAGE that are all 0 where the draw leaves the pixel as it was
-   (port_pixel_plan_dark); 0 where the stage's texels alone do not say so. */
+/* Returns a mask of the bits to test in each texel of STAGE.
+   For a color-only draw that passes the color and fog checks, zero bits under the mask
+   in every contributing texel mean the pixel stays unchanged (port_pixel_plan_dark).
+   Returns 0 if this stage alone supplies no such test. */
 static uint32_t port_even_dark_bits(struct port_pixel_plan const *plan, DWORD stage)
 {
 	return port_wide_bits_of(plan->dark ? plan->dark_parts[stage] : 0);

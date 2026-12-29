@@ -1,8 +1,9 @@
 // Check a point's squared distance from a segment. The console sums the segment's squared components
-// in y, z, x order and the projection's products in x, z, y order. The port adds them in source order.
+// in y, z, x order and the projection's products in x, z, y order. The port adds them in source order without
+// optimization. In the optimized build port/compat/float_order.py chooses the order, which still differs.
 // For each row, allowed gives the number of steps the squared distance may differ in its last digit.
 
-#include "../../../src/quaternion_and_segment_math.cpp"
+#include "../../../src/base/math/quaternion_and_segment_math.cpp"
 #include "check.h"
 
 static void port_test(void)

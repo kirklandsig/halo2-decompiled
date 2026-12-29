@@ -1,7 +1,9 @@
 // Checks aim assistance and target tracking for shots at a target beside the crosshair.
-// The mouse and both gamepad modes record the target and time. Only the assisted gamepad shot bends toward it.
+// Three kinds of shot record the target and time: one with the mouse, one with a gamepad, and one whose target carries
+// k_aim_tracking_only, the mark of a mouse shot from another machine (include/players/mouse_aim.h). Only the gamepad shot with
+// aim assistance bends toward the target.
 
-#include "../../../src/aim_assist.cpp"
+#include "../../../src/players/aim_assist.cpp"
 #include "check.h"
 
 s_record_pool *g_object_headers, *g_player_records;
@@ -61,7 +63,7 @@ static void port_test(void)
 	/* Tag zero supplies both the weapon limits and the target biped's flags and range. */
 	static union
 	{
-		s_aim_assist_weapon_definition weapon;
+		s_weapon_definition weapon;
 		s_biped_definition biped;
 	} definition;
 	static s_current_game game;
@@ -85,7 +87,7 @@ static void port_test(void)
 	tag.bytes = (byte *)&definition;
 	s_unit_record *unit = units;
 	unit->weapon_object_indices[0] = 1;
-	unit->secondary_weapon_index = NONE;
+	unit->secondary_weapon_slot = NONE;
 	s_unit_aim_target aim = {};
 	aim.target_object_index = 2;
 	aim.target_marker_index = NONE;

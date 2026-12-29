@@ -5,7 +5,8 @@ import struct
 
 from person.reading import front_selection
 
-# ---- the first player's controls, as player_control_build_action reads and writes them: the unit, the actions asked for, the view, ...
+# ---- the first player's controls, as player_control_build_action reads and writes them. Their record begins CONTROL_FIRST bytes
+# into the globals. The offsets in it are those of the unit, the actions asked for, the view, the grenade and what is in reach.
 CONTROL, CONTROL_FIRST = "g_player_control_globals", 0x14
 CONTROL_SIZE = 0x94                                     # sizeof(s_player_control_action_state)
 CROUCH, JUMP, STRIKE = 1 << 0, 1 << 1, 1 << 4           # three of the actions
@@ -21,7 +22,8 @@ OBJECTS, POOL_HIGH_WATER, POOL_DATA = "g_object_headers", 0x38, 0x44
 WEAPON, VEHICLE, SWITCH = 2, 1, 8                       # three of the kinds
 PARENT, PLACE, ROOF, VELOCITY = 0x14, 0x64, 0x7c, 0x88  # carrier, position, up vector and velocity
 BODY_READ_SIZE = 0x250                                  # Only the first part of the unit record is read.
-FLAGS, SITS, HELD, WEAPONS, GRENADES = 0x134, 0x1fc, 0x212, 0x218, 0x23e        # in a body's
+# In that record: the flags, the seat, the weapon slots of the right and the left hand, the four weapons, the grenades by kind.
+FLAGS, SITS, HELD, WEAPONS, GRENADES = 0x134, 0x1fc, 0x212, 0x218, 0x23e        # s_unit_record in include/characters/unit_record.h
 LIGHT = 1 << 29                                         # (the flag of a body whose light is on)
 ROUNDS, CHARGE_SPENT = 0x22a, 0x184                     # reserve and loaded rounds, and the share of a charge spent
 IGNORED_BODY, BARREL_WORKS = 0x14c, 0x1a5               # body ignored for a while after a drop, barrel state (0 when idle)
@@ -31,7 +33,7 @@ GROUP_FLAGS, GROUP_STATE_SIZE = 2, 6                    # s_device_group flags a
 
 # ---- each kind has a tag, the game's record of its definition
 DEFINITIONS = "g_tag_instances"
-TAG_INSTANCE_SIZE, TAG_DATA_OFFSET = 16, 8  # s_tag_instance in include/globals.h
+TAG_INSTANCE_SIZE, TAG_DATA_OFFSET = 16, 8  # s_tag_instance in include/main/globals.h
 KIND_FLAGS, EITHER_HAND = 0x12c, 1 << 22                # a weapon's flags, and the one of a kind for either hand, as
                                                         # unit_get_weapon_pickup_options reads it
 VEHICLE_TYPE, DRIVEN = 0x1f0, (0, 1, 4)                 # a vehicle's type, and the types that go over land
@@ -41,7 +43,13 @@ NAMES = (CONTROL, SCORES, OBJECTS, GROUPS, DEFINITIONS)     # (each must be in t
 
 class Reading:
     """A snapshot of the first player. Check there before using the control, body or vehicle fields.
-    The tick, screen, row and score display are read even when the player has no body."""
+    The tick, screen, row and score display are read even when the player has no body.
+
+    across, up: the view in degrees.
+    offer, seat, target: what holding E would do now, the seat if it is one, and the object's handle.
+    rides, sits: the handle of what carries the player, or -1, and the seat there.
+    right, left: the slot in weapons that each hand holds, below 0 for an empty hand.
+    rounds: what rounds() gives for each slot of weapons."""
 
     def __init__(self, game):
         m = game.memory
@@ -64,6 +72,7 @@ class Reading:
             self.switched = switched(m, watched_address)
 
     def read_control(self, control):
+        """What the player asks for and is offered: the buttons, the view, the next grenade, the zoom, a seat or a switch."""
         self.actions, = struct.unpack_from("<I", control, ACTION_BUTTONS)
         self.across, self.up = (math.degrees(a) for a in struct.unpack_from("<2f", control, FACING_YAW))
         self.grenade_kind, self.zoom = struct.unpack_from("<2h", control, NEXT_GRENADE_INDEX)
@@ -71,6 +80,7 @@ class Reading:
         self.target, = struct.unpack_from("<i", control, TARGET)
 
     def read_body(self, m, body):
+        """The player's own unit: where it is, how fast it goes, and what it carries."""
         self.rides, = struct.unpack_from("<i", body, PARENT)
         self.sits, = struct.unpack_from("<h", body, SITS)
         self.place = struct.unpack_from("<3f", body, PLACE)

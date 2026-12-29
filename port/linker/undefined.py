@@ -9,6 +9,7 @@ from .common import ROOT, from_root, run
 from .names import ADDR_NAME_RE, c_convention, c_name, name_parts
 from .objects import UNDEF_TYPES, Symbols
 from .run_threads import THREAD_REAL, THREAD_WRAP, thread_wrap_on
+from .source_index import GAME_BUILD_ONLY, NEVER_BUILT
 
 # Grouping checks the host, game files, port declarations and functions.csv before falling back to game declarations.
 GROUPS = ("game-not-compiled",          # the source file has no object in this link
@@ -71,7 +72,7 @@ def load_functions_csv():
 
 
 def game_owner(owner):
-    return owner == "game" or owner.startswith("third:havok")
+    return owner == "game" or owner.startswith("third:physics_library")
 
 
 class Grouping:
@@ -101,6 +102,9 @@ class Grouping:
             self.by_declaration(qualified, ident, cls)
 
     def answered_by_the_pc(self, mangled):
+        """Return the group and explanation of a name that the linker or the PC's libraries define, or None.
+        If the libraries define only the plain C name and the game calls it with another convention, the port has to
+        supply it, and the group is "platform"."""
         host = self.host
         if mangled in host.helper:
             return "compiler-helper", host.helper[mangled]
@@ -132,9 +136,10 @@ class Grouping:
         return found or [d for d in defs if d.kind == "function" and d.linkage == "internal"]
 
     def in_a_game_file(self, mangled, name, qualified, ident, cls):
-        """Check unbuilt sources first, then other symbols with the same qualified name.
-        An identical demangled name means another variant. A different one suggests a signature mismatch.
-        Return None if neither the source nor the objects account for the name."""
+        """Return the group and explanation of a name that the game's source or the built objects account for.
+        Return None if neither does. Definitions in src/stubs/ do not count.
+        Check unbuilt sources first, then other symbols with the same qualified name.
+        An identical demangled name means another variant. A different one suggests a signature mismatch."""
         found = [d for d in self.text_definitions(qualified, ident, cls) if not d.file.startswith("src/stubs/")]
         files = sorted(set(d.file for d in found))
         unbuilt = [f for f in files if f not in self.built]
@@ -152,7 +157,8 @@ class Grouping:
             return None
         d, branch = found[0], self.index.branch_at(found[0].file, found[0].line)
         return "game-not-emitted", "%s:%d (%s)" % (
-            d.file, d.line, "inside #if GAME_BUILD" if branch == 1 else "inside #if 0" if branch == "never" else
+            d.file, d.line, "inside #if GAME_BUILD" if branch == GAME_BUILD_ONLY else
+            "inside #if 0" if branch == NEVER_BUILT else
             "inline" if d.linkage == "weak" else "static in its file" if d.linkage == "internal" else
             "an inline declaration elsewhere")
 
@@ -170,8 +176,8 @@ class Grouping:
 
     def in_functions_csv(self, qualified, ident):
         """Return the missing name's group and explanation from functions.csv, or None if undecided.
-        Look up the retail address in the name or the source's @retail line. For game and Havok
-        entries, check whether the source was built, exists or is missing. Other owners point
+        Look up the retail address in the name or the source's @retail line. For entries of the game and the
+        physics library, check whether the source was built, exists or is missing. Other owners point
         to the platform. If the address lookup fails, a library name can still identify the platform."""
         m = ADDR_NAME_RE.search(ident)
         address = m.group(1) if m else self.index.retail.get(qualified, "")
@@ -192,7 +198,8 @@ class Grouping:
         return [d for d in self.index.decls.get(ident, ()) if not d[0].startswith(("port/", "src/stubs/"))]
 
     def by_declaration(self, qualified, ident, cls):
-        """Neither defined nor known: judged by who declares it, a member by who declares its class or namespace."""
+        """Return the group and explanation of a name that no earlier check placed.
+        Judge it by who declares it, and a member by who declares its class or namespace."""
         index, declared = self.index, self.game_declarations(ident)
         in_header = [d for d in declared if d[0].startswith("include/")]
         scopes = [s for s in qualified.split("::")[:-1] if s]
@@ -219,8 +226,9 @@ class Grouping:
 
 
 def read_plain_image(link):
-    """Record the symbol sizes that nm reports for image.elf.
-    Remove all object definitions, including local ones, from image_defines to leave the linker's own symbols."""
+    """Put the names that the linker itself defines in image.elf into link.image_defines.
+    These are the image's names without all object definitions, including local ones.
+    Also record the symbol sizes that nm reports in link.image_sizes. Do nothing if there is no image.elf."""
     image = link.out / "image.elf"
     if not image.exists():
         return
@@ -235,9 +243,9 @@ def read_plain_image(link):
         link.image_defines.difference_update(name for name, kind, size in symbols if kind not in UNDEF_TYPES)
 
 
-def read_symbols_of(link):
-    """Collect definitions and references. When thread creation is wrapped, count references to
-    __real_pthread_create as references to pthread_create."""
+def index_symbols(link):
+    """Set link.symbols, which tells who defines and who refers to each name, from link.tables.
+    When thread creation is wrapped, count references to __real_pthread_create as references to pthread_create."""
     link.symbols = Symbols(link.tables, {THREAD_REAL: THREAD_WRAP} if thread_wrap_on(link.tables) else {})
 
 
@@ -260,8 +268,9 @@ def group_missing(link):
         link.rows.append(Missing(group, link.plain.get(mangled, mangled), mangled,
                                  sorted(link.file_of(o) for o in asking), where, "weak" if weak else "", by))
     link.rows.sort(key=lambda r: (GROUPS.index(r.group), -len(r.objects), r.name))
-    link.list("undefined.tsv", ("group", "symbol", "mangled", "objects", "referenced by", "where", "weak", "named by"),
-              ((r.group, r.name, r.mangled, len(r.objects), ", ".join(r.objects), r.where, r.weak, r.named_by) for r in link.rows))
+    link.write_list("undefined.tsv", ("group", "symbol", "mangled", "objects", "referenced by", "where", "weak", "named by"),
+                    ((r.group, r.name, r.mangled, len(r.objects), ", ".join(r.objects), r.where, r.weak, r.named_by)
+                     for r in link.rows))
     say_missing(link)
 
 

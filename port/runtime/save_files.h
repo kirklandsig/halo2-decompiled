@@ -8,9 +8,11 @@
 #define PORT_PATH_SIZE 1024
 #define PORT_SAVE_PATH_SIZE (PORT_PATH_SIZE + 32)
 
-/* what a save's folder holds beside the game's files: its display name, and
-   while a file is written its new form (this and a number behind the file's
-   name), then the same one, whole (saves.c) */
+/* savename.port holds the save's display name. When the runtime writes
+   a replacement to a side file, it adds .port-new- and a number to the
+   game's file name.
+   The suffix .port-whole marks a complete replacement that still waits
+   to take the game's file name (saves.c). */
 #define PORT_SAVE_NAME_FILE "savename.port"
 #define PORT_SAVE_SIDE ".port-new-"
 #define PORT_SAVE_WHOLE ".port-whole"
@@ -36,6 +38,9 @@ struct port_file
 	struct port_disc_file disc; /* in_image: a file in the disc's image, by the same descriptor, which is only read, */
 	long long disc_position;    /* and the game's place in it, */
 	pthread_mutex_t disc_lock;  /* under this lock */
+	unsigned char *made;        /* a map pack's record that the port has made (map_packs.c). A read gives its bytes
+	                               in the place of the file's. NULL for any other file */
+	size_t made_size, made_read; /* how many bytes that record has, and how many of them the game has read */
 	char drive; /* the console drive it is on, a small letter */
 	char *delete_path; /* FILE_FLAG_DELETE_ON_CLOSE: removed at close */
 	int is_save_write; /* flush this file before closing it */
@@ -124,6 +129,11 @@ void port_save_say(const char *folder, const char *what);
 /* ---- what files.c asks the files about the saves ---- */
 
 int port_file_of_save(const char *host_path);
+/* Restore a missing display name or main file from the copy in memory
+   for a save the game knows. Return 1 if the restore succeeds, else 0.
+   Call this for a file on u: before the game writes it or when a
+   replacement cannot take its place (save_known.c). */
+int port_save_bring_back(const char *host_path);
 /* Return a side file descriptor for a write, or -1 for the caller to
    open the file directly. Provide PORT_SAVE_PATH_SIZE bytes in newest.
    For a read-only open without truncation use newest, which may name a waiting
@@ -201,8 +211,11 @@ int port_save_sign_change(const unsigned char *before, unsigned char *after, siz
    UNTIL is a deadline in milliseconds on the monotonic clock.
    Return 0 on success or the error number from errno (saves.c). */
 int port_rename_until(const char *from, const char *to, int64_t until);
-/* a file of a save is on the disk: the old save goes once the main file
-   is whole. Takes port_save_lock itself (save_renames.c) */
+/* Record that a save file has reached disk. During a rename, remove
+   the old save once the new main file has a valid signature and the
+   campaign check allows removal. If the campaign still needs to move
+   and cannot, leave the old save for a later call.
+   Takes port_save_lock itself (save_renames.c). */
 void port_save_file_done(const char *host_path);
 
 #endif

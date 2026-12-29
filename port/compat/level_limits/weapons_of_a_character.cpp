@@ -1,7 +1,7 @@
 // Tests how a cutscene chooses a weapon from a character's own list. It uses that list when neither a player nor
 // the first starting profile supplies a weapon. There is room for four choices.
 
-#include "../../../src/cutscene_player_weapon.cpp"
+#include "../../../src/scripts/cutscene_player_weapon.cpp"
 #include "../network_limits/limits.h"
 
 enum { PLACES = 4, FIRST_WEAPON = 1, WEAPONS = 40 };

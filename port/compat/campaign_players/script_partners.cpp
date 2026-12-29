@@ -14,6 +14,8 @@ static void reaches(long unit)
 	++calls;
 }
 
+/* Record a request to leave a vehicle. This takes the place of the function in game.cpp.
+   campaign_players_test.py links the test first, and the first definition wins. */
 bool unit_request_by_type(long unit, long type)
 {
 	if (type == _unit_request_vehicle_exit)

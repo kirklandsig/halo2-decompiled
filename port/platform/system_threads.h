@@ -1,5 +1,6 @@
-/* port: threads, mutexes, semaphores, waits, the tick count and the clock
-   of the console's system services, as the game calls them.
+/* port: threads, mutexes, semaphores, waits, closing a handle, the last
+   error, the tick count and the clock of the console's system services, as
+   the game calls them.
    Part of the platform layer's xtl.h; port/runtime has the calls.
 
    Calls whose result the game never reads are declared void. The game
@@ -32,20 +33,25 @@ void WINAPI ReleaseMutex(HANDLE mutex);
 HANDLE WINAPI CreateSemaphoreA(void *security, LONG initial_count, LONG maximum_count, const char *name);
 void WINAPI ReleaseSemaphore(HANDLE semaphore, LONG release_count, LONG *previous_count);
 
-/* waits */
+/* Waits to acquire a mutex, take one count from a semaphore or see a
+   thread finish. The game passes INFINITE. A finite wait can time out,
+   and the caller gets no result to tell it whether the wait succeeded. */
 void WINAPI WaitForSingleObject(HANDLE object, DWORD milliseconds);
 
-/* handles */
+/* Closes a handle: a thread, a mutex, a semaphore, or a file or file search
+   (system_files.h). Returns TRUE if the handle was open. */
 BOOL WINAPI CloseHandle(HANDLE object);
 
-/* errors */
+/* the last error of the calling thread */
 DWORD WINAPI GetLastError(void);
 void WINAPI SetLastError(DWORD error);
 
 /* the tick count, in milliseconds */
 DWORD WINAPI GetTickCount(void);
 
-/* the clock */
+/* The clock. A file time counts units of 100 nanoseconds since 1601-01-01.
+   CompareFileTime returns 1 if the first time is later, 0 if they are equal
+   and -1 if it is earlier. The conversions return TRUE on success. */
 void WINAPI GetSystemTimeAsFileTime(FILETIME *time);
 void WINAPI GetLocalTime(SYSTEMTIME *time);
 LONG WINAPI CompareFileTime(const FILETIME *first, const FILETIME *second);

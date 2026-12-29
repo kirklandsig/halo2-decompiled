@@ -2,8 +2,8 @@
 // list of targets. The message can name index 31, but most models have only a few targets.
 // A missing index or one past the list must select the body.
 
-#include "../../../src/projectiles.cpp"
-#include "../../../include/simulation_event_shots.h"
+#include "../../../src/weapons/projectiles.cpp"
+#include "../../../include/network/simulation/simulation_event_shots.h"
 #include "limits.h"
 
 enum { TARGET_OBJECT_INDEX = 0x10000, MODEL_TARGET_COUNT = 2, FIRST_NAME = 100 };
@@ -11,7 +11,8 @@ enum { TARGET_OBJECT_INDEX = 0x10000, MODEL_TARGET_COUNT = 2, FIRST_NAME = 100 }
 s_record_pool *g_object_headers;
 s_tag_instance *g_tag_instances;
 
-/* The game looks for the part by its name. */
+/* Stands in for the game's search for a marker, a named point on the model. It keeps the name that the game asks for,
+   which tells the test the part that the game chose. */
 static long requested_marker_name;
 short object_find_markers(long, long name, s_object_marker *marker, short, bool)
 {
@@ -42,7 +43,8 @@ static void port_test(void)
 	static s_model_tag_view model;
 	s_model_target *targets = (s_model_target *)memory_before_a_wall(MODEL_TARGET_COUNT * sizeof(s_model_target));
 
-	/* One object, its definition (tag 0) and the definition's model (tag 1). */
+	/* The low 16 bits of TARGET_OBJECT_INDEX select the only object header, at slot zero.
+	   Tag 0 defines the object. Tag 1 defines its model. */
 	header.object = (s_object_common_datum *)memory_before_a_wall(sizeof(s_object_common_datum));
 	objects.data = (byte *)&header;
 	g_object_headers = &objects;

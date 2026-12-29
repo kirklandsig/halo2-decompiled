@@ -15,7 +15,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT / "port") not in sys.path:
     sys.path.append(str(ROOT / "port"))
-from linker.common import DIFFER_STATUS  # noqa: E402
 from winplay import wine  # noqa: E402
 from winplay.paths import wine_path  # noqa: E402
 
@@ -34,16 +33,18 @@ def llvm(name):
     return found
 
 
-def said(cmd, fine=(0,), **options):
+def said(cmd, **options):
     done = subprocess.run([str(w) for w in cmd], capture_output=True, text=True, cwd=ROOT, **options)
-    if done.returncode not in fine:
+    if done.returncode:
         raise ValueError("%s ends with %d: %s" % (Path(str(cmd[0])).name, done.returncode, (done.stdout + done.stderr)[-800:]))
     return done.stdout
 
 
 def in_front(objects, before, folder, names):
-    """What --wrap does for a Linux link: every call of a game's function in names from another object reaches the one
-    that the object before has as __wrap_NAME, which knows the game's as __real_NAME. {object: its changed copy in folder}"""
+    """Puts our functions in front of the game's, as --wrap does for a Linux link: every call of a game's function in names
+    from another object reaches the one that the object before has as __wrap_NAME, which knows the game's as __real_NAME.
+    Returns {object: its changed copy in folder}. The file before is changed in place. Raises ValueError for a name that no
+    object has."""
     where = collections.defaultdict(list)
     for i in range(0, len(objects), 300):
         for line in said([llvm("llvm-nm"), "-A", "--defined-only"] + objects[i:i + 300]).splitlines():
@@ -61,25 +62,26 @@ def in_front(objects, before, folder, names):
     return swap
 
 
-def program(tag, source, names, options, env=None, link_words=(), may_differ=False):
+def program(tag, source, names, options, env=None, link_words=()):
     """The Windows program with a source file in the place of the port's start-up, whose functions stand in front of the
     game's of these names: linked once more from the objects of port/link.py's link, by the commands in its log and with
-    these words for the linker besides. may_differ: port/link.py may find that some function of the game is not the same
-    in the Linux program. The program's path; its map lies beside it."""
+    these words for the linker besides. The program's path; its map lies beside it."""
     folder = ROOT / "build" / "port" / tag / "windows"
     said([sys.executable, ROOT / "port" / "link.py", "--compiler", "clang", "--tag", tag, "--reuse", "--port-opt", "3",
-          *options, "--windows", "--windows-library", LIBRARY],
-         (0, DIFFER_STATUS) if may_differ else (0,), env=env)
+          *options, "--windows", "--windows-library", LIBRARY], env=env)
     out, image = folder / "states", folder / ("image-%s.exe" % LIBRARY)
     out.mkdir(exist_ok=True)
+    # the start-up's compile once more, by its command in the log, with our source and into our object
     commands = [line[2:] for line in (folder / "link.log").read_text().splitlines() if line.startswith("$ ")]
     compiled = shlex.split(next(c for c in commands if " -c %s " % START in c))
     ours, at = str(out / "states.obj"), compiled.index("-o") + 1
     theirs, compiled[at], compiled[compiled.index(START)] = compiled[at], ours, source
     said(compiled, env=env)
+    # the link's list of objects, with ours in the place of the start-up's and the changed copies of the game's
     objects = [line.strip().strip('"') for line in open(image.with_suffix(".rsp")) if line.strip()]
     swap = dict(in_front(objects, ours, out, names), **{theirs: ours})
     (out / "image.rsp").write_text("".join('"%s"\n' % swap.get(o, o) for o in objects))
+    # the link once more, by its command in the log, with that list and with a map and a program of its own
     changed = {"/MAP:": out / "image.map", "/OUT:": out / "image.exe", "@": out / "image.rsp"}
     linked = shlex.split(next(c for c in commands if "/OUT:%s" % image in c))
     said([next((k + str(v) for k, v in changed.items() if w.startswith(k)), w) for w in linked] + list(link_words))

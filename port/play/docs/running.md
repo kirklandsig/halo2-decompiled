@@ -9,6 +9,7 @@ Two runs at the same time need a `--name` and a `--tag` each (the tag defaults
 to `play-NAME`), and a `--cache` each if they keep one. A run holds a lock on
 all three, and a second one on the same is refused before it writes anything,
 with the holder's process number. A lock that a killed run left is taken over.
+Of two runs that ask in the same moment only one gets it.
 
 Two copies that open the network also need a port base each, more than 6
 apart: the runtime adds the game's ports 1000 to 1006 to it. Without one the
@@ -36,16 +37,16 @@ the report says that the run failed, and `run.py` exits with 1.
 | `--script NAME` | the gamepad script, by its name in `scripts/` or a path |
 | `--seconds N` | the time limit (120); 0 for none |
 | `--name`, `--tag` | the run's folder and the build's folder |
-| `--data FOLDER` | the player's data, only read (default: `HALO2_PORT_DRIVE_D` from the environment); `--no-data` for none |
-| `--xbe FILE` | the player's executable (default: `HALO2_PORT_XBE` from the environment) |
+| `--data COPY` | the image of the player's disc, or the folder that contains `maps`; only read (default: `HALO2_PORT_DRIVE_D` from the environment); `--no-data` for none |
+| `--xbe FILE` | the player's executable (default: `HALO2_PORT_XBE` from the environment). Without either the game looks for `default.xbe` in COPY |
 | `--drive`, `--drive-opt NAME=VALUE` | the driver beside the run, and its options ([The driver's options](driver.md#the-drivers-options)) |
 | `--menus screens` or `timed` | with `--drive`: each menu press made once its screen is up (the default), or at the script's seconds |
-| `--difficulty easy`, `normal`, `heroic`, `legendary` | the campaign's difficulty. The screen opens on the one chosen last, which a kept cache remembers; `run.py` counts its steps from there. The report gives the difficulty the game played, in capitals when it is another one |
+| `--difficulty easy`, `normal`, `heroic`, `legendary` | the campaign's difficulty. The screen opens on the one chosen last, which a kept cache remembers; `run.py` counts its steps from there. With `--drive` the report gives the difficulty the game played, and says `NOT the one asked for` when it is another one |
 | `--cache NAME` | keeps the game's cache drives (`z:` and `n:`) from run to run ([The lobby's wait for the map copies](scripts.md#the-lobbys-wait-for-the-map-copies)) |
 | `--forget-preferences`, `--freeze-preferences` | with `--cache`: delete the game's preferences file first (its map copies go with it), or put back the one saved the first time (the copies stay) |
 | `--keep-saves NAME`, `--saves-from NAME` | keep the run's saved games, or begin from kept ones ([Runs from a kept save](driver.md#runs-from-a-kept-save)) |
 | `--frames N,N`, `--exact-frame`, `--at S,S`, `--every S`, `--png` | which frames to keep: by number, by second, every so often; with a PNG copy |
-| `--sample S` | `link.py` samples the game every S seconds; the report then has the time per frame by function. With `--drive` it is 0.12 |
+| `--sample S` | `link.py` samples the game every S seconds; the report then has the time per frame by function. With `--drive` S is 0.12 unless you give it, and the driver asks for fewer samples in calm play |
 | `--profile-from S`, `--profile-to S` | the stretch that the time per frame is taken over |
 | `--watch PLACE` | `link.py`'s watch of a place in the game's memory, one value a sample |
 | `--online-loopback BASE,OTHER` | the native network on the loopback address, as above |
@@ -104,6 +105,6 @@ new watch most often needs:
 | a script global N | `g_hs_global_values->0x44->(0x20ec + 8 * N)`, its low half |
 | the trigger volumes | from `g_scenario->0x10c`, 0x44 bytes each: forward at 0xc, up at 0x18, position at 0x24, size at 0x30 |
 | a device group N | `g_device_groups->0x44->(4 + 12 * N)` |
-| the actors | the first 32 records of `g_actors`, 0x888 bytes each (`include/squads.h`) |
+| the actors | the first 32 records of `g_actors`, 0x888 bytes each (`include/ai/squads/squads.h`) |
 
 `driver/watches.py` has many more, most with the source file that gives their layout.

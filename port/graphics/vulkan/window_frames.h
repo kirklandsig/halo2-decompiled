@@ -6,9 +6,9 @@
 
 /* ---- the window's frame without a wait ----
 
-   With the window on (port/window), the presented frame's image is copied into a buffer of host
-   memory by the present's own commands, and the frame goes to the window once the card has finished
-   it. At a present the window gets the newest earlier frame it has not had yet (its submission
+   With the window on (port/window), or when the frame file wants the frame, the presented frame's
+   image is copied into a buffer of host memory by the present's own commands. The frame is handed on
+   once the card has finished it. At a present the window gets the newest earlier frame it has not had yet (its submission
    waited for if need be), and otherwise this present's own frame if that one is known finished.
    So the window is usually a frame behind while presents go without a wait, at once while they
    wait. Frames reach it in order, and any older copies left are dropped.
@@ -29,7 +29,8 @@ struct port_vk_window_copy
 static struct port_vk_window_copy port_vk_window_copies[PORT_VULKAN_WINDOW_COPIES];
 
 /* waits for the submission numbered NUMBER (and everything before it) if
-   it is not known finished; 1 when finished */
+   it is not known finished; 1 when finished, 0 when it is not given to the
+   card yet or the wait failed */
 static int port_vk_wait_number(uint64_t number)
 {
 	int k, wait = -1;
@@ -142,6 +143,12 @@ static int port_vk_window_record(struct port_vulkan_image *image, struct port_ta
 	return 1;
 }
 
+/* Brings the target's image up to date with memory and submits the frame's commands.
+   Returns 1 if both succeed, or 0 if they fail or there is no image.
+   With copy_frame set it also tries to record a copy of the image for the window or the
+   frame file, under the number frame. *copied is 1 if that copy was recorded, else 0.
+   Submission waits for the card only when the frame check is on (image->shadow).
+   Preparing the image or making room for the copy can also require a wait. */
 int port_vulkan_present(struct port_target const *target, int copy_frame, unsigned long frame, int *copied)
 {
 	struct port_vulkan_image *image;
@@ -172,14 +179,15 @@ int port_vulkan_present(struct port_target const *target, int copy_frame, unsign
 	return settled;
 }
 
+/* how many skipped frames had commands to submit (port_vulkan_give), for the notes */
+static unsigned long port_vk_given_left_out;
+
 /* Submits the commands recorded for a skipped frame without waiting for the card.
    A skipped frame can still draw (port_target_passed in graphics_target.c).
    Holding that work until the next drawn frame could make the program wait
    for hundreds of frames at once.
    Returns 1 if it submits commands successfully. Returns 0 if there is
    nothing to submit, the backend is inactive or submission fails. */
-static unsigned long port_vk_given_left_out;
-
 int port_vulkan_give(void)
 {
 	int given = 0;
@@ -196,8 +204,12 @@ unsigned long port_vulkan_given_left_out(void)
 	return port_vk_given_left_out;
 }
 
-int port_vulkan_window_frame(unsigned long now, unsigned long after, unsigned char const **pixels, DWORD *width,
-	DWORD *height, DWORD *format, unsigned long *frame)
+/* Hands on the next copied frame: returns 1 with its pixels (width * 4 bytes a row), size, format
+   and number, or 0 if there is none to hand on yet. The section comment at the top says which frame it picks.
+   A 1 leaves port_vk_window_lock held, so that the program's end does not free the pixels.
+   The caller must then call port_vulkan_window_shown, which releases it. */
+int port_vulkan_window_frame(unsigned long present_frame, unsigned long last_taken_frame, unsigned char const **pixels,
+	DWORD *width, DWORD *height, DWORD *format, unsigned long *frame)
 {
 	struct port_vk_window_copy *before = NULL, *own = NULL, *best = NULL;
 	int k;
@@ -210,16 +222,16 @@ int port_vulkan_window_frame(unsigned long now, unsigned long after, unsigned ch
 		for (k = 0; k < PORT_VULKAN_WINDOW_COPIES; k++)
 		{
 			struct port_vk_window_copy *copy = &port_vk_window_copies[k];
-			if (copy->filled && copy->frame <= after && copy->number <= port_vk_finished)
+			if (copy->filled && copy->frame <= last_taken_frame && copy->number <= port_vk_finished)
 				copy->filled = 0;   /* overtaken by a frame read back for the window, and finished */
-			if (!copy->filled || copy->frame <= after)
+			if (!copy->filled || copy->frame <= last_taken_frame)
 				continue;
-			if (copy->frame < now)
+			if (copy->frame < present_frame)
 			{
 				if (!before || copy->frame > before->frame)
 					before = copy;
 			}
-			else if (copy->frame == now)
+			else if (copy->frame == present_frame)
 				own = copy;
 		}
 		if (before)

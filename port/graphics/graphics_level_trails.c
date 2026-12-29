@@ -17,7 +17,9 @@ int port_level_trail_count;
 
 /* The first five values are byte offsets in s_contrail_definition,
    including its embedded shader. TRAIL_BYTES is the size of the record.
-   TRAIL_TEXTURED is the shader mode that this file handles. */
+   TRAIL_TEXTURED is the shader mode that this file handles.
+   TRAIL_BRIGHT_CORE is a bit of the combiner flags. In the sampler flags
+   bit 0 selects the nearest texel, and bits 1 and 2 clamp u and v. */
 enum
 {
 	TRAIL_BITMAP = 0x34,

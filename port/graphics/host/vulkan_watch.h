@@ -17,7 +17,8 @@
 
 #include "../vulkan_api.h"
 
-/* nothing but the calls themselves (EXPORT) is seen outside the library */
+/* EXPORT marks what is seen outside the library: the Vulkan calls, and watch_ask, watch_fail and watch_ended for the
+   test programs. What this header declares without it is hidden. */
 #define EXPORT __attribute__((visibility("default")))
 #pragma GCC visibility push(hidden)
 
@@ -94,6 +95,8 @@ enum
 
 /* ---- objects ---- */
 
+/* The kinds of object. kind_names has a word for each in the same order. SET, POOL and LAYOUT are a descriptor set,
+   its pool and its layout. CODE is a pipeline cache. */
 enum { IMAGE = 1, VIEW, BUFFER, MEMORY, FRAMEBUFFER, PASS, PIPELINE, SET, POOL, MODULE, FENCE, COMMANDS, QUERIES,
 	SAMPLER, CODE, LAYOUT };
 /* Limits on what the watch records. The bucket count must be a power of two for the mask in object_slot. */
@@ -115,7 +118,8 @@ struct access
 	uint64_t start, end;
 	char what[40];
 };
-/* a binding of a set, as it was last written; the numbers are its view's or buffer's own, and its sampler's */
+/* A binding of a set, as it was last written. serial is the serial of its view or buffer, and sampler_serial that of
+   its sampler. With them a later draw can tell a reused handle from the original object. */
 struct slot
 {
 	uint32_t type;
@@ -128,7 +132,7 @@ struct object
 {
 	struct object *next;
 	/* the images and buffers, whose reads and writes are followed: the one after it in their list, and the one before */
-	struct object *next_followed, *last_followed;
+	struct object *next_followed, *previous_followed;
 	int kind;
 	uint64_t handle;
 	unsigned long used;   /* the last submission that uses it */
@@ -136,12 +140,17 @@ struct object
 	   from a new one with the same handle. */
 	unsigned long serial, memory_serial, image_serial, view_serials[ATTACHMENTS];
 	int written;   /* an image: something was written to it, and no change of layout gave it up since */
+	/* an image: a pass, by number, and the parts of the image that clears and draws wrote in it. A barrier inside the
+	   pass takes out the parts whose writes it brings to the shaders (vulkan_watch_order.c) */
+	int written_pass;
+	VkFlags cleared, drawn;
 	uint32_t flags, kinds_allowed;
 	uint64_t alignment, needed, bound_at;   /* an image's or a buffer's requirements, and where it lies in its piece */
+	/* all of them a piece of memory's but linear, which is an image's tiling or a sampler's filter */
 	int mapped, card_wrote, linear, bound_images, bound_buffers;
 	unsigned long flushed;   /* the submission being recorded when the piece was last flushed */
 	int heap_counted;   /* a piece of memory: the heap its megabytes count in, plus one */
-	/* images and buffers */
+	/* images, buffers and pieces of memory */
 	struct access *list;
 	int count, room;
 	uint32_t layout, format, width, height, levels, layers, usage;
@@ -159,13 +168,16 @@ struct object
 	int attachment_count;
 	uint32_t subpass_layouts[ATTACHMENTS];
 	int colour, depth_stencil_attachment;   /* attachment indices, or -1 when absent */
-	int input_count;
-	VkSubpassDependency in, out;
-	int has_in, has_out;
+	VkFlags parts;                          /* a view: the parts of its image */
+	uint32_t inputs;                        /* the attachments that shaders read, a bit each */
+	VkFlags order_parts;                    /* a pass, a pipeline: the parts of its targets read in the order drawn */
+	VkSubpassDependency in, out, self;      /* self: what a barrier inside the pass may be */
+	int has_in, has_out, has_self;
 	/* modules, pipelines, sets */
 	uint32_t bindings;
 	uint64_t shader_hash;   /* hash of the original module bytes, before WATCH_HALF */
 	int depth_or_stencil_test;
+	VkFlags writes;                         /* a pipeline: the color and the depth, where it writes them; not the stencil */
 	struct slot slots[TRACKED_BINDINGS];
 	uint64_t pool;
 	/* held gives the counts for a layout, a set or all sets in a pool.
@@ -186,7 +198,8 @@ enum { COMMANDS_BEGUN = 1, COMMANDS_ENDED = 2 };
 
 /* The missing-state report prints these bits, so keep their values stable. */
 enum { S_VIEWPORT = 1, S_SCISSOR = 2, S_PIPELINE = 64, S_SET = 128 };
-struct bound_state { struct object *pipeline, *set; int state; };
+/* numbers: the index buffer, bound from the byte numbers_at on */
+struct bound_state { struct object *pipeline, *set; int state; struct object *numbers; uint64_t numbers_at; };
 /* Include the aggregate stage bits as well as the stages they stand for. */
 enum
 {
@@ -200,10 +213,13 @@ enum
 
 /* ---- at the head and the end of a call ---- */
 
-/* the call gives back what WATCH_FAIL asks for; that the device is lost, once it is */
+/* Both macros return from the function that uses them. FAIL_IF_ASKED returns the result that WATCH_FAIL or watch_fail
+   asks for, if this call is one to fail. FAIL_IF_LOST returns VK_ERROR_DEVICE_LOST once the device is lost. */
 #define FAIL_IF_ASKED(name) do { int result_; if (call_fails(#name, &result_)) return result_; } while (0)
 #define FAIL_IF_LOST() do { if (device_is_lost) { calls_failed++; return VK_ERROR_DEVICE_LOST; } } while (0)
-/* a call on the queue or on a command buffer, by one thread at a time; ENTER_BUFFER: a command of the buffer c */
+/* ENTER takes commands_lock and watch_lock for a call on the queue or on a command buffer. Only one thread at a time may
+   make such a call, and a second one is reported. ENTER_BUFFER does the same for a command in the buffer c, a variable
+   of the function that uses it. LEAVE releases both locks. */
 #define ENTER(name) enter_commands(#name)
 #define ENTER_BUFFER(name) enter_buffer(#name, c)
 #define LEAVE leave_commands()
@@ -231,7 +247,7 @@ extern double option_memory_mb, option_seen_mb;    /* WATCH_MB, WATCH_SEEN */
 extern uint32_t option_layers, option_lanes;       /* WATCH_LAYERS, WATCH_LANES */
 extern int card_played;                  /* WATCH_CARD */
 extern char const *families_played;      /* WATCH_FAMILIES, or the card's own */
-extern int family_computes[FAMILY_LIMIT], family_open;        /* which of them run compute shaders, and the open device's */
+extern int family_computes[FAMILY_LIMIT], family_open;        /* which of them run compute shaders; the last vkCreateDevice's */
 
 /* the kinds of memory played (WATCH_KINDS, WATCH_CARD, WATCH_STALE): each
    one's properties and heap, and which of them an image and a buffer may lie
@@ -241,13 +257,14 @@ extern uint32_t memory_kind_count, heap_count, image_kinds, buffer_kinds;
 extern double heap_mb[4], heap_live[4];   /* a heap's room where it has its own (0: the host's), and what is live there */
 
 /* asked_version records the API version the application requests.
-   features_on, order_on and open_card describe the device whose queue the backend uses.
-   last_features_on and last_order_on record the latest request that reaches the feature checks.
+   features_on, order_on, order_parts and open_card describe the device whose queue the backend uses.
+   last_features_on, last_order_on and last_order_parts record the latest request that reaches the feature checks.
    last_card records the latest card passed to the driver's vkCreateDevice.
    The backend also opens a device just to see whether it opens. */
 extern uint32_t asked_version;
 extern VkBool32 features_on[PORT_VK_FEATURE_WORDS], last_features_on[PORT_VK_FEATURE_WORDS];
 extern int order_on, last_order_on;
+extern VkFlags order_parts, last_order_parts;   /* the parts of a target whose ordered read the device was opened with */
 extern VkPhysicalDevice open_card, last_card;
 
 /* the counts, most of them for the report */
@@ -294,7 +311,8 @@ void call_slow(char const *name);
 int device_silent(void);
 void wait_that_hangs(char const *name, uint64_t t);
 long submission_asked(char const *setting);
-/* the driver's own data, which the program's end destroys: made; a call after it is gone reported */
+/* driver_data_make simulates driver data that the program destroys at exit.
+   check_driver_data reports a call that comes after that data is gone. */
 void driver_data_make(void);
 void check_driver_data(char const *call);
 
@@ -314,7 +332,6 @@ extern char const *const kind_names[];
 extern struct object *object_table[OBJECT_BUCKETS], *objects_followed;
 /* the submissions, by number: the one being recorded, and the last that is finished */
 extern unsigned long submission_recorded, submission_finished;
-extern int held_back_count;   /* WATCH_LAZY's submissions held back */
 extern VkDevice open_device;   /* the one that a queue was asked of */
 extern int pass_number, in_pass;
 /* A submission may have two command buffers: the frame's, and one that runs
@@ -324,7 +341,7 @@ extern int pass_number, in_pass;
    in the order they are recorded, so what goes ahead may touch no image that
    the frame's commands used before */
 extern VkCommandBuffer frame_commands;
-extern int into_buffer_ahead, pass_of_frame;
+extern int into_buffer_ahead;
 extern struct object *pass_now, *framebuffer_now;
 struct object *object_find(int kind, uint64_t handle);
 struct object *object_make(int kind, uint64_t handle);
@@ -343,14 +360,18 @@ void check_in_memory(struct object *o);
 void check_feature(int feature, char const *what);
 void check_accesses(uint32_t stages, uint32_t access, char const *what);
 char const *resource_description(struct object const *o);
-/* a read or write: that it is ordered with those before it */
+/* Check a read or write against earlier accesses and record it for later checks.
+   A buffer range includes start and excludes end. For a whole image, pass 0 and ~0ull. */
 void access_check(struct object *o, uint32_t stage, uint32_t access, int write, uint64_t start, uint64_t end,
 	char const *what);
 /* Record which later stages must wait for earlier accesses to this object.
    If memory is nonzero, also record which writes the barrier makes available
    and which later accesses can see them. */
 void access_order(struct object *o, uint32_t src, uint32_t sa, uint32_t dst, uint32_t da, int memory);
-/* a layout change: a write of its own between the two scopes */
+/* Check that earlier accesses finish before the layout change and that earlier writes
+   are available to it. Replace those accesses with one write for the layout change.
+   The write falls between the barrier's source and destination stages.
+   The destination masks say which stages and accesses can see it. */
 void image_change_layout(struct object *o, uint32_t src, uint32_t sa, uint32_t dst, uint32_t da, uint32_t to,
 	char const *what);
 /* the submissions up to this one are finished (a fence says so): what they
@@ -359,6 +380,7 @@ void submissions_end(unsigned long submission);
 
 /* ---- vulkan_watch_submit.c ---- */
 
+extern int held_back_count;   /* WATCH_LAZY's submissions held back */
 void check_outside_pass(char const *what);
 void enter_commands(char const *name);
 /* Locks commands_lock and then watch_lock for a command in buffer c.
@@ -367,6 +389,8 @@ void enter_commands(char const *name);
 void enter_buffer(char const *name, VkCommandBuffer c);
 void leave_commands(void);
 VkResult submissions_let_go(void);
+
+/* ---- vulkan_watch_shaders.c and vulkan_watch_half.c ---- */
 
 /* The SPIR-V header gives an exclusive upper bound on result IDs.
    Both shader readers skip per-ID tracking when that bound reaches RESULT_ID_LIMIT. */
@@ -386,10 +410,22 @@ VkResult own_bytes(VkDevice d, VkDeviceMemory m, VkDeviceSize at, VkDeviceSize n
 
 extern struct bound_state bound;
 extern struct object *compute_pipeline, *compute_set;
-/* a pipeline, pass or framebuffer goes: the command buffer's state forgets
-   it (a draw after its pipeline goes finds it never set) */
+/* a pipeline, index buffer, pass or framebuffer goes: the command buffer's state
+   forgets it (a draw after its pipeline goes finds it never set, and so does an
+   indexed draw after its index buffer goes) */
 void state_forget(struct object *o);
 struct object *image_of_view(uint64_t view);
+
+/* ---- vulkan_watch_order.c ---- */
+
+VkFlags order_parts_asked(VkDeviceCreateInfo const *info);
+void pass_reads_record(struct object *pass, VkRenderPassCreateInfo const *info);
+void pipeline_reads_record(struct object *pipeline, VkGraphicsPipelineCreateInfo const *info);
+void target_cleared(struct object *image, VkFlags parts);
+void target_drawn(struct object *image, VkFlags parts);
+void check_target_read(struct object *image, VkFlags parts);
+void barrier_in_pass(VkFlags src, VkFlags dst, VkFlags flags, uint32_t count, VkMemoryBarrier const *barriers,
+	uint32_t others);
 
 /* ---- vulkan_watch_draw.c ---- */
 

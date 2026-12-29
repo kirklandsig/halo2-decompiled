@@ -1,6 +1,6 @@
-/* port: the system link game test: players who fire from a vehicle: the
-   shooter's gamepad through a cycle (pad_fire), and what this copy keeps and
-   tells of it. system_link_game_test_fire.h has the plan of a cycle.
+/* The system link game test drives a shooter in a vehicle and records
+   the shots and damage each copy sees. Start at pad_fire for one frame.
+   system_link_game_test_fire.h has the plan of a cycle.
    Part of system_link_game_test.cpp. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_FIRE_PAD_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_FIRE_PAD_H
@@ -21,11 +21,12 @@ static bool nearer_aim(const real *from, const real *to, real &best, vector3f &f
 	return true;
 }
 
-/* the shooter's copy: turns its player to its target, FIRE_AIM above that
-   unit's origin. The target is the nearest other player at the fire's first
-   frame, and stays so while it lives: the others stand at about the same
-   distance, so an aim at the nearest of each frame would swing between them, and
-   a turret's gun, which turns only so far a tick, would hit neither */
+/* Turns the shooter's player to its target, FIRE_AIM above that unit's origin.
+   Only the shooter's own copy calls it. A target stays the target while that
+   player has a unit. Without one, the nearest other player becomes the target.
+   The others stand at about the same distance, so an aim at the nearest of each
+   frame would swing between them, and a turret's gun, which turns only so far a
+   tick, would hit neither */
 static void aim_at_target(long own, long local_index, long *target)
 {
 	real from[3], to[3], best = -1.0f;
@@ -34,7 +35,7 @@ static void aim_at_target(long own, long local_index, long *target)
 		return;
 	if (*target != NONE && player_unit_position(*target, to))
 	{
-		if (*target != own && *target < SAMPLED_PLAYERS && nearer_aim(from, to, best, forward))
+		if (nearer_aim(from, to, best, forward))
 			player_control_point_view(local_index, &forward);
 		return;
 	}
@@ -65,7 +66,8 @@ static void list_the_vehicles(void)
 	}
 }
 
-/* a cycle begins on this copy */
+/* Clears this copy's record of cycle k and enters its shooter. The vehicle, the
+   target and the units are NONE until the fire begins, and objects_start is -1. */
 static void fire_cycle_begins(long k, long shooter)
 {
 	s_fire_cycle *cycle = &own_fire.cycles[k];
@@ -80,10 +82,10 @@ static void fire_cycle_begins(long k, long shooter)
 		own_fire.count = k + 1;
 }
 
-/* whether the shooter presses X, t milliseconds into a try for a seat: to get
-   one, and to leave one that does not fire when there is another try to come.
-   On foot it also turns the shooter towards the nearest armed vehicle */
-static bool shooter_presses_x(long own, long local_index, bool seated, unsigned int t, bool another_try)
+/* Turns a shooter on foot towards the nearest armed vehicle. Returns true
+   when the shooter should press X to enter, or to leave a seat without a
+   gun if another try remains. t counts milliseconds into this try. */
+static bool shooter_tries_for_seat(long own, long local_index, bool seated, unsigned int t, bool another_try)
 {
 	bool pressed = seat_try_presses_x(t);
 	if (!seated)
@@ -100,7 +102,7 @@ static bool shooter_presses_x(long own, long local_index, bool seated, unsigned 
 static void note_the_start(s_fire_cycle *cycle, long shooter, long shooter_unit, long shooter_parent)
 {
 	cycle->vehicle = shooter_unit != NONE ? shooter_parent : NONE;
-	cycle->gunner = cycle->vehicle == NONE ? 0 :
+	cycle->gunner_flags = cycle->vehicle == NONE ? 0 :
 		(in_gunner_seat(shooter_unit) ? GUNNER_SEAT : 0) | (gunner_seat_occupant(cycle->vehicle) == shooter_unit ? GUNNER_OF_VEHICLE : 0);
 	cycle->objects_start = g_object_headers ? g_object_headers->actual_count : 0;
 	cycle->objects_most = cycle->objects_start;
@@ -116,8 +118,21 @@ static void note_the_start(s_fire_cycle *cycle, long shooter, long shooter_unit,
 	}
 }
 
-/* a frame of the fire, or of the second after it, in which shots are still
-   on their way: the shooter's weapon, and what the others lost */
+/* Returns true if any other player took damage during this cycle. */
+static bool fire_hurt_anybody(const s_fire_cycle *cycle)
+{
+	for (long i = 0; i < SAMPLED_PLAYERS; i++)
+		if (fire_hurt(cycle, i))
+			return true;
+	return false;
+}
+
+/* Records one frame of the firing period or the second that follows.
+   During firing it counts frames in a seat and frames with a barrel
+   firing. It records when this copy first sees a barrel in the firing
+   state. It keeps tracking the
+   object count, damage to other players and the time of the first
+   injury for another second because shots may still be on their way. */
 static void note_the_fire(s_fire_cycle *cycle, bool firing, bool sits)
 {
 	if (firing)
@@ -134,7 +149,6 @@ static void note_the_fire(s_fire_cycle *cycle, bool firing, bool sits)
 	}
 	if (g_object_headers && g_object_headers->actual_count > cycle->objects_most)
 		cycle->objects_most = g_object_headers->actual_count;
-	bool hurt = false;
 	for (long i = 0; i < SAMPLED_PLAYERS; i++)
 	{
 		if (cycle->units[i] == NONE)
@@ -149,9 +163,8 @@ static void note_the_fire(s_fire_cycle *cycle, bool firing, bool sits)
 			if (body < cycle->body_least[i])
 				cycle->body_least[i] = body;
 		}
-		hurt = hurt || fire_hurt(cycle, i);
 	}
-	if (hurt && !cycle->hurt)
+	if (!cycle->hurt && fire_hurt_anybody(cycle))
 		cycle->hurt = port_link_test_shared_milliseconds();
 }
 
@@ -163,22 +176,27 @@ static void note_the_fire(s_fire_cycle *cycle, bool firing, bool sits)
 static void judge_the_fire(s_fire_cycle *cycle)
 {
 	cycle->judged = 1;
-	bool hurt = false;
-	for (long i = 0; i < SAMPLED_PLAYERS; i++)
-		hurt = hurt || fire_hurt(cycle, i);
 	long armed[MAXIMUM_VEHICLES];
-	if (cycle->vehicle != NONE && (cycle->gunner & GUNNER_OF_VEHICLE) && cycle->sat_frames == cycle->fire_frames && !hurt &&
-		find_vehicles(armed, true) > 1 && silent_count < MAXIMUM_VEHICLES)
+	if (cycle->vehicle != NONE && (cycle->gunner_flags & GUNNER_OF_VEHICLE) && cycle->sat_frames == cycle->fire_frames &&
+		!fire_hurt_anybody(cycle) && find_vehicles(armed, true) > 1 && harmless_count < MAXIMUM_VEHICLES)
 	{
-		silent_vehicles[silent_count++] = cycle->vehicle;
+		harmless_vehicles[harmless_count++] = cycle->vehicle;
 		printf("%svehicle 0x%lx: its gunner held the trigger through the fire (a barrel firing in %ld of %ld frames) "
 			"and hurt nobody: left out of the later cycles\n", who, (unsigned long)cycle->vehicle,
 			cycle->shot_frames, cycle->fire_frames);
 	}
 }
 
-/* the gamepad in the fire cycle, and this copy's record of the cycle; on the
-   host also the places the players are given */
+enum
+{
+	FIRE_LIST_WINDOW_MS = 100,  /* list the vehicles only at the start of the first seat try */
+	FIRE_JUDGE_DELAY_MS = 500   /* allow shots to arrive after the trigger goes up */
+};
+
+/* Sets the gamepad for this frame of the fire cycle, and keeps this copy's record
+   of the cycle. The host also surveys the places and puts the players in theirs.
+   With PORT_TEST_KILL_EDGE it first moves a vehicle, once a game
+   (kill_edge_move) */
 static void pad_fire(bool hosting, s_pad_state *pad)
 {
 	/* where the run is: the cycle k, c milliseconds into it, and its shooter */
@@ -205,7 +223,7 @@ static void pad_fire(bool hosting, s_pad_state *pad)
 	bool shooter_sits = shooter_unit != NONE && shooter_parent != NONE;
 	if (c < FIRE_SEAT_TO)
 	{
-		if (k == 0 && c < 100 && !fire_listed)
+		if (k == 0 && c < FIRE_LIST_WINDOW_MS && !fire_listed)
 		{
 			fire_listed = true;
 			list_the_vehicles();
@@ -214,7 +232,8 @@ static void pad_fire(bool hosting, s_pad_state *pad)
 			survey_places(true, players - 1);
 		if (hosting)
 			place_by_vehicles(FIRST_FIRE_TRY + k * TRY_NUMBERS_PER_WINDOW + (long)(c / VARIED_TRY), shooter);
-		if (own == shooter && shooter_presses_x(own, local_index, seated, c % VARIED_TRY, c + VARIED_TRY < FIRE_SEAT_TO))
+		if (own == shooter &&
+			shooter_tries_for_seat(own, local_index, seated, c % VARIED_TRY, c + VARIED_TRY < FIRE_SEAT_TO))
 			pad->analog[_gamepad_button_x] = 255;
 		return;
 	}
@@ -241,10 +260,10 @@ static void pad_fire(bool hosting, s_pad_state *pad)
 			aim_at_target(own, local_index, &cycle->target);
 			pad->analog[_gamepad_button_right_trigger] = 255;
 		}
-		else if (c < FIRE_TO + 700)
+		else if (c < FIRE_TO + LEAVE_SEAT_PRESS_MS)
 			pad->analog[_gamepad_button_x] = 255;
 	}
-	if (c >= FIRE_TO + 500 && !cycle->judged)
+	if (c >= FIRE_TO + FIRE_JUDGE_DELAY_MS && !cycle->judged)
 		judge_the_fire(cycle);
 }
 
@@ -256,8 +275,8 @@ static void fire_report(long k, const s_fire_cycle *cycle)
 		printf("had no seat when the fire began");
 	else
 		printf("sat in vehicle 0x%lx (%s gunner's seat, %s the vehicle's gunner) for %ld of %ld frames of the fire",
-			(unsigned long)cycle->vehicle, (cycle->gunner & GUNNER_SEAT) ? "a" : "not a",
-			(cycle->gunner & GUNNER_OF_VEHICLE) ? "and" : "not",
+			(unsigned long)cycle->vehicle, (cycle->gunner_flags & GUNNER_SEAT) ? "a" : "not a",
+			(cycle->gunner_flags & GUNNER_OF_VEHICLE) ? "and" : "not",
 			cycle->sat_frames, cycle->fire_frames);
 	printf("; objects %ld, at most %ld; a barrel firing in %ld frames", cycle->objects_start, cycle->objects_most,
 		cycle->shot_frames);

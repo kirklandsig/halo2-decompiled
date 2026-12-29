@@ -1,7 +1,7 @@
 /* Use new_pool when the game allocates records and pool_of when the test supplies them.
    The allocated block ends at an inaccessible page to catch writes past its end. */
 
-#include "../../../include/data_array.h"
+#include "../../../include/base/data_array.h"
 #include "../network_limits/limits.h"
 
 /* Makes an empty, active pool with one bit per slot in its occupancy bitmap. */

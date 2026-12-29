@@ -22,7 +22,8 @@ def wine_path(path):
 
 
 def windows_symbols(image, names):
-    """{name: address} of NAMES from the image's map file."""
+    """Return {name: address} of NAMES from the image's map file. Stop the script if one is missing.
+    A line of the map has the section and offset, the name, the address and the object's file."""
     got = {}
     for line in image.with_suffix(".map").read_text(errors="replace").splitlines():
         part = line.split()
@@ -42,6 +43,7 @@ def below(top):
     for name in os.listdir("/proc"):
         if name.isdigit():
             try:
+                # (after the program's name in brackets come its state and its parent's number)
                 with open("/proc/%s/stat" % name) as f:
                     children.setdefault(int(f.read().rsplit(")", 1)[1].split()[1]), []).append(int(name))
             except (OSError, ValueError, IndexError):
@@ -54,8 +56,9 @@ def below(top):
 
 
 def image_at(pid, image):
-    """Where the process, if it is the image's own, has the image file's first page, or None. (The batch file's interpreter has the
-    file in its memory too for a moment, as it starts the program.)"""
+    """Return the address of the image file's first page in process PID, or None if the process is not the image's own or
+    cannot be read. The process's name is compared first, of which the system gives 15 characters. (The batch file's
+    interpreter has the file in its memory too for a moment, as it starts the program.)"""
     try:
         with open("/proc/%d/comm" % pid) as f:
             if f.read().strip() != image.name[:15]:
@@ -75,7 +78,7 @@ class UnderWine(Run):
     program writes and its status. The program ends itself at the time limit (HALO2_PORT_WINDOWS_SECONDS)."""
     usual_end = 0xC000013A - (1 << 32)      # (the system's own status for Ctrl+C, as a batch file writes it)
     killed_end = 137                        # (host/stand_in_card.c's)
-    cards = ((8, ""), (3, "6:3f"), (3, "2:3"))
+    cards = ((8, ""), (3, "6:3f"), (3, "2:3"))      # (as in Run; the speakers: how many, and their mask in hexadecimal)
 
     def __init__(self, *args):
         super().__init__(*args)
@@ -90,6 +93,7 @@ class UnderWine(Run):
         return pads.WindowsPads(self.folder / "pads")
 
     def environment(self):
+        """The same for the Windows program, with its paths as it sees them. Also writes the batch file that starts it."""
         env = super().environment()
         f = self.folder
         for name in ("HALO2_PORT_ROOT", "HALO2_PORT_DRIVE_D", "HALO2_PORT_XBE", "HALO2_PORT_GAMEPAD_SCRIPT", "HALO2_PORT_WINDOW_KEY_SCRIPT",
@@ -117,11 +121,17 @@ class UnderWine(Run):
         except OSError:
             return []
 
+    def sign_out(self):
+        """Have Windows sign the user out: the stand-in card tells the program as Windows does (host/stand_in_card.c)."""
+        self.closed_at = time.monotonic()
+        self.ask("sign-out\n")
+
     def game_pid(self):
         return self.game[0]
 
     def attach(self):
-        """The process in which the game has begun. (The port's start-up may start the program a second time, for the addresses it
+        """Return the memory of the process in which the game has begun, or None. The process goes into self.game.
+        (The port's start-up may start the program a second time, for the addresses it
         needs, and the first one then only waits for it.)"""
         mark = b"WINEPREFIX=" + os.fsencode(str(self.prefix))
         for pid in below(os.getpid()):
@@ -140,7 +150,9 @@ class UnderWine(Run):
         return None
 
     def status(self):
-        """The program's status, from the batch file; what Wine started for it may stay a while."""
+        """Return the program's status from the batch file, or None while there is none yet. Return "no status" if the
+        program is gone and the batch file has written nothing ten seconds later.
+        What Wine started for the program may stay a while."""
         try:
             word = (self.folder / "status.txt").read_text().split()
         except OSError:
@@ -163,6 +175,6 @@ class UnderWine(Run):
             with open(self.folder / "keys.txt", "a") as f:
                 f.write("+0 close\n")
             time.sleep(2)
-        until = self.began + self.seconds + 90
+        until = self.began + self.seconds + 90      # (later than the game's own limit, SECONDS + 30: environment())
         while self.status() is None and time.monotonic() < until:
             time.sleep(1)

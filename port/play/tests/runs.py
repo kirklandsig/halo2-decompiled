@@ -1,9 +1,14 @@
-"""run.py: the command it makes, the run it watches, and what it keeps."""
+"""Check run.py: the command it makes, the run it watches, and what it keeps.
+
+Start with dry_run_command for the command, and with whole_run for a run against a stand-in for link.py.
+The later checks cover how a run ended, the player's executable, which no kept file may name, the locks of two runs
+at once, and the port bases of copies on one machine."""
 import argparse
 import contextlib
 import functools
 import itertools
 import json
+import multiprocessing
 import os
 import re
 import signal
@@ -12,6 +17,7 @@ import subprocess
 import sys
 import time
 
+import test_discs
 from harness import folders, launch, map_letters, network, outcome, pad_script, report
 from tests.common import HERE, ROOT, capture, check, line, refused, scratch
 from tests.stand_in_links import FAKE_LINK, HANGING_LINK, QUICK_LINK, StandIn
@@ -53,6 +59,29 @@ def dry_run_data():
     assert "HALO2_PORT_DRIVE_D=(the data folder)" in env and "GRAPHICS" not in env, env
     assert "--trace-files" not in words and "--frame" not in words, words
     refused(["--name", "bad", "--out", os.path.join(scratch(), "dry"), "--data", scratch(), "--dry-run"])
+
+
+@check
+def dry_run_disc_image():
+    """The image of a disc does for d: as a folder does, a whole disc's too, and its films are found. One without maps, a cut
+    one and any other file are refused."""
+    image = os.path.join(scratch(), "made-up.iso")
+    disc = {name: data for name, data in test_discs.game_files().items() if "?" not in name}   # (tools/xiso_extract.py refuses it)
+    for begin in (0, test_discs.WHOLE_DISC):
+        test_discs.make_image(image, disc, begin)
+        _, env, settings, _ = dry_run("image", "--data", image, "--script", "campaign-timed")
+        assert "HALO2_PORT_DRIVE_D=(the data folder)" in env and settings["data"] and settings["film_taps_added"], (env, settings)
+    test_discs.make_image(image, {name: data for name, data in disc.items() if not name.endswith(".bik")})
+    assert dry_run("image", "--data", image, "--script", "campaign-timed")[2]["film_taps_added"] is False
+    out = ["--name", "bad", "--out", os.path.join(scratch(), "dry"), "--data", image, "--dry-run"]
+    test_discs.make_image(image, {"default.xbe": disc["default.xbe"]})
+    refused(out, "no image of the game's disc and no folder with a maps folder")
+    test_discs.make_image(image, disc)
+    os.truncate(image, 40 * test_discs.SECTOR + 10)
+    refused(out, "no image of the game's disc")
+    with open(image, "wb") as f:
+        f.write(b"a film" * 1000)
+    refused(out, "no image of the game's disc")
 
 
 @check
@@ -133,7 +162,8 @@ def is_gone(pid, seconds=5.0):
 
 @functools.lru_cache(maxsize=None)
 def whole_run():
-    """One run with frames kept by number and by second, for the checks that look at what came of it."""
+    """Make a run with frames kept by number and by second, and return (its StandIn, what report.json holds).
+    The press stands on line 6 of the script, as the start-button rows of the stand-in's run.txt say."""
     s = StandIn("whole", FAKE_LINK)
     script = os.path.join(s.work, "pad.txt")
     with open(script, "w") as f:
@@ -168,12 +198,12 @@ def whole_run_stop():
     reached, stop = rep["summary"]["reached"], rep["summary"]["stop"]
     assert (reached["frames"], reached["frames_last_changed"], reached["draw calls"]) == (12, 2.5, 40), reached
     assert stop["signal"] == 11 and stop["what"] == "a write at address 0x10", stop
-    assert stop["at"]["function"] == "havok_island_solve_constraints" and stop["at"]["offset"] == "0x2d", stop
-    assert stop["at"]["source"] == "src/havok_island_constraint_solver.cpp", stop
+    assert stop["at"]["function"] == "physlib_island_solve_constraints" and stop["at"]["offset"] == "0x2d", stop
+    assert stop["at"]["source"] == "src/physics_library/constraints/physlib_island_constraint_solver.cpp", stop
     assert [c["function"] for c in stop["chain"]] == ["function_3193c0",
-                                                      "c_havok_island_integrator::havok_island_integrate"], stop
+                                                      "c_physlib_island_integrator::physlib_island_integrate"], stop
     told = s.read(s.file("w", "report.txt"))
-    assert "havok_island_solve_constraints+0x2d (src/havok_island_constraint_solver.cpp)" in told, told
+    assert "physlib_island_solve_constraints+0x2d (src/physics_library/constraints/physlib_island_constraint_solver.cpp)" in told, told
     assert os.path.exists(s.file("w", "script-bodies.txt")), "script-bodies.txt not kept"
 
 
@@ -218,7 +248,7 @@ def report_written_again():
     s = StandIn("again", QUICK_LINK)
     assert s.run("w", "--seconds", "3", "--no-data", "--frames", "1")[0] == 0
     code, text = s.run("w", "--report-only")
-    assert code == 0 and "havok_island_solve_constraints" in text, text
+    assert code == 0 and "physlib_island_solve_constraints" in text, text
     assert os.path.exists(s.file("w", "frames")) and folders.clean(s.play) >= 1
     assert not os.path.exists(s.file("w", "frames")) and os.path.exists(s.file("w", "report.txt"))
 
@@ -309,10 +339,10 @@ def ended_row():
     assert s["ended"] == {"kind": "exit", "words": "the program ended through exit with status 3 after 9 s"}
     s = stop_of("b", [], note)
     assert s["text"] == "the run ended by itself with status 3 after 9 s" and "ended" not in s, s
-    s = stop_of("c", [("signal", "11", "havok_island_solve_constraints+0x2d (src/havok_island_constraint_solver.cpp)",
+    s = stop_of("c", [("signal", "11", "physlib_island_solve_constraints+0x2d (src/physics_library/constraints/physlib_island_constraint_solver.cpp)",
                        "a fault"),
                       ("ended", "signal", "signal 11 in the game's code")], note)
-    assert s["signal"] == 11 and s["at"]["function"] == "havok_island_solve_constraints", s
+    assert s["signal"] == 11 and s["at"]["function"] == "physlib_island_solve_constraints", s
     assert s["ended"]["kind"] == "signal", s
     s = stop_of("d", [("ended", "time limit")], note)
     assert s["text"] == "time limit" and s["ended"]["words"] == "", s
@@ -458,6 +488,34 @@ def run_locks():
     assert is_gone(child) and not any(map(os.path.exists, locks)), "the locks were not given back"
 
 
+def take_when_told(lock, begin, got, done):
+    """A process of its own: take LOCK the moment BEGIN lets both go, put whether it was got in GOT, and keep it until DONE."""
+    begin.wait()
+    try:
+        folders.take_lock(lock, "in use by process %d")
+        got.put(True)
+    except SystemExit:
+        got.put(False)
+    done.wait()
+
+
+@check
+def run_locks_asked_for_at_once():
+    """Of two runs that ask for one lock in the same moment, one gets it and the other is refused."""
+    fork = multiprocessing.get_context("fork")
+    for turn in range(40):
+        lock = folders.run_lock_paths(os.path.join(scratch(), "locks-at-once"), "both", "t%d" % turn)[1]
+        begin, got, done = fork.Barrier(2), fork.Queue(), fork.Event()
+        runs = [fork.Process(target=take_when_told, args=(lock, begin, got, done)) for _ in range(2)]
+        for run in runs:
+            run.start()
+        answers = sorted(got.get(timeout=60) for _ in runs)
+        done.set()
+        for run in runs:
+            run.join()
+        assert answers == [False, True], "turn %d: %s" % (turn, answers)
+
+
 @check
 def run_locks_left_behind():
     """A lock that a gone process left is taken over."""
@@ -474,11 +532,18 @@ def run_locks_left_behind():
     assert not os.listdir(os.path.join(out, folders.LOCKS))
 
 
+# ---- the port bases of copies on one machine
+
+
 @check
 def online_loopback():
     """--online-loopback: link.py's --online-native, the loopback address, this copy's base and the other copies' bases;
     a later --env wins; bad bases are refused."""
     out = os.path.join(scratch(), "dry")
+    words, env, settings, _ = dry_run("lobby", "--script", "system-link", "--online-loopback", "47300")
+    assert words.count("--online-native") == 1 and settings["online_loopback"] == [47300]
+    assert "PORT_ONLINE_ADDRESS=127.0.0.1" in env and "PORT_ONLINE_PORT_BASE=47300" in env
+    assert "PORT_ONLINE_LINK_BASES" not in env
     code, text = capture(["--script", "system-link-host", "--name", "host", "--online-loopback", "47300,47400",
                           "--out", out, "--dry-run"])
     assert code == 0

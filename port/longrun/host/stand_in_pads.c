@@ -25,7 +25,8 @@
 #include <sys/sysmacros.h>
 #include <unistd.h>
 
-/* a terminal's far end; the host gives these device numbers 136 to 143 */
+/* Returns 1 if fd is a terminal's far end, 0 if not, and fills status with what the host says of it.
+   The host gives these ends the major device numbers 136 to 143. */
 static int terminal(int fd, struct stat *status)
 {
 	return fstat(fd, status) == 0 && S_ISCHR(status->st_mode) && major(status->st_rdev) >= 136 && major(status->st_rdev) <= 143;
@@ -131,13 +132,15 @@ static int answer(const char *who, unsigned long request, void *out)
 
 typedef int (*ioctl_call)(int fd, unsigned long request, ...);
 
-static int asked(const char *name, int fd, unsigned long request, void *argument)
+/* Answers an event device's question that is asked of a terminal, with -1 if the terminal is not one of pads.py's.
+   Every other call goes on to the C library's function named by own_call_name. */
+static int answer_or_pass_on(const char *own_call_name, int fd, unsigned long request, void *argument)
 {
 	struct stat status;
 	char who[64] = "";
 	if (_IOC_TYPE(request) == INPUT_REQUEST_TYPE && terminal(fd, &status))
 		return read_address(&status, who, sizeof(who)) ? answer(who, request, argument) : -1;
-	return ((ioctl_call)dlsym(RTLD_NEXT, name))(fd, request, argument);
+	return ((ioctl_call)dlsym(RTLD_NEXT, own_call_name))(fd, request, argument);
 }
 
 int ioctl(int fd, unsigned long request, ...)
@@ -147,7 +150,7 @@ int ioctl(int fd, unsigned long request, ...)
 	va_start(list, request);
 	argument = va_arg(list, void *);
 	va_end(list);
-	return asked("ioctl", fd, request, argument);
+	return answer_or_pass_on("ioctl", fd, request, argument);
 }
 
 /* the name the C library's header gives the call with 64-bit times */
@@ -158,7 +161,7 @@ int __ioctl_time64(int fd, unsigned long request, ...)
 	va_start(list, request);
 	argument = va_arg(list, void *);
 	va_end(list);
-	return asked("__ioctl_time64", fd, request, argument);
+	return answer_or_pass_on("__ioctl_time64", fd, request, argument);
 }
 
 /* Ignore SIGHUP so unplugging a gamepad does not end the program.

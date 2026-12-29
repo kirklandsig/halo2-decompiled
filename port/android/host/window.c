@@ -1,5 +1,8 @@
-/* The off-screen renderer hands the same completed frame to this backend
-   as to the desktop. The native window lives in the outer library. */
+/* The port's window on Android: the calls of struct port_window_backend
+   (window_backend.h) for a window that the app owns. The off-screen renderer
+   hands the same completed frame to this backend as to the desktop. show lends
+   it to screen.c, which keeps the native window. This file is part of the game
+   image, and screen.c is part of libgame.so, the library around that image. */
 #include "app_internal.h"
 #include "app_calls.h"
 #include "../../window/window_backend.h"
@@ -31,7 +34,7 @@ static int start(char *why, size_t room)
 	unsigned width, height;
 	(void)why;
 	(void)room;
-	/* Initialise the common window scale. Android chooses the actual size. */
+
 	port_window_first_size(0, 0, &width, &height);
 	return 1;
 }

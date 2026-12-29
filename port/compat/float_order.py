@@ -188,8 +188,9 @@ class Body:
         return self.what(pointer, depth + 1), 0
 
     def what(self, value, depth=0):
-        """Return a value as what it is read from, so that two reads of one variable are the same. Look through a change of
-        width. A value that is not read from memory stands for itself."""
+        """Return what a value is read from, so that two reads of one variable are the same. A value read from memory gives
+        ("read", base, offset), with the base and the offset of where(). Any other value gives its own name or number.
+        Look through a change of width."""
         line = self.text(value)
         m = LOAD.match(line)
         if m and depth < MAX_LOOKUP_DEPTH:
@@ -225,7 +226,9 @@ class Body:
         return bool(m and self.where(m.group(2))[0][0] == "read")
 
     def ranks_last(self, steps):
-        """Whether the last of these products ranks above the first, and in a longer sum each above the one before it."""
+        """Return whether the products meet the ranking rule for reordering.
+        For three products, the third must rank above the first.
+        For a longer sum, each product after the first must rank above its predecessor."""
         if len(steps) > 3:
             return all(self.above(b, a) for a, b in zip(steps, steps[1:]))
         return self.above(steps[2], steps[0])

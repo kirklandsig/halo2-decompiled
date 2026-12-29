@@ -37,11 +37,11 @@ from harness.launch import DISPLAY_SETTINGS, XBE_SETTING, XBE_SHOWN, hide_execut
 from harness.launch import link_command, run_environment  # noqa: E402
 from harness.map_letters import MapLetters  # noqa: E402
 from harness.pad_script import SCRIPTS, find_script, read_script, script_steps  # noqa: E402
-from harness.pictures import FrameKeeper, frame_numbers  # noqa: E402
+from harness.pictures import FrameKeeper, picture_counts  # noqa: E402
 from harness.report import report_text  # noqa: E402
 # what port/menus, port/longrun and port/winplay use of the harness, through this file
 from harness.folders import CACHE_DRIVES, cache_lock, copy_saves, forget_preferences  # noqa: E402, F401
-from harness.folders import freeze_preferences, lock_holder, release_lock, take_lock  # noqa: E402, F401
+from harness.folders import freeze_preferences, release_lock, take_lock  # noqa: E402, F401
 from harness.network import loopback_env, online_loopback  # noqa: E402, F401
 from harness.pad_script import BUTTONS  # noqa: E402, F401
 from harness.pictures import bmp_pixels, frame_note_number  # noqa: E402, F401
@@ -61,7 +61,7 @@ STOPPED = 130               # run.py's answer when it was stopped from outside
 
 def drive_module():
     """drive.py, loaded for its watches and options."""
-    spec = importlib.util.spec_from_file_location("play_drive", os.path.join(HERE, "drive.py"))
+    spec = importlib.util.spec_from_file_location("play_drive", DRIVE)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -124,7 +124,9 @@ class Plan:
             self.copy, self.steps = text, script_steps(text.split("\n"))[0]
 
     def with_driver(self, text, add_film_taps):
-        """The script's text up to the driver's part, with the driver's files and options settled."""
+        """Settle the driver's files and options in self.drive and return the script's text up to the driver's part.
+        Add the driver's watches and settings to args, and a sample interval if none is given.
+        Raise ValueError if the script's hand-over lines do not alternate (script_copy.drive_cut)."""
         args, options, mod = self.args, list(self.args.drive_opt), drive_module()
         players = mod.parse_opts(options)["players"]
         if players > 2:
@@ -290,7 +292,8 @@ def no_run(plan, status):
 
 
 def frames_kept(plan, kept):
-    """The kept frames' counts, and the list of them for a report that is written again later."""
+    """Write frames.tsv, the list of kept frames that frames_of_last_run reads for --report-only.
+    Return the counts of each frame whose picture can be read."""
     with open(plan.file("frames.tsv"), "w") as f:
         f.write("frame\tsecond\twhy\n")
         f.writelines("%d\t%.2f\t%s\n" % (number, second, why) for number, second, _, why in kept)
@@ -314,7 +317,7 @@ def frames_of_last_run(plan):
 def counted(number, second, path, why):
     """A kept frame's counts, or None where the picture cannot be read."""
     try:
-        return dict(frame_numbers(path), number=number, second=second, file=os.path.relpath(path, ROOT), why=why)
+        return dict(picture_counts(path), number=number, second=second, file=os.path.relpath(path, ROOT), why=why)
     except (OSError, ValueError):
         return None
 

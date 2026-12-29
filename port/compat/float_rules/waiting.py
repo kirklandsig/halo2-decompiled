@@ -23,7 +23,8 @@ def find_expression_end(f, i):
 def resolve_stack(f, on, values, across_blocks, memory, whole):
     """Add to memory the values that cannot wait on the stack while other values are used or discarded.
     Pass values in order of increasing line number. across_blocks contains the values that another
-    basic block uses."""
+    basic block uses. whole is true for files without SSE arithmetic. Only those files use the
+    extra rules for variables updated in place and sums stored in fields."""
     last_local_use = {i: max((u for u in f.reads(i) if f.used_in_block(i, u)), default=i) for i in values}
     # a variable that an arm works on in place (t *= x) and that is live behind it lies at the bottom on every path
     carried = carried_on(f, on, memory) if whole else set()
@@ -31,16 +32,24 @@ def resolve_stack(f, on, values, across_blocks, memory, whole):
     for n, i in enumerate(values):
         if i in memory or f.steps[i][0] == "phi" or i in carried:
             continue
+        # the values below that of line i on the stack that are still needed behind it
         earlier = [k for k in values[:n] if k not in memory and k not in carried and f.block[k] == f.block[i]
                    and (k in across_blocks or last_local_use[k] > i)]
         use_blocks = {f.block[u] for k in [i] + [k for k in earlier if k in across_blocks]
                       for u in f.reads(k) if not f.used_in_block(k, u)}
+        # Another block uses line i, and a value below it has to go first. This matters if more than one other block reads
+        # these values, or if one of those below is used in this block alone. Store the result of line i unless all the
+        # values below it are also used across blocks, line i reads them all, and it starts with no other value on the
+        # float unit. In that case store the values below it instead.
         if (i in across_blocks and any(f.outlives(i, k) for k in earlier)
                 and (len(use_blocks) > 1 or not across_blocks.issuperset(earlier))):
             from_it = [k for k in earlier if k in across_blocks and i in f.reads(k) and
                        f.defined.get(f.steps[i][1].group(4)) not in on - {k}]
             memory |= set(from_it) if from_it and len(from_it) == len(earlier) else {i}
         elif i not in across_blocks:
+            # Only this block uses line i, and a value k below it has its last use first, in another expression. Line i is
+            # stored if a third value that is still needed lies below k. It is also stored if one lies above k and the last
+            # use of k does not read line i too.
             for k in earlier:
                 end_k, end_i = last_local_use[k], last_local_use[i]
                 if k in across_blocks or end_k >= end_i or find_expression_end(f, end_k) == find_expression_end(f, end_i):
@@ -53,7 +62,8 @@ def resolve_stack(f, on, values, across_blocks, memory, whole):
 
 
 def find_unrounded_uses(f, on, memory, copied, lasts):
-    """Find the uses that can read a value directly from the float unit, even just after a store.
+    """Return (line, use) for each use that can read the value of that line from the float unit, even just after a store.
+    lasts(i, u) tells whether the value of line i is still on the unit at line u (in_memory).
     COPIED: the fields of records that the source copies as a whole."""
     direct = set()
 
@@ -93,7 +103,9 @@ def find_unrounded_uses(f, on, memory, copied, lasts):
 def in_memory(function, on, stored, availability):
     """Return the lines whose results are stored and the (line, use) pairs that still see an unrounded result.
     The float unit is a stack. A value can wait there while only the unit reads it, no function is called
-    and no earlier value is needed first. The entry and exit sets from lasting cover calls across blocks."""
+    and no earlier value is needed first. The entry and exit sets from lasting cover calls across blocks.
+    stored is the second result of held in on_the_unit.py: None for a file without SSE. availability is what lasting
+    returns."""
     f, memory = function, set(stored or ()) | function.rounded
     before, after = availability
     whole = stored is None
@@ -122,6 +134,7 @@ def in_memory(function, on, stored, availability):
         return (block < f.block_count and name in before[block] and not any(f.stores_far[first[block]:u])
                 and (whole or u in on or kind in ("widen", "return")))
 
+    # the results that have to wait: used more than once, or in another basic block
     values = []
     for i in sorted(on):
         reads = f.reads(i)
@@ -134,6 +147,7 @@ def in_memory(function, on, stored, availability):
     copied = {i for i, stores in fields.items() if any(stores) and not stores[0]}
     memory |= copied
     across_blocks = {i for i in values if any(not f.used_in_block(i, u) for u in f.reads(i))}
+    # a value is stored if two branches on its path each have an arm that does without it
     memory |= {i for i in across_blocks - memory if f.steps[i][0] != "phi" and len(f.dropped(i)) > 1}
     # a field that lies in memory is read from there behind a branch
     memory |= {i for i in across_blocks if fields.get(i, [False])[0]}
@@ -176,7 +190,8 @@ def carried_on(function, on, memory):
 
 def summed_in_field(function, on):
     """The values that a loop adds up in a field (field += number): the console reads the field again in each turn. clang reads it
-    once and carries the sum along, as it does with a variable that is stored in each turn; that one began with no field."""
+    once and carries the sum along. A variable that is stored in each turn looks the same, but it does not start from the
+    field that it is stored in."""
     f, out, turning = function, set(), function.loops(-1)
     for u, step in f.steps.items():
         if step[0] != "phi" or f.block[u] not in turning:

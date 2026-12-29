@@ -1,5 +1,6 @@
-"""The objects of the level that the driver looks up in the game's pool of them: vehicles, weapons that lie about, and
-what stands round a place."""
+"""Find vehicles, weapons on the ground and nearby objects in the game's object pool.
+Start with Objects.pool to see how the driver reads the entries. Objects.make_of reads and
+keeps weapon properties from the game's definitions."""
 import collections
 import math
 import struct
@@ -27,7 +28,7 @@ UNIT, VEHICLE, WEAPON = 0, 1, 2             # sorts of an object
 STANDING = (0, 1, 6, 7, 11)                 # units, vehicles, scenery, machines and crates
 PLACE, PARENT, CHILD, NEXT, SEAT = 0x64, 0x14, 0x10, 0xc, 0x1fc             # fields of an object's record
 WRECK, CLOSED = (0x10a, 4), (0x135, 0x10)   # a wreck, or closed to players (vehicle_seat_can_take_unit)
-# Weapon definition fields (include/weapon_definition.h) in addition to those shared with watches.py.
+# Weapon definition fields (include/weapons/weapon_definition.h) in addition to those shared with watches.py.
 # FLAGS locates the flags. PAIRS marks a weapon the player can hold alongside another.
 # BEHAVIOR locates the trigger behavior and the barrel number that follows it.
 # ONE_SHOT lists the behaviors that fire once per pull.
@@ -35,7 +36,11 @@ WRECK, CLOSED = (0x10a, 4), (0x135, 0x10)   # a wreck, or closed to players (veh
 FLAGS, PAIRS = 0x12c, 1 << 22
 WEAPON_LISTS = struct.Struct("<iIiIiI")     # (count, pointer) for magazines, triggers and barrels at PARTS
 BEHAVIOR, ONE_SHOT = 6, (1, 2, 4, 5)
-BARREL_SIZE, RECOVERY = 0xec, 0x20
+BARREL_SIZE, RECOVERY, HEAT_A_SHOT = 0xec, 0x20, 0xa4
+# The heat at which a weapon stops firing, in its definition. In its own record (include/weapons/weapons.h) the flags with the bit
+# for one that has overheated and is not yet cool again, and its heat.
+OVERHEATS_AT = 0x154
+WEAPON_FLAGS, OVERHEATED, HEAT = 0x16c, 1 << 1, 0x180
 RECOVERY_CAP = 60.0         # ticks of barrel recovery at most
 ROUNDING_ALLOWANCE = 0.01   # tolerate a small fraction of a tick before rounding up
 EXTRA_TICKS = 2             # wait this long after recovery before pulling again
@@ -44,8 +49,9 @@ PULL_LEAST = 6              # ticks from pull to pull of the trigger at the leas
 # (up: how much of its upward axis is up, 1 as it stands)
 Vehicle = collections.namedtuple("Vehicle", "handle kind place up speed sitting heading")
 # (fires: not a blade; charged: from a charge, not a magazine; pull: the ticks from one pull of the trigger to the next
-# for a weapon that fires once a pull, else None; pairs: the other hand may hold a second one)
-Make = collections.namedtuple("Make", "fires charged pull pairs", defaults=(False,))
+# for a weapon that fires once a pull, else None; pairs: the other hand may hold a second one; overheats_at: the heat at
+# which it stops firing, 0 for one that never does; shot_heat: the share of that which a shot adds)
+Make = collections.namedtuple("Make", "fires charged pull pairs overheats_at shot_heat", defaults=(False, 0.0, 0.0))
 
 
 def valid_place(place):
@@ -87,10 +93,32 @@ class Objects:
         rows = (POOL_HEADER.unpack_from(raw, POOL_HEADER.size * i) for i in range(watches.POOL_SIZE))
         return [(salt << 16 | i, flags & 1, sort, address) for i, (salt, flags, sort, _, address) in enumerate(rows)]
 
+    def record_address(self, reads, handle):
+        """Return the record address stored at the pool index in the low half of the handle.
+        Return None if the handle or pool address is unavailable or the entry cannot be read.
+        The lookup does not check whether the high half of the handle still matches the entry."""
+        pool = reads.get(watches.POOL)
+        if not isinstance(handle, int) or not isinstance(pool, int):
+            return None
+        head = self.memory(pool + POOL_HEADER.size * (handle & INDEX_MASK), POOL_HEADER.size)
+        return POOL_HEADER.unpack(head)[-1] if head else None
+
+    def heat_of(self, reads, handle, make):
+        """A weapon's heat as a share of that at which it stops firing: 1 as long as it is overheated, and 0 for one that
+        never is or cannot be read."""
+        address = self.record_address(reads, handle) if make and make.overheats_at > 0.0 else None
+        raw = self.memory(address + WEAPON_FLAGS, HEAT + 4 - WEAPON_FLAGS) if address else None
+        if raw is None:
+            return 0.0
+        heat, = struct.unpack_from("<f", raw, HEAT - WEAPON_FLAGS)
+        return 1.0 if raw[0] & OVERHEATED else heat / make.overheats_at
+
     def vehicles(self, reads, every=False):
-        """The level's vehicles of the kinds the unit drives here that nobody drives; with every, those in RIDE_SIZE,
-        driven or not. Of the first, wrecks and those closed to players are left out, and kept in s["barred"] as
-        (handle, kind, place, why)."""
+        """Return the level's vehicles that the unit could drive, as a list of Vehicle.
+        These are of the kinds in the level's RIDES, with nobody in the driver's seat. Wrecks and vehicles closed to
+        players are left out and kept in s["barred"] as (handle, kind, place, why).
+        With every, return all vehicles of the kinds in RIDE_SIZE instead: driven, wrecked or closed ones too.
+        A vehicle that another object carries is never returned."""
         pool, types = self.pool(reads), reads.get(watches.VEHICLE_TYPES)
         used = [sort for _, object_active, sort, _ in pool if object_active]
         self.s["pool_seen"] = len(used), used.count(VEHICLE)
@@ -141,21 +169,27 @@ class Objects:
         return ammunition_left(raw, make)
 
     def make_of(self, kind, table):
-        """Return a Make from the game's weapon definition, or None if the definition cannot be read.
-        Keep each successful result for the rest of the level. A failed read can be tried again."""
+        """Return a Make from the game's weapon definition. Return None if the counts and pointers
+        for the weapon part lists cannot be read so the next call can try again. Keep each Make for the rest of the level,
+        even if some individual properties could not be read.
+        After the driver reloads its files, replace results of the previous Make type because
+        they may lack a field."""
         makes = self.s.setdefault("makes", {})
-        if kind not in makes:
+        if not isinstance(makes.get(kind), Make):
             entry = self.memory(table + DEFINITION_ENTRY_SIZE * (kind & INDEX_MASK) + DEFINITION_POINTER_OFFSET, 4)
             at = struct.unpack("<I", entry)[0] if entry else 0
             parts = self.memory(at + PARTS, WEAPON_LISTS.size) if at else None
             if parts is None:
                 return None
-            flags = self.memory(at + FLAGS, 4)
+            flags, raw = self.memory(at + FLAGS, 4), self.memory(at + OVERHEATS_AT, 4)
+            overheats_at = struct.unpack("<f", raw)[0] if raw else 0.0
             magazines, first, triggers, trigger, barrels, barrel = WEAPON_LISTS.unpack(parts)
             fires = triggers > 0 and barrels > 0
+            shot = self.memory(barrel + HEAT_A_SHOT, 4) if fires and overheats_at > 0.0 else None
             makes[kind] = Make(fires, magazines <= 0 or self.memory(first + LOADED, 2) == bytes(2),
                                self.pull_of(trigger, barrel, barrels) if fires else None,
-                               bool(flags and struct.unpack("<I", flags)[0] & PAIRS))
+                               bool(flags and struct.unpack("<I", flags)[0] & PAIRS),
+                               overheats_at, struct.unpack("<f", shot)[0] / overheats_at if shot else 0.0)
         return makes[kind]
 
     def pull_of(self, trigger, barrel, barrels):

@@ -1,4 +1,4 @@
-/* What port/link/loops.py has to find, and what not (check_loops, ../agreement.py): three
+/* What port/link/loops.py has to find, and what not (check_loops, ../code_lists.py): three
    loops that only another thread, or nothing, can end, and two that end by themselves. */
 struct s_port_test_wait { int buffer; bool done; bool asked; };
 struct s_port_test_link { s_port_test_link *next; int value; };

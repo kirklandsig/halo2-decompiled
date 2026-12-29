@@ -44,23 +44,27 @@ static int close(int fd) { return _close(fd); }
    not a host call; the C convention) */
 extern "C" unsigned __cdecl port_gamepad_script_ports(void);
 
-/* the game declares the counter itself (havok_processor_clock.cpp) */
+/* the game declares the counter itself (physlib_processor_clock.cpp) */
 extern "C" int __stdcall QueryPerformanceCounter(__int64 *count);
 extern "C" int __stdcall QueryPerformanceFrequency(__int64 *frequency);
 
-/* the game's time globals (include/globals.h): the script reads the first
-   byte (a level runs) and the tick count at +8, through the game's own name
-   for the pointer to them */
+/* the game's time globals (include/main/globals.h). The script reads them through
+   the game's own name for the pointer to them: the first byte (a level runs),
+   the tick count at +8, and the ticks a second and the speed scale, from which
+   it estimates how many ticks the game can have run */
 s_game_time_globals *g_game_time_globals;
 static s_game_time_globals g_time;
 
-/* game_screens.h against the game's own headers */
+/* Checks the offsets of game_screens.h against the game's own headers while
+   this file compiles. A false WHAT gives an array of a negative size, which is
+   an error. X adds "&& the offset is right" for each window in
+   PORT_GAME_WINDOWS, so the first check has no && before that list. */
 #define HOLDS(name, what) typedef char holds_##name[(what) ? 1 : -1];
 #define X(offset, member) && offsetof(c_window_manager, member) == offset
-HOLDS(windows, sizeof(c_window_channel) + offsetof(c_window_manager, keyboard_window) == PORT_GAME_WINDOWS_SIZE PORT_GAME_WINDOWS(X))
+HOLDS(windows, sizeof(c_channel_window) + offsetof(c_window_manager, keyboard_window) == PORT_GAME_WINDOWS_SIZE PORT_GAME_WINDOWS(X))
 #undef X
-HOLDS(window, offsetof(c_window_channel, current) == PORT_GAME_WINDOW_SCREEN && offsetof(c_window_channel, next) == PORT_GAME_WINDOW_NEXT &&
-	offsetof(c_window_channel, focus) == PORT_GAME_WINDOW_FOCUS)
+HOLDS(window, offsetof(c_channel_window, current) == PORT_GAME_WINDOW_SCREEN && offsetof(c_channel_window, next) == PORT_GAME_WINDOW_NEXT &&
+	offsetof(c_channel_window, focus) == PORT_GAME_WINDOW_FOCUS)
 HOLDS(widget, offsetof(c_ui_widget, type) == PORT_GAME_WIDGET_TYPE && offsetof(c_ui_widget, parent) == PORT_GAME_WIDGET_PARENT &&
 	offsetof(c_ui_widget, child) == PORT_GAME_WIDGET_CHILD && offsetof(c_ui_widget, next) == PORT_GAME_WIDGET_NEXT)
 HOLDS(moves, offsetof(c_ui_widget, animation) + offsetof(s_ui_transition_state, flags) == PORT_GAME_WIDGET_MOVES &&
@@ -93,7 +97,11 @@ enum
 /* Sets up a screen in a window and puts the focus on row ROW of a list
    of ROWS records, or on the screen itself if ROW is zero. A screen
    number of zero clears the window. The transition flag used here marks
-   the screen as closing. The script waits during either transition. */
+   the screen as closing: it is bit 1 of the short at
+   PORT_GAME_WIDGET_MOVES, the upper half of the word written here. The
+   script waits during either transition. The item names its record in the
+   low half of a word. The 0xabcd in the upper half is filler that the
+   script must ignore. */
 static void show(unsigned window, s_test_widget *screen, unsigned number, bool closing, unsigned row, unsigned rows)
 {
 	*(unsigned *)(g_windows + window + PORT_GAME_WINDOW_SCREEN) = number ? (unsigned)screen : 0;
@@ -187,6 +195,8 @@ static bool read_state(HANDLE pad)
 	return SUCCEEDED(XInputGetState(pad, &g_state));
 }
 
+/* Whether the state that read_state took has exactly these values.
+   ANALOG_INDEX is the one analog button that is down, or -1 for none. */
 static bool state_is(unsigned short buttons, int analog_index, BYTE analog_value, short lx, short ly, short rx, short ry)
 {
 	for (int i = 0; i < 8; i++)
@@ -242,9 +252,11 @@ static const char g_script[] =
 	"+2r   up dpad-left           # two reads after that\n"
 	"900   pad 2 mark             # names pad 2, so a claim skips its port (never made)\n";
 
-/* a script with lines it cannot read: 16 good lines (19 steps), times in
-   reads, ticks and levels, from the line's own read, pads and screens among
-   them */
+/* a script with lines it cannot read among 16 good ones (19 steps). The good
+   ones are: 1 press, 6 down, +1 release, 9 unplug, 10r tap, +2r press,
+   3t pad 2 press, level mark, level2 pad 3 unplug, 4r pad 2 plug, now tap,
+   now+0.5 tap, now+3r tap, now+2t pad 2 tap, maybe:9:3 tap and
+   screen:0x9 focus 4. test_reading says what is wrong with the others */
 static const char g_bad_script[] =
 	"1 press a-button\n"
 	"2 press a-buton\n"
@@ -322,8 +334,9 @@ static void test_reading()
 	TEST_CHECK("port_gamepad_script_check", "and so does a folder, which Linux opens like a file", port_gamepad_script_check(root ? root : ".") == -1);
 }
 
-/* the port the script will take, asked before it starts (host_input.h, for the window): none for no name or a file
-   that cannot be opened, whose port a claim gets then */
+/* the port the script will take, asked before it starts, as the window does (host_input.h). The answer is -1 when no
+   script is named or its file cannot be opened, and a claim then gets the first port. Leaves g_path set as the script,
+   and as a followed one, for start_replay */
 static void test_port_before_start()
 {
 	setenv("HALO2_PORT_GAMEPAD_SCRIPT", "", 1);
@@ -360,7 +373,7 @@ static HANDLE start_replay()
 	XDEVICE_PREALLOC_TYPE device_types[] = { { XDEVICE_TYPE_GAMEPAD, 4 } };
 	g_game_time_globals = &g_time;
 	g_time.ticks_per_second = 30;
-	g_time.scale = 1.0f; /* the four bytes behind game_time, no part of the count */
+	g_time.scale = 1.0f; /* the normal speed, which the script's estimate of ticks uses. These four bytes lie behind game_time and are no part of its count */
 	QueryPerformanceFrequency(&g_frequency);
 	test_clock_take(1); /* the script's thread, from here on */
 	QueryPerformanceCounter(&g_start);
@@ -474,8 +487,9 @@ static void test_times_in_reads(HANDLE pad)
 	TEST_CHECK("XInputGetState", "then up", nothing_down(pad));
 }
 
-/* Waits from the moment just before the append and returns that time
-   for checks that need a second deadline. */
+/* Adds TEXT to the followed script and waits until DELAY seconds after the
+   moment just before that. Returns that moment, for checks that need a
+   second deadline. */
 static double append_and_wait(const char *text, double delay)
 {
 	const double added = now();
@@ -535,6 +549,21 @@ static void test_press_after_tap(HANDLE pad)
 	TEST_CHECK("XInputGetState", "a tap of A, and a press of Y one read later: A", analog_down(pad, A));
 	TEST_CHECK("XInputGetState", "and Y at the next read", analog_down(pad, Y));
 	TEST_CHECK("XInputGetState", "then up", nothing_down(pad));
+}
+
+/* Checks that a script's gamepad plays on while another program is in front of the game's window. The window then says that
+   the player is away from every port but its own (window_player.c). 13 has the bits of ports 0, 2 and 3, and 0 says that the
+   player is back. Nobody is away from a script's gamepad, so it keeps its held button and its unread tap. */
+static void test_other_program_in_front(HANDLE pad)
+{
+	append_and_wait("+0 down a-button\n+0 tap b-button\n", 0.3);
+	port_gamepad_away(13);
+	port_gamepad_away(0);
+	TEST_CHECK("port_gamepad_away", "a script's button that is held, and its tap that the game has not read, are the game's all the same",
+		read_state(pad) && g_state.Gamepad.bAnalogButtons[A] && g_state.Gamepad.bAnalogButtons[B]);
+	TEST_CHECK("port_gamepad_away", "and the button stays down", analog_down(pad, A));
+	append_and_wait("+0 up a-button\n", 0.3);
+	TEST_CHECK("XInputGetState", "until the script lets it go", nothing_down(pad));
 }
 
 /* a second pad: out until its first step */
@@ -724,8 +753,8 @@ static void test_now_and_more(HANDLE pad)
 /* the steps that wait for a screen, a row of its list or players */
 static void test_screens(HANDLE pad)
 {
-	/* (a weak name that is no longer the game's would link too, and see no screen ever; volatile, since the compiler takes
-	   two names for two places) */
+	/* The script finds the window manager by a weak name. If that were no longer the game's name, the script would still
+	   link but would never see a screen. (volatile, since the compiler takes two names for two places) */
 	void *volatile game = (void *)&g_window_manager;
 	TEST_CHECK("port_gamepad_script_check", "the script's window manager is the game's by its name of today", game == (void *)g_windows);
 	append_and_wait("screen:0x9 tap start-button\nscreen:0xa focus 2\nscreen:0xa:2 tap a-button\nmaybe:0x14 tap b-button\n"
@@ -841,6 +870,7 @@ static __declspec(noinline) void run_parts()
 	test_times_in_reads(pad);
 	test_followed_file(pad);
 	test_press_after_tap(pad);
+	test_other_program_in_front(pad);
 	test_second_pad(pad);
 	test_tap_unplugged(pad);
 	test_levels(pad);

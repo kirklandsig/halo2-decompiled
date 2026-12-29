@@ -1,7 +1,8 @@
 """Check how the driver plays level 6, from the opening scenes to the landing.
 
 Start with sixth_level_ways for the routes. The next checks cover teams, the starting blade
-and narrow floors. Waits simulates the doors, lift and rooms. Flight simulates the trip out.
+and narrow floors. Waits, from common.py, holds a driver at a goal, and the checks give it the readings
+of the doors, the lift and the rooms. Flight simulates the trip out.
 The final checks cover vehicle assignments and the landing.
 """
 import math
@@ -58,8 +59,8 @@ def sixth_level_ways():
 
 @check
 def sixth_level_begins():
-    """After the fifth level, or by the level list: the A button through its two opening scenes, and its play begun at
-    its start, with no vehicle taken there."""
+    """The driver presses A through the two opening scenes and begins the play once the unit is at its start.
+    It does so after the fifth level and from the level list. It takes no vehicle there."""
     for from_fifth in (True, False):
         d, sent, logs = a_driver([] if from_fifth else ["resume=3003"])
         d.s["level_seen_at"], seconds = 1.0, 5000.0
@@ -114,13 +115,67 @@ def steps_on_narrow_floors():
                              ((138.0, 1.2, 64.0), -north, False), ((138.0, 1.2, 64.0), east, True),
                              ((130.0, 1.0, 64.5), north, True), ((136.85, 6.28, 66.7), math.radians(60.0), False),
                              ((138.2, 5.0, 66.0), -north, False), ((138.3, 4.7, 66.0), east, True),
-                             ((138.3, 6.2, 66.5), east, True)):
+                             ((138.3, 6.2, 66.5), east, True), ((135.5, 8.6, 35.5), north, False),
+                             ((135.5, -13.6, 35.5), -north, False), ((135.5, -12.6, 35.5), -north, True)):
         assert d.footing(place, way, 0.8) == good, (place, way)
 
 
 @check
+def strong_ones_of_the_lower_room():
+    """Check whether the unit starts a fight with an enemy 6 units away that has not seen it.
+    In the middle of the room it starts the fight to avoid walking up to the enemy's blade.
+    On the floor beside the middle it holds off because the edge may be in the way."""
+    for at, fights in (((140.0, 0.0, 40.8), True), ((140.0, 5.0, 40.0), False)):
+        foe = Actor(3, 50, 6, (146.0, at[1], at[2]), 0, 2.0)
+        d = Waits("arena6", actors=[foe]).d
+        d.s.update(rounds=(90, 0), actors_read=1000)
+        assert bool(d.fight(1.0, 1000, at, AHEAD)) == fights, at
+
+
+@check
+def search_stays_on_the_floor():
+    """The grid search goes no farther down a side passage of the ramp hall than its floor, nor off the long ramp."""
+    d = Waits(3054).d
+    for at, beyond, along in (((135.5, -12.0, 35.5), (0, -3), (0, 3)), ((125.0, 6.0, 69.4), (0, 1), (3, 0))):
+        search = d.new_search(at)
+        assert beyond in search["avoid"] and along not in search["avoid"] and (0, 0) not in search["avoid"], at
+
+
+@check
+def cover_of_the_sixth_level():
+    """From the lift's top east into the passage; from the doorway before volume 54 into the side passage on the unit's own
+    side of it. None from the gallery behind the doorway."""
+    d = Waits(3014).d
+    for goal, at, last, count in (("lift6", (127.0, -1.0, 64.5), (132.3, 0.2), 2), (3014, (131.5, 0.2, 64.5), (132.3, 0.2), 1),
+                                  (3054, (136.75, -2.74, 35.5), (135.5, -6.6), 3), (3054, (137.5, 1.0, 35.5), (135.5, 6.6), 3),
+                                  (3054, (129.0, -5.3, 35.5), None, 0)):
+        d.s["goal"] = level6.GOALS.index(goal)
+        way = d.cover(at) or ()
+        assert len(way) == count and (not way or math.dist(way[-1][:2], last) < 0.01), (goal, at, way)
+        # (from the side passages a unit low on rounds goes on to the hall's west weapon)
+        if goal == 3054 and way:
+            d.s.update(rounds=(0, 0), arms={})
+            assert math.dist(d.arms(1000, way[-1])[-1][:2], (128.54, 5.69)) < 0.01, last
+
+
+@check
+def weapons_of_the_lower_room():
+    """From the floor on either side and from the middle, a unit low on rounds goes to the weapon that the middle keeps: in a
+    lull, or under fire once it has nothing left. (The one by the south wall is taken already.)"""
+    kept, taken = (132.91, 0.93), {level6.ARMS_ROOM[0][0][-1]: 990}
+    for at, rounds, hit_at, goes in (((140.5, -6.0, 40.0), (0, 0), 995, True), ((137.0, 0.5, 40.8), (0, 0), 995, True),
+                                     ((138.5, 5.5, 40.0), (6, 0), 0, True), ((140.5, -6.0, 40.0), (6, 0), 995, False),
+                                     ((140.5, -6.0, 40.0), (90, 0), 0, False)):
+        d = Waits("arena6").d
+        d.s.update(rounds=rounds, hit_at=hit_at, vitality=Vitality(30.0, 70.0, 1.0, 1.0), actors=[], arms=dict(taken))
+        trip = d.begin_take(1000, at)
+        assert bool(trip) == goes and (not goes or math.dist(d.frame(trip["place"])[:2], kept) < 0.01), (at, rounds, trip)
+
+
+@check
 def lock_is_waited_in():
-    """The door before it by its device, and the lock by the structure that is loaded, not by its far door alone."""
+    """The unit waits before the lock until the entrance door opens. Inside it waits until the exit door is open and
+    structure 3, the next part of the level, is loaded. The open exit door alone is not enough."""
     w = Waits("door6")
     dev = w.d.s["devices"]
     assert w.stands("door6", (96.0, 0.0, 70.0))
@@ -144,8 +199,8 @@ def lift_comes_up():
 
 @check
 def lift_goes_down():
-    """From its middle, its control looked at before each press and pressed once in 90 ticks until it goes; the ride is
-    over below."""
+    """The unit starts the lift from the middle of its plate. It looks at the control before each press and presses it
+    once in 90 ticks until the lift goes. The goal is passed once the unit is below."""
     w = Waits("ride6", since=600)
     assert w.stands("ride6", (124.0, 0.0, 64.9), 680) and not w.lines_sent
     w.slow_look()
@@ -160,8 +215,8 @@ def lift_goes_down():
 
 @check
 def great_machine_is_started():
-    """In the room below: its control looked at and pressed from beside it, once in 120 ticks while the machine is at
-    0."""
+    """The unit starts the great machine in the room below. It stands beside the control, looks at it and presses it once
+    in 120 ticks while the machine is at 0. It does the same at the next goal, arena6, if the machine is still at 0."""
     w = Waits("panel6", since=1400)
     w.d.s["devices"][GREAT_MACHINE] = 0.0
     assert w.stands("panel6", (131.0, -2.7, 40.0), 1500) and not w.lines_sent
@@ -239,6 +294,7 @@ class Flight:
         d.passed = lambda seconds, tick, pos, note: w.passed.append(note) or d.s.update(goal=d.s["goal"] + 1)
 
     def asked(self, x, y, *more):
+        """Stand in for look.push. Note the turn asked for, in degrees, and answer with a stick at rest for a second."""
         self.turns = [x, y]
         return (0, 0), 1.0
 
@@ -248,11 +304,12 @@ class Flight:
         d, lines_sent = self.d, self.w.lines_sent
         pos, yaw, pitch, seen = (115.5, 3.0, 27.2), 180.0, 0.0, []
         d.s.update(goal=level6.GOALS.index("board6"), view=(yaw, pitch), facing=(-1.0, 0.0, 0.0))
-        assert d.by_road(pos)
+        assert d.ride_allowed(pos)
         lines_sent.clear()
         for k in range(1400):
             self.tick += 4
             d.s.update(newest_tick=self.tick, seat={"seat": 0, "handle": 7, "place": pos})
+            # (the first sample in the seat passes the goal board6)
             assert d.fly(1.0, self.tick, pos) and (k or self.w.passed.pop())
             if self.w.presses("x-button"):
                 return pos, seen
@@ -284,7 +341,7 @@ def flight_of_the_sixth_level():
         if first_flight:
             d.s.update(seat=None, goal=level6.GOALS.index("board6"))
             # (no vehicle until then)
-            assert not d.fly(1.0, sky.tick + 4, out) and d.peeked() and not d.by_road(out)
+            assert not d.fly(1.0, sky.tick + 4, out) and d.peeked() and not d.ride_allowed(out)
             d.s["globals"][27] = 1
     d.s["seat"] = None
     assert not d.fly(1.0, sky.tick + 4, out) and "fly" not in d.s
@@ -326,7 +383,8 @@ def vehicles_for_the_flight():
 
 @check
 def landing_is_run_over():
-    """Off the flight's end nobody is fought and nothing turns the unit back; in the room before it both go on."""
+    """On the landing the unit begins no fight and no loss of shield turns it back, from the goal fly6 on.
+    At board6, the goal before the flight, it still fights and still turns back."""
     at = level6.LANDING
     for goal, runs in (("board6", False), ("fly6", True), ("siege6", True), (3121, True)):
         d = Waits(goal, view=(0.0, 0.0), rounds=(60, 60), energy=False,
@@ -338,8 +396,8 @@ def landing_is_run_over():
 
 @check
 def siege_on_the_landing():
-    """The flight counts on the landing, and the stand there until global 27; out of the seat in the room it began from,
-    to a vehicle again."""
+    """On foot on the landing the unit passes the goal fly6 and stands there until global 27 is set. On foot in the room
+    where the flight began, it goes back to the goal board6 to take a vehicle again."""
     w = Waits("fly6", globals={27: 0})
     at = (7.0, 139.0, 53.9)
     assert w.passes("fly6", at, 13010) == "on the landing"

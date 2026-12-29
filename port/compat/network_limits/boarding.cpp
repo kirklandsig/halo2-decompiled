@@ -1,6 +1,7 @@
-// The event that somebody boards a vehicle. It names two objects, and only a biped or a vehicle can sit in a seat.
+// Tests that the game ignores the event of boarding a vehicle if the object that boards cannot sit in a seat.
+// The event names two objects, the rider and the vehicle. Only a biped or a vehicle can sit in a seat.
 
-#include "../../../src/simulation_unit_events.cpp"
+#include "../../../src/network/simulation/simulation_unit_events.cpp"
 #include "limits.h"
 
 enum { SOMEBODY = 0, VEHICLE = 1, SEAT = 0 };

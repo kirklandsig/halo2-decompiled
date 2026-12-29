@@ -59,7 +59,10 @@ void port_window_note(const char *text)
 	snprintf(said + strlen(said), sizeof(said) - strlen(said), "%s\n", text);
 }
 
-/* the map of a start with these two settings (null: not set) */
+/* Read the map as the window does when it opens, with these two settings
+   (NULL: not set). file is the path in HALO2_PORT_WINDOW_MAP_FILE and line
+   is the text of HALO2_PORT_WINDOW_MAP. The result is in map, the messages
+   are in said and their number is in notes. */
 static void start(const char *file, const char *line)
 {
 	file_setting = file;
@@ -146,14 +149,17 @@ static void names(void)
 	check(good, "a key by its name has its number, and what is no name is none");
 }
 
-/* Both spellings of the setting must replace the same three bindings. */
+/* Return true if the left trigger, white and the right stick's button have
+   just the keys that changes gives them. Both spellings of the setting must
+   replace the same three bindings. */
 static int has_three_replacements(void)
 {
 	return just(PORT_WINDOW_LEFT_TRIGGER, "f") && just(PORT_WINDOW_WHITE, "v") &&
 		just(PORT_WINDOW_RIGHT_THUMB, "mouseright");
 }
 
-/* Check the remaining buttons separately so a failure identifies which part changed. */
+/* Return true if every button but those three has the keys of the default map.
+   This is separate so a failure identifies which part changed. */
 static int other_bindings_unchanged(void)
 {
 	return rest(PORT_WINDOW_LEFT_TRIGGER, PORT_WINDOW_WHITE, PORT_WINDOW_RIGHT_THUMB);
@@ -221,7 +227,8 @@ static void write_wide_file(const char *name, const char *text, int high_first)
 	fclose(file);
 }
 
-/* the word none: a button that is to be out of reach */
+/* Check the word none, for a button that is to be out of reach. name is the
+   path of a file that the test overwrites and removes. */
 static void no_key(const char *name)
 {
 	start(NULL, "back:none");
@@ -344,7 +351,8 @@ static void lines(const char *name)
 		"a file that is not there: the setting's line still counts");
 }
 
-/* Bind the requested number of distinct keys to A in one line. */
+/* Bind the requested number of distinct keys to A in one line. The keys count
+   up from key300, so the 129th is key428, one more than a map holds. */
 static void start_with_numbered_keys(int count)
 {
 	static char line[4000];

@@ -2,7 +2,8 @@
    Start at main for the tests in order. They cover minimum push buffer capacity,
    queue counter wraparound, where a vertex ends, which texture levels fit and
    when a queued draw must copy its inputs. They also check triangle strip winding,
-   nonfinite vertex coordinates, visibility counts, depth blocks, final
+   nonfinite vertex coordinates, visibility counts, the bounds for texture
+   level 0, depth blocks, final
    combiner inputs and the shader's constant tables. */
 #define _GNU_SOURCE
 #include <stdlib.h>
@@ -80,7 +81,11 @@ static void push_vertices(void)
 	port_attributes = NULL;
 }
 
-/* Height and width bound the level count even when a volume is deeper. */
+/* Check the level counts and sizes of new textures, and that a swizzled width
+   that is no power of two is refused. Height and width bound the level count
+   even when a volume is deeper. In the format word (graphics_core.h) bits 16
+   to 19 hold the level count and bits 20 to 31 the base 2 logarithms of
+   width, height and depth. */
 static void dimensions(void)
 {
 	struct D3DTexture *texture = port_D3DDevice_CreateTexture2(8, 2, 1, 0, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
@@ -113,11 +118,11 @@ static void packed_levels(void)
 	test_check("all three packed levels fit", s.on && s.mip_levels == 3 && s.mips[1].offset == 64 &&
 		s.mips[2].offset == 80 && s.mips[2].size == 4);
 	test_check("the sampler keeps the header format", s.format == D3DFMT_A8R8G8B8);
-	port_sampler_setup(0, &s, PORT_LIGHT_CUBE);
+	port_sampler_setup(0, &s, PORT_IMAGE_CUBE);
 	test_check("a cube read repeats the flat image on all six faces",
 		s.on && s.cube && !s.face_bytes && s.mip_levels == 3);
 	texture.Format |= PORT_FORMAT_CUBEMAP;
-	port_sampler_setup(0, &s, PORT_LIGHT_CUBE);
+	port_sampler_setup(0, &s, PORT_IMAGE_CUBE);
 	test_check("one image cannot hold six separate faces", !s.on);
 	texture.Format &= ~PORT_FORMAT_CUBEMAP;
 	texture.Data++;
@@ -162,7 +167,9 @@ static int saved_input(struct port_target const *target, struct port_pixel_state
 		memcmp(saved, s->bits, s->size) == 0;
 }
 
-/* Put the last write to the first range just before the queue number wraps. */
+/* Check waits for some memory alone, with the last write to the first range just before the queue number wraps.
+   Check port_raster_unused before and after the first draws too. It returns 1 only until then, so main calls this
+   before any other test that draws. */
 static void queued_ranges(void)
 {
 	DWORD first = 0, second = 0;
@@ -170,10 +177,12 @@ static void queued_ranges(void)
 	/* Give every worker slot a previous draw before a ticket can be zero. */
 	port_raster_number_from(~0ul - 1 - PORT_RASTER_QUEUE_DRAWS);
 	port_raster_finish();
+	test_check("the device has nothing to wait for before the first draw in the memory", port_raster_unused());
 	for (unsigned i = 0; i < PORT_RASTER_QUEUE_DRAWS; i++)
 		if (!port_raster_clear(&target, 0, 0, 1, 1, ~0u, 0))
 			break;
 	port_raster_finish();
+	test_check("and has from then on", !port_raster_unused());
 	test_check("queue two writes to the same range", port_raster_clear(&target, 0, 0, 1, 1, ~0u, 1) &&
 		port_raster_clear(&target, 0, 0, 1, 1, ~0u, 2));
 	target.bits = (BYTE *)&second;
@@ -185,7 +194,10 @@ static void queued_ranges(void)
 	port_raster_finish();
 }
 
-/* Check both full waits, then vary which of the two buffers the draw writes. */
+/* Check that BlockOnResource and BlockUntilNotBusy wait for all draws and
+   advance the memory epoch. A null or empty memory range also waits for all
+   draws. Then check that the queue copies a texture from the color or depth
+   buffer only when the draw can write to that buffer. */
 static void queued_inputs(void)
 {
 	DWORD color[4] = {0}, depth[4] = {1, 2, 3, 4};
@@ -290,6 +302,33 @@ static void visibility_results(void)
 	port_frame_left_out = 0;
 }
 
+/* A bad index must leave both the current test and the caller's output intact. */
+static void visibility_indices(void)
+{
+	DWORD const last = PORT_VISIBILITY_TESTS - 1;
+	UINT pixels = 17;
+	ULONGLONG frame = 23;
+	unsigned long serial;
+	port_visibility_clear(1);
+	port_visibility_enable(1);
+	serial = port_visibility_serial();
+	port_visibility_software(3, 1);
+	port_visibility_query_made(serial);
+	test_check("ending past the last index leaves the count open",
+		port_D3DDevice_EndVisibilityTest(last + 1) == E_FAIL && port_visibility_serial() == serial);
+	test_check("reading past the last index leaves both outputs untouched",
+		port_D3DDevice_GetVisibilityTestResult(last + 1, &pixels, &frame) == E_FAIL && pixels == 17 && frame == 23);
+	test_check("the last index takes the count with a query still out",
+		port_D3DDevice_EndVisibilityTest(last) == S_OK && !port_visibility_counted(last, &pixels, &frame));
+	port_visibility_clear(1);
+	port_visibility_enable(1);
+	port_visibility_query_read(serial, 5);
+	test_check("the late count goes to the old test after a clear",
+		port_D3DDevice_GetVisibilityTestResult(last, &pixels, &frame) == S_OK && pixels == 8 && frame == port_graphics.swaps);
+	test_check("the new test starts with no pixels or pending queries",
+		port_D3DDevice_EndVisibilityTest(last) == S_OK && port_visibility_counted(last, &pixels, NULL) && !pixels);
+}
+
 /* A negative slope can rule out level zero just as a positive one can. */
 static void level_magnitudes(void)
 {
@@ -316,7 +355,10 @@ static void level_magnitudes(void)
 	test_check("flat and cube level bounds use the magnitude on both axes", good);
 }
 
-/* A depth at the sign bit must win in either half of an eight-pixel row. */
+/* One depth word of 0x80000000 among nearer ones must keep its block visible,
+   wherever it lies in an eight-pixel row. The plane lies at that depth. As a
+   signed number the word is negative, so a signed comparison would take it for
+   the nearest. Without such a word the block is hidden. */
 static void depth_blocks(void)
 {
 	DWORD depth[2][8];
@@ -384,7 +426,7 @@ static void shader_constants(void)
 	port_spirv_start(&s);
 	positive = port_const_f(&s, 0.0f);
 	negative = port_const_f(&s, -0.0f);
-	integer = port_const_i(&s, 0);
+	integer = port_const_bits(&s, 0);
 	test_check("the two floating zeros and integer zero have separate IDs",
 		positive && negative && integer && positive != negative && positive != integer && negative != integer);
 	for (i = 2; i < PORT_SHADER_FLOATS; i++)
@@ -397,13 +439,13 @@ static void shader_constants(void)
 	free(words);
 
 	port_spirv_start(&s);
-	index = port_const_index(&s, -1);
+	index = port_const_int(&s, -1);
 	for (i = 1; i < PORT_SHADER_INTS; i++)
-		port_const_i(&s, i);
+		port_const_bits(&s, i);
 	test_check("a negative index reuses its ID in the full integer table",
-		!s.failed && s.ints == PORT_SHADER_INTS && index && port_const_i(&s, ~0u) == index);
-	test_check("direct indices still fit when the integer table is full", port_const_index(&s, 0) && !s.failed);
-	test_check("one more ordinary integer fails", !port_const_i(&s, 0) && s.failed);
+		!s.failed && s.ints == PORT_SHADER_INTS && index && port_const_bits(&s, ~0u) == index);
+	test_check("direct indices still fit when the integer table is full", port_const_int(&s, 0) && !s.failed);
+	test_check("one more ordinary integer fails", !port_const_bits(&s, 0) && s.failed);
 	words = port_spirv_finish(&s, &count);
 	test_check("no partial module after integer overflow", !words && !count);
 	free(words);
@@ -422,6 +464,7 @@ int main(void)
 	queued_inputs();
 	strip_corners();
 	visibility_results();
+	visibility_indices();
 	level_magnitudes();
 	depth_blocks();
 	final_sum();

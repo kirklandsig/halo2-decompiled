@@ -1,4 +1,5 @@
-"""These helpers register and run menu checks and compare the runner's memory offsets with the game's source.
+"""These helpers register the menu checks, which port/menus/test.py runs, and compare the runner's memory offsets
+with the game's source.
 Start at check for registration and console_compile for the console's memory layout.
 The other helpers read scripts, manage scratch files, run programs and temporarily replace parts of the runner."""
 import contextlib
@@ -15,10 +16,12 @@ from measures.steps import DEEDS
 from runner import MENUS, ROOT
 from runner.loading import load_play_run
 from runner.scripts import read_steps, script_paths
+from runner.source_numbers import game_files
+import source_tree
 
 
 def written(path, text):
-    """PATH, now that TEXT is in the file there."""
+    """Write TEXT to the file PATH, in place of what it had, and return PATH."""
     with open(path, "w") as f:
         f.write(text)
     return path
@@ -27,6 +30,11 @@ def written(path, text):
 def read_file(path):
     with open(path, errors="replace") as f:
         return f.read()
+
+
+def read_source(name):
+    """The text of the game's source or header with this name."""
+    return read_file(game_files()[name])
 
 
 def read_json(path):
@@ -38,7 +46,7 @@ def read_table(folder, name):
     return read_json(os.path.join(folder, name + ".json"))
 
 
-def run_menu_script(path, args, timeout, env=None):
+def run_python(path, args, timeout, env=None):
     """Run a Python script from the repository root with any extra environment settings."""
     return subprocess.run([sys.executable, path, *args], cwd=ROOT, capture_output=True, text=True,
                           env={**os.environ, **(env or {})}, timeout=timeout)
@@ -46,14 +54,14 @@ def run_menu_script(path, args, timeout, env=None):
 
 def run_py(*args, env=None, timeout=120):
     """run.py with these words, and with ENV beside the environment."""
-    return run_menu_script(os.path.join(MENUS, "run.py"), args, timeout, env)
+    return run_python(os.path.join(MENUS, "run.py"), args, timeout, env)
 
 
 def run_on_watch_clock(*args, env=None, timeout=600):
     """Run run.py through watch_clock.py with a stand-in game that uses CLOCK_C.
     The runner advances the game's clock at each check and waits for the game to catch up.
     TIMEOUT limits the run in real seconds in case it stalls."""
-    return run_menu_script(os.path.join(MENUS, "tests", "watch_clock.py"), args, timeout, env)
+    return run_python(os.path.join(MENUS, "tests", "watch_clock.py"), args, timeout, env)
 
 
 def wait_for(event, most=300.0):
@@ -104,6 +112,7 @@ def deed(verb, stand_in):
         DEEDS[verb] = before
 
 
+# port/play/run.py as a module: its reader of scripts, its caches and its locks
 PLAY = load_play_run()
 CHECKS = []
 
@@ -119,7 +128,8 @@ class Skip(Exception):
 
 def compile_stand_in(clang, image, text, defines=(), source=None):
     """Write and compile a 32-bit C program and return the compiler result, including diagnostics.
-    DEFINES supplies (name, integer) pairs for the preprocessor."""
+    DEFINES supplies (name, integer) pairs for the preprocessor. SOURCE is the path to write TEXT to, by default
+    IMAGE's with the ending .c."""
     source = written(source or os.path.splitext(image)[0] + ".c", text)
     command = [clang, "-m32", "-no-pie", "-O0", "-o", image, source]
     command.extend("-D%s=%d" % pair for pair in defines)
@@ -182,8 +192,8 @@ def scratch_root():
 
 
 def processes_running(image, fake):
-    """The processes still alive (not defunct) whose program is IMAGE or whose command line names FAKE: [(pid, state,
-    command)]."""
+    """Return [(pid, state, command)] for the processes still alive (not defunct) whose program is the file IMAGE or
+    whose command line has FAKE, the path of a stand-in harness."""
     real, found = os.path.realpath(image), []
     for entry in os.listdir("/proc"):
         if not entry.isdigit():
@@ -208,7 +218,8 @@ def processes_running(image, fake):
 CONSOLE_CLANG = """clang++ --target=i686-pc-windows-msvc-elf -std=gnu++98 -msse -msse2
     -fms-compatibility-version=13.10 -fms-extensions -fms-compatibility -fasm-blocks -Xclang -fno-wchar
     -fno-exceptions -fno-rtti -fmax-type-align=4 -w
-    -include port/compat/msvc.h -Iport/compat -Iport/platform -Iinclude""".split()
+    -include port/compat/msvc.h -Iport/compat -Iport/platform""".split() + [
+        "-I" + folder for folder in source_tree.include_folders()]
 
 
 def console_compile(text, *options):
@@ -221,8 +232,9 @@ def console_compile(text, *options):
 
 
 def hold_places(files, holds):
-    """Holds the runner's numbers to the source: each of HOLDS is (a C expression on the source's records, its number),
-    and FILES are the headers or source files that have these records."""
+    """Check the runner's numbers against the source and raise AssertionError with those that differ.
+    Each of HOLDS is (a C expression on the source's records, its number), and FILES are the headers or source files
+    that have these records. A wrong number makes an array of size -1, and clang's error names that array."""
     p = console_compile("".join('#include "%s"\n' % name for name in files) + "".join(
         "typedef char hold_%d[(%s == %d) ? 1 : -1];\n" % (i, words, number) for i, (words, number) in enumerate(holds)),
                         "-fsyntax-only")
@@ -243,20 +255,21 @@ def field_places(header, record, names):
 
 
 def place_read(file, words, record=None):
-    """The place that WORDS, an expression in FILE, reads: the N of ((byte *)x)[N] or of *((char *)x + N), or else that
-    of a field, by the compiler, in the record that x is cast to or in RECORD."""
+    """Return the byte offset that WORDS, an expression in FILE, reads.
+    For ((byte *)x)[N] and *((char *)x + N) that is N. For a field the compiler gives it, in the record that x is cast
+    to or, without a cast, in RECORD."""
     raw = re.fullmatch(r"\(\((?:byte|char) \*\)\w+\)\[(\d+)\]|\*\(\((?:byte|char) \*\)\w+ \+ (\d+)\)", words)
     if raw:
         return int(raw.group(1) or raw.group(2))
     named = re.fullmatch(r"(?:\(\((\w+) \*\)\w+\)|\w+(?:\(\))?)(?:\[[^\]]*\])?(?:->|\.)(\w+)", words)
     assert named, "%s: what does %s read?" % (file, words)
     cast, field = named.groups()
-    return field_places(os.path.join(ROOT, file), cast or record, [field])[field]
+    return field_places(file, cast or record, [field])[field]
 
 
 def bit_place(file, record, name):
     """The place of the bit NAME in the bit-fields that FILE calls RECORD: the widths of the bits before it, summed."""
-    text = read_file(os.path.join(ROOT, file))
+    text = read_source(file)
     fields = text[:text.index("} %s;" % record)]
     fields = fields[fields.rindex("{"):]
     before = fields[:re.search(r"\b%s : 1;" % name, fields).start()]
@@ -267,15 +280,16 @@ def variant_setting_fields():
     """The place of each variant setting by number: (kind, offset, bit if needed), or None for an unused entry. The source names
     them (game_variant_fields.cpp, their bits in game_variant_validation.h), and the compiler says where they are under
     the console's layout."""
-    text = re.sub(r"//[^\n]*", "", read_file(os.path.join(ROOT, "src", "game_variant_fields.cpp")))
+    text = re.sub(r"//[^\n]*", "", read_source("game_variant_fields.cpp"))
     constants = dict((name, int(number, 0)) for name, number in re.findall(
         r"\b(\w*variant_\w+) = (0x[0-9a-f]+|\d+)\b",
-        read_file(os.path.join(ROOT, "include", "game_variant_validation.h")) + text))
+        read_source("game_variant_validation.h") + text))
     callbacks = re.findall(
         r"void __stdcall (\w+)\(long \*type, long \*offset, u_variant_field_parameter \*parameter\)\s*"
         r"\{\s*\*type = (\w+);\s*\*offset = offsetof\(s_game_variant, ([\w.]+)\);\s*"
         r"parameter->(?:scale = 1\.0f|bit = (\w+));", text)
     places = field_places("game_variant_validation.h", "s_game_variant", sorted({row[2] for row in callbacks}))
+    # (in the order of e_variant_field_type: a bit of a word, a bit of a dword, a boolean, a byte, a short, a long)
     kinds = ("bit", "bit", "byte", "byte", "word", "long")
     fields = {}
     for name, kind, member, bit in callbacks:

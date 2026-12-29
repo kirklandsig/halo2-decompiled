@@ -25,6 +25,9 @@ from pathlib import Path
 import game_tests
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.append(str(ROOT / "tools"))
+import source_tree  # noqa: E402
+
 FILES_AT_ONCE = 6
 ERROR_LETTERS = 1000        # how much of the end of a compiler's errors is printed
 
@@ -76,7 +79,8 @@ def effect(line):
         reads |= found[0]
     elif found:
         writes |= found[0]
-        # With identical operands, these instructions produce a result independent of the old value.
+        # Treat these instructions as independent of the old value when both operands are the same.
+        # This assumes that a float subtracted from itself gives zero. A NaN or infinity breaks that assumption.
         same = len(operands) == 2 and operands[0] == operands[1] and re.match(r"(p?xor\w*|sub\w*|pcmpeq\w)$", word)
         if same:
             reads.clear()
@@ -119,15 +123,17 @@ def blocks(text):
 
 def candidates():
     """Return the source files with a block that reads a register it has not set, or that include a header with one."""
-    sources, headers = set(), set()
-    for path in [*ROOT.glob("src/*.cpp"), *ROOT.glob("include/*.h")]:
-        text = path.read_text(errors="replace")
-        if "_asm" in text and any(unset(block) for block in blocks(text)):
-            (sources if path.suffix == ".cpp" else headers).add(path)
-    if headers:
-        includes_one = re.compile(r'#include\s*"(%s)"' % "|".join(re.escape(header.name) for header in headers))
-        sources |= {path for path in ROOT.glob("src/*.cpp") if includes_one.search(path.read_text(errors="replace"))}
-    return sorted(str(path.relative_to(ROOT)) for path in sources)
+    sources, headers = ({path: (ROOT / path).read_text(errors="replace") for path in paths}
+                        for paths in (source_tree.sources(), source_tree.headers()))
+
+    def with_one(texts):
+        return [path for path, text in texts.items() if "_asm" in text and any(unset(block) for block in blocks(text))]
+
+    chosen, names = set(with_one(sources)), [re.escape(Path(path).name) for path in with_one(headers)]
+    if names:
+        includes_one = re.compile(r'#include\s*"(%s)"' % "|".join(names))
+        chosen |= {path for path, text in sources.items() if includes_one.search(text)}
+    return [path for path in sources if path in chosen]
 
 
 def functions(listing):
@@ -171,7 +177,8 @@ def last_writer(register, before):
 def judge(listing):
     """Check each register that an assembly block reads before setting it.
     Return (function, register, problem) for each check. A problem of None means the value survived.
-    Skip a block if it is the first row of the function. Skip esi if an earlier
+    Skip a block if it is the first row of the function: its registers can hold the arguments,
+    as in matrix4x3_concatenate. Skip esi if an earlier
     compiler instruction sets it to esp as a pointer to the local variables."""
     checks = []
     for function, rows in functions(listing).items():

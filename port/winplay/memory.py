@@ -47,7 +47,7 @@ WATCH_ALIASES = {"camera": ("g_render_view_storage:f32x3", "g_render_view_storag
 NAMED_OBJECTS, NAMED_MOST = "g_object_indices_by_name", 0x280
 OWN_NAMES = tuple(sorted(set(w[0] for w in WATCH_RECORDS.values()))) + (
     NAMED_OBJECTS, "g_globals_tag", "g_input_gamepad_globals", "g_player_control_globals")
-# Offsets in s_record_pool (include/data_array.h). No slot at or above the high-water index is in use.
+# Offsets in s_record_pool (include/base/data_array.h). No slot at or above the high-water index is in use.
 POOL_MAXIMUM, POOL_HIGH_WATER, POOL_DATA = 0x20, 0x38, 0x44
 OBJECT_UNIT_TYPES = (0, 1)      # a biped and a vehicle
 OBJECT_MOST = 4096
@@ -60,7 +60,7 @@ def record_offset(layout, handle):
 
 
 def told_fault(e):
-    """A fault of this folder's own that was caught, in words, with the line it came from."""
+    """Describe the caught Python exception E: its type, its message, and the function and line that raised it."""
     at = e.__traceback__
     while at is not None and at.tb_next is not None:
         at = at.tb_next
@@ -158,7 +158,8 @@ class Watcher:
     # ---- the process
 
     def _find(self, session):
-        """Whether one of the session's processes holds the image, with its PE header at the expected offset from the base."""
+        """Find the session's process that holds the image, with its PE header at the expected offset from the base.
+        Return True and set pid, base and mem for the reads, or return False."""
         if self.header is None:
             self.problem = "the image has no PE header to find its process by"
             return False
@@ -182,7 +183,8 @@ class Watcher:
         return self.pid
 
     def poll(self, second, session):
-        """Every spec read, when it is time."""
+        """Read every spec into samples once EVERY seconds have passed since the last time.
+        While the image's process is not found, count the read in unread instead."""
         if not self.specs or (self.last is not None and second - self.last < self.every):
             return
         self.last = second

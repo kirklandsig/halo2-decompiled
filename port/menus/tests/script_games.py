@@ -5,17 +5,17 @@ game_start_scripts checks the level mark, later presses and the cache for each g
 native_network_stays_on_loopback checks the network address and port bases.
 """
 import os
-import re
 import tempfile
 
-from runner import PLAY_RUN, ROOT
 from runner.screens import GAMES_LIST, POSTGAME_RESULTS, SESSION_LOBBY, SIGN_IN
 from runner.scripts import CAMPAIGN, DEFAULTS, GAME_START, expected_screen, level_offsets, read_steps, script_settings
-from tests.common import PLAY, check, presses, read_file, scratch_root, scripts, steps_of, written
+from tests.common import PLAY, check, presses, scratch_root, scripts, steps_of, written
 
 
 START, SQUAD, UNKNOWN = "the start entry", "the squad settings' entry", "not known"      # a lobby's focus
-# Screen ids in the scripts' notes.
+# Leave time for the next menu screen to open (docs/writing_a_path.md).
+SCREEN_CHANGE_SECONDS = 25
+# Screen ids in the scripts' notes, shared with the other script checks.
 MAPS, GAME_VARIANTS, GAME_OPTIONS_SCREEN, CHOICE_DIALOG = 0xce, 0xd0, 0xde, 0x7
 CHOOSE_PROFILE, PROFILE_NAME_KEYBOARD = 0xa, 0xa7
 SQUAD_SETTINGS, SQUAD_PRIVACY = 0x17, 0x19
@@ -27,12 +27,12 @@ class LobbyRules:
 
     A lobby (screen 0xe) opens with the game's start focused. Its other entry, the squad settings, lies beside it
     (c_session_lobby_screen::handle_lobby_choice), and only left and right move between them
-    (c_menu_push_button::handle_event). So A or start is safe there only after one move right, or after a map or a
+    (c_menu_push_button::on_event). So A or start is safe there only after one move right, or after a map or a
     variant that was picked, which leaves the second entry focused. The squad settings (0x17) list the map, the game
     type and the game options, and then the switch to a campaign (c_squad_setting_list). X is refused wherever the
     lobby's focus is: it can interrupt the session's countdown (session_lobby_interrupt_countdown).
 
-    On another gamepad, A opens sign-in if the pad is signed out (c_session_lobby_screen::handle_event).
+    On another gamepad, A opens sign-in if the pad is signed out (c_session_lobby_screen::on_event).
     This starts no game. The rules count the pad as signed in from its first press on the profile list or
     name keyboard until B on the lobby (session_lobby_back_pressed) or the first choice in the sign-out dialog.
     The rules refuse A or Start on the lobby from a signed-in pad. A move from that pad makes the lobby
@@ -131,31 +131,31 @@ def scripts_obey_the_lobby_rules():
 def make_lobby_focus_cases():
     """Return allowed and refused sequences for the lobby and squad settings.
     Picking a map or variant leaves the squad settings entry focused until the next move."""
-    open_settings = ["press dpad-right 8 # lobby [0xe]: right", "press a-button 8 # lobby [0xe]: A"]
-    bad = [["press dpad-down 8 # lobby [0xe]: down", "press a-button 8 # lobby [0xe]: A"],
-           ["press dpad-right 8 # lobby [0xe]: right", "press dpad-right 8 # lobby [0xe]: again",
+    open_settings = ["tap dpad-right # lobby [0xe]: right", "press a-button 8 # lobby [0xe]: A"]
+    bad = [["tap dpad-down # lobby [0xe]: down", "press a-button 8 # lobby [0xe]: A"],
+           ["tap dpad-right # lobby [0xe]: right", "tap dpad-right # lobby [0xe]: again",
             "press a-button 8 # lobby [0xe]: A"],
            ["press a-button 8 # lobby [0xe]: A"],
-           open_settings + ["press b-button 8 # squad settings [0x17]: B", "press dpad-right 8 # lobby [0xe]: right",
+           open_settings + ["press b-button 8 # squad settings [0x17]: B", "tap dpad-right # lobby [0xe]: right",
                             "press a-button 8 # lobby [0xe]: A"],
-           open_settings + ["press dpad-down 8 # squad settings [0x17]: down"] * 3 +
+           open_settings + ["tap dpad-down # squad settings [0x17]: down"] * 3 +
            ["press a-button 8 # squad settings [0x17]: A"],
-           open_settings + ["press dpad-up 8 # squad settings [0x17]: up",
+           open_settings + ["tap dpad-up # squad settings [0x17]: up",
                             "press a-button 8 # squad settings [0x17]: A"]]
-    good = [open_settings + ["press dpad-down 8 # squad settings [0x17]: down",
+    good = [open_settings + ["tap dpad-down # squad settings [0x17]: down",
                              "press a-button 8 # squad settings [0x17]: A"]]
 
     picked_map = open_settings + ["press a-button 8 # squad settings [0x17]: A on the map",
                                   "press a-button 8 # maps [0xce]: A picks one"]
     good.append(picked_map + ["press a-button 8 # lobby [0xe]: A"])
-    bad.append(picked_map + ["press dpad-left 8 # lobby [0xe]: left", "press a-button 8 # lobby [0xe]: A"])
+    bad.append(picked_map + ["tap dpad-left # lobby [0xe]: left", "press a-button 8 # lobby [0xe]: A"])
 
-    picked_variant = open_settings + ["press dpad-down 8 # squad settings [0x17]: down",
+    picked_variant = open_settings + ["tap dpad-down # squad settings [0x17]: down",
                                       "press a-button 8 # squad settings [0x17]: A on the game type",
                                       "press a-button 8 # game types [0xcf]: A",
                                       "press a-button 8 # variants [0xd0]: A"]
     good.append(picked_variant + ["press a-button 8 # lobby [0xe]: A"])
-    bad.append(picked_variant + ["press dpad-right 8 # lobby [0xe]: right", "press a-button 8 # lobby [0xe]: A"])
+    bad.append(picked_variant + ["tap dpad-right # lobby [0xe]: right", "press a-button 8 # lobby [0xe]: A"])
 
     bad.append(["press x-button 8 # lobby [0xe]: X"])
     bad.append(open_settings + ["press b-button 8 # squad settings [0x17]: B", "press x-button 8 # lobby [0xe]: X"])
@@ -182,18 +182,18 @@ def add_other_gamepad_cases(good, bad):
                                    "pad 2 press b-button 8 # edit menu [0x26]: B"]
     good.append(joined + ["pad 2 press b-button 8 # lobby [0xe]: B signs it out",
                           "pad 2 press a-button 8 # lobby [0xe]: A again"])
-    good.append(joined + ["pad 2 press dpad-right 8 # lobby [0xe]: right", "press b-button 8 # lobby [0xe]: B"])
-    good.append(["pad 2 press b-button 8 # sign-in [0x1e]: B", "pad 2 press dpad-up 8 # dialog [0x7]: up",
+    good.append(joined + ["pad 2 tap dpad-right # lobby [0xe]: right", "press b-button 8 # lobby [0xe]: B"])
+    good.append(["pad 2 press b-button 8 # sign-in [0x1e]: B", "pad 2 tap dpad-up # dialog [0x7]: up",
                  "pad 2 press a-button 8 # dialog [0x7]: sign out", "press a-button 8 # sign-in [0x1e]: A",
                  "pad 2 press a-button 8 # lobby [0xe]: pad 2's A"])
-    bad.append(["press dpad-right 8 # lobby [0xe]: right", "pad 2 press b-button 8 # lobby [0xe]: B signs pad 2 out",
+    bad.append(["tap dpad-right # lobby [0xe]: right", "pad 2 press b-button 8 # lobby [0xe]: B signs pad 2 out",
                 "press a-button 8 # lobby [0xe]: A, focus not read since"])
     bad.append(joined + ["pad 2 press a-button 8 # lobby [0xe]: A, signed in"])
     bad.append(["pad 2 press a-button 8 # choose profile [0xa]: A", "pad 2 press b-button 8 # sign-in [0x1e]: B",
                 "pad 2 press a-button 8 # dialog [0x7]: A keeps it", "press a-button 8 # sign-in [0x1e]: A",
                 "pad 2 press a-button 8 # lobby [0xe]: A, still signed in"])
     bad.append(joined +
-               ["pad 2 press dpad-right 8 # lobby [0xe]: right, signed in", "press a-button 8 # lobby [0xe]: A"])
+               ["pad 2 tap dpad-right # lobby [0xe]: right, signed in", "press a-button 8 # lobby [0xe]: A"])
     bad.append(["pad 3 press x-button 8 # lobby [0xe]: X"])
 
 
@@ -214,7 +214,7 @@ def add_lobby_sign_out_cases(good, bad):
 
 def read_lobby_case(path, header, lines):
     """Write the presses as a timed script and return the steps the runner reads from it."""
-    written(path, header + "".join("%d %s\n" % (300 + 25 * j, line) for j, line in enumerate(lines)))
+    written(path, header + "".join("%d %s\n" % (300 + SCREEN_CHANGE_SECONDS * j, line) for j, line in enumerate(lines)))
     steps, problems = read_steps(PLAY, path)
     assert not problems and steps, problems
     return steps
@@ -224,8 +224,7 @@ def lobby_rules_refuse_only_unsafe_presses(folder, good, bad):
     """Check the allowed sequences first, then the ones that risk starting a game or interrupting the countdown."""
     for i, lines in enumerate(good + bad):
         path = os.path.join(folder, "lobby%d.txt" % i)
-        taps = (re.sub(r"press (dpad-\w+) 8", r"tap \1", line) for line in lines)
-        steps = read_lobby_case(path, "# a lobby rule check\n", taps)
+        steps = read_lobby_case(path, "# a lobby rule check\n", lines)
         found = lobby_problems(steps)
         assert bool(found) == (i >= len(good)), (i, lines, found)
 
@@ -257,10 +256,8 @@ def scripts_start_a_lobby_game_only_when_allowed():
 def native_network_stays_on_loopback():
     """A script that turns the native network on keeps it on the loopback address, with a port base of its own: through
     port/play's --online-loopback (which puts the game on 127.0.0.1 and refuses a base whose ports another process
-    holds), on a base that none of port/play's files uses (its pairs take 47300 to 47600, 48720 and 48820)."""
-    its_bases = read_file(os.path.join(ROOT, "port", "play", "docs", "running.md"))
-    its_bases += read_file(PLAY_RUN)
-    taken = set(int(x) for x in re.findall(r"\b(4[5-9]\d\d\d)\b", its_bases))
+    holds), on a base that port/play's own pairs do not use."""
+    taken = set(PLAY.network.PLAY_BASES)
     bases_by_tag, network_scripts = {}, []
     for path in scripts():
         own, _ = script_settings(path)
@@ -288,10 +285,12 @@ def later_lobby_press(mine):
     """Return None if a game-start script may make the last press in MINE, or a reason to refuse it.
     MINE contains the first pad's presses through an A on the games list or lobby after the level mark.
 
-    On the games list, a move down must come just before A to join another copy's game.
-    B on the post-game statistics or A on sign-in opens the lobby with the start entry focused.
-    One move right after that B selects the second entry. Picking a map or variant leaves that
-    entry focused. After a variant, one move left selects the start entry again.
+    On the games list, a move down must come just before A to join another copy's game. A copy that has left its own
+    session may do that.
+    B on the post-game statistics or A on sign-in opens the lobby with the start entry focused, so A starts another
+    game. One move right after that B selects the second entry, where A opens the squad settings to change the game
+    type. Picking a map or variant there closes them and leaves that entry focused. After a variant, one move left
+    selects the start entry again.
     Right followed by left on the lobby returns to the entry that had the focus.
 
     After up and A on the sign-out dialog, a press marked "(not signed in)" asks for a profile
@@ -307,13 +306,13 @@ def later_lobby_press(mine):
     if found[-3:-1] == [(GAME_VARIANTS, "a-button"), (SESSION_LOBBY, "dpad-left")]:
         return None
     if found[-2:-1] == [(SIGN_IN, "a-button")]:
-        return None                 # the sign-in opens the lobby afresh
+        return None
     if found[-3:-1] == [(SESSION_LOBBY, "dpad-right"), (SESSION_LOBBY, "dpad-left")]:
-        return None                 # right, then left: back to the entry that had the focus
+        return None
     if found[-2:-1] == [(MAPS, "a-button")]:
-        return None                 # a map that was picked leaves the second entry focused too
+        return None
     if found[-3:-1] == [(CHOICE_DIALOG, "dpad-up"), (CHOICE_DIALOG, "a-button")] and "(not signed in)" in mine[-1]["note"]:
-        return None                 # the player left the game: its A asks for a profile, whatever the lobby's focus
+        return None
     return "A on a lobby whose focus no run has read"
 
 
@@ -328,18 +327,13 @@ def starts_here(steps, lines):
 def game_start_scripts():
     """A script that starts a game says so with --game-start on its settings line, and only such a script takes a
     lobby's start entry. It has a 'level mark', and every step after the mark counts from it in seconds
-    ('+SECONDS', so the menus' pace before the level does not move the steps in the game). An A on a lobby after the
-    mark may start another game as the first pad's next press after its B on the post-game
-    statistics, which opens the lobby afresh. It keeps the game's map copies with --cache (a name of its own for each
-    link tag), and the runner's guard watches only the campaign screens unless --campaign turns it off. Only a script
-    with --campaign takes the main menu's campaign entry, sometimes with no lobby. An A on a lobby after
-    the mark may also change the game type between two games: right after that B, one d-pad right and A open the squad
-    settings, whose game types' variant (A on 0xd0) closes them back to the lobby with its second entry focused, and one
-    d-pad left then makes the next A the start entry's. A copy that has left its own session may join another after the
-    mark (its A on the games list)."""
+    ('+SECONDS', so the menus' pace before the level does not move the steps in the game). later_lobby_press says which
+    A on a lobby or a games list may come after the mark. The script keeps the game's map copies with --cache (a name of
+    its own for each link tag), and the runner's guard watches only the campaign screens unless --campaign turns it off.
+    Only a script with --campaign takes the main menu's campaign entry, sometimes with no lobby.
+    The settings line and the level's clock are checked on made-up scripts at the end."""
     caches = {}
     starts = 0
-    # (a guest's start comes from its host, game-link-guest.txt)
     for path in scripts():
         name = os.path.basename(path)
         own, _ = script_settings(path)
@@ -352,19 +346,17 @@ def game_start_scripts():
         starts += 1
         assert own.get(GAME_START) == [""], (name, own)
         assert not lobby_problems(steps, True), name
-        # the first pad's A on the lobby or the games list (a copy may join another's game or make its own)
-        lobby_a = [s["line"] for s in presses(steps) if s["words"][0] == "a-button" and s.get("pad", 1) == 1
+        first_pad = [s for s in presses(steps) if s.get("pad", 1) == 1]
+        lobby_a = [s["line"] for s in first_pad if s["words"][0] == "a-button"
                    and expected_screen(s["note"]) in (SESSION_LOBBY, GAMES_LIST)]
         campaign = CAMPAIGN in own
         assert mark is not None and (campaign or lobby_a and lobby_a[0] < mark), (name, mark, lobby_a)
-        # an A on a lobby after the mark may start another game, open the squad settings or ask for a profile.
-        # An A on a games list there joins another copy's game
         for line in lobby_a:
             if line >= mark:
-                problem = later_lobby_press([s for s in presses(steps) if s.get("pad", 1) == 1 and s["line"] <= line])
+                problem = later_lobby_press([s for s in first_pad if s["line"] <= line])
                 assert not problem, (name, line, problem)
-        # the lobby rules see a script take the start entry. Another copy may start the game, or a campaign may
-        # start without a lobby
+        # the lobby rules see a script take the start entry. Another copy may start the game (game-link-guest.txt
+        # gets its start from its host), or a campaign may start without a lobby
         assert starts_here(steps, lobby_a) == bool(lobby_problems(steps)), name
         later = [s for s in steps if s["line"] > mark]
         assert later and all(s["line"] in offsets for s in later), (name, [s["line"] for s in later
@@ -375,7 +367,8 @@ def game_start_scripts():
         assert cache, "%s keeps no map copies (--cache)" % name
         assert caches.setdefault(cache, tag) == tag, (name, cache, tag, caches)
     assert starts, "no game-start script"
-    # the settings line: --game-start takes no value
+    # The settings line: --game-start takes no value.
+    # The level's clock: a wait in game reads (+4r) ends it, so that step and the one after it have no offset.
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         p = written(os.path.join(d, "g.txt"),
                     "# g\n# menus: --game-start --cache c --seconds 9\n60 press start-button 8 # title [0x9]: s\n")

@@ -1,6 +1,9 @@
 /* The build includes this header before every game file. It adapts
    Microsoft's keywords, calling conventions and intrinsics to clang
-   and GCC, and keeps the game's layout and rounding rules. */
+   and GCC, and keeps the game's layout and rounding rules. It also has
+   the runtime report each __assume(0) that the game reaches and puts the
+   count of the console's clock behind rdtsc. The switches at the end say
+   which headers in include/ get their answers from the port. */
 
 #ifndef PORT_MSVC_H
 #define PORT_MSVC_H
@@ -81,7 +84,10 @@ extern "C" void __cdecl port_assume_reached(const char *file, int line, const ch
 #define __assume(e) \
 	(__builtin_constant_p(e) && !(e) ? port_assume_reached(__FILE__, __LINE__, __FUNCTION__) : (void)0)
 #else
-/* The promises check evaluates nonconstant arguments too. */
+/* A program that port/checks/run.py builds with --undefined=promises has
+   PORT_CHECKS_PROMISES. There __assume evaluates nonconstant arguments too,
+   and a false one goes to port_checks_promise, which reports the place
+   (port/checks/promises.c). */
 extern "C" void __cdecl port_checks_promise(const char *file, int line, const char *function, const char *text)
 	PORT_C_LABEL("port_checks_promise");
 #define __assume(e) \
@@ -90,10 +96,11 @@ extern "C" void __cdecl port_checks_promise(const char *file, int line, const ch
 #endif
 #endif
 
-/* The game has its assembly blocks where _M_IX86 is defined, and calls
-   of x86_in_c.h's portable functions elsewhere. Define it for clang on
-   x86, where an ELF target may lack it. PORT_X86_IN_C selects the
-   portable functions on an x86 too, to compare them. */
+/* Include x86_in_c.h, the portable functions that replace the game's
+   assembly blocks. not_x86/source.py puts the calls of them into copies
+   of the source. Clang on an x86 reads the blocks themselves, so it gets
+   _M_IX86 instead, which an ELF target may lack. PORT_X86_IN_C selects
+   the portable functions on an x86 too, to compare them. */
 #if defined(PORT_X86_IN_C) && defined(__cplusplus)
 #undef _M_IX86
 #include "x86_in_c.h"
@@ -146,15 +153,15 @@ long __stdcall zlib_pack_buffer(unsigned char *destination, long *destination_si
    tables that are made anew when the network shuts down. So here new T()
    becomes new T, which clears nothing. */
 #ifdef __cplusplus
-#define c_havok_processor_clock() c_havok_processor_clock
-#define c_havok_array_service() c_havok_array_service
-#define c_havok_immovable_body_filter() c_havok_immovable_body_filter
+#define c_physlib_processor_clock() c_physlib_processor_clock
+#define c_physlib_array_service() c_physlib_array_service
+#define c_physlib_immovable_body_filter() c_physlib_immovable_body_filter
 #define c_simulation_event_dispatcher() c_simulation_event_dispatcher
 #define c_simulation_entity_database() c_simulation_entity_database
 #endif
 
 /* The game's assembly blocks have these macros in the place of their
-   reciprocal instructions (include/estimate_instructions.h). Each calls a routine of
+   reciprocal instructions (include/base/math/estimate_instructions.h). Each calls a routine of
    runtime/reciprocal_blocks.h, which gives the instruction's result or a
    table's and preserves the flags and all other registers. The self-move
    behind the call tells clang which register changes. The FROM forms push
@@ -187,7 +194,7 @@ void __cdecl port_rcpss_xmm0_from(void);   /* rcpss xmm0, a real in memory */
 #define max(a, b) (((a) > (b)) ? (a) : (b))
 #endif
 
-/* Give real_truncate in include/real_math_types.h the portable version
+/* Give real_truncate in include/base/math/real_math_types.h the portable version
    of the x86 conversion instruction. With PORT_CONSOLE_FLOATS, its own
    C code converts the rounded float to long instead. */
 #if defined(PORT_X86_IN_C_H) && !defined(PORT_CONSOLE_FLOATS)
@@ -216,13 +223,15 @@ static inline float port_rounded(float x)
 
 /* Some headers in include/ let the game ask the port for something. Each
    of these switches says that the port answers that header's calls. */
-/* include/mouse_aim.h: port/window/mouse_look.cpp */
+/* include/players/mouse_aim.h: port/window/mouse_look.cpp */
 #define PORT_MOUSE_LOOK
-/* include/map_copy_signal.h: port/runtime/clock_threads.c */
+/* include/maps/map_copy_signal.h: port/runtime/clock_threads.c */
 #define PORT_MAP_COPY_SIGNAL
-/* include/campaign_players.h, split_screen_detail.h and game_notes.h: port/runtime/console.c */
+/* include/players/campaign_players.h, split_screen_detail.h and game_notes.h: port/runtime/console.c */
 #define PORT_CAMPAIGN_PLAYERS
 #define PORT_SPLIT_SCREEN_DETAIL
 #define PORT_GAME_NOTES
+/* include/maps/level_limits.h: port/runtime/level_data.cpp and level_parts.cpp */
+#define PORT_LEVEL_DATA
 
 #endif /* PORT_MSVC_H */

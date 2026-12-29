@@ -96,7 +96,7 @@ class Lobby(Screens):
     def __init__(self):
         super().__init__()
         self.screens, self.rows = {"5.4": screens.LOBBY}, {"5.4": 0, "3.4": 0}
-        self.side = 0
+        self.side = 0       # which of the lobby's two buttons is chosen: 0 the left one, 1 the right one (the settings)
         self.looks_until_map_list_closes = 0
         self.frozen_looks_left = 0
 
@@ -200,7 +200,7 @@ class Opening(Screens):
             super().tapped(button)
 
 
-class Asked:
+class MadeUpRun:
     """A test run that records faults, reports and requests to close the window."""
 
     def __init__(self, folder):
@@ -240,7 +240,7 @@ def advance_player(player, running, second):
 def play(folder, game, steps, looks=80):
     """Advance STEPS once per simulated second for at most LOOKS seconds.
     Return the player, the GaveUp message or None, and the text of events.tsv."""
-    player = heard(Plans(1, game, Asked(folder)), game)
+    player = heard(Plans(1, game, MadeUpRun(folder)), game)
     running = steps(player)
     fault = None
     for second in range(looks):
@@ -256,7 +256,7 @@ def play(folder, game, steps, looks=80):
 def troubled(folder, game, steps, looks=120):
     """Run STEPS with trouble.py's player until they finish, the player asks to close the window or LOOKS seconds pass.
     Return the run so the caller can check its faults and close count."""
-    run = Asked(folder)
+    run = MadeUpRun(folder)
     player = heard(Troubled(game, run), game)
     running = steps(player)
     for second in range(looks):

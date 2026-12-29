@@ -1,4 +1,12 @@
-"""What a run of the Linux program is given and what it leaves."""
+"""Check what a run of the Linux program is given, what is read from it and what it leaves.
+
+Start with check_settings for the environment, check_files for the file trace, check_progress for the
+counters and check_output for run.log. check_cleanup covers the files a run leaves. check_run_addresses,
+check_thread_readings and check_census_limits cover the names and threads in the report.
+
+The file also checks parts of the link: check_tools for the tools it needs, check_own_libraries and
+check_split_debug for the program file, check_work_call and check_call_plans for redirected calls, and
+check_host_types and check_port_paths for the host's names and the port's source files."""
 
 import argparse
 import io
@@ -15,6 +23,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import mock_open, patch
 
+import source_tree
 import test_settings
 
 from .case import ROOT, built_files, failed, fresh, passed, rel, small_link, verdict
@@ -56,10 +65,11 @@ print(json.dumps({"starts": starts, "run": run([str(script)]).stdout, "Run": Run
 
 
 def check_settings(link, out):
-    """port/test_settings.py: this script's start with every setting that names a drive, a root or a file set to a folder that
-    is not its own. No program the checks start by port/link.py's two ways, or by a copy of this script's environment, gets
-    one of them; each gets the script's own root. And a program of the build folder started with no root, or with one that is
-    the player's, is refused, the others are not."""
+    """Check that no program a check starts gets the settings of the caller (port/test_settings.py).
+    A script starts with every setting that names a drive, a root or a file set to a folder that is not its own. What it
+    starts by port/link.py's two ways (run and Run), or by a copy of its environment, gets none of them. Each gets the
+    script's own root. A program of the build folder started with no root, or with the player's, is refused. The others
+    are not."""
     sdir = fresh(out / "settings")
     child, script = sdir / "child.py", sdir / "said.sh"
     child.write_text(SETTINGS_CHILD)
@@ -287,8 +297,10 @@ extern "C" void __stdcall WORK(void)
 
 
 def entry_faults(link, tables, built, names, name, work, folder, asm):
-    """Faults where the counting entry does not assemble, or jumps elsewhere, with one of the characters a link may put in the
-    place of '@'. (An optimised build's names hold '.', so its link takes the next.)"""
+    """Return the faults where the counting entry does not assemble or jumps to another name than the call's.
+    Try each character a link may put in the place of '@'. An optimized build's names hold '.', so its link takes the next.
+    name is the call as the game object spells it, and work is its plain C name. names maps the names with '@' to the
+    linker's names, and can be empty."""
     text, obj, faults = folder / "other.s", folder / "other.o", []
     for ch in link.LINK_NAME_CHARS:
         spelled = dict((n, n.replace("@", ch)) for n in names) if names else {name: name + ch + "0"}
@@ -346,7 +358,7 @@ def check_work_call(link, compile_cmd, out, drv, asm):
 def check_press(link, out):
     """--press as the lines of the runtime's scripted gamepad (port/runtime/gamepad_script.c, whose own test has what it says of a
     line it cannot read): each press with its hold, half a second where none is given; one that is none goes on as it is."""
-    script = link.pad_script(["a-button@0.6", " start-button@2/0.3, ,nonsense@x"])
+    script = link.joined_presses(["a-button@0.6", " start-button@2/0.3, ,nonsense@x"])
     lines = link.runtime_pad_script(script).splitlines()[1:]
     want = ["0.6 press a-button 0.5", "2 press start-button 0.3", "nonsense@x"]
     return verdict("press", [] if lines == want else ["%r gives %s, expected %s" % (script, lines, want)],
@@ -441,7 +453,9 @@ def check_output(link, out):
 
 
 def loaded_bytes(image):
-    """What the loader takes from an ELF file: each loaded segment's address, flags and bytes, from its program headers."""
+    """List what the loader takes from an ELF file, from its program headers.
+    A loaded segment gives (address, flags, size in memory, its bytes in the file). The header for the program's stack
+    gives ("stack", flags). Flags of 6 mean read and write, but not execute."""
     data = image.read_bytes()
     at, size, count = struct.unpack_from("<I", data, 28)[0], *struct.unpack_from("<HH", data, 42)
     rows = []
@@ -615,7 +629,8 @@ def check_tools(link, probe, out, args):
     if p.returncode != 0 or "MISSING" in "".join(l for l in p.stdout.splitlines(True) if "(optional)" not in l):
         return failed("tools: --check-tools %s: exit %d: %s" % (" ".join(opts), p.returncode, p.stdout[-500:]))
     game = "clang++" if args.compiler == "clang" else "g++"
-    # the game files' compiler; with Microsoft names also llvm-undname, whose absence would leave the keep units out
+    # The game files' compiler. With Microsoft names also llvm-undname, whose absence would leave the keep units out: the
+    # files the link generates to make the compiler emit inline functions that other files call (inline_units.py).
     gone = [game] + (["llvm-undname"] if args.compiler == "clang" and "msvc" in args.target else [])
     tag = "link-test-tools"
     tdir = ROOT / "build" / "port" / tag
@@ -625,7 +640,7 @@ def check_tools(link, probe, out, args):
             shutil.rmtree(tdir)
         env = dict(os.environ, PATH=str(path_without(out, [tool])))
         t0 = time.monotonic()
-        q = subprocess.run([sys.executable, script, "--tag", tag, "--files", "src/actors.cpp"] + opts,
+        q = subprocess.run([sys.executable, script, "--tag", tag, "--files", source_tree.path_of("actors.cpp")] + opts,
                            capture_output=True, text=True, cwd=str(ROOT), env=env, timeout=300)
         took = time.monotonic() - t0
         said = (q.stdout + q.stderr).strip().splitlines()
@@ -649,7 +664,9 @@ def check_tools(link, probe, out, args):
 
 
 def check_progress_summary(link):
-    """Keep one reading per field even when a pair of thread counters shares one phrase."""
+    """Check progress_summary's line for the report and its list of each field's first time and last count.
+    A pair of thread counters shares one phrase in the line, but each keeps its own entry in the list.
+    If the second counter of a pair was not read, the line says nothing of alternate stacks."""
     labels = ["mixer frame", link.WORK_LABEL, *link.THREAD_LABELS, *link.THREAD_LIBRARY_LABELS, "draws"]
     fields = [(label, i, "<I") for i, label in enumerate(labels)]
     rows = [(0, [7, 0, 1, 0, 0, 0, 0]), (1, [0, 2, 1, 0, 2, 1, 3]), (2, [8, 3, 1, 0, 2, 1, 4])]
@@ -669,7 +686,8 @@ def check_progress_summary(link):
 
 
 def check_debug_cleanup(link, out):
-    """Clean stale debug outputs and partial results when the second objcopy command fails."""
+    """Check that split_debug deletes old debug files, and its own partial ones when the second objcopy command fails.
+    The image then stays as it was. A dangling link is left alone."""
     folder = fresh(out / "debug-cleanup")
     image, aside, slim = (folder / ("image" + suffix) for suffix in ("", ".debug", ".slim"))
     image.write_text("original")
@@ -692,7 +710,9 @@ def check_debug_cleanup(link, out):
 
 
 def check_image_bytes(link, out):
-    """Only the call chain reader excludes non-executable segments. Neither reader crosses a segment boundary."""
+    """Check the two readers of a program file's bytes: ImageCode for call chains and image_reader for all loaded segments.
+    Only ImageCode excludes non-executable segments. Neither reader crosses a segment boundary.
+    Also check that replaced_in_image finds the port's function through the first word of a replaced table."""
     image = fresh(out / "image-bytes") / "image"
     data = bytearray(128)
     struct.pack_into("<I", data, 28, 52)
@@ -736,7 +756,8 @@ def check_host_types(link):
 
 
 def check_tracer_child(link):
-    """Only the first PID is needed to read a traced program's counters."""
+    """Check how the traced program's PID is read from the list of the tracer's children.
+    ProgressReader needs only the first PID. run_children returns them all, or none if one is malformed."""
     reader = link.ProgressReader(SimpleNamespace(pid=21), [], True, [], None, 0)
     for children, expected, all_ids in (("", None, []), ("22 23", 22, [22, 23]), ("22 bad", 22, []), ("bad 23", None, [])):
         with patch("builtins.open", mock_open(read_data=children)):
@@ -746,7 +767,11 @@ def check_tracer_child(link):
 
 
 def check_run_addresses(link):
-    """Check both distance limits, equal-address exports and the executable range of a possible caller."""
+    """Check how the addresses of a run get the names of functions.
+    An address 0x100000 bytes or more past the last symbol is outside the program's code (SYMBOL_DISTANCE_LIMIT).
+    An address 0x10000 bytes or more past a library's export does not get its name (EXPORT_OFFSET_LIMIT).
+    Of two exports at the same address, the last gives the name. A return address can belong to a caller only if the
+    byte before it is executable."""
     with link.replaced(text_symbols=lambda image: [(10, "port_link_stub"), (20, "caller")],
                        demangle_all=lambda names: {}, exec_ranges=lambda image: [(10, 30)]):
         names = link.RunNames("test")
@@ -814,7 +839,9 @@ def check_drive_paths(link, out):
 
 
 def check_call_plans(link):
-    """A local definition suppresses a runtime call. Only callers of the sound function get the counter."""
+    """Check the two plans that redirect the game's calls: game_runtime_plan and work_call_plan.
+    A name that some object defines, even for itself alone, is no runtime call. Only callers of the sound function get
+    the counter."""
     game = [{"object": "one"}, {"object": "two"}]
     port = [{"object": "port", "file": "port.c"}]
     tables = {"one": [("work", "U", 0), ("copy", "w", 0), ("own", "U", 0)],
@@ -822,7 +849,7 @@ def check_call_plans(link):
               "port": [("work", "T", 0), ("port_game_copy", "T", 0), ("copy", "U", 0)]}
     host = SimpleNamespace(code={"own"}, helper={}, runtime={})
     rows, renamed = link.game_runtime_plan(tables, game, port, host)
-    if rows != [["copy", "runtime", ["one", "two"], ["port"], "port.c", ""]] or \
+    if rows != [("copy", "runtime", ["one", "two"], ["port"], "port.c", "")] or \
             renamed != {obj: {"copy": "port_game_copy"} for obj in ("one", "two")}:
         return failed("call plans: %s, %s" % (rows, renamed))
     assembly, counted, name = link.work_call_plan(tables, game, {}, "work")
@@ -854,7 +881,8 @@ def check_trace_totals(link, out):
 
 
 def check_runtime_bounds(link):
-    """Keep each report's address width and the direction of the fault from the stack bottom."""
+    """Check the words for a stack overflow: the ends of the stack and how far the fault lies above or below its bottom.
+    runtime_overflow_words pads these addresses to eight digits. overflow_words does not pad them."""
     row = dict(thread=1, main=True, ip=1, esp=0x2000, address=0x1001, low=0x1000, high=0x2000, kb=4)
     for below, side in ((-1, "above"), (0, "below"), (1, "below")):
         row["below"] = below
@@ -889,8 +917,8 @@ def check_script_settings(link):
     """A script defaults to no gamepads but keeps an explicit setting, including an empty value."""
     for value in (None, "", "1"):
         with patch.dict(os.environ, {} if value is None else {"HALO2_PORT_GAMEPADS": value}, clear=True):
-            default = link.run_settings(None, "root", None, None)
-            scripted = link.run_settings(None, "root", "script", None)
+            default = link.run_environment(None, "root", None, None)
+            scripted = link.run_environment(None, "root", "script", None)
         if "HALO2_PORT_GAMEPADS" in default or scripted.get("HALO2_PORT_GAMEPADS") != ("0" if value is None else value):
             return failed("script settings: %r" % scripted)
     return passed("script settings: defaults, empty value and explicit gamepads")
@@ -972,3 +1000,142 @@ def check_census_limits(link):
     if "1 with no row" not in link.census_summary(census) or "started past" in link.census_thread_words(census, 11):
         return failed("census limits: inferred the origin of a thread after the table filled")
     return passed("census limits: one stored row in three attempts and two successful mask reads")
+
+
+def check_nm_fields(link):
+    """Keep spaces in a function name and require an address and size for each data symbol."""
+    def symbols(command):
+        if "--defined-only" not in command:
+            return SimpleNamespace(stdout="")
+        if "-S" in command:
+            return SimpleNamespace(stdout="20 4 V weak\n10 8 b local\n30 B no_size\n40 zz D bad\n")
+        return SimpleNamespace(stdout="10 t two words\n20 V weak\n30 W call\nzz T bad\n\n")
+
+    with link.replaced(run=symbols, exec_ranges=lambda path: [(16, 48)]):
+        data, code = link.data_symbols("test"), link.text_symbols("test")
+    if data != [(16, 8, "local"), (32, 4, "weak")] or code != [(16, "two words")]:
+        return failed("nm fields: %s, %s" % (data, code))
+    return passed("nm fields: data sizes, weak definitions, names with spaces and executable ranges")
+
+
+def check_progress_offsets(link, out):
+    """Read a mixer offset and reject a failed compile, failed helper or incomplete list of fields."""
+    folder = fresh(out / "progress-offsets")
+    mixer = next(field for field in link.PROGRESS_FIELDS if field.label == "mixer frame")
+    symbols = SimpleNamespace(stdout="10 b sound_device\n20 V sound_device\n")
+    missing = ([], "not read: mixer frame")
+    for compile_status, status, text, want in (
+            (1, 0, "4 8", missing), (0, 1, "4 8", missing), (0, 0, "", missing), (0, 0, "4 2", missing),
+            (0, 0, "4 8", ([("mixer frame", 20, "<Q")], ""))):
+        helper = SimpleNamespace(returncode=status, stdout=text)
+        with link.replaced(PROGRESS_FIELDS=(mixer,), run=lambda cmd: SimpleNamespace(returncode=compile_status)), \
+                patch("subprocess.run", side_effect=[symbols, helper]) as run:
+            got = link.progress_fields("test", folder)
+        if got != want or run.call_count != (1 if compile_status else 2):
+            return failed("progress offsets: %s, %s, %r gave %s" % (compile_status, status, text, got))
+    return passed("progress offsets: mixer address, incomplete output, unsupported size and failed commands")
+
+
+def check_library_frames(link):
+    """Report distinct library calls by export, excluding the program itself and names that only look like exports."""
+    maps = [(0, 10, "rw-p", 0, "[stack]"), (10, 20, "rw-p", 0, "[stack:17]"),
+            (20, 30, "r-xp", 0, "/image"), (30, 40, "r-xp", 0, "/lib.so"),
+            (40, 50, "r--p", 0, "/data (after its exported name)")]
+    exports = SimpleNamespace(stdout="1 i jump@@v1\n2 T next\n")
+    with link.replaced(text_symbols=lambda image: [], exec_ranges=lambda image: [], _DYNAMIC_SYMBOLS={}), \
+            patch("subprocess.run", return_value=exports):
+        names = link.RunNames("/image", maps=maps)
+        frames = names.host_frames([1, 11, 21, 31, 32, 32, 41, 34])
+        if frames != ["0x0000001f (the host library lib.so+0x1 (after its exported jump+0x0))",
+                      "0x00000021 (the host library lib.so+0x3 (after its exported next+0x1))"]:
+            return failed("library frames: %s" % frames)
+        if any(link.host_place(maps, at) != "the main thread's stack" for at in (0, 10)):
+            return failed("library frames: unnamed stack")
+    return passed("library frames: both stack forms, indirect and versioned exports, repeats and non-code mappings")
+
+
+def check_run_sources(link):
+    """A known source wins over the stand-in prefix. Keep both fallbacks when the source is unknown."""
+    symbols = [(1, "port_link_thread_begin"), (3, link.WORK_ENTRY), (5, "port_link_stub"), (7, "other")]
+    sources = {"port_link_thread_begin": "port/link/thread_start.c", link.WORK_ENTRY: "work-call.s"}
+    with link.replaced(text_symbols=lambda image: symbols, exec_ranges=lambda image: [], demangle_all=lambda names: {}):
+        names = link.RunNames("test", symbol_sources=sources)
+    for (at, name), file in zip(symbols, ("port/link/thread_start.c", "work-call.s", "stand-ins.s", "the host's code")):
+        if names.where(at) != "%s+0x0 (%s)" % (name, file):
+            return failed("run sources: " + names.where(at))
+    return passed("run sources: known definitions, stand-ins and host code")
+
+
+def check_drive_mapping(link, out):
+    """A mapped drive is kept. An empty setting uses the run's folder and permits cleanup."""
+    folder = fresh(out / "drive-mapping")
+    root, before, shown = link.run_root(None, folder)
+    for letter in "az":
+        (root / letter).mkdir()
+    with patch.dict(os.environ, {"HALO2_PORT_DRIVE_A": str(folder), "HALO2_PORT_DRIVE_Z": ""}, clear=True):
+        drives = link.drive_folders(root)
+        if len(drives) != 26 or drives["a"] != str(folder) or drives["z"] != str(root / "z") or shown != rel(root):
+            return failed("drive mapping: wrong folders")
+        if link.drive_summary(root) != "a: HALO2_PORT_DRIVE_A, z: empty" or link.run_made_folders(root, before) != ["z"]:
+            return failed("drive mapping: summary and cleanup disagree")
+        trace = folder / "trace"
+        trace.write_text('1 open("%s/one", O_RDWR) = 3\n2 creat("%s/two", 0666) = 4\n'
+                         '1 openat(AT_FDCWD, "%s/three", O_WRONLY <unfinished ...>\n'
+                         '2 openat2(5, "%s/four", {flags=O_RDONLY}, 24) = -1 ENOENT\n'
+                         '1 <... openat resumed>) = -1 EACCES\n' % ((folder,) * 4))
+        rows, other = link.traced_files(trace, root)
+        if other or rows != [("a", "four", 1, 1, 0, "ENOENT", -1, "missing"),
+                             ("a", "three", 1, 1, 1, "EACCES", -1, "missing")]:
+            return failed("drive mapping: %s, %s" % (rows, other))
+    return passed("drive mapping: set and empty values, cleanup and directory-relative trace calls")
+
+
+def check_thread_symbols(link):
+    """Find both thread variables by name and check exports again when the same program is linked twice."""
+    rows = "1000 00000018 B %s\n" % link.THREAD_TABLE
+    counter = "2000 00000004 D %s\n" % link.THREAD_TABLE_TAKEN
+    symbols = SimpleNamespace(stdout="")
+    with patch("subprocess.run", return_value=symbols):
+        for text in ("", rows, counter):
+            symbols.stdout = text
+            if link.thread_table("image") is not None:
+                return failed("thread symbols: found an incomplete table")
+        symbols.stdout = counter + "3000 00000008 B other\n" + rows
+        if link.thread_table("image") != dict(address=0x1000, rows=3, taken=0x2000):
+            return failed("thread symbols: wrong table address, capacity or counter")
+        symbols.stdout = "3000 T pthread_create@@version\n"
+        if not link.image_exports("image", link.THREAD_WRAP):
+            return failed("thread symbols: missed a versioned export")
+        symbols.stdout = ""
+        if link.image_exports("image", link.THREAD_WRAP):
+            return failed("thread symbols: kept an earlier export")
+    return passed("thread symbols: complete and incomplete tables and a changed export")
+
+
+def check_exit_fault_order(link):
+    """Only the first fault after exit starts belongs in the time limit note."""
+    before, first, second = ["port link: signal 0x0000000b at 0x%08x, address 0x00000000\n" % place
+                             for place in (1, 2, 3)]
+    exit_line = "port link: time limit: the run ends through exit, status 5\n"
+    ended = dict(status=99, seconds=1)
+    note = link.time_end_note(ended, before + exit_line + first + second)
+    if "signal 11 in 0x00000002" not in note or "signal 11" in link.time_end_note(ended, before + exit_line):
+        return failed("exit fault order: " + note)
+    return passed("exit fault order: first fault after exit began")
+
+
+def check_report_calls(link, out):
+    """Check the separate file limits for the runtime table and warning, and the full caller count in results.json."""
+    game = [(name, name + ".cpp") for name in "gfedcba"]
+    step = small_link(fresh(out / "report-calls"), built=game, microsoft=True)
+    step.tables = {obj: [("copy", "U", 0)] for obj, _ in game}
+    step.host = SimpleNamespace(code={"copy"}, helper={}, runtime={"copy": "lib"})
+    link.point_runtime_calls(step)
+    link.list_runtime_calls(step)
+    row = (step.out / "runtime-calls.tsv").read_text().splitlines()[1]
+    warning = step.lines["unanswered"][0]
+    if row != "copy\truntime\tthe host: lib\t7\t0\ta.cpp, b.cpp, c.cpp, d.cpp, e.cpp, f.cpp" or \
+            "copy (a.cpp, b.cpp, c.cpp)" not in warning or \
+            step.record["game_runtime"] != {"copy": {"defined by": "lib", "game objects": 7}}:
+        return failed("report calls: %s, %s, %s" % (row, warning, step.record))
+    return passed("report calls: six files in the table, three in the warning and all callers counted")

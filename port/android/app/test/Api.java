@@ -1,4 +1,6 @@
-// Ask javac which overload and which field each source expression uses.
+// List every Android and Java member that the app's sources use, for api.py to check against the app's minimum API.
+// The arguments are the boot class path and then the source files.
+// javac tells which overload and which field each source expression uses.
 // Looking only at the class files would miss inlined constants.
 import com.sun.source.tree.*;
 import com.sun.source.util.*;
@@ -38,6 +40,7 @@ public class Api extends TreePathScanner<Void, Integer> {
 
     // Print the enclosing API guard, declaring class, member and source location
     // for api.py. Zero means there is no enclosing guard.
+    // Leave out the app's own members and those of an array, such as length, whose owner javac calls Array.
     private void check(int minimum) {
         Element element = trees.getElement(getCurrentPath());
         if (element == null || !(element.getEnclosingElement() instanceof TypeElement owner))

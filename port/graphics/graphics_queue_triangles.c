@@ -24,7 +24,13 @@
    PORT_QUEUED_LEAST. Only draws of thousands of triangles one after the other
    reach PORT_QUEUED_MOST. A new draw's buffer that would go past that waits
    until the queue is drawn to its end and the memory of every other place in
-   the queue is given back. A small draw that would is not put behind another. */
+   the queue is given back. A small draw that would is not put behind another.
+
+   If the queue cannot get memory for a draw, the device draws it at once
+   (port_raster_alone in graphics_queue.c). It first tries to fit the whole
+   draw in its own buffer. If that fails, it draws the triangles in pieces.
+   port_triangles_piece has fixed storage for one piece, so no draw is
+   missing from the picture. */
 
 #define _GNU_SOURCE
 
@@ -33,27 +39,34 @@
 
 #include "graphics_queue.h"
 
-/* the first memory a place gets */
+/* the least memory a place gets, in bytes */
 #define PORT_QUEUED_LEAST (16u << 10)
-/* the corners' numbers lie before the vertices, up to a cache line's end; a
-   draw that others may join has room for those of the most they can make */
+/* The bytes that the corners' numbers of COUNT triangles take, rounded up to
+   a whole cache line. They lie before the vertices. For a draw that others
+   may join, COUNT is the most triangles they can make together. */
 #define PORT_QUEUED_CORNERS(count) (((size_t)(count) * sizeof(unsigned[3]) + 63) & ~(size_t)63)
 
 unsigned long port_queued_bytes, port_queued_bytes_most;
 
-/* ---- the vertices a list's triangles have, numbered from 0 ---- */
+/* ---- Number the vertices from 0 for a new draw or from the next free
+   vertex number when adding to a draw. ---- */
 
-/* the list at hand: its triangles by the new numbers, and where each of its
-   USED vertices comes from: a number among the list's own vertices, or, of
-   triangles written out, a corner after another */
+/* The list at hand, as port_number_vertices leaves it. CORNERS has its
+   triangles by the new numbers, and USED is how many vertices they have.
+   FROM has, for each of these vertices in turn, its number among the list's
+   own vertices. FROM is not filled for triangles written out: there, vertex I
+   is corner I % 3 of triangle I / 3. */
 static struct
 {
 	unsigned (*corners)[3];
 	unsigned *from;
 	unsigned room, used;   /* triangles there is room for; vertices */
 } port_numbered;
-/* the new number of each of the device's vertices, counted on from draw to
-   draw: one before the draw's first is an earlier draw's */
+/* The new number of each of the device's vertices. The numbers go on from
+   draw to draw, so nothing has to be cleared between draws: a number below
+   the draw's first one (BASE in port_number_vertices) is an earlier draw's,
+   and the vertex has none yet in this draw. Before the numbers would run out,
+   all are cleared and start at 1 again. */
 static unsigned *port_new_number;
 static unsigned port_new_number_room, port_new_number_next = 1;
 
@@ -157,8 +170,22 @@ static inline __attribute__((always_inline)) void port_vertex_stream(struct port
 	_mm_stream_ps(&to->fog, _mm_load_ss(fog));
 }
 
-/* the numbered vertices and triangles behind those the memory has. Out of line, so that a sampled run shows the copy
-   under this name */
+static inline __attribute__((always_inline)) void port_vertex_of_device(struct port_band_vertex *to,
+	struct port_vertex_out const *v)
+{
+	port_vertex_stream(to, _mm_loadu_ps(&v->x), v->color, v->specular, v->texture, &v->fog);
+}
+
+/* corner K of a triangle written out */
+static inline __attribute__((always_inline)) void port_vertex_of_triangle(struct port_band_vertex *to,
+	struct port_triangle const *t, unsigned k)
+{
+	port_vertex_stream(to, _mm_setr_ps(t->x[k], t->y[k], t->z[k], t->w[k]), t->color[k], t->specular[k], t->texture[k],
+		&t->fog[k]);
+}
+
+/* Copies the vertices and triangles just numbered (port_numbered) into Q's memory, behind those it has, and adds them to
+   Q's counts. The caller has made room for them. Out of line, so that a sampled run shows the copy under this name. */
 static __attribute__((noinline)) void port_queued_triangles_copy(struct port_queued_triangles *q,
 	struct port_triangle_list const *list)
 {
@@ -168,21 +195,34 @@ static __attribute__((noinline)) void port_queued_triangles_copy(struct port_que
 		(size_t)list->count * sizeof(*port_numbered.corners));
 	for (i = 0; i < port_numbered.used; i++)
 		if (list->triangles)
-		{
-			struct port_triangle const *t = &list->triangles[i / 3];
-			unsigned const k = i % 3;
-			port_vertex_stream(&to[i], _mm_setr_ps(t->x[k], t->y[k], t->z[k], t->w[k]), t->color[k], t->specular[k],
-				t->texture[k], &t->fog[k]);
-		}
+			port_vertex_of_triangle(&to[i], &list->triangles[i / 3], i % 3);
 		else
-		{
-			struct port_vertex_out const *v = &list->vertices[port_numbered.from[i]];
-			port_vertex_stream(&to[i], _mm_loadu_ps(&v->x), v->color, v->specular, v->texture, &v->fog);
-		}
+			port_vertex_of_device(&to[i], &list->vertices[port_numbered.from[i]]);
 	/* (seen before the place is published: port_raster_place_filled) */
 	_mm_sfence();
 	q->used += port_numbered.used;
 	q->band_list.count += list->count;
+}
+
+void port_triangles_piece(struct port_band_triangles *piece, struct port_triangle_list const *list, unsigned from)
+{
+	enum { PORT_PIECE_TRIANGLES = 32 };
+	static struct port_band_vertex __attribute__((aligned(64))) vertices[3 * PORT_PIECE_TRIANGLES];
+	static unsigned corners[PORT_PIECE_TRIANGLES][3];
+	unsigned t, k;
+	for (t = 0; t < PORT_PIECE_TRIANGLES && from + t < list->count; t++)
+		for (k = 0; k < 3; k++)
+		{
+			corners[t][k] = 3 * t + k;
+			if (list->triangles)
+				port_vertex_of_triangle(&vertices[3 * t + k], &list->triangles[from + t], k);
+			else
+				port_vertex_of_device(&vertices[3 * t + k], &list->vertices[list->corners[from + t][k]]);
+		}
+	_mm_sfence();
+	piece->vertices = vertices;
+	piece->corners = (unsigned const (*)[3])corners;
+	piece->count = t;
 }
 
 /* ---- the memory ---- */
@@ -226,7 +266,9 @@ static int port_queued_memory(struct port_queued_triangles *q, size_t room, size
 	return 1;
 }
 
-/* room for a draw of BYTES; nothing of the old one is kept, whose triangles are drawn */
+/* Makes sure that the place has room for a draw of BYTES. Returns 0 without memory for it. Nothing of the old draw is
+   kept, as its triangles are drawn. Where the buffers together would pass PORT_QUEUED_MOST, it first waits for the whole
+   queue and gives back the other places' memory (port_raster_lists_empty). */
 static int port_queued_room_for(struct port_queued_triangles *q, size_t bytes)
 {
 	size_t room = PORT_QUEUED_LEAST;

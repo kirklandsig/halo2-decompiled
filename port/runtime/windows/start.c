@@ -1,6 +1,8 @@
 /* port/runtime/windows/start.c: the program's start on Windows. port_windows_start is the image's entry point: it sets the
    crash report, makes the C library's arguments and environment, gets the program its fixed places in memory, runs the
-   constructors and main, and ends with main's result. What the two C libraries differ in is in start_msvcrt.c and
+   constructors and main, and ends with main's result. When a player started the program, the launcher
+   (port/runtime/launch_windows.c) takes over before the fixed places, and this process ends with the launcher's status.
+   What the two C libraries differ in is in start_msvcrt.c and
    start_ucrtbase.c.
 
    The start-up is one object, in parts by subject, in the order in which they build on each other:
@@ -141,6 +143,7 @@ void __cdecl port_windows_start(void)
 	for (p = &port_first_initializer + 1; p < &port_last_initializer; p++)
 		if (*p)
 			(*p)();
+	/* Only a run with a time limit says that main begins. port/winplay/faults.py looks for the line. */
 	if (seconds > 0)
 		port_say("port windows: start-up done; calling main\n");
 	status = main(argc, argv, environment);

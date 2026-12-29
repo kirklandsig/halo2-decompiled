@@ -12,7 +12,8 @@ StepKey = collections.namedtuple("StepKey", "goal number")     # a step of a wai
 
 
 def device_value(reads, n):
-    """How far the device with script object number n has come, 0 to 1, or None."""
+    """Return the position of the device with script object number n, or None if no finite float is available.
+    The normal range is 0 to 1. The reading can fall outside that range."""
     v = reads.get(watches.device_specs(n).position)
     if isinstance(v, (bytes, bytearray)) and len(v) == 4:
         v = struct.unpack("<f", v)[0]
@@ -21,7 +22,9 @@ def device_value(reads, n):
 
 class Conditions:
     """Checks whether a condition ends the current step and returns the reason, or None to keep waiting.
-    holds dispatches a (name, arguments...) condition to its until_ method."""
+    holds dispatches a (name, arguments...) condition to its until_ method.
+    After "again", "lost" or "dropped" the wait starts again at its first step. After any other condition it goes on
+    (LaterPlay.step_ends)."""
 
     def holds(self, condition, at):
         name, *numbers = condition
@@ -60,12 +63,17 @@ class Conditions:
             seen[n] = at.tick
         return "script %d is over" % n if seen.get(n, at.tick) < at.tick else None
 
+    def until_checkpoint(self, at):
+        made = self.s.get("checkpoint")
+        return "the game has made its checkpoint" if made is not None and at.since <= made <= at.tick else None
+
     # ---- the unit
 
     def until_ticks(self, at, n):
         return "%d ticks waited" % (at.tick - at.since) if at.tick - at.since >= n else None
 
     def until_presses(self, at, n):
+        """Whether the button was held at least n times at this step's control, the last time more than 45 ticks ago."""
         use = self.s.get("later_use") or {}
         return "%d presses" % use["all"] if use.get("t", -1) >= at.since and use["all"] >= n and \
                 at.tick - self.s.get("used_at", at.tick) > 45 else None

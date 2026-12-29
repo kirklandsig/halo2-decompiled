@@ -34,7 +34,8 @@ final class PadList {
 
     // Write the line anew. The argument has what name() returned for each gamepad that Android lists now, by Android's
     // number for the device.
-    // Those that were used and are gone come last, each once however often it came and went.
+    // Gamepads that the player used and that are now gone come last.
+    // Omit a repeat if the line already has the same name, maker, product and player number.
     void update(Map<Integer, String> listed) {
         List<String> words = new ArrayList<>();
         for (Map.Entry<Integer, String> one : listed.entrySet())

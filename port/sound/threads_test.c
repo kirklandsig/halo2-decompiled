@@ -13,7 +13,8 @@
                 error if the alternate signal stack is enabled (Linux)
 
    The first two print CLOCK_THREAD or FEED_THREAD with the word and what was
-   found, then DONE. */
+   found, then DONE. "clock" first prints LIVE, with 1 if a host output is open
+   and 0 if not. The clock's thread runs only with one. */
 #include "checks.h"
 #include "host_output.h"
 #include "voice_source.h"
@@ -75,9 +76,11 @@ static void visit(void)
         deep(0);
 }
 
-/* The clock's thread: the mixer's call to the speakers' voice for each block.
-   On Linux the link puts this in front of it (test_threads.py wraps the name).
-   The Windows program is linked without voice_source.c, and this is it. */
+/* Calls visit() on the clock's thread, where the mixer calls sound_voice_mix
+   for each block. On Linux the linker sends that call to __wrap_sound_voice_mix,
+   which then calls the real function (test_threads.py asks for the wrap). The
+   Windows program is linked without voice_source.c, so the sound_voice_mix here
+   takes its place and mixes nothing. */
 #ifdef _WIN32
 void SOUND_VOICE_CALL sound_voice_mix(struct sound_mix *mix, unsigned frames)
 {

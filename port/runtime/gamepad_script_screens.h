@@ -119,7 +119,7 @@ static void port_script_look_front(struct port_script_front *front)
 	if (!screen)
 		return;
 	front->screen = port_script_long(screen, PORT_GAME_SCREEN_ID);
-	/* the game's own rule (window_channel_can_accept_input): the focus lies
+	/* the game's own rule (channel_window_can_accept_input): the focus lies
 	   within the screen, which is neither opening nor closing. (The count of 32,
 	   and of 256 above, is for a chain of widgets that does not end) */
 	for (root = widget, depth = 0; root && root != screen && depth < 32; depth++)

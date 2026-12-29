@@ -66,7 +66,10 @@ def test_earlier_names(tmp_path):
 
 
 def test_inline_variants(tmp_path, monkeypatch):
-    """The attempt count and keep.tsv must agree, with the exact name winning when both are present."""
+    """The names counted for an attempt and the rows of keep.tsv must agree.
+
+    A constructor or destructor has two variants of its name, with C1 or C2 and with D1 or D2. An object that emits the
+    other variant counts too. The exact name wins when both are present."""
     ctor, dtor = "_ZN1AC1Ev", "_ZN1AD1Ev"
     symbols = [(name, "W", 1) for name in ("_ZN1AC2Ev", "_ZN1AD2Ev", dtor)]
     link = SimpleNamespace(out=tmp_path, symbols_of_file={"a.cpp": []})
@@ -137,7 +140,8 @@ def test_table_replacement(tmp_path, monkeypatch):
 def test_left_out_cells(tmp_path):
     """Keep a compiler error with tabs and line breaks in one cell."""
     path = tmp_path / "left.tsv"
-    port_files.write_left_out(path, [("linux", "x.c", "", "yes", "", "one\ttwo\nthree", "")])
+    row = port_files.LeftOut("linux", "x.c", "", fails="yes", error="one\ttwo\nthree")
+    port_files.write_left_out(path, [row])
     assert path.read_text().splitlines()[1] == "linux\tx.c\t\tyes\t\tone two three\t"
 
 
@@ -152,7 +156,10 @@ def test_work_call_names():
 
 
 def test_frame_chain_stops(monkeypatch):
-    """Include the last executable byte and stop at the first gap, unknown symbol or stand-in."""
+    """The chain includes a caller at the last executable byte, and ends at the first address that is no caller.
+
+    The byte before each address is looked up. 9 leads to a byte before the first symbol, 11 into a stand-in of the
+    link and 31 past the executable bytes."""
     monkeypatch.setattr(run_names, "text_symbols", lambda image: [(10, "port_link_test"), (20, "outer")])
     monkeypatch.setattr(run_names, "exec_ranges", lambda image: [(5, 30)])
     monkeypatch.setattr(run_names, "demangle_all", lambda names: {})
@@ -284,3 +291,21 @@ def test_nm_readers(tmp_path, monkeypatch):
     assert progress.progress_fields("test", tmp_path) == ([(progress.WORK_LABEL, 2, "<I")], "")
     assert run_threads.image_exports("test", "thread")
     assert not run_threads.image_exports("test", "v1")
+
+
+def test_replacement_report(tmp_path, monkeypatch):
+    """Keep a withdrawn replacement out of the count and leave room for both image columns without a program."""
+    link = SimpleNamespace(out=tmp_path, record={}, tables={}, unlink={}, port_built=[], write_list=Mock(), tell=Mock())
+    rows = [["kept", "p.c", "4", "g.cpp", "8", "replaced (the sizes differ)"],
+            ["lost", "p.c", "4", "g.cpp", "4", "not replaced: copy failed"],
+            ["also_kept", "p.c", "4", "g.cpp", "4", "replaced"]]
+    monkeypatch.setattr(replacements, "data_symbols", lambda image: [])
+    monkeypatch.setattr(replacements, "image_reader", lambda image: lambda at, size: None)
+    for image in (None, tmp_path / "program"):
+        link.replaced = [row.copy() for row in rows]
+        replacements.list_replaced(link, image)
+        table = list(link.write_list.call_args.args[2])
+        verdict = "" if image is None else "not checked: the image does not hold its bytes"
+        assert [list(row) for row in table] == [rows[0] + ["", verdict], rows[1] + ["", ""], rows[2] + ["", verdict]]
+        assert link.record["replaced"] == ["kept", "also_kept"]
+        assert "1 marked but not replaced: lost (not replaced: copy failed)" in link.tell.call_args.args[1]

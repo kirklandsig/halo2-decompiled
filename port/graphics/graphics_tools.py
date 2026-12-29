@@ -75,10 +75,10 @@ def run(cmd, log, **kw):
     return p
 
 
-def processor_seconds(process):
+def processor_seconds(pid):
     """The processor time that all threads of a running process have used, or None where the system has no /proc."""
     try:
-        stat = pathlib.Path("/proc/%d/stat" % process).read_text()
+        stat = pathlib.Path("/proc/%d/stat" % pid).read_text()
     except OSError:
         return None
     # The name in brackets may contain spaces. User and system time are the 12th and 13th fields after it.
@@ -215,7 +215,8 @@ def runtime_cc():
 
 
 def compile_objects(jobs, objdir, label, log):
-    """Compile each (command, source, prefix) in order. Report the first failure and return None."""
+    """Compile each (command, source, prefix) and return the object paths in job order.
+    Stop at the first failure, report it and return None."""
     objects = []
     for cc, src, prefix in jobs:
         name = str(src.relative_to(ROOT))
@@ -272,8 +273,8 @@ def build_window_archive(log):
 
 
 def build_game_sources(sources, log):
-    """compiles the game sources a game test links; returns their objects,
-    or the first error when the compiler layer cannot compile one"""
+    """Compile the game sources a game test links. Return (object paths, None),
+    or (None, the first error) when the compiler layer cannot compile one."""
     objdir = OUT / "game"
     objdir.mkdir(parents=True, exist_ok=True)
     objs = []
@@ -288,8 +289,9 @@ def build_game_sources(sources, log):
 
 
 def run_test(test, objs, log, env=None, tag=None):
-    """builds, links and runs one test program; env and tag give a run its
-    own environment and its own output file"""
+    """Build, link and run one test program. Return its record (test_result),
+    or None if it does not build. env and tag give a run its own environment
+    and its own output file."""
     exe = build_test(test, objs, log)
     return exe and run_built(exe, log, env, tag)
 
@@ -324,13 +326,17 @@ WATCHED = {"folder": None, "runs": 0, "faults": [], "lock": threading.Lock()}
 
 
 def test_result(output, status):
-    """Group checks by name in output order and record whether the test reached its done line."""
-    calls = {}
+    """Return the record of a test's run.
+    "checks" groups the PASS and FAIL lines by their second word, in output order,
+    as {word: [(PASS or FAIL, the rest of the line)]}. "status" is the exit code
+    or "timeout". "done" says whether the test reached its done line. "output" is
+    the text itself."""
+    checks = {}
     for line in output.splitlines():
         m = re.match(r"^(PASS|FAIL) (\S+) (.*)$", line)
         if m:
-            calls.setdefault(m.group(2), []).append((m.group(1), m.group(3)))
-    return {"calls": calls, "status": status, "done": "\ndone " in "\n" + output, "output": output}
+            checks.setdefault(m.group(2), []).append((m.group(1), m.group(3)))
+    return {"checks": checks, "status": status, "done": "\ndone " in "\n" + output, "output": output}
 
 
 def run_built(exe, log, env=None, tag=None, shapes="0", words=()):
@@ -362,7 +368,9 @@ def run_built(exe, log, env=None, tag=None, shapes="0", words=()):
 
 
 def run_host_test(test, objs, log, tag=""):
-    """builds, links and runs one host C test (HOST_TESTS); tag names another build of the device's"""
+    """Build, link and run one host C test (HOST_TESTS) and return its record (test_result).
+    Return None if compilation or linking fails or the compiler writes diagnostics.
+    tag identifies the device build under test."""
     exe = compile_and_link_test(test, objs, log, RUNTIME_CC, tag, require_clean=True)
     if exe is None:
         return None
@@ -376,6 +384,9 @@ def run_host_test(test, objs, log, tag=""):
     return test_result(output, status)
 
 
+BMP_HEADER_BYTES = 14 + 40  # File header and bitmap information header written by graphics_frame_file.c.
+
+
 def picture_rows(path):
     """the pixels of a frame file (a 32-bit bitmap picture, bottom row
     first) as (width, height, bytes from the top row down), or None"""
@@ -383,7 +394,7 @@ def picture_rows(path):
         data = path.read_bytes()
     except OSError:
         return None
-    if len(data) < 54 or data[:2] != b"BM" or int.from_bytes(data[28:30], "little") != 32:
+    if len(data) < BMP_HEADER_BYTES or data[:2] != b"BM" or int.from_bytes(data[28:30], "little") != 32:
         return None
     start = int.from_bytes(data[10:14], "little")
     width = int.from_bytes(data[18:22], "little")
@@ -419,6 +430,8 @@ def drawn_lines(output):
 
 def frame_file_known(frame_file, picture, frames, drawn):
     """Check the picture against the frame number and size in its notes.
+    picture is what picture_rows returns. frames holds the test's "frame" lines
+    as {number: (width, height, checksum)}, drawn its "drawn" lines (drawn_lines).
     Match the size and checksum against the frame line, or the checksum alone
     against the drawn line. Return (matched, frame number, explanation)."""
     notes = pathlib.Path(str(frame_file) + ".txt")

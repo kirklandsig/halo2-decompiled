@@ -1,9 +1,9 @@
 """What a level has in it: vehicles, weapons and equipment, and what a player carries."""
 import struct
 
-from measures.layout import HEADER_SIZE, OBJECTS, POOL_MAXIMUM, UNIT_GRENADES, UNIT_LIFE, UNIT_WEAPONS
+from measures.layout import HEADER_SIZE, OBJECTS, UNIT_GRENADES, UNIT_LIFE, UNIT_WEAPONS
 from runner.memory import read_block, read_word
-from runner.screens import POOL_DATA
+from runner.screens import POOL_DATA, POOL_MAXIMUM
 
 OBJECTS_MOST = 0x1000      # largest object pool accepted by the census
 # Each object header holds its kind at byte 3 and ends with the four-byte object address.
@@ -35,20 +35,25 @@ def weapon_indices(raw):
 
 def level_census(probe):
     """Count vehicles, weapons and equipment by tag number, or return None if the object pool is unreadable.
-    Include the measured player's life, shield, weapons and grenades when available."""
+    The result has a sorted list of [tag number, count] under each name in KINDS. When the measured player's unit can be
+    read, it also has "life" (body and shield), "carried" (the weapons' tag numbers) and "grenades" (two counts)."""
     pool = read_word(probe.mem, probe.at(OBJECTS))
-    count, data = ((read_word(probe.mem, pool + POOL_MAXIMUM), read_word(probe.mem, pool + POOL_DATA)) if pool
-                   else (None, None))
+    if not pool:
+        return None
+    count = read_word(probe.mem, pool + POOL_MAXIMUM)
+    data = read_word(probe.mem, pool + POOL_DATA)
     raw = read_block(probe.mem, data, count * HEADER_SIZE) if count and count <= OBJECTS_MOST else None
     if raw is None:
         return None
-    tags, kinds = {}, dict((name, {}) for name in KINDS.values())
+    tags, kinds = {}, {name: {} for name in KINDS.values()}
     for i, (kind, at) in enumerate(OBJECT_HEADER.iter_unpack(raw)):
         if at and kind in KINDS:
             tag = read_word(probe.mem, at)
-            tags[i] = tag & 0xffff if tag is not None else None
-            kinds[KINDS[kind]][tags[i]] = kinds[KINDS[kind]].get(tags[i], 0) + 1
-    out = dict((name, sorted([k, n] for k, n in found.items())) for name, found in kinds.items())
+            number = tag & 0xffff if tag is not None else None
+            tags[i] = number
+            counts = kinds[KINDS[kind]]
+            counts[number] = counts.get(number, 0) + 1
+    out = {name: sorted([number, count] for number, count in counts.items()) for name, counts in kinds.items()}
     unit = (probe.control() or (-1,))[0]
     if unit == -1:
         return out

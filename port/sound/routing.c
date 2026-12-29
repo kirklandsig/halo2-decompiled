@@ -1,8 +1,11 @@
 /* Routes a block of samples to speakers, rooms and input buffers.
    Start at sound_route_paths for the source's level and position.
    Then follow route_one to the destination of each route. A route is one
-   entry in the voice's list, with a bin and a level. A placed sound's
-   position sets its levels. Each changing level glides to its new value.
+   entry in the voice's list, with a bin and a level. The bin selects the
+   speakers, the input buffers or the rooms. Each route has space for a
+   gain for the speakers or buffers and a separate gain for each room
+   (struct sound_glide in state.h). A placed sound's position sets its
+   levels. Each changing level glides to its new value.
    See docs/mixing.md, "Levels and the way to the speakers" and "Placed sounds". */
 #include "routing.h"
 #include <float.h>
@@ -17,8 +20,9 @@ double sound_level(double volume)
     return pow(10, volume / 2000.0);
 }
 
-/* Direct and positional bins feed the same four corners. Return sound_output_most
-   for a bin with no speaker of its own, such as the impulse bin. */
+/* Returns the number of the speaker that BIN feeds. Direct and positional
+   bins share the same four corners. A bin with no speaker of its own,
+   such as the impulse bin, gives sound_output_most_channels. */
 static inline __attribute__((always_inline)) unsigned speaker_for_bin(DWORD bin)
 {
     static const unsigned char speakers[] = {
@@ -28,7 +32,7 @@ static inline __attribute__((always_inline)) unsigned speaker_for_bin(DWORD bin)
         [bin_front_left] = speaker_front_left, [bin_front_right] = speaker_front_right,
         [bin_rear_left] = speaker_rear_left, [bin_rear_right] = speaker_rear_right
     };
-    return bin <= bin_last_speaker ? speakers[bin] : sound_output_most;
+    return bin <= bin_last_speaker ? speakers[bin] : sound_output_most_channels;
 }
 
 /* True for either front or rear speaker. In each pair the odd speaker is on the right. */
@@ -119,92 +123,6 @@ static struct sound_pair fold(unsigned speaker)
     }
 }
 
-/* Adds a block times GAIN to a sum. CH selects the input channel for
-   each side. Skip a side with zero gain because most speaker bins feed
-   only one side. With SSE2 double arithmetic the sum starts at positive
-   zero and adding zero leaves it unchanged bit for bit. Wider x87
-   registers can change the last bits. */
-void sound_accumulate(struct sound_pair *dest, const struct sound_pair *in, unsigned frames,
-                      struct sound_pair gain, enum output_side ch)
-{
-    if (gain.left != 0 && gain.right != 0) {
-        for (unsigned i = 0; i < frames; ++i) {
-            dest[i].left += gain.left * (ch == right_channel ? in[i].right : in[i].left);
-            dest[i].right += gain.right * (ch == left_channel ? in[i].left : in[i].right);
-        }
-    } else if (gain.left != 0) {
-        for (unsigned i = 0; i < frames; ++i)
-            dest[i].left += gain.left * (ch == right_channel ? in[i].right : in[i].left);
-    } else if (gain.right != 0) {
-        for (unsigned i = 0; i < frames; ++i)
-            dest[i].right += gain.right * (ch == left_channel ? in[i].left : in[i].right);
-    }
-}
-
-/* Gives the fraction of a straight-line glide still to go at frame K, zero
-   at the last frame and after it. UNIT is one frame's share of the TOTAL
-   frames. glide_gain gives the gain at that point. */
-static double glide_back(unsigned k, unsigned total, double unit)
-{
-    return k < total ? (double)(total - 1 - k) * unit : 0;
-}
-
-static double glide_gain(double from, double to, double back)
-{
-    return to - (to - from) * back;
-}
-
-/* As sound_accumulate, for a gain on its way from FROM to TO: the glide takes
-   TOTAL frames, of which DONE came in the blocks before. A side with no gain
-   at either end is left out. */
-static void accumulate_moving(struct sound_pair *dest, const struct sound_pair *in, unsigned frames,
-                              struct sound_pair from, struct sound_pair to, unsigned done, unsigned total,
-                              enum output_side ch)
-{
-    int left = from.left != 0 || to.left != 0, right = from.right != 0 || to.right != 0;
-    double unit = 1.0 / total;
-    for (unsigned i = 0; i < frames; ++i) {
-        double back = glide_back(done + i, total, unit);
-        if (left)
-            dest[i].left += glide_gain(from.left, to.left, back) * (ch == right_channel ? in[i].right : in[i].left);
-        if (right)
-            dest[i].right += glide_gain(from.right, to.right, back) *
-                             (ch == left_channel ? in[i].left : in[i].right);
-    }
-}
-
-static void accumulate_path(struct sound_pair *dest, const struct sound_pair *in, unsigned frames,
-                            const struct path_gain *gain, enum output_side ch)
-{
-    if (gain->done < gain->total)
-        accumulate_moving(dest, in, frames, gain->from, gain->to, gain->done, gain->total, ch);
-    else
-        sound_accumulate(dest, in, frames, gain->to, ch);
-}
-
-/* Adds the mean of the two sides after their gains to the center or low
-   frequency speaker's sum. Even a mono input buffer can carry different
-   samples on each side, since it sums placed voices with gains of their own. */
-static void accumulate_middle(struct sound_pair *dest, const struct sound_pair *samples, unsigned frames,
-                              const struct path_gain *gain, int low_frequency)
-{
-    double unit = gain->done < gain->total ? 1.0 / gain->total : 0;
-    for (unsigned i = 0; i < frames; ++i) {
-        struct sound_pair scale = gain->to;
-        unsigned frame = gain->done + i;
-        if (frame < gain->total) {
-            double back = glide_back(frame, gain->total, unit);
-            scale.left = glide_gain(gain->from.left, scale.left, back);
-            scale.right = glide_gain(gain->from.right, scale.right, back);
-        }
-        double mean = (samples[i].left * scale.left + samples[i].right * scale.right) * 0.5;
-        if (low_frequency)
-            dest[i].right += mean;
-        else
-            dest[i].left += mean;
-    }
-}
-
 /* Returns whether a corner is one of the two behind the player. */
 static int is_rear(unsigned corner)
 {
@@ -238,25 +156,24 @@ static struct sound_pair *own_speaker(struct sound_mix *mix, unsigned speaker, s
    While all do, the sums are identical bit for bit, so we keep only
    the direct sum. When the first sound supplies different blocks,
    copy the direct sum into the room sum before adding either block.
-   We can copy the whole array because both sums are zero beyond the
-   frames in this mix. Keep separate sums for the rest of the mix. */
+   Keep separate sums for the rest of the mix. */
 void sound_add_bus(LPDIRECTSOUNDBUFFER b, const struct sound_pair *direct, const struct sound_pair *room,
                    unsigned frames, const struct path_gain *gain, enum output_side ch)
 {
     if (b && !b->paused && !b->bus.consumed) {
         b->bus.pending = 1;
         if (direct != room && !b->bus.room_apart) {
-            memcpy(b->bus.room, b->bus.samples, sizeof(b->bus.room));
+            memcpy(b->bus.room, b->bus.samples, frames * sizeof(*b->bus.room));
             b->bus.room_apart = 1;
         }
-        accumulate_path(b->bus.samples, direct, frames, gain, ch);
+        sound_sum_add(b->bus.samples, direct, frames, gain, ch);
         if (b->bus.room_apart)
-            accumulate_path(b->bus.room, room, frames, gain, ch);
+            sound_sum_add(b->bus.room, room, frames, gain, ch);
     }
 }
 
-/* The four corners of a 3D voice: front left 6, front right 7, rear left 8,
-   rear right 9. The game gives each such voice all four at full level
+/* Returns whether BIN is one of the four corners of a 3D voice: front left 6,
+   front right 7, rear left 8, rear right 9. The game gives each such voice all four at full level
    (sound_driver_voice_create_buffer) and leaves its place among them to the
    device, whose light processing for four channels it selects at its start
    (sound_driver_initialize). From then on a corner takes its side's share
@@ -267,13 +184,7 @@ static int positional_bin(DWORD bin)
     return bin >= bin_front_left && bin <= bin_rear_right;
 }
 
-/* The rooms' bin. It takes a 3D voice at its distance's gain, the same on both
-   sides, so a room hears a source as loud whichever way the listener faces.
-   A room averages the two sides, so the pan alone gives it only 0.7071 of
-   the source's level straight ahead and 0.5 directly to one side.
-   That is why the port follows the game's own rule: where it shares a sound
-   among the four corners itself, it gives this bin the root of the four
-   levels' squares added up, with an offset (sound_driver_channel_update, add_sends). */
+/* Returns whether BIN is the one that feeds the rooms. */
 static int rooms_bin(DWORD bin)
 {
     return bin == bin_rooms;
@@ -285,8 +196,10 @@ static int rooms_bin(DWORD bin)
    out from (struct sound_glide) and takes a straight line between the two.
    All that moves does so: a placed voice's corners and its sends to the rooms,
    the level of a stream into its voice or to the speakers, what an input
-   buffer or a room's return sends on, a talker's bins. The glides are part of the port's own placing, so they
-   begin once the game has selected the positional processing.
+   buffer or a room's return sends on, a talker's bins, and the filter for what
+   stands between a placed sound and the listener. The glides are part of the
+   port's own placing, so they begin once the game has selected the positional
+   processing.
 
    A move that comes before the last one has arrived sets out from where the
    gain is, so a level never jumps. A route whose level goes to nothing glides
@@ -424,6 +337,19 @@ static struct sound_pair front_and_rear(const struct voice_settings *v, const st
     return (struct sound_pair){scale[0], scale[1]};
 }
 
+/* The gains of a source of one channel that are still to be added, mostly those of
+   its corners. The shares of a bin that fold gives to both sides, as the center's on
+   two speakers, are kept here too. Each is a gain for one side of a pair of speakers.
+   The four corners of a placed sound take the same samples, and on two speakers they
+   go into the same sum. So they wait here for each other, and one pass over the samples
+   adds a left and a right one, or two of each. A side's gains keep their order, and
+   with it every bit of its sum. */
+struct waiting_corners {
+    struct sound_pair *sum;                     /* where they go */
+    struct side_gain pass[sum_most_passes][2];  /* by the pass and the side */
+    unsigned used[2];                           /* how many each side has */
+};
+
 /* What the routes of one block have in common. */
 struct route_block {
     struct sound_mix *mix;
@@ -438,6 +364,7 @@ struct route_block {
     struct sound_glide *glide;
     uint32_t known, routed; /* the paths that the block before had, and this one's: a bit for each */
     int moved, sounded;     /* any path's gain moved, any route had a level */
+    struct waiting_corners corners;
 };
 
 /* Gives PATH's gain for this block on its way to TO. With glides enabled,
@@ -447,6 +374,24 @@ static struct path_gain block_gain(struct route_block *block, unsigned path, str
     struct path_gain gain;
     block->moved |= glide_path(block->glide, path, to, block->frames, block->known, &block->routed, &gain);
     return gain;
+}
+
+/* What is lost of a placed sound in this block on WAY: 0 is the direct way,
+   1 the one to the rooms, which can lose more with the distance. The game
+   mostly moves this loss by a little at a time. But it gives a new one whole
+   when the listener is suddenly in another place, and a sound that came out
+   from behind a wall in one frame would click. So it glides as the routes'
+   gains do. */
+static struct way_loss loss_on(struct route_block *block, const struct source_settings *source, unsigned way)
+{
+    const struct sound_bands *levels = &source->room_levels[way];
+    double rolloff = way ? fmin(fmax(0, source->environment.flRoomRolloffFactor), FLT_MAX) : 0;
+    double base = 1 / (1 + rolloff * block->beyond_near);
+    unsigned path = first_loss_path + loss_paths * way;
+    return (struct way_loss){
+        .gains = block_gain(block, path, (struct sound_pair){levels->high * base, (levels->low - levels->high) * base}),
+        .step = block_gain(block, path + 1, (struct sound_pair){levels->step, levels->step})
+    };
 }
 
 /* Adds the block to the send for each active room. The sends glide
@@ -462,11 +407,43 @@ static void route_to_rooms(struct route_block *block, unsigned route, enum outpu
         double scale = 1 / (1 + sound_room_rolloff(room) * block->beyond_near);
         struct sound_pair wet = {gain.left * scale, gain.right * scale};
         struct path_gain path = block_gain(block, route_paths * route + 1 + room, wet);
-        accumulate_path(block->mix->send[room], block->room, block->frames, &path, channel);
+        sound_sum_add(block->mix->send[room], block->room, block->frames, &path, channel);
     }
 }
 
-/* Apply the front and rear shares and route both ends of the glide to the output channels. */
+/* Adds the corners that wait to their sum. */
+static void add_corners(struct route_block *block)
+{
+    struct waiting_corners *corners = &block->corners;
+    unsigned passes = corners->used[0] > corners->used[1] ? corners->used[0] : corners->used[1];
+    if (!passes)
+        return;
+    for (unsigned side = 0; side < 2; ++side)
+        for (unsigned i = corners->used[side]; i < passes; ++i)
+            corners->pass[i][side] = (struct side_gain){0, 0, 0, 0};
+    sound_sum_add_sides(corners->sum, block->direct, block->frames, corners->pass, passes);
+    corners->used[0] = corners->used[1] = 0;
+}
+
+/* Keeps the gain FROM to TO for one SIDE of SUM (0 left, 1 right) until add_corners adds it. PATH says how far its
+   glide is. A gain of nothing is left out. What waits already is added first if it goes to another sum, or if this
+   side has no place left. */
+static void keep_corner(struct route_block *block, struct sound_pair *sum, unsigned side, double from, double to,
+                        const struct path_gain *path)
+{
+    struct waiting_corners *corners = &block->corners;
+    if (path->done >= path->total)
+        from = to;
+    if (from == 0 && to == 0)
+        return;
+    if (corners->sum != sum || corners->used[side] == sum_most_passes)
+        add_corners(block);
+    corners->sum = sum;
+    corners->pass[corners->used[side]++][side] = (struct side_gain){from, to, path->done, path->total};
+}
+
+/* Adds the block to the sums of the speakers that BIN feeds. A placed voice's corner first takes its front or
+   rear share. A bin with no speaker of its own in this mix goes to the front pair (fold). */
 static void route_to_speakers(struct route_block *block, unsigned route, enum output_side channel,
                               struct sound_pair gain, DWORD bin)
 {
@@ -489,7 +466,7 @@ static void route_to_speakers(struct route_block *block, unsigned route, enum ou
     /* It is the gain before the speaker's share that glides. Both ends of the glide then take that share. */
     struct path_gain path = block_gain(block, route_paths * route, gain);
     if (mix->centre_low && channel == both_ears && (speaker == speaker_centre || speaker == speaker_low)) {
-        accumulate_middle(mix->centre_low, direct, frames, &path, speaker == speaker_low);
+        sound_sum_add_middle(mix->centre_low, direct, frames, &path, speaker == speaker_low);
         return;
     }
     struct sound_pair *speaker_sums = mix->centre_low ? own_speaker(mix, speaker, &path.to) : NULL;
@@ -504,7 +481,13 @@ static void route_to_speakers(struct route_block *block, unsigned route, enum ou
         path.from.right *= share.right;
         speaker_sums = mix->dry;
     }
-    accumulate_path(speaker_sums, direct, frames, &path, channel);
+    /* Only where each side takes its own channel can the corners be added together. */
+    if (channel == both_ears) {
+        keep_corner(block, speaker_sums, 0, path.from.left, path.to.left, &path);
+        keep_corner(block, speaker_sums, 1, path.from.right, path.to.right, &path);
+    } else {
+        sound_sum_add(speaker_sums, direct, frames, &path, channel);
+    }
 }
 
 /* Into the one buffer that a stream was given, or into every buffer that
@@ -538,6 +521,13 @@ static void route_one(struct route_block *block, unsigned route, DWORD bin, doub
     }
     block->sounded = 1;
     struct sound_pair gain = {block->pan.left * send, block->pan.right * send};
+    /* The rooms' bin takes a 3D voice at its distance's gain, the same on both
+       sides, so a room hears a source as loud whichever way the listener faces.
+       A room averages the two sides, so the pan alone would give it only 0.7071
+       of the source's level straight ahead and 0.5 directly to one side.
+       That is why the port follows the game's own rule: where it shares a sound
+       among the four corners itself, it gives this bin the root of the four
+       levels' squares added up, with an offset (sound_driver_channel_update, add_sends). */
     if (block->positional && rooms_bin(bin))
         gain.left = gain.right = block->whole * send;
     /* a sound of two channels gives its left and its right in turn, in the list's order */
@@ -570,22 +560,25 @@ void sound_route_paths(struct sound_mix *mix, const struct route_source *input,
         block.pan = spatial_gains(&source->spatial, &block.beyond_near, block.positional ? &block.split : NULL,
                                   &block.whole);
     }
-    struct sound_pair shaped[2][sound_block_frames];
+    /* what the last block's glides reached counts only when that block ended where this one begins */
+    struct sound_glide *glide = block.glide;
+    if (glide && glide->at == sound_device.frame)
+        block.known = glide->known;
+    int starting = !block.known;
+    struct sound_pair shaped[loss_ways][sound_block_frames];
     if (source && source->spatial.environment_set) {
-        sound_room_shape(&source->spatial, input->bands, block.beyond_near, direct, room, shaped, frames);
+        const struct way_loss loss[loss_ways] = {loss_on(&block, &source->spatial, 0), loss_on(&block, &source->spatial, 1)};
+        sound_room_shape(loss, input->bands, direct, room, shaped, frames);
         block.direct = shaped[0];
         block.room = shaped[1];
     }
-    struct sound_glide *glide = block.glide;
     if (!volume && !glide)
         return;
     if (!mix->centre_low && v->routed && input->channels == 1)
         block.fold_scale = front_and_rear(v, block.positional ? &block.split : NULL);
 
-    /* its routes; what the last block's glides reached counts only when that block ended where this one begins */
-    if (glide && glide->at == sound_device.frame)
-        block.known = glide->known;
-    int starting = !block.known, to_buffer = !v->routed && input->output;
+    /* its routes */
+    int to_buffer = !v->routed && input->output;
     unsigned count = v->routed ? v->count : to_buffer ? input->channels : 2;
     for (unsigned i = 0; i < count; ++i) {
         DWORD bin = v->routed ? v->pairs[i].dwMixBin : to_buffer ? bin_own_buffer : i;
@@ -598,6 +591,7 @@ void sound_route_paths(struct sound_mix *mix, const struct route_source *input,
             send /= input->channels;
         route_one(&block, i, bin, send);
     }
+    add_corners(&block);
 
     /* A buffer that plays its own samples and has been silent since it started has no gains to go on from: its
        first level is its start and does not glide. The game keeps its impulse buffers playing at no volume. It

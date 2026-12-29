@@ -150,7 +150,9 @@ find_settings()
 }
 
 find_settings
-# (for the step that keeps a log, which port/link/player_folder.py puts in)
+# The folder of the saves and of log.txt: HALO2_PORT_ROOT from the environment
+# or the settings file, else the default. The step that keeps a log, which
+# port/link/player_folder.py puts in, uses it too.
 saves=$(place HALO2_PORT_ROOT)
 [ "$saves" ] || saves=$drives
 
@@ -193,8 +195,9 @@ then
 	[ "$entry_script" ] && [ ! -e "$entry_script" ] && write_entry 2> /dev/null
 fi
 
-# a setting that nobody has made in the environment. A settings file of the
-# player's goes before it too: HALO2_PORT_FILE_FIRST names what this file chose
+# Set and export the setting $1 to $2, unless the environment has a nonempty
+# value for it. Add its name to HALO2_PORT_FILE_FIRST, so that the player's
+# settings file goes before this choice too.
 choose()
 {
 	eval "[ \"\${$1:-}\" ]" && return
@@ -249,7 +252,8 @@ fi
 
 # ---- after the game ----
 
-# whether this game kept a log: one that did not has left that of the game before
+# Whether this game kept a log. A new log is a new file with another inode
+# number (ls -i). A game that kept none has left the log of the game before.
 log=$saves/log.txt
 log_before=$(ls -i "$log" 2> /dev/null)
 kept_a_log()
@@ -269,22 +273,30 @@ told_of_standstill()
 	say "The game had shown no new picture for a while when it was ended. To ask for help, start make-report.sh and send the file it makes, report.txt: it says where the game was."
 }
 
-# what the game's log says of one thing: under a heading, each line once and
-# five at most, without the words that say which part of the program wrote it
+# what the game's log says of one thing: the heading $1, then the lines that
+# fit the pattern $2, each once and $most at most (after_game sets it), without
+# the words that say which part of the program wrote them, and then how many
+# more there are. Nothing where no line fits
 part()
 {
-	lines=$(grep -a "$2" "$log" | awk '!said[$0]++' | head -n 5 |
+	lines=$(grep -a "$2" "$log" | awk '!said[$0]++' |
 		sed 's/^sound: music: //; s/^sound: //; s/^port runtime: map packs: fault: //
 			s/^port runtime: settings: //; s/^port window: map: //')
-	[ -z "$lines" ] || printf '%s\n%s\n\n' "$1" "$lines"
+	[ "$lines" ] || return
+	printf '%s\n' "$1"
+	printf '%s\n' "$lines" | awk -v most="$most" '
+		NR <= most { print }
+		END { if (NR > most) print (most > 0 ? "and " NR - most " more" : NR == 1 ? "1 line" : NR " lines") " in the game\047s log" }'
+	echo
 }
 
 # Show one message about problems the player can fix before the next
-# game if nobody reads standard error. Skip it if the caller sets
-# HALO2_PORT_WINDOW itself. HALO2_PORT_FILE_FIRST tells us whether the
-# launcher supplied that setting. The Windows message uses the same
-# log lines (port/runtime/launch_windows.c). Run the viewer in the
-# background so the script can end while the message stays open.
+# game if nobody reads standard error. Skip it unless HALO2_PORT_FILE_FIRST
+# lists HALO2_PORT_WINDOW. The launcher adds that name when it supplies
+# the setting. The caller can also supply the list.
+# The Windows message uses the same log lines (port/runtime/launch_windows.c).
+# Run the viewer in the background so the script can end while the
+# message stays open.
 after_game()
 {
 	read_by_somebody && return
@@ -293,19 +305,30 @@ after_game()
 	silent=', using silence\|silence, as no way to the speakers opened'
 	[ "$(grep -a -c 'output: no sound device now' "$log")" -le "$(grep -a -c 'output: a sound device opened' "$log")" ] ||
 		silent="$silent\\|output: no sound device now"
-	words=$(
-		part "The game had no sound as it ended:" "$silent"
-		part "The game had no music:" 'music is silent'
-		part "What is wrong with your map packs:" '^port runtime: map packs: fault: '
-		part "What the game could not use of your settings file:" '^port runtime: settings: '
-		part "What it could not use of your own keys in that file:" '^port window: map: "'
-		part "What was wrong with your file of keys:" '^port window: map: the file '
-	)
-	[ "$words" ] || return
+	# a small display has room for some 30 lines of 75 letters in such a window,
+	# and its button is below them. Where GNOME is set to larger letters there is
+	# room for fewer. With more to say there is less of each thing, and at last
+	# only how many lines the log has of it
+	larger=$(gsettings get org.gnome.desktop.interface text-scaling-factor 2> /dev/null)
+	room() { LC_ALL=C awk -v usual="$1" -v larger="${larger:-1}" 'BEGIN { print int(usual / (larger > 1 ? larger : 1)) }'; }
+	rows=$(room 30)
+	letters=$(room 75)
+	for most in 5 4 3 2 1 0
+	do
+		words=$(
+			part "The game had no sound as it ended:" "$silent"
+			part "The game had no music:" 'music is silent'
+			part "What is wrong with your map packs:" '^port runtime: map packs: fault: '
+			part "What the game could not use of your settings file:" '^port runtime: settings: '
+			part "What it could not use of your own keys in that file:" '^port window: map: "'
+			part "What was wrong with your file of keys:" '^port window: map: the file '
+			echo "The game's log: $log"
+		)
+		[ "$(printf '%s\n' "$words" | fold -s -w "$letters" | wc -l)" -gt "$rows" ] || break
+	done
+	[ "$words" = "The game's log: $log" ] && return
 	# (exec: whoever reads what this file writes is not kept waiting either)
-	(exec < /dev/null > /dev/null 2>&1; say "$words
-
-The game's log: $log") &
+	(exec < /dev/null > /dev/null 2>&1; say "$words") &
 }
 
 # When a program is ended for want of memory, many desktops (systemd's rule for

@@ -19,16 +19,20 @@
 #define PORT_EVDEV_WAITS (-2) /* port_evdev_add: taken, with no port yet */
 #define PORT_EVDEV_STIRS 32 /* a real pad's last presses, for a copy that is read after several */
 
-/* Vendor numbers in struct input_id. Rumble depends on write access and
-   the device's FF_RUMBLE flag, regardless of the vendor. */
+/* Vendor numbers in struct input_id, for what depends on the maker. Without
+   a map, BTN_X and BTN_Y of both makers' pads are exchanged by default
+   (swap_xy). Only Nintendo's devices can be half a gamepad. Rumble depends
+   on write access and the device's FF_RUMBLE flag, regardless of the
+   vendor. */
 #define PORT_EVDEV_SONY 0x054c
 #define PORT_EVDEV_NINTENDO 0x057e
 
-/* These bits of "slides" matter when the pad has no map. A hat is a
-   direction switch with two axes that each report -1, 0 or 1.
-   Some devices use the same axis codes for a touch pad or trigger.
-   port_evdev_slides in gamepad_evdev_maps.c marks those pairs so the
-   backend reads them as ordinary axes. */
+/* Bits of "slides", which marks the hats whose axes slide over a range. Hat
+   N has bit N. A hat is a direction switch with two axes that each report
+   -1, 0 or 1. Some devices use the same axis codes for a touch pad or
+   trigger. port_evdev_slides in gamepad_evdev_maps.c marks those pairs so
+   the backend reads them as ordinary axes. These two bits matter when the
+   pad has no map. */
 #define PORT_EVDEV_HAT0_SLIDES 1 /* ABS_HAT0X and ABS_HAT0Y */
 #define PORT_EVDEV_HAT2_SLIDES 4 /* ABS_HAT2X and ABS_HAT2Y */
 
@@ -111,13 +115,17 @@ struct port_evdev_bind
 	int input_end;
 	int output_start;       /* an axis output's range */
 	int output_end;
+	int gives;              /* what the input gives the output now; 0 at rest */
 };
 
 #define PORT_MAP_AXIS_MIN (-32768)
 #define PORT_MAP_AXIS_MAX 32767
 
-/* who a gamepad is: its bus, vendor, product and version, its own
-   number (empty: it has none) and where it is plugged in */
+/* Who a gamepad is: its bus, vendor, product and version, its unique
+   identifier as the kernel gives it (number; empty: it has none) and where
+   it is plugged in. Two records are compared byte by byte, so clear one
+   whole before you fill it. Keep "where" last: a comparison that leaves it
+   out stops at its offset. */
 struct port_evdev_identity
 {
 	struct input_id id;
@@ -161,7 +169,7 @@ struct port_evdev_pad
 	unsigned down;    /* what was down at its last report (port_evdev_down) */
 	uint64_t stirred[PORT_EVDEV_STIRS]; /* when a real pad had its last presses, in turn */
 	unsigned stirs;   /* how many it has had */
-	uint64_t pressed; /* the press of a program's pad that is looked at, or 0, */
+	uint64_t pressed; /* when a program's pad had the press that still waits for a real pad's to match it, or 0, */
 	unsigned short press_buttons; /* and the buttons that were down then */
 	unsigned char press_analog[PORT_ANALOG_COUNT];
 	int used;         /* a program's pad has been pressed */
@@ -173,7 +181,7 @@ struct port_evdev_pad
 	int described; /* it answers an event device's calls (a pipe in a test does not) */
 	unsigned char axes[ABS_MAX / 8 + 1]; /* a bit for each axis it reports */
 	int z_is_stick; /* ABS_Z and ABS_RZ are the right stick, and it has no ABS_RX and ABS_RY */
-	int turned;     /* they are the stick, and ABS_RX and ABS_RY the triggers */
+	int turned;     /* ABS_Z and ABS_RZ are the right stick, and ABS_RX and ABS_RY the triggers */
 	int settled;    /* "turned" is known, or needs no look any more (port_evdev_rest) */
 	int silent;     /* the device has not told of its sticks yet (port_evdev_is_silent) */
 	unsigned char slides; /* a bit for each hat that slides */
@@ -209,9 +217,7 @@ struct port_evdev_pad
 	int bind_count;
 	int abs_minimum[ABS_CNT]; /* each axis's range */
 	int abs_maximum[ABS_CNT];
-	signed char axis_match[ABS_CNT]; /* the binding each axis matched last, or -1 */
 	signed char hat_axes[4][2]; /* each hat's two axes: -1, 0 or 1 */
-	unsigned char hat_mask[4];  /* and the directions they make, PORT_HAT_ */
 	unsigned int map_buttons;   /* the elements' state: a bit for each PORT_MAP_ button, */
 	short map_axes[PORT_MAP_AXIS_COUNT]; /* and each axis's value */
 };
@@ -226,6 +232,10 @@ struct port_evdev_last
 
 /* ---- shared, under the lock ---- */
 
+/* The lock guards the two tables. port_evdev_add, port_evdev_search and
+   port_evdev_send_rumble take it themselves, so call them without it. Hold
+   it for every other function below that uses a pad or these tables. */
+
 extern pthread_mutex_t port_evdev_lock;
 extern struct port_evdev_pad port_evdev_pads[PORT_EVDEV_MAX];
 extern struct port_evdev_last port_evdev_last[PORT_EVDEV_PORTS];
@@ -239,13 +249,15 @@ extern struct port_evdev_last port_evdev_last[PORT_EVDEV_PORTS];
 int port_evdev_add(int fd, dev_t device, int is_virtual);
 /* Chooses a port for a new gamepad. Returns PORT_EVDEV_WAITS for a
    virtual pad when a physical pad already has a port. Otherwise returns
-   the claimed port number or -1 if no port is available. */
+   the claimed port number or -1 if no port is available. For a physical
+   pad it first unplugs each virtual pad that has not been pressed yet. */
 int port_evdev_choose_port(int is_virtual, const struct port_evdev_identity *who);
 /* a port for any gamepad, the one it had last where that is free; -1: none is */
 int port_evdev_claim(const struct port_evdev_identity *who);
 /* notes whose a port is */
 void port_evdev_remember(int port, const struct port_evdev_identity *who);
-/* hands a pad's state to the game */
+/* Hands a pad's state to the game, together with its other half's. Does
+   nothing for a pad without a port. */
 void port_evdev_publish(const struct port_evdev_pad *pad);
 
 /* ---- gamepad_evdev_search.c ---- */
@@ -255,7 +267,8 @@ void port_evdev_search(void);
 
 /* ---- gamepad_evdev_maps.c ---- */
 
-/* reads the lines, once */
+/* Loads the player's and launcher's gamepad mappings and SDL's lists of
+   devices to ignore or allow. Call once when the backend starts. */
 void port_evdev_load_maps(void);
 /* what a device says of itself; 0: it is no event device */
 int port_evdev_describe(int fd, struct port_evdev_description *description);
@@ -287,8 +300,11 @@ void port_map_state(const struct port_evdev_pad *pad, unsigned short *buttons, u
 void port_evdev_init_axes(struct port_evdev_pad *pad, int fd, const struct port_evdev_description *description, const char *swap);
 /* reads what the pad has down now */
 void port_evdev_sync(struct port_evdev_pad *pad);
-/* takes one event */
-void port_evdev_event(struct port_evdev_pad *pad, const struct input_event *event);
+/* Updates the pad's state from one event and publishes it on SYN_REPORT.
+   Returns 1 if this is the first report after SYN_DROPPED and the backend
+   calls port_evdev_sync to read the current keys and axes. Otherwise returns 0.
+   Events left in the same buffer may be older than that reading. */
+int port_evdev_event(struct port_evdev_pad *pad, const struct input_event *event);
 /* a pad's state in the game's terms */
 void port_evdev_state(const struct port_evdev_pad *pad, unsigned short *buttons, unsigned char analog[PORT_ANALOG_COUNT], short sticks[4]);
 
@@ -297,7 +313,9 @@ void port_evdev_state(const struct port_evdev_pad *pad, unsigned short *buttons,
 /* Returns what a pad has down, a bit for each button and each direction in which a stick is pushed far enough. The buttons'
    own bits also go into *buttons, and how far each analog button is pressed into analog. */
 unsigned port_evdev_down(const struct port_evdev_pad *pad, unsigned short *buttons, unsigned char analog[PORT_ANALOG_COUNT]);
-/* looks at what a pad's last report has pressed */
+/* Acts on the new presses in a pad's last report. They can join two halves,
+   show that a program's pad copies a real one, or get a port for a pad that
+   has none. */
 void port_evdev_look(struct port_evdev_pad *pad);
 /* Tries to claim a port for each virtual pad that has none once its press
    goes unmatched by a physical pad long enough. Returns 1 if any press
@@ -306,7 +324,8 @@ int port_evdev_settle(void);
 
 /* ---- gamepad_evdev_halves.c ---- */
 
-/* whether a device is half a gamepad */
+/* Identifies the device as PORT_EVDEV_LEFT_HALF, PORT_EVDEV_RIGHT_HALF
+   or PORT_EVDEV_WHOLE from its vendor and controls. */
 enum port_evdev_half port_evdev_which_half(const struct port_evdev_description *description);
 /* whether a pad is a half that waits for its other one */
 int port_evdev_lone_half(const struct port_evdev_pad *pad);
@@ -319,12 +338,15 @@ void port_evdev_put(struct port_evdev_pad *pad, int port);
    A pair uses the right half's identity. A whole pad or an unpaired half
    uses its own. Returns NULL for a stream that is not a device. */
 const struct port_evdev_identity *port_evdev_who(const struct port_evdev_pad *pad);
-/* puts the state of the other HALF to a half's */
+/* Adds the state of HALF, the other half of a pair, to the state in
+   BUTTONS, ANALOG and STICKS. */
 void port_evdev_add_half(const struct port_evdev_pad *half, unsigned short *buttons, unsigned char analog[PORT_ANALOG_COUNT], short sticks[4]);
-/* puts a half that waits together with one of the other kind that does: their
-   port, or PORT_EVDEV_WAITS */
+/* Tries to pair a waiting half with a matching half of the other side.
+   Returns their port number or PORT_EVDEV_WAITS if there is no match
+   or no free port. A matched pair stays together while it waits for a port. */
 int port_evdev_join(struct port_evdev_pad *pad);
-/* the same after a press on one that waits: the bumpers of two bring them together */
+/* Tries to pair a waiting half when its bumper is pressed.
+   Holding both halves' bumpers together lets them pair. */
 void port_evdev_half_pressed(struct port_evdev_pad *pad);
 /* Separates a disconnected half from its partner. The remaining half
    immediately looks for another match and waits if it finds none. */

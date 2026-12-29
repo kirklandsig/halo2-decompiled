@@ -1,8 +1,15 @@
-/* port/graphics/passed_test.cpp: a test of the list the device keeps of what
-   the game sets and it passes over (graphics_passed.c, which says how sets and
-   draws are counted; HALO2_PORT_PASSED_OVER). It draws one small scene and
-   checks the counts. test.py runs it with the setting and without, and reads
-   the list it leaves. The program's argument says which run it is:
+/* port/graphics/passed_test.cpp: tests the device's list of what the game asks
+   for and the drawing code ignores or handles with a fallback.
+   graphics_passed.c says how settings and draws are counted.
+   HALO2_PORT_PASSED_OVER turns the list on. The program draws one small scene
+   and checks the counts. test.py runs it with the setting and without, and
+   reads the list it leaves.
+
+   Start at main. The counts add up over the whole run, so a group of checks
+   can rely on the groups before it. Keep their order. A draw, a clear or a
+   setting added to one group can change the counts that later groups expect.
+
+   The program's argument says which run it is:
 
    on      the scene's counts are checked, a function below for each part tested
    off     the setting is absent or "0", and nothing is counted
@@ -12,7 +19,7 @@
    beside  as on, and another thread ends the program while this one goes on
            drawing, as a closed window does. The list written then is put
            aside, for test.py to look at (it is whole), and none comes after it
-   full    as on, but after the checks every write to a file fails, as on a
+   full    as on, but after the checks a file cannot grow. This simulates a
            full disk. The list of an earlier run must stay as it was, with no
            half of a new one beside it
 
@@ -31,8 +38,8 @@ enum
 /* a corner at a place of the window, with its colour and texture coordinates */
 static void corner(float x, float y, DWORD color, float u, float v)
 {
-	D3DDevice_SetVertexDataColor(9, color);
-	D3DDevice_SetVertexData4f(2, u, v, 0.0f, 1.0f);
+	D3DDevice_SetVertexDataColor(TEST_COLOR_INPUT, color);
+	D3DDevice_SetVertexData4f(texture_program[0].from, u, v, 0.0f, 1.0f);
 	send_position(D3DVSDE_VERTEX, x, y);
 }
 
@@ -51,8 +58,10 @@ static D3DSurface *back, *depth;
 static DWORD g_pixels[WIDTH * HEIGHT];
 static D3DPIXELSHADERDEF g_def;
 
-/* a program that shows the first stage's texel, or the vertex colour where it
-   READS no stage; COMPARE is its compare word */
+/* Select a pixel program that shows the first stage's texel, or the vertex color
+   if READS is 0. COMPARE is its compare word (PSCompareMode), for texture modes
+   that compare the coordinates with 0. The device supports none of these modes
+   and only counts the draws whose word is not 0. */
 static void program(int reads, DWORD compare)
 {
 	show_register(&g_def, reads ? MODE_FLAT : 0, reads ? T0 : V0, 0, compare);
@@ -206,7 +215,8 @@ static void three_kinds(void)
 		row_is(-1, D3DRS_FILLMODE, 0, 1, 0, 1, 1));
 }
 
-/* a state read before the game set it */
+/* Check which draws are counted for a state that they read before the game has set it.
+   At the end, check a state that graphics_passed.c has no rule for. */
 static void states_never_set(void)
 {
 	/* Both draws in three_kinds read the unset depth clip control and the
@@ -315,8 +325,8 @@ static void stage_states(void)
 		port_passed_unset_of(0, D3DTSS_ADDRESSW) == 0);
 }
 
-/* the draws whose program reads the fog register, and those of them whose
-   vertex program writes no fog output */
+/* Check the count of draws with fog on whose pixel program reads the fog register,
+   and the count of those among them whose vertex program writes no fog output. */
 static void fog_factor(void)
 {
 	unsigned long fog[2];
@@ -385,7 +395,8 @@ static void picture_and_totals(void)
 	TEST_CHECK("passed", "a clear with a bit the clear does not know", totals_are(draws + 3, 4, 2, 1, 1, 1));
 }
 
-/* the scissors, the back buffer's scale and the constant mode */
+/* Check that calls for scissors, the back buffer's scale and the constant mode are
+   counted only when their arguments differ from the game's own. */
 static void calls_counted_apart(void)
 {
 	port_passed_others(others);
@@ -393,7 +404,7 @@ static void calls_counted_apart(void)
 	static LONG rectangle[4] = { 10, 10, 20, 20 };
 	D3DDevice_SetScissors(0, FALSE, NULL);
 	D3DDevice_SetBackBufferScale(1.0f, 1.0f);
-	D3DDevice_SetShaderConstantMode(0x11);
+	D3DDevice_SetShaderConstantMode(D3DSCM_192CONSTANTS | D3DSCM_NORESERVEDCONSTANTS);
 	port_passed_others(others);
 	TEST_CHECK("passed", "the game's own three calls are not counted", !others[0] && !others[1] && !others[2]);
 	D3DDevice_SetScissors(1, FALSE, rectangle);
@@ -401,15 +412,16 @@ static void calls_counted_apart(void)
 	D3DDevice_SetBackBufferScale(0.5f, 1.0f);
 	D3DDevice_SetBackBufferScale(1.0f, 1.0f);
 	D3DDevice_SetShaderConstantMode(0);
-	D3DDevice_SetShaderConstantMode(0x11);
+	D3DDevice_SetShaderConstantMode(D3DSCM_192CONSTANTS | D3DSCM_NORESERVEDCONSTANTS);
 	port_passed_others(others);
 	TEST_CHECK("passed", "a scissor rectangle, a smaller back buffer and another constant mode are, once each",
 		others[0] == 1 && others[1] == 1 && others[2] == 1);
 }
 
-/* Register put_aside first so it runs after the report's exit handler.
-   Rename the final report, then give the drawing thread time to expose
-   any further write at the original path. */
+/* In "beside" mode, rename the final report at exit, then give the drawing
+   thread time to expose any further write at the original path.
+   Register put_aside before the report registers its own exit handler, so
+   that put_aside runs after it. */
 extern "C" int __cdecl atexit(void (__cdecl *function)(void));
 extern "C" int __cdecl rename(const char *from, const char *to);
 static void __cdecl put_aside(void)
@@ -424,7 +436,8 @@ static void __cdecl put_aside(void)
 extern "C" int __cdecl pthread_create(unsigned long *thread, void const *attributes,
 	void *(__cdecl *start)(void *), void *argument);
 
-/* In "full" mode the disk takes nothing more: every write to a file fails from here on. */
+/* Simulate a full disk by setting the file size limit to zero.
+   Writes that would grow a file fail. */
 struct file_limit { unsigned long now, most; };
 extern "C" int __cdecl setrlimit(int which, file_limit const *limit);
 typedef void (__cdecl *signal_answer)(int);
@@ -438,7 +451,7 @@ static void fill_the_disk()
 }
 
 /* In "beside" mode, exit from this thread while the main thread draws. */
-static void *__cdecl ends(void *)
+static void *__cdecl end_program(void *)
 {
 	usleep(DRAW_BEFORE_EXIT_US);
 	port_vulkan_end();
@@ -485,7 +498,7 @@ int main(int count, char **words)
 	if (beside)
 	{
 		unsigned long thread;
-		if (pthread_create(&thread, NULL, ends, NULL) != 0)
+		if (pthread_create(&thread, NULL, end_program, NULL) != 0)
 			return 1;
 		for (;;)
 			sheet(300, 300, 0xff00ff00);

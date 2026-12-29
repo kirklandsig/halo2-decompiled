@@ -32,15 +32,20 @@ static struct
 	int menu;                /* the system menu, else the title bar */
 	unsigned milliseconds;   /* the hold */
 	enum held_action work;
+	/* Set by held_player for held_run. begun: the system's loop runs, or a
+	   minute passed without it. half: the action halfway through is over.
+	   done: the hold is let go. */
 	volatile int begun, half, done;
 	/* At the midpoint, in_loop is the system's report and looping is the
 	   window's. clipped says whether the window confines the pointer. */
 	enum held_loop in_loop;
 	int looping, clipped;
 	long check_errors;       /* zero passes the repaint checks or the size check during a display change */
-	uint32_t posted, from, to; /* the message that begins the hold, the loop's beginning, the hold's end */
-	int loops_before;        /* held_pc_loops at the first of them */
+	uint32_t posted, from, to; /* system_ticks() in milliseconds at the message that begins the hold, the loop's beginning, the hold's end */
+	int loops_before;        /* held_pc_loops just before that message */
 } held;
+/* When the last frame was shown (0: none to count from) and the longest
+   time between two frames, both in milliseconds of system_ticks(). */
 static uint32_t held_last_shown, held_longest;
 static unsigned long held_frames;
 static int held_something; /* reads with something held while the loop ran */
@@ -76,9 +81,13 @@ static enum held_loop held_loop_of(void *window)
 	return thread.flags & TEST_THREAD_MENU ? HELD_MENU_LOOP : HELD_NO_LOOP;
 }
 
+/* the window sees that the program runs under Wine (held_open) */
+static int held_on_wine;
+
 /* Checks whether the pointer is confined to the inside of the window.
-   Wine can drag the window past the top left of the display, where the
-   system clips the rectangle to the display. */
+   Under Wine the window takes one pixel less of its width. Wine can drag
+   it past the top left of the display, where the system clips the
+   rectangle to the display. */
 static int held_pointer(void)
 {
 	static int (TEST_SYSTEM_CALL *to_screen)(void *window, int32_t *point);
@@ -90,6 +99,7 @@ static int held_pointer(void)
 		return 0;
 	inside.left = inside.left < 0 ? 0 : inside.left;
 	inside.top = inside.top < 0 ? 0 : inside.top;
+	inside.right -= held_on_wine;
 	return same_rect(&clip, &inside);
 }
 
@@ -129,7 +139,10 @@ static int held_drawn(int width, int height, int scale)
 	return wrong;
 }
 
-/* These mouse commands include the click location in their low four bits. */
+/* The system commands that begin a hold. TEST_MOVE_BY_TITLE and
+   TEST_OPEN_SYSTEM_MENU include the click location in their low four bits.
+   TEST_COMMAND_MOVE is the move command without it, for held_is_move.
+   TEST_CLICK_POSITION is the pointer's position, sent with the command. */
 enum
 {
 	TEST_COMMAND_MOVE = 0xf010,
@@ -137,6 +150,10 @@ enum
 	TEST_CLICK_POSITION = 0x00200020 /* x = 32, y = 32 */
 };
 
+/* Act as the player, on a thread of its own. Begin the drag or open the
+   menu, wait for the system's loop, do the action in held.work halfway
+   through and let go. Record in held what the system and the window report
+   at the midpoint. */
 static void *held_player(void *unused)
 {
 	struct port_window_status status;
@@ -227,7 +244,7 @@ static void held_turn(void)
 	uint32_t now;
 	struct port_window_status status;
 	int shown = show_frame(held_new_frame ? 160 : 320, held_new_frame ? 120 : 240,
-		held_new_frame ? 160 * 4 : 320 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+		held_new_frame ? 160 * 4 : 320 * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 	read_pad();
 	now = system_ticks();
 	if (shown)
@@ -261,7 +278,8 @@ static int held_looping(void)
 
 /* Runs the game's frames and reads while held_player holds the title bar or system menu.
    The work argument selects an action from enum held_action. A nonzero pause simulates
-   loading by stopping frames and reads for that many milliseconds during the hold. */
+   loading by stopping frames and reads for that many milliseconds during the hold.
+   The pause begins half a second after the system's loop. */
 static void held_run(int menu, unsigned milliseconds, enum held_action work, unsigned pause)
 {
 	pthread_t thread;
@@ -427,6 +445,9 @@ static int held_open(int pc, int own)
 	read_room(&test_clip_free);
 	port_window_system_stand_in("DefWindowProcA", pc ? (void *)held_pc_default : (void *)held_wine_default);
 	port_window_system_stand_in("GetRawInputData", (void *)held_raw);
+	if (pc)
+		port_window_system_stand_in("wine_get_version", PORT_WINDOW_SYSTEM_LACKS);
+	held_on_wine = !pc && dlsym(dlopen("ntdll.dll", RTLD_NOW), "wine_get_version") != NULL;
 	make_frame(320, 240, 320 * 4, 5);
 	held_turn();
 	test_window = find_test_window();
@@ -549,7 +570,8 @@ static void held_loading(int own)
 		compare_window(160, 120, 160 * 4, 3) == 0);
 }
 
-/* dragged to a display of another scale; the full-screen key after it */
+/* Drag the window to a display of another scale whose settings change
+   during the drag. Check that the window takes the size the system suggests. */
 static void held_other_display(int own)
 {
 	held_run(0, 2000, HELD_DISPLAY_CHANGE, 0);
@@ -560,6 +582,9 @@ static void held_other_display(int own)
 		(!own || held_longest < 1400) && compare_window(160, 120, 160 * 4, 4) == 0 && nothing_held());
 }
 
+/* Press F11 twice after the holds. Check that the first press fills the
+   display and the second brings the window back. With a thread of its own
+   the window must switch while the game sends no frame and makes no read. */
 static void held_switches(int own)
 {
 	struct port_window_status status;

@@ -13,11 +13,11 @@
 #include "test_root.h"
 #include "test_stand_in_pads.h"
 
-#define WAITS (-2) /* port_evdev_attach: taken, with no port yet */
-
 #define STICK(code) {code, -32767, 32767, 0, 250, 0}
 #define LEFT_KEYS {BTN_TL, BTN_TL2, BTN_SELECT, BTN_THUMBL, BTN_DPAD_UP, BTN_DPAD_DOWN, BTN_DPAD_LEFT, BTN_DPAD_RIGHT, BTN_Z, BTN_TR, BTN_TR2}
 #define RIGHT_KEYS {BTN_A, BTN_B, BTN_X, BTN_Y, BTN_TR, BTN_TR2, BTN_START, BTN_THUMBR, BTN_MODE, BTN_TL, BTN_TL2}
+
+enum { ACTS_PER_HALF = 15 };
 
 static const kind g_left = { "the left half", 0x057e, 0x2006, 0x8001, LEFT_KEYS, false, {STICK(ABS_X), STICK(ABS_Y)},
 	{{UP, 0, EV_KEY, BTN_DPAD_UP, 1}, {DOWN, 0, EV_KEY, BTN_DPAD_DOWN, 1}, {LEFT, 0, EV_KEY, BTN_DPAD_LEFT, 1},
@@ -59,44 +59,15 @@ static const char g_launchers[] =
 static const char *const g_call = "port_evdev_attach";
 static stand_in *const g_pads = g_stand_ins;
 
-/* Returns the mask of occupied ports after up to LONGEST / 2 polls, with
-   at least one poll, stopping when it matches WANTED. Each poll waits two
-   milliseconds. Each occupied port sets one bit, so ~0u makes it use all the polls. */
-static DWORD ports(DWORD wanted, long longest = 3000)
-{
-	static DWORD there;
-	for (long i = 0; i == 0 || (i < longest / 2 && there != wanted); i++)
-	{
-		DWORD in = 0, out = 0;
-		Sleep(2);
-		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &in, &out);
-		there = (there & ~out) | in;
-	}
-	return there;
-}
-
-/* Does the mask reach WANTED and still match 300 ms later? */
-static bool ports_stay(DWORD wanted)
-{
-	return ports(wanted) == wanted && ports(~0u, 300) == wanted;
-}
-
-/* Unplugs PAD and waits for the remaining ports to match WANTED. */
-static void unplug_and_wait_for_ports(stand_in *pad, DWORD wanted)
-{
-	pull_out(pad);
-	ports(wanted);
-}
-
 /* Unplugs a waiting half and waits for the backend to close its end of
    the socket, since the half has no port to lose. */
-static void waiting_one_out(stand_in *pad)
+static void unplug_waiting_half(stand_in *pad)
 {
 	char end[40], what[40];
 	snprintf(end, sizeof(end), "/proc/self/fd/%d", pad->device);
 	pull_out(pad);
-	for (int i = 0; i < 1500 && readlink(end, what, sizeof(what)) >= 0; i++)
-		Sleep(2);
+	for (int i = 0; i < DEFAULT_MAX_READS && readlink(end, what, sizeof(what)) >= 0; i++)
+		Sleep(PAD_POLL_MS);
 }
 
 static void check_pair(void)
@@ -114,17 +85,17 @@ static void check_pair(void)
 
 	HANDLE game = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
 	const int left_wrong = wrong_acts(&g_pads[0], game, &left_count), right_wrong = wrong_acts(&g_pads[1], game, &right_count);
-	TEST_CHECK(g_call, "each button and the stick of the left half is the game's at its place", !left_wrong && left_count == 15);
-	TEST_CHECK(g_call, "and of the right half", !right_wrong && right_count == 15);
+	TEST_CHECK(g_call, "each button and the stick of the left half is the game's at its place", !left_wrong && left_count == ACTS_PER_HALF);
+	TEST_CHECK(g_call, "and of the right half", !right_wrong && right_count == ACTS_PER_HALF);
 
 	event(&g_pads[0], EV_ABS, ABS_Y, -32767);
 	report(&g_pads[0], EV_KEY, BTN_TL2, 1);
 	event(&g_pads[1], EV_ABS, ABS_RX, 32767);
 	report(&g_pads[1], EV_KEY, BTN_TR2, 1);
 	bool both = false;
-	for (long i = 0; i < 1500 && !both; i++)
+	for (long i = 0; i < DEFAULT_MAX_READS && !both; i++)
 	{
-		Sleep(2);
+		Sleep(PAD_POLL_MS);
 		XInputGetState(game, &g_state);
 		both = g_state.Gamepad.sThumbLY == 32767 && g_state.Gamepad.sThumbRX == 32767 &&
 			g_state.Gamepad.bAnalogButtons[LEFT_TRIGGER] == 255 &&
@@ -137,8 +108,8 @@ static void check_pair(void)
 	feedback.Rumble.wLeftMotorSpeed = 0x4000;
 	feedback.Rumble.wRightMotorSpeed = 0x2000;
 	XInputSetState(game, &feedback);
-	for (long i = 0; i < 1500 && !(g_pads[0].speeds[0] && g_pads[1].speeds[0]); i++)
-		Sleep(2);
+	for (long i = 0; i < DEFAULT_MAX_READS && !(g_pads[0].speeds[0] && g_pads[1].speeds[0]); i++)
+		Sleep(PAD_POLL_MS);
 	TEST_CHECK(g_call, "both halves have the motors' speeds", g_pads[0].speeds[0] == 0x4000 && g_pads[0].speeds[1] == 0x2000 &&
 		g_pads[1].speeds[0] == 0x4000 && g_pads[1].speeds[1] == 0x2000);
 	TEST_CHECK(g_call, "a gamepad that a program shows beside the two waits", plug_in(&g_pads[2], &g_shown) == WAITS);
@@ -186,14 +157,15 @@ static void check_two_players(void)
 	const int first = plug_in(&g_pads[5], &g_right);
 	plug_in(&g_pads[6], &g_left);
 	const int second = plug_in(&g_pads[7], &g_right);
-	const DWORD one = first >= 0 && first < 4 ? 1u << first : 0;
-	const DWORD both = second >= 0 && second < 4 ? one | (1u << second) : 0;
-	TEST_CHECK(g_call, "two gamepads of two halves each play in two ports", one && both && first != second && ports_stay(both));
-	unplug_and_wait_for_ports(&g_pads[7], one);
+	const DWORD first_mask = first >= 0 && first < 4 ? 1u << first : 0;
+	const DWORD both_mask = second >= 0 && second < 4 ? first_mask | (1u << second) : 0;
+	TEST_CHECK(g_call, "two gamepads of two halves each play in two ports",
+		first_mask && both_mask && first != second && ports_stay(both_mask));
+	unplug_and_wait_for_ports(&g_pads[7], first_mask);
 	unplug_and_wait_for_ports(&g_pads[4], 0);
 	TEST_CHECK(g_call, "what is left of the two is no gamepad", ports_stay(0));
-	waiting_one_out(&g_pads[5]);
-	waiting_one_out(&g_pads[6]);
+	unplug_waiting_half(&g_pads[5]);
+	unplug_waiting_half(&g_pads[6]);
 	plug_in(&g_pads[4], &g_left);
 	TEST_CHECK(g_call, "after a break the right half of another waits", plug_in(&g_pads[7], &g_right) == WAITS && ports_stay(0));
 	report(&g_pads[4], EV_KEY, BTN_TL, 1);
@@ -202,24 +174,24 @@ static void check_two_players(void)
 	TEST_CHECK(g_call, "also when one bumper is pressed after the other", ports_stay(0));
 	report(&g_pads[7], EV_KEY, BTN_TR, 0);
 	TEST_CHECK(g_call, "and each player has the gamepad and the port from before, in whatever order the halves come",
-		plug_in(&g_pads[6], &g_left) == second && plug_in(&g_pads[5], &g_right) == first && ports_stay(both));
+		plug_in(&g_pads[6], &g_left) == second && plug_in(&g_pads[5], &g_right) == first && ports_stay(both_mask));
 	HANDLE game = XInputOpen(XDEVICE_TYPE_GAMEPAD, first, XDEVICE_NO_SLOT, NULL);
 	int count;
-	TEST_CHECK(g_call, "the first player's left half is the first player's", !wrong_acts(&g_pads[4], game, &count) && count == 15);
+	TEST_CHECK(g_call, "the first player's left half is the first player's", !wrong_acts(&g_pads[4], game, &count) && count == ACTS_PER_HALF);
 	XInputClose(game);
 
 	/* Leave the second player's left half (6) and the first player's right
 	   half (5). The new pair takes the right half's old port. */
-	unplug_and_wait_for_ports(&g_pads[4], both & ~one);
+	unplug_and_wait_for_ports(&g_pads[4], both_mask & ~first_mask);
 	unplug_and_wait_for_ports(&g_pads[7], 0);
 	report(&g_pads[6], EV_KEY, BTN_TL, 1);
 	report(&g_pads[5], EV_KEY, BTN_TR, 1);
-	TEST_CHECK(g_call, "two halves of different gamepads go together when both bumpers are held", ports_stay(one));
+	TEST_CHECK(g_call, "two halves of different gamepads go together when both bumpers are held", ports_stay(first_mask));
 	report(&g_pads[6], EV_KEY, BTN_TL, 0);
 	report(&g_pads[5], EV_KEY, BTN_TR, 0);
 	plug_in(&g_pads[4], &g_left);
 	unplug_and_wait_for_ports(&g_pads[5], 0);
-	TEST_CHECK(g_call, "from then on they are the ones that find each other", plug_in(&g_pads[5], &g_right) == first && ports_stay(one));
+	TEST_CHECK(g_call, "from then on they are the ones that find each other", plug_in(&g_pads[5], &g_right) == first && ports_stay(first_mask));
 	report(&g_pads[6], EV_KEY, BTN_DPAD_UP, 1);
 	game = XInputOpen(XDEVICE_TYPE_GAMEPAD, first, XDEVICE_NO_SLOT, NULL);
 	TEST_CHECK(g_call, "and not the one from before", wait_for_act(game, &g_left.acts[0]));
@@ -251,7 +223,9 @@ static int single_port_number(DWORD mask)
    once the backend recognizes it. The copy plays first. Then the test
    alternates between Up on the left half and A on the right half.
    The copy sends A each time. The backend matches presses by their
-   timing, so the buttons can differ. */
+   timing, so the buttons can differ.
+   Stand-in 2 is the program's copy, 3 a whole gamepad that is only there
+   at the start, 6 the left half and 7 the right half. */
 static void check_copy(void)
 {
 	plug_in(&g_pads[3], &g_whole);
@@ -259,18 +233,18 @@ static void check_copy(void)
 	unplug_and_wait_for_ports(&g_pads[3], 0);
 	report(&g_pads[2], EV_KEY, BTN_A, 1);
 	report(&g_pads[2], EV_KEY, BTN_A, 0);
-	DWORD there = 0;
-	for (int i = 0; i < 300 && !there; i++) /* (it has a port once its press was looked at) */
-		there = ports(~0u, 10);
-	const int shown = single_port_number(there);
+	DWORD shown_mask = 0;
+	for (int i = 0; i < 300 && !shown_mask; i++) /* (it has a port once its press was looked at) */
+		shown_mask = ports(~0u, 10);
+	const int shown_port = single_port_number(shown_mask);
 	plug_in(&g_pads[6], &g_left);
-	const int two = plug_in(&g_pads[7], &g_right);
-	const bool separate = shown >= 0 && two >= 0 && two < 4 && two != shown;
-	const DWORD both = separate ? there | (1u << two) : 0;
+	const int pair_port = plug_in(&g_pads[7], &g_right);
+	const bool separate = shown_port >= 0 && pair_port >= 0 && pair_port < 4 && pair_port != shown_port;
+	const DWORD both_mask = separate ? shown_mask | (1u << pair_port) : 0;
 	TEST_CHECK(g_call, "two halves beside a gamepad that a program shows and that has played have a port of their own",
-		separate && ports(both) == both);
+		separate && ports(both_mask) == both_mask);
 	/* (a press each 200 ms: two closer ones could both be the copy's) */
-	for (int i = 0; i < 40 && ports(there, 200) != there; i++)
+	for (int i = 0; i < 40 && ports(shown_mask, 200) != shown_mask; i++)
 	{
 		const int code = i % 2 ? BTN_DPAD_UP : BTN_A;
 		for (int down = 1; down >= 0; down--)
@@ -280,9 +254,10 @@ static void check_copy(void)
 			ports(~0u, 10);
 		}
 	}
-	HANDLE game = shown >= 0 ? XInputOpen(XDEVICE_TYPE_GAMEPAD, shown, XDEVICE_NO_SLOT, NULL) : NULL;
+	HANDLE game = shown_port >= 0 ? XInputOpen(XDEVICE_TYPE_GAMEPAD, shown_port, XDEVICE_NO_SLOT, NULL) : NULL;
 	report(&g_pads[6], EV_KEY, BTN_DPAD_UP, 1);
-	TEST_CHECK(g_call, "once it is known as their copy they play in its port", shown >= 0 && ports(there) == there && wait_for_act(game, &g_left.acts[0]));
+	TEST_CHECK(g_call, "once it is known as their copy they play in its port",
+		shown_port >= 0 && ports(shown_mask) == shown_mask && wait_for_act(game, &g_left.acts[0]));
 	if (game)
 		XInputClose(game);
 	pull_out(&g_pads[2]);

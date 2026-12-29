@@ -21,7 +21,10 @@ def memory_free():
 
 class Planner:
     """Sends the driver's questions to the planner and collects answers as they arrive.
-    ask() returns a question number. got(number) takes the answer once, or returns None while waiting."""
+    ask() returns a question number. got(number) takes the answer once, or returns None while waiting.
+    folder names a game folder containing maps/ or a disc image. volumes is the number of trigger volumes
+    in the level. It identifies the level's map file. kept is the folder for saved floor grids, or None
+    to save none."""
 
     def __init__(self, folder, volumes, kept=GRIDS):
         self.volumes, self.last, self.answers = volumes, 0, {}

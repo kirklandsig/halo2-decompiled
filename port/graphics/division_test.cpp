@@ -307,8 +307,12 @@ struct draw_numbers
 {
 	DWORD kind;
 	DWORD mapping;                       /* dot-product mapping, or blend operation by its low bit */
-	DWORD turned, flip;                  /* FLAT chooses the fixed axis and whether to fix both */
-	                                     /* CUBE chooses the face axis and its sign */
+	DWORD turned, flip;                  /* turned swaps the screen axes for ONE_W and the mip tests.
+	                                        For FLAT it selects the coordinate held on a texel boundary.
+	                                        For FLAT, VOLUME and SHADOW, flip holds one more coordinate
+	                                        on a boundary. For CUBE, CUBE_LEVEL and MIRROR_LEVEL,
+	                                        turned selects z (0) or x (1) as the face axis.
+	                                        flip negates that component. */
 	float wide, high, x0, y0;            /* rectangle size and top left */
 	float lines[3];                      /* texel boundaries as fractions of the side length */
 	float w, depth, rate;                /* base w, shadow reference and texture coordinate scale */
@@ -505,8 +509,12 @@ static void random_draw(DWORD kind)
 	use_kind(kind, d.mapping, tests_mip_level);
 	if (tests_mip_level)
 	{
-		/* the bias that puts the level of so many texels a pixel half-way
-		   between two */
+		/* Choose a bias that aims for a mip level near a rounding boundary.
+		   Before perspective correction, the two coordinates together change
+		   by sqrt(2) times rate texels per pixel along one screen axis.
+		   Subtracting log2(rate) leaves 0.5. Adding 0, 1 or 2 selects the
+		   boundary at level 0.5, 1.5 or 2.5. In FAR_LEVEL the larger changes
+		   in w can move the level well away from that boundary. */
 		float const bias = -log2_of(d.rate) + (float)(next() % 3);
 		D3DDevice_SetTextureStageState(kind == MIRROR_LEVEL ? 3 : 0, D3DTSS_MIPMAPLODBIAS, *(DWORD const *)&bias);
 	}

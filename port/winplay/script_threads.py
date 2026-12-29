@@ -23,18 +23,22 @@ LIVE_HEAD = "seconds\tgame time\tthread\tkind\tscript\tsleep\tevaluating (innerm
 # the innermost first
 LevelThread = collections.namedtuple("LevelThread", "id script function expression sleep functions")
 ThreadWords = collections.namedtuple("ThreadWords", "id kind script sleep frames expression")     # the same for the tables
+# One of the sampler's samples is (run second, rows of the Windows threads, scripts, picture). scripts is (game time, script
+# threads) or None. A frame has the four parts that whole_frame() gives. These two stand for a missing sample and frame
 NO_SAMPLE, NO_FRAME = (None, None, (None, ()), None), (None,) * 4
 
 
 def function_words(code, function, index):
-    """A script function by its evaluator's name in the image's map, and its number."""
+    """Name a script function as "NAME (function INDEX)". FUNCTION is the address of its evaluator, the game's code that
+    computes it. NAME is that code's name in the image's map, or "?" when there is none."""
     fn = code.function(function) if function else None
     return "%s (function %d)" % (fn[1].split("(")[0].split()[-1] if fn else "?", index)
 
 
 def script_expression(code, t):
-    """An expression in one line, as port/link.py's reader gives it: ("call", index, evaluator, [arguments]), ("script",
-    index, [arguments]), ("global", index), ("value", type, value) or ("...",)."""
+    """Write an expression in one line, with CODE to name its functions. T is the expression as port/link.py's reader gives
+    it: ("call", index, evaluator, [arguments]), ("script", index, [arguments]), ("global", index), ("value", type, value)
+    or ("...",) for a part that was cut off or not read."""
     kind, *more = t
     if kind == "global":
         return "global %d" % tuple(more)
@@ -103,7 +107,7 @@ class ScriptReader:
         if not s.script_addrs or watcher is None or watcher.mem is None or self.faults >= FAULTS_MOST:
             return
         if not self.base_set:
-            s.at(watcher.base)
+            s.move_base(watcher.base)
             self.base_set = True
         if self.requests:           # (the answer to the request that is out, before a new read)
             self.guarded(lambda: s.poll(watcher.pid))
@@ -230,7 +234,7 @@ class ScriptReader:
 
 
 def scripts_text(sc):
-    """The report's lines."""
+    """The report's lines on the script threads. SC is the summary that ScriptReader.write() gave."""
     lines = ["", "the script threads (--scripts, every %g s, port/link.py's reader%s): %d reads%s%s" % (
         sc["every"], " with every script's body" if sc["bodies"] else "", sc["reads"],
         "; %s" % sc["problem"] if sc["problem"] else "",

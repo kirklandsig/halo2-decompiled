@@ -1,24 +1,33 @@
 # The Java heap and the game's memory
 
-The game's memory has to stand at fixed addresses, 0x80060000 to 0x84000000 and 0xf3144000 to 0xf4000000, since the
-game's files hold pointers into it. Android's Java runtime (ART) reserves its heap below 4 GB too, in every app's process
-and before the app's first line runs. An app cannot move or shrink it. This page says how the two share the addresses:
-for work on [the loan](../app/heap_loan.c), and for reading a report of a phone where the game does not start.
+This page is for reading a report when the game does not start and for work on [the loan](../app/heap_loan.c).
+The game's files hold pointers into memory, so the game needs two fixed address ranges
+([`app_space.h`](../../compat/not_x86/app_space.h)). The end addresses below are excluded.
+
+- `0x80060000` to `0x84000000` holds the game's physical memory and the first view of graphics memory.
+- `0xf3144000` to `0xf4000000` holds the second view of graphics memory.
+
+Android's Java runtime (ART) reserves its heap below 4 GB before the app starts. Where the heap covers either
+range, the game may be able to borrow the unused pages until it stops.
 
 ## Where the heap lies
 
-The runtime reserves twice the largest heap for its main space. It asks for the place at 0x12c00000 (Android 15:
-0x14000000, Android 16: 0x02000000), and takes the first gap that is wide enough when that one is not. The boot image
-lies near 0x70000000.
+Look for the two `port app: fixed place` lines in the report. Each gives a start address and a byte count in hex,
+separated by `+`, then what occupied that range before the game started and whether the app could borrow it.
+`free` means nothing occupied it. `left to the game's library` means the library still has to check the loan.
 
-What counts is the largest heap that the phone allows any app: the runtime reserves for that as the phone starts. An app
-with a smaller limit then keeps only the beginning of the space. Two examples:
+The main space holds the app's Java objects. At phone startup the runtime reserves twice the largest heap the phone
+allows any app. It asks for the place at `0x12c00000` (Android 15: `0x14000000`, Android 16: `0x02000000`), and
+takes the first gap that is wide enough when that one is not. An app with a smaller limit keeps only the beginning
+of that space. Where the space fits depends on the position of the boot image, the `boot.art` files of Android's
+own framework near `0x70000000`. Two examples:
 
-- **A phone with 512 MB or less** has room for it in front of the boot image. The space for large objects then comes behind
-  it, over the game's memory. The game's library [borrows from it](../../compat/not_x86/docs/app_library.md) by itself.
-- **A phone with 768 MB** needs 1.5 GB, which have no room there. The main space comes behind the boot image, over the
-  game's memory, and the large objects go to the bottom. An app with a limit of 256 MB still has 512 MB of it there. Here
-  the app lends the place out of the main space.
+- **512 MB or less.** The main space can fit below the boot image. The space for large objects can then lie above
+  the boot image and cover the game's first range. The [game's library](../../compat/not_x86/docs/app_library.md)
+  can borrow from this space for the first range only.
+- **768 MB.** In the [layout used by the tests](../app/test/reported_phone.h), the 1.5 GB reservation does not fit
+  below the boot image. The main space lies above it and the large objects near the bottom of memory.
+  An app with a limit of 256 MB keeps 512 MB of main space starting at `0x77a00000`. This covers the game's first range.
 
 The search for a gap begins at a random address, so a restart of the phone can change the picture, but seldom does.
 
@@ -42,23 +51,26 @@ The game needs a part whose far end the runtime leaves alone. The names are thos
 
 ## How the loan works
 
-`bridge.c` asks for the loan right before the game starts. `heap_loan.c` gives it only when all of this is true:
+Right before the game starts, `bridge.c` asks `heap_loan.c` to check each fixed range separately.
+The following checks and safeguards apply to a loan from the main space.
 
-1. The heap's main space lies over the place or a part of it, under the copying collector's name. It is private memory
-   open for reading and writing and closed for running code (`rw-p`). Nothing else lies there. The loan is the part that
-   the heap has.
+1. A single main space named `main space (region space)` covers all or part of the range. No other mapping
+   overlaps the range. The pages to borrow must be private, readable and writable, with no right to run code
+   (`rw-p`). The app borrows just the overlap.
 2. The space begins at least 96 MB before the loan. The game's process has a few megabytes of Java objects, and the
    runtime lets such a heap grow to some 20 to 40 MB before it collects.
 3. No page of the loan or of the 32 MB before it is in memory. A page that was used earlier and then dropped does not
    count. If the system does not say, there is no loan.
 
-The app then takes the place out of the heap, and the game's library finds it free. When the game has stopped, or could
-not start at all, the app gives the place back:
+The app closes the last 16 MB before the loan to all access, then unmaps the pages to borrow so the game's library
+finds the addresses free. If either operation fails, the report says `not lent, the system refused`.
+When the game has stopped or could not start, the app tries to give the addresses back:
 
 1. It puts empty pages there. If something else has taken the addresses by then, or the system refuses the pages, the
    loan stays open and the other steps are left out: the closed part before the loan stays closed, and the next report
    says `still lent to the game`.
-2. It gives the pages their old name and opens the closed part. Whether the system does these two is not looked at.
+2. It asks the system to restore the pages' old name and reopen the 16 MB before them.
+   The app counts the loan as returned even if either request fails.
 
 After a failure to stop the game nothing is given back, since a part of the game may still use its memory.
 
@@ -68,10 +80,11 @@ Three things keep a run from being damaged without a word:
   regions, private pages would come back empty. Those of a file keep their contents.
 - **The last 16 MB before the loan are closed.** An object there ends the process at once, before one could reach the
   game.
-- **The 16 MB before those have to stay empty.** While the game plays, the app looks at the pages 20 times a second. If
-  one is in memory, or if the system does not say, it stops the game in the ordinary way, with its saves, and tells the
-  player why. The size of the heap that Java reports would not do: for the first two seconds of a process it is the
-  largest one allowed.
+- **The 16 MB before the closed pages have to stay empty.** During play `Play.java` checks them about every 50 ms.
+  If a page is in memory or the system cannot tell, the app calls `stop` without first asking the game to save
+  a checkpoint. If the stop succeeds, the app tells the player why the game ended. Play resumes from the last save.
+  The size of the heap that Java reports would not do: for the first two seconds of a process it is the largest one
+  allowed.
 
 ## Other ways, and what they cost
 
@@ -84,7 +97,9 @@ Three things keep a run from being damaged without a word:
 
 ## What the tests show
 
-`app/test/run.sh` lends and refuses with stand-ins for the main spaces, the large objects, the zygote space and a mapped
-file, in the layout of a phone from a report too. In the
-emulator `test.py` plays the game's start on loan while the stand-in heap drops the pages of all its free regions
-about every 10 ms. Neither has a real Java runtime below the game: only a phone shows that.
+[Checks without a phone](../README.md#checks-without-a-phone) gives the commands.
+`app/test/run.sh` checks which mappings the app accepts, refuses or leaves to the library. One test uses a layout
+based on a phone report. The report ended at `0x7150f000`, so the test estimates where the zygote and main spaces lie.
+
+Under `qemu-aarch64`, `test.py` starts the Linux game library on borrowed pages while the stand-in heap drops
+the pages of all its free regions about every 10 ms. Only a phone tests the loan with Android's own Java runtime.

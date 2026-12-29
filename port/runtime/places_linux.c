@@ -49,12 +49,14 @@ void PORT_HOST_CALL port_host_place_holder(const void *start, size_t length, cha
 		fclose(map);
 }
 
-/* the most starts the program makes by itself; one is the rule */
+/* One restart usually suffices. Linux counts restarts across execve calls.
+   The same limit in places_windows.c counts children the original process creates. */
 #define PORT_AGAIN_MOST 20
 #define PORT_PERSONALITY_QUERY 0xfffffffful
-/* the stack's usual room. Linux lays a program's libraries out below the
-   room its stack may take, so a limit of about 200 MB puts them into the
-   second view's place at every start */
+/* The usual stack limit. Linux puts libraries below the space reserved
+   for the stack. A limit of about 200 MB puts them in the range for the
+   second mapping of graphics memory at every start. host_memory.h lists
+   the ranges. */
 #define PORT_STACK_USUAL ((rlim_t)8 << 20)
 
 /* Restarts the program with the same arguments to move the libraries
@@ -64,6 +66,9 @@ void PORT_HOST_CALL port_host_place_holder(const void *start, size_t length, cha
    is on, so the libraries lie above 0xf4000000. If it is already off,
    the program tries to turn it on unless it just lowered the stack limit.
    A container may forbid either change.
+   attempts is the number of new starts made so far. holder says what sat in
+   the way of the first start. If it is empty, this function fills it from the
+   first place that is lacking. PORT_AGAIN_SETTING hands both to the next start.
    This function returns only if it cannot restart the program. It then
    restores the previous stack limit and address layout settings. */
 static void port_start_again(char **argv, int attempts, char *holder)
@@ -118,7 +123,13 @@ static void port_name_again(void)
 	prctl(PR_SET_NAME, (unsigned long)(uintptr_t)(name ? name + 1 : place), 0, 0, 0); /* 15 letters of it, as at a first start */
 }
 
-/* May start the program again to get its places. */
+/* Holds the fixed places at the program's start. If something sits in one,
+   it starts the program again and does not come back. If no new start is to
+   be had, it returns without the place, and memory.c reports that when the
+   place is needed.
+   argv is the program's own list of arguments. holder must be memory.c's
+   port_again_holder, with room for PORT_PLACE_HOLDER characters. After a new
+   start port_places_before has filled it already. */
 void port_linux_places(char **argv, char *holder)
 {
 	if (port_places_before())

@@ -10,9 +10,12 @@
    - its blurs take the mean of two texels, again and again. The mean of two neighboring bytes lies halfway
      between them and has to go down each time, or the picture grows brighter.
 
-   Here both sums are made for every byte, in full and in half precision, which goes wrong. Then the words of
-   the shaders are read: a program of either kind has no mark at all, and a plain one has marks. The last part
-   goes through all the passes that the game draws with no material (graphics_own.c) and counts them. */
+   Start at main. The first two checks compare full and half precision for every possible fog start byte
+   and every pair of neighboring bytes. They show where half precision gives the wrong result.
+   The next three checks read the generated shader instructions. Fog ramps and averages must have no
+   half-precision marks. A plain shader on the lighter path must have marks.
+   Finally, check_own_passes counts the passes that the game draws without a material (graphics_own.c)
+   and checks which ones have no marks. */
 
 #define _GNU_SOURCE
 #include <math.h>
@@ -27,8 +30,9 @@
 #define TEST_NAME "half"
 #include "host_test.h"
 
-/* SPIR-V's numbers: the instruction that marks an id, and the mark for half precision */
-enum { DECORATE = 71, RELAXED_PRECISION = 0, WORDS_BEFORE = 5 };
+/* SPIR-V's numbers: the instruction that marks an id, the mark for half precision, and how many words
+   the header has before the first instruction */
+enum { DECORATE = 71, RELAXED_PRECISION = 0, HEADER_WORDS = 5 };
 
 /* Round zero or a value in the normal range of a 16-bit float to the
    nearest such float. The significand has 11 bits, including the leading 1.
@@ -103,13 +107,21 @@ static int marks_of(struct port_shader_key const *key)
 	int marks = 0;
 	if (!words)
 		return -1;
-	for (at = WORDS_BEFORE; at < count && words[at] >> 16; at += words[at] >> 16)
+	for (at = HEADER_WORDS; at < count && words[at] >> 16; at += words[at] >> 16)
 		marks += (words[at] & 0xffff) == DECORATE && words[at + 2] == RELAXED_PRECISION;
 	free(words);
 	return marks;
 }
 
-/* a program of one flat texture on stage 0, with this many combiner stages */
+/* A program of one flat texture on stage 0, with this many combiner stages. The checks below fill in the stages' words.
+
+   An input word has one byte for each of A, B, C and D, from the top. The byte's low four bits are the register
+   (PORT_REG_ in graphics_plan.h), 0x10 takes the register's alpha, and the top three bits are the mapping (the table
+   at the head of graphics_plan_colour.c).
+   In the final stage, E, F and G occupy the top three bytes of final_efg, so 0x1c00 reads R0's alpha for G.
+   An output word has the registers that receive C * D, A * B and their sum, four bits each from the lowest.
+   Bits 12 and 13 turn the respective RGB products into dot products. Bit 14 selects one product by R0's
+   alpha in place of the sum. Bits 15 to 17 map the results: 6 there halves them. */
 static struct port_shader_key key_of(int stages, int light)
 {
 	enum { CHOOSE_BY_ALPHA_HIGH_BIT = 0x100, PER_STAGE_C0 = 0x1000, PER_STAGE_C1 = 0x10000 };

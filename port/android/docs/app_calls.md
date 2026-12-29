@@ -2,8 +2,9 @@
 
 What an app has to keep to when it loads the game's library, `libgame.so`, and steers it: for work on this app's Java
 and its bridge, or on an app of your own around the library. [app.h](../../compat/not_x86/app.h) declares the calls.
-Six are the same on every system: `port_start`, `port_status`, `port_pause`, `port_resume`, `port_stop` and
-`port_last`. Android has five more: `port_window`, `port_pad`, `port_rumble`, `port_film` and `port_tilt`.
+Seven are the same on every system: `port_start`, `port_status`, `port_pause`, `port_resume`, `port_close`,
+`port_stop` and `port_last`. Android has five more: `port_window`, `port_pad`, `port_rumble`, `port_film` and
+`port_tilt`.
 [A library loaded by a running app](../../compat/not_x86/docs/app_library.md) says how the library is made and where
 the game finds its memory.
 
@@ -19,7 +20,10 @@ the game finds its memory.
   the game's counters. Its two hints, **Drag to move** and **Drag to look**, are there [while the player can look
   around](#whether-the-player-can-look-around), until the first drag in a level. The controls are laid out in millimeters
   by the dots per inch that the phone states. As some state a wrong number, a millimeter there is no less than a 120th and
-  no more than a 50th of the picture's height.
+  no more than a 50th of the picture's height. [TouchLayout](../app/java/TouchLayout.java) has their places and sizes and
+  the changes that the player [made to them](playing.md#arrange-the-touch-buttons).
+  [ArrangeView](../app/java/ArrangeView.java) shows and changes the same layout, and both draw it by
+  [TouchPicture](../app/java/TouchPicture.java).
 - [Touch](../app/java/Touch.java) keeps each finger on the control it touched first. A drag that looks around is added
   up for about 33 ms and becomes the right stick's place. It counts in millimeters, so the screen's size and density do
   not matter. At the usual camera speed 80 mm a second is the whole way, at twice [the speed](playing.md#look-around-by-touch)
@@ -63,13 +67,15 @@ Link the bridge to the library, as this app does, or open the library with `RTLD
 - `HALO2_PORT_ROOT`: a private folder that can be written and stays from start to start. Allow 1.5 GB for the copies
   of the maps, and room for the saves.
 
-Hand on `HALO2_PORT_XBE` unchanged when you have one. The library copies the settings before `port_start` returns. Any
+`HALO2_PORT_XBE` names the player's executable where it is not `default.xbe` in that folder. Hand it on unchanged when
+you have one. The library copies the settings before `port_start` returns. Any
 [player's setting](../../docs/settings.md#the-players-settings) can go along in the same way and goes before
 `settings.txt`. This app sends what the player chose on its page Settings, once that was saved: the wide picture
 (`HALO2_PORT_WIDESCREEN`), whether the picture is stretched (`HALO2_PORT_WINDOW_FIT`), the way of shading if the player
-took one of the two (`HALO2_PORT_VULKAN_LIGHT`), which controller the game shows (`HALO2_PORT_GAMEPAD_KIND`) and the
-four for tilting. The controller's buttons and the camera's speed by touch are no settings of the game's. The app
-itself works them in before `port_pad`.
+took one of the two (`HALO2_PORT_VULKAN_LIGHT`), a second thread for the drawing if the player ticked that
+(`HALO2_PORT_SECOND_THREAD`), which controller the game shows (`HALO2_PORT_GAMEPAD_KIND`) and the four for tilting.
+The controller's buttons and the camera's speed by touch are no settings of the game's. The app itself works them in
+before `port_pad`.
 
 ## The calls in their order
 
@@ -101,7 +107,11 @@ port_window(next);
 ANativeWindow_release(next);
 port_resume();
 
+/* The player ends the game: a campaign level is saved first. Then poll the state. */
+port_close();
+
 /* Finish, including when port_status().state reached PORT_ENDED itself. */
+port_window(NULL);
 port_stop();
 struct port_progress end = port_status();
 char tail[4096];
@@ -117,7 +127,13 @@ port_last(tail, sizeof tail);
     `may_look` there says [whether the player can look around](#whether-the-player-can-look-around).
   - `port_pause` waits for a frame and for the sound's writes, and up to three seconds for a save to finish and for the
     graphics driver, both together. It then goes on without a driver that does not answer, and the log says so.
-  - `port_stop` wakes a paused game and joins its threads. A frame that is stuck can hold up either call.
+  - `port_close` asks the game to end as [the close of a PC's window](../../window/docs/closing.md#closed-in-a-campaign-level)
+    does, and returns at once. It wakes a paused game, which makes no sound from then on. A campaign level that one player
+    plays is left first, which saves its last checkpoint. That takes some seconds, 36 at most while pictures come. Poll
+    `port_status()` until the state is `PORT_STOPPING` or `PORT_ENDED`, then call `port_stop` in any case. The app waits
+    45 seconds at the most.
+  - `port_stop` wakes a paused game and joins its threads. It saves nothing. A frame that is stuck can hold up this call and
+    a pause.
   - After a fatal error of one of the game's threads `port_stop` can return -1 while threads still run. Keep the
     library loaded until it returns zero, and end the activity's callbacks before you unload it.
 * **`port_window`** comes after the start and at each change of the surface or its size.
@@ -158,12 +174,14 @@ them back once `port_stop` has returned zero. While the game runs it looks wheth
 | 125 | the library's loader found no room for the game, or failed; the reason is in `port_last` |
 | 126 | the picture can no longer be shown |
 
-The app adds results of its own, below zero (`Play.java`). -4 means that it ended the game as a precaution, because the
-Java heap may have come close to the game's memory.
+The app adds results of its own, below zero (`Play.java`). -1 means that the game could not be stopped, -2 that Java could
+not load the library, and -3 that the player's disc image could not be opened any more. -4 means that the app ended the
+game as a precaution, because the Java heap may have come close to the game's memory.
 
 When there was no room, `port_last` also lists what lies below 4 GB, each range as its start and its length in
-hexadecimal, and the larger ones of the Java runtime with Android's names for them. A long list is cut there. The report
-has two things from the bridge instead, taken right before the start:
+hexadecimal, and the larger ones of the Java runtime with Android's names for them. A long list is cut there. The bridge
+puts two things of its own around the library's text, taken right before the start. The report keeps both. It leaves the
+library's list out only when a fixed place was taken (result 2):
 
 - **First of all a line for each fixed place of the game**, `port app: fixed place 0x80060000+3fa0000:`, with the name,
   the range and the rights of what lay there, and whether the game got the place, or why not. Some programs through which

@@ -1,7 +1,10 @@
 /* port/graphics/graphics_plan.c: what a draw's state asks of each of its pixels,
-   worked out once a draw: its *plan*. Here a plan is made, begun by a band and
-   ended, one pixel goes through it, and its check counts and reports. The steps
-   a plan's pixels take are in files of their own:
+   worked out once a draw: its *plan*. Start with port_plan_begin_in, which makes
+   a plan. port_pixel_plan_band begins it on a band, and port_pixel_plan_end ends
+   it. port_pixel_plan_shade takes one pixel through it, and
+   port_pixel_plan_finish does a pixel's alpha test and blend. The plan's check
+   counts and reports here too. The other steps a plan's pixels take are in files
+   of their own:
 
      graphics_plan_colour.c     the draw's colour program, for one pixel and
                                 for a span of four
@@ -68,6 +71,9 @@ struct port_plan_wait port_plan_waits[PORT_PLAN_BANDS];
 /* (whether the plan's and machine code's last report is registered) */
 int port_plan_last_told;
 
+/* Return what HALO2_PORT_PIXEL_PLAN asks for: 0 the plain way alone, 1 plans,
+   2 plans compared with the plain way (the check). With the check on, the first
+   call also registers the last report for the program's end. */
 int port_pixel_plan_mode(void)
 {
 	static int mode = -1;
@@ -114,8 +120,10 @@ static inline __attribute__((always_inline)) DWORD port_wrap_mask(DWORD address,
 	return address == D3DTADDRESS_WRAP && !(size & (size - 1)) ? size - 1 : ~(DWORD)0;
 }
 
-/* one level of a stage's texture as the plan reads it, its sampler copy
-   made (port_plan_level_of, port_plan_face_level_of) */
+/* Work out what the plan keeps of a level from its sampler copy l->s: the size
+   as floats, the wrap masks, the limits and how a texel is read. The choice of a
+   kept level is left open. The caller fills in l->s first and sets l->tile
+   itself (port_plan_level_of, port_plan_face_level_of). */
 static void port_plan_level_finish(struct port_plan_level *l)
 {
 	l->width = (float)l->s.width;
@@ -370,8 +378,12 @@ struct port_last_report
 	unsigned long draws, different;
 };
 
+/* the differences reported so far, the ones not printed too */
 static unsigned port_plan_reported;
 
+/* Print one difference that the check found: WHAT differs, the bits of both
+   values (the line calls the plain way the interpreter) and the draw's program.
+   Only the first 20 are printed. */
 void port_plan_report_difference(char const *what, struct port_pixel_state const *state, float const plan_value[4],
 	float const reference[4])
 {
@@ -486,7 +498,7 @@ void port_pixel_plan_end(struct port_pixel_plan *plan)
    and when a draw ends with new differences stand) */
 void port_plan_last_report(void)
 {
-	/* the plans' draws over every plan (the pool's too) */
+	/* (port_plan_draws_all below counts over every plan, the pool's too) */
 	int checked = port_pixel_plan_mode() == 2;
 	struct port_check_totals totals = port_plan_sum_totals();   /* the bands' counts as they stand at the end */
 	if (checked && port_plan_draws_all)

@@ -7,7 +7,12 @@
      graphics_meets.c     which earlier draws a draw must wait for because
                           they share memory
      graphics_threads.c   starting, waking and putting drawing threads to sleep
-     graphics_census.c    counting draws by shape and measuring their cost */
+     graphics_census.c    counting draws by shape and measuring their cost
+
+   Start at struct port_raster_queued. It is one place in the queue, also
+   called a slot, and holds a draw, a clear or a copy with all it needs until
+   it is drawn. struct port_pipe_draw is what the threads add to it while the
+   draw is in flight. */
 
 #ifndef PORT_GRAPHICS_QUEUE_H
 #define PORT_GRAPHICS_QUEUE_H
@@ -51,6 +56,9 @@ struct port_queued_triangles
 int port_queued_triangles_put(struct port_queued_triangles *q, struct port_triangle_list const *list, unsigned most);
 int port_queued_triangles_add(struct port_queued_triangles *q, struct port_triangle_list const *list);
 void port_queued_triangles_free(struct port_queued_triangles *q);
+/* Gives PIECE the triangles of LIST from triangle FROM on, as many as fit into a small memory of their own: piece->count
+   says how many. It asks the host for no memory, so it cannot fail. The next call writes over them */
+void port_triangles_piece(struct port_band_triangles *piece, struct port_triangle_list const *list, unsigned from);
 
 /* Current and peak capacity in bytes of the queue slots' triangle buffers
    and the device thread's buffer for immediate draws. The opening comment
@@ -122,7 +130,11 @@ void port_raster_visibility_done(unsigned long pixels);
 /* the threads that sleep until a draw is done, called (the lock held) */
 void port_raster_drawn_told(void);
 
-/* ---- a draw in flight ---- */
+/* ---- a draw in flight ----
+
+   A draw is in flight from its setup (port_pipe_prepare in graphics_bands.c)
+   until it is counted done. Setup finds its plan, its bands and the memory
+   it reads and writes. */
 
 /* These ranges tell the queue which draws must wait for one another.
    Writes describe the layout of the target and depth buffer. Reads
@@ -177,8 +189,9 @@ struct port_pipe_draw
 	/* DONE means all bands have finished. BLOCKED counts earlier draws
 	   this draw must wait for in full. FOLLOWERS has one bit per slot
 	   holding a later draw that waits for this one.
-	   The queue lock protects updates to all three. port_pipe_next
-	   also reads BLOCKED without the lock. */
+	   Setup clears all three while it owns the slot. Once setup makes
+	   the draw available, the queue lock protects changes to all three.
+	   port_pipe_next also reads BLOCKED without the lock. */
 	int done, blocked;
 	unsigned long long followers[PORT_PIPE_DRAWS / 64];
 	struct port_pipe_range writes[2], reads[2 * PORT_TEXTURE_STAGES];
@@ -215,7 +228,8 @@ extern int port_pipe_check;   /* HALO2_PORT_RASTER_PIPE=check */
 
 /* the bands made ready for THREADS threads, before the first of them starts */
 void port_pipe_bands_start(unsigned threads);
-/* something to do that no thread has taken */
+/* Returns 1 when there is work that no thread has taken: an open band, or a
+   draw to hand over or to set up. Returns 0 otherwise. */
 int port_pipe_work_waits(void);
 /* Hands ready draws to the bands, then looks for an open band starting
    at FROM. It draws up to LIMIT draws there (0 for no limit). It stops
@@ -228,7 +242,8 @@ int port_pipe_work_waits(void);
    The draw's rounding, fog color, texture mode 6 values and stipple
    pattern may remain on this thread. See port_pipe_wait. */
 unsigned port_pipe_work(unsigned from, unsigned limit, unsigned long const *first);
-/* the draws' numbers from NUMBER on (port_raster_number_from) */
+/* Makes NUMBER the number of the next draw to set up and to hand over. It is
+   for a test, before the drawing threads start (port_raster_number_from). */
 void port_pipe_number_from(unsigned long number);
 /* the lines of the queue's notes about the bands */
 void port_pipe_note(void);

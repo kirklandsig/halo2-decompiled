@@ -1,11 +1,12 @@
 // Check the byte at which a sound stream resumes after a pause. Test each format, channel layout and sample rate
 // at four playback times.
 
-#include "../../../src/sound_permutation_timing.cpp"
+#include "../../../src/sound/sound_permutation_timing.cpp"
 #include "check.h"
 
 /* Check that the byte offset for resuming playback counts only whole blocks on every channel.
-   The format sets the samples and bytes per block. The channel types in table order are
+   The format sets the samples and bytes per block. Format 1 packs 64 samples into 36 bytes, format 4 has
+   one byte per sample and the others have two (e_sound_format). The channel types in table order are
    mono, stereo and WMA. A compressed WMA stream counts as one channel. */
 static void port_test(void)
 {

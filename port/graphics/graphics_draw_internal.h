@@ -34,6 +34,8 @@ struct port_attribute_entry
 	int16_t unused;
 };
 
+/* The attribute table in use: PORT_VERTEX_REGISTERS entries, one for each vertex register in
+   order. port_inline_attributes sets it. NULL until the game gives a table. */
 extern struct port_attribute_entry const *port_attributes;
 
 /* an attribute's format word: its type and how many parts it has */
@@ -56,8 +58,11 @@ static inline float port_packed_part(DWORD value, int shift, int bits)
 	return (float)part / (float)((1 << (bits - 1)) - 1);
 }
 
-/* Decodes one vertex attribute into a register. Missing parts keep their defaults
-   from (0, 0, 0, 1). Returns 0 for an unknown type.
+/* Decode one vertex attribute into a register. Return 1 for a known type
+   and 0 for an unknown type. Color and packed attributes each read a full
+   word regardless of count. Color supplies four parts and packed supplies
+   three. Other types read up to four parts as specified by count.
+   Missing parts keep their defaults from (0, 0, 0, 1).
    graphics_streams.c checks its planned vertex reader against this one. */
 static inline int port_attribute_read(DWORD type, DWORD count, BYTE const *p, float value[4])
 {

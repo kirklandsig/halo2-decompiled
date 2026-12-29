@@ -1,4 +1,5 @@
-/* COM identifiers and the calls shared by the speaker query and music decoder. */
+/* What the speaker query (output_windows.c) and the music decoder (music_windows.c) share to use COM,
+   Windows' way to call objects through tables of methods: identifiers, error results and calls. */
 #ifndef PORT_SOUND_COM_WINDOWS_H
 #define PORT_SOUND_COM_WINDOWS_H
 
@@ -8,6 +9,7 @@
 #define com_invalid_argument ((long)0x80070057)
 
 struct component_id { unsigned long first; unsigned short second, third; unsigned char rest[8]; };
+/* The place of Release in an object's table of methods. */
 enum { call_release = 2 };
 enum { com_multithreaded = 0 }; /* CoInitializeEx threading model */
 typedef unsigned long(__stdcall *release_call)(void *self);

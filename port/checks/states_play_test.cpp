@@ -1,4 +1,5 @@
-/* port/checks/states_play_test.cpp: for port/checks/test.py, the gamepads that play by the tick (host/states_play.h).
+/* port/checks/states_play_test.cpp: tests host/states_play.h: the gamepads that play by the tick, and the second random
+   seed. states_test.py builds and runs it, and knows the seed's line by the words "second seed".
    A line for each question; the exit status is the number of wrong answers. */
 
 #include "host/states_play.h"
@@ -17,7 +18,7 @@ static void answer(int right, const char *what)
 int main(void)
 {
 	enum { TICKS = 24000 };
-	int same = 1, lists = 1, let_go = 1, apart = 0, pressed[10] = {0}, walked = 0, stood = 0, i;
+	int same = 1, lists = 1, let_go = 1, apart = 0, pressed[10] = {0}, walked = 0, stood = 0, i;	/* pressed: the eight of states_held.analog, then crouch and zoom */
 	unsigned tick, port;
 	for (port = 0; port < 4; port++)
 		for (tick = 0; tick < TICKS; tick++)

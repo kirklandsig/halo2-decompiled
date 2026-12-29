@@ -10,8 +10,9 @@
    start at port_host_other_gamepads. port_host_wave_calls loads the
    sound calls. The math functions come last.
 
-   File and folder operations are in host_windows_files.c. Clocks and threads are
-   in host_windows_threads.c. */
+   Files, folders and their names are in host_windows_files.c,
+   host_windows_folders.c and host_windows_names.c. Clocks and threads are in
+   host_windows_threads.c. */
 
 #ifdef _WIN32
 
@@ -120,7 +121,7 @@ static char *port_print_whole(const char *format, va_list arguments, int *length
 		}
 		free(text);
 		if (size >= ((size_t)1 << 26))
-			return NULL; /* 128 MB: the last block tried */
+			return NULL; /* the sizes end with 32 MB and 128 MB, so the block of 128 MB was the last */
 		size *= 4;
 	}
 }
@@ -158,8 +159,8 @@ static int port_errors_busy;
 
 int port_host_errors_hold(void)
 {
-	/* Lock stderr while log_limit.c trims the log. Return 1 on success
-	   or 0 after two seconds. Writers proceed even if the lock times out.
+	/* Take the lock on stderr, for a write or while log_limit.c trims the log.
+	   Return 1 on success or 0 after two seconds. Writers proceed even if the lock times out.
 	   Use elapsed time because a 1 ms sleep can take 16 ms. */
 	int64_t until = -1;
 	while (__atomic_exchange_n(&port_errors_busy, 1, __ATOMIC_ACQUIRE))
@@ -194,10 +195,11 @@ void port_host_error_text(const char *text)
 	port_error_write(text, strlen(text));
 }
 
-/* fprintf: the text made whole, then written: to handle 2 for stderr (cut
-   at 1 KB, returning the whole length even if the write fails), with the C
-   library's fwrite for any other stream (the newer C library DLL exports
-   no vfprintf of its own) */
+/* Writes the formatted text to the stream and returns its length, or -1 on
+   failure. For stderr the text goes to handle 2 and is cut at 1 KB. The
+   whole length is returned there even if the write fails. Any other stream
+   gets the text through the C library's fwrite, since the newer C library
+   DLL exports no vfprintf of its own. */
 int port_host_fprintf(FILE *stream, const char *format, ...)
 {
 	va_list arguments;
@@ -231,14 +233,30 @@ int port_host_fputs(const char *text, FILE *stream)
 	return 0;
 }
 
-/* the character as an unsigned char, back when written (EOF otherwise),
-   as C's fputc */
+/* Writes one character to the stream. Returns it as an unsigned char, or
+   EOF if it was not written, as C's fputc does. */
 int port_host_fputc(int character, FILE *stream)
 {
 	const char byte = (char)character;
 	if (stream != stderr)
 		return port_c_fputc(character, stream);
 	return port_error_write(&byte, 1) == 1 ? (unsigned char)byte : EOF;
+}
+
+int port_host_setenv(const char *name, const char *value, int overwrite)
+{
+	const size_t size = strlen(name) + strlen(value) + 2;
+	char *setting;
+	int result;
+	if (!overwrite && getenv(name))
+		return 0;
+	setting = (char *)malloc(size);
+	if (!setting)
+		return -1;
+	snprintf(setting, size, "%s=%s", name, value);
+	result = _putenv(setting); /* it keeps a copy */
+	free(setting);
+	return result;
 }
 
 char *port_host_strtok_r(char *text, const char *separators, char **next)
@@ -286,12 +304,23 @@ struct port_console_line
 	unsigned short text[2 * PORT_HOST_WIDE_SIZE]; /* a folder's name and the words about it */
 };
 
+/* Closes a handle of the text window. Before Windows 8 that is a number of the window's own and none of the kernel's, and
+   only the system's CloseHandle tells the two apart: NtClose would close another handle of the program's. The call is asked
+   for by its name, since the runtime has one of that name. */
+static void port_console_close(void *window)
+{
+	int (__stdcall *close_handle)(void *handle);
+	*(void **)&close_handle = GetProcAddress(LoadLibraryA("kernel32.dll"), "CloseHandle");
+	if (close_handle)
+		close_handle(window);
+}
+
 static void __cdecl port_console_line_write(void *data)
 {
 	struct port_console_line *line = (struct port_console_line *)data;
 	unsigned long written;
 	WriteConsoleW(line->window, line->text, line->length, &written, NULL);
-	NtClose(line->window);
+	port_console_close(line->window);
 	port_release_shared(&line->done, line);
 }
 
@@ -322,7 +351,7 @@ void port_host_console_say(const char *line)
 	}
 	if (_beginthread(port_console_line_write, 0, copy) == (uintptr_t)-1)
 	{
-		NtClose(copy->window);
+		port_console_close(copy->window);
 		free(copy);
 		return;
 	}

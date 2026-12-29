@@ -20,7 +20,7 @@ GUARDS, DOOR, HALL = "hall15", 12055, "last15"
 CRAWLS = (((-6.5, -2.5, 171.5, 177.7, 23.45), ((-4.4, 174.5), (-4.85, 175.4), (-4.85, 176.2)), (-3.3, 176.2)),
           ((-6.5, -2.5, 177.7, 181.0, 23.45), ((-4.95, 179.0), (-4.85, 177.5), (-4.85, 176.4)), (-3.3, 176.4)),
           ((0.4, 7.0, 162.0, 170.0, 22.1), ((3.4, 164.6), (3.05, 166.1)), (3.75, 164.9)))
-SAVED = -4.5                    # the save's ledge begins here; a fight's steps to the side lead off it
+SAVED = -4.5                    # the save's ledge lies where x is less than this; a fight's steps to the side lead off it
 CHIEF = 102                     # the opponent's squad
 # three numbers of the level's script: what is left of the window in which the opponent can be hurt, whether it has been hurt
 # enough in this one, and whether the fight is over
@@ -89,6 +89,7 @@ def ring_place(angle, out=RING):
 
 def round_to(pos, foe, away=True, way=0.0):
     """Return (next point on the ring, direction of travel, whether to jump). Direction is 1 or -1.
+    The way leads away from FOE, or toward it when AWAY is False. FOE can then be any place.
     When moving away, keep the previous direction WAY unless the foe is ahead. This prevents repeated turns
     when the unit and foe are nearly on the same radius."""
     mine = angle_of(pos)

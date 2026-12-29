@@ -4,7 +4,11 @@
    and talker status. The engine is port/online/voice_engine.cpp. A build
    without the port's native network has a stand-in instead
    (port/online/online_offline.cpp), whose answers let the game carry on
-   without voice. The notes at XHVEngineCreate, below, have both.
+   without voice. The notes at XHVEngineCreate, below, have both, method by
+   method.
+
+   A hexadecimal number after a function's name is the function's address in
+   the console's program (the @retail line above it in src/).
 
    Every layout and constant here was read from the game's own code: the
    matched voice functions named beside them (in our own build, which is
@@ -17,7 +21,9 @@
 
 /* ---- startup ---------------------------------------------------------- */
 
-/* voice_xhv_get_runtime_parameters (0x55780) clears it as nine dwords and
+/* What the game asks of the engine when it creates it. Mode 2 is full voice
+   chat (_voice_pool_chat). The other modes have no talkers of other machines.
+   voice_xhv_get_runtime_parameters (0x55780) clears it as nine dwords and
    fills every field: 0x24 bytes */
 typedef struct port_xhv_runtime_params
 {
@@ -35,7 +41,9 @@ typedef struct port_xhv_runtime_params
 
 /* ---- voice masks ------------------------------------------------------ */
 
-/* c_voice_xhv holds four masks from +0x14 to +0x54. Each mask holds
+/* A voice mask says how a player's voice is changed before others hear it.
+   XHV_VOICE_MASK_PARAM_DISABLED turns a field off.
+   c_voice_xhv holds four masks from +0x14 to +0x54. Each mask holds
    four floats in 0x10 bytes. The game copies whole masks and sets all
    four fields to the same value in voice_xhv_reset_masks (0x556a0).
    Neither operation depends on field order. The native engine reads
@@ -80,7 +88,9 @@ typedef struct port_xhv_local_talker_status
 	XHV_VOICE_COMMUNICATOR_STATUS communicatorStatus; /* +0x00 */
 } XHV_LOCAL_TALKER_STATUS;
 
-/* the game passes 0 and -1 (pushed as a dword) */
+/* Whether a talker is played on a headset or on the speakers: 0 turns the
+   talker on there, -1 off. The game passes only these two (pushed as a
+   dword). */
 typedef DWORD XHV_PLAYBACK_PRIORITY;
 
 /* only passed to the game by pointer (c_voice_xhv::SpeechRecognized,
@@ -105,7 +115,9 @@ public:
 
 /* ---- the engine ------------------------------------------------------- */
 
-/* the game keeps only a pointer to it (c_voice_xhv +0x10) and calls these
+/* The voice engine. What each method does and must answer is in the notes
+   at XHVEngineCreate, below.
+   The game keeps only a pointer to it (c_voice_xhv +0x10) and calls these
    methods through it; in the game's compiled code each one is a direct
    call, not a virtual one, so they are plain member functions here. Each
    call pushes its arguments and then the engine pointer, and the caller
@@ -141,8 +153,9 @@ struct XHVEngine
    The native implementation resets its one engine each time. The
    offline implementation gives the game a stand-in.
 
-   Offline, the game creates the engine at the main menu even without
-   sign-in. There the voice pool's mode is 2
+   ---- Without the native network (port/online/online_offline.cpp) ----
+   The game creates the engine at the main menu even without
+   sign-in. There the voice pool's mode is 2, full chat
    (voice_memory_initialize 0x53310, stage 1 from game_memory_select_stage 0x18eeb0), and
    voice_start_engine 0x53510 runs once the sound layer has loaded its
    effects image (sound_effects_image.cpp) and again after sign-in attempts.
@@ -170,8 +183,9 @@ struct XHVEngine
    (c_voice_message_record_screen::update_tree 0x2c93ca) waits for it to clear
    before it leaves its playing state.
 
-   Natively (PORT_ONLINE_NATIVE), from the same callers and the ones that
-   only a headset brings into play. The headset is the port's own
+   ---- With the native network (PORT_ONLINE_NATIVE, port/online/voice_engine.cpp) ----
+   The same callers make the calls, and so do the ones that only a headset
+   brings into play. The headset is the port's own
    (port/online/online_host.h: settings name the controller ports that
    have one, and whether it carries numbered frames for a test or sound.
    Without those settings no local headset is present).
@@ -216,7 +230,7 @@ struct XHVEngine
      Both ignore the mode. The game's table of modes
      (g_voice_processing_mode_table) holds the library's
      own objects on the console and stays empty in a build from source
-     (src/view_limits.cpp), so the engine reads nothing behind a mode:
+     (src/cameras/view_limits.cpp), so the engine reads nothing behind a mode:
      the game itself drops the frames of a port that is off or not allowed
      (voice_send_local_chat_data 0x53a20).
    - SetVoiceMask keeps the mask of the player's profile (the game's table
@@ -229,17 +243,19 @@ struct XHVEngine
      A headset can play several talkers at once. SetCallbackInterface
      keeps the callbacks.
    - SetPlaybackPriority turns a talker on or off separately for each
-     headset (ports 0 to 3) and the speakers (port 4). The game passes
-     0 for on and -1 for off. These are the only values it uses.
+     headset (ports 0 to 3) and the speakers (port 4). The game uses
+     only 0 for on and -1 for off. The headset
+     setting for the first port with a headset controls playback
+     through the one sound earpiece.
      SetMixBinMapping supplies the talker's speaker mix. The game passes
      a count and a pointer to pairs of a sound destination, called a mix
      bin, and a volume. Both calls succeed
      (voice_talker_apply_routes 0x57eb0, voice_talker_set_speaker_mix 0x58590,
-     voice_talker_set_headset_listeners). The engine passes both on to the sound device's
-     voice source, and every frame of the talker's that carries speech
-     goes there too, decoded; the voice source plays it only while the
-     talker is on. Voice mail the game forces onto the speakers goes the
-     same way. When the game turns a talker on there (measured
+     voice_talker_set_headset_listeners). The sound device's voice source
+     receives the speaker mix and each decoded speech frame. The speaker
+     priority tells it whether to play the talker. Voice mail the game
+     forces onto the speakers goes the same way.
+     When the game turns a talker on there (measured
      in the game test): in the lobby, for a listener with no headset
      (voice_player_settings_update_passive 0x57960, route 2, bins 0 to 2); in a game, for any
      listener the talker is in reach of (voice_talker_update_active_routes 0x56df0, route

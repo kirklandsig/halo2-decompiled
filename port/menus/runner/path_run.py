@@ -102,7 +102,7 @@ class PathRun:
                  else GUARD_STARTS)
         return Watch(program, guard, self.settings["saves"] or os.path.join(self.run_dir, "root"),
                      self.driver, picture, args.pictures and os.path.join(args.pictures, self.name),
-                     args.times, os.path.join(args.menus_out, "offsets")).run(self.command)
+                     args.times, os.path.join(self.run_dir, "offsets")).run(self.command)
 
     def watch_linux(self):
         """The run on the Linux program: what the watch read."""

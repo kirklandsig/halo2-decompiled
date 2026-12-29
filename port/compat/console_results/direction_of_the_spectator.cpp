@@ -1,6 +1,6 @@
 // Checks the spectator camera's forward vector for a given yaw and pitch against the console's.
 
-#include "../../../src/camera_director_and_spectator.cpp"
+#include "../../../src/cameras/camera_director_and_spectator.cpp"
 #include "check.h"
 #include "directions.h"
 

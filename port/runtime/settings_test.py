@@ -28,7 +28,11 @@ and check-pc.sh are held against them here; port/runtime/test.py has the game's
 own (settings.c) read the same files, on Linux and as a Windows program, and
 holds the file it writes against file_text below.
 
-Exit status 0 when all of that holds, 1 when not."""
+Begin at check(), which runs all of this. runs() and run_checks() are for the
+game's own runs, which port/runtime/test.py starts.
+
+Exit status 0 when all of that holds, 1 when not, 2 for an option it does not
+know."""
 
 import collections
 import os
@@ -44,18 +48,20 @@ PORT = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(PORT / "runtime"), str(PORT)]
 import settings     # noqa: E402  (this folder's)
 import test_programs    # noqa: E402  (port/test_programs.py)
+import test_tools       # noqa: E402  (this folder's)
 
 BEGINNINGS = r"(?:HALO2_PORT|PORT_ONLINE|PORT_PC_CHECK)_"
 NAME = re.compile(BEGINNINGS + r"[A-Z0-9_]*[A-Z0-9]")
 # names for one test program each, explained where they are used
 TESTS_OWN = ("HALO2_PORT_TEST_",)
 # all a player's settings file may have: the player's files, a window or the full screen, the wide picture (a setting of
-# the console's own), full detail in split screen, which card, sound device, gamepad and network, the keys, aiming by
+# the console's own), how the picture lies in the window, full detail in split screen, which card, sound device,
+# gamepad and network, the mouse, the keys, aiming by
 # tilting a phone, how many play a campaign on one screen, the log. Whatever else changes the picture, the sound or the
 # play is not among them
 PLAYERS = {"HALO2_PORT_" + name for name in (
     "DRIVE_D COPY_IMAGE CONTENT XBE ROOT DRIVE_U DRIVE_Z WINDOW_FULLSCREEN WIDESCREEN WINDOW_FIT SPLIT_SCREEN_DETAIL "
-    "GRAPHICS VULKAN_DEVICE SOUND_OUTPUT SOUND_ALSA_DEVICE WINDOW_MOUSE WINDOW_MOUSE_AIM WINDOW_FULLSCREEN_KEY WINDOW_MAP "
+    "GRAPHICS VULKAN_DEVICE VULKAN_LIGHT SOUND_OUTPUT SOUND_ALSA_DEVICE WINDOW_MOUSE WINDOW_MOUSE_AIM WINDOW_FULLSCREEN_KEY WINDOW_MAP "
     "WINDOW_MAP_FILE WINDOW_PLAYER GAMEPADS GAMEPAD_SWAP_XY GAMEPAD_KIND GAMEPAD_MAP GAMEPAD_MAP_FILE TILT_AIM "
     "TILT_AIM_SPEED TILT_AIM_INVERT_HORIZONTAL TILT_AIM_INVERT_VERTICAL CAMPAIGN_PLAYERS LOG LOG_MB").split()} | {
         "PORT_ONLINE_HEADSET", "PORT_ONLINE_HEADSET_MICROPHONE", "PORT_ONLINE_HEADSET_EARPIECE", "PORT_ONLINE_ADDRESS",
@@ -65,6 +71,8 @@ PAGE = pathlib.PurePath("docs/settings.md")
 TABLES = (("## The player's settings", True), ("## Variables for work on the port", False))
 GROUP = re.compile(r"\| \*\*.*\(((?:`\w+/`(?:, )?)+)\)\*\* \|")      # (a table's row that names the folders of those below it)
 
+# what finds the settings that a file's code reads, by the file's suffix. The end of the Python pattern leaves out
+# env["NAME"] = value, which sets one
 READS = {
     ".c": re.compile(r'"(%s[A-Z0-9_]+)(?:%%c)?"' % BEGINNINGS),   # not a bare beginning, which code compares names with
     ".sh": re.compile(r"\$\{?(%s[A-Z0-9_]+)" % BEGINNINGS),
@@ -74,11 +82,13 @@ READS = {
 CONSTANT = re.compile(r"""^([A-Z_]+) = ["'](%s[A-Z0-9_]+)["']""" % BEGINNINGS, re.M)
 CONSTANT_READ = re.compile(r"\benv(?:iron)?(?:\.get\(|\[|\.pop\()\s*([A-Z_]+)\b(?!\]\s*=[^=])")
 READS[".h"] = READS[".cpp"] = READS[".c"]
+# a comment of a C file, or a text in quotes (group 1), so that a // inside a text begins no comment
 COMMENT = re.compile(r'//[^\n]*|/\*.*?\*/|("(?:\\.|[^"\\\n])*")', re.S)
 
 
 def one_name(name):
-    """the drives' settings are one, with a letter at its end (paths.c)"""
+    """the name as it is, or HALO2_PORT_DRIVE_X for the setting of any drive: paths.c reads them all in one place, with
+    the drive's letter put at the end"""
     return re.sub(r"^(HALO2_PORT_DRIVE_)[A-Z]?$", r"\1X", name)
 
 
@@ -152,7 +162,7 @@ def said_by_folder(page):
 
 
 def list_mark(groups):
-    """the mark for the settings a file has, as port_settings_list (settings.c) makes it"""
+    """the mark for the settings a file has, as port_settings_list (settings_written.h) makes it"""
     number = 2166136261
     for name, setting in settings.known(groups).items():
         for letter in (name + " ").encode() if setting.in_file else b"":
@@ -176,12 +186,13 @@ def put_settings(groups, has=()):
 
 
 def remark(words):
+    """the words as lines of comment, 78 columns wide with the "# ", as port_remark (settings.c) wraps them"""
     return ["# " + line for line in textwrap.wrap(words.replace("`", ""), 76, break_long_words=False, break_on_hyphens=False)]
 
 
 def file_text(groups):
-    """the settings file of a first start: its head as settings.c has it, then every setting"""
-    source = (PORT / "runtime" / "settings.c").read_text()
+    """the settings file of a first start: its head as settings_written.h has it, then every setting"""
+    source = (PORT / "runtime" / "settings_written.h").read_text()
     head = re.search(r"port_settings_head\[\] = \{\n(.*?)\n\};", source, re.S).group(1)
     lines = []
     for text in re.findall(r'((?:"(?:\\.|[^"\\])*"\s*)+),', head + ","):
@@ -211,7 +222,7 @@ def faults(files, groups, players=PLAYERS):
               if setting.usual and not settings.takes(setting.takes, setting.usual)]
     found += ["%s stands among the settings of the player's file, which are for what a PC needs alone (PLAYERS)" % name
               for name, setting in known.items() if setting.in_file and name not in players]
-    found += ["%s takes %s, a form that the game's reader of the player's file does not know (settings.c, port_part_takes)" % (name, form)
+    found += ["%s takes %s, a form that the game's reader of the player's file does not know (settings_values.h, port_part_takes)" % (name, form)
               for name, setting in known.items() if setting.in_file for form in setting.takes.split("|")
               if ".." in form and not WHOLE_RANGE.fullmatch(form)]
     kinds = [in_file for _, _, in_file, _ in groups]
@@ -241,8 +252,9 @@ def range_lines(groups):
 
 
 def own_check():
-    """faults put into a made-up tree are found, each by its line, and
-    nothing else is: whether the check still looks"""
+    """the names of the made-up trees on which faults() answers wrong; [] when
+    it finds each fault put into one, by its line, and nothing else: whether
+    the check still looks"""
     path = pathlib.PurePath
     code = '/* "HALO2_PORT_COMMENT" */ a = port_setting("HALO2_PORT_A"); b = "HALO2_PORT_DRIVE_%%c"; c = getenv("HALO2_PORT_%s"); // "HALO2_PORT_C"'
     more = [(path("x/y_test.c"), 'getenv("HALO2_PORT_OF_A_TEST")'), (path("x/z.c"), 'getenv("HALO2_PORT_TEST_MODE")'),
@@ -281,18 +293,20 @@ def own_check():
 
 class Case:
     """a settings file and what a program has to make of it. WANT: the values that come from it (ROOT: the folder it is in);
-    WRONG: the lines it cannot use, by number; GIVEN: the environment, SEEN: values from there; NAMED: the file's own name
-    where it is not the usual one; MODE and AFTER: a run of the game alone that writes the file (settings_file_test.cpp).
-    TELLS: words of the one line about the whole file; SHUT: what nobody may open, the "file" or its "folder", or a "folder
+    WRONG: the lines it cannot use, by number, or [None] where they are more than the 20 that the game says; GIVEN: the
+    environment, SEEN: values from there; NAMED: the file's own name where it is not the usual one; MODE and AFTER: for a
+    run of the game alone, how it writes the file (settings_file_test.cpp), and the file it leaves, "same" for the one it
+    was given. TELLS: words of the one line about the whole file, "" for any words; SHUT: what nobody may open, the "file" or its "folder", or a "folder
     in its place"; ROOM: how long a file may grow (for a full disk); SAID: its lines have been said; BESIDE: what a settings
-    file beside the program has, which then lies in a folder of its own"""
+    file beside the program has, which then lies in a folder of its own; MOVES: the folder in the case's own that the file
+    moves the saves to, where no second settings file may appear"""
 
     def __init__(self, what, data=None, want=None, wrong=(), given=None, seen=None, named=None, mode=None, after=None,
-                 tells=None, shut=None, room=None, said=False, beside=None):
+                 tells=None, shut=None, room=None, said=False, beside=None, moves=None):
         self.what, self.data, self.want, self.wrong = what, data, want or {}, list(wrong)
         self.tells, self.shut, self.room, self.said, self.beside = tells, shut, room, said, beside
         self.given, self.seen, self.named = given or {}, seen or {}, named
-        self.mode, self.after = mode, after
+        self.mode, self.after, self.moves = mode, after, moves
 
 
 PROGRAM_FOLDER = "program"     # a program's own, in the folder of its case
@@ -373,6 +387,10 @@ HALO2_PORT_GAMEPAD_MAP_FILE = "pads.txt"
 """ % (LETTERS, LETTERS)
 PATHS_WANT = {"HALO2_PORT_DRIVE_U": "ROOT/" + LETTERS, "HALO2_PORT_DRIVE_N": "ROOT/the maps",
               "HALO2_PORT_WINDOW_MAP_FILE": "ROOT/my keys/%s.txt" % LETTERS, "HALO2_PORT_GAMEPAD_MAP_FILE": "ROOT/pads.txt"}
+# a file that moves the saves; the folder it lies in is the choice of a start file, as a folder drives beside the program is
+MOVES = "HALO2_PORT_ROOT = elsewhere\nHALO2_PORT_LOG_MB = 3\n"
+MOVES_WANT = {"HALO2_PORT_ROOT": "ROOT/elsewhere", "HALO2_PORT_LOG_MB": "3"}
+MOVES_GIVEN = {"HALO2_PORT_FILE_FIRST": "HALO2_PORT_ROOT"}
 crlf = lambda text: text.replace("\n", "\r\n")
 # a range with both its ends, the one kind the game's reader knows
 WHOLE_RANGE = re.compile(r"\b([0-9]+(?:\.[0-9]+)?)\.\.([0-9]+(?:\.[0-9]+)?)(?=\||$)")
@@ -397,7 +415,7 @@ def older_file(text):
 
 
 def added(text, groups, line_end="\n"):
-    """that file after a start of this version"""
+    """an older file's text after a start of this version: the settings it lacks at its end, and the new mark"""
     lacks = {name for name in settings.known(groups) if not re.search(r"\b%s\b" % name, text)}
     more = ["", "# ==== Added by another version of the game ===="] + put_settings(groups, set(settings.known(groups)) - lacks) + [
         "", list_mark(groups), ""]
@@ -440,6 +458,8 @@ def cases():
         Case("a setting that is there and empty is none", b"HALO2_PORT_LOG_MB = 3\n", {"HALO2_PORT_LOG_MB": "3"},
              given={"HALO2_PORT_LOG_MB": ""}),
         Case("another file, in a folder with letters of other languages", PATHS.encode(), PATHS_WANT, named=LETTERS + "/my settings.txt"),
+        Case("a line that moves the saves, and not the file with them", b"HALO2_PORT_ROOT = @ROOT@/.\n",
+             given={"HALO2_PORT_FILE_FIRST": "HALO2_PORT_ROOT", "HALO2_PORT_ROOT": "ROOT"}),
         Case("no file at all", mode="none"),
         Case("no file wanted", b"HALO2_PORT_LOG_MB = 3\n", given={"HALO2_PORT_SETTINGS_FILE": "0"}, mode="start", after="same"),
         Case("the first start writes the file", mode="start", after=first),
@@ -455,7 +475,14 @@ def cases():
              mode="start", after=added(crlf(older + "# mine"), groups, "\r\n")),
         Case("and in its letters", b"\xff\xfe" + crlf(older).encode("utf-16-le"), {"HALO2_PORT_LOG_MB": "4"}, mode="start",
              after=b"\xff\xfe" + added(crlf(older), groups, "\r\n").encode("utf-16-le")),
-        Case("but not behind half a letter, where nobody could read them", b"\xff\xfe" + crlf(older).encode("utf-16-le") + b"\n",
+        Case("and in the place of the zeros that a power cut left of them", older.encode() + bytes(900), {"HALO2_PORT_LOG_MB": "4"},
+             wrong=[older.count("\n") + 1], mode="start", after=added(older, groups)),
+        Case("of such zeros in its letters too", b"\xff\xfe" + crlf(older).encode("utf-16-le") + bytes(20000), {"HALO2_PORT_LOG_MB": "4"},
+             wrong=[older.count("\n") + 1], mode="start",
+             after=b"\xff\xfe" + added(crlf(older), groups, "\r\n").encode("utf-16-le")),
+        Case("but not behind zeros in the middle, where the game cannot tell what is there", older.encode() + bytes(9) + b"\n",
+             {"HALO2_PORT_LOG_MB": "4"}, wrong=[older.count("\n") + 1], mode="start", after="same"),
+        Case("nor behind half a letter, where nobody could read them", b"\xff\xfe" + crlf(older).encode("utf-16-le") + b"\n",
              {"HALO2_PORT_LOG_MB": "4"}, mode="start", after="same"),
         Case("a folder nobody may write into", named="shut/mine.txt", mode="start", shut="folder", tells="cannot be written"),
         Case("a file nobody may read", b"HALO2_PORT_LOG_MB = 3\n", mode="start", shut="file", tells="cannot be read"),
@@ -475,6 +502,10 @@ def cases():
              beside=b"HALO2_PORT_LOG_MB = 4\n", tells="and not the settings.txt beside its program"),
         Case("the file beside the program, which a setting names", b"HALO2_PORT_LOG_MB = 3\n", {"HALO2_PORT_LOG_MB": "3"},
              named=PROGRAM_FOLDER + "/" + settings.FILE_NAME, beside=b"HALO2_PORT_LOG_MB = 3\n"),
+        Case("a file that moves the saves stays where it is", MOVES.encode(), MOVES_WANT, given=MOVES_GIVEN, mode="start", after="same",
+             moves="elsewhere"),
+        Case("and so it does for the game that this start begins", MOVES.encode(), MOVES_WANT, given=MOVES_GIVEN, mode="start-again",
+             after="same", moves="elsewhere"),
     ]
 
 
@@ -489,6 +520,9 @@ def make_file(case, root, prefix=""):
         path.parent.mkdir(parents=True, exist_ok=True)
     if case.data is not None:
         path.write_bytes(file_data(case, prefix + str(root)))
+    if case.moves:
+        (pathlib.Path(root) / case.moves).mkdir()
+        test_tools.mark_test_root(pathlib.Path(root) / case.moves)
     if case.shut == "folder in its place":
         path.mkdir()
     elif case.shut:
@@ -537,7 +571,8 @@ def wanted(case, root):
 
 
 def python_faults():
-    """settings.py on every case, and its answer for one setting"""
+    """what settings.py gets wrong, a line each: the values and unusable lines of every case, its answer for one setting,
+    and ranges of two numbers"""
     found = []
     # Only a two-range setting permits a comma, and the second value is optional.
     for form, accepted in (("1..2", {"1"}), ("1..2,3..4", {"1", "1,3", "2,4"})):
@@ -570,7 +605,8 @@ def shell_part(name):
 
 
 def shell_faults():
-    """the scripts' reader on every case, for each name the case is about"""
+    """what the scripts' reader gets wrong, a line each: every case in dash and bash, for each name the case is about,
+    and ~ for the home folder"""
     parts, found = {shell_part("play.sh"), shell_part("check-pc.sh")}, []
     if len(parts) != 1:
         return ["play.sh and check-pc.sh read the settings file in two ways"]
@@ -584,8 +620,10 @@ def shell_faults():
                 # its callers ask it for folders and files alone; any other line is only found
                 for ask, names in (("place", [n for n in want if settings.lookup(n, known).takes in ("file", "folder")]),
                                    ("in_file", [n for n in want if settings.lookup(n, known).takes not in ("file", "folder")])):
-                    env = dict(PATH=os.environ["PATH"], HOME=root, HALO2_PORT_ROOT=root, NAMES=" ".join(names),
-                               **({settings.FILE_SETTING: str(path)} if case.named else {}))
+                    # (a folder for the saves in the environment would go before the one in the file)
+                    env = dict(PATH=os.environ["PATH"], HOME=root, NAMES=" ".join(names),
+                               **({settings.FILE_SETTING: str(path)} if case.named or case.moves else {}))
+                    env.update({} if case.moves else {"HALO2_PORT_ROOT": root})
                     p = subprocess.run([shell, "-c", script % (next(iter(parts)), ask)], env=env, capture_output=True, text=True, errors="surrogateescape")
                     got = dict(line.split("=", 1) for line in p.stdout.splitlines())
                     if got != {name: want[name] for name in names} or p.stderr:
@@ -628,7 +666,7 @@ def run_checks(extra, root, prefix, output, errors):
     origin = dict(line[5:].split(" ", 1) for line in output.splitlines() if line.startswith("FROM "))
     aside = ("HALO2_PORT_ROOT", "HALO2_PORT_INPUT_DIR", "HALO2_PORT_GAMEPADS", "HALO2_PORT_FILE_FIRST", settings.FILE_SETTING)
     got = {name: same(value) for name, value in values.items() if name not in aside}
-    want = {name: same(value) for name, value in wanted(case, where).items()}
+    want = {name: same(value) for name, value in wanted(case, where).items() if name not in aside}
     checks.append((got == want, "has the file's values", "it has %r and not %r" % (
         {k: v for k, v in got.items() if want.get(k) != v}, {k: v for k, v in want.items() if got.get(k) != v})))
     first = case.given.get("HALO2_PORT_FILE_FIRST", "").split()
@@ -638,12 +676,16 @@ def run_checks(extra, root, prefix, output, errors):
     numbers = [int(n) for n in re.findall(r"^port runtime: settings: .*?, line (\d+): ", "\n".join(lines), re.M)]
     if case.tells is not None:
         checks.append((len(lines) == 1 and case.tells in lines[0] and not numbers, "one line about a file it cannot use: " + case.what, repr(lines)))
-    elif case.wrong == [None]:
+    elif case.wrong == [None]:      # (20 lines, PORT_COMPLAINTS in settings.c, and one that counts the rest)
         checks.append((len(lines) == 21 and lines[-1].endswith("more lines of that file cannot be used"), "no more than 21 lines on one file", repr(lines[-2:])))
     else:
         checks.append((numbers == ([] if case.said else case.wrong) and len(lines) == len(numbers), "one line for each line it cannot use", repr(lines)))
         checks.append(("192.0" not in "".join(lines), "and none says the player's address", repr(lines)))
     path, there = file_path(case, root), None
+    if case.moves:
+        checks.append((same(values.get("HALO2_PORT_ROOT", "")) == where + "/" + case.moves and
+                       not (pathlib.Path(root) / case.moves / settings.FILE_NAME).exists(),
+                       "moves the saves, and makes no settings file there", repr(values.get("HALO2_PORT_ROOT"))))
     if case.shut == "file":
         path.chmod(0o600)
     if path.is_file():
@@ -652,6 +694,7 @@ def run_checks(extra, root, prefix, output, errors):
     if after is None:
         checks.append((there == (None if case.data is None else file_data(case, where)), "leaves the file as it was", repr(there)[:200]))
     else:
+        # (PREFIX is set for a Windows program: a file it writes anew has Windows's line ends. One it adds to keeps its own)
         if isinstance(after, str):
             after = file_data(case, where) if after == "same" else after.encode() if (case.data or b"").strip(b"\0") or not prefix else crlf(after).encode()
         checks.append((there == after, "the file is as it must be: " + case.what, "" if there is None else first_difference(there, after)))

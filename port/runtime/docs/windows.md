@@ -16,9 +16,10 @@ gets the port's calls.
    calls the game does not use, the wide forms for files, or `GetProcAddress`.
 3. **The platform headers never mark these calls `dllimport`.**
 
-From the repository's root run `python3 port/runtime/test.py --windows`. It makes import libraries from DLL export
-lists. Look for `46 of 46 namesakes defined by the port's objects`, `imported: none` and a line saying that an
-object importing `Sleep` stops the link. Host code outside the runtime follows the same rule.
+On Linux install the [Windows build tools](../../docs/building.md#the-tools). From the repository's root run
+`python3 port/runtime/test.py --windows`. It makes import libraries from DLL export lists. Look for
+`46 of 46 namesakes defined by the port's objects`, `imported: none` and a line saying that an object importing
+`Sleep` stops the link. `built, not run` is expected here. Add `--wine` to [run the tests](tests.md).
 
 ## The program's start on Windows
 
@@ -41,7 +42,8 @@ through import libraries. In order it:
 - **A player's start** goes to `launch_windows.c` as soon as the arguments are there ([Started by a
   player](#started-by-a-player)).
 - **`exit` and `on_exit`.** `start_exit.h` defines both: Windows's C libraries have no `on_exit`, and
-  `port/link/start.cpp` ends a run with it. Nothing may import the DLL's `exit`. One thread ends
+  `port/link/start.cpp` uses `on_exit` to register `port_link_end`. It ends the process before the game's
+  static destructors run. Nothing may import the DLL's `exit`. One thread ends
   the program; another that calls `exit` waits, and the graphics backend ends before the exit-time functions.
 - **The link:** `port/probe.py`'s `WINDOWS_LINK_FLAGS`, the port's objects first (with `start_msvcrt.c` or
   `start_ucrtbase.c`, by the C library), then the C library's import library, then the system libraries in
@@ -49,39 +51,50 @@ through import libraries. In order it:
 
 ### Started by a player
 
-`launch_windows.c` takes over when a player starts the program: with a double click, by its name in a player's folder,
-or through `play.cmd`, which says so in `HALO2_PORT_START_FILE`. Every tool here sets `HALO2_PORT_WINDOW` or gives the
-program no text window of its own, and starts the game itself.
+`play.cmd` sets `HALO2_PORT_START_FILE` to tell `launch_windows.c` to take over. For a direct start,
+`is_for_a_player` checks that the program's name begins with `halo2-port` or `image-`, ignoring case, and
+that `HALO2_PORT_WINDOW` has no value. It also needs one of the following:
 
-The launcher stays in the text window. It starts a second process to find and check the player's copy and print
-the folder's name. If the check succeeds, it starts the game with that folder. If Windows or the graphics driver
-ends the game, the launcher can still read the log and say what happened.
+- The program has a text window to itself, as after a double click.
+- `play.cmd` is beside the program and neither `HALO2_PORT_DRIVE_D` nor `HALO2_PORT_ROOT` has a value.
+
+Otherwise the program goes on without the launcher.
+
+The launcher stays in the text window. It starts a second process to find and check the player's folder or disc
+image. If files are missing, the player can press Enter to start the game anyway. The launcher starts the game
+in a new process. If Windows or the graphics driver ends the game, the launcher can still read the log and say
+what happened.
 
 The launcher returns 0 on success, 1 after reporting an error, or 2 if `play.cmd` belongs to another build.
 `play.cmd` reports that last error and can also say when Windows did not let the launcher start. The launcher also
 
-- takes a copy that is dropped on the program (`play.cmd` hands on the whole line it was started with, since the command
-  interpreter breaks a name with `&` in it), and chooses the window, the graphics card, the sound and, with a folder
-  `drives` beside the program, the place of the saves, all behind the player's settings file;
+- takes a folder or disc image dropped on the program. `play.cmd` passes the dropped name in `HALO2_PORT_DROPPED`
+  because the command interpreter can split a name at `&`. A dropped name takes precedence over the environment
+  and the settings file.
+- asks the game to open a window and sets defaults for its size, the graphics and the sound. If a folder `drives`
+  is beside the program, it is the default place for the saves. The player's settings file overrides these defaults.
 - keeps `log.txt`, the last game's `log-before.txt`, `output.txt` and `window.txt` beside the program. It holds the log
   open, so a second start from the folder finds the first one and ends.
 
 **The text window** goes away with the game after a double click, unless something went wrong or could be better: a
 damaged file, a full or missing disk, no memory addresses left, the processor in the graphics card's place, no sound, no
 music, a map pack with a fault, a line or a key in the settings file that is of no use, a settings file beside the
-program, where the game does not read it. Then it says so and stays until Enter is pressed; `play.cmd` keeps it each
-time. The program is linked as one for a text window, since the copy's progress is read there too, Ctrl+C ends a game
+program, where the game does not read it. Then it says so and stays until Enter is pressed. `play.cmd` waits for
+a key after every run unless `RECOMPLAUNCHER` is set.
+The program is linked as one for a text window, since the copy's progress is read there too, Ctrl+C ends a game
 whose window never came, and the tests, a launcher and the command interpreter wait for its end.
 
 ## The update file
 
 `windows/update.cmd` is one text file that a player starts to get the newest build. The game never starts it, and it leaves
-nothing behind that runs later. It needs Windows 10 from version 1803 on, which brings `curl`, `tar` and `certutil`.
+nothing behind that runs later. It needs Windows 10 from version 1803 on, which brings `curl`, `findstr`, `tar`
+and `certutil`.
 
-- **What is newest.** It reads this repository's releases from GitHub's API and takes the last tag, by name, that begins
-  with `port-test-windows-` and has a ZIP file. The build in the folder is the release whose `target_commitish` is the
-  commit in `version.txt`. So a release needs such a tag, its full commit as the target, and a ZIP file with one folder
-  that has no folders in it.
+- **What is newest.** It reads the first page of up to 100 releases from GitHub's API and takes the last tag,
+  by name, that begins with `port-test-windows-` and has a ZIP file. To identify the installed build it compares
+  the first ten characters of `target_commitish` with those of `Source` in `version.txt`. If several tags match,
+  it takes the last by name. Give a release its full commit as the target and a ZIP file with one folder that
+  has no folders in it.
 - **What it trusts.** The ZIP file must have the size and the SHA-256 that the API states. When the API states none for the
   newest build, nothing is fetched, and no older build is taken in its place.
 - **The exchange.** The new files are unpacked in `halo2-port-update`, on the same disk, so putting them in place only
@@ -92,20 +105,23 @@ nothing behind that runs later. It needs Windows 10 from version 1803 on, which 
 - **Under RecompLauncher** (`RECOMPLAUNCHER` is set) it only says that the launcher does the updates. Started by hand in
   the launcher's folder it cannot know that. Where a folder `game` with `maps` lies beside it, it says to answer no.
 
-`python3 port/link/player_folder_test.py update` runs it under Wine with stand-ins for `curl`, `tar` and `certutil`.
+From the repository's root run `python3 port/link/player_folder_test.py update`. It uses Wine and stand-ins
+for `curl`, `tar` and `certutil`. Look for `0 failed` and check that the line does not say `its starts skipped`.
 
 ## The host layer for the port's other folders
 
 Host code for graphics, sound, the window and the network is written against C and POSIX names. `windows/` has one small
-header for each such header they include, and each includes `host_windows.h`. A Windows build puts
-`-Iport/runtime/windows` first, compiles the file as it is and links it with the host layer's three files
+header for each such header they include, and each includes `host_windows.h`. A Windows build adds
+`-Iport/runtime/windows`, compiles the file as it is and links it with the host layer's files
 (`WINDOWS_HOST_LAYER` in `test.py`). It gives them:
 
 - files and folders, with `rename` over an existing file, reads and writes at an offset, and times to 100 ns;
 - threads, mutexes, conditions, sleeps on the steady clock, a thread's processor time, and the number of processors
   (`sysconf`);
-- prints to any stream (`snprintf` by C99's rule), the float forms of the maths calls, and the ones the 32-bit DLLs
-  lack (`log2`, `exp2`, `lrint` and their like);
+- prints to any stream (`snprintf` by C99's rule), the float forms of the maths calls, and the ones that `msvcrt.dll`
+  lacks (`log2`, `exp2`, `lrint` and their like);
+- `setenv` and `unsetenv` over the C library's own call. Windows keeps no variable without a value, so an empty value
+  takes the variable away;
 - `dlopen`, `dlsym`, `dlclose` over the system's loader. The function pointer you give the result of `dlsym`
   must use the library's calling convention, usually `__stdcall` for Windows system calls.
   The host layer has no `dlerror`, no `openat`, no call to start a process and no `mmap` (use
@@ -119,16 +135,16 @@ Windows in the host layer's test:
 | On a Windows PC | What the port does |
 | --- | --- |
 | a folder's name may have letters the system's code page lacks | names go to the system in its own 16-bit form, and the program's code page is UTF-8 |
-| a plain path ends at 260 characters | a long one goes in the longer form (`\\?\`) |
+| a plain path ends at 260 characters, or 248 when making a folder | the port switches to the longer form (`\\?\`) at 240 characters |
 | `aux`, `nul`, `com1` name devices; a dot or space at a name's end is dropped | such a name goes in the longer form, but for a name alone |
 | an open file cannot be deleted, or its name be taken | the runtime's opens allow both; a rename goes by POSIX's rule, or moves the old file aside first |
 | a deleted file that is open elsewhere keeps its name for a while | told apart by the system's own status, and tried again |
-| a scanner or a backup holds a new file for a moment | tried again, four times in 71 ms at most |
+| a scanner or a backup holds a new file for a moment | up to four retries, with waits of 1, 10, 20 and 40 ms. A rename and putting the old file back each get their own retries |
 | a read-only file is not deleted | the mark is taken off first |
 | the C library has room for so many open files | an open that finds none changes nothing on the disk |
-| a sleep or a timed wait may end one tick early | it goes on to its end |
+| a sleep or a timed wait may end one tick early | a sleep and a wait for a lock go on to their end; a wait on a condition does not say that its time is over |
 | an empty drive's top folder lists nothing | it is an empty folder |
-| a disk that fills up may take a part of a write, which under Wine the C library calls a failure, for an older call's reason | the part counts as written, and the next write fails for want of room |
+| a full disk may take only part of a write. Under Wine the C library can report an earlier call's error instead | the port counts the bytes written. The next write reports that the disk is full |
 | the C library may end the program for an `fopen` mode it does not know | the mode is read here; an unknown one fails |
 
 The game needs [64-bit Windows](memory.md#the-fixed-places). For file names with letters outside the system's

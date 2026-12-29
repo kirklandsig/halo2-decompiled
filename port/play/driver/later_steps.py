@@ -10,14 +10,15 @@ from driver.look import LET_GO
 from driver.planned_walk import ARRIVED
 from driver.watches import middle_specs, triple
 
-# a control answers from 0.95 away at most, some that are larger from farther, and most from their front only
-# (control_is_usable_from_direction)
+# ANSWERS: a control answers from so near at most, some that are larger from farther, and most from their front only
+# (control_is_usable_from_direction). REACH: from farther than this the unit first goes nearer along a planned way
 ANSWERS, REACH = 0.95, 1.35
 SIDES = 45.0                # degrees from one side of a control to the next that is tried
-SIDE_WAY = 50.0             # so much longer than straight a way to one may be: most lie in a wall, where none leads
+# a way to one of these sides may be so much longer than the straight line: most sides lie in a wall, where no way leads
+SIDE_WAY = 50.0
 NO_ANSWER = 24              # presses for nothing after which the unit goes back to the last checkpoint
-SLOW = 0.7                  # the stick for a step that must end at its place, and the way of such a one in a tick
-SLOW_SPEED = 0.046
+SLOW = 0.7                  # how far the stick is pushed for a step that must end at its place
+SLOW_SPEED = 0.046          # how far the unit goes in a tick of such a step
 HUNT_FOR, LEFT_FOR = 900, 1500              # ticks one enemy is gone to, and those it is then left alone
 HUNT_DROP = 1.5             # the usual limit on one drop on the way to it: a ledge below is easily missed
 # ticks the others are waited for at a hole's edge: what let the first one down may shut again
@@ -105,8 +106,12 @@ class LaterSteps:
 
     @staticmethod
     def side_of_control(pos, place, front, side, on_plate):
-        """Where to stand for a try: before its front, nearer or farther by turns, or, where that is not known, on one
-        side of it after the other; None at first, when any side will do."""
+        """Return where to stand to use the control. use_so_far advances side after three unsuccessful
+        presses or a blocked route. With a known front, scale its offset by 1.0, 0.8 and 1.25 in turn.
+        On a lift, always use 0.8 for a known front.
+        Without a known front, return None at first because any side will do. Then try directions
+        SIDES degrees apart. In each cycle of 16 positions, use a distance of 0.8 for positions
+        1 through 8 and 16, and 1.25 for positions 9 through 15."""
         if front:
             far = 0.8 if on_plate else (1.0, 0.8, 1.25)[side % 3]
             return place[0] + far * front[0], place[1] + far * front[1], pos[2]
@@ -147,8 +152,9 @@ class LaterSteps:
 
     def over_the_edge(self, tick, pos, fw, key, place):
         """Walk straight toward the hole. After 60 ticks without progress, step aside and try again.
-        Alternate sides and make each pair of steps longer. If sidestepping fails, try jumping over a rim
-        or wreck that the floor map misses. Start straight ahead again after progress or a break of 60 ticks."""
+        Alternate sides and make each pair of steps longer: 24 ticks each for the first two, 48 for the next two and
+        so on, with 40 ticks straight ahead after each. If sidestepping fails, try jumping over a rim or wreck that
+        the floor map misses. Start straight ahead again after progress or a break of 60 ticks."""
         s, d, fall = self.s, flat(pos, place), self.s.get("later_fall")
         if not fall or fall["key"] != key or d < fall["best"] - 0.2 or not 0 <= tick - fall["seen"] < 60:
             fall = s["later_fall"] = {"key": key, "best": d, "tick": tick, "hops": 0}
@@ -200,15 +206,21 @@ class LaterSteps:
     # ---- stands
 
     def stand_near(self, seconds, tick, reads, pos, fw, key, place):
-        """To a place, and from there after the enemies near it, for some time without a look back at the place."""
+        """Go to a place and stand there, or go from there after enemies within 25 of the unit. Such a hunt may stay off
+        the place for up to 900 ticks. Then the unit goes back to it first."""
         s, (stood_at, last) = self.s, self.s.get("later_stand") or (None, tick)
         off = flat(pos, place) > 1.0 or abs(pos[2] - place[2]) > 2.0
         if (not off or stood_at == key and 0 <= tick - last < 900) and \
                 self.later_hunt(seconds, tick, reads, pos, fw, 25.0):
             if not off:
                 s["later_stand"] = key, tick
-        elif off:
-            self.later_go(seconds, tick, reads, pos, fw, key.goal, {"point": place, "near": 0.75})
+        else:
+            self.keep_to(seconds, tick, reads, pos, fw, key.goal, place)
+
+    def keep_to(self, seconds, tick, reads, pos, fw, goal, place):
+        """To a place and no farther: whoever comes is fought from there, and nobody gone after."""
+        if flat(pos, place) > 1.0 or abs(pos[2] - place[2]) > 2.0:
+            self.later_go(seconds, tick, reads, pos, fw, goal, {"point": place, "near": 0.75})
         else:
             self.later_stop()
 

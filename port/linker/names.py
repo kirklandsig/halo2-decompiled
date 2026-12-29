@@ -40,7 +40,8 @@ def bare_name(text):
 
 
 def demangle_all(names):
-    """mangled -> demangled, with c++filt, and llvm-undname for Microsoft names when it is installed."""
+    """Return {mangled: demangled}, by c++filt, and by llvm-undname for Microsoft names when it is installed.
+    A name that cannot be read maps to itself."""
     out = {}
     names = list(names)
     if not names:
@@ -77,11 +78,12 @@ SPECIAL_RE = re.compile(r"^(vtable for|typeinfo for|typeinfo name for|VTT for|co
 
 
 def nonstatic_member(head):
-    """Recognise an access specifier without static in a Microsoft function declaration."""
+    """Whether a Microsoft function declaration is a nonstatic class member's.
+    It is if it has an access specifier and no static."""
     return bool(re.match(r"\s*(public|private|protected):", head)) and not re.search(r"\bstatic\b", head)
 
 
-def final_parameters(text):
+def split_const(text):
     """Return the text without a trailing const, the opening parenthesis index or None, and the qualifier."""
     qualifier = " const" if text.endswith(" const") else ""
     if qualifier:
@@ -91,7 +93,7 @@ def final_parameters(text):
 
 def strip_params(d):
     """'a::b(int, c*) const' -> 'a::b'; data names pass through."""
-    d, i, _ = final_parameters(d.strip())
+    d, i, _ = split_const(d.strip())
     if i is None:
         return d
     base = d[:i]
@@ -101,12 +103,16 @@ def strip_params(d):
     return base
 
 
+# A Microsoft data name: ?name@class@space@@ and a digit from 0 to 3. The group holds the name and its scopes,
+# innermost first.
 MS_DATA_RE = re.compile(r"^\?([A-Za-z_]\w*(?:@[A-Za-z_]\w*)*)@@[0-3]")
 
 
 @functools.lru_cache(maxsize=None)
 def ms_name_parts(d):
-    """name_parts for llvm-undname's form of a Microsoft name."""
+    """Return name_parts' three values for a Microsoft name as llvm-undname writes it.
+    A virtual table or type information gives its class. For a pointer to a function, the name is the one
+    after the '*'. An operator keeps its whole spelling, spaces included."""
     m = re.search(r"([\w:<>]+)::`(?:vftable|vbtable|RTTI[^']*)'", d)
     if m:
         cls = m.group(1)
@@ -139,7 +145,7 @@ def linux_key(d):
     cannot be identified."""
     d = re.sub(r"^(?:\[thunk\]:)?\s*(?:public|private|protected): ", "", d)
     d = re.sub(r"\b(?:virtual|static) ", "", d)
-    d, i, tail = final_parameters(d)
+    d, i, tail = split_const(d)
     if i is None:
         return None
     op = re.search(r"[\w:]*\boperator\b.*$", d[:i])
@@ -167,7 +173,8 @@ def c_name(name):
 
 
 def c_convention(name):
-    """The calling convention a Microsoft-target C name records."""
+    """Return the calling convention recorded in a Microsoft C name, or __cdecl for a plain C name.
+    A Microsoft C++ name beginning with '?' gives an empty string. Use this only for Microsoft names."""
     decorated = decorated_c_name(name)
     if decorated:
         return decorated[1]
@@ -202,7 +209,7 @@ def name_parts(demangled, mangled=None):
 def split_signature(d):
     """Split a demangled signature into (text before the parameter list, parameters, trailing qualifier).
     Omit the outer parentheses. The qualifier is ' const' or ''. Return None if no matching list is found."""
-    d, i, tail = final_parameters(d.strip())
+    d, i, tail = split_const(d.strip())
     if i is None:
         return None
     return d[:i].rstrip(), d[i + 1:-1], tail

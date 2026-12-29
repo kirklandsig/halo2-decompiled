@@ -1,9 +1,9 @@
 /* port/checks/pools.c: the game's own pools under the address checker. They are tables of records of one size, most of them
-   inside the game state's memory (include/data_array.h). Each record is marked here: one that is free is closed, and a use of
+   inside the game state's memory (data_array.h). Each record is marked here: one that is free is closed, and a use of
    it is reported ("use-after-poison"); one that the pool hands out is opened in its own size.
 
-   The functions in front of the game's (src/record_pool.cpp, record_pool_dispose.cpp, game_state_modules.cpp,
-   game_state_memory.cpp, game_state_cache.cpp):
+   The functions in front of the game's (src/base/record_pool.cpp, record_pool_dispose.cpp, game_state_modules.cpp,
+   game_state_memory.cpp, game_state_cache.cpp, zlib_block_compress.cpp):
 
      record_pool_allocate                    a new record: opened
      datum_new_at_index_with_salt,
@@ -104,7 +104,7 @@ struct port_checks_marked
 };
 static struct port_checks_marked port_checks_pools[PORT_CHECKS_POOLS];
 static int port_checks_pool_count;
-int port_checks_whole;
+int port_checks_whole; /* the passes over the whole state that are going on; port_checks_passes counts all there were */
 volatile unsigned long port_checks_pools_marked, port_checks_records_closed, port_checks_records_opened;
 volatile unsigned long port_checks_passes, port_checks_pools_outside, port_checks_pools_forgotten;
 
@@ -239,7 +239,7 @@ static int port_checks_index_in(const struct port_checks_pool *pool, int32_t ind
 
 /* the place record_pool_allocate will take: the first free one from its
    free_search_start below the high water, else the high water itself
-   (src/record_pool.cpp). The pool clears the record before it returns,
+   (src/base/record_pool.cpp). The pool clears the record before it returns,
    so the record must be open before the call */
 static int32_t port_checks_next_place(const struct port_checks_pool *pool)
 {
@@ -354,7 +354,7 @@ void PORT_CHECKS_CALL port_checks_over_records(struct port_checks_pool *pool, in
 }
 
 /* a pool is given up: the game clears its record and hands its memory
-   back to the pool's allocator (src/record_pool_dispose.cpp) */
+   back to the pool's allocator (src/base/record_pool_dispose.cpp) */
 void PORT_CHECKS_CALL port_checks_dispose(struct port_checks_pool *pool)
 {
 	port_checks_forget(pool);
@@ -393,8 +393,8 @@ void port_checks_pools_handed(uintptr_t start, uintptr_t end)
 	} while (pool);
 }
 
-/* all marked pools of the game state open (a whole read or write of the
-   state passes over the free records too), or by what they hold again */
+/* A pass over the whole game state begins. All that is marked in the state is opened, its pools, its heap and its cache,
+   since a whole read or write passes over the free records too. port_checks_pools_by_content ends the pass */
 void port_checks_pools_open(void)
 {
 	int i;
@@ -410,6 +410,8 @@ void port_checks_pools_open(void)
 		port_checks_say("a pass over the whole game state");
 }
 
+/* A pass over the whole game state ends. When it is the outermost one, each record is closed or left open by what it
+   holds, and the heap and the cache in the state are closed again too */
 void port_checks_pools_by_content(void)
 {
 	int i;

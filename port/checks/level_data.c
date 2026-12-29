@@ -1,5 +1,6 @@
-/* port/checks/level_data.c: a level's own data under the address checker (src/map_tags_and_load_progress.cpp's one piece):
-   its table, the room its structures are read into, one at a time, and its tags. The room is closed but for the structure that
+/* port/checks/level_data.c: a level's own data under the address checker (map_tags_and_load_progress.cpp's one piece):
+   its table (the tag index), the room its structures are read into, one at a time, and its tags. A structure, or structure
+   BSP, is one part of the level's geometry. The room is closed but for the structure that
    is loaded, and so is what lies behind the data, to the end of its last page. When the level is given up the whole piece is
    closed until it has a new owner. HALO2_PORT_CHECKS_LEVEL=0 leaves it unmarked. */
 
@@ -27,7 +28,7 @@ uint8_t PORT_CHECKS_CALL port_checks_structure_load(const struct port_checks_str
 void PORT_CHECKS_CALL port_checks_structure_gone(const struct port_checks_structure *structure)
 	PORT_CHECKS_WRAP(NAME_STRUCTURE_GONE);
 
-/* the game's record of the loaded level (src/map_tags_and_load_progress.cpp,
+/* the game's record of the loaded level (src/maps/map_tags_and_load_progress.cpp,
    cache_file_globals), as far as this file reads it: where the level's data
    lies, and three sizes of the file's header. The data has a table at its
    start, the tags' data at its end, and between them the room of the one
@@ -38,9 +39,9 @@ struct port_checks_level_globals
 	uint8_t *base;               /* +0x4 */
 	uint8_t unknown08[0x14 - 8];
 	uint32_t unknown14, unknown18;
-	uint32_t table_size;         /* +0x1c: the header's, at its +0x14 */
-	uint32_t tags_size;          /* +0x20 */
-	int32_t whole_size;          /* +0x24 */
+	uint32_t table_size;         /* +0x1c: the header's tag_data_size, at its +0x14 */
+	uint32_t tags_size;          /* +0x20: its trailing_tag_size */
+	int32_t whole_size;          /* +0x24: its tag_memory_size */
 };
 struct port_checks_structure
 {
@@ -62,7 +63,8 @@ static uintptr_t port_checks_sector(uintptr_t size)
 	return (size + PORT_CHECKS_SECTOR - 1) & ~(uintptr_t)(PORT_CHECKS_SECTOR - 1);
 }
 
-/* the structures' room closed but for [start, end) */
+/* Closes the structures' room but for [start, end), which is opened. An empty range, or one that does not lie in the room,
+   leaves all of the room closed. */
 static void port_checks_level_room(uintptr_t start, uintptr_t end)
 {
 	if (start < port_checks_level.room || end > port_checks_level.tags || end < start)

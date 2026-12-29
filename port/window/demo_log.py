@@ -12,8 +12,7 @@ import re
 import signal
 import sys
 
-# how the run ended, among the notes in the first line of the link's run.txt. The second one is what is kept of a note
-# that goes on with where the game was
+# how the run ended, among the notes in the first line of the link's run.txt
 RUN_END_RE = re.compile(r"^the run (?:stopped|ended|was interrupted|was still going)\b")
 # a time limit's or an interrupt's note goes on with where the game was at
 # that moment ("...: at the time limit it was in ...") or with "(stopped;

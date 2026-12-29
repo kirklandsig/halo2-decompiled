@@ -3,6 +3,8 @@
    Each image has a transfer buffer that the processor can access. An upload can also take pixels directly
    from the carry buffer. See port_vk_depth_kind for the choice of depth encoding.
    shared_memory.h chooses the image for a target and handles other targets that share its memory.
+   The port_vk_back_kind functions count copies from render targets back to game memory
+   and group them by reason for the diagnostic notes.
    Part of graphics_vulkan.c. */
 
 static void port_vk_textures_forget(struct port_vulkan_image const *image);
@@ -21,31 +23,22 @@ static void port_vk_image_destroy(struct port_vulkan_image *image)
 	/* nor a texture read from it (its views) */
 	port_vk_textures_forget(image);
 	port_vk_stencils_forget(image);
-	if (image->framebuffer)
-		vkDestroyFramebuffer(port_vk_device, image->framebuffer, NULL);
-	if (image->both_framebuffer)
-		vkDestroyFramebuffer(port_vk_device, image->both_framebuffer, NULL);
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroyFramebuffer, image->framebuffer);
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroyFramebuffer, image->both_framebuffer);
 	/* the depth buffer's image goes: so do the framebuffers made with it */
 	for (i = 0; image->depth && image->view && i < PORT_VULKAN_IMAGES; i++)
 		if (port_vulkan_images[i].used && port_vulkan_images[i].both_framebuffer &&
 			port_vulkan_images[i].both_depth_view == image->view)
 		{
-			vkDestroyFramebuffer(port_vk_device, port_vulkan_images[i].both_framebuffer, NULL);
-			port_vulkan_images[i].both_framebuffer = VK_NULL_HANDLE;
+			PORT_VK_DESTROY_AND_CLEAR(vkDestroyFramebuffer, port_vulkan_images[i].both_framebuffer);
 			port_vulkan_images[i].both_depth_view = VK_NULL_HANDLE;
 		}
-	if (image->view)
-		vkDestroyImageView(port_vk_device, image->view, NULL);
-	if (image->depth_view)
-		vkDestroyImageView(port_vk_device, image->depth_view, NULL);
-	if (image->image)
-		vkDestroyImage(port_vk_device, image->image, NULL);
-	if (image->image_memory)
-		vkFreeMemory(port_vk_device, image->image_memory, NULL);
-	if (image->staging)
-		vkDestroyBuffer(port_vk_device, image->staging, NULL);
-	if (image->staging_memory)
-		vkFreeMemory(port_vk_device, image->staging_memory, NULL);   /* unmaps it too */
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroyImageView, image->view);
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroyImageView, image->depth_view);
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroyImage, image->image);
+	PORT_VK_DESTROY_AND_CLEAR(vkFreeMemory, image->image_memory);
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroyBuffer, image->staging);
+	PORT_VK_DESTROY_AND_CLEAR(vkFreeMemory, image->staging_memory);   /* unmaps it too */
 	free(image->shadow);
 	memset(image, 0, sizeof(*image));
 }
@@ -60,9 +53,18 @@ PORT_VK_INLINE VkImageCreateInfo port_vk_describe_image(uint32_t format, uint32_
 	return info;
 }
 
+/* Allocate memory for this image alone and return 1 if the bind succeeds.
+   If the bind fails, the caller frees the allocation along with the image. */
+PORT_VK_INLINE int port_vk_allocate_and_bind_image(VkImage image, VkMemoryRequirements const *requirements,
+	VkDeviceMemory *memory)
+{
+	return port_vk_allocate(requirements, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, memory) &&
+		vkBindImageMemory(port_vk_device, image, *memory, 0) == VK_SUCCESS;
+}
+
 /* Creates the target image and binds its memory. Returns 1 on success.
    On failure, the caller destroys any image and memory created so far. */
-static int port_vk_image_picture(struct port_vulkan_image *image, uint32_t format)
+static int port_vk_image_with_memory(struct port_vulkan_image *image, uint32_t format)
 {
 	VkFlags usage = image->depth ? PORT_VK_DEPTH_USES : PORT_VK_COLOUR_USES;
 	VkMemoryRequirements requirements;
@@ -73,8 +75,7 @@ static int port_vk_image_picture(struct port_vulkan_image *image, uint32_t forma
 	if (!port_vk_image_make(&info, &image->image))
 		return 0;
 	vkGetImageMemoryRequirements(port_vk_device, image->image, &requirements);
-	return port_vk_allocate(&requirements, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &image->image_memory) &&
-		vkBindImageMemory(port_vk_device, image->image, image->image_memory, 0) == VK_SUCCESS;
+	return port_vk_allocate_and_bind_image(image->image, &requirements, &image->image_memory);
 }
 
 /* Describe a 2D view of an image's first level and layer. ASPECTS chooses its color, its depths, its stencils or both of the
@@ -139,8 +140,9 @@ static int port_vk_image_attachment(struct port_vulkan_image *image, uint32_t fo
 	return vkCreateFramebuffer(port_vk_device, &framebuffer, NULL, &image->framebuffer) == VK_SUCCESS;
 }
 
-/* the buffer the pixels pass through, mapped: a color target's pixels in rows of pitch bytes each; or a
-   depth buffer's depths, then its stencils (port_vk_copy_regions) */
+/* Makes and maps the buffer the pixels pass through. Returns 1 on success.
+   It holds a color target's pixels in rows of pitch bytes each; or a depth buffer's depths, then its
+   stencils (port_vk_copy_regions) */
 static int port_vk_image_staging(struct port_vulkan_image *image)
 {
 	VkDeviceSize const size = image->depth ? (VkDeviceSize)image->width * image->height * (sizeof(uint32_t) + 1) :
@@ -170,7 +172,8 @@ static int port_vk_image_create(struct port_vulkan_image *image, struct port_tar
 	image->changes = ++port_vk_change_clock;   /* a new image */
 	/* the image needs its pixels before first use unless a full clear replaces them */
 	image->memory_newer = 1;
-	if (!port_vk_image_picture(image, format) || !port_vk_image_attachment(image, format) || !port_vk_image_staging(image))
+	if (!port_vk_image_with_memory(image, format) || !port_vk_image_attachment(image, format) ||
+		!port_vk_image_staging(image))
 		return 0;
 	if (port_vulkan_check)
 		image->shadow = malloc((size_t)target->pitch * target->height);
@@ -236,8 +239,10 @@ float port_vulkan_depth_over(DWORD depth)
 	return depth == PORT_DEPTH_MAX ? 0.0f : depth ? 1.0f / (float)depth : 1.0f;
 }
 
-/* what an image with a floating-point depth holds for a word, and the word
-   for that */
+/* port_vk_depth_held converts a 24-bit depth without its stencil to the value the image stores.
+   It returns a fraction or, when over_w is set, a reciprocal. A clear also uses it for a fixed-point buffer.
+   port_vk_depth_word_held converts a floating-point buffer's value back to a 24-bit depth.
+   In reciprocal form, depths 0 and 1 both become 1.0. Reading that value back gives depth 1. */
 static float port_vk_depth_held(struct port_vulkan_image const *image, DWORD depth)
 {
 	return image->over_w ? port_vulkan_depth_over(depth) : port_vulkan_depth_fraction(depth, port_vk_depth_float);
@@ -384,8 +389,7 @@ static int port_vk_upload(struct port_vulkan_image *image)
 	uint32_t regions;
 	unsigned char const *memory;
 	port_raster_wait(PORT_STEP_BACKEND);
-	/* over carried bytes: filled from the carry buffer, on the card, where the
-	   image can be; else those bytes come to the memory first */
+
 	if (port_vk_carried.count &&
 		port_vk_ranges_overlap(&port_vk_carried, image->physical, image->physical + image->pitch * image->height))
 	{
@@ -514,7 +518,8 @@ static int port_vk_bring_memory(struct port_vulkan_image *image)
 	return done;
 }
 
-/* the image's pixels to its buffer, the card waited for (why: PORT_DRAIN_) */
+/* Copies the image's pixels to its transfer buffer and waits for the card. Returns 1 when the processor can
+   read them there and 0 on failure. why is the PORT_DRAIN_ reason that the wait is counted under */
 static int port_vk_to_staging(struct port_vulkan_image *image, int why)
 {
 	VkBufferImageCopy region[2];
@@ -533,8 +538,8 @@ static int port_vk_to_staging(struct port_vulkan_image *image, int why)
 	return 1;
 }
 
-/* the image's pixels to rows of line_stride each (the image's width * 4
-   bytes of every row are written, the rest of a row is left alone) */
+/* Copies the image's pixels to rows of line_stride bytes each. Returns 1 on success and 0 when the copy from
+   the card failed. The image's width * 4 bytes of every row are written, the rest of a row is left alone */
 static int port_vk_download(struct port_vulkan_image *image, unsigned char *rows, size_t line_stride)
 {
 	DWORD row;
@@ -556,8 +561,8 @@ static int port_vk_download(struct port_vulkan_image *image, unsigned char *rows
 	return 1;
 }
 
-/* the image's pixels to the memory: in its rows, or a
-   swizzled target's in bitmap_get_swizzled_offsets's order */
+/* Copies the image's pixels to the game's memory. Returns 1 on success and 0 when the copy from the card
+   failed. They go there in the memory's rows, or a swizzled target's in bitmap_get_swizzled_offsets's order */
 static int port_vk_download_memory(struct port_vulkan_image *image)
 {
 	int done = 0;
@@ -588,4 +593,105 @@ void port_vulkan_forget_all(void)
 		port_vk_destroy_target_images();
 	port_vk_carried.count = 0;
 	pthread_mutex_unlock(&port_vulkan_lock);
+}
+
+/* ---- the copies back to the memory, by kind, for the notes ----
+
+   A texture read of a render target's memory, a clear of some channels, or another target over the
+   memory may ask for one (port_vulkan_back_kinds_text). The first eight kinds seen are kept, each with
+   its count, and the copies of any later kind are counted together */
+struct port_vk_back_kind
+{
+	int what;                            /* PORT_DOWNLOAD_TEXTURE, PORT_DOWNLOAD_CLEAR or PORT_DOWNLOAD_RETIRED */
+	DWORD target_width, target_height, target_pitch;
+	int target_depth, target_swizzled;
+	/* a texture read: the texture's place within the target's memory and
+	   its shape; a clear: the channels' mask in format */
+	DWORD offset, format, width, height, pitch, levels;
+	int linear, swizzled, cube, volume, palette;
+	/* an image parked for another target: that target's place (offset, from
+	   the image's start), shape (width, height, pitch) and kind */
+	int other_depth, other_swizzled;
+	unsigned long count;
+};
+#define PORT_VK_BACK_KINDS 8
+static struct port_vk_back_kind port_vk_back_kinds[PORT_VK_BACK_KINDS];
+static unsigned long port_vk_back_kinds_other;
+
+/* Count a matching kind, store a new one or add to the overflow count when the table is full. */
+static void port_vk_back_kind_add(struct port_vk_back_kind *added)
+{
+	struct port_vk_back_kind kind = *added;
+	int i;
+	for (i = 0; i < PORT_VK_BACK_KINDS; i++)
+	{
+		struct port_vk_back_kind *entry = &port_vk_back_kinds[i];
+		if (!entry->count)
+		{
+			kind.count = 1;
+			*entry = kind;
+			return;
+		}
+		kind.count = entry->count;
+		if (!memcmp(entry, &kind, sizeof(kind)))
+		{
+			entry->count++;
+			return;
+		}
+	}
+	port_vk_back_kinds_other++;
+}
+
+/* Start a copy report with the reason and the target whose pixels went back to memory. */
+PORT_VK_INLINE void port_vk_back_kind_init(struct port_vk_back_kind *kind,
+	struct port_vulkan_image const *image, int what)
+{
+	memset(kind, 0, sizeof(*kind));
+	kind->what = what;
+	kind->target_width = image->width;
+	kind->target_height = image->height;
+	kind->target_pitch = image->pitch;
+	kind->target_depth = image->depth;
+	kind->target_swizzled = image->swizzled;
+}
+
+/* Counts a copy of the image's pixels back to memory by its kind, for the notes.
+   what is the PORT_DOWNLOAD_ reason. A texture read passes its sampler in s.
+   A clear passes NULL and the mask of the bytes it writes, which goes into format. */
+static void port_vk_back_kind_count(int what, struct port_vulkan_image const *held, struct port_sampler const *s,
+	DWORD mask)
+{
+	struct port_vk_back_kind kind;
+	port_vk_back_kind_init(&kind, held, what);
+	if (s)
+	{
+		kind.offset = s->physical - held->physical;
+		kind.format = s->format;
+		kind.width = s->width;
+		kind.height = s->height;
+		kind.pitch = s->pitch;
+		kind.levels = s->mip_reads ? (s->mip_levels ? s->mip_levels : 1) : 1;
+		kind.linear = s->linear;
+		kind.swizzled = s->swizzled;
+		kind.cube = s->cube;
+		kind.volume = s->volume;
+		kind.palette = s->palette != NULL;
+	}
+	else
+		kind.format = mask;
+	port_vk_back_kind_add(&kind);
+}
+
+/* Records a copy back to memory for the notes when another target overlaps the image's memory. */
+static void port_vk_back_kind_retired(struct port_vulkan_image const *image, struct port_target const *target)
+{
+	struct port_vk_back_kind kind;
+	port_vk_back_kind_init(&kind, image, PORT_DOWNLOAD_RETIRED);
+	kind.offset = target->physical - image->physical;
+	kind.width = target->width;
+	kind.height = target->height;
+	kind.pitch = target->pitch;
+	kind.other_depth = target->depth;
+	kind.other_swizzled = target->swizzled;
+	port_vk_back_kind_add(&kind);
 }

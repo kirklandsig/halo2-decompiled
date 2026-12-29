@@ -1,10 +1,13 @@
-/* port: the message streams, for the whole-game tests in which copies join
-   (system_link_test.cpp, system_link_game_test_run.h): each stream that the game
-   hands out (m_active) names the message types by the address of
-   g_network_runtime_objects.known_message_types, which network_message_stream_allocate
-   0x82150 stores in it. A map's load builds the streams anew, so a test looks at
-   them once they are made, before each frame's network update. The join and
-   game tests make one check of it at the end. */
+/* Checks that the whole-game join and game tests see at least one active
+   message stream and that every active stream points to the game's message
+   type table. network_message_stream_allocate at 0x82150 stores the address
+   of g_network_runtime_objects.known_message_types in each stream's codec_table.
+   Loading a map rebuilds the streams if the memory stage changes.
+   system_link_test.cpp starts to look at the streams marked m_active once the
+   network's memory is set up, system_link_game_test_run.h once the main menu
+   is loaded. Both look before each frame's network update.
+   The join test checks the totals at the end.
+   The game test checks the running totals after the timed frames in each map. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_TEST_STREAMS_H
 #define PORT_ONLINE_SYSTEM_LINK_TEST_STREAMS_H
 

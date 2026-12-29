@@ -16,16 +16,19 @@ from tests.worlds import MADE_UP, NoPlanner, made_up_level, one_wait
 
 # A 1 means the step takes a first argument before any other arguments or conditions.
 # It can be a point, a route, object or squad numbers, or an object number and a distance.
-STEPS = {"wait": 0, "hold": 0, "use": 1, "stand": 1, "fall": 1, "leap": 1, "board": 1, "aboard": 1, "take": 1,
+STEPS = {"wait": 0, "hold": 0, "use": 1, "stand": 1, "keep": 1, "fall": 1, "leap": 1, "board": 1, "aboard": 1, "take": 1,
          "fly": 1, "land": 1, "spring": 1}
-# the kinds of conditions, with the numbers each has
+# the kinds of conditions, and how many arguments each may have
 CONDITIONS = {"global": (1,), "clear": (1,), "device": (2, 3), "structure": (1,), "runs": (1,), "ended": (1,),
               "ticks": (1,), "inside": (1,), "near": (2,), "presses": (1,), "below": (1, 3), "above": (1,),
-              "lost": (1,), "again": (1,), "seated": (0,), "afoot": (0,), "dropped": (0,), "at": (1,)}
+              "lost": (1,), "again": (1,), "seated": (0,), "afoot": (0,), "dropped": (0,), "at": (1,),
+              "checkpoint": (0,)}
 
 
 def begun(count, goal, pos=ORIGIN, tick=100):
     """Return a driver at the given goal, the command batches it sends and its log.
+    count picks the level by its number of trigger volumes, the key of later.LEVELS: 121 is the eighth level, 112 the
+    ninth, 107 the tenth, 79 the eleventh and 74 the fourteenth.
     Keep each batch together so the checkpoint test can check its last commands."""
     drive, sent, logs = load_drive(), [], []
     d = drive.Driver(sent.append, lambda: "", logs.append)
@@ -85,8 +88,9 @@ def seated_actor_position():
 
 @check
 def later_goals():
-    """Every goal but the last is a volume the level has or a wait that is told, and none is in two levels; the last
-    one is the level's end."""
+    """Check that each goal belongs to just one level.
+    A number identifies a trigger volume in that level. A name identifies a wait defined by the level
+    or marks its end. The last goal marks the end."""
     assert list(BY_NUMBER) == list(range(3, 8))
     for number, level in BY_NUMBER.items():
         assert level.THOUSAND == thousand(number)
@@ -166,9 +170,9 @@ def later_lists_by_level():
 
 @check
 def people_in_the_plan():
-    """Check how the planner treats nearby actors when the unit gets stuck at a goal.
-    It treats them as obstacles except for swarm creatures, which move around.
-    On every third attempt it ignores both the actors and the limit on how far the route can drop."""
+    """Check what the driver tells the planner about nearby actors when the unit gets stuck at a goal.
+    It gives their places in "held", so that a way near them costs more. It leaves out swarm creatures, which move
+    around. On every third attempt it gives neither the actors nor the limit on how far the route can drop."""
     planner = NoPlanner(112)
     for held in range(6):
         d, _, _ = begun(112, 6031)
@@ -198,13 +202,14 @@ def one_left_alone_is_gone_up_to():
 
 @check
 def first_waits_at_a_hole():
-    """At the edge of a hole the first of two waits for the second, for so long at most; one alone, and one whose
-    second is near, below or without a unit, goes in at once."""
+    """Check that the first player waits up to 300 ticks at a hole for the second player in a shared campaign.
+    The first player goes in immediately when playing alone or when the second player is already near
+    the edge, more than 1.5 units below the first player or without a unit."""
     for way, own, most in (("shared", (6.0, 0.0, 0.0), 300), ("shared", (1.0, 0.0, 0.0), 0),
                            ("shared", (1.0, 0.0, -4.0), 0), ("shared", None, 0), ("new", (6.0, 0.0, 0.0), 0)):
         drive = load_drive()
         d = drive.Driver(lambda lines: None, lambda: "", lambda text: None, opts=drive.parse_opts(["menus=" + way]))
-        d.beside_me()[0].own = own
+        d.make_followers()[0].own = own
         waited = next(t for t in range(0, 900, 4) if not d.waits_at_edge(1000 + t, ORIGIN, ("down10a", 2)))
         assert waited == most, (way, own, waited)
 
@@ -242,8 +247,9 @@ def volume_that_the_unit_stands_too_high_in():
 
 @check
 def volume_whose_scene_was_missed():
-    """One whose scene has put the unit elsewhere between two looks counts as well; a set back, a walk and another goal
-    do not."""
+    """Check that the driver counts a scene volume when the scene moves the unit far away between samples.
+    The driver rejects that explanation if the tick goes backward, the unit moves only a short distance
+    or the goal is an ordinary volume."""
     for goal, back, away, counts in ((8017, 0, 28.0, True), (8017, 900, 28.0, False), (8017, 0, 3.0, False),
                                      (8014, 0, 28.0, False)):
         d, _, _ = begun(79, goal, tick=1000)
@@ -271,6 +277,74 @@ def volumes_in_a_scene():
         assert (d.goal == "over11") == over == any("its scene plays" in l for l in logs), (goal, logs)
 
 
+# ---- waits
+
+
+@check
+def keep_to_a_place():
+    """At a "keep" the unit goes to the place and stays there, whoever is near. At a "stand" it goes after an enemy."""
+    for what, hunts in (("keep", False), ("stand", True)):
+        with made_up_level(one_wait(door=((what, (5.0, 0.0, 0.0), ("ticks", 9000)),))):
+            d, _, _ = begun(MADE_UP, "door")
+            went = []
+            d.later_go = lambda seconds, tick, reads, pos, fw, key, to: went.append(to["point"][0])
+            d.later_hunt = lambda *more: went.append("hunts") or True
+            for tick, x in ((200, 0.0), (210, 5.2), (220, 9.0)):
+                d.one_step(2.0, tick, {}, (x, 0.0, 0.0), AHEAD, "door")
+        assert went == ([5.0, "hunts", "hunts"] if hunts else [5.0, 5.0]), (what, went)
+
+
+@check
+def cover_behind_a_pillar():
+    """On a later level a unit with a low shield goes behind the nearest pillar on its own side of the enemy. From behind
+    another pillar, which would stand in its way, and where an enemy is near the place, it takes none."""
+    d, _, _ = begun(143, 9075, (393.0, -172.0, -8.8))
+    d.s["team"] = 1
+    for at, foe, x in ((393.0, 400.0, 387.3), (384.0, 388.0, 379.7), (377.5, 381.0, 372.3), (373.0, 371.5, None)):
+        d.s["actors"] = [Actor(0, 224, 3, (foe, -172.0, -9.9), 3, 1.0)]
+        way = d.cover((at, -172.0, -9.9))
+        assert (way and way[-1][0]) == x, (at, foe, way)
+        assert way is None or way[0][1] == -172.0 and abs(way[-1][1] + 172.0) == 1.5, way
+    assert d.cover((391.0, -174.0, -8.9)) is None
+
+
+@check
+def wait_for_a_checkpoint():
+    """A step can last until the game has made a checkpoint: one made before the step began is not the one it waits for."""
+    with made_up_level(one_wait(door=(("wait", ("checkpoint",)),))):
+        d, _, _ = begun(MADE_UP, "door")
+        for tick, made, over in ((200, None, False), (210, 150, False), (220, 215, True)):
+            d.s["checkpoint"] = made
+            d.one_step(2.0, tick, {}, ORIGIN, AHEAD, "door")
+            assert (d.goal != "door") == over, (tick, made)
+
+
+@check
+def carried_over_in_a_fight():
+    """Check that reaching the far bridge ends the wait for the second carrier in level 14.
+    A fight can keep the driver from seeing the ride. Once across, the unit has no reason to return
+    to the carrier. The wait continues if the unit is still on the starting side."""
+    bridge, before = (398.9, -172.3, 99.7), (425.0, -190.0, 99.7)
+    for at, over in ((bridge, True), (before, False)):
+        d, _, _ = begun(74, "ring14b", at)
+        d.fall_in = d.hold_still = lambda *more: None
+        for tick in range(200, 230, 5):
+            if d.goal == "ring14b":
+                d.one_step(2.0, tick, {}, at, AHEAD, "ring14b")
+        assert (d.goal != "ring14b") == over, (at, d.s["later_step"])
+
+
+@check
+def steps_after_a_set_back():
+    """A set back begins a goal's steps anew, also where the next life comes to them at a later tick than the last one did.
+    Otherwise a step with a time limit would be over as it begins, by the clock of the life before."""
+    with made_up_level(one_wait(door=(("wait", ("global", 7)), ("wait", ("ticks", 900))))):
+        d, _, _ = begun(MADE_UP, "door")
+        d.s["later_step"], d.s["max_tick"] = {"door": (1, 1000)}, 1010
+        d.set_back(5.0, 500, ORIGIN)
+        assert d.step_now("door", 1950) == (0, 1950), d.s["later_step"]
+
+
 @check
 def lift_that_is_up_already():
     """Check that the driver advances past the fourteenth level's lift from a checkpoint at the top.
@@ -286,13 +360,10 @@ def lift_that_is_up_already():
     assert d.goal == 11050, logs
 
 
-# ---- waits
-
-
 @check
 def control_on_its_own_floor():
-    """A control is gone to at its own floor's height from under it, whichever side is tried, and at the unit's own
-    where that is its floor."""
+    """Check the height of the place that the walk to a control leads to. From another floor, lower or higher, it is 0.4
+    under the control's middle, whichever side is tried. From the control's own floor it is the unit's own height."""
     for z, side, to in ((27.3, 1, 29.3), (27.3, 0, 29.3), (29.1, 1, 29.1), (29.3, 3, 29.3), (31.0, 3, 29.3)):
         d, _, _ = begun(121, "bridge8")
         asked = []
@@ -331,8 +402,8 @@ def control_that_never_answers():
 
 @check
 def stand_on_the_great_car():
-    """On the great car the unit steps back toward its middle line when it has been pushed off that, no oftener than
-    every 14 ticks."""
+    """On the great car, which carries the unit over a gap in the eleventh level, the unit steps back toward the car's
+    middle line when it has been pushed off that, no oftener than every 14 ticks."""
     d, _, _ = begun(79, "car11")
     steps = []
     d.push = lambda pos, fw, to, ticks, *_, **k: steps.append((pos, to, ticks))
@@ -373,7 +444,7 @@ def off_the_raised_car():
         assert not planned and [to[:2] for to in pushes] == [(-222.9, 149.3)], (height, planned, pushes)
 
 
-HOLE = (10.0, 0.0, 5.0)     # a shaft's
+HOLE = (10.0, 0.0, 5.0)     # the middle of the made-up shaft's hole, at the height of its rim
 SHAFTS = {"name": "made up", "thousand": 90000, "friends": (), "switches": (),
           "goals": ("first", "shaft", 90000, "second", "over"),
           "waits": {"first": (("wait", ("ticks", 5)),), "shaft": later.plug(1, 2, HOLE),

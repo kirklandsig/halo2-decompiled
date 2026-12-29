@@ -2,6 +2,11 @@
    driver and the sound server's client. When the caller supplies no thread
    attributes, request a 2 MB stack.
 
+   Start at port_link_thread_create. __wrap_pthread_create gives it the port's
+   calls and pthread_create gives it the libraries' calls.
+   port_link_threads_signal sends a signal to the program's own threads, for
+   standstill.c.
+
    Each thread that runs port_link_thread_begin unblocks its fault signals.
    The runtime tries to give it a separate signal stack so it can report a
    stack overflow. We count these threads and record the first ones in a
@@ -55,10 +60,11 @@ volatile unsigned long port_link_library_threads_started, port_link_library_thre
 /* The threads' table: a row for each of the first PORT_LINK_THREAD_ROWS threads,
    written once as the thread begins, its kernel id last, so that a row with an id is
    whole. port/link.py reads it while the program runs (port/linker/run_threads.py,
-   THREAD_TABLE). A thread without a row may also have started inside the C library,
-   for a timer for example, by a name that nothing here can take the place of.
+   THREAD_TABLE). A thread has no row if the table was full, if it started without
+   port_link_thread_begin, or if the C library started it inside itself, for a
+   timer for example, by a name that nothing here can take the place of.
    The C library's timer and asynchronous I/O helpers block every signal, so
-   a signal handler cannot install an alternate stack on them either. */
+   sending them one, for its handler to install an alternate stack, fails too. */
 #define PORT_LINK_THREAD_ROWS 4096
 enum
 {
@@ -127,8 +133,9 @@ void port_link_thread_main(void)
 	port_link_thread_write(PORT_LINK_THREAD_MAIN | (given ? PORT_LINK_THREAD_GIVEN : 0));
 }
 
-/* Sends a signal to the main thread and to every thread that the program's own code started, except the caller.
-   A library's threads are left alone, since one may take the interrupted system call for a failure. */
+/* Sends a signal to the main thread and the program's own threads recorded in the table.
+   Skips the caller and any thread without a row.
+   Leaves library threads alone because they may take an interrupted system call for a failure. */
 void port_link_threads_signal(int signal_number);
 void port_link_threads_signal(int signal_number)
 {

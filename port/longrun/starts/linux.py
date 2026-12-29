@@ -17,28 +17,36 @@ WITH_PADS = ("gamepads", "keys-")       # the cases in which the port finds the 
 
 
 class Run:
-    """PERSON plays the steps that STEPS gives for it, on DRIVES, for SECONDS at the most; FOLDER keeps what the run writes."""
+    """One start of the Linux program. go() does all of it, from begin() to the program's end.
+    ARGS are the options (starts/command.py) and CASE is the case's name. PERSON(game, run) makes the player, and
+    STEPS(player) gives the steps it plays. DRIVES is the folder of the game's drives. FOLDER is deleted first and then
+    keeps what the run writes. SECONDS is the longest that the run may take."""
     usual_end = -signal.SIGINT          # the program's status when it ends as at Ctrl+C
     killed_end = -signal.SIGKILL        # and when it is gone at once
-    cards = ((8, ""), (3, "1,2,3,7,5,6"), (3, "1,2"))       # for the case "card": seconds without one, the speakers of the next
+    # For the case "card": seconds without one, then the speakers of the next. SOUND_STAND_IN_SPEAKERS in
+    # port/sound/outputs_test_host.h has their form. "" keeps the speakers as they were.
+    cards = ((8, ""), (3, "1,2,3,7,5,6"), (3, "1,2"))
 
     def __init__(self, args, case, person, steps, folder, drives, seconds):
         self.args, self.case, self.person, self.steps = args, case, person, steps
         self.folder, self.drives, self.seconds = folder, drives, seconds
-        self.faults, self.told = [], []
+        self.faults, self.told = [], []     # lines for the report: what was wrong, and what else there is to tell
         self.process = self.closed_at = self.player = self.pads = None
         self.frame = str(folder / "frame.bmp") if args.pictures else None      # where the game writes its newest frame, for --pictures
 
     def environment(self):
+        """The program's environment: the player's files, no display, the scripts it follows and the stand-ins. None of the
+        caller's own settings for the port gets through."""
         env = {k: v for k, v in os.environ.items() if not k.startswith(("HALO2_PORT_", "SDL_", "SOUND_STAND_IN", "STAND_IN_"))
                and k not in ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "LD_PRELOAD")}
         f = self.folder
+        # (SOUND_STAND_IN_LOST: 20 digits in which the stand-in card keeps the time until which there is no card)
         env.update({
             "LP_NUM_THREADS": env.get("LP_NUM_THREADS", "2"), "HALO2_PORT_ROOT": str(self.drives),
             "HALO2_PORT_DRIVE_D": self.args.data, "HALO2_PORT_XBE": self.args.xbe, "HALO2_PORT_GAMEPAD_SCRIPT": str(f / "pad.txt"),
             "HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW": "1", "HALO2_PORT_WINDOW": "1", "HALO2_PORT_WINDOW_SCALE": "1",
             "HALO2_PORT_WINDOW_DRIVER": "dummy", "SDL_VIDEODRIVER": "dummy", "HALO2_PORT_WINDOW_KEY_SCRIPT": str(f / "keys.txt"),
-            "HALO2_PORT_WINDOW_KEY_SCRIPT_FOLLOW": "1", "HALO2_PORT_GRAPHICS": "vulkan", "HALO2_PORT_DRAW_FRAMES": "4",
+            "HALO2_PORT_WINDOW_KEY_SCRIPT_FOLLOW": "1", "HALO2_PORT_GRAPHICS": self.args.graphics, "HALO2_PORT_DRAW_FRAMES": "4",
             "HALO2_PORT_SOUND_OUTPUT": "pulse", "HALO2_PORT_SOUND_PULSE_LIBRARY": str(self.args.out / "card.so"),
             "STAND_IN_CARD_ASK": str(f / "card.txt"), "SOUND_STAND_IN_LOST": "0" * 20, "SOUND_STAND_IN_SPEAKERS": "1,2"})
         if self.case == "sleep-night":
@@ -48,6 +56,8 @@ class Run:
             for name in ("HALO2_PORT_GAMEPAD_SCRIPT", "HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW"):
                 del env[name]
             self.pads = self.own_pads(env)
+        if self.case == "level4":
+            env["HALO2_PORT_CAMPAIGN_PLAYERS"] = "4"        # (the game itself lets two play a level)
         if self.frame:
             env["HALO2_PORT_FRAME_FILE"] = self.frame
         return env
@@ -78,11 +88,12 @@ class Run:
             ahead = int((self.folder / "clock.txt").read_text()) + CLOCK_NIGHT
             (self.folder / "clock.new").write_text("%d\n" % ahead)
             os.replace(self.folder / "clock.new", self.folder / "clock.txt")
-            time.sleep(0.3)
+            time.sleep(0.3)             # (the stand-in clock reads its file at most 20 times a second)
         player.look(time.monotonic() - self.began)
 
     def inside(self, path):
-        """A path as the program sees it (a small disk of its own is mounted for it alone)."""
+        """The path by which this script reaches PATH as the program has it.
+        In folder-full a small disk is mounted there that the program alone sees."""
         return "/proc/%d/root%s" % (self.game_pid(), path) if self.case == "folder-full" else str(path)
 
     def block(self, closed):
@@ -156,6 +167,7 @@ class Run:
             self.process.kill()
             self.process.wait()
 
+    # ---- a start from its beginning to its end, the same for both programs
     def begin(self):
         """The program started, with its scripts empty."""
         f = self.folder
@@ -178,7 +190,7 @@ class Run:
         return time.monotonic() - self.began
 
     def over(self):
-        """Whether the program is gone, or has had its time: SECONDS in all, 80 of them after the window's close."""
+        """Whether the program is gone or its time is up: SECONDS since its start, or 80 seconds since the window's close."""
         return self.status() is not None or self.second() > self.seconds or (
             self.closed_at is not None and time.monotonic() - self.closed_at > 80)
 
@@ -204,12 +216,15 @@ class Run:
                 return
             except GaveUp as e:
                 player.fault("gave up: %s" % e)
-                player.stop("gave up")
+                player.measure_at("gave up")
                 return
             time.sleep(0.2)
 
     def go(self):
-        """Starts the program, plays, waits for its end; gives (seconds from the close to the end, status or None)."""
+        """Start the program, play the steps, and end the program if it still runs after them.
+        Return (seconds from the window's close to the end, the status). The seconds are 0 if the window was not closed.
+        The status is None if the program had to be ended from here. Steps that close the window must wait for the
+        program's end themselves, as Careful.close_the_window does."""
         self.begin()
         try:
             self.player = player = self.meet()

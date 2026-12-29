@@ -21,7 +21,9 @@ static struct port_pixel_counts test_counts;
 static DWORD test_mask;  /* the bits of a colour that the draw may write */
 static int test_plain;   /* no pixel stage: the corners' colours alone */
 
-/* Give pixel K a random colour and a depth and stencil derived from its index. */
+/* Give pixel K a random color and a depth and stencil derived from its index.
+   The color is bits of the generator's own state. The call of test_next only
+   moves that state on. */
 static inline __attribute__((always_inline)) void test_initial_pixel(DWORD before[2][TEST_WORDS], unsigned k)
 {
 	before[0][k] = test_state >> 9 & 0xffffffffu;
@@ -45,7 +47,10 @@ static void test_corner(struct port_triangle *t, int i, float x, float y, float 
 	t->fog[i] = 1.0f;
 }
 
-/* any depth test, stencil, alpha test, blend and channels */
+/* Sets test_pixel, test_mask and test_plain at random. The depth test, the
+   stencil and the channels written vary. The alpha test is off or keeps an
+   alpha above 100. The blend is off or by alpha. One draw in eight has no
+   pixel stage. */
 static void test_random_state(void)
 {
 	static DWORD const compare[] = { D3DCMP_ALWAYS, D3DCMP_ALWAYS, D3DCMP_LESSEQUAL, D3DCMP_GREATER, TEST_CMP_LESS };

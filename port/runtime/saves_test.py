@@ -19,11 +19,12 @@ import power_cut
 
 # the linker's --wrap or /WRAP for the runtime's calls of the host (saves_test.cpp puts its own in their place)
 LINUX_WRAPS = ("write", "fsync", "rename", "unlink", "open64", "close", "ftruncate64", "fallocate64", "mkdir", "rmdir",
-               "statvfs64", "opendir", "readdir64", "__stat64_time64", "__lstat64_time64",
+               "statvfs64", "opendir", "readdir64", "port_host_folder_identity", "__stat64_time64", "__lstat64_time64",
                "stat64", "lstat64")     # (the last two on 64-bit ARM)
 WINDOWS_WRAPS = ("_write", "_commit", "port_host_rename", "port_host_unlink", "port_host_open", "_close",
                  "port_host_ftruncate", "port_host_mkdir", "port_host_rmdir", "port_host_statvfs",
-                 "port_host_opendir", "port_host_readdir", "port_host_stat", "port_host_lstat")
+                 "port_host_opendir", "port_host_readdir", "port_host_stat", "port_host_lstat",
+                 "port_host_folder_identity")
 
 KILLS = 12              # default number of random interruptions
 SERIES = 3              # divide the seeds among this many parallel runs
@@ -33,6 +34,9 @@ MOST_RENAME_CALLS = 120 # limit for a rename, which normally takes about 60
 FEWEST_DISKS = 51       # distinct disks before sampling under Wine
 ROWS = 3                # divide the rename call numbers among this many parallel runs
 STATE_ROWS = 3          # and the states of the mode unread (saves_test_unread.h)
+ARRIVALS = 9            # and the mode arrival: three saves that come, by three names of a file until it is whole
+# What the system does during a save in the mode cut: the values of HALO2_PORT_TEST_HOST (saves_test.cpp),
+# each with the words that follow "ended" in its check.
 HOSTS = {"plain": "at each host call of a save",
          "first": "at each host call of a campaign's first save",
          "power": "with the PC's power at each host call of a save, what was not flushed lost",
@@ -48,7 +52,7 @@ CUTS = {"plain": "a save made, changed, renamed and deleted",
         "held": "the same while another program holds the new file too"}
 NAMES_ENDED = {"plain": "the program ended at", "power": "the PC's power gone at",
                "power names": "the PC's power gone, the names not flushed lost too, at", "filled": "the disk full from"}
-LISTED = re.compile(r"^LISTED (\d+) of (\d+) folders$", re.M)
+LISTED = re.compile(r"^LISTED (\d+) of (\d+) folders, with (\d+) of the player's own files$", re.M)
 LOOK = re.compile(r"^LOOK (\w+) (\d+), begun (\d+), done (\d+): (\w+)$", re.M)
 
 
@@ -62,6 +66,8 @@ def combined_tally(parts):
 
 
 def said(tally, kinds=("campaign", "profile")):
+    """Return a tally in words for a check's line: for each kind of file how many were whole,
+    and how many were in each other state that occurs."""
     return ", ".join(
         "%s: %d whole%s" % (
             what, tally.get(what, []).count("whole"),
@@ -105,7 +111,9 @@ class Part:
         return output, code
 
     def start(self, mode, host="plain", step=0, **settings):
-        """one start of the program; what it finds of the saves the one before left is counted"""
+        """Run the program once in this mode and wait for its end. Add to the tally the states that it reports
+        of the saves the run before left. Return its output and its exit status, which is "timeout" if it had
+        to be stopped."""
         output, code = self.end(self.begin({"HALO2_PORT_TEST_MODE": mode, "HALO2_PORT_TEST_HOST": host,
                                             "HALO2_PORT_TEST_STEP": str(step), **settings}))
         for what, _, _, _, state in LOOK.findall(output):
@@ -116,17 +124,24 @@ class Part:
         self.found.append(("PASS" if good else "FAIL", call, what))
 
 
-# what the log has to say in a mode, where something stays as it is because it cannot be read or changed now
+# what the log has to say in a mode, where something stays as it is for now: it cannot be read or changed, or its files
+# are still coming
 SAID = {
     "names": ("cannot be changed now: another program holds it", "The name of a third save cannot be read now",
               "the name of the save in the folder 00000001 - Copy cannot be read now. It could be the same one",
               "It is not in the game's list until it can"),
+    "arrival": ("has the name of another and nothing in its own file yet, so it is not in the game's list",),
+    "taken": ("was taken away while the game used it",),
     "unread": ("has a file that may be newer than the one the game reads", "may have a delete or a new name to finish",
                "is not in the game's list, since its name cannot be read now", "has a file that cannot be read or changed now")}
-LONGEST_ROOT = 1023 - len("/00000001/auxilary.bin")     # of a folder of saves in which the game can still open a campaign
+# the longest path of a folder of saves in which the game can still open a campaign (1023 is PORT_PATH_SIZE in
+# save_files.h less the closing zero)
+LONGEST_ROOT = 1023 - len("/00000001/auxilary.bin")
 
 
 def steps(part, mode="steps", step=0, **settings):
+    """Run any mode in which the program makes its own checks, and take over its PASS and FAIL lines.
+    Also check that the log says what it has to in this mode (SAID) and that the program got to its end."""
     output, code = part.start(mode, step=step, **settings)
     part.found += re.findall(r"^(PASS|FAIL) (\S+) (.*)$", output, re.M)
     if mode in SAID and not step:       # (the first of several parts has them all)
@@ -138,7 +153,9 @@ def steps(part, mode="steps", step=0, **settings):
 
 
 def long_path(part):
-    """the mode long path, with the saves in folders in folders until their path is as long as it can be"""
+    """Run the mode long path with the saves in nested folders, whose path is as long as it can be (LONGEST_ROOT).
+    Each folder's name has 200 letters, and the last one has what is left. A single character is never left
+    over, since it would hold the slash and no name."""
     folder = part.prefix + str(part.root)
     while len(folder) < LONGEST_ROOT:
         rest = LONGEST_ROOT - len(folder)
@@ -148,6 +165,9 @@ def long_path(part):
 
 
 def cut(host):
+    """Return a function that ends the program at the first host call of a save, then at the second and so on,
+    until a run gets through its save. Each run first reports what the one before left.
+    host says what the system does during the save (HOSTS)."""
     def run(part):
         last, tries, ends = None, 0, []
         while not last and tries < MOST_CALLS:
@@ -156,7 +176,8 @@ def cut(host):
             last = re.search(r"^CALLS (\d+)$", output, re.M)
             ends.append(output)
         if host == "no room":
-            # (the write by its name: a busy PC can shift the numbers. And a save that is not ended after it)
+            # Two more runs. The first ends in the write into the save itself, chosen by its name, since a busy PC
+            # can shift the call numbers. The second is not ended and shows that the next save works.
             ends += [part.start("cut", each)[0] for each in ("in the save", host)]
         part.start("cut")                   # what the last one left
         calls, tally = int(last.group(1)) if last else 0, part.tally
@@ -241,12 +262,12 @@ def new_name_checks(made):
         rows = [part for part in made if getattr(part, "renames", None) == host]
         tally = combined_tally(rows)
         good = bool(rows) and whole(tally) and all(part.calls for part in rows)
-        good = good and all(listed == "1" for part in rows for listed, _ in part.listed) and all(
-            part.listed[-1] == ("1", "1") for part in rows)
+        good = good and all(listed == kept == "1" for part in rows for listed, _, kept in part.listed) and all(
+            part.listed[-1] == ("1", "1", "1") for part in rows)
         yield ("PASS" if good else "FAIL", "XDeleteSaveGame",
-               "%s (%s): one save is there, the old or the new, and nothing else is left "
+               "%s (%s): one save is there, the old or the new, with the player's own file, and nothing else is left "
                "(%s%s)" % (words, max([part.calls or 0 for part in rows] or [0]), said(tally),
-                           "" if good else "; listed, of folders: %s" % [part.listed for part in rows]))
+                           "" if good else "; listed, of folders, own files: %s" % [part.listed for part in rows]))
 
 
 def kill(seeds):
@@ -259,6 +280,8 @@ def kill(seeds):
 
 
 def pair(part):
+    """Run two programs that save side by side in one folder. Each save must work, and the files left at the end
+    must be whole and made by one of the two. Those have the numbers from 1000 on (pair_mode in saves_test.cpp)."""
     part.start("cut")
     programs = [(part.begin({"HALO2_PORT_TEST_MODE": "pair"}, name), name) for name in ("one.txt", "two.txt")]
     made = [re.search(r"^PAIR (\d+) made, (\d+) failed$", part.end(*program)[0], re.M) for program in programs]
@@ -273,7 +296,8 @@ def pair(part):
 def power(host, kind, one_in=1, first=0):
     """Return a function that records a save on host and simulates power cuts on disk kind.
     The function starts the program on every one_in-th resulting disk,
-    starting at index first.
+    starting at index first. The next save that the program makes there has
+    the number 77, which no save of the record has.
     """
     def run(part):
         record = part.root / "record.bin"
@@ -299,11 +323,15 @@ def power(host, kind, one_in=1, first=0):
 
 
 def checks(command, env, folder, mark, prefix="", kills=None, every_cut=False):
-    """The checks, each (state, call, what), and the program's lines. mark: puts test.py's mark into a folder made here; prefix: goes
-    before a folder's name for the program (Wine's drive)."""
+    """Run the save tests in parallel and return the checks and the combined program output.
+    Each check is a tuple (state, call, what). The output is one string in test order.
+    mark puts test.py's mark in each new test root. prefix adds Wine's drive to the
+    folder names passed to the program."""
     kills = KILLS if kills is None else kills
     parts = [("steps", steps), ("broken", lambda part: steps(part, "broken")), ("scanner", lambda part: steps(part, "scanner")),
-             ("names", lambda part: steps(part, "names")), ("long path", long_path), ("pair", pair)]
+             ("names", lambda part: steps(part, "names")), ("taken", lambda part: steps(part, "taken")),
+             ("long path", long_path), ("pair", pair)]
+    parts += [("arrival%d" % one, functools.partial(steps, mode="arrival", step=one)) for one in range(ARRIVALS)]
     parts += [("unread%d" % row, functools.partial(steps, mode="unread", step=row)) for row in range(STATE_ROWS)]
     # (Windows has no flush of a folder's names)
     parts += [(host, cut(host)) for host in HOSTS if host != "power names" or not prefix]

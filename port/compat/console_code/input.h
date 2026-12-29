@@ -174,7 +174,8 @@ static void copy_globals(struct function const *f, int console, int back)
 	}
 }
 
-/* Return the bits to compare, keeping only the part written for the declared result type. */
+/* Return the bits to compare, keeping only the part written for the declared result type.
+   If from_unit is set, take a float from the x87 stack instead of xmm0. */
 static unsigned result_of(struct function const *f, struct call const *call, int from_unit)
 {
 	switch (f->result)

@@ -4,15 +4,15 @@
 # game-link-guest-takes-over.txt at the same time: python3 port/menus/run.py
 # game-link-host-quits game-link-guest-takes-over --parallel; base 51800,
 # naming the guest's 51900, tags menus-f and menus-g, so the pair can run
-# beside the three-copy game). As game-link-host.txt to a new game's lobby;
-# once the guest has joined, A on the start entry. In the game (steps counted
-# from the level's start, each a tap): start opens the pause screen, A on its
-# first entry (quit): the quit dialog of the session's host with other players
-# in (0xa1; 0xb0 is a lone player's), up and A on its first choice: this copy
-# leaves the session while the guest stays in it, which hands the session to
-# the guest (this copy's session state 7, host leaving, then 4 and closed; the
-# leave task screen and the main menu). Then B four times (the main menu's
-# sign-out dialog, B, and again). Needs the player's executable
+# beside the three-copy game). Follow game-link-host.txt to a new lobby.
+# Press A to start once the guest joins. Count taps from level start.
+# Start and A on Quit open the leader's dialog (id 0xa1 on choice screen 0x7).
+# A lone player would get dialog 0xb0. Up and A confirm the quit.
+# The guest takes over the session. This copy goes through state 7 (host
+# handoff) and state 4 (leaving), then closes the session locally (state 0).
+# The leave task screen gives way to the main menu. Press B four times
+# to open and dismiss the sign-out dialog twice.
+# Needs the player's executable
 # (port/menus/README.md, "Running it").
 # menus: --seconds 900 --tag menus-f --online-loopback 51800,51900 --game-start --cache menus-game-f
 60    press start-button 8    # title screen [0x9 1/1]: start

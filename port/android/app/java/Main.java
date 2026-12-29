@@ -25,7 +25,7 @@ public final class Main extends Activity {
     private static final int PROGRESS_UPDATE_MS = 200;
     // What a copy leaves free on the phone, for the port's working maps and the saves.
     private static final long BYTES_FOR_WORKING_MAPS_AND_SAVES = 2L << 30;
-    private static final int PICK = 1, PLAY = 2, PICK_PACKS = 3, PICK_IMAGE = 4;
+    private static final int PICK = 1, PLAY = 2, PICK_PACKS = 3, PICK_IMAGE = 4;     // SettingsPage has 5.
     // The unfinished copy: the folder or the image it is from, and which kind it is.
     private static final String COPY_TREE = "tree", COPY_PACKS = "packs", COPY_IMAGE = "image-copy";
     private enum Kind { GAME, PACKS, IMAGE }
@@ -37,10 +37,11 @@ public final class Main extends Activity {
     private TextView status;
     private Button choose, chooseImage;
     private ProgressBar progress;
-    private File parent;
+    private File parent;        // the app's folder on the phone's storage, or null if there is none
     private Copy copy;
     private Uri playFrom;       // the disc image that the game plays from, or null for the copied files
     private boolean installed, busy;
+    private boolean playing;    // The game's window is on its way or in front, until this page is back.
     private String lastLog = "";        // the report of the last run, as the game's process gave it back
     private String pendingMessage, decoder;
     private long nextUpdate;
@@ -54,20 +55,19 @@ public final class Main extends Activity {
         status = findViewById(R.id.status);
         progress = findViewById(R.id.progress);
         choose = findViewById(R.id.choose);
-        choose.setOnClickListener(v -> pick(PICK));
+        choose.setOnClickListener(v -> pick(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK));
         chooseImage = findViewById(R.id.image);
-        chooseImage.setOnClickListener(v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
-                .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-                .addFlags(READ | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), PICK_IMAGE));
+        chooseImage.setOnClickListener(v -> pick(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK_IMAGE));
         findViewById(R.id.extract).setOnClickListener(v -> new AlertDialog.Builder(this)
                 .setMessage(R.string.confirm_extract).setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.extract, (dialog, which) -> copy(playFrom, false, Kind.IMAGE)).show());
-        findViewById(R.id.packs).setOnClickListener(v -> pick(PICK_PACKS));
+        findViewById(R.id.packs).setOnClickListener(v -> pick(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_PACKS));
         findViewById(R.id.play).setOnClickListener(v -> play());
         findViewById(R.id.settings).setOnClickListener(v -> settings.show());
         findViewById(R.id.resume).setOnClickListener(v -> copy(Uri.parse(preferences.getString(COPY_TREE, "")), false,
                 unfinished()));
-        findViewById(R.id.stop).setOnClickListener(v -> copy.stopRequested = true);
+        findViewById(R.id.stop).setOnClickListener(v -> stopCopy());
         findViewById(R.id.delete).setOnClickListener(v -> new AlertDialog.Builder(this)
                 .setMessage(R.string.confirm_delete).setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.delete_copy, (dialog, which) -> delete()).show());
@@ -78,11 +78,16 @@ public final class Main extends Activity {
         findViewById(R.id.share).setOnClickListener(v -> share());
     }
 
-    private void pick(int request) {
-        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-                .addFlags(READ | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), request);
+    // Opens Android's picker for a file or a folder. Some devices, such as boxes for a television, have none.
+    private void pick(Intent picker, int request) {
+        try {
+            startActivityForResult(picker.addFlags(READ | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), request);
+        } catch (ActivityNotFoundException none) {
+            status.setText(R.string.no_picker);
+        }
     }
 
+    // Reads the texts of the film decoder's licenses. Returns an empty text if this build has no decoder.
     private String decoderTexts() {
         StringBuilder text = new StringBuilder();
         char[] buffer = new char[4096];
@@ -101,14 +106,20 @@ public final class Main extends Activity {
 
     protected void onResume() {
         super.onResume();
+        playing = false;
         if (!busy)
             check();
     }
 
     protected void onStop() {
+        stopCopy();
+        super.onStop();
+    }
+
+    // Asks a running copy to stop. A tap on the button may come just after the copy has ended by itself.
+    private void stopCopy() {
         if (copy != null)
             copy.stopRequested = true;
-        super.onStop();
     }
 
     private void show(int id, boolean visible) {
@@ -146,6 +157,8 @@ public final class Main extends Activity {
         String installationStatus;
     }
 
+    // Looks on the worker for what the game can play from, then shows the result and the buttons.
+    // A pending message is shown once in place of the result.
     private void check() {
         parent = getExternalFilesDir(null);
         copy = null;
@@ -205,7 +218,8 @@ public final class Main extends Activity {
         }
     }
 
-    // What the game plays from this image: its name, its size and whether it has films.
+    // Opens the image and returns the page's words about it: its name, its size and whether it has films.
+    // Throws DiscImage.Unusable if the game cannot play from it.
     // copied: the files of an earlier copy are still on the phone.
     private String describe(Uri document, boolean copied) throws IOException {
         Bridge.load();
@@ -262,6 +276,8 @@ public final class Main extends Activity {
             release(previous);
     }
 
+    // Puts the unfinished copy into an edit of the preferences, or takes it out if tree is null.
+    // The caller saves the edit.
     private SharedPreferences.Editor saveUnfinished(String tree, Kind kind) {
         SharedPreferences.Editor edit = preferences.edit();
         if (tree == null)
@@ -305,6 +321,7 @@ public final class Main extends Activity {
 
     // Copies the game's files out of a folder or a disc image, or adds map packs to those that are there.
     // Checks the selection before replacing the saved request to resume a copy.
+    // picked: the player has just chosen the folder, so the app still has to keep the right to read it.
     private void copy(Uri tree, boolean picked, Kind kind) {
         copy = new Copy(parent);
         checking();
@@ -398,15 +415,20 @@ public final class Main extends Activity {
     }
 
     // Starts the game with the copied files, or with the disc image and the map packs beside it.
+    // The page can still be touched until the game's window covers it. A second tap must not start a second game.
     private void play() {
+        if (playing)
+            return;
+        playing = true;
         lastLog = "";
         File game = Copy.gameFolder(parent);
-        List<String> choices = new ArrayList<>(Arrays.asList(settings.forGame()));
+        String language = getResources().getConfiguration().getLocales().get(0).getLanguage();
+        List<String> choices = new ArrayList<>(Arrays.asList(settings.forGame(language)));
         if (playFrom != null)
             choices.addAll(Arrays.asList("HALO2_PORT_CONTENT", new File(game, GameFiles.content).getPath()));
         startActivityForResult(new Intent(this, Play.class).putExtra("game", game.getPath()).putExtra("image", playFrom)
                 .putExtra("settings", choices.toArray(new String[0])).putExtra("buttons", settings.buttons())
-                .putExtra("cameraSpeed", settings.cameraSpeed()), PLAY);
+                .putExtra("cameraSpeed", settings.cameraSpeed()).putExtra("touchLayout", settings.touchLayout()), PLAY);
     }
 
     protected void onActivityResult(int request, int result, Intent data) {
@@ -423,6 +445,8 @@ public final class Main extends Activity {
             if (parent != null)
                 takeImage(data.getData());
         }
+        if (request == SettingsPage.ARRANGE)
+            settings.keep(TouchLayout.read(data.getStringExtra(ArrangePage.LAYOUT)));
         if (request == PLAY) {
             lastLog = data.getStringExtra("log");
             int code = data.getIntExtra("result", -1);

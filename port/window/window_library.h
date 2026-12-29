@@ -63,7 +63,8 @@ union port_library_event
 	uint8_t bytes[56];
 };
 
-/* the kind of the event that tells of a display which came or went */
+/* Display and window events put their subtype at the same offset. When a display
+   goes away, port_library_display_went reads that subtype through window.what. */
 #define PORT_LIBRARY_DISPLAY_EVENT 0x150u /* SDL_DISPLAYEVENT */
 
 /* a rectangle on the desktop, or in the window's inside (SDL_Rect) */
@@ -206,7 +207,7 @@ int port_library_card_draws(void);
 int port_library_show(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
 	struct port_window_picture *picture);
 /* the wait for the display's refresh, where the player asked for one: off for a while, and on again */
-void port_library_refresh_wait(int on);
+void port_library_switch_refresh_wait(int on);
 /* the graphics device was lost, and the textures with it */
 void port_library_device_lost(void);
 
@@ -226,6 +227,9 @@ void port_library_size(unsigned *width, unsigned *height);
    its old size returns. It corrects small shifts and leaves larger moves
    to the desktop. */
 int port_library_fullscreen(int on);
+/* 1 while the window is full screen. On a Wayland desktop SDL also knows of a switch that the desktop made; on X11 SDL 2
+   knows of its own switches alone. */
+int port_library_is_full(void);
 /* before the events: what the way back from full screen still needs */
 void port_library_place_turn(void);
 /* the guard against a display that goes away: before the library's start, and after it */

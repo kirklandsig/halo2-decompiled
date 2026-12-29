@@ -7,7 +7,9 @@
    stands in for a gamepad, so each check runs the game's code from a host
    event to the state the game's menus and players read (input_current_buttons_and_sticks),
    and from the game's rumble request to the runtime and on to the device.
-   Last, what the game is told as a fourth gamepad joins the keyboard's port.
+   Then it checks what the game is told as a fourth gamepad joins the
+   keyboard's port, and last the type of a gamepad that is plugged in once the
+   player has asked for the slim kind.
    The game file includes <string.h>, so this test needs the compiler
    layer's C headers. */
 
@@ -22,7 +24,8 @@ extern "C" int __cdecl close(int fd);
 
 /* what input_gamepads.cpp needs from the rest of the game: the device
    changes go to input_on_gamepad_change (recorded here), the rumble test reads the
-   game options and game time, and the player slots' vibration setting */
+   game options and game time, and the player slots' vibration setting.
+   In g_changes bit N is a removal on port N, and bit 12 + N an insertion */
 static dword g_changes;
 void input_on_gamepad_change(dword device_changes)
 {
@@ -82,14 +85,19 @@ static void check_presses(int stream)
 	send_event(stream, EV_ABS, ABS_Z, 255);
 	send_event(stream, EV_SYN, SYN_REPORT, 0);
 	const s_input_controller_sample *state = input_current_buttons_and_sticks(0);
-	UPDATE_UNTIL(state->analog_buttons[0] == 0xff && state->button_frames_down[0] >= 2);
-	TEST_CHECK("input_gamepads.cpp", "input_read_gamepads reads A as analog button 0", state->analog_buttons[0] == 0xff);
-	TEST_CHECK("input_gamepads.cpp", "and counts its frames down", state->analog_button_frames_down[0] >= 1);
-	TEST_CHECK("input_gamepads.cpp", "the pad up is digital button 0 (the menus' up, player_slot_state.cpp)", state->button_frames_down[0] >= 2 && state->button_frames_down[1] == 0);
-	TEST_CHECK("input_gamepads.cpp", "start is digital button 4 (the menus' event 12)", state->button_frames_down[4] >= 2);
-	TEST_CHECK("input_gamepads.cpp", "the left trigger is analog button 6", state->analog_buttons[6] == 255);
+	const byte *frames = state->all_button_frames_down;
+	UPDATE_UNTIL(state->analog_buttons[_gamepad_button_a] == 0xff && frames[_gamepad_button_pad_up] >= 2);
+	TEST_CHECK("input_gamepads.cpp", "input_read_gamepads reads A as analog button 0",
+		state->analog_buttons[_gamepad_button_a] == 0xff);
+	TEST_CHECK("input_gamepads.cpp", "and counts its frames down", frames[_gamepad_button_a] >= 1);
+	TEST_CHECK("input_gamepads.cpp", "the pad up is digital button 0 (the menus' up, player_slot_state.cpp)",
+		frames[_gamepad_button_pad_up] >= 2 && frames[_gamepad_button_pad_down] == 0);
+	TEST_CHECK("input_gamepads.cpp", "start is digital button 4 (the menus' event 12)", frames[_gamepad_button_start] >= 2);
+	TEST_CHECK("input_gamepads.cpp", "the left trigger is analog button 6",
+		state->analog_buttons[_gamepad_button_left_trigger] == 255);
 	TEST_CHECK("input_gamepads.cpp", "the left stick, past the dead zone, reads right and up",
-		state->thumbsticks[0] == 32767 && state->thumbsticks[1] == 32767 && state->thumbsticks[2] == 0 && state->thumbsticks[3] == 0);
+		state->thumbsticks[_thumbstick_left_x] == 32767 && state->thumbsticks[_thumbstick_left_y] == 32767 &&
+		state->thumbsticks[_thumbstick_right_x] == 0 && state->thumbsticks[_thumbstick_right_y] == 0);
 
 	/* release */
 	send_event(stream, EV_KEY, BTN_A, 0);
@@ -99,10 +107,12 @@ static void check_presses(int stream)
 	send_event(stream, EV_ABS, ABS_Y, 0);
 	send_event(stream, EV_ABS, ABS_Z, 0);
 	send_event(stream, EV_SYN, SYN_REPORT, 0);
-	UPDATE_UNTIL(state->analog_buttons[0] == 0 && state->button_frames_down[0] == 0 && state->analog_button_frames_down[0] == 0);
+	UPDATE_UNTIL(state->analog_buttons[_gamepad_button_a] == 0 && frames[_gamepad_button_pad_up] == 0 &&
+		frames[_gamepad_button_a] == 0);
 	TEST_CHECK("input_gamepads.cpp", "releases clear the frame counts",
-		state->analog_buttons[0] == 0 && state->analog_button_frames_down[0] == 0 && state->button_frames_down[0] == 0 &&
-		state->button_frames_down[4] == 0 && state->thumbsticks[0] == 0 && state->thumbsticks[1] == 0);
+		state->analog_buttons[_gamepad_button_a] == 0 && frames[_gamepad_button_a] == 0 &&
+		frames[_gamepad_button_pad_up] == 0 && frames[_gamepad_button_start] == 0 &&
+		state->thumbsticks[_thumbstick_left_x] == 0 && state->thumbsticks[_thumbstick_left_y] == 0);
 }
 
 /* the game's request reaches the runtime and the device when the game is
@@ -156,11 +166,11 @@ static void check_unplugged(int stream)
    must report an insertion. */
 static void check_keyboard_and_four()
 {
-	const unsigned char still[8] = {0, 0, 0, 0, 0, 0, 0, 0};
-	const unsigned char key[8] = {0xff, 0, 0, 0, 0, 0, 0, 0};
+	const unsigned char still[k_gamepad_analog_button_count] = {0};
+	const unsigned char key[k_gamepad_analog_button_count] = {0xff};
 	port_gamepad_connect(0);
 	port_gamepad_lend(0, 0, key, 0, 0, 0, 0);
-	for (int port = 1; port < 4; port++)
+	for (int port = 1; port < k_maximum_gamepads; port++)
 		port_gamepad_connect(port);
 	g_changes = 0;
 	input_update_all();
@@ -169,11 +179,13 @@ static void check_keyboard_and_four()
 	const int joined = port_gamepad_claim();
 	input_update_all();
 	TEST_CHECK("input_gamepads.cpp", "a fourth gamepad joins the keyboard: no change for the game, the key still down",
-		joined == 0 && g_changes == 0 && input_current_buttons_and_sticks(0) != NULL && input_current_buttons_and_sticks(0)->analog_buttons[0] == 0xff);
+		joined == 0 && g_changes == 0 && input_current_buttons_and_sticks(0) != NULL &&
+		input_current_buttons_and_sticks(0)->analog_buttons[_gamepad_button_a] == 0xff);
 	port_gamepad_set_state(0, 0, still, 0, 32767, 0, 0);
 	input_update_all();
 	TEST_CHECK("input_gamepads.cpp", "the game reads both in that port",
-		input_current_buttons_and_sticks(0)->analog_buttons[0] == 0xff && input_current_buttons_and_sticks(0)->thumbsticks[1] == 32767);
+		input_current_buttons_and_sticks(0)->analog_buttons[_gamepad_button_a] == 0xff &&
+		input_current_buttons_and_sticks(0)->thumbsticks[_thumbstick_left_y] == 32767);
 	port_gamepad_disconnect(joined);
 	input_update_all();
 	TEST_CHECK("input_gamepads.cpp", "pulled out it is a removal, and its player's port is empty",
@@ -184,7 +196,7 @@ static void check_keyboard_and_four()
 	input_update_all();
 	TEST_CHECK("input_gamepads.cpp", "the next key is an insertion, and it plays there again",
 		keyboard_must_share && g_changes == 0x1000 && input_current_buttons_and_sticks(0) != NULL &&
-		input_current_buttons_and_sticks(0)->analog_buttons[0] == 0xff);
+		input_current_buttons_and_sticks(0)->analog_buttons[_gamepad_button_a] == 0xff);
 }
 
 /* Checks that a gamepad that is plugged in once the player has asked for the slim kind is of the game's other type, and

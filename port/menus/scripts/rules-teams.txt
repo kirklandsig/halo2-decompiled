@@ -1,12 +1,12 @@
-# port/menus/scripts/rules-teams.txt: a scripted gamepad (port/runtime's
-# format) for the settings about a team's own players: two players on one team;
-# with friendly fire on the first kills the second, which adds the betrayal's
-# seconds to its own next wait, and then ends its own life; with friendly fire
-# off ten seconds of fire do the second no harm. Each step's comment names the
-# screen the press is meant for and, in brackets, the screen id the game source
-# gives it, with the row in focus; what stands in braces is a reading the
-# runner makes before the step (port/menus/README.md). Needs the player's
-# executable for the physics library's start-up values.
+# Check friendly fire and the respawn penalty for killing a teammate.
+# Both players join the same team on the open map in row 9 so they can meet.
+# With friendly fire on (0x18), player 1 kills player 2, then dies by suicide.
+# The betrayal adds seven seconds (0x1a) to player 1's next respawn delay.
+# With friendly fire off, ten seconds of fire must leave player 2 unharmed.
+# With --ready, {variant puts ...} writes settings before B saves the variant.
+# {game kills 1}, {game dies 1} and {game spares 10} use the gamepads before
+# the marked taps. Brackets give the expected screen ID and row in focus.
+# Needs the player's executable for the physics library's start-up values.
 # menus: --seconds 2000 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

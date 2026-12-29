@@ -56,7 +56,11 @@ static int best_card_address(unsigned char *address)
 	return best ? 0 : -1;
 }
 
-/* ---- the test's PCs ---- */
+/* ---- the test's PCs ----
+
+   The test's setting PORT_PC_CHECK_NETWORK chooses one of four: "none" is on no network and "refused" gets no socket
+   (part_network puts the two functions below in place), "two" is on two networks, and the way out of "tunnel" is a
+   tunnel (networks makes up the list of cards for these). */
 
 #define LIST_NETWORKS 0x4004747f /* the socket library's question for the PC's networks */
 
@@ -217,7 +221,8 @@ static int is_for_private(const char *rule)
 	return strstr(rule, "|Profile=Private|") || !strstr(rule, "|Profile=");
 }
 
-/* the rules for what comes in to the game's program. After a "no" to the
+/* Reports whether Windows's firewall lets other PCs reach the game's program,
+   by its rules for what comes in to that program. After a "no" to the
    firewall's question there is one that refuses, and it does not ask again.
    A "yes" for private networks alone leaves two: one that allows there, and
    one that refuses on public networks, which is as it should be */
@@ -264,7 +269,8 @@ static void look_at_firewall(void)
 
 /* ---- packets from this PC to itself ---- */
 
-/* The second search continues just past the first socket's port. */
+/* The loopback ports that look_at_packets tries. The socket that stays gets the first free one from FIRST_TEST_PORT through
+   LAST_STAYS_PORT. The search for the one that leaves continues just past that port, through LAST_LEAVES_PORT. */
 enum { FIRST_TEST_PORT = 41000, LAST_STAYS_PORT = 41099, LAST_LEAVES_PORT = 41199 };
 
 /* Try successive loopback ports. Return zero on success and leave address at the last
@@ -438,7 +444,8 @@ static int is_ours(const unsigned char *own)
 	return held;
 }
 
-/* the one that the player chose (PORT_ONLINE_ADDRESS) */
+/* Checks that this PC has the address for system link that the player chose
+   (PORT_ONLINE_ADDRESS). The word "off" there switches system link off. */
 static void look_at_address(const char *chosen)
 {
 	unsigned char own[4];

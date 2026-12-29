@@ -3,8 +3,10 @@
    aside, graphics_push.c, which stay on the game's thread). Each goes on to the device's function at
    once; or, with a second thread for the drawing (graphics_second.h), it is one of these:
 
-   - It is queued, with a copy of what it points to: the game may change its words right after a call, as
-     the console's device had taken them too.
+   - It is queued. The queue copies arguments the game may change right after
+     the call, just as the console's device takes those words at the call.
+     For data the device reads only when it draws, the queue keeps the game's
+     addresses and copies changed pieces before each draw, as described below.
    - It is a question the queue's side can answer: a state read back, a count of pixels that is there.
    - It has to find the device's work done: the game asks for memory it is about to write, creates,
      releases, locks, or shows the picture (graphics_calls_after.c). The queue is emptied first, and the
@@ -69,6 +71,8 @@ static port_thread_id port_calls_thread;
 
 /* ---- what the device looks at when it draws ---- */
 
+/* port_pieces: where each piece starts in struct port_looked_at and how many bytes it has. The entries stand in
+   the order of enum port_piece (graphics_calls_internal.h), which gives a piece its number here. */
 #define PORT_PIECE(member) { offsetof(struct port_looked_at, member), sizeof(((struct port_looked_at *)0)->member) }
 #define PORT_PIECE_FOUR(member, first) \
 	PORT_PIECE(member[first]), PORT_PIECE(member[first + 1]), PORT_PIECE(member[first + 2]), PORT_PIECE(member[first + 3])
@@ -101,8 +105,9 @@ void const *port_calls_header_of(void const *header)
 	return at < sizeof(port_looked_copy.textures) ? port_looked_textures[at / sizeof(port_looked_copy.textures[0])] : header;
 }
 
-/* a stream's three words: the first names its buffer's header, or nothing the device can read.
-   Replace the header's address with the copy's */
+/* Keeps a stream's three words as the game gave them, and replaces the address of its buffer's header in WORDS
+   with the copy's. The first word is that address. Below PORT_STREAM_HEADER_MIN it names nothing the device
+   can read: the word stays as it is, and the stream has no piece to copy. */
 static void port_calls_stream(unsigned stream, DWORD words[PORT_STREAM_WORDS])
 {
 	DWORD const address = words[PORT_STREAM_BUFFER];
@@ -155,7 +160,8 @@ static void port_calls_round(void)
 	call->sse = now[0];
 }
 
-/* before a draw is queued: the pieces that changed since they were sent */
+/* Queues changes to the rounding controls and the data the device reads
+   at draw time. Compares each piece with the last copy sent. */
 static void port_calls_look(void)
 {
 	unsigned piece;
@@ -220,6 +226,7 @@ static void port_calls_give(void)
 	for (i = 0; i < port_graphics.stream_count; i++)
 		port_calls_stream(i, port_graphics.streams[i]);
 	port_calls_away = 1;
+	/* no control words are like this, so port_calls_round sends the real ones */
 	memset(port_rounding_sent, 0xff, sizeof(port_rounding_sent));
 	port_calls_round();
 }
@@ -294,7 +301,10 @@ static void *port_call_room(void (*run)(void const *call), size_t bytes)
 /* Reserves room for a draw after queuing changes to the rounding controls
    and the data the device reads at draw time. Returns NULL if the game's
    thread must make the call itself. In that case it has the device back.
-   For Begin, the game calls port_second_go at End. */
+   The caller fills the room and then calls port_second_go. Begin leaves
+   that call to port_game_D3DDevice_End. In late mode the second thread
+   waits until the game needs room or waits for queued calls to finish.
+   In other modes port_second_go lets the second thread run the draw. */
 static void *port_draw_call_room(void (*run)(void const *call), size_t bytes)
 {
 	if (port_calls_queued())
@@ -304,7 +314,13 @@ static void *port_draw_call_room(void (*run)(void const *call), size_t bytes)
 
 /* ---- calls queued with their words alone ----
 
-   PORT_CALL_QUEUED_n(Name, "_Name@N", type, ...): a call of n words */
+   PORT_CALL_QUEUED_n(Name, "_Name@N", type, ...): a call of n words. It makes struct port_call_<Name>, which
+   holds the words, port_run_<Name>, which makes the device's call from them, and port_game_<Name>, which queues
+   them or makes the device's call at once.
+
+   PORT_CALL_QUEUED takes the same written out: PARAMETERS in their parentheses, WORDS as the struct's members,
+   LIST as the parameters' names in parentheses, and ARGUMENTS as the device's call reads them from CALL.
+   PORT_CALL_LIST takes the parentheses off LIST. */
 
 #define PORT_CALL_LIST(...) __VA_ARGS__
 #define PORT_CALL_QUEUED(name, symbol, parameters, words, list, arguments) \
@@ -626,6 +642,10 @@ struct port_call_texture
 	void *header;
 };
 
+/* Sets a stage's texture on the second thread. The device is given the stage's copy, which has one address for
+   every texture, and port_looked_textures keeps the game's own header for port_calls_header_of. When the game
+   has released the old texture, the change does not come here: port_game_stage leaves it to the game's thread,
+   where port_resource_unset can free the texture. */
 static void port_run_texture(void const *at)
 {
 	struct port_call_texture const *call = at;
@@ -910,11 +930,14 @@ HRESULT WINAPI port_game_D3DDevice_EndVisibilityTest(DWORD index)
 	return S_OK;
 }
 
-/* Returns the pixel count for a visibility test. The game reads results
-   from earlier pictures. While the second thread owns the device, the
-   game can read an available count directly if it has not ended that
-   test since the handoff. Otherwise it waits for the queued calls and
-   asks the device for the result. */
+/* Gets the result of a visibility test. Returns S_OK on success or
+   E_FAIL for an invalid index. On success it writes the pixel count
+   to PIXELS and the timestamp to TIMESTAMP if those pointers are nonnull.
+   The game reads results from earlier pictures. While the second thread
+   owns the device, the game can read a completed test's count directly
+   if it has not ended that test since the handoff and neither Vulkan
+   checking nor visibility logging is active. Otherwise it waits for
+   the queued calls and asks the device for the result. */
 HRESULT WINAPI port_game_D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels, ULONGLONG *timestamp)
 {
 	if (port_calls_away && index < PORT_VISIBILITY_TESTS && !(port_calls_tests[index / 32] >> index % 32 & 1) &&

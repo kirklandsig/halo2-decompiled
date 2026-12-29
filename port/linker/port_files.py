@@ -127,7 +127,7 @@ def port_command(args, compile_cmd, src):
 
 def build_port_sources(args, compile_cmd, objdir, compiles=None):
     """Compile the port sources, starting the largest first. Return one result per file in port_link_files order.
-    Each result has file and status, plus object and command on success or error, where and log on failure.
+    Each result has file and status. A success also has object and command. A failure also has error, where and log.
     A --source replacement keeps the original object name and adds the original folder to the command for quoted includes.
     built_from names the replacement.
     reused marks an object kept under --reuse. compiles shares the job limit with the game's compiles."""
@@ -143,7 +143,8 @@ def build_port_sources(args, compile_cmd, objdir, compiles=None):
 
     def result(job):
         src, obj, cmd, source = job
-        # the command as a list too: an argument may hold spaces, which the log's line cannot keep apart
+        # The command is kept as a list too: an argument may hold spaces, which the log's line cannot keep apart.
+        # Its last four words are left out: -c, -o, the object and the source.
         res = {"file": src, "status": "built", "object": from_root(obj), "command": cmd[:-4]}
         return res if source == src else dict(res, built_from=source)
 
@@ -180,7 +181,7 @@ def scratch_lines(port_results):
 LEFT_OUT_COLUMNS = ("link", "file", "left out because", "fails the link", "where",
                     "the compiler's first error", "log")
 # a row of port-left-out.tsv: FAILS is yes or no, and the others are as the columns say
-LeftOut = collections.namedtuple("LeftOut", "link file why fails where error log")
+LeftOut = collections.namedtuple("LeftOut", "link file why fails where error log", defaults=("", "", ""))
 LEFT_OUT_TEST = "a test, by its name (*_test.*, *_test_*.*)"
 LEFT_OUT_FOLDER = "outside the link's folders (port/<folder>/ only, not deeper)"
 LEFT_OUT_COMPILE = "does not compile"
@@ -188,8 +189,8 @@ LEFT_OUT_HEADER = "reads a header of the game's that GCC does not take"
 LEFT_OUT_LINKS = {"linux": "Linux", "windows": "Windows"}     # a row's link, as the summary writes it
 
 
-def port_files_by_rule(used=(), root=None):
-    """Return (file, reason) pairs for tests and sources outside port/<folder>/.
+def files_left_out_by_rule(used=(), root=None):
+    """Return (file, reason) pairs for the files a link leaves out by rule: tests, and sources outside port/<folder>/.
     Skip files in used, which this link includes explicitly."""
     root = Path(root) if root is not None else ROOT
     inside = set(port_source_paths(root))
@@ -217,7 +218,7 @@ def left_out_unbuilt(result, compiler):
 
 def left_out_failing(rows, link=None):
     """Of port-left-out.tsv's rows, the ones that fail a link (a file that does not compile), of one link or of every link."""
-    return [r for r in map(LeftOut._make, rows) if r.fails == "yes" and (link is None or r.link == link)]
+    return [r for r in rows if r.fails == "yes" and (link is None or r.link == link)]
 
 
 def left_out_named(rows):
@@ -227,7 +228,7 @@ def left_out_named(rows):
 
 def left_out_rules(rows, link):
     """A link's files left out by rule, counted by rule, in words."""
-    rules = collections.Counter(r.why for r in map(LeftOut._make, rows) if r.link == link and r.fails != "yes")
+    rules = collections.Counter(r.why for r in rows if r.link == link and r.fails != "yes")
     return "; ".join("%d %s" % (n, why) for why, n in sorted(rules.items())) or "none"
 
 
@@ -247,6 +248,6 @@ def left_out_line(rows, link, allowed):
 
 def write_left_out(path, rows):
     """port-left-out.tsv: every port file a link of this run leaves out, the failing ones first."""
-    ordered = sorted(map(LeftOut._make, rows), key=lambda row: (row.fails != "yes", row.link, row.file))
+    ordered = sorted(rows, key=lambda row: (row.fails != "yes", row.link, row.file))
     write_table(path, LEFT_OUT_COLUMNS, (
         [str(cell).replace("\t", " ").replace("\n", " ") for cell in row] for row in ordered))

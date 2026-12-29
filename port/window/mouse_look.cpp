@@ -5,7 +5,7 @@
    tilt.c the phone's. Here that becomes a part of the turn of the picture that
    the read was for, under the game's own rules for when a player may turn.
 
-   The game's source calls the two functions at the end (include/mouse_aim.h).
+   The game's source calls the two functions at the end (include/players/mouse_aim.h).
    The file is built as a game file is, so it uses the game's own records. */
 
 #include "base_definitions.h"
@@ -26,12 +26,16 @@
 struct s_mouse_look_player_rules
 {
 	byte unknown00[0x7c];
-	real turn_slowdown; /* the part of a turn that being stunned takes at most */
+	real turn_and_jump_stun_penalty; /* the part of a turn that being stunned takes at most */
 };
 
 /* A picture's input, as player_control_read_gamepad fills it. The turn is in
-   radians, left and up positive. The last field is the way the hand went, for a
-   player who has up and down turned round. */
+   radians, left and up positive. uninverted_pitch is the turn up or down before
+   the player's inversion of it, so a script learns which way the hand went.
+
+   This record and s_player_menu_buttons are the types that
+   player_control_update_action_flags takes. Only the fields used here have
+   names. src/players/player_control_view.cpp has both records whole. */
 struct s_player_input_sample_view
 {
 	byte unknown00[offsetof(s_player_input_sample, yaw_delta)];
@@ -84,7 +88,7 @@ static real mouse_look_turn_scale(s_player_datum const *player)
 
 	s_unit_record const *unit = UNIT_RECORD_AT(player->unit_index);
 	s_mouse_look_player_rules const *rules = (s_mouse_look_player_rules const *)g_globals_tag->player_information;
-	real stun_slowing = unit->stun_strength * rules->turn_slowdown;
+	real stun_slowing = unit->stun_strength * rules->turn_and_jump_stun_penalty;
 	return scale * (1.0f - stun_slowing);
 }
 
@@ -101,10 +105,11 @@ static void mouse_look_add_turn(s_player_datum const *player, real right, real d
 	look.uninverted_pitch = -down * scale;
 	look.pitch_delta = inverted ? -look.uninverted_pitch : look.uninverted_pitch;
 
-	/* The scripts' part: a lesson waits until the player has looked up, and a
-	   scene may allow one direction alone. The game's function also lets go of
-	   the buttons that a script waits for, as this input has none: that mask is
-	   put back. */
+	/* Let scripts record the turn and restrict its direction. A lesson waits
+	   until the player looks up, and a scene may allow only one direction.
+	   This sample has no buttons, so the game can mistake it for a release
+	   and clear shared button locks. Restore the mask so this sample
+	   leaves those locks unchanged. */
 	s_player_menu_buttons const no_buttons = {};
 	dword waiting = g_player_control_globals->input_lock_mask;
 	player_control_update_action_flags(&look, &no_buttons);

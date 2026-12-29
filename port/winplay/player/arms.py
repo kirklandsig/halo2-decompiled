@@ -32,7 +32,8 @@ def rounds_of(weapon):
 
 
 class Arms:
-    """What is held, as last read: arms is {"slot": the one in hand, "held": [{"slot", "index", "loaded", "spare", "kind"}]}."""
+    """What is held, as last read: arms is {"slot": the one in hand, "held": [{"slot", "index", "loaded", "spare", "kind"}]}.
+    A part of level.LevelAnswer. What self has that this file does not set comes from the rest of that class."""
 
     def fresh(self):
         self.arms, self.arms_rows = None, []        # the weapons held; the reads the report keeps
@@ -73,7 +74,9 @@ class Arms:
             self.arms_rows.append([round(second, 1), slot, [[x["index"], x["loaded"], x["spare"]] for x in held]])
 
     def held_weapon(self, k, index, obj, rounds, in_hand, second):
-        """The weapon at OBJ in the unit's slot K; ROUNDS: (to spare, loaded). A charge counts as rounds that are loaded."""
+        """Return the record of the weapon at OBJ in the unit's slot K. ROUNDS: (to spare, loaded).
+        A charge counts as rounds that are loaded. Also keep what the reading shows: that it had rounds, the most it was
+        loaded with, what its trigger does and whether its kind fires nothing."""
         (spare, loaded), kind = rounds, weapon_kind(self.watcher, obj)
         self.weapon_at[index] = obj
         if spare + loaded == 0:
@@ -100,8 +103,8 @@ class Arms:
 
     def fires_not(self, index, charge, second):
         """Return True if the charge stays constant for MUTE_AFTER seconds and MUTE_READS firing reads.
-        Restart the count when the weapon, charge or fight changes, or when hot() reports a need to cool.
-        During read_arms(), self.arms is still None here, so hot() cannot detect a hot weapon."""
+        Restart the count when the weapon, charge or fight changes, or when there is no fight.
+        The hot() test has no effect here: during read_arms(), self.arms is still None, so hot() returns False."""
         t, f = self.tried, self.fight
         reads = f["note"].get("aim", [0, 0, 0])[AIM_FIRING_READS] if f is not None and not self.hot() else None
         if t is None or t["index"] != index or t["charge"] != charge or reads is None or t["fight"] is not f:
@@ -166,7 +169,8 @@ class Arms:
 
     def change_weapon(self, view, pad, now, second, r, words, quick=False):
         """Request a switch to the other weapon.
-        In a fight, QUICK lets the next push start without waiting for the weapon to come up."""
+        In a fight, QUICK lets the next push start without waiting for the weapon to come up.
+        That push ends with a press, which the runtime notes twice, down and up. Hence its notes=2."""
         self.swapped_at = second
         self.swaps += 1
         if quick:

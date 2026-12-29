@@ -125,7 +125,8 @@ def port_base_of_its_own():
 @check
 def player_executable():
     """--xbe (or HALO2_PORT_XBE): the player's own executable reaches the run spelled for Wine's Z: drive, is found unchanged
-    after it, and is never named in a report; the loader's line when it found no start-up values is read."""
+    after it, and is never named in a report; the loader's line when it found no start-up values is read.
+    The stand-in for Wine writes that line in its mode "no-values"."""
     path = os.path.join(ROOT, "port", "library", "startup.c")
     lines = 0
     if os.path.isfile(path):

@@ -7,23 +7,19 @@
 #include "outputs_test_host.h"
 #include "pulse_server.h"
 
-struct stand_in_spec { int format; uint32_t rate; uint8_t channels; };
-struct stand_in_buffer { uint32_t largest, target, start, request, fragment; };
-/* The server's public channel map: a count, then each channel's position. */
-struct stand_in_map { uint8_t channels; int map[32]; };
 /* What a sink's public description begins with. */
 struct stand_in_sink {
     const char *name;
     uint32_t index;
     const char *description;
-    struct stand_in_spec spec;
-    struct stand_in_map map;
+    struct pulse_spec spec;
+    struct pa_channel_map map;
 };
 typedef void (*stand_in_described)(void *context, const struct stand_in_sink *sink, int last, void *data);
 typedef void (*stand_in_told)(void *stream, int good, void *data);
 
-enum { context_connecting = 1, context_ready = 4, context_failed = 5 };
-enum { stream_creating = 1, stream_ready = 2, stream_failed = 3 };
+enum { context_connecting = 1, context_failed = 5 };
+enum { stream_none = 0, stream_creating = 1, stream_failed = 3 };
 enum { no_autospawn = 1 }; /* the connection's flag that the question for the speakers gives, and the output does not */
 /* The server asks for more in pieces of so many frames. */
 enum { asked_frames = rate / 100 };
@@ -43,15 +39,16 @@ static struct {
     void *timing_data, *drain_data;
 } stream;
 
-/* ---- The connection: it is ready after a turn of the loop. The question's
-   fails for a refused server and for the speakers' setting "fail", and never
-   comes for "never"; the output's always comes, and its stream says whether
-   there is a device. */
+/* ---- The connection. It is ready after one turn of the main loop. There are
+   two kinds. The speaker query's connection (context.asks) fails when the
+   server is refused or SOUND_STAND_IN_SPEAKERS is "fail", and gets no answer
+   when that is "never". The output's connection always succeeds, and its
+   stream says whether there is a device. */
 
-static void log_speaker_query_step(const char *text)
+static void log_if_query(const char *text)
 {
     if (context.asks)
-        asked(text);
+        log_speaker_step(text);
 }
 
 void *pa_mainloop_new(void)
@@ -81,7 +78,7 @@ int pa_context_connect(void *c, const char *server, int flags, const void *spawn
         stall("ask");
         snprintf(line, sizeof(line), "connect %s|%s %d %s", server ? server : "-", context.name, flags,
                  spawn ? "spawn" : "-");
-        asked(line);
+        log_speaker_step(line);
     } else {
         setup();
     }
@@ -95,37 +92,38 @@ int pa_context_get_state(void *c)
     return context.state;
 }
 
-/* 1 when the connection moved on. */
+/* Answers a connection that is waiting. Returns 1 when it became ready or
+   failed, or 0 when the server gives no answer. */
 static int connect_step(void)
 {
     const char *setting = context.asks ? speakers_setting() : NULL;
     if (setting && !strcmp(setting, "never"))
         return 0;
     int fails = context.asks && (refused("pulse") || (setting && !strcmp(setting, "fail")));
-    context.state = fails ? context_failed : context_ready;
+    context.state = fails ? context_failed : pulse_connected;
     return 1;
 }
 
 void pa_context_disconnect(void *c)
 {
     (void)c;
-    log_speaker_query_step("disconnect");
+    log_if_query("disconnect");
 }
 
 void pa_context_unref(void *c)
 {
     (void)c;
-    log_speaker_query_step("context unref");
+    log_if_query("context unref");
 }
 
 void pa_mainloop_free(void *loop)
 {
-    log_speaker_query_step(loop == &loop_token ? "loop free" : "loop free (not ours)");
+    log_if_query(loop == &loop_token ? "loop free" : "loop free (not ours)");
 }
 
 void pa_operation_unref(void *operation)
 {
-    log_speaker_query_step(operation == &operation_token ? "operation unref" : "operation unref (not ours)");
+    log_if_query(operation == &operation_token ? "operation unref" : "operation unref (not ours)");
 }
 
 /* ---- The question for the speakers: the default sink is described on the
@@ -136,7 +134,7 @@ void *pa_context_get_sink_info_by_name(void *c, const char *name, stand_in_descr
     char line[96];
     (void)c;
     snprintf(line, sizeof(line), "sink %s", name);
-    log_speaker_query_step(line);
+    log_if_query(line);
     context.answer = answer;
     context.data = data;
     return &operation_token;
@@ -165,7 +163,7 @@ static void describe_sink(void)
 
 /* ---- The stream. */
 
-void *pa_stream_new(void *c, const char *name, const struct stand_in_spec *spec, const struct stand_in_map *map)
+void *pa_stream_new(void *c, const char *name, const struct pulse_spec *spec, const struct pa_channel_map *map)
 {
     char positions[96] = "-";
     (void)c;
@@ -180,7 +178,7 @@ void *pa_stream_new(void *c, const char *name, const struct stand_in_spec *spec,
     return &stream;
 }
 
-int pa_stream_connect_playback(void *s, const char *device, const struct stand_in_buffer *buffer, int flags,
+int pa_stream_connect_playback(void *s, const char *device, const struct pulse_buffer *buffer, int flags,
                                const void *volume, void *together)
 {
     char line[400];
@@ -245,9 +243,9 @@ void *pa_stream_drain(void *s, stand_in_told told, void *data)
 
 void pa_stream_unref(void *s)
 {
-    if (s == &stream && stream.state == stream_ready)
+    if (s == &stream && stream.state == pulse_ready)
         finish("free");
-    stream.state = 0;
+    stream.state = stream_none;
 }
 
 /* Advances the stream and returns the number of events on this turn.
@@ -258,7 +256,7 @@ static int stream_step(void)
     stand_in_told timing = stream.timing, drain = stream.drain;
     if (stream.state == stream_creating) {
         stall("open");
-        stream.state = refused("pulse") || still_gone() ? stream_failed : stream_ready;
+        stream.state = refused("pulse") || still_gone() ? stream_failed : pulse_ready;
         if (stream.state == stream_failed)
             finish("refused");
         return 1;
@@ -292,9 +290,9 @@ int pa_mainloop_iterate(void *loop, int wait, int *result)
     else if (context.answer) {
         describe_sink();
         did = 2;
-    } else if (stream.state)
+    } else if (stream.state != stream_none)
         did = stream_step();
-    if (wait && !did && stream.state == stream_ready) {
+    if (wait && !did && stream.state == pulse_ready) {
         while (!pa_stream_writable_size(&stream))
             sleep_frames(ahead() + asked_frames - stream.buffer_frames);
         did = 1;

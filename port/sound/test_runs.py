@@ -90,7 +90,8 @@ class OutputRun:
         return [line for line in self.calls if line.split(" ")[0] not in NOT_IN_PLAIN_CALLS]
 
     def counts(self, kind):
-        """(underruns, dropped frames) by the output's first matching line, omitted when both are nothing"""
+        """Return (underruns, dropped frames) from the first line that gives them for the output KIND.
+        Return (0, 0) without such a line: the output prints none when both are zero."""
         for line in self.stderr:
             match = re.fullmatch(rf"sound: {kind} output: (\d+) underruns, (\d+) frames dropped", line)
             if match:
@@ -127,13 +128,14 @@ class OutputRun:
         return problems
 
     def write_text(self):
-        """The same in words, for a check's label"""
+        """The longest write and the number of slow ones in words, for a check's label"""
         count, longest, slow = self.value("WRITES") or ("0", "?", "0")
         return f"longest write {longest} us" + (
             f", {slow} of {count} over {LONGEST_WRITE_US // 1000} ms" if slow != "0" else "")
 
     def pace_problems(self, devices=1):
-        """Whether each of the run's devices gave its frames their time (PACE_SPARE_US)"""
+        """Return a problem unless each of the run's DEVICES gave its frames their time to within PACE_SPARE_US.
+        An empty list means that all of them did."""
         paces = [tuple(map(int, line.split()[1:])) for line in self.calls if line.startswith("pace ")]
         if len(paces) != devices or any(abs(us - frames * 1000000 / 48000) > PACE_SPARE_US for frames, us in paces):
             return [f"the stand-in's pace (frames, microseconds): {paces[:4]}"]
@@ -141,7 +143,8 @@ class OutputRun:
 
 
 def hold_up_problems(spells):
-    """Dry spells that are more than a busy machine's"""
+    """Return the problems with dry spells that a busy machine does not explain.
+    These are spells of LONGEST_HOLD_UP_US or more, and a total of HOLD_UPS_TOTAL_US or more."""
     problems = []
     long_ones = [spell for spell in spells if spell[0] >= LONGEST_HOLD_UP_US]
     if long_ones:

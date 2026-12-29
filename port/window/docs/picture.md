@@ -2,6 +2,10 @@
 
 The game draws 640 x 480 dots. This page is about how they reach the display.
 
+On Linux and Windows put the settings below in [settings.txt](../../README.md#settings).
+On the [Mac](../../macos/README.md) use `options.txt`, one `NAME=VALUE` per line.
+The options beginning with `--` are for `demo.py`.
+
 ## The picture: resizing and full screen
 
 With nothing set, the window shows the console's picture: the game's own frame, each of
@@ -11,11 +15,14 @@ the fit and the display's refresh are there because a PC's display is no televis
 change how a finished frame is shown and never what the game draws. The wide picture, a
 setting of the console's own, changes both.
 
-The window opens at the frame's size times `HALO2_PORT_WINDOW_SCALE`, a whole number
-from 1 to 16 or `auto`. The window itself defaults to 1. `demo.py` and the players'
-start files choose `auto`. The window can be
-resized by its edges and maximised, F11 or Alt+Enter switch full screen, and the way back
-gives the window the size and place it had, maximised or not.
+The window opens at the frame's height times `HALO2_PORT_WINDOW_SCALE` (`--scale`),
+with the width that keeps the picture's shape. Choose a whole number from 1 to 16 or
+`auto`. The window itself defaults to 1. `demo.py` and the players' start files choose `auto`.
+
+You can resize the window by its edges or maximise it. F11 or Alt+Enter (Option+Return
+on the Mac) switches full screen on and off. The window returns to its old size and
+place, maximised or not. To start in full screen use `HALO2_PORT_WINDOW_FULLSCREEN=1`
+(`--fullscreen`).
 
 - The picture keeps its shape: as large as the window holds, centred, with black bars
   on two sides. This is `HALO2_PORT_WINDOW_FIT = any` in `settings.txt`, and its other two
@@ -28,9 +35,10 @@ gives the window the size and place it had, maximised or not.
   picture and stay. You see a difference wherever the window has another shape than the
   picture. On a desktop it opens at the picture's shape, so that is mostly after a resize or in
   full screen. On Android the system gives the window its size.
-- A frame of another size changes the window's size while the window still has the size
-  the frames gave it. Once the player has given it another, that stays.
-- A window resized or uncovered shows the last frame again at once.
+- If the frame size changes, the window follows unless you have resized it or are in full screen.
+- If the window is resized or uncovered while it takes a frame's events, it draws that frame
+  again. On Windows the window's own thread can also redraw the last frame if the game has
+  made no attempt to draw for a tenth of a second.
 - The display's mode is never changed, and only `stretch` draws the picture out of its shape.
 
 With the `nearest` filter, the default on a PC, picture column `x`, counting from 0
@@ -45,11 +53,11 @@ no scale fits. The window limits its opening size to 8,192 pixels each way.
 
     HALO2_PORT_WIDESCREEN = 1
 
-in `settings.txt` is the console's own setting for a wide television, which lay outside the
-game and was off on a new console. The game asks for it once, as it starts. It goes on drawing
-640 x 480 dots, but for a picture of 16:9, and the television stretched them. The port's setting
-does both: the game draws so, and the window shows each frame a third wider, at its first size,
-resized and in full screen, by each way to draw. (With `stretch` the window's shape decides.)
+turns on the console's own setting for a wide television. It is off by default.
+The game reads it at start-up and draws a 16:9 picture in the same 640 x 480 dots.
+The window does what the television did and shows the frame a third wider.
+This holds at the opening size, after a resize and in full screen. With `stretch` the
+window's shape decides.
 With the usual fit, full screen on a 16:9 display has no bars.
 
 | | The normal picture | The wide one |
@@ -64,15 +72,17 @@ With the usual fit, full screen on a 16:9 display has no bars.
 On Android the app's page Settings has [a box for it](../../android/docs/playing.md#the-wide-picture), and one that
 [stretches either picture over the whole screen](../../android/docs/playing.md#stretch-over-the-whole-screen).
 
-The last row is the console's too. In a half-screen view the game does use a smaller layout for the
-bottom right of the player's display. The port draws the sea a little wider where the console's
-stopped short of the sides
+In a half-screen view the game makes one exception to the last row. With the wide setting
+it uses a smaller layout for the bottom right of the player's display. With either setting
+the port extends the water to the edges of the view where the console's calculation fell short
 ([why](../../compat/docs/picture_size.md#the-games-own-wide-setting)).
 
 ## Sharp or smooth pixels
 
-A 1920 x 1080 display holds a picture of 1440 x 1080, 2.25 times the frame, so frame
-pixels come out in two sizes. `HALO2_PORT_WINDOW_FILTER` (`--filter`) chooses:
+With the normal picture and the usual fit, full screen at 1920 x 1080 gives a picture
+of 1440 x 1080, 2.25 times the frame. With `nearest`, each frame column then takes
+two or three display columns, and likewise for the rows. `HALO2_PORT_WINDOW_FILTER`
+(`--filter`) chooses:
 
 | Filter | The picture | At a whole scale |
 | --- | --- | --- |
@@ -87,8 +97,9 @@ The window surface and Windows's own calls blend on the processor.
 
 ## Two ways to draw
 
-On Linux `HALO2_PORT_WINDOW_RENDERER` (`--renderer`) chooses how SDL shows the finished
-frame. The default, `auto`, tries `accelerated` first and falls back to `surface`.
+On Linux and the Mac `HALO2_PORT_WINDOW_RENDERER` (`--renderer`) chooses how SDL shows the
+finished frame. The default, `auto`, tries `accelerated` first and falls back to
+`surface`.
 
 - **SDL's 2-D renderer** takes the frame into a texture at its own size. With
   `accelerated` the graphics card scales it. With `software` the processor does. The
@@ -97,11 +108,14 @@ frame. The default, `auto`, tries `accelerated` first and falls back to `surface
 - **The window's surface** (`surface`) lets `window_draw.c` write each pixel,
   8 MB a frame in full screen at 1920 x 1080, 33 MB at 3840 x 2160.
 
-A renderer that fails (a card's device is lost behind a locked screen or in the PC's
-sleep) loses only the frames it fails. One that fails for three seconds while the window
-has the focus, or before it ever drew, gives way to the surface, with one line. The
-opening line names the renderer, and none for the surface. Windows's own calls draw
-through the system and take no notice of the setting.
+If the renderer fails on its first frame, the surface takes over at once. After a
+successful frame the window skips failed frames and tries again. The surface takes
+over after three seconds of consecutive failures while the window has the focus.
+Each failed frame counts for at most a tenth of a second, so a PC's sleep does not
+use up the wait.
+
+The opening line names the renderer if there is one. A later switch to the surface
+gets a line of its own. Windows uses the system's own calls and ignores this setting.
 
 ## Waiting for the display's refresh
 
@@ -110,29 +124,35 @@ X11 desktop with nothing that composes its windows a frame may then change while
 display is sending the one before: a line across the picture while the view turns.
 `HALO2_PORT_WINDOW_VSYNC=1` (`--vsync`) asks SDL's renderer to wait for the refresh.
 If it cannot, the log says so.
-It costs up to a refresh a frame, on the game's own thread. Wayland, a composed desktop and
-Windows show each picture whole and need nothing; the surface and Windows's own calls have
-no wait and say so. A Wayland desktop tells no refresh to a window that nobody sees, and SDL
-would hold the game to 18 frames a second there. So on Wayland the window waits only while
-it has the focus.
+The wait can cost the game's own thread up to one refresh interval per frame.
+Wayland, a desktop that composes its windows and Windows already show each picture
+whole. The surface and Windows's own calls cannot add a wait and say so if asked.
+
+Wayland sends no refresh signal to a window that nobody sees, and SDL would hold
+the game to 18 frames a second there. On Wayland, where SDL can change the wait,
+the window turns it off when it has no focus and back on when it gains it.
 
 ## The frame rate in the title
 
-`HALO2_PORT_WINDOW_TITLE_RATE=1` (`--title-rate`) adds the frame rate to the title.
-The Windows program for a player turns it on by default. `demo.py` leaves it off.
-Once a second the window divides the frames handed to it since the last count by the
-seconds elapsed. Frames handed to a hidden window count too.
+`HALO2_PORT_WINDOW_TITLE_RATE=1` (`--title-rate`) adds the frame rate to the title. The
+players' start files turn it on. `demo.py` leaves it off. Once a second the window divides the
+frames handed to it since the last count by the seconds elapsed. Frames handed to a hidden
+window count too. A loading or disk message takes the rate's place. The count starts
+again when the message goes away. If the build has a name, it follows `Halo 2 (native port)`
+in the titles shown here.
 
     Halo 2 (native port), 59.9 frames a second
 
 ## While the game loads
 
-The window opens with the game's first frame, about a second after the start. The first
-start is the longest: the game copies its maps to its own drives (at a later one the
-menu's alone). It does that behind the opening film, or, where no film can be shown, under its
-loading screen; then the picture is dark for three seconds until the title comes. On a slower PC that is many
-seconds with no frame, or with a black one now and then. The picture is the game's alone,
-so the window's title says it: `Halo 2 (native port): loading, please wait`. It says so
+The window opens with the game's first frame. The game makes [working copies of
+the maps](../../runtime/docs/files.md#the-copies-of-the-maps) as it needs them.
+At later starts it normally copies only the menu again. This happens behind the opening
+film or the loading screen. Then the picture is dark for three seconds before the title
+screen appears.
+
+On a slow PC several seconds may pass without a frame, or with only an occasional
+black frame. The window puts `Halo 2 (native port): loading, please wait` in its title
 after two seconds without a frame, or two seconds of black frames at fewer than ten a
 second. The message goes away when a frame that is not black comes within half a second
 of the previous frame. Once a running level has had 150 updates (five seconds of game

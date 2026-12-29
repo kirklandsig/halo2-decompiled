@@ -6,6 +6,9 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.append(os.path.join(ROOT, "tools"))
+import source_tree  # noqa: E402  (where a file of the game lies)
+
 BUILD = os.path.join(ROOT, "build")
 OUT = os.path.join(BUILD, "winplay")
 PORT_OUT = os.path.join(BUILD, "port")

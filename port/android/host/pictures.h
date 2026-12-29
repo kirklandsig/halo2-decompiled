@@ -4,7 +4,9 @@
    Part of port/graphics/graphics_time.c. */
 #include "../../compat/not_x86/app_internal.h"
 
-/* main_map_activate_caches sets the state to 2. The old map can still
+/* port_map_state is how far the game has loaded its map (e_main_map_state
+   in include/maps/main_map_resources.h). main_map_activate_caches sets it to 2:
+   the map's caches are active. The old map can still
    be active while map_copy_request_by_mode draws copy progress. Only test
    whether the request is present, never read its name. */
 extern volatile int port_map_state __asm__("?g_main_map_state@@3JA");

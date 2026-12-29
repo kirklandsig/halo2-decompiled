@@ -227,3 +227,21 @@ def test_base_is_compared_from_where_the_branch_left_it(tmp_path, monkeypatch, c
     assert 'src/x.cpp 0x1000: match only (1 hunk)' in out
     assert '0x2000' not in out  # main's own change to g, which the tip of main would show reversed
     assert '0 content, 0 control: check the listing, 1 match only, 0 banned' in out
+
+
+def test_a_moved_source_is_compared_with_its_text_in_the_other_folder(tmp_path, monkeypatch, capsys):
+    (tmp_path / 'src').mkdir()
+    (tmp_path / 'src' / 'x.cpp').write_text(BEFORE)
+    _git(tmp_path, 'init', '-q', '-b', 'main')
+    _git(tmp_path, 'add', '.')
+    _git(tmp_path, 'commit', '-q', '-m', 'start')
+    (tmp_path / 'src' / 'ai').mkdir()
+    _git(tmp_path, 'mv', 'src/x.cpp', 'src/ai/x.cpp')
+    (tmp_path / 'src' / 'ai' / 'x.cpp').write_text(edit('total + thing->size', 'thing->size + total'))
+    monkeypatch.setattr(steer_lint, 'ROOT', str(tmp_path))
+    monkeypatch.setattr(steer_lint.sys, 'argv', ['tools/matching/steer_lint.py'])
+    with pytest.raises(SystemExit):
+        steer_lint.main()
+    out = capsys.readouterr().out
+    assert 'src/ai/x.cpp 0x1000: match only (1 hunk)' in out
+    assert '0 content, 0 control: check the listing, 1 match only, 0 banned' in out

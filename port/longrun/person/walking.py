@@ -6,7 +6,7 @@ import menu_fight
 from person.body import Reading
 from rules.troubles import RATE
 
-FLOORS = ("g_loaded_level_section", "g_structure_collision_bsp")        # what menu_fight.py reads a map's floors from
+FLOORS = ("g_loaded_level_section", "g_structure_collision_bsp")        # what port/online/menu_fight.py reads a map's floors from
 MAX_PLACES_TO_SEARCH = 400000
 WALK_TIMEOUT_FACTOR = 6         # Real seconds allowed per second of game time.
 MIN_PROGRESS = 0.3
@@ -108,6 +108,8 @@ class Walking:
 
     def along(self, way, until):
         """Follow WAY, combining consecutive walking steps where the floor allows a straight path.
+        WAY is the list that menu_fight.Ways.way() gives: (place, how it is reached) for each step.
+        How is "walk", "drop" or "jump", and None for the start.
         Return True at the end of the route or when UNTIL() is true."""
         here = 0
         while here < len(way) - 1:

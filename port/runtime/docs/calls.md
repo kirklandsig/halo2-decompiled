@@ -4,15 +4,18 @@ Which file answers which call, and the plain C calls that the port's other folde
 
 ## How the game's objects find the runtime
 
-On x86 the game's standard calls use Microsoft's `_Name@N` spelling, with N the argument bytes. The runtime takes that
-assembler name on x86 and plain `Name` on ARM (`compat/symbol_names.h`).
+On 32-bit x86 the game's `__stdcall` functions have names of the form `_Name@N`.
+`N` is the number of bytes of arguments. The runtime uses that assembler name on x86
+and plain `Name` on ARM (`port/compat/symbol_names.h`).
 
     PORT_EXPORT(GetTickCount, "_GetTickCount@0");
     DWORD WINAPI port_GetTickCount(void) { ... }
 
 `PORT_EXPORT` (`runtime.h`) declares `port_<Name>` with the type of the platform header's `<Name>`, so a definition
-that disagrees with the header does not compile. The calls the game declares itself are declared in `runtime.h` as the
-game writes them. Plain C names keep their spelling on both sides.
+that disagrees with the header does not compile. For calls declared in the game's own source,
+`runtime.h` repeats the declarations and the definitions use `PORT_SYMBOL` directly.
+See `QueryPerformanceCounter` in `clock_threads.c` and
+`src/physics_library/base/physlib_processor_clock.cpp`.
 
 ## The calls, by family
 
@@ -24,19 +27,21 @@ game writes them. Plain C names keep their spelling on both sides.
 | times | `times.c` | GetSystemTimeAsFileTime, GetLocalTime, CompareFileTime, FileTimeToLocalFileTime, FileTimeToSystemTime |
 | memory | `memory.c`, over `memory_linux.h` or `memory_windows.h` | VirtualAlloc, VirtualFree, XPhysicalAlloc, XPhysicalProtect, MmFreeContiguousMemory, GlobalMemoryStatus, XMemAllocDefault, XMemFreeDefault |
 | console | `console.c` | XGetLanguage, XGetVideoStandard, XGetVideoFlags, XGetGameRegion, XGetAutoLogonFlag, XGetLaunchInfo, XLaunchNewImage, XLoadSection, XFreeSection, XSaveFloatingPointStateForDpc, XRestoreFloatingPointStateForDpc |
-| map packs | `map_packs.c`, `map_pack_records.c` | XFindFirstContent, XFindNextContent |
+| map packs | `map_packs.c`, `map_pack_*.c` | XFindFirstContent, XFindNextContent |
 | saved games | `save_folders.c`, `save_search.c`, `save_signatures.c`; `save_folders.h` names the files behind them | XCreateSaveGame, XDeleteSaveGame, XFindFirstSaveGame, XFindNextSaveGame, XFindClose, XCalculateSignatureBegin, XCalculateSignatureUpdate, XCalculateSignatureEnd |
 | input | `input.c` | XInitDevices, XGetDeviceChanges, XInputOpen, XInputClose, XInputGetCapabilities, XInputGetState, XInputSetState |
 
 ## C calls for the port's host code
 
-Plain C with the C calling convention marked on each call, and no platform type, so host code and game objects can
-include the headers alike. Each header's comments have the details.
+The `host_*.h` headers below use plain C types so both host code and game objects can include them.
+`PORT_HOST_CALL` in `host_paths.h` marks the C calling convention on calls between the two.
+`disc_files.h` is for host code alone. Each header's comments have the details.
 
 | Header | Call | For |
 | --- | --- | --- |
 | `host_paths.h` | `port_host_path(console_path, host_path, size)` | a console path as a host path: 0, or -1 with `errno`. The compiler layer's `fopen` uses it, so a C stream and CreateFileA find the same file |
 | | `port_host_saves_rest()` | milliseconds since the last write to a save's file or folder finished. Returns 0 during a write and -1 before the first |
+| `disc_files.h` | `port_disc_open`, `_read`, `_close`; `port_disc_look`; `port_disc_folder_open`, `_next`, `_close`; `port_disc_in_image` | the files of drive `d:` by their host paths, in a folder or in [the image of the disc](files.md#the-disc-drive-as-a-folder-or-an-image). For host code alone: these calls have no calling convention marked |
 | `host_input.h` | `port_gamepad_connect`, `_disconnect`, `_claim`, `_set_state`, `_rumble` | an input backend: a gamepad in one of the game's four ports, its state in the game's terms, the rumble the game asked for. A claim never gives a port that a script owns |
 | | `port_gamepad_backend_calls(before_read, send_rumble)` | a call before each read of a port, so the game reads the device as it is then, and one that sends the motor speeds |
 | | `port_gamepad_port_calls(port, before_read)` | a call before the reads of one port alone, for a source that lives beside a backend, such as the window's keyboard |
@@ -44,6 +49,10 @@ include the headers alike. Each header's comments have the details.
 | | `port_gamepad_away(ports)` | the ports whose gamepad the player is away from, as another program is in front of the window: the game reads those as plugged in with nothing held, and their motors stand still |
 | | `port_gamepad_device(port)` | the port's gamepad is a real one, read as the console reads its own ([A quick tap between two reads](gamepads.md#a-quick-tap-between-two-reads)) |
 | | `port_gamepad_lend(...)` | the state of a keyboard with a port of its own, which a fourth gamepad comes into |
+| | `port_gamepad_beside_there(port)` | whether a keyboard plays beside the port's gamepad now |
+| | `port_gamepad_film(shown)`, `port_gamepad_forgotten()` | a film starts or ends, and its start clears the waiting presses; how often the runtime has cleared them |
+| | `port_gamepad_down(text, size)`, `port_gamepad_seat(port)` | the buttons that the game sees as held, in words; the game's port for a claimed port |
+| | `port_gamepad_touch(port, touch)`, `port_gamepad_tilt(...)` | a phone: whether the next stick positions come from touch controls; how far the view turns as the player tilts it |
 | | `port_gamepad_stop_rumble()` | all motors off. The runtime calls it as the program ends through `exit`, and from then on they stay off |
 | | `port_evdev_attach(fd)` | Linux: hands the backend an open stream of input events |
 | | `port_windows_gamepad_library()`, `port_windows_gamepads_motors_off()` | Windows: the library that was loaded; the motors off for a crash, which waits only briefly for a lock that the crashed thread may hold |
@@ -52,31 +61,38 @@ include the headers alike. Each header's comments have the details.
 | | `port_host_places`, `port_host_places_again`, `port_host_place_holder` | [The fixed places](memory.md#the-fixed-places): the list, how often the program started again and why, what sits in a range |
 | | `port_host_physical_protect_call(call)` | a call when part of the game's physical memory has a new user, so host code can drop its copies of what was there. On the game's thread, with no lock held |
 | | `port_host_code_pages`, `_run`; `port_host_code_memory`, `_free`, `_name` | [Memory for instructions written at run time](memory.md#memory-for-instructions-written-at-run-time) |
-| `host_player.h` | `port_host_player_say(prefix, text)` | a line the player must see: on the standard error, and in a message window where nobody reads that. It waits for nobody; any thread may call it |
+| `host_player.h` | `port_host_player_say(prefix, text)` | a line the player must see. It goes to the standard error. A message window shows it too: on Linux where nobody reads the standard error, on Windows where the game has a window. The call waits for nobody; any thread may call it |
 | | `port_host_player_note(prefix, text)` | the same line with no message window |
-| | `port_host_player_unread()` | 1 where nobody reads the standard error |
+| | `port_host_player_unread()` | 1 where nobody reads the standard error, on Windows always 0 |
 | | `port_host_player_no_window(why)` | the window could not be opened ([No window to open](linux.md#no-window-to-open)) |
 | `host_waits.h` | `port_host_game_waits(out)` | call from the game's thread. The first call starts counting waits in `SwitchToThread` loops. Each call gives the totals in nanoseconds, by kind of file work, and the processor time spent waiting |
+| `host_waits.h` | `port_host_disk_away()`, `port_host_disc_wait(wait, error)`, `port_host_disc_wait_left(wait)` | whether a call of the game's waits for a disk that is away; what host code does after it could not read a file of drive `d:` (the film player): try again, ask once more or give up ([When a drive fails](files.md#when-a-drive-fails)) |
 | `host_faults.h` | `port_sse_fixup_install()`, `port_sse_fixup_count(places)` | the fix-up in front of whatever handles faults; its counts. Code that sets a SIGSEGV action of its own calls the first again after it |
 | | `port_host_fault_stack()` | Linux: a signal stack for the calling thread. **Host code calls it first in each thread it starts with `pthread_create`** |
-| | `port_host_interrupt()`; `port_host_end_limit(status)` | ends the run as Ctrl+C does; Linux: an end by `exit` that is about to begin gets its 15 seconds |
+| | `port_host_interrupt()`; `port_host_end_limit(status)` | ends the run as Ctrl+C does; x86 Linux: an end by `exit` that is about to begin gets its 15 seconds |
 | | `port_fault_thread_place(context)`; `port_windows_threads_places()` | [A game that shows no new picture](crashes.md#a-game-that-shows-no-new-picture): the calling thread's place, from a signal handler on Linux; every thread's on Windows |
+| | `port_fault_last_words()` | x86 Linux: a crash's last line, for a handler that has written a long report of its own |
 | `host_settings.h` | `port_setting(name)`, `port_setting_off(name)`, `port_setting_on(name)`, `port_setting_number(name, usual)` | the value after `settings.c` has read the settings file, or null for an empty or missing value. `_off` tests for `0`, `_on` for `1`. `_number` reads a whole number or returns `usual` |
 | `host_wave.h` | `port_host_wave_calls(library)` | Windows: the system's calls for sound in and out, loaded once for the sound output and the voice headset |
 
-On Windows `port_host_fopen` opens a text stream unless the mode includes `b`. The game opens `d:\launch.txt`
-with `r` and ends the script name at the first carriage return, newline or tab (`src/game_loop.cpp`).
+On Windows the compiler layer's `fopen` calls `port_host_fopen` in `host_windows_files.c`.
+It opens a text stream unless the mode includes `b`. For example, the game opens `d:\launch.txt`
+with `r`, skips two words and reads the script name up to a carriage return, newline or tab
+(`game_launch_file_wake_script` in `src/main/game_loop.cpp`).
 
 ## Handles
 
-A handle is an index into one table of 4,096 entries, given as `0x1000 + 4 * index`, so it is never one of the two
-values the game takes for failure. Files, searches, mutexes, semaphores, threads, signatures, saved-game searches and
-input devices share the table, because the game closes files and searches alike.
+A handle names one of 4,096 entries in the table in `handles.c`. Its value is `0x1000 + 4 * index`,
+so it can never be `NULL` or `INVALID_HANDLE_VALUE` (`-1`), the two values the game takes for failure.
+Files, mutexes, semaphores, threads, signatures, input devices and the searches for
+files, saved games and map packs share the table, because the game closes files and searches alike.
 
 - Two `CreateFileA` handles on one file have positions of their own. A write to a [saved game](saves.md#saved-games)
   can go to a separate file until the writer closes it.
-- A handle may be closed while another thread is in a call on it. It is no handle from then on, but its object stays
-  until that call ends. A call takes an object with `port_handle_hold` and gives it back with `port_handle_drop`.
+- Closing a handle stops new calls on it. Its object and table entry stay until the last call
+  already using it ends. Use `port_handle_hold` to take a reference and `port_handle_drop`
+  to release it. `port_handle_object` takes no reference. Use it only for objects that survive
+  a close, such as the gamepads in `input.c`.
 - The search for a free entry starts after the last one given out and wraps round. Once an entry is used again,
   a stale handle can reach the new object.
 - With the table full, or no place for another open file, an open fails and changes no file.
@@ -94,8 +110,10 @@ input devices share the table, because the game closes files and searches alike.
   compares its font table's time exactly.
 - **The cluster size** is 0x4000, the unit the game counts saves in. **Free memory** is capped at 1 GB. Linux counts
   free RAM without reclaimable file cache.
-- The default heap aligns to 16 bytes. There are no memory units. Every nonempty section name gives the same
-  stand-in address, because the whole image stays in memory.
+- **The default heap** aligns allocations to 16 bytes.
+- **Memory units.** `XGetDeviceChanges` reports no removable memory units.
+- **Sections.** `XLoadSection` returns the same stand-in address for every nonempty name
+  because the whole program stays in memory.
 - **Floating-point state** is kept for each thread, up to 8 deep.
 - **Launching** a console program with `XLaunchNewImage` sets `ERROR_FILE_NOT_FOUND`. A null path asks for the
   [dashboard](saves.md#the-programs-end) and ends the program with status 0.

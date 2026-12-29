@@ -63,8 +63,10 @@ def reads_and_writes(word, operands):
 
 
 def pushes_for_itself(code):
-    """The places of the pushes that hand nothing over: those that save a register which a pop puts back, and those of ecx at
-    the start, by which the console's compiler makes room for a variable."""
+    """Return the indices of pushes that appear to save registers or make room for local variables.
+    Treat a push of a register in KEPT as a save if a pop names it anywhere in the function.
+    The console's compiler also pushes ecx at the start to make room for a variable.
+    """
     restored = KEPT & {operands for _, word, operands in code if word == "pop"}
     found, opening = set(), True
     for i, (_, word, operands) in enumerate(code):
@@ -118,7 +120,9 @@ class Registers:
         return needed[0]
 
     def step(self, word, operands, places, i):
-        """(registers read, registers written, where the code goes on) for one instruction"""
+        """Return (registers read, registers written, where the code goes on) for instruction i.
+        The third is a tuple of indices into the function's code. It is None for the jump of a switch,
+        whose cases can start behind any jmp or ret."""
         if word == "ret":
             return 0, 0, ()
         target = direct_target(word, operands)

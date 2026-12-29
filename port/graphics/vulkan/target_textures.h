@@ -2,8 +2,6 @@
    to the memory.
    Part of graphics_vulkan.c. */
 
-enum { PORT_VK_LINEAR_ARGB8888 = 0x12, PORT_VK_LINEAR_XRGB8888 = 0x1e };
-
 /* Creates a texture view of the target image for reads in the format of s.
    The target keeps ownership of the image. The format argument is the linear
    equivalent of s->format. Format 0x1e reads alpha as 1.
@@ -45,10 +43,10 @@ static struct port_vulkan_texture *port_vk_target_view(struct port_sampler const
    - swizzled: 0x06 or 0x07, the twins of those. The image holds level 0 in rows, as the texture's coordinates address it.
      Where more levels are read, each is a target too, and a copy holds them all.
 
-   Such levels, a depth buffer and the target that this draw draws into are read through a copy (target_copies.h). draw:
-   this draw's number; drawing: the address of its target */
+   Such levels, a depth buffer and the target that this draw draws into are read through a copy (target_copies.h).
+   draw is the draw number and drawn_physical is the physical address of its color target. */
 static struct port_vulkan_texture *port_vk_target_texture(struct port_sampler const *s, uint64_t draw,
-	DWORD drawing)
+	DWORD drawn_physical)
 {
 	struct port_vulkan_image *held = port_vk_image_at(s->physical);
 	struct port_vulkan_texture *texture = NULL;
@@ -63,7 +61,7 @@ static struct port_vulkan_texture *port_vk_target_texture(struct port_sampler co
 	{
 		if (!s->linear || s->swizzled || s->mip_reads || held->pitch != s->pitch)
 		{
-			port_vk_depth_reads_of[1].left++;
+			port_vk_depth_read_counts[PORT_VK_READ_RAW].left++;
 			return NULL;
 		}
 		return port_vk_depth_colour(s, held, draw, PORT_SHADOW_FORMAT);
@@ -75,7 +73,7 @@ static struct port_vulkan_texture *port_vk_target_texture(struct port_sampler co
 	{
 		if (!s->linear || s->swizzled || format != s->format || held->pitch != s->pitch)
 		{
-			port_vk_depth_reads_of[0].left++;
+			port_vk_depth_read_counts[PORT_VK_READ_WORDS].left++;
 			return NULL;
 		}
 		return port_vk_depth_colour(s, held, draw, format);
@@ -93,7 +91,7 @@ static struct port_vulkan_texture *port_vk_target_texture(struct port_sampler co
 		return NULL;
 
 	/* The draw needs the target's pixels as they are before it writes. */
-	if (held->physical == drawing)
+	if (held->physical == drawn_physical)
 		return port_vk_target_snapshot(s, held, draw, format);
 
 	/* the view that an earlier read in this format made, or a new one */

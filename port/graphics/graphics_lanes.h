@@ -1,10 +1,13 @@
-/* port/graphics/graphics_lanes.h: the names a group of pixels is worked with,
-   a pixel a lane, in the form that is being built.
+/* port/graphics/graphics_lanes.h: defines the vector types and operations for
+   a group of four or eight pixels, one pixel to a lane, in the form that is
+   being built.
 
-   What is done to a group is written once, in graphics_raster_lanes.h and
-   graphics_pixel_lanes.h. graphics_raster.c and graphics_wide.c include those
-   once a form, and each begins by including this file, which therefore has no
-   guard:
+   The work on a group is written once, in graphics_raster_lanes.h and
+   graphics_pixel_lanes.h. graphics_raster.c includes the first of them once
+   for each form, and graphics_wide.c the second. Both headers begin by
+   including this file, which therefore has no guard. graphics_plan_levels.c
+   includes it too, for the four-lane form alone. These settings choose the
+   form:
 
      PORT_WIDE_LANES 4                       four pixels, any processor
      PORT_WIDE_LANES 8                       eight, a processor with AVX2

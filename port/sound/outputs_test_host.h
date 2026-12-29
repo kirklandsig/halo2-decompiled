@@ -2,7 +2,10 @@
    or a server. The three libraries share this code: outputs_test_alsa.c,
    outputs_test_pulse.c and, for Windows, outputs_test_wave.c.
 
-   Start with setup, which reads the settings and resets the playback clock.
+   Start with setup, which runs each time the output opens. It reads the
+   settings for the recording, the pace, failed writes and the held write, and
+   resets the playback clock. SOUND_STAND_IN_LOSE is read once for each load of
+   the library. The other settings are read by the calls that use them.
    Each write that schedules playback calls take to set the time when the
    last frame finishes. A stuck Windows device accepts blocks without
    scheduling them. ahead uses the finish time and the PC's clock to count
@@ -24,7 +27,8 @@
    SOUND_STAND_IN_DELAY_MS=N    it says that each sound is heard N ms after it
        has played it, as a wireless headset's is
    SOUND_STAND_IN_SLOW=N        plays N times slower
-   SOUND_STAND_IN_PPM=N         plays N parts in a million fast, below 0 slow
+   SOUND_STAND_IN_PPM=N         plays N parts per million faster. Negative values
+       slow playback. Values outside -99999 through 99999 count as zero.
    SOUND_STAND_IN_REFUSE=alsa, pulse or wave refuses the device; six (alsa and
        wave) only a format of more than two channels
    SOUND_STAND_IN_FAIL_AFTER=N  every write after the first N fails; 0: none;
@@ -33,8 +37,11 @@
    SOUND_STAND_IN_STALL=WHAT:MS a call takes so much longer: the device's open
        (open), and in the Linux libraries the question for the speakers (ask)
        or the last sound's wait (drain); several with commas between
-   SOUND_STAND_IN_LOSE=N:MS:HOW after N writes to the first device it is gone,
-       and none opens for MS milliseconds. HOW is
+   SOUND_STAND_IN_LOSE=N:MS:HOW simulates one device loss lasting MS milliseconds.
+       The write, stuck and shape modes trigger the loss on the write after
+       the first N. The other modes start with the device unavailable.
+       During the loss, attempts to open the device fail except in the
+       shape and halfway modes. HOW selects the behavior.
          write    the next write fails, as on a card that was pulled out;
          stuck    (wave) writes are taken and nothing plays any more. Reset,
                   unprepare and close fail. The device writes a pattern into
@@ -45,17 +52,20 @@
          absent   there is none from the start;
          taken    (wave) the same, with the answer for a device of another program's;
          halfway  (wave) the same, but it opens and then refuses to be held still
-   SOUND_STAND_IN_LOST          20 digits: until when there is no device. The
-       Linux outputs let their library go with the device, and this file's
-       memory with it, so the time is kept here
+   SOUND_STAND_IN_LOST          20 digits, all 0 from the test: until when there
+       is no device, in microseconds on the monotonic clock. The stand-in writes
+       over these digits in the environment itself. The Linux outputs let their
+       library go with the device, and this file's memory with it, so the time
+       is kept here
    SOUND_STAND_IN_SPEAKERS      what the host says of its speakers. The server:
        its sink's channel map ("1,2,3,7,5,6"), fail to refuse the connection,
        never to give no answer. The kernel library: the device's fewest and
        most channels and the maps it offers ("2-8/3,4/3,4,5,6,7,8"), or fail.
        Windows: the mix format's channels and its hexadecimal mask ("6:3f"),
        none for no default device, or fail. Unset, a stereo host.
-       FILE.speakers always appends each step separately so the log survives
-       a library unload between the query and playback. */
+       FILE.speakers gets the steps only when this is set. Each step is
+       appended by itself, with or without SOUND_STAND_IN_APPEND, so the log
+       survives a library unload between the query and playback. */
 #ifndef PORT_SOUND_OUTPUTS_TEST_HOST_H
 #define PORT_SOUND_OUTPUTS_TEST_HOST_H
 
@@ -171,7 +181,8 @@ static void setup(void)
     }
 }
 
-/* One sleep: under Wine a millisecond's sleep lasts up to a few. */
+/* Sleeps MS milliseconds in one call. Under Wine a sleep of one millisecond
+   can last a few, so many short ones would take too long. */
 static void sleep_ms(unsigned long ms)
 {
     const struct timespec pause = {(time_t)(ms / 1000), (long)(ms % 1000) * 1000000};
@@ -189,7 +200,8 @@ static void held_up(void)
     }
 }
 
-/* SOUND_STAND_IN_STALL: each call named there takes its time. */
+/* Sleeps for the specified number of milliseconds for each entry in
+   SOUND_STAND_IN_STALL whose name matches WHAT. */
 static void stall(const char *what)
 {
     size_t length = strlen(what);
@@ -213,8 +225,9 @@ static const char *speakers_setting(void)
     return setting && *setting ? setting : NULL;
 }
 
-/* One step of the speaker question, listed when the setting is given. */
-static void asked(const char *text)
+/* Appends TEXT, one step of the speaker query, to FILE.speakers. Does nothing
+   unless SOUND_STAND_IN_SPEAKERS and SOUND_STAND_IN_RECORD are set. */
+static void log_speaker_step(const char *text)
 {
     const char *record = getenv("SOUND_STAND_IN_RECORD");
     char name[1024];
@@ -277,33 +290,38 @@ static int lose_how, lose_read, lose_taken, lose_halfway, lose_shape, gone, stuc
 static unsigned long lose_after, lose_ms, lose_writes;
 static uint64_t gone_until;
 
-static char *lost_place(void)
+static char *saved_deadline_text(void)
 {
     char *place = getenv("SOUND_STAND_IN_LOST");
     return place && strlen(place) == deadline_digits ? place : NULL;
 }
 
-/* until when the device is lost, as an earlier load of this library kept it;
-   0 for none (the Windows build's headers have no call for 64 bits) */
+/* Returns the time until which the device is lost, as an earlier load of this
+   library saved it in SOUND_STAND_IN_LOST, or 0 if none is saved. It reads the
+   digits by hand because the Windows build's headers have no call that reads
+   a 64-bit number. */
 static uint64_t lost_before(void)
 {
-    const char *place = lost_place();
+    const char *place = saved_deadline_text();
     uint64_t time = 0;
     while (place && *place >= '0' && *place <= '9')
         time = time * 10 + (uint64_t)(*place++ - '0');
     return time;
 }
 
-/* Save the device's return time so a reload can resume the same wait. */
+/* Sets the device's return time to lose_ms from now. Also writes it over the
+   digits of SOUND_STAND_IN_LOST in the environment, if they are there, so a
+   reload can resume the same wait. */
 static void save_loss_deadline(void)
 {
     gone_until = port_monotonic_us() + (uint64_t)lose_ms * 1000;
-    char *place = lost_place();
+    char *place = saved_deadline_text();
     if (place)
         snprintf(place, deadline_digits + 1, "%0*llu", deadline_digits, (unsigned long long)gone_until);
 }
 
-static void lose_setting(void)
+/* Read the loss settings once per library load and resume any wait saved by the previous load. */
+static void read_loss_setting(void)
 {
     const char *setting = getenv("SOUND_STAND_IN_LOSE");
     char *end;
@@ -354,7 +372,7 @@ static int lost_now(void)
 /* Returns whether the simulated device is still lost. */
 static int still_gone(void)
 {
-    lose_setting();
+    read_loss_setting();
     if (gone && port_monotonic_us() >= gone_until)
         gone = stuck = 0;
     return gone;

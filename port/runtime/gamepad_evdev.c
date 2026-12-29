@@ -111,9 +111,9 @@ void port_evdev_remember(int port, const struct port_evdev_identity *who)
    is available. The caller holds port_evdev_lock.
 
    Try the pad's previous port first. Match the full identity, including
-   the socket. If the pad has a device number, try again without the socket
-   so a pad can move. The bus, vendor, product, version and device number
-   must still match.
+   the socket. If the pad has an identifier of its own (who->number), try
+   again without the socket so a pad can move. The bus, vendor, product,
+   version and identifier must still match.
 
    If neither search succeeds, take the lowest free port or, failing
    that, the port lent to the keyboard. */
@@ -291,6 +291,7 @@ static int port_evdev_read(struct port_evdev_pad *pad)
 	for (round = 0; round < PORT_EVDEV_READS_PER_WAKE; round++)
 	{
 		size_t used = pad->partial_length, offset = 0;
+		int older_events = 0;
 		ssize_t count;
 		memcpy(buffer, pad->partial, used);
 		count = read(pad->fd, buffer + used, sizeof(buffer) - used);
@@ -303,8 +304,17 @@ static int port_evdev_read(struct port_evdev_pad *pad)
 		{
 			struct input_event event;
 			memcpy(&event, buffer + offset, sizeof(event));
-			port_evdev_event(pad, &event);
+			const int asked = port_evdev_event(pad, &event);
 			offset += sizeof(event);
+			older_events |= asked && used - offset >= sizeof(event);
+		}
+		if (older_events)
+		{
+			/* A report behind lost events had the device asked for its keys in the middle of this buffer (port_evdev_event).
+			   The kernel forgets the later key events that it still has when it is asked, and the rest of this buffer is
+			   older than its answer. So ask again behind the buffer's last event. */
+			port_evdev_sync(pad);
+			port_evdev_publish(pad);
 		}
 		pad->partial_length = used - offset;
 		memcpy(pad->partial, buffer + offset, pad->partial_length);
@@ -332,15 +342,18 @@ static void PORT_HOST_CALL port_evdev_before_read(int port)
 
 /* ---- the thread ---- */
 
+/* The watch and the periodic search use the same folder (gamepad_evdev_search.c). */
+extern const char *port_evdev_folder(void);
+
 /* A watch on the devices' folder: it tells of new entries and of a change of
    their rights (the desktop gives its user the right to a pad a moment after the
    entry is there). -1 where the kernel gives none: then the search each second
    is all there is */
 static int port_evdev_watch(void)
 {
-	const char *folder = port_setting("HALO2_PORT_INPUT_DIR");
+	const char *folder = port_evdev_folder();
 	int watch = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
-	if (watch >= 0 && inotify_add_watch(watch, folder ? folder : "/dev/input", IN_CREATE | IN_MOVED_TO | IN_ATTRIB) < 0)
+	if (watch >= 0 && inotify_add_watch(watch, folder, IN_CREATE | IN_MOVED_TO | IN_ATTRIB) < 0)
 	{
 		close(watch);
 		watch = -1;
@@ -355,24 +368,28 @@ static int port_evdev_watch(void)
 #define PORT_EVDEV_IDLE_TICK_MS 250
 #define PORT_EVDEV_SEARCH_MS 1000 /* interval between scans without a folder event */
 
-/* what a poll looks at: the wake pipe, the watch on the devices' folder (-1,
-   which it leaves out, without one), and each gamepad with its place */
-struct port_evdev_looked_at
+/* The wake pipe and folder watch come first. poll ignores a missing watch
+   (fd -1). From PORT_EVDEV_POLL_PADS on, place[i] indexes the gamepad
+   in port_evdev_pads whose descriptor is in fds[i]. */
+enum { PORT_EVDEV_POLL_WAKE, PORT_EVDEV_POLL_WATCH, PORT_EVDEV_POLL_PADS };
+
+struct port_evdev_poll_list
 {
-	struct pollfd fds[PORT_EVDEV_MAX + 2];
-	int place[PORT_EVDEV_MAX + 2];
+	struct pollfd fds[PORT_EVDEV_POLL_PADS + PORT_EVDEV_MAX];
+	int place[PORT_EVDEV_POLL_PADS + PORT_EVDEV_MAX];
 	int count;
 	int rumble; /* one of the gamepads takes rumble */
 	int copies; /* one waits to be known as another's copy, or not */
 };
 
-static void port_evdev_list(struct port_evdev_looked_at *list, int watch)
+/* Collect the descriptors to poll and the flags that determine how long to wait. */
+static void port_evdev_list(struct port_evdev_poll_list *list, int watch)
 {
 	int i;
-	list->fds[0].fd = port_evdev_wake[0];
-	list->fds[1].fd = watch;
-	list->fds[1].revents = 0;
-	list->count = 2;
+	list->fds[PORT_EVDEV_POLL_WAKE].fd = port_evdev_wake[0];
+	list->fds[PORT_EVDEV_POLL_WATCH].fd = watch;
+	list->fds[PORT_EVDEV_POLL_WATCH].revents = 0;
+	list->count = PORT_EVDEV_POLL_PADS;
 	list->rumble = 0;
 	pthread_mutex_lock(&port_evdev_lock);
 	list->copies = port_evdev_settle(); /* after every pad's events */
@@ -389,11 +406,11 @@ static void port_evdev_list(struct port_evdev_looked_at *list, int watch)
 }
 
 /* the events of every gamepad that has some; one whose stream ended goes */
-static void port_evdev_read_all(const struct port_evdev_looked_at *list)
+static void port_evdev_read_all(const struct port_evdev_poll_list *list)
 {
 	int i;
 	pthread_mutex_lock(&port_evdev_lock);
-	for (i = 2; i < list->count; i++)
+	for (i = PORT_EVDEV_POLL_PADS; i < list->count; i++)
 	{
 		struct port_evdev_pad *pad = &port_evdev_pads[list->place[i]];
 		if (list->fds[i].revents && pad->fd == list->fds[i].fd && !port_evdev_read(pad))
@@ -429,7 +446,7 @@ static void port_evdev_close(void)
 
 static void *port_evdev_thread(void *unused)
 {
-	struct port_evdev_looked_at list;
+	struct port_evdev_poll_list list;
 	long long searched = 0;
 	const int watch = port_evdev_watch();
 	(void)unused;
@@ -457,9 +474,9 @@ static void *port_evdev_thread(void *unused)
 		if (poll(list.fds, (nfds_t)list.count, list.rumble ? PORT_EVDEV_RUMBLE_TICK_MS : list.copies ? PORT_EVDEV_COPY_TICK_MS :
 			PORT_EVDEV_IDLE_TICK_MS) <= 0)
 			continue;
-		if (list.fds[0].revents)
+		if (list.fds[PORT_EVDEV_POLL_WAKE].revents)
 			port_evdev_drain(port_evdev_wake[0]);
-		if (list.fds[1].revents)
+		if (list.fds[PORT_EVDEV_POLL_WATCH].revents)
 		{
 			port_evdev_drain(watch);
 			searched = now - PORT_EVDEV_SEARCH_MS; /* a search at once */

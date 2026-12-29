@@ -2,7 +2,7 @@
 
 The options of the three scripts in `port/online/` that play whole games. The short table of all tests is in [the
 folder's README](../README.md#testing-a-change), with what each needs. In all three `--drive-d DIR` names the folder
-that has your copy's `maps` in it, and `HALO2_PORT_XBE` has to name your copy's executable. The two tests link the game
+that has your copy's `maps` in it, and `HALO2_PORT_XBE` names your copy's executable, unless it lies beside `maps` as `default.xbe`. The two tests link the game
 first, unless `--reuse` finds a link. A *copy* is one running program of the game.
 
 ## The game test
@@ -25,12 +25,12 @@ walk. A `stop:` line says where a copy stopped.
 | `--actions 4` | The players take turns to fire from a vehicle's gunner seat at the others, and a client says when its shots counted. At least 100 seconds. |
 | `--kill-edge` | With 4: a vehicle at the edge of a place that kills, so that the rules for places must refuse some. |
 | `--voice` | Everybody talks in the lobby, then in turns in the map, in reach and out of it, and the host records and plays voice mail. At least 62 seconds with two machines, 85 with three, 110 with four. |
-| `--radio` | With it, and `--variant 4` to 6: who talks out of reach holds the white button. Its team must hear it, and with two clients or more there is a player of another team, who must not. |
+| `--radio` | With `--voice`, and `--variant 4` to 6: who talks out of reach holds the white button. Its team must hear it, and with two clients or more there is a player of another team, who must not. |
 | `--mute` | With `--voice` and not `--radio`: the first client mutes the host, takes it back, turns its voice output off and on; in the map the host is muted again. Its list stands in for the online service's. |
 | `--speak FILE` | The host speaks a sound file (16-bit samples, one channel, 8,000 a second, five minutes at most), and each earpiece's sound must follow it. |
-| `--speakers` | With it: the last client has no headset and must play the talk on its speakers. |
-| `--host-sound [system]` | With it: the sound output and the headset go through the host's own sound calls, on a stand-in library or, on Windows, the system's. |
-| `--lag D,J,L` | A worse link inside each copy. |
+| `--speakers` | With `--speak`: the last client has no headset and must play the talk on its speakers. |
+| `--host-sound [system]` | With `--speak`: the sound output and the headset go through the host's own sound calls, on a stand-in library or, on Windows, the system's. |
+| `--lag D,J,L` | A worse link inside each copy: every datagram comes D milliseconds late, plus a random part of J more, and L in a thousand are dropped. |
 | `--late` | The last client joins when the game is on. |
 | `--vanish client`, `--vanish host` | A machine goes without a word. |
 | `--windows`, `--mixed host`, `--mixed client` | Windows programs, all or one side. |
@@ -139,6 +139,8 @@ the run did not test.
 | `--type KIND`, `--then KIND,KIND` | The kind of game: `slayer`, `ball`, `juggernaut`, `hill`, `flag`, `bomb` or `territories` (`flag:2` is the second ready-made flag game of the game's own menu); and more to play after it. |
 | `--map NAME,NAME`, `--map every` | A map for each game, or a game on every map. |
 | `--scene WHO` | Who leaves, or whose PC sleeps, and when; `joins` counts the joins that hold; `boot` has a player kill its own team until the game puts it out. |
+| `--new-address` | With `--scene client-leaves`: the PC of who left has another address when it comes back. |
+| `--moves COPY,COPY` | In the first game these copies' PCs get other addresses, all at the same moment, and once more 20 seconds later for each time that a copy is named again. |
 | `--finds` | Players are put where second weapons and power-ups lie, and take them. |
 | `--voice`, `--mute` | Everybody talks, in a game of teams by radio too; players with guests mute each other. |
 | `--switch`, `--board`, `--drive` | A player presses the map's switch; players throw each other out of vehicles; they drive at each other at full speed and fire. |
@@ -152,9 +154,10 @@ the run did not test.
 ### What the full house test compares
 
 **The results** of every copy that saw the game to its end: each player's identifier, name, score, place, numbers, medals, and
-whom it killed how often. In the scene in which a PC sleeps its transport may stop and start. The script also says what each copy
-sent a second in the map, how fast each copy's game ran, how far the copies had the players from where the host had them, and
-the most memory each copy held. The relay delays and loses nothing unless asked to.
+whom it killed how often. At the end of the play every copy has to be connected to every other member, also after somebody left or
+came back. Only a PC that slept, or got its other address outside a game, may stop its transport and start it again. The script
+also says what each copy sent a second in the map, how fast each copy's game ran, how far the copies had the players from where the
+host had them, and the most memory each copy held. The relay delays and loses nothing unless asked to.
 
 **What everybody looks like,** in every game: the name, colours and emblem, the weapon in each hand, camouflage and an
 overshield (`full_house_test_looks.h`). It has to be the same on all copies. Every copy also has to get each announcement of the

@@ -163,7 +163,9 @@ static int port_raster_list_half(struct port_target const *target, struct port_p
 		port_pixel_wide_mode() != 2 && port_pixel_plan_wide(plan) ? port_raster_half_of(target, pixel) : 0;
 }
 
-/* A triangle with no covered pixels still needs a band if a texture is counted. */
+/* Return 1 if the draw counts its triangles' texture reads (port_raster_counts)
+   and has a sampler on, 0 otherwise. If it returns 1, a triangle with no
+   covered pixels still needs a band to count it. */
 static inline __attribute__((always_inline)) int port_raster_counts_textures(struct port_pixel_state const *pixel)
 {
 	int counted = 0, stage;
@@ -174,7 +176,9 @@ static inline __attribute__((always_inline)) int port_raster_counts_textures(str
 }
 
 /* Marks the bands that need each triangle and stores their masks after the corner records.
-   Returns the union of the masks, including bands needed only for texture counts. */
+   Returns the union of the masks, including bands needed only for texture counts.
+   It also changes the records in LIST. Where it tests coverage, it trims the empty rows
+   from TOP and BOTTOM, and a triangle with no covered pixel becomes PORT_CORNERS_COUNTED. */
 static unsigned long long port_raster_list_bands(struct port_raster_corners *list, unsigned count, unsigned bands,
 	struct port_pixel_state const *pixel, int half)
 {
@@ -230,11 +234,13 @@ static unsigned long long port_raster_list_bands(struct port_raster_corners *lis
 }
 
 /* Check each triangle's band mask when HALO2_PORT_RASTER_BAND=check.
+   Use the box that remains after setup trims empty rows. This check
+   cannot detect a covered row that setup removes from either end.
    For a box wider or taller than 64 pixels, require the mask of all
    bands in the box. Otherwise test the pixels one at a time. The mask
-   must include every band with a covered pixel and no band outside
-   the box. Where setup tests coverage, require an exact match, including
-   the bit for texture counts when no pixel is covered. */
+   must include every band with a covered pixel in the recorded box
+   and no band outside it. Where setup tests coverage, require an exact
+   match, including the bit for texture counts when no pixel is covered. */
 static void port_corners_covered_check(struct port_raster_corners const *list, unsigned count, unsigned bands,
 	struct port_pixel_state const *pixel)
 {

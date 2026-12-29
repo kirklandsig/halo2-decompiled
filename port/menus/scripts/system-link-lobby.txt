@@ -1,26 +1,26 @@
-# port/menus/scripts/system-link-lobby.txt: a scripted gamepad in
-# port/runtime's format for a system link lobby's own settings, never its
-# start, with port/online's native families on the loopback address
-# (port/play's --online-loopback, on a port base nothing else here uses). The
-# slow presses to the main menu (those of port/play's campaign-slow.txt, at 60,
-# 105 and 150 s, once the title screen is up), then the online account choice
-# and system link to a new game's lobby (as system-link-native.txt). The lobby
-# opens with its start entry focused; one d-pad right reaches its second entry,
-# which opens the squad settings (the map, the game type, the game options,
-# then the switch to a campaign, which this script never takes). There: the map
-# (one down from the current map; A picks it and closes the squad settings back
-# to the lobby, whose second entry keeps the focus), then the game type (one
-# down from the current type, A on its first variant, which closes the screens
-# back to the lobby too). Then B leaves the lobby, B back out of the games list
-# and the sign-in to the main menu, B there (the sign-out dialog) and B again
-# (the profile stays signed in). The runner's guard stops the run if the lobby
-# is ever asked to start a game (the session's countdown). Times are seconds
-# after the game's input start-up; each step's comment names the screen the
-# press is meant for and, in brackets, the screen id the game source gives it
-# (port/menus/README.md). A d-pad move is a tap: down for exactly one of the
-# game's reads, so it moves the focus once at any frame rate (the runner
-# appends the taps to the followed script once the game runs;
-# port/menus/README.md).
+# port/menus/scripts/system-link-lobby.txt (port/runtime gamepad script)
+# Change the map and game type in a system link lobby without starting a game.
+# --online-loopback keeps the port's own network (port/online) on this
+# machine. The four system link lobby scripts and online-native.txt share
+# port base 51300. The runner can shift the base to find free ports.
+# Follow port/play's campaign-slow.txt through the name keyboard, then
+# skip the online account and open a new lobby as in system-link-native.txt.
+# Tap right from Start to reach the squad settings. The four entries are
+# map, game type, game options and the switch to campaign. This path
+# uses only the first two.
+#
+# Choose the next map. A returns to the lobby with squad settings still
+# in focus. Open it again and pick the first variant of the next game
+# type. This also returns to the lobby. Back out to the main menu and
+# decline to sign out. The runner stops the test if the countdown begins.
+#
+# Times count seconds from input start-up. "press a-button 8" holds A for
+# 8 seconds. A tap lasts one gamepad read, so the d-pad moves focus once.
+# [0xce 4/11] expects screen 0xce with row 4 of 11 in focus before the
+# press. A question mark leaves the row count unchecked.
+# With --ready, the runner appends each step to a copy of the script as
+# the game runs. It waits up to the limit for the expected screen and row
+# and sends each press as a tap.
 # menus: --seconds 756 --tag menus-online --online-loopback 51300 --env PORT_ONLINE_BROADCAST=127.255.255.255
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

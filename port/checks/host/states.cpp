@@ -4,8 +4,10 @@
    states.py gives this file to port/link.py in the place of the port's
    start-up, which it includes as it is; nothing here is in the port's own
    program, and with HALO2_PORT_CHECKS_STATES unset nothing here does
-   anything. The linker puts these functions of this file in front of the
-   game's (states.py has their names, and does it for a Windows program):
+   anything. The linker puts functions of this file in front of the game's.
+   states.py reads their names out of this file (the __wrap_ names and those
+   given to STATES_OWN_SEED), and states_windows.py does the linker's part
+   for a Windows program. They are:
 
    - the one that says how long the last frame took. It says one tick,
      whatever the clock says, so that every frame runs one tick and a run
@@ -18,7 +20,8 @@
      number the game itself gets by chance, which is set to one number too;
    - the one that ends a tick. After it the line is written.
    - those by which the clock would reach the play all the same: the one that
-     reads the gamepads, with the clock it asks; the two that are an object's
+     reads the gamepads, with the clock it asks; the one that runs the ticks
+     of a frame; the two that are an object's
      part of a tick, before the physics and after them; the one that fires a
      tick's shots; the two by which a voice moves its speaker's face and
      hands; and those that draw random numbers from the seed that pictures
@@ -64,7 +67,10 @@
    HALO2_PORT_CHECKS_STATES_DUMP=KEY writes the whole state once, after the
    tick with that first column, to the file's name with .state behind it.
    It holds what the game made of the player's data: states.py reads it,
-   says which fields differ, and deletes it. */
+   says which fields differ, and deletes it.
+
+   Begin at states_tick_end, the last function: it has all that happens
+   after a tick, in its order. */
 
 #include "../../link/start.cpp"
 #include "base_definitions.h"
@@ -120,6 +126,9 @@ enum { STATES_NEW_FILE = 01 | 0100 | 01000 };
 #else
 enum { STATES_NEW_FILE = 0x1 | 0x100 | 0x200 | 0x8000 };
 #endif
+/* In this order: the most tables that are written; what each beginning adds to the first column; the ticks of a level that
+   comes before the one HALO2_PORT_CHECKS_STATES_MAP names; the tick of a level from which the tour runs; the number of the
+   standard error's file. */
 enum { STATES_POOLS = 96, STATES_BEGINNING = 100000, STATES_PASSED = 30, STATES_SETTLED = 300, STATES_STANDARD_ERROR = 2 };
 
 static int states_file = -2;		/* -2: the setting is not read yet; -1: nothing is written */
@@ -164,7 +173,7 @@ void states_run_ticks(long count, real *elapsed) __asm__("__wrap_?game_loop_run_
 void states_real_wait(void) __asm__("__real_?main_time_wait_for_vblank@@YIXXZ");
 void states_wait(void) __asm__("__wrap_?main_time_wait_for_vblank@@YIXXZ");
 extern __int64 g_main_time_wait_begin_vblank_count, g_main_time_wait_end_vblank_count;
-/* src/main_frame_timing.cpp, whose third field says that a frame waits for the screen's next blank */
+/* src/main/main_frame_timing.cpp, whose third field says that a frame waits for the screen's next blank */
 struct s_frame_timing
 {
 	short frame_interval, requested_interval;
@@ -213,10 +222,12 @@ real states_frame_time(void)
 static bool states_in_level(void)
 {
 	return g_current_game && g_current_game->is_running &&
-		(g_current_game->game_type == _game_state_campaign || g_current_game->game_type == _game_state_multiplayer);
+		(g_current_game->game_mode == _game_mode_campaign_level || g_current_game->game_mode == _game_mode_multiplayer);
 }
 
-/* The menus keep the screen's pace, since a script's presses come at their seconds. */
+/* Lets the frames of a level follow each other without a wait for the screen. The two counts are set as after a wait that
+   was over at once, and no frame is due. The menus keep the screen's pace, since a script's presses come at their seconds,
+   and so do the frames before a map's first tick. */
 void states_wait(void)
 {
 	if (!states_wanted() || !states_in_level() || states_first_tick)
@@ -241,9 +252,9 @@ void states_options(const void *options)
 	}
 }
 
-/* How long a button is held the game counts in the clock's milliseconds, a frame at a time, and a held button does its
-   work (another weapon taken, a seat) at a number of them. Here a frame is always as long as a tick: while the frame's
-   gamepads are read, its clock stands still for the thread that reads them, one tick after the last reading. */
+/* While a frame's gamepads are read, the clock stands still for the thread that reads them, one tick after the last
+   reading. The game counts in the clock's milliseconds how long a button is held, a frame at a time, and a held button does
+   its work (another weapon taken, a seat) at a number of them. So here a frame is always as long as a tick. */
 enum { STATES_FRAME_MS = 33 };
 static bool states_reading;
 static unsigned long states_reader;
@@ -272,7 +283,10 @@ void states_input(void)
 	states_reading = false;
 }
 
-/* The second seed is meant for what is only seen and heard. Pictures draw from it, as many times as the clock lets
+/* Sets the second random seed from the last tick written and the number of the part of a tick that comes next, so that the
+   part draws the same numbers in every run. Before the first line is written it does nothing.
+
+   The second seed is meant for what is only seen and heard. Pictures draw from it, as many times as the clock lets
    them, and so do the ticks: for the particles, for which of several like animations a unit plays, and for which of its
    recordings a line of speech is. A line's length is what the actors wait for, so left alone it takes two runs of a
    campaign level apart. It is set from the tick before each tick runs, again for each object before the physics and
@@ -415,7 +429,8 @@ static dword states_sum(dword sum, const void *data, long size)
 	return sum;
 }
 
-/* the sum goes on from *at to a piece of the object that is left out, and *at behind the piece (one without a size is not there) */
+/* Adds the object's bytes from *at up to a piece that is left out, and moves *at behind that piece. Returns the new sum. A
+   piece with no size is not there: the sum and *at stay as they are. The pieces must be given in the order they lie in. */
 static dword states_sum_to(dword sum, const byte *object, long *at, long offset, long size)
 {
 	if (size <= 0)
@@ -537,7 +552,7 @@ static long states_length(bool *last)
 		only = states_number_of("HALO2_PORT_CHECKS_STATES_MAP");
 		games = states_number_of("HALO2_PORT_CHECKS_STATES_GAMES");
 	}
-	if (g_current_game->game_type == _game_state_multiplayer)
+	if (g_current_game->game_mode == _game_mode_multiplayer)
 	{
 		*last = states_games == games;
 		return length;
@@ -553,7 +568,7 @@ static long states_new_key(void)
 {
 	static long last = -1, beginnings = -1;
 	long tick = g_game_time_globals->game_time;
-	bool begins = beginnings < 0 || tick < last, several = g_current_game->game_type == _game_state_multiplayer;
+	bool begins = beginnings < 0 || tick < last, several = g_current_game->game_mode == _game_mode_multiplayer;
 	if (begins)
 	{
 		beginnings++;

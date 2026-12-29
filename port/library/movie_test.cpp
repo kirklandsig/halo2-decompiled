@@ -4,6 +4,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "checks.h"
+#include "../runtime/host_waits.h"
 #include "../sound/output.h"
 
 typedef void *(__stdcall *movie_allocate)(unsigned long);
@@ -43,7 +44,17 @@ static void __stdcall put_memory(void *)
 }
 
 #ifndef MOVIE_TEST_WITH_RUNTIME // the ARM test links the port's runtime, which has the real one
-// The runtime's path for a film's name: the name itself, which no file has.
+// The runtime's answer after a file could not be read: no disk is away.
+extern "C" enum port_disk_answer __cdecl port_host_disc_wait(struct port_disk_wait *, int)
+{
+	return PORT_DISK_FAILS;
+}
+extern "C" void __cdecl port_host_disc_wait_left(struct port_disk_wait *)
+{
+}
+
+// Stands in for the runtime's port_host_path. Copies the name unchanged, and no file has that name.
+// Returns 0, or -1 if the name does not fit.
 extern "C" int __cdecl port_host_path(const char *console_path, char *host_path, size_t size)
 {
 	size_t length = 0;
@@ -64,7 +75,8 @@ static const unsigned long copy_32bit_high_bit = 0x80000000ul | 3;
 
 int main()
 {
-	/* Two opens ask for the same missing film, the "large" one with the map-copy flags. A third one gives no name. */
+	/* Try the same missing film first with the default flags and then with the map-copy flags.
+	   The third open gives no name. */
 	bink_playback_register_memory_callbacks();
 	CHECK("initialized without a movie", g_movie_player_state.initialized && !bink_playback_has_open_movie());
 	CHECK("callbacks taken", BinkSetMemory(get_memory, put_memory) == 0);
@@ -93,7 +105,7 @@ int main()
 		volumes[0] == 12 && volumes[3] == 15);
 	bink_close_decoder(0);
 
-	/* the game's clean-up after a film that did not open, and before a level */
+	/* the game's clean-up after a film that did not open */
 	g_movie_player_state.permanent_memory = pixels;
 	g_movie_player_state.has_vblank_override = true;
 	g_main_time_vblank_sync_overridden = 1;
@@ -102,7 +114,7 @@ int main()
 	CHECK("game clears playback flags",
 		!g_movie_player_state.has_vblank_override && !g_main_time_vblank_sync_overridden);
 
-	/* Give the load callback a non-null handle that the player has never opened. */
+	/* The game's clean-up before a load. Give its callback a non-null handle that the player has never opened. */
 	g_movie_player_state.movie = pixels;
 	movie_stop_before_load(0);
 	CHECK("lifecycle close clears handle", !g_movie_player_state.movie);

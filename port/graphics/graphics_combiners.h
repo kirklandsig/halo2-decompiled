@@ -7,8 +7,10 @@
 
 #include "graphics_plan.h"
 
-/* On 32-bit x86, port_host_code_memory supplies writable, executable
-   memory on both Linux and Windows. */
+/* PORT_CODE_HOST is 1 on 32-bit x86, the one processor the combiner
+   compilers write machine code for, and 0 elsewhere. On that processor
+   port_host_code_memory supplies writable, executable memory on both
+   Linux and Windows. */
 #if defined(__i386__)
 #include "../runtime/host_memory.h"
 #define PORT_CODE_HOST 1
@@ -58,14 +60,19 @@ enum
 	PORT_CODE_TRUNCATE = 0xf35b, PORT_CODE_INT_AND = 0x66db, PORT_CODE_INT_EQUAL = 0x6676
 };
 
-/* The code check runs the four-pixel compiler against C. The wide check
-   compares cached eight-pixel programs and their descriptions with a fresh build. */
+/* What port_pixel_code_mode and port_pixel_wide_mode return when their
+   settings ask for a check. The code check runs the four-pixel code
+   against C. The wide check draws each band both ways (graphics_raster.c).
+   It also compares cached eight-pixel programs and their descriptions
+   with a fresh build. */
 enum { PORT_PIXEL_CODE_CHECK = 2, PORT_PIXEL_WIDE_CHECK = 2 };
 
 /* Return 1 if the stage computes the products and sums its writes need,
    each destination fits and each unknown input reads a valid slot.
-   The plan supplies the input parts and write source codes.
-   The eight-pixel compiler keeps only the writable registers and has fewer destinations. */
+   The function trusts the plan for the part each input reads and for
+   each write's source code.
+   DESTINATIONS is the number of slots a stage may write. The eight-pixel
+   compiler keeps only the writable registers and has fewer destinations. */
 static inline __attribute__((always_inline)) int port_code_stage_valid(
 	struct port_plan_stage const *st, unsigned destinations)
 {

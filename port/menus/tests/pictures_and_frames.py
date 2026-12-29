@@ -1,5 +1,5 @@
-"""Check how the runner compares pictures of the same screen and measures the time from a press
-to the finished screen.
+"""Check how pictures.py compares pictures of the same screen and how the runner measures the time
+from a press to the finished screen.
 Start with pictures_of_the_same_screen_are_compared_by_their_writing for picture comparisons.
 Start with the_frames_of_a_press_are_counted_to_its_finished_screen for frame timing."""
 import os
@@ -12,16 +12,22 @@ from typing import NamedTuple
 
 import pictures
 from runner import MENUS
+from runner.arguments import parse
 from runner.linux_program import image_symbols
+from runner.loading import load_play_run
+from runner.path_run import PathRun
 from runner.press_times import (
     FrameSample, FrameWatcher, frame_counter, frame_lines, linux_counter, press_frames, read_parts, read_samples,
     sample_key, timed_presses, upper_median_or_zero, windows_counter, write_samples)
-from runner.screens import WINDOWS
-from tests.common import build_stand_in, check, run_menu_script, scratch_root, wait_for, written
+from runner.screens import SCREEN_ID, WINDOWS
+from runner.scripts import script_paths, script_settings
+from tests.common import build_stand_in, check, replaced, run_python, scratch_root, wait_for, written
+from tests.made_up import FakeMemory
 
 
 def write_bitmap(path, width, height, data):
-    """Write a 32-bit BMP with the supplied pixel bytes, bottom up for positive heights and top down for negative."""
+    """Write a 32-bit BMP without changing the order of the supplied pixel bytes.
+    Supply rows from bottom to top for a positive height and from top to bottom for a negative height."""
     with open(path, "wb") as f:
         f.write(b"BM" + struct.pack("<IIIIiiHHIIiiII", 54 + len(data), 0, 54, 40, width, height, 1, 32, 0, len(data),
                                     0, 0, 0, 0) + data)
@@ -41,7 +47,9 @@ def draw_picture(path, lines, shift=0, width=160, height=120):
 
 
 class PictureComparison(NamedTuple):
-    """The two fractions of missing writing and the verdict in one row of pictures.py's report."""
+    """Hold the two missing fractions and the verdict from one row of pictures.py's report.
+    Each fraction is the largest share of writing pixels without a nearby match in any sampled
+    band of rows. The two fractions measure opposite directions."""
     missing_from_second: float
     missing_from_first: float
     different: bool
@@ -67,7 +75,10 @@ def pictures_of_the_same_screen_are_compared_by_their_writing():
         for name, lines in (("p-one-010-0x6", text), ("p-one-012-0x13", text), ("p-one-014-0xe", text[:2]),
                             ("p-one-016-0xd", text[:1] + [(38, 20, text[1][2])] + text[2:]), ("p-one-020-0x7", text)):
             draw_picture(os.path.join(b, name + ".bmp"), lines, shift=9)
-        p = run_menu_script(os.path.join(MENUS, "pictures.py"), (a, b, "--sheets", sheets), timeout=60)
+        # (a level with no menu open moves as it likes)
+        draw_picture(os.path.join(a, "p-one-030-0x0.bmp"), text)
+        draw_picture(os.path.join(b, "p-one-030-0x0.bmp"), [])
+        p = run_python(os.path.join(MENUS, "pictures.py"), (a, b, "--sheets", sheets), timeout=60)
         assert p.returncode == 1, p.stdout + p.stderr
         comparisons = {}
         for line in p.stdout.splitlines():
@@ -83,8 +94,9 @@ def pictures_of_the_same_screen_are_compared_by_their_writing():
         assert "only the second run has a picture of: 0x7" in p.stdout, p.stdout
         assert "4 screens compared, 4 pairs of pictures, 3 of them different" in p.stdout, p.stdout
         assert "different in every pair: 0xd (1 of 1), 0xe (1 of 1), 0x13 (1 of 1)" in p.stdout, p.stdout
-        files = os.listdir(sheets)
-        assert files == ["sheet-001.png"], files
+        assert "0x0" not in comparisons and "not compared: 1 pairs of a level with no menu open" in p.stdout, p.stdout
+        files = sorted(os.listdir(sheets))
+        assert files == ["sheet-001.png", "sheet-002.png"], files
         # no more than three pairs a screen, from different paths first
         for path in ("q", "r", "s"):
             for folder in (a, b):
@@ -106,7 +118,9 @@ def made_up_frames(places, frame=0.05, cpu=0.2):
 
 @check
 def the_frame_counter_and_sample_fields_keep_their_meaning():
-    """Use the first counter with the right name and keep only changes a frame sample records."""
+    """Check that frame_counter takes the first counter with the right name, and which fields make a sample a new one.
+    Also check that a saved file gives its samples back. A row with too many or too few fields keeps those it has.
+    A number that cannot be read leaves no samples at all."""
     fields = [("clears", 4, "<I"), ("frames presented", 8, "<Q"), ("frames presented", 16, "<I")]
     assert frame_counter(fields) == (8, "<Q") and frame_counter(fields[:1]) is None
     sample = made_up_frames([(None, 0, 0)])[0]
@@ -133,7 +147,8 @@ def the_frames_of_a_press_are_counted_to_its_finished_screen():
     """Check the frame count from a press through the first frame presented after the target screen settles.
     One screen closes for four frames while the next opens for six.
     Other cases cover a focus change on the same screen, a temporary screen before the next press
-    and presses for which the runner cannot give a count."""
+    and presses for which the runner cannot give a count.
+    Then check the rows of several presses, their text report and the files of samples and timings."""
     still, new, between = (0x6, 0, 0), (0x13, 0, 0), (0xb6, 0, 0)
     opening = [(0x13, 320, 250)] * 4 + [(0x13, 320, 0)] * 2
     samples = made_up_frames([still] * 10 + opening + [new] * 10)
@@ -260,10 +275,47 @@ def the_frames_are_read_from_a_running_program():
         got = watcher.samples
         read = [s for s in got if s.top is not None]  # The final look can coincide with the program's exit.
         assert set(range(60)) <= {s.frame for s in got} and len(got) - len(read) <= 1 and read[-1].top == 0x13, got[-3:]
+        # (the stand-in counts frame 10 first and stops its two screens after that, one by one)
         moving = [s for s in got if s.moving]
-        assert moving and all((s.top, s.moving, s.opens, s.goes) == (0x13, 1, 320, 250) for s in moving), moving[-2:]
+        whole = [s for s in moving if s.frame < 10]
+        assert whole and all((s.top, s.moving, s.opens, s.goes) == (0x13, 1, 320, 250) for s in whole), whole[-2:]
         assert moving[-1].frame in (9, 10), moving[-2:]
         assert all(b.cpu >= a.cpu and b.run >= a.run for a, b in zip(got, got[1:])), "a processor time that goes back"
+
+
+class MemoryInMotion(FakeMemory):
+    """A program that goes on from frame 0 to frame 1, which is on another screen, as soon as its window manager has
+    been read."""
+    FRAMES, MANAGER, SCREENS = 0x100, 0x1000, (0x3000, 0x4000)
+
+    def __init__(self):
+        FakeMemory.__init__(self)
+        self.show(0)
+
+    def show(self, frame):
+        """Puts FRAME and its screen, 0x6 and then 0x13, where the window manager has them."""
+        self.put(self.FRAMES, frame)
+        self.put(self.MANAGER + WINDOWS[0][1], self.SCREENS[frame])
+        self.put(self.SCREENS[frame] + SCREEN_ID, (0x6, 0x13)[frame])
+
+    def read(self, n):
+        got = FakeMemory.read(self, n)
+        if self.at == self.MANAGER:
+            self.show(1)
+        return got
+
+
+@check
+def a_frame_that_comes_while_the_program_is_read_leaves_no_sample():
+    """A sample whose screens were read while the game went on to its next frame is left out, and the next one has the
+    count and the screen of the same frame."""
+    mem = MemoryInMotion()
+    watcher = FrameWatcher(os.getpid(), None, WINDOWS, time.time())
+    watcher.addresses = {"manager": mem.MANAGER, "frames": (mem.FRAMES, "<I"), "jobs": None}
+    with open("/proc/self/schedstat", "rb") as thread, open("/proc/self/io", "rb") as files:
+        assert watcher.look(mem, thread, files) is None, "a sample from between two frames"
+        sample = watcher.look(mem, thread, files)
+    assert (sample.frame, sample.top) == (1, 0x13), sample
 
 
 @check
@@ -282,8 +334,28 @@ def the_devices_count_of_frames_is_found_in_both_programs():
 
 
 @check
+def runs_side_by_side_find_the_frame_count_apart():
+    """Each path's run builds the small program that finds the frame count in a folder of its own. With one folder for all,
+    a run could start the program while another run is still writing it."""
+    folders = []
+
+    class NoWatch:
+        def __init__(self, *words):
+            folders.append(words[-1])
+
+        def run(self, command):
+            return None
+    args, play = parse("", ["settings", "profiles"]), load_play_run()
+    with replaced(Watch=NoWatch):
+        for path in script_paths(args.scripts):
+            PathRun(args, play, path, [], script_settings(path)[0], None, print).watch(None, None)
+    assert len(folders) == len(set(folders)) == 2, folders
+
+
+@check
 def bitmap_rows_keep_their_order_and_colours():
-    """Both row orders give the same brightness and half-size RGB, including the last of three rows."""
+    """Both row orders give the same brightness and half-size RGB, including the last of three rows.
+    Also check which strokes tall keeps: those three rows high, with a pixel of sideways movement allowed."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         path = os.path.join(d, "rows.bmp")
         rows = [bytes((b, g, r, 255)) + bytes(4) for b, g, r in ((3, 2, 1), (4, 6, 5), (7, 8, 9))]

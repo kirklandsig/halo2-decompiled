@@ -1,0 +1,153 @@
+// @flags /O2 /Ob1 /Gr
+/* The mute lists that the online service keeps for each signed-in user: reading them, changing them and
+   looking a player up. */
+
+#include "base_definitions.h"
+#include <xtl.h>
+#include <xonline.h>
+#include "globals.h"
+#include "online_tasks.h"
+#include "online_mutelist.h"
+#include <string.h>
+
+s_online_mutelist_globals g_online_mutelist_globals;
+
+// Forgets this controller's list and read task index, plus the shared startup index. No tasks close.
+// @retail 0x58a50
+void online_mutelist_reset(long controller_index)
+{
+	g_online_mutelist_globals.startup_task = NONE;
+	g_online_mutelist_globals.tasks[controller_index] = NONE;
+	memset(g_online_mutelist_globals.users[controller_index], 0,
+		sizeof(g_online_mutelist_globals.users[controller_index]));
+	g_online_mutelist_globals.user_counts[controller_index] = NONE;
+}
+
+// Starts the mute list service through a task, once for all controllers. If that fails, the
+// original closes startup_task, which is still NONE here, so the new task stays allocated.
+// @retail 0x58a90
+void online_mutelist_startup(long controller_index)
+{
+	if (g_online_mutelist_globals.startup_task == NONE)
+	{
+		long task_index = online_task_new_if_logged_on();
+		if (task_index != NONE)
+		{
+			s_online_operation_record *task = online_task_from_index(task_index);
+			if (task)
+			{
+				if (SUCCEEDED(XOnlineMutelistStartup(NULL, (PXONLINETASK_HANDLE)&task->handle)))
+				{
+					task->flags = _online_task_started_flag;
+					task->type = _online_task_type_mutelist_startup;
+					task->controller_index = controller_index;
+					g_online_mutelist_globals.startup_task = task_index;
+				}
+				else
+				{
+					online_task_close(g_online_mutelist_globals.startup_task);
+					g_online_mutelist_globals.startup_task = NONE;
+				}
+			}
+		}
+	}
+}
+
+// Closes this controller's read task, forgets its index and clears its cached list when a read task index
+// is stored. Closes the shared startup task when no controller has a read task any more.
+// @retail 0x58b00
+void online_mutelist_dispose(long controller_index)
+{
+	long startup_task = g_online_mutelist_globals.startup_task;
+
+	if (g_online_mutelist_globals.tasks[controller_index] != NONE)
+	{
+		online_task_close(g_online_mutelist_globals.tasks[controller_index]);
+		g_online_mutelist_globals.tasks[controller_index] = NONE;
+		g_online_mutelist_globals.user_counts[controller_index] = NONE;
+		memset(g_online_mutelist_globals.users[controller_index], 0,
+			sizeof(g_online_mutelist_globals.users[controller_index]));
+	}
+	if (startup_task != NONE && !online_task_exists(_online_task_type_mutelist_get, k_online_task_any_controller))
+	{
+		online_task_close(startup_task);
+		g_online_mutelist_globals.startup_task = NONE;
+	}
+}
+
+// Starts a task that reads a controller's mute list, unless its last one still exists. As in online_mutelist_startup, a failure leaves the new
+// task allocated.
+// @retail 0x58b70
+void online_mutelist_get(long controller_index)
+{
+	if (g_online_mutelist_globals.tasks[controller_index] == NONE ||
+		!online_task_from_index(g_online_mutelist_globals.tasks[controller_index]))
+	{
+		long task_index = online_task_new_if_logged_on();
+		if (task_index != NONE)
+		{
+			s_online_operation_record *task = online_task_from_index(task_index);
+			if (task)
+			{
+				g_online_mutelist_globals.user_counts[controller_index] = NONE;
+				if (SUCCEEDED(XOnlineMutelistGet(controller_index, MAX_MUTELISTUSERS, NULL,
+					(PXONLINETASK_HANDLE)&task->handle,
+					g_online_mutelist_globals.users[controller_index],
+						(DWORD *)&g_online_mutelist_globals.user_counts[controller_index])))
+				{
+					task->controller_index = controller_index;
+					task->flags = _online_task_started_flag | _online_task_closes_itself_flag;
+					task->type = _online_task_type_mutelist_get;
+					g_online_mutelist_globals.tasks[controller_index] = task_index;
+				}
+				else
+				{
+					online_task_close(g_online_mutelist_globals.tasks[controller_index]);
+					g_online_mutelist_globals.tasks[controller_index] = NONE;
+				}
+			}
+		}
+	}
+}
+
+// Mutes a user and requests a fresh list on success. Ignores requests while disconnected or
+// until the latest read supplies a count.
+// @retail 0x58c10
+void online_mutelist_add(long controller_index, const XUID *xuid)
+{
+	long count = g_online_mutelist_globals.user_counts[controller_index];
+
+	if (online_logon_connected() && count != NONE && SUCCEEDED(XOnlineMutelistAdd(controller_index, *xuid)))
+		online_mutelist_get(controller_index);
+}
+
+// Unmutes a user and requests a fresh list on success. Ignores requests while disconnected or
+// until the latest read supplies a count.
+// @retail 0x58c60
+void online_mutelist_remove(long controller_index, const XUID *xuid)
+{
+	long count = g_online_mutelist_globals.user_counts[controller_index];
+
+	if (online_logon_connected() && count != NONE && SUCCEEDED(XOnlineMutelistRemove(controller_index, *xuid)))
+		online_mutelist_get(controller_index);
+}
+
+// Tells whether the user on this controller has muted a player. Compares the whole XUID, including its flags.
+// @retail 0x58cb0
+bool online_mutelist_contains(long controller_index, const XUID *xuid)
+{
+	bool result = false;
+	long count = g_online_mutelist_globals.user_counts[controller_index];
+	if (count != NONE && TEST_FIELD_BIT(g_player_slots[controller_index].live))
+	{
+		for (long i = 0; i < count; i++)
+		{
+			if (memcmp(xuid, &g_online_mutelist_globals.users[controller_index][i].xuid, sizeof(*xuid)) == 0)
+			{
+				result = true;
+				break;
+			}
+		}
+	}
+	return result;
+}

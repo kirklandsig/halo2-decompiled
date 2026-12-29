@@ -33,4 +33,4 @@ On success the function converts the adjusted start back to world units, undoing
 any scaling by 256. If supplied, `depth_out` receives that distance clamped to
 the camera's near plane.
 
-[fullscreen_passes.cpp](../../src/fullscreen_passes.cpp) · [render_device.cpp](../../src/render_device.cpp)
+[fullscreen_passes.cpp](../../src/rendering/fullscreen_passes.cpp) · [render_device.cpp](../../src/rendering/render_device.cpp)

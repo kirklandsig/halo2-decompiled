@@ -73,7 +73,7 @@ def prefix_problem(prefix, root=ROOT):
 
 
 def mark_prefix(prefix):
-    """The prefix's folder made, with the mark in it."""
+    """Make the prefix's folder and put the mark in it, each only if it is not there yet."""
     os.makedirs(prefix, exist_ok=True)
     mark = os.path.join(prefix, PREFIX_MARK)
     if not os.path.isfile(mark):
@@ -135,8 +135,8 @@ def prefix_made(prefix):
 
 
 def ensure_prefix(wine, prefix, log_path, limit=900):
-    """The prefix made when it is not there; why it could not be, or None. Wine sets a new one up by itself the first time a
-    program runs in it, here one that does nothing."""
+    """Make the prefix if it is not there. Return None, or why it could not be made.
+    Wine sets a new one up by itself the first time a program runs in it, here one that does nothing."""
     if prefix_made(prefix):
         return None
     mark_prefix(prefix)
@@ -183,9 +183,9 @@ def wine_channels(args):
 
 
 def port_base():
-    """A base for the game's network ports that no other program on this computer has at the moment: a second copy of the
-    port with the same base can neither host nor see a game. Where the search begins goes by the process, since two runs
-    started together find the same ports free."""
+    """Return a base for the game's network ports whose ports are all free on this computer at the moment, or
+    PORT_BASE_FIRST if no base is free. A second copy of the port with the same base can neither host nor see a game.
+    Where the search begins goes by the process, since two runs started together find the same ports free."""
     for k in range(PORT_BASES):
         base, held = PORT_BASE_FIRST + PORT_BASE_STEP * ((os.getpid() + k) % PORT_BASES), []
         try:
@@ -229,7 +229,7 @@ def run_environment(args, prefix, root, script, frame_file, side=None):
 
 def no_randomisation():
     """In the program's process, before Wine starts: the host's address randomisation off, so that two runs have their memory
-    at the same addresses."""
+    at the same addresses. personality(0xffffffff) only asks for the present flags and changes nothing."""
     try:
         libc = ctypes.CDLL(None, use_errno=True)
         persona = libc.personality(0xffffffff)

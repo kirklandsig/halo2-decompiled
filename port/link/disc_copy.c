@@ -4,13 +4,19 @@
    The list of the files comes from port/runtime/disc_image.c. This file asks
    and says nothing itself: first_start.c does that, and on a phone the app.
 
-   port_disc_image_check comes before an image is used in any way. It checks
+   port_disc_image_check comes before the first use of an image. For the image
+   of last time first_start.c only compares its length and the sum of its lists
+   of files. port_disc_image_check checks
    that every listed file fits in the image. It requires the executable, the
    font table, the menu map, both shared maps and at least one more map. Each
    map must have a header this program accepts. Its length must match the
    directory entry, and its last 4096 bytes must not all be zero.
    port_disc_image_copy checks each map against the checksum in its header
    too, as the game does when it copies a map to its cache.
+   One program at a time copies into a folder: a second start of the game
+   would write into the file that the first is writing. (On Windows nothing is
+   locked here: a second start from the same folder ends, since it cannot open
+   log.txt. See log_take in port/runtime/launch_windows.c.)
    At every start, data_folder.c checks the map headers, the fonts and the
    executable again. */
 
@@ -26,11 +32,14 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <time.h>
 #include <unistd.h>
 #endif
 
+#include "data_looks.h"
 #include "disc_copy.h"
 #include "map_file.h"
 
@@ -39,12 +48,14 @@
 #endif
 
 #define GB(bytes) ((double)(bytes) / 1e9)
+#define MAP_SUFFIX ".map"
 
+/* An image lists paths, so check for a leading dot on the last component. */
 static int is_map(const char *name)
 {
-	const size_t length = strlen(name);
+	const size_t length = strlen(name), suffix = sizeof(MAP_SUFFIX) - 1;
 	const char *last = strrchr(name, '/');
-	return length > 4 && strcasecmp(name + length - 4, ".map") == 0 && (last ? last[1] : name[0]) != '.';
+	return length > suffix && strcasecmp(name + length - suffix, MAP_SUFFIX) == 0 && (last ? last[1] : name[0]) != '.';
 }
 
 /* ---- whether all of it is there ---- */
@@ -91,13 +102,13 @@ int port_disc_image_check(const struct port_disc_image *image, char *why, size_t
 	static const char *const needed[] = {"default.xbe", "maps/mainmenu.map", "maps/shared.map",
 		"maps/single_player_shared.map", "maps/fonts/font_table.txt"};
 	long long reach = 0;
-	size_t i, levels = 0;
+	size_t i, maps = 0;
 	for (i = 0; i < image->count; i++)
 	{
 		long long last = port_disc_image_place(image, &image->files[i]) + (long long)image->files[i].size;
 		if (last > reach)
 			reach = last;
-		levels += is_map(image->files[i].name);
+		maps += is_map(image->files[i].name);
 	}
 	for (i = 0; i < sizeof(needed) / sizeof(needed[0]); i++)
 		if (!port_disc_image_find(image, needed[i]))
@@ -105,7 +116,7 @@ int port_disc_image_check(const struct port_disc_image *image, char *why, size_t
 			snprintf(why, size, "it is not the disc of Halo 2 for the Xbox: %s is not in it.", needed[i]);
 			return -1;
 		}
-	if (levels <= 3)
+	if (maps <= PORT_DATA_NEEDED)
 	{
 		snprintf(why, size, "it has no level in it: only the maps of the menu and of what the levels share.");
 		return -1;
@@ -129,14 +140,14 @@ struct copy
 {
 	const struct port_disc_image *image;
 	const char *folder;
-	char *path, *part; /* a file's name there, and the one it has until it is whole: name bytes each */
-	size_t name;
+	char *path, *part; /* the final and temporary paths */
+	size_t path_size;  /* bytes in each path buffer */
 	unsigned char *block, *other; /* PORT_MAP_BLOCK bytes each */
 	port_disc_said said;
 	void *user;
 	long long done; /* the bytes of the files that are there */
-	char *why;      /* size bytes, for what is wrong */
-	size_t size;
+	char *why;      /* what went wrong */
+	size_t why_size;
 };
 
 /* what a step of a copy answers */
@@ -160,10 +171,10 @@ static int say_done(struct copy *copy, unsigned long bytes)
 static int say_unwritten(const struct copy *copy)
 {
 	if (errno == ENOSPC)
-		snprintf(copy->why, copy->size, "The disk of %s is full. Make room on it and start again: what was copied stays.",
+		snprintf(copy->why, copy->why_size, "The disk of %s is full. Make room on it and start again: what was copied stays.",
 			copy->folder);
 	else
-		snprintf(copy->why, copy->size, "%s cannot be written to: %s. Plug its disk in again if it was taken out, and start "
+		snprintf(copy->why, copy->why_size, "%s cannot be written to: %s. Plug its disk in again if it was taken out, and start "
 			"again: what was copied stays.", copy->folder, strerror(errno));
 	return COPY_FAILED;
 }
@@ -250,7 +261,7 @@ static int copy_bytes(struct copy *copy, const struct port_disc_image_file *file
 			most = file->size - at;
 		if (read_image(copy->image, file, at, copy->block, most) != (long)most)
 		{
-			snprintf(copy->why, copy->size, "The disc image cannot be read (%s in it). " PORT_DISC_MAKE_AGAIN, file->name);
+			snprintf(copy->why, copy->why_size, "The disc image cannot be read (%s in it). " PORT_DISC_MAKE_AGAIN, file->name);
 			return COPY_FAILED;
 		}
 		if (map && at == 0)
@@ -266,9 +277,33 @@ static int copy_bytes(struct copy *copy, const struct port_disc_image_file *file
 	}
 	if (sum == wanted)
 		return COPY_GOES_ON;
-	snprintf(copy->why, copy->size, "The disc image is damaged: what is in %s does not agree with that file's own checksum. "
+	snprintf(copy->why, copy->why_size, "The disc image is damaged: what is in %s does not agree with that file's own checksum. "
 		PORT_DISC_MAKE_AGAIN, file->name);
 	return COPY_FAILED;
+}
+
+int port_disc_flushed(int file)
+{
+	return fsync(file) == 0 || errno == EINVAL || errno == EBADF;
+}
+
+/* Gives a whole file its name. A virus scanner or a sync program opens a new file, and Windows renames none that is open. So
+   it is tried for about 20 seconds: these files are large. Between two tries the callback is called with no new bytes, only
+   to ask whether the copy is to stop. */
+static int name_whole_file(struct copy *copy)
+{
+	enum { DELAY_NS = 100000000, TRIES = 200 };
+	const struct timespec moment = {0, DELAY_NS};
+	int tries;
+	for (tries = 1; rename(copy->part, copy->path) != 0; tries++)
+	{
+		if ((errno != EACCES && errno != EBUSY) || tries == TRIES)
+			return say_unwritten(copy);
+		if (say_done(copy, 0) != COPY_GOES_ON)
+			return COPY_ENDED;
+		nanosleep(&moment, NULL);
+	}
+	return COPY_GOES_ON;
 }
 
 /* One file. It is on the disk before it has its name: a file of that name is
@@ -279,12 +314,12 @@ static int copy_file(struct copy *copy, const struct port_disc_image_file *file)
 	if (fd < 0)
 		return say_unwritten(copy);
 	answer = copy_bytes(copy, file, fd);
-	if (answer == COPY_GOES_ON && fsync(fd) != 0)
+	if (answer == COPY_GOES_ON && !port_disc_flushed(fd))
 		answer = say_unwritten(copy);
 	if (close(fd) != 0 && answer == COPY_GOES_ON)
 		answer = say_unwritten(copy);
-	if (answer == COPY_GOES_ON && rename(copy->part, copy->path) != 0)
-		answer = say_unwritten(copy);
+	if (answer == COPY_GOES_ON)
+		answer = name_whole_file(copy);
 	if (answer != COPY_GOES_ON)
 		unlink(copy->part);
 	return answer;
@@ -292,8 +327,8 @@ static int copy_file(struct copy *copy, const struct port_disc_image_file *file)
 
 static void name_file(struct copy *copy, const struct port_disc_image_file *file)
 {
-	snprintf(copy->path, copy->name, "%s/%s", copy->folder, file->name);
-	snprintf(copy->part, copy->name, "%s.part", copy->path);
+	snprintf(copy->path, copy->path_size, "%s/%s", copy->folder, file->name);
+	snprintf(copy->part, copy->path_size, "%s.part", copy->path);
 }
 
 /* which files are there already and whole (kept, a byte a file), and room on
@@ -315,7 +350,7 @@ static int look_at_kept(struct copy *copy, char *kept)
 	}
 	if (!left || statvfs(copy->folder, &room) != 0 || (long long)(room.f_bavail * room.f_frsize) >= left)
 		return COPY_GOES_ON;
-	snprintf(copy->why, copy->size, "The disk of %s has too little room: the game's files need %.1f GB, and %.1f GB are free. "
+	snprintf(copy->why, copy->why_size, "The disk of %s has too little room: the game's files need %.1f GB, and %.1f GB are free. "
 		"Make room on it.", copy->folder, GB(left), GB(room.f_bavail * room.f_frsize));
 	return COPY_FAILED;
 }
@@ -341,27 +376,57 @@ static int copy_others(struct copy *copy, const char *kept)
 	return answer;
 }
 
+/* take_folder locks a folder, so that no other program copies into it until let_go. Returns the lock, NO_LOCK for a folder
+   that takes none, or OTHERS_LOCK while another program copies into it. On Windows it locks nothing and returns NO_LOCK. */
+enum { NO_LOCK = -1, OTHERS_LOCK = -2 };
+#ifdef _WIN32
+static int take_folder(const char *folder)
+{
+	(void)folder;
+	return NO_LOCK;
+}
+#else
+static int take_folder(const char *folder)
+{
+	const int lock = open(folder, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+	if (lock < 0 || flock(lock, LOCK_EX | LOCK_NB) == 0)
+		return lock;
+	close(lock);
+	return errno == EWOULDBLOCK ? OTHERS_LOCK : NO_LOCK;
+}
+#endif
+
+static void let_go(int lock)
+{
+	if (lock >= 0)
+		close(lock);
+}
+
 int port_disc_image_copy(const struct port_disc_image *image, const char *folder, port_disc_said said, void *user, char *why,
 	size_t size)
 {
-	struct copy copy = {.image = image, .folder = folder, .said = said, .user = user, .why = why, .size = size};
+	struct copy copy = {.image = image, .folder = folder, .said = said, .user = user, .why = why, .why_size = size};
 	char *kept = calloc(image->count + 1, 1);
-	int answer = COPY_FAILED;
-	copy.name = strlen(folder) + PORT_DISC_NAME + sizeof("/.part");
-	copy.path = malloc(copy.name);
-	copy.part = malloc(copy.name);
+	int answer = COPY_FAILED, lock = NO_LOCK;
+	copy.path_size = strlen(folder) + PORT_DISC_NAME + sizeof("/.part");
+	copy.path = malloc(copy.path_size);
+	copy.part = malloc(copy.path_size);
 	copy.block = malloc(PORT_MAP_BLOCK);
 	copy.other = malloc(PORT_MAP_BLOCK);
 	if (!kept || !copy.path || !copy.part || !copy.block || !copy.other)
 		snprintf(why, size, "There is no memory for the copy.");
 	else if (port_disc_folders(strcpy(copy.path, folder)) != 0)
 		say_unwritten(&copy);
+	else if ((lock = take_folder(folder)) == OTHERS_LOCK)
+		snprintf(why, size, "The game was started before, and that start is copying the disc's files to %s just now. Wait until "
+			"it is done, and start the game again then.", folder);
 	else
 	{
 		answer = look_at_kept(&copy, kept);
 		if (answer == COPY_GOES_ON)
 			answer = copy_others(&copy, kept);
 	}
+	let_go(lock);
 	free(kept);
 	free(copy.path);
 	free(copy.part);

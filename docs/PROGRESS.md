@@ -6,7 +6,7 @@ The newest entry comes first.
 
 ```
 matched 11326 of 11326 game functions (2786206 of 2786206 bytes, 100.00%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -16,7 +16,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11325 of 11326 game functions (2779968 of 2786206 bytes, 99.78%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -26,7 +26,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11325 of 11326 game functions (2779968 of 2786206 bytes, 99.78%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -36,7 +36,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11324 of 11326 game functions (2778181 of 2786206 bytes, 99.71%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -46,7 +46,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11323 of 11326 game functions (2773515 of 2786206 bytes, 99.54%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -56,7 +56,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11322 of 11326 game functions (2770997 of 2786206 bytes, 99.45%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -66,7 +66,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11321 of 11326 game functions (2768023 of 2786206 bytes, 99.35%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -76,7 +76,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11320 of 11326 game functions (2760891 of 2786206 bytes, 99.09%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -86,7 +86,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11319 of 11326 game functions (2759648 of 2786206 bytes, 99.05%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -96,7 +96,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11319 of 11326 game functions (2759648 of 2786206 bytes, 99.05%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 3 new matches, none lost:
@@ -106,7 +106,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11317 of 11326 game functions (2758583 of 2786206 bytes, 99.01%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 10 new matches, none lost:
@@ -116,7 +116,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11307 of 11326 game functions (2729005 of 2786206 bytes, 97.95%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -126,7 +126,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11306 of 11326 game functions (2728423 of 2786206 bytes, 97.93%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -136,7 +136,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11305 of 11326 game functions (2727325 of 2786206 bytes, 97.89%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -146,7 +146,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11303 of 11326 game functions (2722156 of 2786206 bytes, 97.70%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -156,7 +156,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11303 of 11326 game functions (2722156 of 2786206 bytes, 97.70%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -166,7 +166,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11301 of 11326 game functions (2719107 of 2786206 bytes, 97.59%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 3 new matches, none lost:
@@ -176,7 +176,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11298 of 11326 game functions (2718283 of 2786206 bytes, 97.56%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -186,7 +186,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11297 of 11326 game functions (2717183 of 2786206 bytes, 97.52%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -196,7 +196,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11296 of 11326 game functions (2715282 of 2786206 bytes, 97.45%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, `0x54590` and `0x185be0` lost for now (two layout flippers whose matches come and go; their source is unchanged; accepted):
@@ -206,7 +206,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11297 of 11326 game functions (2718717 of 2786206 bytes, 97.58%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -216,7 +216,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11296 of 11326 game functions (2715234 of 2786206 bytes, 97.45%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 4 new matches, none lost:
@@ -226,7 +226,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11292 of 11326 game functions (2702882 of 2786206 bytes, 97.01%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 3 new matches, none lost:
@@ -236,7 +236,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11289 of 11326 game functions (2693871 of 2786206 bytes, 96.69%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 4 new matches, none lost:
@@ -246,7 +246,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11285 of 11326 game functions (2686028 of 2786206 bytes, 96.40%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -256,7 +256,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11285 of 11326 game functions (2689506 of 2786206 bytes, 96.53%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -266,7 +266,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11284 of 11326 game functions (2688042 of 2786206 bytes, 96.48%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 8 new matches, none lost:
@@ -276,7 +276,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11276 of 11326 game functions (2667387 of 2786206 bytes, 95.74%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 21 new matches, `0x41640` and `0xc2d00` lost to the layout of the image, while `0x54590` and `0x185be0` came back the same way:
@@ -286,7 +286,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11257 of 11326 game functions (2621901 of 2786206 bytes, 94.10%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -296,7 +296,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11255 of 11326 game functions (2616063 of 2786206 bytes, 93.89%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 3 new matches, only `0x185be0` lost, which flips with the layout:
@@ -306,7 +306,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11253 of 11326 game functions (2615268 of 2786206 bytes, 93.86%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -316,7 +316,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11251 of 11326 game functions (2609195 of 2786206 bytes, 93.65%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -326,7 +326,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11250 of 11326 game functions (2607579 of 2786206 bytes, 93.59%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -336,7 +336,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11249 of 11326 game functions (2605718 of 2786206 bytes, 93.52%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -346,7 +346,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11248 of 11326 game functions (2603919 of 2786206 bytes, 93.46%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, only `0x24cf66` lost, which flips with the layout:
@@ -356,7 +356,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11248 of 11326 game functions (2604675 of 2786206 bytes, 93.48%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -366,7 +366,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11247 of 11326 game functions (2604430 of 2786206 bytes, 93.48%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -376,7 +376,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11246 of 11326 game functions (2601544 of 2786206 bytes, 93.37%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -386,7 +386,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11244 of 11326 game functions (2599079 of 2786206 bytes, 93.28%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -396,7 +396,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11243 of 11326 game functions (2598092 of 2786206 bytes, 93.25%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, `0xc2d00` lost (a layout coin flip whose match comes and goes; its source is unchanged; accepted):
@@ -406,7 +406,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11243 of 11326 game functions (2598189 of 2786206 bytes, 93.25%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -416,7 +416,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11241 of 11326 game functions (2592523 of 2786206 bytes, 93.05%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -426,7 +426,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11241 of 11326 game functions (2592523 of 2786206 bytes, 93.05%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -436,7 +436,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11241 of 11326 game functions (2592523 of 2786206 bytes, 93.05%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -446,7 +446,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11241 of 11326 game functions (2592523 of 2786206 bytes, 93.05%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -456,7 +456,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11241 of 11326 game functions (2592523 of 2786206 bytes, 93.05%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -466,7 +466,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11240 of 11326 game functions (2590294 of 2786206 bytes, 92.97%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, `0x24cf66` lost (a layout flipper whose match comes and goes; its source is unchanged; accepted):
@@ -476,7 +476,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11241 of 11326 game functions (2592183 of 2786206 bytes, 93.04%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -486,7 +486,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11241 of 11326 game functions (2592183 of 2786206 bytes, 93.04%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -496,7 +496,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11241 of 11326 game functions (2592183 of 2786206 bytes, 93.04%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -506,7 +506,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11241 of 11326 game functions (2592183 of 2786206 bytes, 93.04%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -516,7 +516,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11241 of 11326 game functions (2592183 of 2786206 bytes, 93.04%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -526,7 +526,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11240 of 11326 game functions (2589898 of 2786206 bytes, 92.95%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -536,7 +536,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11239 of 11326 game functions (2589105 of 2786206 bytes, 92.93%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -546,7 +546,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11238 of 11326 game functions (2588159 of 2786206 bytes, 92.89%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -556,7 +556,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11237 of 11326 game functions (2587333 of 2786206 bytes, 92.86%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -566,7 +566,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11237 of 11326 game functions (2587333 of 2786206 bytes, 92.86%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -576,7 +576,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11237 of 11326 game functions (2587333 of 2786206 bytes, 92.86%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -586,7 +586,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11235 of 11326 game functions (2583938 of 2786206 bytes, 92.74%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -596,7 +596,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11234 of 11326 game functions (2583669 of 2786206 bytes, 92.73%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -606,7 +606,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11234 of 11326 game functions (2583669 of 2786206 bytes, 92.73%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -616,7 +616,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11233 of 11326 game functions (2581780 of 2786206 bytes, 92.66%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -626,7 +626,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11233 of 11326 game functions (2581780 of 2786206 bytes, 92.66%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -636,7 +636,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11232 of 11326 game functions (2581563 of 2786206 bytes, 92.66%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -646,7 +646,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11231 of 11326 game functions (2579961 of 2786206 bytes, 92.60%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -656,7 +656,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11230 of 11326 game functions (2579084 of 2786206 bytes, 92.57%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -666,7 +666,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11231 of 11326 game functions (2580973 of 2786206 bytes, 92.63%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, `0x54590` and `0x185be0` lost (layout coin flips whose matches come and go; their source is unchanged; accepted):
@@ -676,7 +676,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11232 of 11326 game functions (2584287 of 2786206 bytes, 92.75%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -686,7 +686,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11231 of 11326 game functions (2583873 of 2786206 bytes, 92.74%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -696,7 +696,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11230 of 11326 game functions (2581789 of 2786206 bytes, 92.66%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -706,7 +706,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11229 of 11326 game functions (2580977 of 2786206 bytes, 92.63%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -716,7 +716,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11228 of 11326 game functions (2579088 of 2786206 bytes, 92.57%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -726,7 +726,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11227 of 11326 game functions (2577875 of 2786206 bytes, 92.52%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 4 new matches, none lost:
@@ -736,7 +736,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11224 of 11326 game functions (2567684 of 2786206 bytes, 92.16%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -746,7 +746,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11224 of 11326 game functions (2567684 of 2786206 bytes, 92.16%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -756,7 +756,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11223 of 11326 game functions (2567324 of 2786206 bytes, 92.14%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -766,7 +766,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11221 of 11326 game functions (2562998 of 2786206 bytes, 91.99%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -776,7 +776,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11220 of 11326 game functions (2562820 of 2786206 bytes, 91.98%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -786,7 +786,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11219 of 11326 game functions (2561041 of 2786206 bytes, 91.92%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -796,7 +796,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11217 of 11326 game functions (2555767 of 2786206 bytes, 91.73%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -806,7 +806,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11215 of 11326 game functions (2553095 of 2786206 bytes, 91.63%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 3 new matches, none lost:
@@ -816,7 +816,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11212 of 11326 game functions (2548260 of 2786206 bytes, 91.46%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -826,7 +826,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11214 of 11326 game functions (2553926 of 2786206 bytes, 91.66%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -836,7 +836,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11213 of 11326 game functions (2553492 of 2786206 bytes, 91.65%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -846,7 +846,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11212 of 11326 game functions (2552282 of 2786206 bytes, 91.60%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -856,7 +856,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11210 of 11326 game functions (2547566 of 2786206 bytes, 91.43%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -866,7 +866,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11209 of 11326 game functions (2543988 of 2786206 bytes, 91.31%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -876,7 +876,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11209 of 11326 game functions (2543988 of 2786206 bytes, 91.31%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -886,7 +886,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11208 of 11326 game functions (2542724 of 2786206 bytes, 91.26%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -896,7 +896,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11208 of 11326 game functions (2542724 of 2786206 bytes, 91.26%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -906,7 +906,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11209 of 11326 game functions (2546501 of 2786206 bytes, 91.40%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -916,7 +916,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11208 of 11326 game functions (2542724 of 2786206 bytes, 91.26%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -926,7 +926,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11208 of 11326 game functions (2542724 of 2786206 bytes, 91.26%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -936,7 +936,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11209 of 11326 game functions (2546501 of 2786206 bytes, 91.40%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -946,7 +946,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11208 of 11326 game functions (2545745 of 2786206 bytes, 91.37%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -956,7 +956,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11209 of 11326 game functions (2546571 of 2786206 bytes, 91.40%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -966,7 +966,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11208 of 11326 game functions (2545022 of 2786206 bytes, 91.34%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -976,7 +976,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11207 of 11326 game functions (2544539 of 2786206 bytes, 91.33%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -986,7 +986,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11206 of 11326 game functions (2543076 of 2786206 bytes, 91.27%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -996,7 +996,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11205 of 11326 game functions (2542726 of 2786206 bytes, 91.26%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1006,7 +1006,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11204 of 11326 game functions (2541900 of 2786206 bytes, 91.23%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -1016,7 +1016,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11202 of 11326 game functions (2539919 of 2786206 bytes, 91.16%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1026,7 +1026,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11201 of 11326 game functions (2536420 of 2786206 bytes, 91.03%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1036,7 +1036,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11200 of 11326 game functions (2535571 of 2786206 bytes, 91.00%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, `0x41640` lost (a layout flipper whose match comes and goes; its source is unchanged; accepted), and `0x24cf66` regained:
@@ -1046,7 +1046,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11199 of 11326 game functions (2532870 of 2786206 bytes, 90.91%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1056,7 +1056,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11198 of 11326 game functions (2532087 of 2786206 bytes, 90.88%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1066,7 +1066,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11197 of 11326 game functions (2531831 of 2786206 bytes, 90.87%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1076,7 +1076,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11196 of 11326 game functions (2528952 of 2786206 bytes, 90.77%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1086,7 +1086,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11196 of 11326 game functions (2528829 of 2786206 bytes, 90.76%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 3 new matches, none lost:
@@ -1096,7 +1096,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11193 of 11326 game functions (2523526 of 2786206 bytes, 90.57%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -1106,7 +1106,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11191 of 11326 game functions (2520408 of 2786206 bytes, 90.46%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1116,7 +1116,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11190 of 11326 game functions (2518986 of 2786206 bytes, 90.41%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1126,7 +1126,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11189 of 11326 game functions (2516303 of 2786206 bytes, 90.31%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1136,7 +1136,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11188 of 11326 game functions (2515785 of 2786206 bytes, 90.29%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -1146,7 +1146,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11186 of 11326 game functions (2513480 of 2786206 bytes, 90.21%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1156,7 +1156,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11185 of 11326 game functions (2512722 of 2786206 bytes, 90.18%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1166,7 +1166,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11184 of 11326 game functions (2511725 of 2786206 bytes, 90.15%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1176,7 +1176,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11183 of 11326 game functions (2511242 of 2786206 bytes, 90.13%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -1186,7 +1186,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11181 of 11326 game functions (2508416 of 2786206 bytes, 90.03%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1196,7 +1196,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11182 of 11326 game functions (2508016 of 2786206 bytes, 90.02%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1206,7 +1206,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11181 of 11326 game functions (2505672 of 2786206 bytes, 89.93%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1216,7 +1216,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11180 of 11326 game functions (2504879 of 2786206 bytes, 89.90%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1226,7 +1226,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11179 of 11326 game functions (2502990 of 2786206 bytes, 89.84%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1236,7 +1236,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11178 of 11326 game functions (2500800 of 2786206 bytes, 89.76%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1246,7 +1246,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11178 of 11326 game functions (2499809 of 2786206 bytes, 89.72%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1256,7 +1256,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11177 of 11326 game functions (2499599 of 2786206 bytes, 89.71%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -1266,7 +1266,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11175 of 11326 game functions (2497123 of 2786206 bytes, 89.62%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1276,7 +1276,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11175 of 11326 game functions (2500054 of 2786206 bytes, 89.73%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1286,7 +1286,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11175 of 11326 game functions (2500054 of 2786206 bytes, 89.73%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1296,7 +1296,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11175 of 11326 game functions (2500054 of 2786206 bytes, 89.73%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1306,7 +1306,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11174 of 11326 game functions (2499679 of 2786206 bytes, 89.72%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1316,7 +1316,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11174 of 11326 game functions (2499679 of 2786206 bytes, 89.72%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1326,7 +1326,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11174 of 11326 game functions (2499679 of 2786206 bytes, 89.72%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1336,7 +1336,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11174 of 11326 game functions (2499679 of 2786206 bytes, 89.72%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1346,7 +1346,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11173 of 11326 game functions (2498849 of 2786206 bytes, 89.69%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -1356,7 +1356,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11171 of 11326 game functions (2497942 of 2786206 bytes, 89.65%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1366,7 +1366,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11171 of 11326 game functions (2497942 of 2786206 bytes, 89.65%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 3 new matches, `0x24cf66` lost (a layout flipper whose match comes and goes; its source is unchanged; accepted):
@@ -1376,7 +1376,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11169 of 11326 game functions (2494445 of 2786206 bytes, 89.53%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 3 new matches, none lost:
@@ -1386,7 +1386,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11166 of 11326 game functions (2491572 of 2786206 bytes, 89.43%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, `0x41640` and `0x185be0` lost (layout flippers whose matches come and go; their source is unchanged; both accepted):
@@ -1396,7 +1396,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11167 of 11326 game functions (2494814 of 2786206 bytes, 89.54%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -1406,7 +1406,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11165 of 11326 game functions (2490253 of 2786206 bytes, 89.38%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1416,7 +1416,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11166 of 11326 game functions (2491280 of 2786206 bytes, 89.41%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1426,7 +1426,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11165 of 11326 game functions (2489862 of 2786206 bytes, 89.36%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, 0x54590 lost as an accepted link-time coin flip (its source is unchanged):
@@ -1436,7 +1436,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11166 of 11326 game functions (2490444 of 2786206 bytes, 89.38%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1446,7 +1446,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11166 of 11326 game functions (2490444 of 2786206 bytes, 89.38%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1456,17 +1456,17 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11165 of 11326 game functions (2490268 of 2786206 bytes, 89.38%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @NiceLikeTryce's #1992: `g_havok_shared_deactivator` defined beside its caller in `src/havok_entity_deactivator_selection.cpp`, so it is zero at load time and built by a startup initializer that calls `0x3192c0`, as in retail; in the whole-game build it now matches retail, and `0x3192c0` is reachable (nothing lost, no new matches).
+- @NiceLikeTryce's #1992: `g_physlib_shared_deactivator` defined beside its caller in `src/physlib_entity_deactivator_selection.cpp`, so it is zero at load time and built by a startup initializer that calls `0x3192c0`, as in retail; in the whole-game build it now matches retail, and `0x3192c0` is reachable (nothing lost, no new matches).
 
 ## 2026-12-09: 11165 functions match
 
 ```
 matched 11165 of 11326 game functions (2490268 of 2786206 bytes, 89.38%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1476,7 +1476,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11164 of 11326 game functions (2489415 of 2786206 bytes, 89.35%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1486,7 +1486,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11163 of 11326 game functions (2487526 of 2786206 bytes, 89.28%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1496,7 +1496,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11163 of 11326 game functions (2487526 of 2786206 bytes, 89.28%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1506,7 +1506,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11163 of 11326 game functions (2487526 of 2786206 bytes, 89.28%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1516,7 +1516,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11163 of 11326 game functions (2487526 of 2786206 bytes, 89.28%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1526,7 +1526,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11163 of 11326 game functions (2487526 of 2786206 bytes, 89.28%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1536,7 +1536,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11164 of 11326 game functions (2489415 of 2786206 bytes, 89.35%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1546,7 +1546,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11164 of 11326 game functions (2489415 of 2786206 bytes, 89.35%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1556,7 +1556,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11163 of 11326 game functions (2489279 of 2786206 bytes, 89.34%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -1566,7 +1566,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11161 of 11326 game functions (2485363 of 2786206 bytes, 89.20%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1576,7 +1576,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11161 of 11326 game functions (2485363 of 2786206 bytes, 89.20%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1586,7 +1586,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11160 of 11326 game functions (2482880 of 2786206 bytes, 89.11%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1596,7 +1596,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11161 of 11326 game functions (2484769 of 2786206 bytes, 89.18%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1606,37 +1606,37 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11161 of 11326 game functions (2484769 of 2786206 bytes, 89.18%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @coldspear's #1953: - #1953 (coldspear): game build, retail's Havok tables `0x412c08` and `0x412c28` (the child-object lists kept for a pair of shapes and their swapped twin) now hold the marked deleting destructors in slot 0. The markers for `0x2ede70` and `0x2ee070` move onto `c_havok_shape_list_agent` in `src/havok_shape_list_agent_destructor.cpp`, and those for `0x2ee1c0` and `0x2ee190` move beside `c_havok_shape_list_agent_swapped` in `src/havok_shape_list_registration.cpp`. The two unused stand-in views are dropped. All four stay matched, as do the factories `0x2edd00` and `0x2ee1d0`. `0x2ede70` came from Roasted-Codes's finished row; only its class changes. Full check 11161, 0 lost; Havok 1436/1436.
+- @coldspear's #1953: - #1953 (coldspear): game build, retail's the physics library tables `0x412c08` and `0x412c28` (the child-object lists kept for a pair of shapes and their swapped twin) now hold the marked deleting destructors in slot 0. The markers for `0x2ede70` and `0x2ee070` move onto `c_physlib_shape_list_agent` in `src/physlib_shape_list_agent_destructor.cpp`, and those for `0x2ee1c0` and `0x2ee190` move beside `c_physlib_shape_list_agent_swapped` in `src/physlib_shape_list_registration.cpp`. The two unused stand-in views are dropped. All four stay matched, as do the factories `0x2edd00` and `0x2ee1d0`. `0x2ede70` came from Roasted-Codes's finished row; only its class changes. Full check 11161, 0 lost; the physics library 1436/1436.
 
 ## 2026-12-07: 11161 functions match
 
 ```
 matched 11161 of 11326 game functions (2484769 of 2786206 bytes, 89.18%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @coldspear's #1951: - #1951 (coldspear): game build, retail's Havok table `0x415360` now has all eight slots as retail has them. Slot 3's marker `0x319290` moves onto `c_havok_constraint::get_type_descriptor` in `src/havok_rigid_constraint.cpp`, which already had its body, and the unused free copy in `src/havok_class_descriptors.cpp` is dropped, as `c_havok_physics_entity::get_type_descriptor` already does for `0x315bd0`. `0x319290` stays matched under its new marker, and averycpawelek's `0x31b9e0` and `0x31bab0` in the same file are unchanged. Full check 11161, 0 lost; Havok 1436/1436.
+- @coldspear's #1951: - #1951 (coldspear): game build, retail's the physics library table `0x415360` now has all eight slots as retail has them. Slot 3's marker `0x319290` moves onto `c_physlib_constraint::get_type_descriptor` in `src/physlib_rigid_constraint.cpp`, which already had its body, and the unused free copy in `src/physlib_class_descriptors.cpp` is dropped, as `c_physlib_entity::get_type_descriptor` already does for `0x315bd0`. `0x319290` stays matched under its new marker, and averycpawelek's `0x31b9e0` and `0x31bab0` in the same file are unchanged. Full check 11161, 0 lost; the physics library 1436/1436.
 
 ## 2026-12-07: 11161 functions match
 
 ```
 matched 11161 of 11326 game functions (2484769 of 2786206 bytes, 89.18%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @coldspear's #1949: - #1949 (coldspear): game build, retail's Havok tables `0x412248` (the clock) and `0x4123d8` (an array owner) are now emitted as retail has them, bringing `0x2da0d0`, `0x2da0f0` and `0x2dc190` into the game image. The clock class moves to a new header, `include/havok_processor_clock.h`, on retail's base, with `0x2da0d0` and `0x2da0f0` as its members and the same bytes; the array owner becomes one class in `include/c_havok_array_service.h` with the array's constructor and destructor, and the two destructor markers name it. `src/havok_array_service_create.cpp` gains `/GX` (approved on #9), with retail's evidence in a note under its flags line: the factory and both destructors sit back to back as one object, and `0x2dc190` calls `0x2dc1c0`. Full check 11161, 0 lost; Havok 1436/1436; the game links with the stubs, and without them only the 17 library symbols stay unresolved.
+- @coldspear's #1949: - #1949 (coldspear): game build, retail's the physics library tables `0x412248` (the clock) and `0x4123d8` (an array owner) are now emitted as retail has them, bringing `0x2da0d0`, `0x2da0f0` and `0x2dc190` into the game image. The clock class moves to a new header, `include/physlib_processor_clock.h`, on retail's base, with `0x2da0d0` and `0x2da0f0` as its members and the same bytes; the array owner becomes one class in `include/c_physlib_array_service.h` with the array's constructor and destructor, and the two destructor markers name it. `src/physlib_array_service_create.cpp` gains `/GX` (approved on #9), with retail's evidence in a note under its flags line: the factory and both destructors sit back to back as one object, and `0x2dc190` calls `0x2dc1c0`. Full check 11161, 0 lost; the physics library 1436/1436; the game links with the stubs, and without them only the 17 library symbols stay unresolved.
 
 ## 2026-12-07: 11161 functions match
 
 ```
 matched 11161 of 11326 game functions (2484769 of 2786206 bytes, 89.18%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1646,28 +1646,28 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11161 of 11326 game functions (2484769 of 2786206 bytes, 89.18%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @coldspear's #1947: - #1947 (coldspear): game build, retail's table `0x412c90` is now emitted with its eight slots in retail's order, bringing `0x2ef6e0`, `0x2ef4b0` and `0x2ef220` into the game image. The Havok class `c_havok_box_pair_agent` moves to a new header, `include/c_havok_box_pair_agent.h`, with the types its declaration needs; `0x2ef6e0` and `0x2ef4b0` become its members with their bodies unchanged, and `0x2ef220` becomes a member reading the class's own fields with the same bytes. Slots 0, 3 and 7 are the shared forwarders, as with #1945. Full check 11161, 0 lost; Havok 1436/1436; the game links with the stubs, and without them only the 17 library symbols stay unresolved.
+- @coldspear's #1947: - #1947 (coldspear): game build, retail's table `0x412c90` is now emitted with its eight slots in retail's order, bringing `0x2ef6e0`, `0x2ef4b0` and `0x2ef220` into the game image. The physics library class `c_physlib_box_pair_agent` moves to a new header, `include/c_physlib_box_pair_agent.h`, with the types its declaration needs; `0x2ef6e0` and `0x2ef4b0` become its members with their bodies unchanged, and `0x2ef220` becomes a member reading the class's own fields with the same bytes. Slots 0, 3 and 7 are the shared forwarders, as with #1945. Full check 11161, 0 lost; the physics library 1436/1436; the game links with the stubs, and without them only the 17 library symbols stay unresolved.
 
 ## 2026-12-07: 11161 functions match
 
 ```
 matched 11161 of 11326 game functions (2484769 of 2786206 bytes, 89.18%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @NiceLikeTryce's #1943, @coldspear's #1945: - #1943 (NiceLikeTryce): game build, Havok table `0x4122f0`: the class `c_havok_swept_shape` takes retail's 17 virtuals in order, with its ten matched entries as members and their code unchanged; slot 9 is a faithful copy of `0x2df110`, so the table and its functions come into the game image.
-- #1945 (coldspear): game build, Havok tables `0x412d48` and `0x412d68`: the triangle-terms pair agent and its swapped twin move to `include/c_havok_sphere_triangle_agent.h` on lane B's single-contact base, with the six entries `0x2f1080`, `0x2f1270`, `0x2f1560`, `0x2f17d0`, `0x2f1890` and `0x2f1a50` as their slots 1, 2 and 4, code unchanged; both tables are in the game image with eight slots.
+- @NiceLikeTryce's #1943, @coldspear's #1945: - #1943 (NiceLikeTryce): game build, the physics library table `0x4122f0`: the class `c_physlib_swept_shape` takes retail's 17 virtuals in order, with its ten matched entries as members and their code unchanged; slot 9 is a faithful copy of `0x2df110`, so the table and its functions come into the game image.
+- #1945 (coldspear): game build, the physics library tables `0x412d48` and `0x412d68`: the triangle-terms pair agent and its swapped twin move to `include/c_physlib_sphere_triangle_agent.h` on lane B's single-contact base, with the six entries `0x2f1080`, `0x2f1270`, `0x2f1560`, `0x2f17d0`, `0x2f1890` and `0x2f1a50` as their slots 1, 2 and 4, code unchanged; both tables are in the game image with eight slots.
 
 ## 2026-12-07: 11161 functions match
 
 ```
 matched 11161 of 11326 game functions (2484769 of 2786206 bytes, 89.18%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1677,17 +1677,17 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11161 of 11326 game functions (2484769 of 2786206 bytes, 89.18%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @coldspear's #1941: - #1941 (coldspear): game build, retail's table `0x414fd0` is now emitted with its six slots in retail's order. The Havok class `c_havok_simulation_island` moves to a new header with its six virtuals, the five slot bodies become its members with their code unchanged, the constructor `0x3171a0` builds it, and its three callers (`0x30c8e0`, `0x3101c0` and `0x30e720`) name it at their `new` sites. Full check 11161, 0 lost; Havok 1436/1436; the game still links with the stubs.
+- @coldspear's #1941: - #1941 (coldspear): game build, retail's table `0x414fd0` is now emitted with its six slots in retail's order. The physics library class `c_physlib_simulation_island` moves to a new header with its six virtuals, the five slot bodies become its members with their code unchanged, the constructor `0x3171a0` builds it, and its three callers (`0x30c8e0`, `0x3101c0` and `0x30e720`) name it at their `new` sites. Full check 11161, 0 lost; the physics library 1436/1436; the game still links with the stubs.
 
 ## 2026-12-07: 11161 functions match
 
 ```
 matched 11161 of 11326 game functions (2484769 of 2786206 bytes, 89.18%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1697,7 +1697,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11162 of 11326 game functions (2488546 of 2786206 bytes, 89.32%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1707,7 +1707,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11162 of 11326 game functions (2488546 of 2786206 bytes, 89.32%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1717,7 +1717,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11162 of 11326 game functions (2488546 of 2786206 bytes, 89.32%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1727,7 +1727,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11162 of 11326 game functions (2488546 of 2786206 bytes, 89.32%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1737,7 +1737,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11162 of 11326 game functions (2488546 of 2786206 bytes, 89.32%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -1747,7 +1747,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11160 of 11326 game functions (2486691 of 2786206 bytes, 89.25%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1757,7 +1757,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11160 of 11326 game functions (2486691 of 2786206 bytes, 89.25%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1767,7 +1767,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11159 of 11326 game functions (2485804 of 2786206 bytes, 89.22%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1777,7 +1777,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11159 of 11326 game functions (2485804 of 2786206 bytes, 89.22%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1787,7 +1787,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11158 of 11326 game functions (2485061 of 2786206 bytes, 89.19%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1797,7 +1797,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11158 of 11326 game functions (2485061 of 2786206 bytes, 89.19%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1807,7 +1807,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11158 of 11326 game functions (2485061 of 2786206 bytes, 89.19%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1817,7 +1817,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11158 of 11326 game functions (2485061 of 2786206 bytes, 89.19%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1827,7 +1827,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11158 of 11326 game functions (2485061 of 2786206 bytes, 89.19%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -1837,7 +1837,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11157 of 11326 game functions (2483432 of 2786206 bytes, 89.13%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1847,7 +1847,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11157 of 11326 game functions (2483432 of 2786206 bytes, 89.13%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1857,7 +1857,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11156 of 11326 game functions (2482760 of 2786206 bytes, 89.11%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1867,7 +1867,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11155 of 11326 game functions (2482533 of 2786206 bytes, 89.10%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1877,7 +1877,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11155 of 11326 game functions (2482533 of 2786206 bytes, 89.10%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1887,7 +1887,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11154 of 11326 game functions (2480670 of 2786206 bytes, 89.03%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1897,7 +1897,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11154 of 11326 game functions (2480670 of 2786206 bytes, 89.03%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -1907,17 +1907,17 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11152 of 11326 game functions (2478231 of 2786206 bytes, 88.95%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @NiceLikeTryce's #1912: game build: `g_havok_solver_jacobian_count_label` now takes retail's 16 bytes (the next table starts at `0x415404`). The checker build scores the same, no new matches.
+- @NiceLikeTryce's #1912: game build: `g_physlib_solver_jacobian_count_label` now takes retail's 16 bytes (the next table starts at `0x415404`). The checker build scores the same, no new matches.
 
 ## 2026-12-06: 11152 functions match
 
 ```
 matched 11152 of 11326 game functions (2478231 of 2786206 bytes, 88.95%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1927,17 +1927,17 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11152 of 11326 game functions (2478231 of 2786206 bytes, 88.95%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @NiceLikeTryce's #1906, @NiceLikeTryce's #1907, @coldspear's #1909: game build: `0x4153f4` now holds its retail text (#1906); the standalone game build writes the real vtable pointers for the two tables in `0x81f80` by placement construction (#1907); the five Havok service records join the registration list at startup the way retail initialisers do (#1909). The checker build scores the same, no new matches.
+- @NiceLikeTryce's #1906, @NiceLikeTryce's #1907, @coldspear's #1909: game build: `0x4153f4` now holds its retail text (#1906); the standalone game build writes the real vtable pointers for the two tables in `0x81f80` by placement construction (#1907); the five the physics library service records join the registration list at startup the way retail initialisers do (#1909). The checker build scores the same, no new matches.
 
 ## 2026-12-06: 11152 functions match
 
 ```
 matched 11152 of 11326 game functions (2478231 of 2786206 bytes, 88.95%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 3 new matches, none lost:
@@ -1947,7 +1947,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11149 of 11326 game functions (2474125 of 2786206 bytes, 88.80%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1957,7 +1957,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11150 of 11326 game functions (2476651 of 2786206 bytes, 88.89%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1967,7 +1967,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11149 of 11326 game functions (2474762 of 2786206 bytes, 88.82%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1977,7 +1977,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11149 of 11326 game functions (2474762 of 2786206 bytes, 88.82%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -1987,7 +1987,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11148 of 11326 game functions (2474552 of 2786206 bytes, 88.81%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -1997,7 +1997,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11148 of 11326 game functions (2474552 of 2786206 bytes, 88.81%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -2007,7 +2007,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11146 of 11326 game functions (2473024 of 2786206 bytes, 88.76%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -2017,7 +2017,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11145 of 11326 game functions (2471880 of 2786206 bytes, 88.72%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -2027,7 +2027,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11144 of 11326 game functions (2469284 of 2786206 bytes, 88.63%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2037,7 +2037,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11144 of 11326 game functions (2469284 of 2786206 bytes, 88.63%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -2047,7 +2047,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11143 of 11326 game functions (2468879 of 2786206 bytes, 88.61%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2057,7 +2057,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11143 of 11326 game functions (2468879 of 2786206 bytes, 88.61%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2067,7 +2067,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11143 of 11326 game functions (2468879 of 2786206 bytes, 88.61%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2077,7 +2077,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11143 of 11326 game functions (2468879 of 2786206 bytes, 88.61%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2087,7 +2087,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11143 of 11326 game functions (2468879 of 2786206 bytes, 88.61%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -2097,7 +2097,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11142 of 11326 game functions (2466990 of 2786206 bytes, 88.54%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -2107,7 +2107,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11141 of 11326 game functions (2465086 of 2786206 bytes, 88.47%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2117,7 +2117,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11141 of 11326 game functions (2465086 of 2786206 bytes, 88.47%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2127,7 +2127,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11141 of 11326 game functions (2465086 of 2786206 bytes, 88.47%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2137,7 +2137,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11141 of 11326 game functions (2465086 of 2786206 bytes, 88.47%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -2147,7 +2147,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11140 of 11326 game functions (2464501 of 2786206 bytes, 88.45%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -2157,7 +2157,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11138 of 11326 game functions (2463306 of 2786206 bytes, 88.41%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2167,7 +2167,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11138 of 11326 game functions (2463306 of 2786206 bytes, 88.41%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2177,7 +2177,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11138 of 11326 game functions (2463306 of 2786206 bytes, 88.41%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -2187,7 +2187,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11136 of 11326 game functions (2459648 of 2786206 bytes, 88.28%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2197,7 +2197,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11136 of 11326 game functions (2459648 of 2786206 bytes, 88.28%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -2207,7 +2207,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11135 of 11326 game functions (2458253 of 2786206 bytes, 88.23%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -2217,7 +2217,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11134 of 11326 game functions (2456896 of 2786206 bytes, 88.18%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2227,7 +2227,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11134 of 11326 game functions (2456896 of 2786206 bytes, 88.18%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2237,7 +2237,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11134 of 11326 game functions (2456896 of 2786206 bytes, 88.18%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -2247,7 +2247,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11134 of 11326 game functions (2457959 of 2786206 bytes, 88.22%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2257,7 +2257,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11134 of 11326 game functions (2457959 of 2786206 bytes, 88.22%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -2267,7 +2267,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11132 of 11326 game functions (2454854 of 2786206 bytes, 88.11%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -2277,7 +2277,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11131 of 11326 game functions (2453168 of 2786206 bytes, 88.05%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2287,7 +2287,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11131 of 11326 game functions (2453168 of 2786206 bytes, 88.05%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2297,7 +2297,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11131 of 11326 game functions (2453168 of 2786206 bytes, 88.05%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, `0x41640` lost (a layout flipper whose match comes and goes; its source is unchanged; accepted):
@@ -2307,7 +2307,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11131 of 11326 game functions (2453102 of 2786206 bytes, 88.04%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2317,7 +2317,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11131 of 11326 game functions (2453102 of 2786206 bytes, 88.04%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -2327,7 +2327,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11129 of 11326 game functions (2451929 of 2786206 bytes, 88.00%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2337,7 +2337,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11129 of 11326 game functions (2451929 of 2786206 bytes, 88.00%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -2347,7 +2347,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11128 of 11326 game functions (2451503 of 2786206 bytes, 87.99%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2357,7 +2357,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11128 of 11326 game functions (2451503 of 2786206 bytes, 87.99%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, `0x41640` and `0x24cf66` lost (the two layout flippers; neither source changes; accepted):
@@ -2367,7 +2367,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11130 of 11326 game functions (2454218 of 2786206 bytes, 88.08%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2377,7 +2377,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11130 of 11326 game functions (2454218 of 2786206 bytes, 88.08%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -2387,7 +2387,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11128 of 11326 game functions (2451651 of 2786206 bytes, 87.99%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, `0x24cf66` lost (a layout flipper whose source is unchanged; accepted):
@@ -2397,7 +2397,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11129 of 11326 game functions (2453540 of 2786206 bytes, 88.06%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -2407,7 +2407,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11128 of 11326 game functions (2451651 of 2786206 bytes, 87.99%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -2417,7 +2417,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11127 of 11326 game functions (2450692 of 2786206 bytes, 87.96%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -2427,7 +2427,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11126 of 11326 game functions (2439919 of 2786206 bytes, 87.57%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2437,7 +2437,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11126 of 11326 game functions (2439919 of 2786206 bytes, 87.57%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2447,7 +2447,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11126 of 11326 game functions (2439919 of 2786206 bytes, 87.57%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2457,7 +2457,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11126 of 11326 game functions (2439919 of 2786206 bytes, 87.57%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -2467,7 +2467,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11124 of 11326 game functions (2437598 of 2786206 bytes, 87.49%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2477,7 +2477,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11124 of 11326 game functions (2437598 of 2786206 bytes, 87.49%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, one known layout flipper lost: 0x24cf66 (its source unchanged) goes from matched to 2:
@@ -2487,7 +2487,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11125 of 11326 game functions (2439487 of 2786206 bytes, 87.56%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2497,7 +2497,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11125 of 11326 game functions (2439487 of 2786206 bytes, 87.56%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2507,7 +2507,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11125 of 11326 game functions (2439487 of 2786206 bytes, 87.56%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -2517,7 +2517,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11124 of 11326 game functions (2437598 of 2786206 bytes, 87.49%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -2527,7 +2527,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11123 of 11326 game functions (2436835 of 2786206 bytes, 87.46%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2537,7 +2537,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11123 of 11326 game functions (2436835 of 2786206 bytes, 87.46%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -2547,7 +2547,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11121 of 11326 game functions (2432719 of 2786206 bytes, 87.31%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2557,7 +2557,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11121 of 11326 game functions (2432719 of 2786206 bytes, 87.31%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -2567,7 +2567,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11120 of 11326 game functions (2431413 of 2786206 bytes, 87.27%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 4 new matches, `0x41640` lost (a layout flipper whose match comes and goes; its source is unchanged; accepted):
@@ -2577,7 +2577,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11117 of 11326 game functions (2428095 of 2786206 bytes, 87.15%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -2587,7 +2587,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11117 of 11326 game functions (2429903 of 2786206 bytes, 87.21%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 3 new matches, none lost:
@@ -2597,7 +2597,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11114 of 11326 game functions (2426015 of 2786206 bytes, 87.07%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2607,7 +2607,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11114 of 11326 game functions (2426015 of 2786206 bytes, 87.07%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, `0x24cf66` lost (a layout flipper whose source is unchanged; accepted):
@@ -2617,7 +2617,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11115 of 11326 game functions (2427904 of 2786206 bytes, 87.14%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2627,7 +2627,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11115 of 11326 game functions (2427904 of 2786206 bytes, 87.14%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2637,7 +2637,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11115 of 11326 game functions (2427904 of 2786206 bytes, 87.14%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2647,7 +2647,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11115 of 11326 game functions (2427904 of 2786206 bytes, 87.14%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -2657,7 +2657,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11114 of 11326 game functions (2426367 of 2786206 bytes, 87.08%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2667,7 +2667,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11114 of 11326 game functions (2426367 of 2786206 bytes, 87.08%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -2677,7 +2677,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11112 of 11326 game functions (2424564 of 2786206 bytes, 87.02%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -2687,7 +2687,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11111 of 11326 game functions (2423475 of 2786206 bytes, 86.98%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -2697,7 +2697,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11110 of 11326 game functions (2421586 of 2786206 bytes, 86.91%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, `0x24cf66` lost (a layout flipper whose source is unchanged; accepted):
@@ -2707,7 +2707,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11110 of 11326 game functions (2423286 of 2786206 bytes, 86.97%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -2717,7 +2717,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11109 of 11326 game functions (2422686 of 2786206 bytes, 86.95%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -2727,7 +2727,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11108 of 11326 game functions (2422476 of 2786206 bytes, 86.95%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2737,7 +2737,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11108 of 11326 game functions (2422476 of 2786206 bytes, 86.95%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -2747,7 +2747,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11107 of 11326 game functions (2420587 of 2786206 bytes, 86.88%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 3 new matches, none lost:
@@ -2757,7 +2757,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11104 of 11326 game functions (2417558 of 2786206 bytes, 86.77%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2767,7 +2767,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11104 of 11326 game functions (2417558 of 2786206 bytes, 86.77%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -2777,7 +2777,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11103 of 11326 game functions (2416115 of 2786206 bytes, 86.72%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2787,7 +2787,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11103 of 11326 game functions (2416115 of 2786206 bytes, 86.72%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, losing only the layout flipper `0x24cf66`, an accepted loss:
@@ -2797,7 +2797,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11104 of 11326 game functions (2418004 of 2786206 bytes, 86.78%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -2807,7 +2807,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11103 of 11326 game functions (2417030 of 2786206 bytes, 86.75%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2817,7 +2817,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11103 of 11326 game functions (2417030 of 2786206 bytes, 86.75%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -2827,7 +2827,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11102 of 11326 game functions (2416784 of 2786206 bytes, 86.74%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2837,7 +2837,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11102 of 11326 game functions (2416784 of 2786206 bytes, 86.74%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2847,7 +2847,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11102 of 11326 game functions (2416784 of 2786206 bytes, 86.74%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -2857,7 +2857,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11101 of 11326 game functions (2414873 of 2786206 bytes, 86.67%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, 0x24cf66 lost (a layout-sensitive function whose loss the maintainer accepted on 12-03):
@@ -2867,7 +2867,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11102 of 11326 game functions (2416762 of 2786206 bytes, 86.74%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2877,7 +2877,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11102 of 11326 game functions (2416762 of 2786206 bytes, 86.74%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2887,7 +2887,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11102 of 11326 game functions (2416762 of 2786206 bytes, 86.74%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2897,7 +2897,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11102 of 11326 game functions (2416762 of 2786206 bytes, 86.74%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 3 new matches, none lost:
@@ -2907,7 +2907,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11099 of 11326 game functions (2412117 of 2786206 bytes, 86.57%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2917,7 +2917,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11099 of 11326 game functions (2412117 of 2786206 bytes, 86.57%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, with `0x24cf66` off (layout only, its source unchanged; an accepted loss):
@@ -2927,7 +2927,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11100 of 11326 game functions (2414006 of 2786206 bytes, 86.64%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -2937,7 +2937,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11098 of 11326 game functions (2411291 of 2786206 bytes, 86.54%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, 1 lost (`0x41640`, the link-order coin flip already accepted: score 4, its own source unchanged):
@@ -2947,7 +2947,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11098 of 11326 game functions (2411535 of 2786206 bytes, 86.55%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, 1 lost (`0x24cf66`, a layout flipper already accepted):
@@ -2957,7 +2957,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11098 of 11326 game functions (2412598 of 2786206 bytes, 86.59%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, 1 lost (`0x41640`, a layout coin flip already accepted; its source is unchanged):
@@ -2967,7 +2967,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11099 of 11326 game functions (2413424 of 2786206 bytes, 86.62%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -2977,7 +2977,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11099 of 11326 game functions (2413424 of 2786206 bytes, 86.62%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -2987,7 +2987,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11098 of 11326 game functions (2412598 of 2786206 bytes, 86.59%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, 1 lost (`0x41640`, a layout coin flip already accepted; its source is unchanged):
@@ -2997,7 +2997,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11098 of 11326 game functions (2411535 of 2786206 bytes, 86.55%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -3007,7 +3007,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11099 of 11326 game functions (2413180 of 2786206 bytes, 86.61%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -3017,7 +3017,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11098 of 11326 game functions (2412512 of 2786206 bytes, 86.59%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -3027,7 +3027,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11097 of 11326 game functions (2410623 of 2786206 bytes, 86.52%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 5 new matches, none lost:
@@ -3037,7 +3037,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11093 of 11326 game functions (2407132 of 2786206 bytes, 86.39%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, 0x24cf66 lost (a layout-sensitive function whose loss the maintainer accepted on 12-03):
@@ -3047,7 +3047,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11092 of 11326 game functions (2407613 of 2786206 bytes, 86.41%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -3057,7 +3057,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11092 of 11326 game functions (2407613 of 2786206 bytes, 86.41%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -3067,7 +3067,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11091 of 11326 game functions (2407254 of 2786206 bytes, 86.40%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -3077,7 +3077,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11090 of 11326 game functions (2405525 of 2786206 bytes, 86.34%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -3087,7 +3087,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11089 of 11326 game functions (2405051 of 2786206 bytes, 86.32%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -3097,7 +3097,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11088 of 11326 game functions (2403559 of 2786206 bytes, 86.27%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -3107,7 +3107,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11087 of 11326 game functions (2401907 of 2786206 bytes, 86.21%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -3117,7 +3117,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11085 of 11326 game functions (2400642 of 2786206 bytes, 86.16%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 3 new matches, none lost:
@@ -3127,7 +3127,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11082 of 11326 game functions (2395376 of 2786206 bytes, 85.97%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -3137,7 +3137,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11081 of 11326 game functions (2389692 of 2786206 bytes, 85.77%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -3147,7 +3147,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11081 of 11326 game functions (2389692 of 2786206 bytes, 85.77%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -3157,7 +3157,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11080 of 11326 game functions (2387609 of 2786206 bytes, 85.69%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -3167,7 +3167,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11079 of 11326 game functions (2385903 of 2786206 bytes, 85.63%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -3177,7 +3177,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11078 of 11326 game functions (2385711 of 2786206 bytes, 85.63%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -3187,7 +3187,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11077 of 11326 game functions (2384973 of 2786206 bytes, 85.60%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -3197,7 +3197,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11077 of 11326 game functions (2384973 of 2786206 bytes, 85.60%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -3207,7 +3207,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11077 of 11326 game functions (2384973 of 2786206 bytes, 85.60%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -3217,7 +3217,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11076 of 11326 game functions (2383665 of 2786206 bytes, 85.55%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -3227,7 +3227,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11075 of 11326 game functions (2383545 of 2786206 bytes, 85.55%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -3237,7 +3237,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11074 of 11326 game functions (2382443 of 2786206 bytes, 85.51%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -3247,7 +3247,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11072 of 11326 game functions (2381502 of 2786206 bytes, 85.47%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -3257,7 +3257,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11071 of 11326 game functions (2379959 of 2786206 bytes, 85.42%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -3267,7 +3267,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11071 of 11326 game functions (2379959 of 2786206 bytes, 85.42%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -3277,7 +3277,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11070 of 11326 game functions (2379401 of 2786206 bytes, 85.40%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 2 new matches, none lost:
@@ -3287,7 +3287,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11068 of 11326 game functions (2378782 of 2786206 bytes, 85.38%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
@@ -3297,7 +3297,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11068 of 11326 game functions (2378782 of 2786206 bytes, 85.38%)
-matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
@@ -3307,7 +3307,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 
 ```
 matched 11068 of 11326 game functions (2378782 of 2786206 bytes, 85.38%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 0 new matches, none lost:
@@ -3317,7 +3317,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11068 of 11326 game functions (2378782 of 2786206 bytes, 85.38%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3327,7 +3327,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11067 of 11326 game functions (2378118 of 2786206 bytes, 85.35%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 2 new matches, none lost:
@@ -3337,7 +3337,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11065 of 11326 game functions (2374444 of 2786206 bytes, 85.22%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 0 new matches, none lost:
@@ -3347,7 +3347,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11065 of 11326 game functions (2374444 of 2786206 bytes, 85.22%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 0 new matches, none lost:
@@ -3357,7 +3357,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11065 of 11326 game functions (2374444 of 2786206 bytes, 85.22%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 4 new matches, none lost:
@@ -3367,7 +3367,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11061 of 11326 game functions (2371095 of 2786206 bytes, 85.10%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 0 new matches, none lost:
@@ -3377,7 +3377,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11061 of 11326 game functions (2371095 of 2786206 bytes, 85.10%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3387,7 +3387,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11060 of 11326 game functions (2369986 of 2786206 bytes, 85.06%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3397,7 +3397,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11059 of 11326 game functions (2369235 of 2786206 bytes, 85.03%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3407,7 +3407,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11058 of 11326 game functions (2368712 of 2786206 bytes, 85.02%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 0 new matches, none lost:
@@ -3417,7 +3417,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11058 of 11326 game functions (2368712 of 2786206 bytes, 85.02%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 6 new matches, none lost:
@@ -3427,7 +3427,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11052 of 11326 game functions (2364381 of 2786206 bytes, 84.86%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 3 new matches, one link-time loss: `0x41640` (score 4) no longer matches; its source is unchanged and it has flipped with link order before:
@@ -3437,7 +3437,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11050 of 11326 game functions (2359018 of 2786206 bytes, 84.67%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 0 new matches, none lost:
@@ -3447,7 +3447,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11050 of 11326 game functions (2359018 of 2786206 bytes, 84.67%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 0 new matches, none lost:
@@ -3457,7 +3457,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11050 of 11326 game functions (2359018 of 2786206 bytes, 84.67%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3467,7 +3467,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11049 of 11326 game functions (2357885 of 2786206 bytes, 84.63%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 0 new matches, none lost:
@@ -3477,7 +3477,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11049 of 11326 game functions (2357885 of 2786206 bytes, 84.63%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3487,7 +3487,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11048 of 11326 game functions (2357777 of 2786206 bytes, 84.62%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 0 new matches, none lost:
@@ -3497,7 +3497,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11048 of 11326 game functions (2357777 of 2786206 bytes, 84.62%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 0 new matches, none lost:
@@ -3507,7 +3507,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11048 of 11326 game functions (2357777 of 2786206 bytes, 84.62%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3517,7 +3517,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11047 of 11326 game functions (2355525 of 2786206 bytes, 84.54%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3527,7 +3527,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11046 of 11326 game functions (2354542 of 2786206 bytes, 84.51%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3537,7 +3537,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11045 of 11326 game functions (2353587 of 2786206 bytes, 84.47%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3547,7 +3547,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11044 of 11326 game functions (2352742 of 2786206 bytes, 84.44%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3557,7 +3557,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11043 of 11326 game functions (2351873 of 2786206 bytes, 84.41%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3567,7 +3567,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11042 of 11326 game functions (2350968 of 2786206 bytes, 84.38%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3577,7 +3577,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11041 of 11326 game functions (2346140 of 2786206 bytes, 84.21%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3587,7 +3587,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11040 of 11326 game functions (2345517 of 2786206 bytes, 84.18%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3597,7 +3597,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11039 of 11326 game functions (2343678 of 2786206 bytes, 84.12%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 2 new matches, none lost:
@@ -3607,7 +3607,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11037 of 11326 game functions (2342148 of 2786206 bytes, 84.06%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3617,7 +3617,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11036 of 11326 game functions (2341616 of 2786206 bytes, 84.04%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3627,7 +3627,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11035 of 11326 game functions (2340582 of 2786206 bytes, 84.01%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3637,7 +3637,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11034 of 11326 game functions (2339313 of 2786206 bytes, 83.96%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 0 new matches, none lost:
@@ -3647,7 +3647,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11034 of 11326 game functions (2339313 of 2786206 bytes, 83.96%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 3 new matches, none lost:
@@ -3657,7 +3657,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11031 of 11326 game functions (2336975 of 2786206 bytes, 83.88%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3667,7 +3667,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11031 of 11326 game functions (2336177 of 2786206 bytes, 83.85%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 3 new matches, none lost:
@@ -3677,7 +3677,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11028 of 11326 game functions (2333756 of 2786206 bytes, 83.76%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3687,7 +3687,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11027 of 11326 game functions (2333074 of 2786206 bytes, 83.74%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3697,7 +3697,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11026 of 11326 game functions (2332598 of 2786206 bytes, 83.72%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 4 new matches, `0x54590` lost with the maintainer's OK; machine 3's `0x13d80` (lane 14) lands with these PRs, since together they gain four and lose only that one:
@@ -3707,7 +3707,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11023 of 11326 game functions (2328336 of 2786206 bytes, 83.57%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3717,7 +3717,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11022 of 11326 game functions (2327526 of 2786206 bytes, 83.54%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3727,7 +3727,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11021 of 11326 game functions (2327268 of 2786206 bytes, 83.53%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3737,7 +3737,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11020 of 11326 game functions (2326544 of 2786206 bytes, 83.50%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3747,7 +3747,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11019 of 11326 game functions (2326040 of 2786206 bytes, 83.48%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3757,7 +3757,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11018 of 11326 game functions (2325365 of 2786206 bytes, 83.46%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3767,7 +3767,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11017 of 11326 game functions (2324254 of 2786206 bytes, 83.42%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3777,7 +3777,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11016 of 11326 game functions (2323713 of 2786206 bytes, 83.40%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 2 new matches, none lost:
@@ -3787,7 +3787,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11014 of 11326 game functions (2322846 of 2786206 bytes, 83.37%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3797,7 +3797,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11013 of 11326 game functions (2322531 of 2786206 bytes, 83.36%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3807,7 +3807,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11012 of 11326 game functions (2322425 of 2786206 bytes, 83.35%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 2 new matches, none lost:
@@ -3817,7 +3817,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11010 of 11326 game functions (2321237 of 2786206 bytes, 83.31%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3827,7 +3827,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11009 of 11326 game functions (2320967 of 2786206 bytes, 83.30%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3837,7 +3837,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11008 of 11326 game functions (2320425 of 2786206 bytes, 83.28%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 4 new matches, none lost:
@@ -3847,7 +3847,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11004 of 11326 game functions (2318546 of 2786206 bytes, 83.22%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 3 new matches, none lost:
@@ -3857,7 +3857,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11001 of 11326 game functions (2317498 of 2786206 bytes, 83.18%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3867,7 +3867,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 11000 of 11326 game functions (2316279 of 2786206 bytes, 83.13%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3877,7 +3877,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 10999 of 11326 game functions (2315747 of 2786206 bytes, 83.11%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 2 new matches, none lost:
@@ -3887,7 +3887,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 10997 of 11326 game functions (2312919 of 2786206 bytes, 83.01%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3897,7 +3897,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 10996 of 11326 game functions (2311099 of 2786206 bytes, 82.95%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 2 new matches, `0x1cd070` lost (MATCH to 150): the always-true `result &&` guard that kept it matched is dropped, and the maintainer accepted that loss for these two matches:
@@ -3907,7 +3907,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 10995 of 11326 game functions (2308538 of 2786206 bytes, 82.86%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3917,7 +3917,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 10994 of 11326 game functions (2307686 of 2786206 bytes, 82.83%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3927,7 +3927,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 10993 of 11326 game functions (2306733 of 2786206 bytes, 82.79%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3937,7 +3937,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 10992 of 11326 game functions (2305676 of 2786206 bytes, 82.75%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 2 new matches, none lost:
@@ -3947,7 +3947,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 10990 of 11326 game functions (2303996 of 2786206 bytes, 82.69%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3957,7 +3957,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 10989 of 11326 game functions (2302396 of 2786206 bytes, 82.64%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3967,7 +3967,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 10988 of 11326 game functions (2301967 of 2786206 bytes, 82.62%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 2 new matches, none lost:
@@ -3977,7 +3977,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 10986 of 11326 game functions (2301320 of 2786206 bytes, 82.60%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3987,7 +3987,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 10985 of 11326 game functions (2300584 of 2786206 bytes, 82.57%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -3997,7 +3997,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 10984 of 11326 game functions (2299873 of 2786206 bytes, 82.54%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -4007,7 +4007,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 10983 of 11326 game functions (2299322 of 2786206 bytes, 82.53%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 2 new matches, none lost:
@@ -4017,7 +4017,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 10981 of 11326 game functions (2298223 of 2786206 bytes, 82.49%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 1 new matches, none lost:
@@ -4027,7 +4027,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 10980 of 11326 game functions (2297853 of 2786206 bytes, 82.47%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+matched 1435 of 1436 physics library functions (282693 of 290362 bytes, 97.36%)
 ```
 
 2 new matches, none lost:
@@ -4037,7 +4037,7 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 
 ```
 matched 10979 of 11326 game functions (2296153 of 2786206 bytes, 82.41%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 2 new matches, none lost:
@@ -4047,7 +4047,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10977 of 11326 game functions (2294621 of 2786206 bytes, 82.36%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4057,7 +4057,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10976 of 11326 game functions (2294370 of 2786206 bytes, 82.35%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4067,7 +4067,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10975 of 11326 game functions (2294184 of 2786206 bytes, 82.34%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4077,7 +4077,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10974 of 11326 game functions (2292606 of 2786206 bytes, 82.28%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4087,7 +4087,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10973 of 11326 game functions (2292130 of 2786206 bytes, 82.27%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 2 new matches, none lost:
@@ -4097,7 +4097,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10971 of 11326 game functions (2291686 of 2786206 bytes, 82.25%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4107,7 +4107,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10970 of 11326 game functions (2290027 of 2786206 bytes, 82.19%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 2 new matches, none lost:
@@ -4117,7 +4117,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10968 of 11326 game functions (2288534 of 2786206 bytes, 82.14%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4127,7 +4127,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10967 of 11326 game functions (2287616 of 2786206 bytes, 82.11%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 3 new matches, none lost:
@@ -4137,7 +4137,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10964 of 11326 game functions (2282454 of 2786206 bytes, 81.92%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 0 new matches, none lost:
@@ -4147,7 +4147,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10964 of 11326 game functions (2282454 of 2786206 bytes, 81.92%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4157,7 +4157,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10963 of 11326 game functions (2281093 of 2786206 bytes, 81.87%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 5 new matches, none lost:
@@ -4167,7 +4167,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10958 of 11326 game functions (2274563 of 2786206 bytes, 81.64%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4177,7 +4177,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10957 of 11326 game functions (2274088 of 2786206 bytes, 81.62%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 4 new matches, none lost:
@@ -4187,7 +4187,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10953 of 11326 game functions (2269182 of 2786206 bytes, 81.44%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 0 new matches, none lost:
@@ -4197,7 +4197,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10953 of 11326 game functions (2269182 of 2786206 bytes, 81.44%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4207,7 +4207,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10952 of 11326 game functions (2267754 of 2786206 bytes, 81.39%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4217,7 +4217,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10951 of 11326 game functions (2267251 of 2786206 bytes, 81.37%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 2 new matches, none lost:
@@ -4227,7 +4227,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10949 of 11326 game functions (2266333 of 2786206 bytes, 81.34%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 2 new matches, none lost:
@@ -4237,7 +4237,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10947 of 11326 game functions (2265712 of 2786206 bytes, 81.32%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 2 new matches, none lost:
@@ -4247,7 +4247,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10945 of 11326 game functions (2264823 of 2786206 bytes, 81.29%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 0 new matches, none lost:
@@ -4257,7 +4257,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10945 of 11326 game functions (2264823 of 2786206 bytes, 81.29%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 4 new matches, none lost:
@@ -4267,7 +4267,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10941 of 11326 game functions (2263278 of 2786206 bytes, 81.23%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 2 new matches, none lost:
@@ -4277,7 +4277,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10939 of 11326 game functions (2262054 of 2786206 bytes, 81.19%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4287,7 +4287,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10938 of 11326 game functions (2261231 of 2786206 bytes, 81.16%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4297,7 +4297,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10937 of 11326 game functions (2259342 of 2786206 bytes, 81.09%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4307,7 +4307,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10936 of 11326 game functions (2259202 of 2786206 bytes, 81.09%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4317,7 +4317,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10935 of 11326 game functions (2258673 of 2786206 bytes, 81.07%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4327,7 +4327,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10934 of 11326 game functions (2257836 of 2786206 bytes, 81.04%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4337,7 +4337,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10933 of 11326 game functions (2257288 of 2786206 bytes, 81.02%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4347,7 +4347,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10932 of 11326 game functions (2256432 of 2786206 bytes, 80.99%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 2 new matches, none lost:
@@ -4357,7 +4357,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10930 of 11326 game functions (2252354 of 2786206 bytes, 80.84%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 0 new matches, none lost:
@@ -4367,7 +4367,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10930 of 11326 game functions (2252354 of 2786206 bytes, 80.84%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4377,7 +4377,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10929 of 11326 game functions (2251341 of 2786206 bytes, 80.80%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4387,7 +4387,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10928 of 11326 game functions (2250311 of 2786206 bytes, 80.77%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4397,7 +4397,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10927 of 11326 game functions (2249175 of 2786206 bytes, 80.73%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4407,7 +4407,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10926 of 11326 game functions (2248795 of 2786206 bytes, 80.71%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4417,7 +4417,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10925 of 11326 game functions (2247049 of 2786206 bytes, 80.65%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4427,7 +4427,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10924 of 11326 game functions (2246470 of 2786206 bytes, 80.63%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 5 new matches, none lost:
@@ -4437,7 +4437,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10920 of 11326 game functions (2241194 of 2786206 bytes, 80.44%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 2 new matches, none lost:
@@ -4447,7 +4447,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10918 of 11326 game functions (2238756 of 2786206 bytes, 80.35%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 4 new matches, none lost:
@@ -4457,7 +4457,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10914 of 11326 game functions (2237233 of 2786206 bytes, 80.30%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4467,7 +4467,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10913 of 11326 game functions (2236522 of 2786206 bytes, 80.27%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4477,7 +4477,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10912 of 11326 game functions (2235911 of 2786206 bytes, 80.25%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 2 new matches, none lost:
@@ -4487,7 +4487,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10910 of 11326 game functions (2234151 of 2786206 bytes, 80.19%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4497,7 +4497,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10909 of 11326 game functions (2232390 of 2786206 bytes, 80.12%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4507,7 +4507,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10908 of 11326 game functions (2231892 of 2786206 bytes, 80.11%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4517,7 +4517,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10907 of 11326 game functions (2230840 of 2786206 bytes, 80.07%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4527,7 +4527,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10906 of 11326 game functions (2230183 of 2786206 bytes, 80.04%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4537,7 +4537,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10905 of 11326 game functions (2229807 of 2786206 bytes, 80.03%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4547,7 +4547,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10904 of 11326 game functions (2228686 of 2786206 bytes, 79.99%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 3 new matches, none lost:
@@ -4557,7 +4557,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10901 of 11326 game functions (2225963 of 2786206 bytes, 79.89%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4567,7 +4567,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10900 of 11326 game functions (2225493 of 2786206 bytes, 79.88%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 2 new matches, none lost:
@@ -4577,7 +4577,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10898 of 11326 game functions (2224577 of 2786206 bytes, 79.84%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4587,7 +4587,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10897 of 11326 game functions (2222269 of 2786206 bytes, 79.76%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4597,7 +4597,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10896 of 11326 game functions (2221296 of 2786206 bytes, 79.72%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4607,7 +4607,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10895 of 11326 game functions (2220748 of 2786206 bytes, 79.71%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, 0xc2d00 lost, a whole-program (/GL) layout flip in a file this PR doesn't touch, which the maintainer accepted for this match:
@@ -4617,7 +4617,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10895 of 11326 game functions (2221638 of 2786206 bytes, 79.74%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4627,7 +4627,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10894 of 11326 game functions (2220429 of 2786206 bytes, 79.69%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4637,7 +4637,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10893 of 11326 game functions (2219452 of 2786206 bytes, 79.66%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4647,7 +4647,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10892 of 11326 game functions (2217908 of 2786206 bytes, 79.60%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4657,7 +4657,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10891 of 11326 game functions (2217788 of 2786206 bytes, 79.60%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4667,7 +4667,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10890 of 11326 game functions (2217308 of 2786206 bytes, 79.58%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4677,7 +4677,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10889 of 11326 game functions (2215876 of 2786206 bytes, 79.53%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 4 new matches, none lost:
@@ -4687,7 +4687,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10885 of 11326 game functions (2215406 of 2786206 bytes, 79.51%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4697,7 +4697,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10884 of 11326 game functions (2214379 of 2786206 bytes, 79.48%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4707,7 +4707,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10883 of 11326 game functions (2211249 of 2786206 bytes, 79.36%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4717,7 +4717,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10882 of 11326 game functions (2211135 of 2786206 bytes, 79.36%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4727,7 +4727,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10881 of 11326 game functions (2209206 of 2786206 bytes, 79.29%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4737,7 +4737,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10880 of 11326 game functions (2205429 of 2786206 bytes, 79.16%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4747,7 +4747,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10879 of 11326 game functions (2204652 of 2786206 bytes, 79.13%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4757,7 +4757,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10878 of 11326 game functions (2202715 of 2786206 bytes, 79.06%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4767,7 +4767,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10877 of 11326 game functions (2201398 of 2786206 bytes, 79.01%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4777,7 +4777,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10876 of 11326 game functions (2201084 of 2786206 bytes, 79.00%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4787,7 +4787,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10875 of 11326 game functions (2200055 of 2786206 bytes, 78.96%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 2 new matches, none lost:
@@ -4797,7 +4797,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10873 of 11326 game functions (2197271 of 2786206 bytes, 78.86%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4807,7 +4807,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10872 of 11326 game functions (2196750 of 2786206 bytes, 78.84%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 2 new matches, none lost:
@@ -4817,7 +4817,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10870 of 11326 game functions (2193336 of 2786206 bytes, 78.72%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 6 new matches, none lost:
@@ -4827,7 +4827,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10864 of 11326 game functions (2187243 of 2786206 bytes, 78.50%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 7 new matches, none lost:
@@ -4837,7 +4837,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10857 of 11326 game functions (2184835 of 2786206 bytes, 78.42%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 7 new matches, none lost:
@@ -4847,7 +4847,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10851 of 11326 game functions (2179482 of 2786206 bytes, 78.22%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4857,7 +4857,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10850 of 11326 game functions (2178246 of 2786206 bytes, 78.18%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 0 new matches, none lost:
@@ -4867,7 +4867,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10850 of 11326 game functions (2178246 of 2786206 bytes, 78.18%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4877,7 +4877,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10849 of 11326 game functions (2177378 of 2786206 bytes, 78.15%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 2 new matches, none lost:
@@ -4887,7 +4887,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10847 of 11326 game functions (2174266 of 2786206 bytes, 78.04%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 0 new matches, none lost:
@@ -4897,7 +4897,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10847 of 11326 game functions (2174266 of 2786206 bytes, 78.04%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 0 new matches, none lost:
@@ -4907,7 +4907,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10847 of 11326 game functions (2174266 of 2786206 bytes, 78.04%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 3 new matches, none lost:
@@ -4917,7 +4917,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10844 of 11326 game functions (2171238 of 2786206 bytes, 77.93%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 0 new matches, none lost:
@@ -4927,7 +4927,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10844 of 11326 game functions (2171238 of 2786206 bytes, 77.93%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 3 new matches, none lost:
@@ -4937,7 +4937,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10841 of 11326 game functions (2167569 of 2786206 bytes, 77.80%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 0 new matches, none lost:
@@ -4947,7 +4947,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10841 of 11326 game functions (2167569 of 2786206 bytes, 77.80%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -4957,7 +4957,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10840 of 11326 game functions (2167279 of 2786206 bytes, 77.79%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 4 new matches, none lost:
@@ -4967,7 +4967,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10836 of 11326 game functions (2164914 of 2786206 bytes, 77.70%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 2 new matches, none lost:
@@ -4977,7 +4977,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10834 of 11326 game functions (2163387 of 2786206 bytes, 77.65%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 0 new matches, none lost:
@@ -4987,7 +4987,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10834 of 11326 game functions (2163387 of 2786206 bytes, 77.65%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 6 new matches, none lost:
@@ -4997,7 +4997,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10828 of 11326 game functions (2160378 of 2786206 bytes, 77.54%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 13 new matches, none lost:
@@ -5007,7 +5007,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10815 of 11326 game functions (2154120 of 2786206 bytes, 77.31%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 11 new matches, none lost:
@@ -5017,7 +5017,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10804 of 11326 game functions (2146289 of 2786206 bytes, 77.03%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 2 new matches, none lost:
@@ -5027,7 +5027,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10802 of 11326 game functions (2144546 of 2786206 bytes, 76.97%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 11 new matches, none lost:
@@ -5037,7 +5037,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10791 of 11326 game functions (2137263 of 2786206 bytes, 76.71%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 16 new matches, none lost:
@@ -5047,7 +5047,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10775 of 11326 game functions (2126381 of 2786206 bytes, 76.32%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -5057,7 +5057,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10774 of 11326 game functions (2124741 of 2786206 bytes, 76.26%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -5067,7 +5067,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10773 of 11326 game functions (2124405 of 2786206 bytes, 76.25%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 3 new matches, none lost:
@@ -5077,7 +5077,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10770 of 11326 game functions (2123725 of 2786206 bytes, 76.22%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 2 new matches, none lost:
@@ -5087,7 +5087,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10768 of 11326 game functions (2123024 of 2786206 bytes, 76.20%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -5097,7 +5097,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10767 of 11326 game functions (2122680 of 2786206 bytes, 76.19%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 3 new matches, none lost:
@@ -5107,7 +5107,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10764 of 11326 game functions (2120854 of 2786206 bytes, 76.12%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 8 new matches, none lost:
@@ -5117,7 +5117,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10756 of 11326 game functions (2113280 of 2786206 bytes, 75.85%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 5 new matches, none lost:
@@ -5127,7 +5127,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10751 of 11326 game functions (2111819 of 2786206 bytes, 75.80%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 2 new matches, none lost:
@@ -5137,7 +5137,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10749 of 11326 game functions (2111106 of 2786206 bytes, 75.77%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 3 new matches, none lost:
@@ -5147,7 +5147,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10746 of 11326 game functions (2108957 of 2786206 bytes, 75.69%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 2 new matches, none lost:
@@ -5157,7 +5157,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10744 of 11326 game functions (2108507 of 2786206 bytes, 75.68%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 21 new matches, none lost:
@@ -5167,7 +5167,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10723 of 11326 game functions (2091773 of 2786206 bytes, 75.08%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 7 new matches, none lost:
@@ -5177,7 +5177,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10716 of 11326 game functions (2089339 of 2786206 bytes, 74.99%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 0 new matches, none lost:
@@ -5187,7 +5187,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10716 of 11326 game functions (2089339 of 2786206 bytes, 74.99%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 2 new matches, none lost:
@@ -5197,7 +5197,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10714 of 11326 game functions (2088466 of 2786206 bytes, 74.96%)
-matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
+matched 1434 of 1436 physics library functions (282112 of 290362 bytes, 97.16%)
 ```
 
 1 new matches, none lost:
@@ -5207,7 +5207,7 @@ matched 1434 of 1436 Havok functions (282112 of 290362 bytes, 97.16%)
 
 ```
 matched 10714 of 11326 game functions (2088466 of 2786206 bytes, 74.96%)
-matched 1433 of 1436 Havok functions (281366 of 290362 bytes, 96.90%)
+matched 1433 of 1436 physics library functions (281366 of 290362 bytes, 96.90%)
 ```
 
 1 new matches, none lost:
@@ -5217,7 +5217,7 @@ matched 1433 of 1436 Havok functions (281366 of 290362 bytes, 96.90%)
 
 ```
 matched 10713 of 11326 game functions (2088025 of 2786206 bytes, 74.94%)
-matched 1433 of 1436 Havok functions (281366 of 290362 bytes, 96.90%)
+matched 1433 of 1436 physics library functions (281366 of 290362 bytes, 96.90%)
 ```
 
 1 new matches, none lost:
@@ -5227,7 +5227,7 @@ matched 1433 of 1436 Havok functions (281366 of 290362 bytes, 96.90%)
 
 ```
 matched 10713 of 11326 game functions (2088025 of 2786206 bytes, 74.94%)
-matched 1432 of 1436 Havok functions (279803 of 290362 bytes, 96.36%)
+matched 1432 of 1436 physics library functions (279803 of 290362 bytes, 96.36%)
 ```
 
 0 new matches, none lost:
@@ -5237,7 +5237,7 @@ matched 1432 of 1436 Havok functions (279803 of 290362 bytes, 96.36%)
 
 ```
 matched 10713 of 11326 game functions (2088025 of 2786206 bytes, 74.94%)
-matched 1432 of 1436 Havok functions (279803 of 290362 bytes, 96.36%)
+matched 1432 of 1436 physics library functions (279803 of 290362 bytes, 96.36%)
 ```
 
 6 new matches, none lost:
@@ -5247,7 +5247,7 @@ matched 1432 of 1436 Havok functions (279803 of 290362 bytes, 96.36%)
 
 ```
 matched 10707 of 11326 game functions (2085013 of 2786206 bytes, 74.83%)
-matched 1432 of 1436 Havok functions (279803 of 290362 bytes, 96.36%)
+matched 1432 of 1436 physics library functions (279803 of 290362 bytes, 96.36%)
 ```
 
 3 new matches, none lost:
@@ -5257,7 +5257,7 @@ matched 1432 of 1436 Havok functions (279803 of 290362 bytes, 96.36%)
 
 ```
 matched 10704 of 11326 game functions (2081659 of 2786206 bytes, 74.71%)
-matched 1432 of 1436 Havok functions (279803 of 290362 bytes, 96.36%)
+matched 1432 of 1436 physics library functions (279803 of 290362 bytes, 96.36%)
 ```
 
 1 new matches, none lost:
@@ -5267,7 +5267,7 @@ matched 1432 of 1436 Havok functions (279803 of 290362 bytes, 96.36%)
 
 ```
 matched 10704 of 11326 game functions (2081659 of 2786206 bytes, 74.71%)
-matched 1431 of 1436 Havok functions (279426 of 290362 bytes, 96.23%)
+matched 1431 of 1436 physics library functions (279426 of 290362 bytes, 96.23%)
 ```
 
 7 new matches, none lost:
@@ -5277,7 +5277,7 @@ matched 1431 of 1436 Havok functions (279426 of 290362 bytes, 96.23%)
 
 ```
 matched 10697 of 11326 game functions (2076336 of 2786206 bytes, 74.52%)
-matched 1431 of 1436 Havok functions (279426 of 290362 bytes, 96.23%)
+matched 1431 of 1436 physics library functions (279426 of 290362 bytes, 96.23%)
 ```
 
 1 new matches, none lost:
@@ -5287,7 +5287,7 @@ matched 1431 of 1436 Havok functions (279426 of 290362 bytes, 96.23%)
 
 ```
 matched 10697 of 11326 game functions (2076336 of 2786206 bytes, 74.52%)
-matched 1430 of 1436 Havok functions (276302 of 290362 bytes, 95.16%)
+matched 1430 of 1436 physics library functions (276302 of 290362 bytes, 95.16%)
 ```
 
 1 new matches, none lost:
@@ -5297,7 +5297,7 @@ matched 1430 of 1436 Havok functions (276302 of 290362 bytes, 95.16%)
 
 ```
 matched 10697 of 11326 game functions (2076336 of 2786206 bytes, 74.52%)
-matched 1429 of 1436 Havok functions (276047 of 290362 bytes, 95.07%)
+matched 1429 of 1436 physics library functions (276047 of 290362 bytes, 95.07%)
 ```
 
 2 new matches, none lost:
@@ -5307,7 +5307,7 @@ matched 1429 of 1436 Havok functions (276047 of 290362 bytes, 95.07%)
 
 ```
 matched 10697 of 11326 game functions (2076336 of 2786206 bytes, 74.52%)
-matched 1427 of 1436 Havok functions (272679 of 290362 bytes, 93.91%)
+matched 1427 of 1436 physics library functions (272679 of 290362 bytes, 93.91%)
 ```
 
 0 new matches, none lost:
@@ -5317,7 +5317,7 @@ matched 1427 of 1436 Havok functions (272679 of 290362 bytes, 93.91%)
 
 ```
 matched 10697 of 11326 game functions (2076336 of 2786206 bytes, 74.52%)
-matched 1427 of 1436 Havok functions (272679 of 290362 bytes, 93.91%)
+matched 1427 of 1436 physics library functions (272679 of 290362 bytes, 93.91%)
 ```
 
 13 new matches, none lost:
@@ -5327,7 +5327,7 @@ matched 1427 of 1436 Havok functions (272679 of 290362 bytes, 93.91%)
 
 ```
 matched 10685 of 11326 game functions (2071632 of 2786206 bytes, 74.35%)
-matched 1427 of 1436 Havok functions (272679 of 290362 bytes, 93.91%)
+matched 1427 of 1436 physics library functions (272679 of 290362 bytes, 93.91%)
 ```
 
 2 new matches, none lost:
@@ -5337,7 +5337,7 @@ matched 1427 of 1436 Havok functions (272679 of 290362 bytes, 93.91%)
 
 ```
 matched 10685 of 11326 game functions (2071632 of 2786206 bytes, 74.35%)
-matched 1425 of 1436 Havok functions (266353 of 290362 bytes, 91.73%)
+matched 1425 of 1436 physics library functions (266353 of 290362 bytes, 91.73%)
 ```
 
 11 new matches, none lost:
@@ -5347,7 +5347,7 @@ matched 1425 of 1436 Havok functions (266353 of 290362 bytes, 91.73%)
 
 ```
 matched 10684 of 11326 game functions (2071313 of 2786206 bytes, 74.34%)
-matched 1415 of 1436 Havok functions (253478 of 290362 bytes, 87.30%)
+matched 1415 of 1436 physics library functions (253478 of 290362 bytes, 87.30%)
 ```
 
 9 new matches, none lost:
@@ -5357,7 +5357,7 @@ matched 1415 of 1436 Havok functions (253478 of 290362 bytes, 87.30%)
 
 ```
 matched 10676 of 11326 game functions (2066727 of 2786206 bytes, 74.18%)
-matched 1415 of 1436 Havok functions (253478 of 290362 bytes, 87.30%)
+matched 1415 of 1436 physics library functions (253478 of 290362 bytes, 87.30%)
 ```
 
 0 new matches, none lost:
@@ -5367,7 +5367,7 @@ matched 1415 of 1436 Havok functions (253478 of 290362 bytes, 87.30%)
 
 ```
 matched 10676 of 11326 game functions (2066727 of 2786206 bytes, 74.18%)
-matched 1415 of 1436 Havok functions (253478 of 290362 bytes, 87.30%)
+matched 1415 of 1436 physics library functions (253478 of 290362 bytes, 87.30%)
 ```
 
 1 new matches, none lost:
@@ -5377,7 +5377,7 @@ matched 1415 of 1436 Havok functions (253478 of 290362 bytes, 87.30%)
 
 ```
 matched 10676 of 11326 game functions (2066727 of 2786206 bytes, 74.18%)
-matched 1414 of 1436 Havok functions (253009 of 290362 bytes, 87.14%)
+matched 1414 of 1436 physics library functions (253009 of 290362 bytes, 87.14%)
 ```
 
 1 new matches, none lost:
@@ -5387,7 +5387,7 @@ matched 1414 of 1436 Havok functions (253009 of 290362 bytes, 87.14%)
 
 ```
 matched 10676 of 11326 game functions (2066727 of 2786206 bytes, 74.18%)
-matched 1413 of 1436 Havok functions (252874 of 290362 bytes, 87.09%)
+matched 1413 of 1436 physics library functions (252874 of 290362 bytes, 87.09%)
 ```
 
 5 new matches, none lost:
@@ -5397,7 +5397,7 @@ matched 1413 of 1436 Havok functions (252874 of 290362 bytes, 87.09%)
 
 ```
 matched 10676 of 11326 game functions (2066727 of 2786206 bytes, 74.18%)
-matched 1408 of 1436 Havok functions (248373 of 290362 bytes, 85.54%)
+matched 1408 of 1436 physics library functions (248373 of 290362 bytes, 85.54%)
 ```
 
 1 new matches, none lost:
@@ -5407,7 +5407,7 @@ matched 1408 of 1436 Havok functions (248373 of 290362 bytes, 85.54%)
 
 ```
 matched 10676 of 11326 game functions (2066727 of 2786206 bytes, 74.18%)
-matched 1407 of 1436 Havok functions (246780 of 290362 bytes, 84.99%)
+matched 1407 of 1436 physics library functions (246780 of 290362 bytes, 84.99%)
 ```
 
 14 new matches, none lost:
@@ -5417,7 +5417,7 @@ matched 1407 of 1436 Havok functions (246780 of 290362 bytes, 84.99%)
 
 ```
 matched 10676 of 11326 game functions (2066727 of 2786206 bytes, 74.18%)
-matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
+matched 1393 of 1436 physics library functions (235288 of 290362 bytes, 81.03%)
 ```
 
 0 new matches, none lost:
@@ -5427,7 +5427,7 @@ matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
 
 ```
 matched 10676 of 11326 game functions (2066727 of 2786206 bytes, 74.18%)
-matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
+matched 1393 of 1436 physics library functions (235288 of 290362 bytes, 81.03%)
 ```
 
 6 new matches, none lost:
@@ -5437,7 +5437,7 @@ matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
 
 ```
 matched 10670 of 11326 game functions (2063487 of 2786206 bytes, 74.06%)
-matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
+matched 1393 of 1436 physics library functions (235288 of 290362 bytes, 81.03%)
 ```
 
 0 new matches, none lost:
@@ -5447,7 +5447,7 @@ matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
 
 ```
 matched 10670 of 11326 game functions (2063487 of 2786206 bytes, 74.06%)
-matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
+matched 1393 of 1436 physics library functions (235288 of 290362 bytes, 81.03%)
 ```
 
 5 new matches, none lost:
@@ -5457,7 +5457,7 @@ matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
 
 ```
 matched 10665 of 11326 game functions (2061367 of 2786206 bytes, 73.98%)
-matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
+matched 1393 of 1436 physics library functions (235288 of 290362 bytes, 81.03%)
 ```
 
 0 new matches, none lost:
@@ -5467,7 +5467,7 @@ matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
 
 ```
 matched 10665 of 11326 game functions (2061367 of 2786206 bytes, 73.98%)
-matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
+matched 1393 of 1436 physics library functions (235288 of 290362 bytes, 81.03%)
 ```
 
 3 new matches, none lost:
@@ -5477,7 +5477,7 @@ matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
 
 ```
 matched 10662 of 11326 game functions (2060404 of 2786206 bytes, 73.95%)
-matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
+matched 1393 of 1436 physics library functions (235288 of 290362 bytes, 81.03%)
 ```
 
 8 new matches, none lost:
@@ -5487,7 +5487,7 @@ matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
 
 ```
 matched 10654 of 11326 game functions (2054373 of 2786206 bytes, 73.73%)
-matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
+matched 1393 of 1436 physics library functions (235288 of 290362 bytes, 81.03%)
 ```
 
 0 new matches, none lost:
@@ -5497,7 +5497,7 @@ matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
 
 ```
 matched 10654 of 11326 game functions (2054373 of 2786206 bytes, 73.73%)
-matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
+matched 1393 of 1436 physics library functions (235288 of 290362 bytes, 81.03%)
 ```
 
 1 new matches, none lost:
@@ -5507,7 +5507,7 @@ matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
 
 ```
 matched 10653 of 11326 game functions (2054229 of 2786206 bytes, 73.73%)
-matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
+matched 1393 of 1436 physics library functions (235288 of 290362 bytes, 81.03%)
 ```
 
 1 new matches, none lost:
@@ -5517,7 +5517,7 @@ matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
 
 ```
 matched 10652 of 11326 game functions (2053822 of 2786206 bytes, 73.71%)
-matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
+matched 1393 of 1436 physics library functions (235288 of 290362 bytes, 81.03%)
 ```
 
 2 new matches, 0x41640 lost, the layout-only /GL match the maintainer accepted losing on 11-04:
@@ -5527,7 +5527,7 @@ matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
 
 ```
 matched 10651 of 11326 game functions (2053692 of 2786206 bytes, 73.71%)
-matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
+matched 1393 of 1436 physics library functions (235288 of 290362 bytes, 81.03%)
 ```
 
 2 new matches, none lost:
@@ -5537,7 +5537,7 @@ matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
 
 ```
 matched 10649 of 11326 game functions (2052040 of 2786206 bytes, 73.65%)
-matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
+matched 1393 of 1436 physics library functions (235288 of 290362 bytes, 81.03%)
 ```
 
 1 new matches, none lost:
@@ -5547,7 +5547,7 @@ matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
 
 ```
 matched 10648 of 11326 game functions (2051151 of 2786206 bytes, 73.62%)
-matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
+matched 1393 of 1436 physics library functions (235288 of 290362 bytes, 81.03%)
 ```
 
 1 new matches, none lost:
@@ -5557,7 +5557,7 @@ matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
 
 ```
 matched 10647 of 11326 game functions (2050948 of 2786206 bytes, 73.61%)
-matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
+matched 1393 of 1436 physics library functions (235288 of 290362 bytes, 81.03%)
 ```
 
 0 new matches, none lost:
@@ -5567,7 +5567,7 @@ matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
 
 ```
 matched 10647 of 11326 game functions (2050948 of 2786206 bytes, 73.61%)
-matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
+matched 1393 of 1436 physics library functions (235288 of 290362 bytes, 81.03%)
 ```
 
 1 new matches, none lost:
@@ -5577,7 +5577,7 @@ matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
 
 ```
 matched 10646 of 11326 game functions (2049568 of 2786206 bytes, 73.56%)
-matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
+matched 1393 of 1436 physics library functions (235288 of 290362 bytes, 81.03%)
 ```
 
 1 new matches, lost 0x41640 only (the link-order-fragile function the maintainer accepted losing on 11-04):
@@ -5587,7 +5587,7 @@ matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
 
 ```
 matched 10646 of 11326 game functions (2049982 of 2786206 bytes, 73.58%)
-matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
+matched 1393 of 1436 physics library functions (235288 of 290362 bytes, 81.03%)
 ```
 
 1 new matches, none lost:
@@ -5597,7 +5597,7 @@ matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
 
 ```
 matched 10645 of 11326 game functions (2049730 of 2786206 bytes, 73.57%)
-matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
+matched 1393 of 1436 physics library functions (235288 of 290362 bytes, 81.03%)
 ```
 
 0 new matches, none lost:
@@ -5607,7 +5607,7 @@ matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
 
 ```
 matched 10645 of 11326 game functions (2049730 of 2786206 bytes, 73.57%)
-matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
+matched 1393 of 1436 physics library functions (235288 of 290362 bytes, 81.03%)
 ```
 
 1 new matches, none lost:
@@ -5617,7 +5617,7 @@ matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
 
 ```
 matched 10644 of 11326 game functions (2049201 of 2786206 bytes, 73.55%)
-matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
+matched 1393 of 1436 physics library functions (235288 of 290362 bytes, 81.03%)
 ```
 
 1 new matches, none lost:
@@ -5627,7 +5627,7 @@ matched 1393 of 1436 Havok functions (235288 of 290362 bytes, 81.03%)
 
 ```
 matched 10644 of 11326 game functions (2049201 of 2786206 bytes, 73.55%)
-matched 1392 of 1436 Havok functions (233001 of 290362 bytes, 80.25%)
+matched 1392 of 1436 physics library functions (233001 of 290362 bytes, 80.25%)
 ```
 
 0 new matches, none lost:
@@ -5637,7 +5637,7 @@ matched 1392 of 1436 Havok functions (233001 of 290362 bytes, 80.25%)
 
 ```
 matched 10644 of 11326 game functions (2049201 of 2786206 bytes, 73.55%)
-matched 1392 of 1436 Havok functions (233001 of 290362 bytes, 80.25%)
+matched 1392 of 1436 physics library functions (233001 of 290362 bytes, 80.25%)
 ```
 
 2 new matches, none lost:
@@ -5647,7 +5647,7 @@ matched 1392 of 1436 Havok functions (233001 of 290362 bytes, 80.25%)
 
 ```
 matched 10644 of 11326 game functions (2049201 of 2786206 bytes, 73.55%)
-matched 1390 of 1436 Havok functions (228497 of 290362 bytes, 78.69%)
+matched 1390 of 1436 physics library functions (228497 of 290362 bytes, 78.69%)
 ```
 
 2 new matches, none lost:
@@ -5657,7 +5657,7 @@ matched 1390 of 1436 Havok functions (228497 of 290362 bytes, 78.69%)
 
 ```
 matched 10644 of 11326 game functions (2049201 of 2786206 bytes, 73.55%)
-matched 1388 of 1436 Havok functions (226602 of 290362 bytes, 78.04%)
+matched 1388 of 1436 physics library functions (226602 of 290362 bytes, 78.04%)
 ```
 
 2 new matches, none lost:
@@ -5667,7 +5667,7 @@ matched 1388 of 1436 Havok functions (226602 of 290362 bytes, 78.04%)
 
 ```
 matched 10644 of 11326 game functions (2049201 of 2786206 bytes, 73.55%)
-matched 1386 of 1436 Havok functions (222649 of 290362 bytes, 76.68%)
+matched 1386 of 1436 physics library functions (222649 of 290362 bytes, 76.68%)
 ```
 
 2 new matches, none lost:
@@ -5677,7 +5677,7 @@ matched 1386 of 1436 Havok functions (222649 of 290362 bytes, 76.68%)
 
 ```
 matched 10644 of 11326 game functions (2049201 of 2786206 bytes, 73.55%)
-matched 1384 of 1436 Havok functions (218403 of 290362 bytes, 75.22%)
+matched 1384 of 1436 physics library functions (218403 of 290362 bytes, 75.22%)
 ```
 
 1 new matches, none lost:
@@ -5687,7 +5687,7 @@ matched 1384 of 1436 Havok functions (218403 of 290362 bytes, 75.22%)
 
 ```
 matched 10643 of 11326 game functions (2048603 of 2786206 bytes, 73.53%)
-matched 1384 of 1436 Havok functions (218403 of 290362 bytes, 75.22%)
+matched 1384 of 1436 physics library functions (218403 of 290362 bytes, 75.22%)
 ```
 
 4 new matches, none lost:
@@ -5697,7 +5697,7 @@ matched 1384 of 1436 Havok functions (218403 of 290362 bytes, 75.22%)
 
 ```
 matched 10643 of 11326 game functions (2048603 of 2786206 bytes, 73.53%)
-matched 1380 of 1436 Havok functions (215347 of 290362 bytes, 74.17%)
+matched 1380 of 1436 physics library functions (215347 of 290362 bytes, 74.17%)
 ```
 
 0 new matches, none lost:
@@ -5707,7 +5707,7 @@ matched 1380 of 1436 Havok functions (215347 of 290362 bytes, 74.17%)
 
 ```
 matched 10643 of 11326 game functions (2048603 of 2786206 bytes, 73.53%)
-matched 1380 of 1436 Havok functions (215347 of 290362 bytes, 74.17%)
+matched 1380 of 1436 physics library functions (215347 of 290362 bytes, 74.17%)
 ```
 
 2 new matches, none lost:
@@ -5717,7 +5717,7 @@ matched 1380 of 1436 Havok functions (215347 of 290362 bytes, 74.17%)
 
 ```
 matched 10643 of 11326 game functions (2048603 of 2786206 bytes, 73.53%)
-matched 1378 of 1436 Havok functions (213511 of 290362 bytes, 73.53%)
+matched 1378 of 1436 physics library functions (213511 of 290362 bytes, 73.53%)
 ```
 
 2 new matches, none lost:
@@ -5727,7 +5727,7 @@ matched 1378 of 1436 Havok functions (213511 of 290362 bytes, 73.53%)
 
 ```
 matched 10642 of 11326 game functions (2048354 of 2786206 bytes, 73.52%)
-matched 1377 of 1436 Havok functions (213128 of 290362 bytes, 73.40%)
+matched 1377 of 1436 physics library functions (213128 of 290362 bytes, 73.40%)
 ```
 
 0 new matches, none lost:
@@ -5737,7 +5737,7 @@ matched 1377 of 1436 Havok functions (213128 of 290362 bytes, 73.40%)
 
 ```
 matched 10642 of 11326 game functions (2048354 of 2786206 bytes, 73.52%)
-matched 1377 of 1436 Havok functions (213128 of 290362 bytes, 73.40%)
+matched 1377 of 1436 physics library functions (213128 of 290362 bytes, 73.40%)
 ```
 
 2 new matches, none lost:
@@ -5747,7 +5747,7 @@ matched 1377 of 1436 Havok functions (213128 of 290362 bytes, 73.40%)
 
 ```
 matched 10642 of 11326 game functions (2048354 of 2786206 bytes, 73.52%)
-matched 1375 of 1436 Havok functions (212369 of 290362 bytes, 73.14%)
+matched 1375 of 1436 physics library functions (212369 of 290362 bytes, 73.14%)
 ```
 
 3 new matches, none lost:
@@ -5757,7 +5757,7 @@ matched 1375 of 1436 Havok functions (212369 of 290362 bytes, 73.14%)
 
 ```
 matched 10642 of 11326 game functions (2048354 of 2786206 bytes, 73.52%)
-matched 1372 of 1436 Havok functions (211166 of 290362 bytes, 72.73%)
+matched 1372 of 1436 physics library functions (211166 of 290362 bytes, 72.73%)
 ```
 
 4 new matches, none lost:
@@ -5767,7 +5767,7 @@ matched 1372 of 1436 Havok functions (211166 of 290362 bytes, 72.73%)
 
 ```
 matched 10642 of 11326 game functions (2048354 of 2786206 bytes, 73.52%)
-matched 1368 of 1436 Havok functions (209010 of 290362 bytes, 71.98%)
+matched 1368 of 1436 physics library functions (209010 of 290362 bytes, 71.98%)
 ```
 
 4 new matches, none lost:
@@ -5777,7 +5777,7 @@ matched 1368 of 1436 Havok functions (209010 of 290362 bytes, 71.98%)
 
 ```
 matched 10642 of 11326 game functions (2048354 of 2786206 bytes, 73.52%)
-matched 1364 of 1436 Havok functions (207446 of 290362 bytes, 71.44%)
+matched 1364 of 1436 physics library functions (207446 of 290362 bytes, 71.44%)
 ```
 
 3 new matches, none lost:
@@ -5787,7 +5787,7 @@ matched 1364 of 1436 Havok functions (207446 of 290362 bytes, 71.44%)
 
 ```
 matched 10639 of 11326 game functions (2046739 of 2786206 bytes, 73.46%)
-matched 1364 of 1436 Havok functions (207446 of 290362 bytes, 71.44%)
+matched 1364 of 1436 physics library functions (207446 of 290362 bytes, 71.44%)
 ```
 
 0 new matches, none lost:
@@ -5797,7 +5797,7 @@ matched 1364 of 1436 Havok functions (207446 of 290362 bytes, 71.44%)
 
 ```
 matched 10639 of 11326 game functions (2046739 of 2786206 bytes, 73.46%)
-matched 1364 of 1436 Havok functions (207446 of 290362 bytes, 71.44%)
+matched 1364 of 1436 physics library functions (207446 of 290362 bytes, 71.44%)
 ```
 
 8 new matches, none lost:
@@ -5807,7 +5807,7 @@ matched 1364 of 1436 Havok functions (207446 of 290362 bytes, 71.44%)
 
 ```
 matched 10639 of 11326 game functions (2046739 of 2786206 bytes, 73.46%)
-matched 1356 of 1436 Havok functions (201860 of 290362 bytes, 69.52%)
+matched 1356 of 1436 physics library functions (201860 of 290362 bytes, 69.52%)
 ```
 
 0 new matches, none lost:
@@ -5817,7 +5817,7 @@ matched 1356 of 1436 Havok functions (201860 of 290362 bytes, 69.52%)
 
 ```
 matched 10639 of 11326 game functions (2046739 of 2786206 bytes, 73.46%)
-matched 1356 of 1436 Havok functions (201860 of 290362 bytes, 69.52%)
+matched 1356 of 1436 physics library functions (201860 of 290362 bytes, 69.52%)
 ```
 
 0 new matches, none lost:
@@ -5827,7 +5827,7 @@ matched 1356 of 1436 Havok functions (201860 of 290362 bytes, 69.52%)
 
 ```
 matched 10639 of 11326 game functions (2046739 of 2786206 bytes, 73.46%)
-matched 1356 of 1436 Havok functions (201860 of 290362 bytes, 69.52%)
+matched 1356 of 1436 physics library functions (201860 of 290362 bytes, 69.52%)
 ```
 
 2 new matches, none lost:
@@ -5837,7 +5837,7 @@ matched 1356 of 1436 Havok functions (201860 of 290362 bytes, 69.52%)
 
 ```
 matched 10639 of 11326 game functions (2046739 of 2786206 bytes, 73.46%)
-matched 1354 of 1436 Havok functions (201109 of 290362 bytes, 69.26%)
+matched 1354 of 1436 physics library functions (201109 of 290362 bytes, 69.26%)
 ```
 
 1 new matches, none lost:
@@ -5847,7 +5847,7 @@ matched 1354 of 1436 Havok functions (201109 of 290362 bytes, 69.26%)
 
 ```
 matched 10639 of 11326 game functions (2046739 of 2786206 bytes, 73.46%)
-matched 1353 of 1436 Havok functions (201021 of 290362 bytes, 69.23%)
+matched 1353 of 1436 physics library functions (201021 of 290362 bytes, 69.23%)
 ```
 
 2 new matches, none lost:
@@ -5857,7 +5857,7 @@ matched 1353 of 1436 Havok functions (201021 of 290362 bytes, 69.23%)
 
 ```
 matched 10637 of 11326 game functions (2046167 of 2786206 bytes, 73.44%)
-matched 1353 of 1436 Havok functions (201021 of 290362 bytes, 69.23%)
+matched 1353 of 1436 physics library functions (201021 of 290362 bytes, 69.23%)
 ```
 
 4 new matches, none lost:
@@ -5867,7 +5867,7 @@ matched 1353 of 1436 Havok functions (201021 of 290362 bytes, 69.23%)
 
 ```
 matched 10633 of 11326 game functions (2045310 of 2786206 bytes, 73.41%)
-matched 1353 of 1436 Havok functions (201021 of 290362 bytes, 69.23%)
+matched 1353 of 1436 physics library functions (201021 of 290362 bytes, 69.23%)
 ```
 
 0 new matches, none lost:
@@ -5877,7 +5877,7 @@ matched 1353 of 1436 Havok functions (201021 of 290362 bytes, 69.23%)
 
 ```
 matched 10633 of 11326 game functions (2045310 of 2786206 bytes, 73.41%)
-matched 1353 of 1436 Havok functions (201021 of 290362 bytes, 69.23%)
+matched 1353 of 1436 physics library functions (201021 of 290362 bytes, 69.23%)
 ```
 
 1 new matches, none lost:
@@ -5887,7 +5887,7 @@ matched 1353 of 1436 Havok functions (201021 of 290362 bytes, 69.23%)
 
 ```
 matched 10632 of 11326 game functions (2043375 of 2786206 bytes, 73.34%)
-matched 1353 of 1436 Havok functions (201021 of 290362 bytes, 69.23%)
+matched 1353 of 1436 physics library functions (201021 of 290362 bytes, 69.23%)
 ```
 
 0 new matches, none lost:
@@ -5897,7 +5897,7 @@ matched 1353 of 1436 Havok functions (201021 of 290362 bytes, 69.23%)
 
 ```
 matched 10632 of 11326 game functions (2043375 of 2786206 bytes, 73.34%)
-matched 1353 of 1436 Havok functions (201021 of 290362 bytes, 69.23%)
+matched 1353 of 1436 physics library functions (201021 of 290362 bytes, 69.23%)
 ```
 
 0 new matches, none lost:
@@ -5907,7 +5907,7 @@ matched 1353 of 1436 Havok functions (201021 of 290362 bytes, 69.23%)
 
 ```
 matched 10632 of 11326 game functions (2043375 of 2786206 bytes, 73.34%)
-matched 1353 of 1436 Havok functions (201021 of 290362 bytes, 69.23%)
+matched 1353 of 1436 physics library functions (201021 of 290362 bytes, 69.23%)
 ```
 
 1 new matches, none lost:
@@ -5917,7 +5917,7 @@ matched 1353 of 1436 Havok functions (201021 of 290362 bytes, 69.23%)
 
 ```
 matched 10631 of 11326 game functions (2042384 of 2786206 bytes, 73.30%)
-matched 1353 of 1436 Havok functions (201021 of 290362 bytes, 69.23%)
+matched 1353 of 1436 physics library functions (201021 of 290362 bytes, 69.23%)
 ```
 
 1 new matches, none lost:
@@ -5927,7 +5927,7 @@ matched 1353 of 1436 Havok functions (201021 of 290362 bytes, 69.23%)
 
 ```
 matched 10631 of 11326 game functions (2042384 of 2786206 bytes, 73.30%)
-matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
+matched 1352 of 1436 physics library functions (200891 of 290362 bytes, 69.19%)
 ```
 
 0 new matches, none lost:
@@ -5937,7 +5937,7 @@ matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
 
 ```
 matched 10631 of 11326 game functions (2042384 of 2786206 bytes, 73.30%)
-matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
+matched 1352 of 1436 physics library functions (200891 of 290362 bytes, 69.19%)
 ```
 
 1 new matches, none lost:
@@ -5947,7 +5947,7 @@ matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
 
 ```
 matched 10630 of 11326 game functions (2040976 of 2786206 bytes, 73.25%)
-matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
+matched 1352 of 1436 physics library functions (200891 of 290362 bytes, 69.19%)
 ```
 
 1 new matches, none lost:
@@ -5957,7 +5957,7 @@ matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
 
 ```
 matched 10629 of 11326 game functions (2039460 of 2786206 bytes, 73.20%)
-matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
+matched 1352 of 1436 physics library functions (200891 of 290362 bytes, 69.19%)
 ```
 
 1 new matches, none lost:
@@ -5967,7 +5967,7 @@ matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
 
 ```
 matched 10628 of 11326 game functions (2038992 of 2786206 bytes, 73.18%)
-matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
+matched 1352 of 1436 physics library functions (200891 of 290362 bytes, 69.19%)
 ```
 
 0 new matches, none lost:
@@ -5977,7 +5977,7 @@ matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
 
 ```
 matched 10628 of 11326 game functions (2038992 of 2786206 bytes, 73.18%)
-matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
+matched 1352 of 1436 physics library functions (200891 of 290362 bytes, 69.19%)
 ```
 
 3 new matches, none lost:
@@ -5987,7 +5987,7 @@ matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
 
 ```
 matched 10625 of 11326 game functions (2036701 of 2786206 bytes, 73.10%)
-matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
+matched 1352 of 1436 physics library functions (200891 of 290362 bytes, 69.19%)
 ```
 
 1 new matches, none lost:
@@ -5997,7 +5997,7 @@ matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
 
 ```
 matched 10624 of 11326 game functions (2036441 of 2786206 bytes, 73.09%)
-matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
+matched 1352 of 1436 physics library functions (200891 of 290362 bytes, 69.19%)
 ```
 
 0 new matches, none lost:
@@ -6007,7 +6007,7 @@ matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
 
 ```
 matched 10624 of 11326 game functions (2036441 of 2786206 bytes, 73.09%)
-matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
+matched 1352 of 1436 physics library functions (200891 of 290362 bytes, 69.19%)
 ```
 
 1 new matches, none lost:
@@ -6017,7 +6017,7 @@ matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
 
 ```
 matched 10623 of 11326 game functions (2036352 of 2786206 bytes, 73.09%)
-matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
+matched 1352 of 1436 physics library functions (200891 of 290362 bytes, 69.19%)
 ```
 
 0 new matches, none lost:
@@ -6027,7 +6027,7 @@ matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
 
 ```
 matched 10623 of 11326 game functions (2036352 of 2786206 bytes, 73.09%)
-matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
+matched 1352 of 1436 physics library functions (200891 of 290362 bytes, 69.19%)
 ```
 
 1 new matches, none lost:
@@ -6037,7 +6037,7 @@ matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
 
 ```
 matched 10623 of 11326 game functions (2037266 of 2786206 bytes, 73.12%)
-matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
+matched 1352 of 1436 physics library functions (200891 of 290362 bytes, 69.19%)
 ```
 
 1 new matches, none lost:
@@ -6047,7 +6047,7 @@ matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
 
 ```
 matched 10622 of 11326 game functions (2036996 of 2786206 bytes, 73.11%)
-matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
+matched 1352 of 1436 physics library functions (200891 of 290362 bytes, 69.19%)
 ```
 
 0 new matches, none lost:
@@ -6057,7 +6057,7 @@ matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
 
 ```
 matched 10622 of 11326 game functions (2036996 of 2786206 bytes, 73.11%)
-matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
+matched 1352 of 1436 physics library functions (200891 of 290362 bytes, 69.19%)
 ```
 
 0 new matches, none lost:
@@ -6067,7 +6067,7 @@ matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
 
 ```
 matched 10622 of 11326 game functions (2036996 of 2786206 bytes, 73.11%)
-matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
+matched 1352 of 1436 physics library functions (200891 of 290362 bytes, 69.19%)
 ```
 
 0 new matches, none lost:
@@ -6077,7 +6077,7 @@ matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
 
 ```
 matched 10622 of 11326 game functions (2036996 of 2786206 bytes, 73.11%)
-matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
+matched 1352 of 1436 physics library functions (200891 of 290362 bytes, 69.19%)
 ```
 
 0 new matches, none lost:
@@ -6087,7 +6087,7 @@ matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
 
 ```
 matched 10622 of 11326 game functions (2036996 of 2786206 bytes, 73.11%)
-matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
+matched 1352 of 1436 physics library functions (200891 of 290362 bytes, 69.19%)
 ```
 
 2 new matches, none lost:
@@ -6097,7 +6097,7 @@ matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
 
 ```
 matched 10620 of 11326 game functions (2036228 of 2786206 bytes, 73.08%)
-matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
+matched 1352 of 1436 physics library functions (200891 of 290362 bytes, 69.19%)
 ```
 
 7 new matches, none lost:
@@ -6107,7 +6107,7 @@ matched 1352 of 1436 Havok functions (200891 of 290362 bytes, 69.19%)
 
 ```
 matched 10620 of 11326 game functions (2036228 of 2786206 bytes, 73.08%)
-matched 1345 of 1436 Havok functions (198690 of 290362 bytes, 68.43%)
+matched 1345 of 1436 physics library functions (198690 of 290362 bytes, 68.43%)
 ```
 
 0 new matches, none lost:
@@ -6117,7 +6117,7 @@ matched 1345 of 1436 Havok functions (198690 of 290362 bytes, 68.43%)
 
 ```
 matched 10620 of 11326 game functions (2036228 of 2786206 bytes, 73.08%)
-matched 1345 of 1436 Havok functions (198690 of 290362 bytes, 68.43%)
+matched 1345 of 1436 physics library functions (198690 of 290362 bytes, 68.43%)
 ```
 
 0 new matches, none lost:
@@ -6127,7 +6127,7 @@ matched 1345 of 1436 Havok functions (198690 of 290362 bytes, 68.43%)
 
 ```
 matched 10620 of 11326 game functions (2036228 of 2786206 bytes, 73.08%)
-matched 1345 of 1436 Havok functions (198690 of 290362 bytes, 68.43%)
+matched 1345 of 1436 physics library functions (198690 of 290362 bytes, 68.43%)
 ```
 
 0 new matches, none lost:
@@ -6137,7 +6137,7 @@ matched 1345 of 1436 Havok functions (198690 of 290362 bytes, 68.43%)
 
 ```
 matched 10620 of 11326 game functions (2036228 of 2786206 bytes, 73.08%)
-matched 1345 of 1436 Havok functions (198690 of 290362 bytes, 68.43%)
+matched 1345 of 1436 physics library functions (198690 of 290362 bytes, 68.43%)
 ```
 
 0 new matches, none lost:
@@ -6147,7 +6147,7 @@ matched 1345 of 1436 Havok functions (198690 of 290362 bytes, 68.43%)
 
 ```
 matched 10620 of 11326 game functions (2036228 of 2786206 bytes, 73.08%)
-matched 1345 of 1436 Havok functions (198690 of 290362 bytes, 68.43%)
+matched 1345 of 1436 physics library functions (198690 of 290362 bytes, 68.43%)
 ```
 
 4 new matches, none lost:
@@ -6157,7 +6157,7 @@ matched 1345 of 1436 Havok functions (198690 of 290362 bytes, 68.43%)
 
 ```
 matched 10616 of 11326 game functions (2032419 of 2786206 bytes, 72.95%)
-matched 1345 of 1436 Havok functions (198690 of 290362 bytes, 68.43%)
+matched 1345 of 1436 physics library functions (198690 of 290362 bytes, 68.43%)
 ```
 
 0 new matches, none lost:
@@ -6167,7 +6167,7 @@ matched 1345 of 1436 Havok functions (198690 of 290362 bytes, 68.43%)
 
 ```
 matched 10616 of 11326 game functions (2032419 of 2786206 bytes, 72.95%)
-matched 1345 of 1436 Havok functions (198690 of 290362 bytes, 68.43%)
+matched 1345 of 1436 physics library functions (198690 of 290362 bytes, 68.43%)
 ```
 
 2 new matches, none lost:
@@ -6177,7 +6177,7 @@ matched 1345 of 1436 Havok functions (198690 of 290362 bytes, 68.43%)
 
 ```
 matched 10614 of 11326 game functions (2032102 of 2786206 bytes, 72.93%)
-matched 1345 of 1436 Havok functions (198690 of 290362 bytes, 68.43%)
+matched 1345 of 1436 physics library functions (198690 of 290362 bytes, 68.43%)
 ```
 
 0 new matches, none lost:
@@ -6187,7 +6187,7 @@ matched 1345 of 1436 Havok functions (198690 of 290362 bytes, 68.43%)
 
 ```
 matched 10614 of 11326 game functions (2032102 of 2786206 bytes, 72.93%)
-matched 1345 of 1436 Havok functions (198690 of 290362 bytes, 68.43%)
+matched 1345 of 1436 physics library functions (198690 of 290362 bytes, 68.43%)
 ```
 
 3 new matches, none lost:
@@ -6197,7 +6197,7 @@ matched 1345 of 1436 Havok functions (198690 of 290362 bytes, 68.43%)
 
 ```
 matched 10611 of 11326 game functions (2030311 of 2786206 bytes, 72.87%)
-matched 1345 of 1436 Havok functions (198690 of 290362 bytes, 68.43%)
+matched 1345 of 1436 physics library functions (198690 of 290362 bytes, 68.43%)
 ```
 
 2 new matches, none lost:
@@ -6207,7 +6207,7 @@ matched 1345 of 1436 Havok functions (198690 of 290362 bytes, 68.43%)
 
 ```
 matched 10609 of 11326 game functions (2028392 of 2786206 bytes, 72.80%)
-matched 1345 of 1436 Havok functions (198690 of 290362 bytes, 68.43%)
+matched 1345 of 1436 physics library functions (198690 of 290362 bytes, 68.43%)
 ```
 
 1 new matches, none lost:
@@ -6217,7 +6217,7 @@ matched 1345 of 1436 Havok functions (198690 of 290362 bytes, 68.43%)
 
 ```
 matched 10608 of 11326 game functions (2027958 of 2786206 bytes, 72.79%)
-matched 1345 of 1436 Havok functions (198690 of 290362 bytes, 68.43%)
+matched 1345 of 1436 physics library functions (198690 of 290362 bytes, 68.43%)
 ```
 
 5 new matches, none lost:
@@ -6227,7 +6227,7 @@ matched 1345 of 1436 Havok functions (198690 of 290362 bytes, 68.43%)
 
 ```
 matched 10603 of 11326 game functions (2025062 of 2786206 bytes, 72.68%)
-matched 1345 of 1436 Havok functions (198690 of 290362 bytes, 68.43%)
+matched 1345 of 1436 physics library functions (198690 of 290362 bytes, 68.43%)
 ```
 
 1 new matches, none lost:
@@ -6237,7 +6237,7 @@ matched 1345 of 1436 Havok functions (198690 of 290362 bytes, 68.43%)
 
 ```
 matched 10602 of 11326 game functions (2024810 of 2786206 bytes, 72.67%)
-matched 1345 of 1436 Havok functions (198690 of 290362 bytes, 68.43%)
+matched 1345 of 1436 physics library functions (198690 of 290362 bytes, 68.43%)
 ```
 
 5 new matches, none lost:
@@ -6247,7 +6247,7 @@ matched 1345 of 1436 Havok functions (198690 of 290362 bytes, 68.43%)
 
 ```
 matched 10597 of 11326 game functions (2022110 of 2786206 bytes, 72.58%)
-matched 1345 of 1436 Havok functions (198690 of 290362 bytes, 68.43%)
+matched 1345 of 1436 physics library functions (198690 of 290362 bytes, 68.43%)
 ```
 
 1 new matches, none lost:
@@ -6257,7 +6257,7 @@ matched 1345 of 1436 Havok functions (198690 of 290362 bytes, 68.43%)
 
 ```
 matched 10596 of 11326 game functions (2021271 of 2786206 bytes, 72.55%)
-matched 1345 of 1436 Havok functions (198690 of 290362 bytes, 68.43%)
+matched 1345 of 1436 physics library functions (198690 of 290362 bytes, 68.43%)
 ```
 
 3 new matches, none lost:
@@ -6267,7 +6267,7 @@ matched 1345 of 1436 Havok functions (198690 of 290362 bytes, 68.43%)
 
 ```
 matched 10593 of 11326 game functions (2020219 of 2786206 bytes, 72.51%)
-matched 1345 of 1436 Havok functions (198690 of 290362 bytes, 68.43%)
+matched 1345 of 1436 physics library functions (198690 of 290362 bytes, 68.43%)
 ```
 
 3 new matches, none lost:
@@ -6277,7 +6277,7 @@ matched 1345 of 1436 Havok functions (198690 of 290362 bytes, 68.43%)
 
 ```
 matched 10590 of 11326 game functions (2018970 of 2786206 bytes, 72.46%)
-matched 1343 of 1436 Havok functions (198146 of 290362 bytes, 68.24%)
+matched 1343 of 1436 physics library functions (198146 of 290362 bytes, 68.24%)
 ```
 
 9 new matches, none lost:
@@ -6287,7 +6287,7 @@ matched 1343 of 1436 Havok functions (198146 of 290362 bytes, 68.24%)
 
 ```
 matched 10582 of 11326 game functions (2016822 of 2786206 bytes, 72.39%)
-matched 1339 of 1436 Havok functions (196373 of 290362 bytes, 67.63%)
+matched 1339 of 1436 physics library functions (196373 of 290362 bytes, 67.63%)
 ```
 
 2 new matches, none lost:
@@ -6297,7 +6297,7 @@ matched 1339 of 1436 Havok functions (196373 of 290362 bytes, 67.63%)
 
 ```
 matched 10580 of 11326 game functions (2016445 of 2786206 bytes, 72.37%)
-matched 1339 of 1436 Havok functions (196373 of 290362 bytes, 67.63%)
+matched 1339 of 1436 physics library functions (196373 of 290362 bytes, 67.63%)
 ```
 
 1 new matches, none lost:
@@ -6307,7 +6307,7 @@ matched 1339 of 1436 Havok functions (196373 of 290362 bytes, 67.63%)
 
 ```
 matched 10579 of 11326 game functions (2015591 of 2786206 bytes, 72.34%)
-matched 1339 of 1436 Havok functions (196373 of 290362 bytes, 67.63%)
+matched 1339 of 1436 physics library functions (196373 of 290362 bytes, 67.63%)
 ```
 
 4 new matches, none lost:
@@ -6317,7 +6317,7 @@ matched 1339 of 1436 Havok functions (196373 of 290362 bytes, 67.63%)
 
 ```
 matched 10575 of 11326 game functions (2013369 of 2786206 bytes, 72.26%)
-matched 1339 of 1436 Havok functions (196373 of 290362 bytes, 67.63%)
+matched 1339 of 1436 physics library functions (196373 of 290362 bytes, 67.63%)
 ```
 
 1 new matches, none lost:
@@ -6327,7 +6327,7 @@ matched 1339 of 1436 Havok functions (196373 of 290362 bytes, 67.63%)
 
 ```
 matched 10574 of 11326 game functions (2012702 of 2786206 bytes, 72.24%)
-matched 1337 of 1436 Havok functions (195249 of 290362 bytes, 67.24%)
+matched 1337 of 1436 physics library functions (195249 of 290362 bytes, 67.24%)
 ```
 
 1 new matches, none lost:
@@ -6337,7 +6337,7 @@ matched 1337 of 1436 Havok functions (195249 of 290362 bytes, 67.24%)
 
 ```
 matched 10573 of 11326 game functions (2010354 of 2786206 bytes, 72.15%)
-matched 1337 of 1436 Havok functions (195249 of 290362 bytes, 67.24%)
+matched 1337 of 1436 physics library functions (195249 of 290362 bytes, 67.24%)
 ```
 
 3 new matches, none lost:
@@ -6347,7 +6347,7 @@ matched 1337 of 1436 Havok functions (195249 of 290362 bytes, 67.24%)
 
 ```
 matched 10571 of 11326 game functions (2009102 of 2786206 bytes, 72.11%)
-matched 1336 of 1436 Havok functions (195184 of 290362 bytes, 67.22%)
+matched 1336 of 1436 physics library functions (195184 of 290362 bytes, 67.22%)
 ```
 
 2 new matches, none lost:
@@ -6357,7 +6357,7 @@ matched 1336 of 1436 Havok functions (195184 of 290362 bytes, 67.22%)
 
 ```
 matched 10569 of 11326 game functions (2007908 of 2786206 bytes, 72.07%)
-matched 1336 of 1436 Havok functions (195184 of 290362 bytes, 67.22%)
+matched 1336 of 1436 physics library functions (195184 of 290362 bytes, 67.22%)
 ```
 
 1 new matches, none lost:
@@ -6367,7 +6367,7 @@ matched 1336 of 1436 Havok functions (195184 of 290362 bytes, 67.22%)
 
 ```
 matched 10568 of 11326 game functions (2007784 of 2786206 bytes, 72.06%)
-matched 1336 of 1436 Havok functions (195184 of 290362 bytes, 67.22%)
+matched 1336 of 1436 physics library functions (195184 of 290362 bytes, 67.22%)
 ```
 
 5 new matches, none lost:
@@ -6377,7 +6377,7 @@ matched 1336 of 1436 Havok functions (195184 of 290362 bytes, 67.22%)
 
 ```
 matched 10563 of 11326 game functions (2001942 of 2786206 bytes, 71.85%)
-matched 1336 of 1436 Havok functions (195184 of 290362 bytes, 67.22%)
+matched 1336 of 1436 physics library functions (195184 of 290362 bytes, 67.22%)
 ```
 
 52 new matches, none lost:
@@ -6387,7 +6387,7 @@ matched 1336 of 1436 Havok functions (195184 of 290362 bytes, 67.22%)
 
 ```
 matched 10564 of 11326 game functions (2002524 of 2786206 bytes, 71.87%)
-matched 1285 of 1436 Havok functions (187763 of 290362 bytes, 64.67%)
+matched 1285 of 1436 physics library functions (187763 of 290362 bytes, 64.67%)
 ```
 
 18 new matches, none lost:
@@ -6397,7 +6397,7 @@ matched 1285 of 1436 Havok functions (187763 of 290362 bytes, 64.67%)
 
 ```
 matched 10564 of 11326 game functions (2002524 of 2786206 bytes, 71.87%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 2 new matches, none lost:
@@ -6407,7 +6407,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10562 of 11326 game functions (1999403 of 2786206 bytes, 71.76%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -6417,7 +6417,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10562 of 11326 game functions (1999403 of 2786206 bytes, 71.76%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 9 new matches, none lost:
@@ -6427,7 +6427,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10553 of 11326 game functions (1994510 of 2786206 bytes, 71.59%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -6437,7 +6437,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10553 of 11326 game functions (1994510 of 2786206 bytes, 71.59%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 6 new matches, none lost:
@@ -6447,7 +6447,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10548 of 11326 game functions (1993091 of 2786206 bytes, 71.53%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 6 new matches, none lost:
@@ -6457,7 +6457,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10542 of 11326 game functions (1990631 of 2786206 bytes, 71.45%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 2 new matches, none lost:
@@ -6467,7 +6467,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10540 of 11326 game functions (1989113 of 2786206 bytes, 71.39%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 1 new matches, none lost:
@@ -6477,7 +6477,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10539 of 11326 game functions (1988601 of 2786206 bytes, 71.37%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 2 new matches, none lost:
@@ -6487,7 +6487,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10537 of 11326 game functions (1988361 of 2786206 bytes, 71.36%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 3 new matches, none lost:
@@ -6497,7 +6497,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10534 of 11326 game functions (1985771 of 2786206 bytes, 71.27%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 2 new matches, none lost:
@@ -6507,7 +6507,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10532 of 11326 game functions (1985516 of 2786206 bytes, 71.26%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 5 new matches, none lost:
@@ -6517,7 +6517,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10527 of 11326 game functions (1983992 of 2786206 bytes, 71.21%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 3 new matches, none lost:
@@ -6527,7 +6527,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10524 of 11326 game functions (1981079 of 2786206 bytes, 71.10%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 4 new matches, none lost:
@@ -6537,7 +6537,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10520 of 11326 game functions (1978459 of 2786206 bytes, 71.01%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 1 new matches, none lost:
@@ -6547,7 +6547,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10519 of 11326 game functions (1978305 of 2786206 bytes, 71.00%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 1 new matches, none lost:
@@ -6557,7 +6557,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10518 of 11326 game functions (1978213 of 2786206 bytes, 71.00%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 3 new matches, none lost:
@@ -6567,7 +6567,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10515 of 11326 game functions (1975203 of 2786206 bytes, 70.89%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 1 new matches, none lost:
@@ -6577,7 +6577,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10514 of 11326 game functions (1974827 of 2786206 bytes, 70.88%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 4 new matches, none lost:
@@ -6587,7 +6587,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10510 of 11326 game functions (1972447 of 2786206 bytes, 70.79%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 4 new matches, none lost:
@@ -6597,7 +6597,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10506 of 11326 game functions (1970593 of 2786206 bytes, 70.73%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 3 new matches, with `0xc2d00` lost (its match comes and goes with the whole-image /GL build, a loss the maintainer accepted on 11-05):
@@ -6607,7 +6607,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10504 of 11326 game functions (1969590 of 2786206 bytes, 70.69%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 2 new matches, none lost:
@@ -6617,7 +6617,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10502 of 11326 game functions (1968877 of 2786206 bytes, 70.67%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -6627,7 +6627,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10502 of 11326 game functions (1968877 of 2786206 bytes, 70.67%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 1 new matches, none lost:
@@ -6637,7 +6637,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10501 of 11326 game functions (1968280 of 2786206 bytes, 70.64%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -6647,7 +6647,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10501 of 11326 game functions (1968280 of 2786206 bytes, 70.64%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -6657,7 +6657,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10501 of 11326 game functions (1968280 of 2786206 bytes, 70.64%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -6667,7 +6667,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10501 of 11326 game functions (1968280 of 2786206 bytes, 70.64%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 1 new matches, none lost:
@@ -6677,7 +6677,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10500 of 11326 game functions (1966288 of 2786206 bytes, 70.57%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 1 new matches, none lost:
@@ -6687,7 +6687,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10499 of 11326 game functions (1965261 of 2786206 bytes, 70.54%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 1 new matches, none lost:
@@ -6697,7 +6697,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10498 of 11326 game functions (1963935 of 2786206 bytes, 70.49%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -6707,7 +6707,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10498 of 11326 game functions (1963935 of 2786206 bytes, 70.49%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -6717,7 +6717,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10498 of 11326 game functions (1963935 of 2786206 bytes, 70.49%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -6727,7 +6727,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10498 of 11326 game functions (1963935 of 2786206 bytes, 70.49%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -6737,7 +6737,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10498 of 11326 game functions (1963935 of 2786206 bytes, 70.49%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 3 new matches, none lost:
@@ -6747,7 +6747,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10495 of 11326 game functions (1961593 of 2786206 bytes, 70.40%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -6757,7 +6757,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10495 of 11326 game functions (1961593 of 2786206 bytes, 70.40%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 5 new matches, none lost:
@@ -6767,7 +6767,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10490 of 11326 game functions (1957374 of 2786206 bytes, 70.25%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -6777,7 +6777,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10490 of 11326 game functions (1957374 of 2786206 bytes, 70.25%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -6787,7 +6787,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10490 of 11326 game functions (1957374 of 2786206 bytes, 70.25%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -6797,7 +6797,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10490 of 11326 game functions (1957374 of 2786206 bytes, 70.25%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -6807,7 +6807,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10490 of 11326 game functions (1957374 of 2786206 bytes, 70.25%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 11 new matches, none lost:
@@ -6817,7 +6817,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10480 of 11326 game functions (1945371 of 2786206 bytes, 69.82%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 15 new matches, none lost:
@@ -6827,7 +6827,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10466 of 11326 game functions (1933984 of 2786206 bytes, 69.41%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -6837,7 +6837,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10466 of 11326 game functions (1933984 of 2786206 bytes, 69.41%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 2 new matches, none lost:
@@ -6847,7 +6847,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10464 of 11326 game functions (1932368 of 2786206 bytes, 69.35%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 12 new matches, none lost:
@@ -6857,7 +6857,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10452 of 11326 game functions (1926226 of 2786206 bytes, 69.13%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -6867,7 +6867,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10452 of 11326 game functions (1926226 of 2786206 bytes, 69.13%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -6877,7 +6877,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10452 of 11326 game functions (1926226 of 2786206 bytes, 69.13%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 31 new matches, none lost:
@@ -6887,7 +6887,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10422 of 11326 game functions (1908165 of 2786206 bytes, 68.49%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -6897,7 +6897,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10422 of 11326 game functions (1908165 of 2786206 bytes, 68.49%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 3 new matches, none lost:
@@ -6907,7 +6907,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10419 of 11326 game functions (1906870 of 2786206 bytes, 68.44%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -6917,7 +6917,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10419 of 11326 game functions (1906870 of 2786206 bytes, 68.44%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -6927,7 +6927,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10419 of 11326 game functions (1906870 of 2786206 bytes, 68.44%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -6937,7 +6937,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10419 of 11326 game functions (1906870 of 2786206 bytes, 68.44%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -6947,7 +6947,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10419 of 11326 game functions (1906870 of 2786206 bytes, 68.44%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -6957,7 +6957,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10419 of 11326 game functions (1906870 of 2786206 bytes, 68.44%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -6967,7 +6967,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10419 of 11326 game functions (1906870 of 2786206 bytes, 68.44%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -6977,7 +6977,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10419 of 11326 game functions (1906870 of 2786206 bytes, 68.44%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 8 new matches, none lost:
@@ -6987,7 +6987,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10411 of 11326 game functions (1903246 of 2786206 bytes, 68.31%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -6997,7 +6997,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10411 of 11326 game functions (1903246 of 2786206 bytes, 68.31%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -7007,7 +7007,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10411 of 11326 game functions (1903246 of 2786206 bytes, 68.31%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 1 new matches, none lost:
@@ -7017,7 +7017,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10410 of 11326 game functions (1901473 of 2786206 bytes, 68.25%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -7027,7 +7027,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10410 of 11326 game functions (1901473 of 2786206 bytes, 68.25%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 1 new matches, none lost:
@@ -7037,7 +7037,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10409 of 11326 game functions (1900960 of 2786206 bytes, 68.23%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 1 new matches, none lost:
@@ -7047,7 +7047,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10408 of 11326 game functions (1900386 of 2786206 bytes, 68.21%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 2 new matches, none lost:
@@ -7057,7 +7057,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10406 of 11326 game functions (1899538 of 2786206 bytes, 68.18%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 7 new matches, none lost:
@@ -7067,7 +7067,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10399 of 11326 game functions (1893553 of 2786206 bytes, 67.96%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -7077,7 +7077,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10399 of 11326 game functions (1893553 of 2786206 bytes, 67.96%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -7087,7 +7087,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10399 of 11326 game functions (1893553 of 2786206 bytes, 67.96%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -7097,7 +7097,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10399 of 11326 game functions (1893553 of 2786206 bytes, 67.96%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -7107,7 +7107,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10399 of 11326 game functions (1893553 of 2786206 bytes, 67.96%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -7117,7 +7117,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10399 of 11326 game functions (1893553 of 2786206 bytes, 67.96%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 2 new matches, none lost:
@@ -7127,7 +7127,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10397 of 11326 game functions (1892138 of 2786206 bytes, 67.91%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -7137,7 +7137,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10397 of 11326 game functions (1892138 of 2786206 bytes, 67.91%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 4 new matches, none lost:
@@ -7147,7 +7147,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10393 of 11326 game functions (1888710 of 2786206 bytes, 67.79%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -7157,7 +7157,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10393 of 11326 game functions (1888710 of 2786206 bytes, 67.79%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 3 new matches, none lost:
@@ -7167,7 +7167,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10390 of 11326 game functions (1886207 of 2786206 bytes, 67.70%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 1 new matches, none lost:
@@ -7177,7 +7177,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10389 of 11326 game functions (1886083 of 2786206 bytes, 67.69%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 2 new matches, none lost:
@@ -7187,7 +7187,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10387 of 11326 game functions (1884565 of 2786206 bytes, 67.64%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 1 new matches, none lost:
@@ -7197,7 +7197,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10386 of 11326 game functions (1884243 of 2786206 bytes, 67.63%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 3 new matches, none lost:
@@ -7207,7 +7207,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10383 of 11326 game functions (1882216 of 2786206 bytes, 67.55%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 1 new matches, none lost:
@@ -7217,7 +7217,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10382 of 11326 game functions (1881390 of 2786206 bytes, 67.53%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 2 new matches, none lost:
@@ -7227,7 +7227,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10380 of 11326 game functions (1880080 of 2786206 bytes, 67.48%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -7237,7 +7237,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10380 of 11326 game functions (1880080 of 2786206 bytes, 67.48%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 1 new matches, none lost:
@@ -7247,7 +7247,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10379 of 11326 game functions (1879805 of 2786206 bytes, 67.47%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -7257,7 +7257,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10379 of 11326 game functions (1879805 of 2786206 bytes, 67.47%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 1 new matches, none lost:
@@ -7267,7 +7267,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10378 of 11326 game functions (1878863 of 2786206 bytes, 67.43%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 1 new matches, none lost:
@@ -7277,7 +7277,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10377 of 11326 game functions (1878469 of 2786206 bytes, 67.42%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -7287,7 +7287,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10377 of 11326 game functions (1878469 of 2786206 bytes, 67.42%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -7297,7 +7297,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10377 of 11326 game functions (1878469 of 2786206 bytes, 67.42%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 1 new matches, none lost:
@@ -7307,7 +7307,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10376 of 11326 game functions (1878265 of 2786206 bytes, 67.41%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 4 new matches, none lost:
@@ -7317,7 +7317,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10372 of 11326 game functions (1876780 of 2786206 bytes, 67.36%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 4 new matches, none lost:
@@ -7327,7 +7327,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10368 of 11326 game functions (1874848 of 2786206 bytes, 67.29%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 4 new matches, none lost:
@@ -7337,7 +7337,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10364 of 11326 game functions (1874044 of 2786206 bytes, 67.26%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 1 new matches, none lost:
@@ -7347,7 +7347,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10363 of 11326 game functions (1873831 of 2786206 bytes, 67.25%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -7357,7 +7357,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10363 of 11326 game functions (1873831 of 2786206 bytes, 67.25%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 1 new matches, none lost:
@@ -7367,7 +7367,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10362 of 11326 game functions (1873503 of 2786206 bytes, 67.24%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 9 new matches, none lost:
@@ -7377,7 +7377,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10353 of 11326 game functions (1868310 of 2786206 bytes, 67.06%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -7387,7 +7387,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10353 of 11326 game functions (1868310 of 2786206 bytes, 67.06%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 1 new matches, none lost:
@@ -7397,7 +7397,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10352 of 11326 game functions (1867466 of 2786206 bytes, 67.03%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 8 new matches, none lost:
@@ -7407,7 +7407,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10344 of 11326 game functions (1863220 of 2786206 bytes, 66.87%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 10 new matches, none lost:
@@ -7417,7 +7417,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10334 of 11326 game functions (1856361 of 2786206 bytes, 66.63%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 14 new matches, none lost:
@@ -7427,7 +7427,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10320 of 11326 game functions (1847659 of 2786206 bytes, 66.31%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -7437,7 +7437,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10320 of 11326 game functions (1847659 of 2786206 bytes, 66.31%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -7447,7 +7447,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10320 of 11326 game functions (1847659 of 2786206 bytes, 66.31%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 3 new matches, none lost:
@@ -7457,7 +7457,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10317 of 11326 game functions (1846665 of 2786206 bytes, 66.28%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -7467,7 +7467,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10317 of 11326 game functions (1846665 of 2786206 bytes, 66.28%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -7477,7 +7477,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10317 of 11326 game functions (1846665 of 2786206 bytes, 66.28%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 1 new matches, none lost:
@@ -7487,7 +7487,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10316 of 11326 game functions (1845337 of 2786206 bytes, 66.23%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 2 new matches, none lost:
@@ -7497,7 +7497,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10314 of 11326 game functions (1844286 of 2786206 bytes, 66.19%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 8 new matches, none lost:
@@ -7507,7 +7507,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10306 of 11326 game functions (1840547 of 2786206 bytes, 66.06%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 5 new matches, none lost:
@@ -7517,7 +7517,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10301 of 11326 game functions (1837937 of 2786206 bytes, 65.97%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 5 new matches, none lost:
@@ -7527,7 +7527,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10296 of 11326 game functions (1834020 of 2786206 bytes, 65.82%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 15 new matches, none lost:
@@ -7537,7 +7537,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10281 of 11326 game functions (1822700 of 2786206 bytes, 65.42%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -7547,7 +7547,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10281 of 11326 game functions (1822700 of 2786206 bytes, 65.42%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 26 new matches, none lost:
@@ -7557,7 +7557,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10255 of 11326 game functions (1811694 of 2786206 bytes, 65.02%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 1 new matches, none lost:
@@ -7567,7 +7567,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10254 of 11326 game functions (1811564 of 2786206 bytes, 65.02%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -7577,7 +7577,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10254 of 11326 game functions (1811564 of 2786206 bytes, 65.02%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -7587,7 +7587,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10254 of 11326 game functions (1811564 of 2786206 bytes, 65.02%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 3 new matches, none lost:
@@ -7597,7 +7597,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10251 of 11326 game functions (1809920 of 2786206 bytes, 64.96%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 6 new matches, none lost:
@@ -7607,7 +7607,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10245 of 11326 game functions (1806072 of 2786206 bytes, 64.82%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 14 new matches, none lost:
@@ -7617,7 +7617,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10231 of 11326 game functions (1800228 of 2786206 bytes, 64.61%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 1 new matches, none lost:
@@ -7627,7 +7627,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10230 of 11326 game functions (1800016 of 2786206 bytes, 64.60%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 5 new matches, none lost:
@@ -7637,7 +7637,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10225 of 11326 game functions (1798464 of 2786206 bytes, 64.55%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 5 new matches, none lost:
@@ -7647,7 +7647,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10220 of 11326 game functions (1794186 of 2786206 bytes, 64.40%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 5 new matches, none lost:
@@ -7657,7 +7657,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10215 of 11326 game functions (1791773 of 2786206 bytes, 64.31%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 7 new matches, none lost:
@@ -7667,7 +7667,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10208 of 11326 game functions (1787068 of 2786206 bytes, 64.14%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 7 new matches, none lost:
@@ -7677,7 +7677,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10201 of 11326 game functions (1783585 of 2786206 bytes, 64.01%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -7687,7 +7687,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10201 of 11326 game functions (1783585 of 2786206 bytes, 64.01%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 5 new matches, none lost:
@@ -7697,7 +7697,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10196 of 11326 game functions (1780149 of 2786206 bytes, 63.89%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -7707,7 +7707,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10196 of 11326 game functions (1780149 of 2786206 bytes, 63.89%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 5 new matches, none lost:
@@ -7717,7 +7717,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10191 of 11326 game functions (1775685 of 2786206 bytes, 63.73%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -7727,7 +7727,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10191 of 11326 game functions (1775685 of 2786206 bytes, 63.73%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 12 new matches, none lost:
@@ -7737,7 +7737,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10179 of 11326 game functions (1768883 of 2786206 bytes, 63.49%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -7747,7 +7747,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10179 of 11326 game functions (1768883 of 2786206 bytes, 63.49%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -7757,7 +7757,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10179 of 11326 game functions (1768883 of 2786206 bytes, 63.49%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -7767,7 +7767,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10179 of 11326 game functions (1768883 of 2786206 bytes, 63.49%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 5 new matches, none lost:
@@ -7777,7 +7777,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10174 of 11326 game functions (1763628 of 2786206 bytes, 63.30%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 1 new matches, none lost:
@@ -7787,7 +7787,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10173 of 11326 game functions (1762686 of 2786206 bytes, 63.26%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 4 new matches, none lost:
@@ -7797,7 +7797,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10169 of 11326 game functions (1760112 of 2786206 bytes, 63.17%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 2 new matches, none lost:
@@ -7807,7 +7807,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10167 of 11326 game functions (1758955 of 2786206 bytes, 63.13%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 3 new matches, none lost:
@@ -7817,7 +7817,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10164 of 11326 game functions (1757179 of 2786206 bytes, 63.07%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 5 new matches, none lost:
@@ -7827,7 +7827,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10159 of 11326 game functions (1755491 of 2786206 bytes, 63.01%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 6 new matches, none lost:
@@ -7837,7 +7837,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10153 of 11326 game functions (1750059 of 2786206 bytes, 62.81%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 5 new matches, none lost:
@@ -7847,7 +7847,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10148 of 11326 game functions (1745509 of 2786206 bytes, 62.65%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 8 new matches, none lost:
@@ -7857,7 +7857,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10140 of 11326 game functions (1742385 of 2786206 bytes, 62.54%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 4 new matches, none lost:
@@ -7867,7 +7867,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10136 of 11326 game functions (1740004 of 2786206 bytes, 62.45%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 9 new matches, none lost:
@@ -7877,7 +7877,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10127 of 11326 game functions (1732202 of 2786206 bytes, 62.17%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -7887,7 +7887,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10127 of 11326 game functions (1732202 of 2786206 bytes, 62.17%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 20 new matches, none lost:
@@ -7897,7 +7897,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10107 of 11326 game functions (1722177 of 2786206 bytes, 61.81%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 1 new matches, none lost:
@@ -7907,7 +7907,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10106 of 11326 game functions (1721053 of 2786206 bytes, 61.77%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 3 new matches, none lost:
@@ -7917,7 +7917,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10103 of 11326 game functions (1719521 of 2786206 bytes, 61.72%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 2 new matches, none lost:
@@ -7927,7 +7927,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10101 of 11326 game functions (1719151 of 2786206 bytes, 61.70%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 1 new matches, none lost:
@@ -7937,7 +7937,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10100 of 11326 game functions (1718730 of 2786206 bytes, 61.69%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 10 new matches, none lost:
@@ -7947,7 +7947,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10090 of 11326 game functions (1714582 of 2786206 bytes, 61.54%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 0 new matches, none lost:
@@ -7957,7 +7957,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10090 of 11326 game functions (1714582 of 2786206 bytes, 61.54%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 5 new matches, none lost:
@@ -7967,7 +7967,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10085 of 11326 game functions (1712174 of 2786206 bytes, 61.45%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 9 new matches, none lost:
@@ -7977,7 +7977,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10076 of 11326 game functions (1707701 of 2786206 bytes, 61.29%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 5 new matches, none lost:
@@ -7987,7 +7987,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10071 of 11326 game functions (1706460 of 2786206 bytes, 61.25%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 7 new matches, none lost:
@@ -7997,7 +7997,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10064 of 11326 game functions (1703853 of 2786206 bytes, 61.15%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 43 new matches, none lost:
@@ -8007,7 +8007,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10021 of 11326 game functions (1679862 of 2786206 bytes, 60.29%)
-matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
+matched 1267 of 1436 physics library functions (174339 of 290362 bytes, 60.04%)
 ```
 
 8 new matches, none lost:
@@ -8017,7 +8017,7 @@ matched 1267 of 1436 Havok functions (174339 of 290362 bytes, 60.04%)
 
 ```
 matched 10021 of 11326 game functions (1679862 of 2786206 bytes, 60.29%)
-matched 1259 of 1436 Havok functions (171591 of 290362 bytes, 59.10%)
+matched 1259 of 1436 physics library functions (171591 of 290362 bytes, 59.10%)
 ```
 
 1 new matches, none lost:
@@ -8027,7 +8027,7 @@ matched 1259 of 1436 Havok functions (171591 of 290362 bytes, 59.10%)
 
 ```
 matched 10020 of 11326 game functions (1678953 of 2786206 bytes, 60.26%)
-matched 1259 of 1436 Havok functions (171591 of 290362 bytes, 59.10%)
+matched 1259 of 1436 physics library functions (171591 of 290362 bytes, 59.10%)
 ```
 
 0 new matches, none lost:
@@ -8037,7 +8037,7 @@ matched 1259 of 1436 Havok functions (171591 of 290362 bytes, 59.10%)
 
 ```
 matched 10020 of 11326 game functions (1678953 of 2786206 bytes, 60.26%)
-matched 1259 of 1436 Havok functions (171591 of 290362 bytes, 59.10%)
+matched 1259 of 1436 physics library functions (171591 of 290362 bytes, 59.10%)
 ```
 
 0 new matches, none lost:
@@ -8047,7 +8047,7 @@ matched 1259 of 1436 Havok functions (171591 of 290362 bytes, 59.10%)
 
 ```
 matched 10020 of 11326 game functions (1678953 of 2786206 bytes, 60.26%)
-matched 1259 of 1436 Havok functions (171591 of 290362 bytes, 59.10%)
+matched 1259 of 1436 physics library functions (171591 of 290362 bytes, 59.10%)
 ```
 
 0 new matches, none lost:
@@ -8057,7 +8057,7 @@ matched 1259 of 1436 Havok functions (171591 of 290362 bytes, 59.10%)
 
 ```
 matched 10020 of 11326 game functions (1678953 of 2786206 bytes, 60.26%)
-matched 1259 of 1436 Havok functions (171591 of 290362 bytes, 59.10%)
+matched 1259 of 1436 physics library functions (171591 of 290362 bytes, 59.10%)
 ```
 
 0 new matches, none lost:
@@ -8067,7 +8067,7 @@ matched 1259 of 1436 Havok functions (171591 of 290362 bytes, 59.10%)
 
 ```
 matched 10020 of 11326 game functions (1678953 of 2786206 bytes, 60.26%)
-matched 1259 of 1436 Havok functions (171591 of 290362 bytes, 59.10%)
+matched 1259 of 1436 physics library functions (171591 of 290362 bytes, 59.10%)
 ```
 
 0 new matches, none lost:
@@ -8077,7 +8077,7 @@ matched 1259 of 1436 Havok functions (171591 of 290362 bytes, 59.10%)
 
 ```
 matched 10020 of 11326 game functions (1678953 of 2786206 bytes, 60.26%)
-matched 1259 of 1436 Havok functions (171591 of 290362 bytes, 59.10%)
+matched 1259 of 1436 physics library functions (171591 of 290362 bytes, 59.10%)
 ```
 
 13 new matches, none lost:
@@ -8087,7 +8087,7 @@ matched 1259 of 1436 Havok functions (171591 of 290362 bytes, 59.10%)
 
 ```
 matched 10007 of 11326 game functions (1672839 of 2786206 bytes, 60.04%)
-matched 1259 of 1436 Havok functions (171591 of 290362 bytes, 59.10%)
+matched 1259 of 1436 physics library functions (171591 of 290362 bytes, 59.10%)
 ```
 
 2 new matches, none lost:
@@ -8097,7 +8097,7 @@ matched 1259 of 1436 Havok functions (171591 of 290362 bytes, 59.10%)
 
 ```
 matched 10005 of 11326 game functions (1671040 of 2786206 bytes, 59.98%)
-matched 1259 of 1436 Havok functions (171591 of 290362 bytes, 59.10%)
+matched 1259 of 1436 physics library functions (171591 of 290362 bytes, 59.10%)
 ```
 
 12 new matches, none lost:
@@ -8107,7 +8107,7 @@ matched 1259 of 1436 Havok functions (171591 of 290362 bytes, 59.10%)
 
 ```
 matched 9993 of 11326 game functions (1669401 of 2786206 bytes, 59.92%)
-matched 1259 of 1436 Havok functions (171591 of 290362 bytes, 59.10%)
+matched 1259 of 1436 physics library functions (171591 of 290362 bytes, 59.10%)
 ```
 
 16 new matches, none lost:
@@ -8117,7 +8117,7 @@ matched 1259 of 1436 Havok functions (171591 of 290362 bytes, 59.10%)
 
 ```
 matched 9977 of 11326 game functions (1663585 of 2786206 bytes, 59.71%)
-matched 1259 of 1436 Havok functions (171591 of 290362 bytes, 59.10%)
+matched 1259 of 1436 physics library functions (171591 of 290362 bytes, 59.10%)
 ```
 
 9 new matches, none lost:
@@ -8127,7 +8127,7 @@ matched 1259 of 1436 Havok functions (171591 of 290362 bytes, 59.10%)
 
 ```
 matched 9968 of 11326 game functions (1659304 of 2786206 bytes, 59.55%)
-matched 1259 of 1436 Havok functions (171591 of 290362 bytes, 59.10%)
+matched 1259 of 1436 physics library functions (171591 of 290362 bytes, 59.10%)
 ```
 
 16 new matches, none lost:
@@ -8137,7 +8137,7 @@ matched 1259 of 1436 Havok functions (171591 of 290362 bytes, 59.10%)
 
 ```
 matched 9952 of 11326 game functions (1651443 of 2786206 bytes, 59.27%)
-matched 1259 of 1436 Havok functions (171591 of 290362 bytes, 59.10%)
+matched 1259 of 1436 physics library functions (171591 of 290362 bytes, 59.10%)
 ```
 
 2 new matches, none lost:
@@ -8147,7 +8147,7 @@ matched 1259 of 1436 Havok functions (171591 of 290362 bytes, 59.10%)
 
 ```
 matched 9952 of 11326 game functions (1651443 of 2786206 bytes, 59.27%)
-matched 1257 of 1436 Havok functions (170889 of 290362 bytes, 58.85%)
+matched 1257 of 1436 physics library functions (170889 of 290362 bytes, 58.85%)
 ```
 
 9 new matches, none lost:
@@ -8157,7 +8157,7 @@ matched 1257 of 1436 Havok functions (170889 of 290362 bytes, 58.85%)
 
 ```
 matched 9952 of 11326 game functions (1651443 of 2786206 bytes, 59.27%)
-matched 1248 of 1436 Havok functions (164141 of 290362 bytes, 56.53%)
+matched 1248 of 1436 physics library functions (164141 of 290362 bytes, 56.53%)
 ```
 
 15 new matches, none lost:
@@ -8167,7 +8167,7 @@ matched 1248 of 1436 Havok functions (164141 of 290362 bytes, 56.53%)
 
 ```
 matched 9937 of 11326 game functions (1645547 of 2786206 bytes, 59.06%)
-matched 1248 of 1436 Havok functions (164141 of 290362 bytes, 56.53%)
+matched 1248 of 1436 physics library functions (164141 of 290362 bytes, 56.53%)
 ```
 
 11 new matches, none lost:
@@ -8177,7 +8177,7 @@ matched 1248 of 1436 Havok functions (164141 of 290362 bytes, 56.53%)
 
 ```
 matched 9926 of 11326 game functions (1642455 of 2786206 bytes, 58.95%)
-matched 1248 of 1436 Havok functions (164141 of 290362 bytes, 56.53%)
+matched 1248 of 1436 physics library functions (164141 of 290362 bytes, 56.53%)
 ```
 
 4 new matches, none lost:
@@ -8187,7 +8187,7 @@ matched 1248 of 1436 Havok functions (164141 of 290362 bytes, 56.53%)
 
 ```
 matched 9926 of 11326 game functions (1642455 of 2786206 bytes, 58.95%)
-matched 1248 of 1436 Havok functions (164141 of 290362 bytes, 56.53%)
+matched 1248 of 1436 physics library functions (164141 of 290362 bytes, 56.53%)
 ```
 
 8 new matches, none lost:
@@ -8197,7 +8197,7 @@ matched 1248 of 1436 Havok functions (164141 of 290362 bytes, 56.53%)
 
 ```
 matched 9918 of 11326 game functions (1639881 of 2786206 bytes, 58.86%)
-matched 1248 of 1436 Havok functions (164141 of 290362 bytes, 56.53%)
+matched 1248 of 1436 physics library functions (164141 of 290362 bytes, 56.53%)
 ```
 
 23 new matches, none lost:
@@ -8207,7 +8207,7 @@ matched 1248 of 1436 Havok functions (164141 of 290362 bytes, 56.53%)
 
 ```
 matched 9918 of 11326 game functions (1639881 of 2786206 bytes, 58.86%)
-matched 1226 of 1436 Havok functions (162581 of 290362 bytes, 55.99%)
+matched 1226 of 1436 physics library functions (162581 of 290362 bytes, 55.99%)
 ```
 
 8 new matches, none lost:
@@ -8217,7 +8217,7 @@ matched 1226 of 1436 Havok functions (162581 of 290362 bytes, 55.99%)
 
 ```
 matched 9910 of 11326 game functions (1636764 of 2786206 bytes, 58.75%)
-matched 1226 of 1436 Havok functions (162581 of 290362 bytes, 55.99%)
+matched 1226 of 1436 physics library functions (162581 of 290362 bytes, 55.99%)
 ```
 
 11 new matches, none lost:
@@ -8227,7 +8227,7 @@ matched 1226 of 1436 Havok functions (162581 of 290362 bytes, 55.99%)
 
 ```
 matched 9910 of 11326 game functions (1636764 of 2786206 bytes, 58.75%)
-matched 1226 of 1436 Havok functions (162581 of 290362 bytes, 55.99%)
+matched 1226 of 1436 physics library functions (162581 of 290362 bytes, 55.99%)
 ```
 
 5 new matches, none lost:
@@ -8237,7 +8237,7 @@ matched 1226 of 1436 Havok functions (162581 of 290362 bytes, 55.99%)
 
 ```
 matched 9905 of 11326 game functions (1634469 of 2786206 bytes, 58.66%)
-matched 1226 of 1436 Havok functions (162581 of 290362 bytes, 55.99%)
+matched 1226 of 1436 physics library functions (162581 of 290362 bytes, 55.99%)
 ```
 
 45 new matches, none lost:
@@ -8247,7 +8247,7 @@ matched 1226 of 1436 Havok functions (162581 of 290362 bytes, 55.99%)
 
 ```
 matched 9905 of 11326 game functions (1634469 of 2786206 bytes, 58.66%)
-matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
+matched 1181 of 1436 physics library functions (159264 of 290362 bytes, 54.85%)
 ```
 
 8 new matches, none lost:
@@ -8257,7 +8257,7 @@ matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
 
 ```
 matched 9897 of 11326 game functions (1631770 of 2786206 bytes, 58.57%)
-matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
+matched 1181 of 1436 physics library functions (159264 of 290362 bytes, 54.85%)
 ```
 
 2 new matches, none lost:
@@ -8267,7 +8267,7 @@ matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
 
 ```
 matched 9895 of 11326 game functions (1631501 of 2786206 bytes, 58.56%)
-matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
+matched 1181 of 1436 physics library functions (159264 of 290362 bytes, 54.85%)
 ```
 
 11 new matches, none lost:
@@ -8277,7 +8277,7 @@ matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
 
 ```
 matched 9884 of 11326 game functions (1628915 of 2786206 bytes, 58.46%)
-matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
+matched 1181 of 1436 physics library functions (159264 of 290362 bytes, 54.85%)
 ```
 
 5 new matches, none lost:
@@ -8287,7 +8287,7 @@ matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
 
 ```
 matched 9879 of 11326 game functions (1627593 of 2786206 bytes, 58.42%)
-matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
+matched 1181 of 1436 physics library functions (159264 of 290362 bytes, 54.85%)
 ```
 
 3 new matches, none lost:
@@ -8297,7 +8297,7 @@ matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
 
 ```
 matched 9876 of 11326 game functions (1626801 of 2786206 bytes, 58.39%)
-matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
+matched 1181 of 1436 physics library functions (159264 of 290362 bytes, 54.85%)
 ```
 
 4 new matches, none lost:
@@ -8307,7 +8307,7 @@ matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
 
 ```
 matched 9872 of 11326 game functions (1625326 of 2786206 bytes, 58.33%)
-matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
+matched 1181 of 1436 physics library functions (159264 of 290362 bytes, 54.85%)
 ```
 
 16 new matches, none lost:
@@ -8317,7 +8317,7 @@ matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
 
 ```
 matched 9856 of 11326 game functions (1620335 of 2786206 bytes, 58.16%)
-matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
+matched 1181 of 1436 physics library functions (159264 of 290362 bytes, 54.85%)
 ```
 
 3 new matches, none lost:
@@ -8327,7 +8327,7 @@ matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
 
 ```
 matched 9853 of 11326 game functions (1619530 of 2786206 bytes, 58.13%)
-matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
+matched 1181 of 1436 physics library functions (159264 of 290362 bytes, 54.85%)
 ```
 
 3 new matches, none lost:
@@ -8337,7 +8337,7 @@ matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
 
 ```
 matched 9850 of 11326 game functions (1619004 of 2786206 bytes, 58.11%)
-matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
+matched 1181 of 1436 physics library functions (159264 of 290362 bytes, 54.85%)
 ```
 
 1 new matches, none lost:
@@ -8347,7 +8347,7 @@ matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
 
 ```
 matched 9849 of 11326 game functions (1618920 of 2786206 bytes, 58.10%)
-matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
+matched 1181 of 1436 physics library functions (159264 of 290362 bytes, 54.85%)
 ```
 
 1 new matches, none lost:
@@ -8357,7 +8357,7 @@ matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
 
 ```
 matched 9848 of 11326 game functions (1618765 of 2786206 bytes, 58.10%)
-matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
+matched 1181 of 1436 physics library functions (159264 of 290362 bytes, 54.85%)
 ```
 
 15 new matches, none lost:
@@ -8367,7 +8367,7 @@ matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
 
 ```
 matched 9833 of 11326 game functions (1615555 of 2786206 bytes, 57.98%)
-matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
+matched 1181 of 1436 physics library functions (159264 of 290362 bytes, 54.85%)
 ```
 
 9 new matches, none lost:
@@ -8377,7 +8377,7 @@ matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
 
 ```
 matched 9824 of 11326 game functions (1612805 of 2786206 bytes, 57.89%)
-matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
+matched 1181 of 1436 physics library functions (159264 of 290362 bytes, 54.85%)
 ```
 
 22 new matches, none lost:
@@ -8387,7 +8387,7 @@ matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
 
 ```
 matched 9802 of 11326 game functions (1606923 of 2786206 bytes, 57.67%)
-matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
+matched 1181 of 1436 physics library functions (159264 of 290362 bytes, 54.85%)
 ```
 
 3 new matches, none lost:
@@ -8397,7 +8397,7 @@ matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
 
 ```
 matched 9799 of 11326 game functions (1606070 of 2786206 bytes, 57.64%)
-matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
+matched 1181 of 1436 physics library functions (159264 of 290362 bytes, 54.85%)
 ```
 
 1 new matches, none lost:
@@ -8407,7 +8407,7 @@ matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
 
 ```
 matched 9798 of 11326 game functions (1605846 of 2786206 bytes, 57.64%)
-matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
+matched 1181 of 1436 physics library functions (159264 of 290362 bytes, 54.85%)
 ```
 
 24 new matches, none lost:
@@ -8417,7 +8417,7 @@ matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
 
 ```
 matched 9774 of 11326 game functions (1597178 of 2786206 bytes, 57.32%)
-matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
+matched 1181 of 1436 physics library functions (159264 of 290362 bytes, 54.85%)
 ```
 
 32 new matches, none lost:
@@ -8427,7 +8427,7 @@ matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
 
 ```
 matched 9742 of 11326 game functions (1585211 of 2786206 bytes, 56.89%)
-matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
+matched 1181 of 1436 physics library functions (159264 of 290362 bytes, 54.85%)
 ```
 
 5 new matches, none lost:
@@ -8437,7 +8437,7 @@ matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
 
 ```
 matched 9737 of 11326 game functions (1584420 of 2786206 bytes, 56.87%)
-matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
+matched 1181 of 1436 physics library functions (159264 of 290362 bytes, 54.85%)
 ```
 
 1 new matches, one lost: `0x73360` (its call order shifts; the maintainer accepted the trade):
@@ -8447,7 +8447,7 @@ matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
 
 ```
 matched 9737 of 11326 game functions (1584456 of 2786206 bytes, 56.87%)
-matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
+matched 1181 of 1436 physics library functions (159264 of 290362 bytes, 54.85%)
 ```
 
 3 new matches, none lost:
@@ -8457,7 +8457,7 @@ matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
 
 ```
 matched 9734 of 11326 game functions (1583512 of 2786206 bytes, 56.83%)
-matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
+matched 1181 of 1436 physics library functions (159264 of 290362 bytes, 54.85%)
 ```
 
 6 new matches, none lost:
@@ -8467,7 +8467,7 @@ matched 1181 of 1436 Havok functions (159264 of 290362 bytes, 54.85%)
 
 ```
 matched 9728 of 11326 game functions (1579513 of 2786206 bytes, 56.69%)
-matched 1180 of 1436 Havok functions (159185 of 290362 bytes, 54.82%)
+matched 1180 of 1436 physics library functions (159185 of 290362 bytes, 54.82%)
 ```
 
 6 new matches, none lost:
@@ -8477,7 +8477,7 @@ matched 1180 of 1436 Havok functions (159185 of 290362 bytes, 54.82%)
 
 ```
 matched 9722 of 11326 game functions (1576995 of 2786206 bytes, 56.60%)
-matched 1177 of 1436 Havok functions (158836 of 290362 bytes, 54.70%)
+matched 1177 of 1436 physics library functions (158836 of 290362 bytes, 54.70%)
 ```
 
 4 new matches, none lost:
@@ -8487,7 +8487,7 @@ matched 1177 of 1436 Havok functions (158836 of 290362 bytes, 54.70%)
 
 ```
 matched 9718 of 11326 game functions (1575420 of 2786206 bytes, 56.54%)
-matched 1165 of 1436 Havok functions (157911 of 290362 bytes, 54.38%)
+matched 1165 of 1436 physics library functions (157911 of 290362 bytes, 54.38%)
 ```
 
 13 new matches, none lost:
@@ -8497,28 +8497,28 @@ matched 1165 of 1436 Havok functions (157911 of 290362 bytes, 54.38%)
 
 ```
 matched 9705 of 11326 game functions (1569273 of 2786206 bytes, 56.32%)
-matched 1162 of 1436 Havok functions (157240 of 290362 bytes, 54.15%)
+matched 1162 of 1436 physics library functions (157240 of 290362 bytes, 54.15%)
 ```
 
 196 new matches, none lost:
-- @Roasted-Codes's drafts #825–#839, merged as #841: 193 Havok functions and the library functions `0x2d8d80`, `0x319740` and `0x3724f0` match. Some identifiers were renamed to neutral names on merge.
+- @Roasted-Codes's drafts #825–#839, merged as #841: 193 physics library functions and the library functions `0x2d8d80`, `0x319740` and `0x3724f0` match. Some identifiers were renamed to neutral names on merge.
 
 ## 2026-10-26: 9705 functions match
 
 ```
 matched 9705 of 11326 game functions (1569273 of 2786206 bytes, 56.32%)
-matched 969 of 1436 Havok functions (139357 of 290362 bytes, 47.99%)
+matched 969 of 1436 physics library functions (139357 of 290362 bytes, 47.99%)
 ```
 
 No new matches; owners corrected:
-- The 400 unlabelled library rows between `0x2d6fc0` and `0x3202bb`, and `0x372300`, are Havok: decompiling shows they build without link-time code generation and use the standard calling conventions. Their 34 matched functions now count as Havok.
+- The 400 unlabelled library rows between `0x2d6fc0` and `0x3202bb`, and `0x372300`, are the physics library: decompiling shows they build without link-time code generation and use the standard calling conventions. Their 34 matched functions now count as the physics library.
 - `0x183910` and the allocator functions `0x22c390`, `0x22c3e0`, `0x22cb00` and `0x22cb90` are the game's: they build with link-time code generation and use its register conventions. All five were already matched.
 
 ## 2026-10-26: 9700 functions match
 
 ```
 matched 9700 of 11321 game functions (1567350 of 2784283 bytes, 56.29%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 6 new matches, none lost:
@@ -8528,7 +8528,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9694 of 11321 game functions (1565414 of 2784283 bytes, 56.22%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 11 new matches, none lost:
@@ -8538,7 +8538,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9683 of 11321 game functions (1558653 of 2784283 bytes, 55.98%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 12 new matches, none lost:
@@ -8548,7 +8548,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9671 of 11321 game functions (1554092 of 2784283 bytes, 55.82%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 0 new matches, none lost:
@@ -8558,7 +8558,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9671 of 11321 game functions (1554092 of 2784283 bytes, 55.82%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 5 new matches, none lost:
@@ -8568,7 +8568,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9666 of 11321 game functions (1552492 of 2784283 bytes, 55.76%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 3 new matches, none lost:
@@ -8578,7 +8578,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9663 of 11321 game functions (1551656 of 2784283 bytes, 55.73%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 0 new matches, none lost:
@@ -8588,7 +8588,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9663 of 11321 game functions (1551656 of 2784283 bytes, 55.73%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 7 new matches, none lost:
@@ -8598,7 +8598,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9656 of 11321 game functions (1549651 of 2784283 bytes, 55.66%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 7 new matches, none lost:
@@ -8608,7 +8608,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9649 of 11321 game functions (1547576 of 2784283 bytes, 55.58%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 0 new matches, none lost:
@@ -8618,7 +8618,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9649 of 11321 game functions (1547576 of 2784283 bytes, 55.58%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 31 new matches, none lost:
@@ -8628,7 +8628,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9618 of 11321 game functions (1535874 of 2784283 bytes, 55.16%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 2 new matches, none lost:
@@ -8638,7 +8638,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9616 of 11321 game functions (1535660 of 2784283 bytes, 55.15%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 2 new matches, none lost:
@@ -8648,7 +8648,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9614 of 11321 game functions (1535489 of 2784283 bytes, 55.15%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 7 new matches, none lost:
@@ -8658,7 +8658,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9607 of 11321 game functions (1531843 of 2784283 bytes, 55.02%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 0 new matches, none lost:
@@ -8668,7 +8668,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9607 of 11321 game functions (1531843 of 2784283 bytes, 55.02%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 7 new matches, none lost:
@@ -8678,7 +8678,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9600 of 11321 game functions (1528677 of 2784283 bytes, 54.90%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 0 new matches, none lost:
@@ -8688,7 +8688,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9600 of 11321 game functions (1528677 of 2784283 bytes, 54.90%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 0 new matches, none lost:
@@ -8698,7 +8698,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9600 of 11321 game functions (1528677 of 2784283 bytes, 54.90%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 0 new matches, none lost:
@@ -8708,7 +8708,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9600 of 11321 game functions (1528677 of 2784283 bytes, 54.90%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 2 new matches, none lost:
@@ -8718,7 +8718,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9598 of 11321 game functions (1527927 of 2784283 bytes, 54.88%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 1 new matches, none lost:
@@ -8728,7 +8728,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9597 of 11321 game functions (1527704 of 2784283 bytes, 54.87%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 5 new matches, none lost:
@@ -8738,7 +8738,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9592 of 11321 game functions (1526347 of 2784283 bytes, 54.82%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 9 new matches, none lost:
@@ -8748,7 +8748,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9583 of 11321 game functions (1522767 of 2784283 bytes, 54.69%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 4 new matches, none lost:
@@ -8758,7 +8758,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9579 of 11321 game functions (1521678 of 2784283 bytes, 54.65%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 1 new matches, none lost:
@@ -8768,7 +8768,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9578 of 11321 game functions (1521360 of 2784283 bytes, 54.64%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 11 new matches, none lost:
@@ -8778,7 +8778,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9567 of 11321 game functions (1511987 of 2784283 bytes, 54.30%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 2 new matches, none lost:
@@ -8788,7 +8788,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9565 of 11321 game functions (1510777 of 2784283 bytes, 54.26%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 2 new matches, none lost:
@@ -8798,7 +8798,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9563 of 11321 game functions (1510036 of 2784283 bytes, 54.23%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 0 new matches, none lost:
@@ -8808,7 +8808,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9563 of 11321 game functions (1510036 of 2784283 bytes, 54.23%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 3 new matches, none lost:
@@ -8818,7 +8818,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9560 of 11321 game functions (1509191 of 2784283 bytes, 54.20%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 0 new matches, none lost:
@@ -8828,7 +8828,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9560 of 11321 game functions (1509191 of 2784283 bytes, 54.20%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 0 new matches, none lost:
@@ -8838,7 +8838,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9560 of 11321 game functions (1509191 of 2784283 bytes, 54.20%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 8 new matches, none lost:
@@ -8848,7 +8848,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9552 of 11321 game functions (1505562 of 2784283 bytes, 54.07%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 1 new matches, none lost:
@@ -8858,7 +8858,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9551 of 11321 game functions (1505085 of 2784283 bytes, 54.06%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 0 new matches, none lost:
@@ -8868,7 +8868,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9551 of 11321 game functions (1505085 of 2784283 bytes, 54.06%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 0 new matches, none lost:
@@ -8878,7 +8878,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9551 of 11321 game functions (1505085 of 2784283 bytes, 54.06%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 0 new matches, none lost:
@@ -8888,7 +8888,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9551 of 11321 game functions (1505085 of 2784283 bytes, 54.06%)
-matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
+matched 940 of 1041 physics library functions (138665 of 234536 bytes, 59.12%)
 ```
 
 5 new matches, none lost:
@@ -8898,7 +8898,7 @@ matched 940 of 1041 Havok functions (138665 of 234536 bytes, 59.12%)
 
 ```
 matched 9546 of 11321 game functions (1503676 of 2784283 bytes, 54.01%)
-matched 937 of 1041 Havok functions (137760 of 234536 bytes, 58.74%)
+matched 937 of 1041 physics library functions (137760 of 234536 bytes, 58.74%)
 ```
 
 0 new matches, none lost:
@@ -8908,7 +8908,7 @@ matched 937 of 1041 Havok functions (137760 of 234536 bytes, 58.74%)
 
 ```
 matched 9546 of 11321 game functions (1503676 of 2784283 bytes, 54.01%)
-matched 937 of 1041 Havok functions (137760 of 234536 bytes, 58.74%)
+matched 937 of 1041 physics library functions (137760 of 234536 bytes, 58.74%)
 ```
 
 0 new matches, none lost:
@@ -8918,7 +8918,7 @@ matched 937 of 1041 Havok functions (137760 of 234536 bytes, 58.74%)
 
 ```
 matched 9546 of 11321 game functions (1503676 of 2784283 bytes, 54.01%)
-matched 937 of 1041 Havok functions (137760 of 234536 bytes, 58.74%)
+matched 937 of 1041 physics library functions (137760 of 234536 bytes, 58.74%)
 ```
 
 8 new matches, none lost:
@@ -8928,7 +8928,7 @@ matched 937 of 1041 Havok functions (137760 of 234536 bytes, 58.74%)
 
 ```
 matched 9538 of 11321 game functions (1501624 of 2784283 bytes, 53.93%)
-matched 937 of 1041 Havok functions (137760 of 234536 bytes, 58.74%)
+matched 937 of 1041 physics library functions (137760 of 234536 bytes, 58.74%)
 ```
 
 1 new matches, none lost:
@@ -8938,7 +8938,7 @@ matched 937 of 1041 Havok functions (137760 of 234536 bytes, 58.74%)
 
 ```
 matched 9537 of 11321 game functions (1501351 of 2784283 bytes, 53.92%)
-matched 937 of 1041 Havok functions (137760 of 234536 bytes, 58.74%)
+matched 937 of 1041 physics library functions (137760 of 234536 bytes, 58.74%)
 ```
 
 0 new matches, none lost:
@@ -8948,7 +8948,7 @@ matched 937 of 1041 Havok functions (137760 of 234536 bytes, 58.74%)
 
 ```
 matched 9537 of 11321 game functions (1501351 of 2784283 bytes, 53.92%)
-matched 937 of 1041 Havok functions (137760 of 234536 bytes, 58.74%)
+matched 937 of 1041 physics library functions (137760 of 234536 bytes, 58.74%)
 ```
 
 2 new matches, none lost:
@@ -8958,7 +8958,7 @@ matched 937 of 1041 Havok functions (137760 of 234536 bytes, 58.74%)
 
 ```
 matched 9535 of 11321 game functions (1500970 of 2784283 bytes, 53.91%)
-matched 937 of 1041 Havok functions (137760 of 234536 bytes, 58.74%)
+matched 937 of 1041 physics library functions (137760 of 234536 bytes, 58.74%)
 ```
 
 3 new matches, none lost:
@@ -8968,7 +8968,7 @@ matched 937 of 1041 Havok functions (137760 of 234536 bytes, 58.74%)
 
 ```
 matched 9532 of 11321 game functions (1500643 of 2784283 bytes, 53.90%)
-matched 933 of 1041 Havok functions (135693 of 234536 bytes, 57.86%)
+matched 933 of 1041 physics library functions (135693 of 234536 bytes, 57.86%)
 ```
 
 2 new matches, none lost:
@@ -8978,7 +8978,7 @@ matched 933 of 1041 Havok functions (135693 of 234536 bytes, 57.86%)
 
 ```
 matched 9530 of 11321 game functions (1498786 of 2784283 bytes, 53.83%)
-matched 933 of 1041 Havok functions (135693 of 234536 bytes, 57.86%)
+matched 933 of 1041 physics library functions (135693 of 234536 bytes, 57.86%)
 ```
 
 1 new matches, none lost:
@@ -8988,7 +8988,7 @@ matched 933 of 1041 Havok functions (135693 of 234536 bytes, 57.86%)
 
 ```
 matched 9529 of 11321 game functions (1497312 of 2784283 bytes, 53.78%)
-matched 933 of 1041 Havok functions (135693 of 234536 bytes, 57.86%)
+matched 933 of 1041 physics library functions (135693 of 234536 bytes, 57.86%)
 ```
 
 8 new matches, none lost:
@@ -8998,7 +8998,7 @@ matched 933 of 1041 Havok functions (135693 of 234536 bytes, 57.86%)
 
 ```
 matched 9521 of 11321 game functions (1495238 of 2784283 bytes, 53.70%)
-matched 932 of 1041 Havok functions (134284 of 234536 bytes, 57.26%)
+matched 932 of 1041 physics library functions (134284 of 234536 bytes, 57.26%)
 ```
 
 0 new matches, none lost:
@@ -9008,7 +9008,7 @@ matched 932 of 1041 Havok functions (134284 of 234536 bytes, 57.26%)
 
 ```
 matched 9521 of 11321 game functions (1495238 of 2784283 bytes, 53.70%)
-matched 932 of 1041 Havok functions (134284 of 234536 bytes, 57.26%)
+matched 932 of 1041 physics library functions (134284 of 234536 bytes, 57.26%)
 ```
 
 0 new matches, none lost:
@@ -9018,7 +9018,7 @@ matched 932 of 1041 Havok functions (134284 of 234536 bytes, 57.26%)
 
 ```
 matched 9521 of 11321 game functions (1495238 of 2784283 bytes, 53.70%)
-matched 932 of 1041 Havok functions (134284 of 234536 bytes, 57.26%)
+matched 932 of 1041 physics library functions (134284 of 234536 bytes, 57.26%)
 ```
 
 1 new matches, none lost:
@@ -9028,7 +9028,7 @@ matched 932 of 1041 Havok functions (134284 of 234536 bytes, 57.26%)
 
 ```
 matched 9520 of 11321 game functions (1494605 of 2784283 bytes, 53.68%)
-matched 931 of 1041 Havok functions (134044 of 234536 bytes, 57.15%)
+matched 931 of 1041 physics library functions (134044 of 234536 bytes, 57.15%)
 ```
 
 1 new matches, none lost:
@@ -9038,7 +9038,7 @@ matched 931 of 1041 Havok functions (134044 of 234536 bytes, 57.15%)
 
 ```
 matched 9519 of 11321 game functions (1493448 of 2784283 bytes, 53.64%)
-matched 931 of 1041 Havok functions (134044 of 234536 bytes, 57.15%)
+matched 931 of 1041 physics library functions (134044 of 234536 bytes, 57.15%)
 ```
 
 1 new matches, none lost:
@@ -9048,7 +9048,7 @@ matched 931 of 1041 Havok functions (134044 of 234536 bytes, 57.15%)
 
 ```
 matched 9518 of 11321 game functions (1492451 of 2784283 bytes, 53.60%)
-matched 931 of 1041 Havok functions (134044 of 234536 bytes, 57.15%)
+matched 931 of 1041 physics library functions (134044 of 234536 bytes, 57.15%)
 ```
 
 4 new matches, none lost:
@@ -9058,7 +9058,7 @@ matched 931 of 1041 Havok functions (134044 of 234536 bytes, 57.15%)
 
 ```
 matched 9514 of 11321 game functions (1491034 of 2784283 bytes, 53.55%)
-matched 927 of 1041 Havok functions (132952 of 234536 bytes, 56.69%)
+matched 927 of 1041 physics library functions (132952 of 234536 bytes, 56.69%)
 ```
 
 1 new matches, none lost:
@@ -9068,7 +9068,7 @@ matched 927 of 1041 Havok functions (132952 of 234536 bytes, 56.69%)
 
 ```
 matched 9513 of 11321 game functions (1490107 of 2784283 bytes, 53.52%)
-matched 927 of 1041 Havok functions (132952 of 234536 bytes, 56.69%)
+matched 927 of 1041 physics library functions (132952 of 234536 bytes, 56.69%)
 ```
 
 0 new matches, none lost:
@@ -9078,7 +9078,7 @@ matched 927 of 1041 Havok functions (132952 of 234536 bytes, 56.69%)
 
 ```
 matched 9513 of 11321 game functions (1490107 of 2784283 bytes, 53.52%)
-matched 927 of 1041 Havok functions (132952 of 234536 bytes, 56.69%)
+matched 927 of 1041 physics library functions (132952 of 234536 bytes, 56.69%)
 ```
 
 1 new matches, none lost:
@@ -9088,7 +9088,7 @@ matched 927 of 1041 Havok functions (132952 of 234536 bytes, 56.69%)
 
 ```
 matched 9512 of 11321 game functions (1489204 of 2784283 bytes, 53.49%)
-matched 927 of 1041 Havok functions (132952 of 234536 bytes, 56.69%)
+matched 927 of 1041 physics library functions (132952 of 234536 bytes, 56.69%)
 ```
 
 0 new matches, none lost:
@@ -9098,7 +9098,7 @@ matched 927 of 1041 Havok functions (132952 of 234536 bytes, 56.69%)
 
 ```
 matched 9512 of 11321 game functions (1489204 of 2784283 bytes, 53.49%)
-matched 927 of 1041 Havok functions (132952 of 234536 bytes, 56.69%)
+matched 927 of 1041 physics library functions (132952 of 234536 bytes, 56.69%)
 ```
 
 2 new matches, none lost:
@@ -9108,7 +9108,7 @@ matched 927 of 1041 Havok functions (132952 of 234536 bytes, 56.69%)
 
 ```
 matched 9510 of 11321 game functions (1487689 of 2784283 bytes, 53.43%)
-matched 927 of 1041 Havok functions (132952 of 234536 bytes, 56.69%)
+matched 927 of 1041 physics library functions (132952 of 234536 bytes, 56.69%)
 ```
 
 1 new matches, none lost:
@@ -9118,7 +9118,7 @@ matched 927 of 1041 Havok functions (132952 of 234536 bytes, 56.69%)
 
 ```
 matched 9509 of 11321 game functions (1487228 of 2784283 bytes, 53.42%)
-matched 927 of 1041 Havok functions (132952 of 234536 bytes, 56.69%)
+matched 927 of 1041 physics library functions (132952 of 234536 bytes, 56.69%)
 ```
 
 3 new matches, none lost:
@@ -9128,7 +9128,7 @@ matched 927 of 1041 Havok functions (132952 of 234536 bytes, 56.69%)
 
 ```
 matched 9506 of 11321 game functions (1485562 of 2784283 bytes, 53.36%)
-matched 927 of 1041 Havok functions (132952 of 234536 bytes, 56.69%)
+matched 927 of 1041 physics library functions (132952 of 234536 bytes, 56.69%)
 ```
 
 8 new matches, none lost:
@@ -9138,7 +9138,7 @@ matched 927 of 1041 Havok functions (132952 of 234536 bytes, 56.69%)
 
 ```
 matched 9498 of 11321 game functions (1482330 of 2784283 bytes, 53.24%)
-matched 926 of 1041 Havok functions (131736 of 234536 bytes, 56.17%)
+matched 926 of 1041 physics library functions (131736 of 234536 bytes, 56.17%)
 ```
 
 8 new matches, none lost:
@@ -9148,7 +9148,7 @@ matched 926 of 1041 Havok functions (131736 of 234536 bytes, 56.17%)
 
 ```
 matched 9490 of 11321 game functions (1479780 of 2784283 bytes, 53.15%)
-matched 919 of 1041 Havok functions (127789 of 234536 bytes, 54.49%)
+matched 919 of 1041 physics library functions (127789 of 234536 bytes, 54.49%)
 ```
 
 5 new matches, none lost:
@@ -9158,7 +9158,7 @@ matched 919 of 1041 Havok functions (127789 of 234536 bytes, 54.49%)
 
 ```
 matched 9485 of 11321 game functions (1478035 of 2784283 bytes, 53.08%)
-matched 917 of 1041 Havok functions (126627 of 234536 bytes, 53.99%)
+matched 917 of 1041 physics library functions (126627 of 234536 bytes, 53.99%)
 ```
 
 0 new matches, none lost:
@@ -9168,7 +9168,7 @@ matched 917 of 1041 Havok functions (126627 of 234536 bytes, 53.99%)
 
 ```
 matched 9485 of 11321 game functions (1478035 of 2784283 bytes, 53.08%)
-matched 917 of 1041 Havok functions (126627 of 234536 bytes, 53.99%)
+matched 917 of 1041 physics library functions (126627 of 234536 bytes, 53.99%)
 ```
 
 3 new matches, none lost:
@@ -9178,7 +9178,7 @@ matched 917 of 1041 Havok functions (126627 of 234536 bytes, 53.99%)
 
 ```
 matched 9482 of 11321 game functions (1477278 of 2784283 bytes, 53.06%)
-matched 910 of 1041 Havok functions (120317 of 234536 bytes, 51.30%)
+matched 910 of 1041 physics library functions (120317 of 234536 bytes, 51.30%)
 ```
 
 6 new matches, none lost:
@@ -9188,7 +9188,7 @@ matched 910 of 1041 Havok functions (120317 of 234536 bytes, 51.30%)
 
 ```
 matched 9476 of 11321 game functions (1471138 of 2784283 bytes, 52.84%)
-matched 901 of 1041 Havok functions (116488 of 234536 bytes, 49.67%)
+matched 901 of 1041 physics library functions (116488 of 234536 bytes, 49.67%)
 ```
 
 1 new matches, none lost:
@@ -9198,7 +9198,7 @@ matched 901 of 1041 Havok functions (116488 of 234536 bytes, 49.67%)
 
 ```
 matched 9475 of 11321 game functions (1470633 of 2784283 bytes, 52.82%)
-matched 901 of 1041 Havok functions (116488 of 234536 bytes, 49.67%)
+matched 901 of 1041 physics library functions (116488 of 234536 bytes, 49.67%)
 ```
 
 0 new matches, none lost:
@@ -9208,7 +9208,7 @@ matched 901 of 1041 Havok functions (116488 of 234536 bytes, 49.67%)
 
 ```
 matched 9475 of 11321 game functions (1470633 of 2784283 bytes, 52.82%)
-matched 901 of 1041 Havok functions (116488 of 234536 bytes, 49.67%)
+matched 901 of 1041 physics library functions (116488 of 234536 bytes, 49.67%)
 ```
 
 1 new matches, none lost:
@@ -9218,7 +9218,7 @@ matched 901 of 1041 Havok functions (116488 of 234536 bytes, 49.67%)
 
 ```
 matched 9474 of 11321 game functions (1468781 of 2784283 bytes, 52.75%)
-matched 901 of 1041 Havok functions (116488 of 234536 bytes, 49.67%)
+matched 901 of 1041 physics library functions (116488 of 234536 bytes, 49.67%)
 ```
 
 1 new matches, none lost:
@@ -9228,7 +9228,7 @@ matched 901 of 1041 Havok functions (116488 of 234536 bytes, 49.67%)
 
 ```
 matched 9473 of 11321 game functions (1467266 of 2784283 bytes, 52.70%)
-matched 901 of 1041 Havok functions (116488 of 234536 bytes, 49.67%)
+matched 901 of 1041 physics library functions (116488 of 234536 bytes, 49.67%)
 ```
 
 5 new matches, none lost:
@@ -9238,7 +9238,7 @@ matched 901 of 1041 Havok functions (116488 of 234536 bytes, 49.67%)
 
 ```
 matched 9468 of 11321 game functions (1465173 of 2784283 bytes, 52.62%)
-matched 895 of 1041 Havok functions (112359 of 234536 bytes, 47.91%)
+matched 895 of 1041 physics library functions (112359 of 234536 bytes, 47.91%)
 ```
 
 0 new matches, none lost:
@@ -9248,7 +9248,7 @@ matched 895 of 1041 Havok functions (112359 of 234536 bytes, 47.91%)
 
 ```
 matched 9468 of 11321 game functions (1465173 of 2784283 bytes, 52.62%)
-matched 895 of 1041 Havok functions (112359 of 234536 bytes, 47.91%)
+matched 895 of 1041 physics library functions (112359 of 234536 bytes, 47.91%)
 ```
 
 0 new matches, none lost:
@@ -9258,7 +9258,7 @@ matched 895 of 1041 Havok functions (112359 of 234536 bytes, 47.91%)
 
 ```
 matched 9468 of 11321 game functions (1465173 of 2784283 bytes, 52.62%)
-matched 895 of 1041 Havok functions (112359 of 234536 bytes, 47.91%)
+matched 895 of 1041 physics library functions (112359 of 234536 bytes, 47.91%)
 ```
 
 1 new matches, none lost:
@@ -9268,7 +9268,7 @@ matched 895 of 1041 Havok functions (112359 of 234536 bytes, 47.91%)
 
 ```
 matched 9467 of 11321 game functions (1464639 of 2784283 bytes, 52.60%)
-matched 895 of 1041 Havok functions (112359 of 234536 bytes, 47.91%)
+matched 895 of 1041 physics library functions (112359 of 234536 bytes, 47.91%)
 ```
 
 10 new matches, none lost:
@@ -9278,7 +9278,7 @@ matched 895 of 1041 Havok functions (112359 of 234536 bytes, 47.91%)
 
 ```
 matched 9457 of 11321 game functions (1462023 of 2784283 bytes, 52.51%)
-matched 893 of 1041 Havok functions (109886 of 234536 bytes, 46.85%)
+matched 893 of 1041 physics library functions (109886 of 234536 bytes, 46.85%)
 ```
 
 10 new matches, none lost:
@@ -9288,7 +9288,7 @@ matched 893 of 1041 Havok functions (109886 of 234536 bytes, 46.85%)
 
 ```
 matched 9447 of 11321 game functions (1458187 of 2784283 bytes, 52.37%)
-matched 888 of 1041 Havok functions (106889 of 234536 bytes, 45.57%)
+matched 888 of 1041 physics library functions (106889 of 234536 bytes, 45.57%)
 ```
 
 0 new matches, none lost:
@@ -9298,7 +9298,7 @@ matched 888 of 1041 Havok functions (106889 of 234536 bytes, 45.57%)
 
 ```
 matched 9447 of 11321 game functions (1458187 of 2784283 bytes, 52.37%)
-matched 888 of 1041 Havok functions (106889 of 234536 bytes, 45.57%)
+matched 888 of 1041 physics library functions (106889 of 234536 bytes, 45.57%)
 ```
 
 11 new matches, none lost:
@@ -9308,7 +9308,7 @@ matched 888 of 1041 Havok functions (106889 of 234536 bytes, 45.57%)
 
 ```
 matched 9436 of 11321 game functions (1453418 of 2784283 bytes, 52.20%)
-matched 888 of 1041 Havok functions (106889 of 234536 bytes, 45.57%)
+matched 888 of 1041 physics library functions (106889 of 234536 bytes, 45.57%)
 ```
 
 1 new matches, none lost:
@@ -9318,7 +9318,7 @@ matched 888 of 1041 Havok functions (106889 of 234536 bytes, 45.57%)
 
 ```
 matched 9436 of 11321 game functions (1453418 of 2784283 bytes, 52.20%)
-matched 887 of 1041 Havok functions (106751 of 234536 bytes, 45.52%)
+matched 887 of 1041 physics library functions (106751 of 234536 bytes, 45.52%)
 ```
 
 1 new matches, none lost:
@@ -9328,7 +9328,7 @@ matched 887 of 1041 Havok functions (106751 of 234536 bytes, 45.52%)
 
 ```
 matched 9435 of 11321 game functions (1453280 of 2784283 bytes, 52.20%)
-matched 887 of 1041 Havok functions (106751 of 234536 bytes, 45.52%)
+matched 887 of 1041 physics library functions (106751 of 234536 bytes, 45.52%)
 ```
 
 2 new matches, none lost:
@@ -9338,7 +9338,7 @@ matched 887 of 1041 Havok functions (106751 of 234536 bytes, 45.52%)
 
 ```
 matched 9433 of 11321 game functions (1453074 of 2784283 bytes, 52.19%)
-matched 887 of 1041 Havok functions (106751 of 234536 bytes, 45.52%)
+matched 887 of 1041 physics library functions (106751 of 234536 bytes, 45.52%)
 ```
 
 15 new matches, none lost:
@@ -9348,7 +9348,7 @@ matched 887 of 1041 Havok functions (106751 of 234536 bytes, 45.52%)
 
 ```
 matched 9418 of 11321 game functions (1446259 of 2784283 bytes, 51.94%)
-matched 887 of 1041 Havok functions (106751 of 234536 bytes, 45.52%)
+matched 887 of 1041 physics library functions (106751 of 234536 bytes, 45.52%)
 ```
 
 2 new matches, none lost:
@@ -9358,7 +9358,7 @@ matched 887 of 1041 Havok functions (106751 of 234536 bytes, 45.52%)
 
 ```
 matched 9416 of 11321 game functions (1446094 of 2784283 bytes, 51.94%)
-matched 887 of 1041 Havok functions (106751 of 234536 bytes, 45.52%)
+matched 887 of 1041 physics library functions (106751 of 234536 bytes, 45.52%)
 ```
 
 9 new matches, none lost:
@@ -9368,7 +9368,7 @@ matched 887 of 1041 Havok functions (106751 of 234536 bytes, 45.52%)
 
 ```
 matched 9407 of 11321 game functions (1443490 of 2784283 bytes, 51.84%)
-matched 883 of 1041 Havok functions (105544 of 234536 bytes, 45.00%)
+matched 883 of 1041 physics library functions (105544 of 234536 bytes, 45.00%)
 ```
 
 0 new matches, none lost:
@@ -9378,7 +9378,7 @@ matched 883 of 1041 Havok functions (105544 of 234536 bytes, 45.00%)
 
 ```
 matched 9407 of 11321 game functions (1443490 of 2784283 bytes, 51.84%)
-matched 883 of 1041 Havok functions (105544 of 234536 bytes, 45.00%)
+matched 883 of 1041 physics library functions (105544 of 234536 bytes, 45.00%)
 ```
 
 0 new matches, none lost:
@@ -9388,7 +9388,7 @@ matched 883 of 1041 Havok functions (105544 of 234536 bytes, 45.00%)
 
 ```
 matched 9407 of 11321 game functions (1443490 of 2784283 bytes, 51.84%)
-matched 883 of 1041 Havok functions (105544 of 234536 bytes, 45.00%)
+matched 883 of 1041 physics library functions (105544 of 234536 bytes, 45.00%)
 ```
 
 6 new matches, none lost:
@@ -9398,7 +9398,7 @@ matched 883 of 1041 Havok functions (105544 of 234536 bytes, 45.00%)
 
 ```
 matched 9401 of 11321 game functions (1440185 of 2784283 bytes, 51.73%)
-matched 883 of 1041 Havok functions (105544 of 234536 bytes, 45.00%)
+matched 883 of 1041 physics library functions (105544 of 234536 bytes, 45.00%)
 ```
 
 1 new matches, none lost:
@@ -9408,7 +9408,7 @@ matched 883 of 1041 Havok functions (105544 of 234536 bytes, 45.00%)
 
 ```
 matched 9400 of 11321 game functions (1440089 of 2784283 bytes, 51.72%)
-matched 877 of 1041 Havok functions (101612 of 234536 bytes, 43.32%)
+matched 877 of 1041 physics library functions (101612 of 234536 bytes, 43.32%)
 ```
 
 1 new matches, none lost:
@@ -9418,7 +9418,7 @@ matched 877 of 1041 Havok functions (101612 of 234536 bytes, 43.32%)
 
 ```
 matched 9399 of 11321 game functions (1440003 of 2784283 bytes, 51.72%)
-matched 877 of 1041 Havok functions (101612 of 234536 bytes, 43.32%)
+matched 877 of 1041 physics library functions (101612 of 234536 bytes, 43.32%)
 ```
 
 16 new matches, none lost:
@@ -9428,7 +9428,7 @@ matched 877 of 1041 Havok functions (101612 of 234536 bytes, 43.32%)
 
 ```
 matched 9383 of 11321 game functions (1431971 of 2784283 bytes, 51.43%)
-matched 871 of 1041 Havok functions (99167 of 234536 bytes, 42.28%)
+matched 871 of 1041 physics library functions (99167 of 234536 bytes, 42.28%)
 ```
 
 0 new matches, none lost:
@@ -9438,7 +9438,7 @@ matched 871 of 1041 Havok functions (99167 of 234536 bytes, 42.28%)
 
 ```
 matched 9383 of 11321 game functions (1431971 of 2784283 bytes, 51.43%)
-matched 871 of 1041 Havok functions (99167 of 234536 bytes, 42.28%)
+matched 871 of 1041 physics library functions (99167 of 234536 bytes, 42.28%)
 ```
 
 0 new matches, none lost:
@@ -9448,7 +9448,7 @@ matched 871 of 1041 Havok functions (99167 of 234536 bytes, 42.28%)
 
 ```
 matched 9383 of 11321 game functions (1431971 of 2784283 bytes, 51.43%)
-matched 864 of 1041 Havok functions (96316 of 234536 bytes, 41.07%)
+matched 864 of 1041 physics library functions (96316 of 234536 bytes, 41.07%)
 ```
 
 11 new matches, none lost:
@@ -9458,7 +9458,7 @@ matched 864 of 1041 Havok functions (96316 of 234536 bytes, 41.07%)
 
 ```
 matched 9372 of 11321 game functions (1427284 of 2784283 bytes, 51.26%)
-matched 864 of 1041 Havok functions (96316 of 234536 bytes, 41.07%)
+matched 864 of 1041 physics library functions (96316 of 234536 bytes, 41.07%)
 ```
 
 4 new matches, none lost:
@@ -9468,7 +9468,7 @@ matched 864 of 1041 Havok functions (96316 of 234536 bytes, 41.07%)
 
 ```
 matched 9368 of 11321 game functions (1425596 of 2784283 bytes, 51.20%)
-matched 851 of 1041 Havok functions (92826 of 234536 bytes, 39.58%)
+matched 851 of 1041 physics library functions (92826 of 234536 bytes, 39.58%)
 ```
 
 11 new matches, none lost:
@@ -9478,7 +9478,7 @@ matched 851 of 1041 Havok functions (92826 of 234536 bytes, 39.58%)
 
 ```
 matched 9357 of 11321 game functions (1420891 of 2784283 bytes, 51.03%)
-matched 844 of 1041 Havok functions (90588 of 234536 bytes, 38.62%)
+matched 844 of 1041 physics library functions (90588 of 234536 bytes, 38.62%)
 ```
 
 11 new matches, none lost:
@@ -9488,7 +9488,7 @@ matched 844 of 1041 Havok functions (90588 of 234536 bytes, 38.62%)
 
 ```
 matched 9347 of 11321 game functions (1416896 of 2784283 bytes, 50.89%)
-matched 843 of 1041 Havok functions (90374 of 234536 bytes, 38.53%)
+matched 843 of 1041 physics library functions (90374 of 234536 bytes, 38.53%)
 ```
 
 1 new matches, none lost:
@@ -9498,7 +9498,7 @@ matched 843 of 1041 Havok functions (90374 of 234536 bytes, 38.53%)
 
 ```
 matched 9347 of 11321 game functions (1416896 of 2784283 bytes, 50.89%)
-matched 842 of 1041 Havok functions (90023 of 234536 bytes, 38.38%)
+matched 842 of 1041 physics library functions (90023 of 234536 bytes, 38.38%)
 ```
 
 10 new matches, none lost:
@@ -9508,7 +9508,7 @@ matched 842 of 1041 Havok functions (90023 of 234536 bytes, 38.38%)
 
 ```
 matched 9337 of 11321 game functions (1412211 of 2784283 bytes, 50.72%)
-matched 828 of 1041 Havok functions (88826 of 234536 bytes, 37.87%)
+matched 828 of 1041 physics library functions (88826 of 234536 bytes, 37.87%)
 ```
 
 11 new matches, none lost:
@@ -9518,7 +9518,7 @@ matched 828 of 1041 Havok functions (88826 of 234536 bytes, 37.87%)
 
 ```
 matched 9326 of 11321 game functions (1407250 of 2784283 bytes, 50.54%)
-matched 828 of 1041 Havok functions (88826 of 234536 bytes, 37.87%)
+matched 828 of 1041 physics library functions (88826 of 234536 bytes, 37.87%)
 ```
 
 1 new matches, none lost:
@@ -9528,7 +9528,7 @@ matched 828 of 1041 Havok functions (88826 of 234536 bytes, 37.87%)
 
 ```
 matched 9326 of 11321 game functions (1407250 of 2784283 bytes, 50.54%)
-matched 827 of 1041 Havok functions (88716 of 234536 bytes, 37.83%)
+matched 827 of 1041 physics library functions (88716 of 234536 bytes, 37.83%)
 ```
 
 3 new matches, none lost:
@@ -9538,7 +9538,7 @@ matched 827 of 1041 Havok functions (88716 of 234536 bytes, 37.83%)
 
 ```
 matched 9323 of 11321 game functions (1406285 of 2784283 bytes, 50.51%)
-matched 827 of 1041 Havok functions (88716 of 234536 bytes, 37.83%)
+matched 827 of 1041 physics library functions (88716 of 234536 bytes, 37.83%)
 ```
 
 8 new matches, none lost:
@@ -9548,7 +9548,7 @@ matched 827 of 1041 Havok functions (88716 of 234536 bytes, 37.83%)
 
 ```
 matched 9315 of 11321 game functions (1402183 of 2784283 bytes, 50.36%)
-matched 827 of 1041 Havok functions (88716 of 234536 bytes, 37.83%)
+matched 827 of 1041 physics library functions (88716 of 234536 bytes, 37.83%)
 ```
 
 3 new matches, none lost:
@@ -9558,7 +9558,7 @@ matched 827 of 1041 Havok functions (88716 of 234536 bytes, 37.83%)
 
 ```
 matched 9315 of 11321 game functions (1402183 of 2784283 bytes, 50.36%)
-matched 824 of 1041 Havok functions (88459 of 234536 bytes, 37.72%)
+matched 824 of 1041 physics library functions (88459 of 234536 bytes, 37.72%)
 ```
 
 11 new matches, none lost:
@@ -9568,7 +9568,7 @@ matched 824 of 1041 Havok functions (88459 of 234536 bytes, 37.72%)
 
 ```
 matched 9315 of 11321 game functions (1402183 of 2784283 bytes, 50.36%)
-matched 813 of 1041 Havok functions (87157 of 234536 bytes, 37.16%)
+matched 813 of 1041 physics library functions (87157 of 234536 bytes, 37.16%)
 ```
 
 9 new matches, none lost:
@@ -9578,7 +9578,7 @@ matched 813 of 1041 Havok functions (87157 of 234536 bytes, 37.16%)
 
 ```
 matched 9306 of 11321 game functions (1396943 of 2784283 bytes, 50.17%)
-matched 813 of 1041 Havok functions (87157 of 234536 bytes, 37.16%)
+matched 813 of 1041 physics library functions (87157 of 234536 bytes, 37.16%)
 ```
 
 0 new matches, none lost:
@@ -9588,7 +9588,7 @@ matched 813 of 1041 Havok functions (87157 of 234536 bytes, 37.16%)
 
 ```
 matched 9306 of 11321 game functions (1396943 of 2784283 bytes, 50.17%)
-matched 811 of 1041 Havok functions (86547 of 234536 bytes, 36.90%)
+matched 811 of 1041 physics library functions (86547 of 234536 bytes, 36.90%)
 ```
 
 9 new matches, none lost:
@@ -9598,7 +9598,7 @@ matched 811 of 1041 Havok functions (86547 of 234536 bytes, 36.90%)
 
 ```
 matched 9297 of 11321 game functions (1392522 of 2784283 bytes, 50.01%)
-matched 811 of 1041 Havok functions (86547 of 234536 bytes, 36.90%)
+matched 811 of 1041 physics library functions (86547 of 234536 bytes, 36.90%)
 ```
 
 12 new matches, none lost:
@@ -9608,7 +9608,7 @@ matched 811 of 1041 Havok functions (86547 of 234536 bytes, 36.90%)
 
 ```
 matched 9285 of 11321 game functions (1386144 of 2784283 bytes, 49.78%)
-matched 811 of 1041 Havok functions (86547 of 234536 bytes, 36.90%)
+matched 811 of 1041 physics library functions (86547 of 234536 bytes, 36.90%)
 ```
 
 9 new matches, none lost:
@@ -9618,7 +9618,7 @@ matched 811 of 1041 Havok functions (86547 of 234536 bytes, 36.90%)
 
 ```
 matched 9276 of 11321 game functions (1380509 of 2784283 bytes, 49.58%)
-matched 805 of 1041 Havok functions (85346 of 234536 bytes, 36.39%)
+matched 805 of 1041 physics library functions (85346 of 234536 bytes, 36.39%)
 ```
 
 9 new matches, none lost:
@@ -9628,17 +9628,17 @@ matched 805 of 1041 Havok functions (85346 of 234536 bytes, 36.39%)
 
 ```
 matched 9267 of 11321 game functions (1375353 of 2784283 bytes, 49.40%)
-matched 805 of 1041 Havok functions (85346 of 234536 bytes, 36.39%)
+matched 805 of 1041 physics library functions (85346 of 234536 bytes, 36.39%)
 ```
 
 0 new matches, none lost:
-- Opus lane Havok round 27: 0x22c720, 0x22c740, 0x22c780, 0x22c7b0, 0x22c800, 0x22ca00, 0x22ca70 and 0x316460 match.
+- Opus lane the physics library round 27: 0x22c720, 0x22c740, 0x22c780, 0x22c7b0, 0x22c800, 0x22ca00, 0x22ca70 and 0x316460 match.
 
 ## 2026-10-20: 9267 functions match
 
 ```
 matched 9267 of 11321 game functions (1375353 of 2784283 bytes, 49.40%)
-matched 794 of 1041 Havok functions (80813 of 234536 bytes, 34.46%)
+matched 794 of 1041 physics library functions (80813 of 234536 bytes, 34.46%)
 ```
 
 6 new matches, none lost:
@@ -9648,7 +9648,7 @@ matched 794 of 1041 Havok functions (80813 of 234536 bytes, 34.46%)
 
 ```
 matched 9262 of 11321 game functions (1372261 of 2784283 bytes, 49.29%)
-matched 793 of 1041 Havok functions (79984 of 234536 bytes, 34.10%)
+matched 793 of 1041 physics library functions (79984 of 234536 bytes, 34.10%)
 ```
 
 0 new matches, none lost:
@@ -9658,7 +9658,7 @@ matched 793 of 1041 Havok functions (79984 of 234536 bytes, 34.10%)
 
 ```
 matched 9262 of 11321 game functions (1372261 of 2784283 bytes, 49.29%)
-matched 788 of 1041 Havok functions (77708 of 234536 bytes, 33.13%)
+matched 788 of 1041 physics library functions (77708 of 234536 bytes, 33.13%)
 ```
 
 10 new matches, none lost:
@@ -9668,7 +9668,7 @@ matched 788 of 1041 Havok functions (77708 of 234536 bytes, 33.13%)
 
 ```
 matched 9252 of 11321 game functions (1366058 of 2784283 bytes, 49.06%)
-matched 758 of 1041 Havok functions (73825 of 234536 bytes, 31.48%)
+matched 758 of 1041 physics library functions (73825 of 234536 bytes, 31.48%)
 ```
 
 0 new matches, none lost:
@@ -9678,7 +9678,7 @@ matched 758 of 1041 Havok functions (73825 of 234536 bytes, 31.48%)
 
 ```
 matched 9252 of 11321 game functions (1366058 of 2784283 bytes, 49.06%)
-matched 758 of 1041 Havok functions (73825 of 234536 bytes, 31.48%)
+matched 758 of 1041 physics library functions (73825 of 234536 bytes, 31.48%)
 ```
 
 10 new matches, none lost:
@@ -9688,7 +9688,7 @@ matched 758 of 1041 Havok functions (73825 of 234536 bytes, 31.48%)
 
 ```
 matched 9242 of 11321 game functions (1359202 of 2784283 bytes, 48.82%)
-matched 758 of 1041 Havok functions (73825 of 234536 bytes, 31.48%)
+matched 758 of 1041 physics library functions (73825 of 234536 bytes, 31.48%)
 ```
 
 0 new matches, none lost:
@@ -9698,7 +9698,7 @@ matched 758 of 1041 Havok functions (73825 of 234536 bytes, 31.48%)
 
 ```
 matched 9242 of 11321 game functions (1359202 of 2784283 bytes, 48.82%)
-matched 758 of 1041 Havok functions (73825 of 234536 bytes, 31.48%)
+matched 758 of 1041 physics library functions (73825 of 234536 bytes, 31.48%)
 ```
 
 0 new matches, none lost:
@@ -9708,7 +9708,7 @@ matched 758 of 1041 Havok functions (73825 of 234536 bytes, 31.48%)
 
 ```
 matched 9242 of 11321 game functions (1359202 of 2784283 bytes, 48.82%)
-matched 748 of 1041 Havok functions (72834 of 234536 bytes, 31.05%)
+matched 748 of 1041 physics library functions (72834 of 234536 bytes, 31.05%)
 ```
 
 11 new matches, none lost:
@@ -9718,7 +9718,7 @@ matched 748 of 1041 Havok functions (72834 of 234536 bytes, 31.05%)
 
 ```
 matched 9231 of 11321 game functions (1353371 of 2784283 bytes, 48.61%)
-matched 745 of 1041 Havok functions (71560 of 234536 bytes, 30.51%)
+matched 745 of 1041 physics library functions (71560 of 234536 bytes, 30.51%)
 ```
 
 0 new matches, none lost:
@@ -9728,7 +9728,7 @@ matched 745 of 1041 Havok functions (71560 of 234536 bytes, 30.51%)
 
 ```
 matched 9231 of 11321 game functions (1353371 of 2784283 bytes, 48.61%)
-matched 745 of 1041 Havok functions (71560 of 234536 bytes, 30.51%)
+matched 745 of 1041 physics library functions (71560 of 234536 bytes, 30.51%)
 ```
 
 8 new matches, none lost:
@@ -9738,7 +9738,7 @@ matched 745 of 1041 Havok functions (71560 of 234536 bytes, 30.51%)
 
 ```
 matched 9223 of 11321 game functions (1350211 of 2784283 bytes, 48.49%)
-matched 745 of 1041 Havok functions (71560 of 234536 bytes, 30.51%)
+matched 745 of 1041 physics library functions (71560 of 234536 bytes, 30.51%)
 ```
 
 0 new matches, none lost:
@@ -9748,7 +9748,7 @@ matched 745 of 1041 Havok functions (71560 of 234536 bytes, 30.51%)
 
 ```
 matched 9223 of 11321 game functions (1350211 of 2784283 bytes, 48.49%)
-matched 725 of 1041 Havok functions (66335 of 234536 bytes, 28.28%)
+matched 725 of 1041 physics library functions (66335 of 234536 bytes, 28.28%)
 ```
 
 0 new matches, none lost:
@@ -9758,7 +9758,7 @@ matched 725 of 1041 Havok functions (66335 of 234536 bytes, 28.28%)
 
 ```
 matched 9223 of 11321 game functions (1350211 of 2784283 bytes, 48.49%)
-matched 725 of 1041 Havok functions (66335 of 234536 bytes, 28.28%)
+matched 725 of 1041 physics library functions (66335 of 234536 bytes, 28.28%)
 ```
 
 9 new matches, none lost:
@@ -9768,7 +9768,7 @@ matched 725 of 1041 Havok functions (66335 of 234536 bytes, 28.28%)
 
 ```
 matched 9214 of 11321 game functions (1343436 of 2784283 bytes, 48.25%)
-matched 626 of 1041 Havok functions (55835 of 234536 bytes, 23.81%)
+matched 626 of 1041 physics library functions (55835 of 234536 bytes, 23.81%)
 ```
 
 13 new matches, none lost:
@@ -9778,7 +9778,7 @@ matched 626 of 1041 Havok functions (55835 of 234536 bytes, 23.81%)
 
 ```
 matched 9201 of 11321 game functions (1338766 of 2784283 bytes, 48.08%)
-matched 565 of 1041 Havok functions (49782 of 234536 bytes, 21.23%)
+matched 565 of 1041 physics library functions (49782 of 234536 bytes, 21.23%)
 ```
 
 16 new matches, none lost:
@@ -9788,7 +9788,7 @@ matched 565 of 1041 Havok functions (49782 of 234536 bytes, 21.23%)
 
 ```
 matched 9185 of 11321 game functions (1328412 of 2784283 bytes, 47.71%)
-matched 497 of 1041 Havok functions (42834 of 234536 bytes, 18.26%)
+matched 497 of 1041 physics library functions (42834 of 234536 bytes, 18.26%)
 ```
 
 10 new matches, none lost:
@@ -9798,7 +9798,7 @@ matched 497 of 1041 Havok functions (42834 of 234536 bytes, 18.26%)
 
 ```
 matched 9175 of 11321 game functions (1325653 of 2784283 bytes, 47.61%)
-matched 497 of 1041 Havok functions (42834 of 234536 bytes, 18.26%)
+matched 497 of 1041 physics library functions (42834 of 234536 bytes, 18.26%)
 ```
 
 0 new matches, none lost:
@@ -9808,7 +9808,7 @@ matched 497 of 1041 Havok functions (42834 of 234536 bytes, 18.26%)
 
 ```
 matched 9175 of 11321 game functions (1325653 of 2784283 bytes, 47.61%)
-matched 490 of 1041 Havok functions (41489 of 234536 bytes, 17.69%)
+matched 490 of 1041 physics library functions (41489 of 234536 bytes, 17.69%)
 ```
 
 1 new matches, none lost:
@@ -9818,7 +9818,7 @@ matched 490 of 1041 Havok functions (41489 of 234536 bytes, 17.69%)
 
 ```
 matched 9174 of 11321 game functions (1325610 of 2784283 bytes, 47.61%)
-matched 421 of 1041 Havok functions (26508 of 234536 bytes, 11.30%)
+matched 421 of 1041 physics library functions (26508 of 234536 bytes, 11.30%)
 ```
 
 0 new matches, none lost:
@@ -9828,7 +9828,7 @@ matched 421 of 1041 Havok functions (26508 of 234536 bytes, 11.30%)
 
 ```
 matched 9174 of 11321 game functions (1325610 of 2784283 bytes, 47.61%)
-matched 421 of 1041 Havok functions (26508 of 234536 bytes, 11.30%)
+matched 421 of 1041 physics library functions (26508 of 234536 bytes, 11.30%)
 ```
 
 1 new matches, none lost:
@@ -9838,7 +9838,7 @@ matched 421 of 1041 Havok functions (26508 of 234536 bytes, 11.30%)
 
 ```
 matched 9173 of 11321 game functions (1325568 of 2784283 bytes, 47.61%)
-matched 421 of 1041 Havok functions (26508 of 234536 bytes, 11.30%)
+matched 421 of 1041 physics library functions (26508 of 234536 bytes, 11.30%)
 ```
 
 10 new matches, none lost:
@@ -9848,7 +9848,7 @@ matched 421 of 1041 Havok functions (26508 of 234536 bytes, 11.30%)
 
 ```
 matched 9163 of 11321 game functions (1322388 of 2784283 bytes, 47.49%)
-matched 363 of 1041 Havok functions (19117 of 234536 bytes, 8.15%)
+matched 363 of 1041 physics library functions (19117 of 234536 bytes, 8.15%)
 ```
 
 0 new matches, none lost:
@@ -9858,7 +9858,7 @@ matched 363 of 1041 Havok functions (19117 of 234536 bytes, 8.15%)
 
 ```
 matched 9163 of 11321 game functions (1322388 of 2784283 bytes, 47.49%)
-matched 318 of 1041 Havok functions (14861 of 234536 bytes, 6.34%)
+matched 318 of 1041 physics library functions (14861 of 234536 bytes, 6.34%)
 ```
 
 14 new matches, none lost:
@@ -9868,7 +9868,7 @@ matched 318 of 1041 Havok functions (14861 of 234536 bytes, 6.34%)
 
 ```
 matched 9149 of 11321 game functions (1316539 of 2784283 bytes, 47.28%)
-matched 221 of 1041 Havok functions (8932 of 234536 bytes, 3.81%)
+matched 221 of 1041 physics library functions (8932 of 234536 bytes, 3.81%)
 ```
 
 0 new matches, none lost:
@@ -9878,7 +9878,7 @@ matched 221 of 1041 Havok functions (8932 of 234536 bytes, 3.81%)
 
 ```
 matched 9149 of 11321 game functions (1316539 of 2784283 bytes, 47.28%)
-matched 221 of 1041 Havok functions (8932 of 234536 bytes, 3.81%)
+matched 221 of 1041 physics library functions (8932 of 234536 bytes, 3.81%)
 ```
 
 12 new matches, none lost:
@@ -9888,7 +9888,7 @@ matched 221 of 1041 Havok functions (8932 of 234536 bytes, 3.81%)
 
 ```
 matched 9137 of 11321 game functions (1312554 of 2784283 bytes, 47.14%)
-matched 221 of 1041 Havok functions (8932 of 234536 bytes, 3.81%)
+matched 221 of 1041 physics library functions (8932 of 234536 bytes, 3.81%)
 ```
 
 11 new matches, none lost:
@@ -10774,7 +10774,7 @@ matched 8674 of 11318 game functions (1155938 of 2784283 bytes, 41.52%)
 ```
 
 3 new matches, none lost:
-- Machine 3's batch 34 (#480): `0x23b8e0`, `0x23b3f0` and `0x2b3a9d` match, plus two Havok library functions; `0x2ca284` gets its first body.
+- Machine 3's batch 34 (#480): `0x23b8e0`, `0x23b3f0` and `0x2b3a9d` match, plus two the physics library library functions; `0x2ca284` gets its first body.
 
 ## 2026-10-14: 8671 functions match
 
@@ -12988,7 +12988,7 @@ matched 6374 of 11318 game functions (675720 of 2784283 bytes, 24.27%)
 ```
 
 3 new matches, none lost:
-- **Codex lane C**, round 18 (3): actor and havok helpers in the 0x1c0000–0x1dffff range.
+- **Codex lane C**, round 18 (3): actor and physics library helpers in the 0x1c0000–0x1dffff range.
 
 ## 2026-10-06: 6371 functions match
 
@@ -13202,7 +13202,7 @@ matched 6167 of 11318 game functions (637310 of 2784283 bytes, 22.89%)
 ```
 
 3 new matches, none lost:
-- **Codex lane C**, round 16 (3): havok component and actor helpers in the 0x1c0000–0x1dffff range.
+- **Codex lane C**, round 16 (3): physics library component and actor helpers in the 0x1c0000–0x1dffff range.
 
 ## 2026-10-05: 6164 functions match
 
@@ -13284,7 +13284,7 @@ matched 6063 of 11318 game functions (617294 of 2784283 bytes, 22.17%)
 
 16 new matches, none lost:
 - **Codex lane W**, round 7 (8): more core utilities, and its new callee makes @Banshee64's 0x117060 match.
-- **Codex lane C**, round 15 (8): AI, actor and havok helpers in the 0x1c0000–0x1dffff range; one lane A caller (0x2a10d0) now matches too.
+- **Codex lane C**, round 15 (8): AI, actor and physics library helpers in the 0x1c0000–0x1dffff range; one lane A caller (0x2a10d0) now matches too.
 
 ## 2026-10-05: 6047 functions match
 
@@ -13293,7 +13293,7 @@ matched 6047 of 11318 game functions (614962 of 2784283 bytes, 22.09%)
 ```
 
 45 new matches, none lost:
-- **Codex lane AB**, round 1 (43): the object core (object defaults, velocities, deletion, map connection, cluster iterators, havok components) and lights and liquids, using @coldspear's analysis documents (#47, #61, #68) as the map.
+- **Codex lane AB**, round 1 (43): the object core (object defaults, velocities, deletion, map connection, cluster iterators, physics library components) and lights and liquids, using @coldspear's analysis documents (#47, #61, #68) as the map.
 - **Status fixes** (2): 0x240290 and 0x2432e0 already had matching source; their rows are now recorded.
 
 ## 2026-10-05: 6002 functions match
@@ -13601,7 +13601,7 @@ matched 5452 of 11318 game functions (547125 of 2784283 bytes, 19.65%)
 matched 5448 of 11318 game functions (546434 of 2784283 bytes, 19.63%)
 ```
 
-**Codex lane C**, round 14: 3 new matches, none lost. They are an animation flag reader, its caller in the weapons code, and a Havok translation helper.
+**Codex lane C**, round 14: 3 new matches, none lost. They are an animation flag reader, its caller in the weapons code, and a physics library translation helper.
 
 ## 2026-10-05: 5445 functions match
 
@@ -14159,7 +14159,7 @@ matched 4451 of 11321 game functions (389205 of 2785198 bytes, 13.97%)
 ```
 
 **The UI lane**, round 8: 47 new matches, none lost. They include the player
-selected list, Havok's fixed memory allocator and c_havok_abstract_allocator, the window
+selected list, the physics library's fixed memory allocator and c_physlib_abstract_allocator, the window
 manager's update, and the clan (online team) tasks.
 
 ## 2026-10-04: 4404 functions match
@@ -14447,7 +14447,7 @@ matched 2765 of 11317 game functions (217777 of 2783395 bytes, 7.82%)
 - **lane B**, round 5: `transform4x3f_apply_point`. Retail keeps its matrix
   argument on the stack because the body takes the parameter's address; that
   one finding matched it and five functions built on it;
-- **lane C**, round 4: the Havok component functions other lanes were waiting
+- **lane C**, round 4: the physics library component functions other lanes were waiting
   on;
 - **lane I**, round 2: command scripts and props.
 
@@ -14809,10 +14809,10 @@ matched 163 of 17586 functions in scope (17564 of 3730854 bytes, 0.47%)
 - A handle table whose classes use virtual methods.
 
 **What the build now handles:**
-- **Functions that library code calls.** Havok, the C runtime and the XDK
+- **Functions that library code calls.** the physics library, the C runtime and the XDK
   libraries were not built with link-time code generation. Any game function
   they call keeps its standard calling convention. The build reads those
-  callers from the inventory and models them. Three Havok-called methods now
+  callers from the inventory and models them. Three the physics library-called methods now
   match without any changes to their source.
 - **Deleting destructors.** The destructor slot of a vtable holds a function
   the compiler generates: it calls the destructor, then `operator delete`.
@@ -14865,7 +14865,7 @@ and wave 3 together added 91 matches.
   registers carry their arguments. LTCG picks those registers from the
   callers, which are not decompiled yet. The checker re-tests every function
   on each build, so these can turn into matches later.
-- **More code outside Bungie's:** a Havok collision query inlined into game
+- **More code outside Bungie's:** a physics library collision query inlined into game
   code at `0x183910` was excluded from game code.
 
 ## 2026-10-02: decompilation has started: 41 functions match
@@ -14891,11 +14891,11 @@ About 20 more are near-misses: the same length, but the register allocation or
 operand order differs.
 
 **Where Bungie's code ends.** Bungie's code ends at `0x2cb8c0`. Everything
-above that in `.text` is Xbox SDK libraries and third-party code: Havok, Bink,
+above that in `.text` is Xbox SDK libraries and third-party code: the physics library, Bink,
 the C runtime, voice, WMA, DSOUND and compiler-generated stubs. Applying that
 boundary in `config/owners.json` cut the game-code total from 12,959 to 11,815
 functions. Two regions that had been taken for game code turned out to be
-Havok physics code.
+Physics library physics code.
 
 **What the build taught us:**
 - Floating-point code needs `/arch:SSE` (some files need `/arch:SSE2`), because
@@ -14937,7 +14937,7 @@ single `lea` operand order.
 | --- | ---: |
 | `game` | 12,959 |
 | `eh` (MSVC exception-handling stubs) | 586 |
-| `third:havok` | 1,034 |
+| `third:physics_library` | 1,034 |
 | `third:bink` | 290 |
 | `xdk:xonline` | 915 |
 | `xdk:xvoice` | 816 |
@@ -14954,7 +14954,7 @@ single `lea` operand order.
 | `xdk:rockall` | 1 |
 
 Only `game` functions are ours to decompile. "In scope" is everything except
-`eh`, Havok and Bink (19,509 less 586, 1,034 and 290 is 17,599).
+`eh`, the physics library and Bink (19,509 less 586, 1,034 and 290 is 17,599).
 
 **What changed from the spike's tool.** `tools/check.py` replaces
 `tools/matching/match.py`:

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""port/online/full_house_plans_test.py: whom the full house test's host puts
-where, what its drivers do, which copies hear of a meeting and whom a copy may
-still hear, in a made-up world (full_house_plans_test.cpp).
+"""port/online/full_house_plans_test.py: build and run full_house_plans_test.cpp.
+It checks the full house test's own planning in a made-up world: whom the host
+puts where, what its drivers do, which copies hear of a meeting, whom a copy may
+still hear, and whether a crate has ground under it.
 
     python3 port/online/full_house_plans_test.py                # needs no game data, some seconds
     python3 port/online/full_house_plans_test.py --online DIR   # the full house test's files from DIR
@@ -28,15 +29,17 @@ def main():
     args = ap.parse_args()
     out = os.path.join(ROOT, "build", "port", args.tag)
     os.makedirs(out, exist_ok=True)
-    # built from a copy: a file finds those beside it before any folder it is given
+    # Build from a copy in the output folder. The compiler looks for a header beside the source file first,
+    # so the headers of this folder would hide those of --online DIR.
     source = shutil.copy(os.path.join(HERE, NAME + ".cpp"), out)
-    like = argparse.Namespace(compiler="clang", target="msvc-elf", std="gnu++11", cc="fastcall", host_headers=False)
-    command = build_test.compile_command(build_test.load_probe(ROOT), like, source)
-    made, program = os.path.join(out, NAME + ".o"), os.path.join(out, NAME)
+    options = argparse.Namespace(compiler="clang", target="msvc-elf", std="gnu++11", cc="fastcall", host_headers=False)
+    command = build_test.compile_command(build_test.load_probe(ROOT), options, source)
+    object_file = os.path.join(out, NAME + ".o")
+    program = os.path.join(out, NAME)
     # Search DIR first, then this folder for missing headers.
     # Suppress warnings because the test headers define more than these checks use.
-    for step in (command[:-1] + ["-iquote", os.path.abspath(args.online), "-iquote", HERE, "-w", command[-1], "-o", made],
-                 ["clang++", "--target=i686-linux-gnu", "-fuse-ld=bfd", "-no-pie", made, "-o", program, "-lm"]):
+    for step in (command[:-1] + ["-iquote", os.path.abspath(args.online), "-iquote", HERE, "-w", command[-1], "-o", object_file],
+                 ["clang++", "--target=i686-linux-gnu", "-fuse-ld=bfd", "-no-pie", object_file, "-o", program, "-lm"]):
         p = subprocess.run(step, cwd=ROOT, capture_output=True, text=True)
         if p.returncode:
             print(p.stderr[-3000:])

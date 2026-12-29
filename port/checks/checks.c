@@ -4,7 +4,8 @@
       lists many; it looks for no memory left at the end, as the game ends the way the console's did, with everything still
       in use; it takes no signal stack of its own, as the runtime gives each thread one and takes it back (two owners would
       free one stack twice); and it keeps its own memory small, since the game, its fixed places and the checker's map of
-      the memory share the 4 GB of addresses a 32-bit program has.
+      the memory share the 4 GB of addresses a 32-bit program has. These options are for a start by hand. A run by run.py
+      gets its own through ASAN_OPTIONS and UBSAN_OPTIONS (ADDRESS_RUN and UNDEFINED_RUN there), so change both places.
 
    2. The settings that say what of the game's own memory is marked.
 
@@ -117,10 +118,10 @@ void port_checks_settings(void)
 	port_checks_settings_read = 1;
 }
 
-/* the game state's memory: a pool in [start, start + size) is marked. The
-   block is new to the game, so nothing in it is closed and no pool is
-   known in it (the game makes its pools after it has the block). A test
-   names its own block with this */
+/* Notes where the game state's memory is: from here on a pool in
+   [start, start + size) is marked. The block is new to the game, so nothing
+   in it is closed and no pool is known in it (the game makes its pools after
+   it has the block) */
 void port_checks_state_memory(void *start, size_t size)
 {
 	port_checks_state_start = (uintptr_t)start;
@@ -186,7 +187,7 @@ void port_checks_handed(uintptr_t start, size_t size)
 }
 
 /* the console's call that every piece of its memory passes through when
-   the game hands it out (include/physical_memory_stages.h) */
+   the game hands it out (include/memory/physical_memory_stages.h) */
 void PORT_CHECKS_STD port_checks_new_owner(void *address, uint32_t size, uint32_t protection)
 {
 	uintptr_t start = (uintptr_t)address & ~(uintptr_t)(PORT_CHECKS_PAGE - 1);

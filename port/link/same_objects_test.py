@@ -56,13 +56,14 @@ from linker.commands import base_command  # noqa: E402
 from linker.common import environment, load_file  # noqa: E402
 from linker.names import demangle_all  # noqa: E402
 import whole  # noqa: E402
+import source_tree  # noqa: E402  (tools/source_tree.py, which linker puts in reach)
 OUT = ROOT / "build" / "port" / "same-objects-test"
 # what a game file's compile reads of the tree, and the file that has its command
 READ, COMMAND = ("src", "include", "port/compat", "port/platform"), "port/probe.py"
 MATCHING, GAME = "matching build", "game build"
 # Give each function and variable its own section so that growth in one cannot shift offsets in another.
-# Ignore changes to line numbers.
-COMPARED = ["-O0", "-ffunction-sections", "-fdata-sections", "-D__LINE__=0"]
+# Ignore changes to line numbers, and to the path that a file tells of itself.
+COMPARE_FLAGS = ["-O0", "-ffunction-sections", "-fdata-sections", "-D__LINE__=0", '-D__FILE__=""']
 INCLUDE_RE = re.compile(rb'^[ \t]*#[ \t]*include[ \t]*["<]([^">\n]+)[">]', re.M)
 SHOWN = 12
 
@@ -79,8 +80,8 @@ class Tree:
         self.commands = {}
         for build in (MATCHING, GAME):
             args = argparse.Namespace(compiler="clang", target="msvc-elf", host_headers=False, game_build=False,
-                                      no_game_build=build == MATCHING)
-            self.commands[build] = [c for c in base_command(args, probe)[0] if c != "-fsyntax-only"] + COMPARED
+                                      no_game_build=build == MATCHING, tree=self.root)
+            self.commands[build] = [c for c in base_command(args, probe)[0] if c != "-fsyntax-only"] + COMPARE_FLAGS
         command = self.commands[GAME]
         self.folders = [c[2:] for c in command if c.startswith("-I")]
         self.forced = [command[i + 1] for i, c in enumerate(command) if c == "-include"]
@@ -89,17 +90,17 @@ class Tree:
         for name in probe.SHIM_HEADERS:
             if not (shims / name).exists():
                 (shims / name).write_text("")
-        self.files = sorted("src/" + p.name for p in (self.root / "src").glob("*.cpp"))
-        self.read = {}
+        self.files = {os.path.basename(path): path for path in source_tree.sources(self.root)}
+        self.cache = {}
 
-    def text(self, name):
+    def digest_and_includes(self, name):
         """Return the digest of the file's text and the list of files it includes.
         Return None if the file cannot be read."""
-        if name not in self.read:
+        if name not in self.cache:
             try:
                 data = (self.root / name).read_bytes()
             except OSError:
-                self.read[name] = None
+                self.cache[name] = None
                 return None
             found = []
             for m in INCLUDE_RE.finditer(data):
@@ -109,20 +110,21 @@ class Tree:
                     if (self.root / path).is_file():
                         found.append(path)
                         break
-            self.read[name] = hashlib.sha1(data).hexdigest(), found
-        return self.read[name]
+            self.cache[name] = hashlib.sha1(data).hexdigest(), found
+        return self.cache[name]
 
-    def reads(self, name):
-        """Map the source file and its forced and nested includes to their digests.
-        Follow includes even inside conditional blocks. An unreadable file has digest None."""
-        got, open_ = {}, [name] + self.forced
-        while open_:
-            here = open_.pop()
-            if here not in got:
-                read = self.text(here)
-                got[here] = read and read[0]
-                open_ += read[1] if read else []
-        return got
+    def reads(self, path):
+        """Return the source file and its forced and nested includes as sorted (name, digest) pairs.
+        Follow includes even inside conditional blocks. An unreadable file has an empty digest."""
+        digests, pending = {}, [path] + self.forced
+        while pending:
+            here = pending.pop()
+            if here in digests:
+                continue
+            digest, includes = self.digest_and_includes(here) or ("", ())
+            digests[here] = digest
+            pending.extend(includes)
+        return sorted((os.path.basename(path), digest) for path, digest in digests.items())
 
 
 def commit_tree(name, folder):
@@ -148,16 +150,20 @@ def commit_tree(name, folder):
 # ---- an object ----
 
 def parts(data):
-    """Return (name, contents) pairs for comparing two 32-bit ELF objects.
+    """Return (name, contents) pairs for one 32-bit ELF object. Two objects agree if their lists are equal.
     Keep sections in object order and append symbols without sections in sorted order.
-    Compare references by their targets and mergeable strings and constants by their contents."""
+    Compare references to named symbols by name and offset. For a reference to a section or an unnamed
+    symbol, use the contents of the target string or mergeable constant when available.
+    Skip the string and mergeable sections themselves."""
     elf = whole.Elf(data)
-    held, fields, loose = collections.defaultdict(list), collections.defaultdict(list), []
+    symbols_in = collections.defaultdict(list)
+    references_in = collections.defaultdict(list)
+    loose = []
     for name, symbol in elf.named_symbols():
         if symbol.type in (whole.ELF_SECTION, whole.ELF_FILE) or not name:
             continue
         if 0 < symbol.section < elf.count:
-            held[symbol.section].append((symbol.value, name, symbol.size, symbol.info))
+            symbols_in[symbol.section].append((symbol.value, name, symbol.size, symbol.info))
         elif symbol.section:                                     # memory without a section of its own, or a plain number
             loose.append((name, (symbol.section, symbol.value, symbol.size, symbol.info)))
 
@@ -171,28 +177,28 @@ def parts(data):
             return "a string", whole.elf_string(data, section, at).decode("utf-8", "replace") if at < section.length else at
         if section.flags & whole.ELF_MERGE:
             return "a constant", bytes(elf.body(section)[at:at + max(section.entry, 1)])
-        first = min((n for v, n, _, _ in held[symbol.section] if v == 0), default=elf.titles[symbol.section])
+        first = min((n for v, n, _, _ in symbols_in[symbol.section] if v == 0), default=elf.titles[symbol.section])
         return first, at
 
     for table in elf.sections:
         if table.kind == whole.ELF_REFERENCES and elf.has(table.of):
             for at, index, kind, added in elf.references(table):
-                fields[table.of].append((at, kind, leads_to(index, added)))
+                references_in[table.of].append((at, kind, leads_to(index, added)))
 
     # Compare the section bytes and the references separately. Each reference occupies four bytes.
     got = []
     for i, section in enumerate(elf.sections):
         if not elf.has(i) or section.flags & (whole.ELF_MERGE | whole.ELF_STRINGS):
             continue
-        if elf.titles[i].startswith(".llvm") or not section.length and not held[i]:
+        if elf.titles[i].startswith(".llvm") or not section.length and not symbols_in[i]:
             continue
         code = bytearray(elf.body(section))
-        for at, _, _ in fields[i]:
+        for at, _, _ in references_in[i]:
             code[at:at + 4] = bytes(4)
-        mine = sorted(held[i])
-        got.append((mine[0][1] if mine else elf.titles[i],
+        symbols = sorted(symbols_in[i])
+        got.append((symbols[0][1] if symbols else elf.titles[i],
                     (section.kind, section.flags, section.alignment, section.length,
-                     bytes(code), tuple(sorted(fields[i], key=repr)), tuple(mine))))
+                     bytes(code), tuple(sorted(references_in[i], key=repr)), tuple(symbols))))
     return got + sorted(loose)
 
 
@@ -230,7 +236,7 @@ Found = collections.namedtuple("Found", "changed only differ broken")
 
 def object_path(folder, name):
     """Return the path of a source file's object in one side of the comparison."""
-    return folder / (re.sub(r"\W", "_", name) + ".o")
+    return folder / (Path(name).stem + ".o")
 
 
 def compile_one(tree, build, name, objects):
@@ -246,12 +252,16 @@ def compile_one(tree, build, name, objects):
 
 def compare(without, with_, builds, out, jobs):
     """Compile affected files in both trees and compare their objects for each build.
+    without is the tree without the change and with_ is the tree with it.
+    Objects that differ stay in out. The others are deleted.
+    A file is the same in both trees by its name, whatever folder it is in.
     Each Found record lists files recompiled (changed) and files in just one tree (only).
-    differ maps files to object differences. broken gives the first error for files that compile in just one tree."""
-    previous = set(without.files)
-    both = [f for f in with_.files if f in previous]
-    only = sorted(set(with_.files) ^ previous)
-    files_with_changed_inputs = [f for f in both if without.reads(f) != with_.reads(f)]
+    differ maps files to object differences. broken gives the first error for files that compile in just one tree.
+    A file that fails to compile in both trees appears in neither differ nor broken."""
+    both = [(without.files[name], path) for name, path in with_.files.items() if name in without.files]
+    only = sorted(path for one, other in ((without, with_), (with_, without)) for name, path in one.files.items()
+                  if name not in other.files)
+    files_with_changed_inputs = [(was, now) for was, now in both if without.reads(was) != with_.reads(now)]
     got = {}
     for build in builds:
         changed = both if without.commands[build] != with_.commands[build] else files_with_changed_inputs
@@ -259,9 +269,10 @@ def compare(without, with_, builds, out, jobs):
         for folder in folders:
             folder.mkdir(parents=True, exist_ok=True)
         with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
-            made = [[pool.submit(compile_one, tree, build, f, folder) for tree, folder in zip((without, with_), folders)] for f in changed]
+            made = [[pool.submit(compile_one, tree, build, path, folder)
+                     for tree, path, folder in zip((without, with_), paths, folders)] for paths in changed]
             differ, broken = {}, {}
-            for name, (old, new) in zip(changed, made):
+            for (_, name), (old, new) in zip(changed, made):
                 (before, error_before), (after, error_after) = old.result(), new.result()
                 if (error_before is None) != (error_after is None):
                     broken[name] = "no longer compiles: %s" % error_after if error_after else "compiles now, and did not: %s" % error_before
@@ -301,7 +312,20 @@ def told(build, found):
 
 
 def right(build, found, game_too):
+    """Return whether this build passes, allowing game object differences unless --game-too was given."""
     return not (found.broken or found.only or found.differ and (build == MATCHING or game_too))
+
+
+def report_build(build, found, game_too):
+    """Print the result and details for one build and return whether it passed."""
+    good = right(build, found, game_too)
+    lines = told(build, found)
+    if not good and build == MATCHING and found.differ:
+        lines.append("  a change that only writes the code another way may match all the same: tools/check.py on these files says")
+    print("%s %s" % ("ok  " if good else "FAIL", lines[0]))
+    for line in lines[1:]:
+        print(line)
+    return good
 
 
 # ---- the test of the test: a made-up game, and one change of each kind ----
@@ -342,6 +366,7 @@ PLANTS = [
     ("a number in the code", edit(A, "2.5f", "2.25f"), {A: {("another", "made_up_sum")}}, {A: {("another", "made_up_sum")}}, 1),
     ("a variable's start value", edit(A, "count = 3", "count = 4"), {A: {("another", "made_up_count")}}, {A: {("another", "made_up_count")}}, 1),
     ("a letter of a string", edit(A, '"two"', '"twO"'), {A: {("another", "made_up_words")}}, {A: {("another", "made_up_words")}}, 1),
+    # Replace the call with a read of made_up_count plus the size of the argument.
     ("a call of another function", edit(A, "return made_up_other(", "return made_up_count + sizeof("),
      {A: {("another", "made_up_line")}}, {A: {("another", "made_up_line")}}, 1),
     ("a function more", {B: OTHER + "int made_up_more(void) { return 1; }\n"}, {B: {("new", "made_up_more")}}, {B: {("new", "made_up_more")}}, 1),
@@ -431,13 +456,8 @@ def main():
         found = compare(without, with_, (MATCHING, GAME), kept, jobs)
         print("%s against %s, %d game files" % (new, old, len(with_.files)))
         for build, got in found.items():
-            good = right(build, got, args.game_too)
-            failed += not good
-            lines = told(build, got)
-            if not good and build == MATCHING and got.differ:
-                lines.append("  a change that only writes the code another way may match all the same: tools/check.py on these files says")
-            print("%s %s" % ("ok  " if good else "FAIL", lines[0]))
-            print("\n".join(lines[1:]) + "\n" * bool(lines[1:]), end="")
+            if not report_build(build, got, args.game_too):
+                failed += 1
         if not any(got.differ for got in found.values()):
             shutil.rmtree(kept, ignore_errors=True)
         return 1 if failed else 0

@@ -69,7 +69,9 @@ class LookWorld(DeviceWorld):
 
 
 def run_view(w, limit, *, revert_cols=None, until=lambda answer: False):
-    """Poll the view answer every frame until the stopping condition or the time limit."""
+    """Poll the view answer every frame, from its look phase until UNTIL(answer) is true or the world reaches LIMIT seconds.
+    REVERT_COLS says where the game time and the volume count are in a read. With None no set back is looked for.
+    Return the world and the answer."""
     a = view.ViewAnswer(0.0, camera=(0, 1), counts=LOOK_COLS)
     a.revert_cols = revert_cols
     a.frame_time = DeviceWorld.FRAME
@@ -79,8 +81,8 @@ def run_view(w, limit, *, revert_cols=None, until=lambda answer: False):
 
 
 def look_world_run(limit=300.0, **world):
-    """The view answer by the counts against a LookWorld, from its look phase to its first walk of the spiral: (world,
-    answer)."""
+    """Play a LookWorld with the view answer, from its look phase to its first walk of the spiral.
+    Return the world and the answer."""
     w = LookWorld([0.0, 0.0, 1.6], **world)
     return run_view(w, limit, until=lambda answer: answer.phase == "walk")
 
@@ -166,7 +168,8 @@ def check_control_collision():
 @check
 def look_reads():
     """What the look tests are judged by: a script global's slot has other bits above the count, which is its low 16, signed;
-    a count set back and counted again is one pass; and a cut of the view to a new place is kept once four reads agree."""
+    a count set back and counted again is one pass; and a cut of the view to a new place is kept once four reads agree.
+    Before that it checks the stand-in world itself: the body of its control and the dead zone of its sticks."""
     check_control_collision()
     assert [stick_response(v) for v in (-0.3, -0.29, 0.0, 0.29, 0.3)] == [-0.3, 0.0, 0.0, 0.0, 0.3]
     for slot, count in ((-0x10000 + 2, 2), (0x40400003, 3), (0xffff, -1), (None, None)):
@@ -239,8 +242,8 @@ class RevertWorld(LookWorld):
 
 
 def revert_world_run(limit=200.0, **world):
-    """The view answer by the counts with --answer-revert against a RevertWorld, from its look phase, to LIMIT: (world,
-    answer)."""
+    """Play a RevertWorld with the view answer and --answer-revert, from the look phase until LIMIT seconds.
+    Return the world and the answer."""
     w = RevertWorld([0.0, 0.0, 1.6], **world)
     return run_view(w, limit, revert_cols=REVERT_COLS)
 

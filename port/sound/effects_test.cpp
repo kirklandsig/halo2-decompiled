@@ -1,4 +1,7 @@
-/* Effects map sizes, shared state bytes, reverb settings and image reload. */
+/* Tests the game's calls on the effects image (effects.c). In order: the
+   number of effects and the size of each one's memory, the radio's input bin,
+   reads and writes of a speaker's memory up to its end and past it, a room's
+   settings, and a second load, which clears all of it in place. */
 #include "checks.h"
 #include "sound_effects_image.h"
 
@@ -31,6 +34,7 @@ int main()
     CHECK(IDirectSound_GetEffectData, !memcmp(state, map + speaker_offset + 1, inner_bytes) &&
           ((BYTE *)state)[inner_bytes] == 0xff);
 
+    /* Only the first of these two writes fits. The second runs past the end and must change nothing. */
     DWORD last = image->aEffectMaps[_image_effect_front_left].dwStateSize * sizeof(DWORD) - sizeof(DWORD);
     IDirectSound_SetEffectData(sound, _image_effect_front_left, last, words, sizeof(DWORD), DSFX_IMMEDIATE);
     IDirectSound_SetEffectData(sound, _image_effect_front_left, last, words + 1, speaker_bytes, DSFX_IMMEDIATE);

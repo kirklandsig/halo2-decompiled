@@ -64,9 +64,12 @@ PORT_W_INLINE wide_vec PORT_W(byte)(wide_ivec bytes)
 		n * port_w_splat((float)(1.0 / 255.0 - (1.0 / 256.0 + 1.0 / 65536.0)));
 }
 
-/* a span's written words again in the row below (a draw whose even rows
-   alone are worked out; the target has an even number of rows and the
-   depth has at least as many, so there is one) */
+/* Copy a span's written words to the row below. Where the even columns alone
+   are worked out too (w->half is 2), copy them to the next column in both
+   rows as well. This is for a draw whose even rows alone are worked out. The
+   target has an even number of rows and the depth has at least as many, so
+   there is a row below. ADJACENT is set only where w->half is 1, so a whole
+   span side by side needs no second column. */
 static __attribute__((noinline)) void PORT_W(twice)(struct port_raster_wide const *w, DWORD *const *pixels,
 	DWORD *const *depths, int bits, unsigned lanes, int adjacent)
 {
@@ -100,9 +103,8 @@ static __attribute__((noinline)) void PORT_W(twice)(struct port_raster_wide cons
 		}
 }
 
-/* every second word from AT on, and a vector's words each in two columns of
-   two rows, DOWN bytes apart (a draw whose even columns and rows alone are
-   worked out) */
+/* the choices of lanes for PORT_W(evens) and PORT_W(fours), which serve a
+   draw whose even columns and rows alone are worked out */
 #if PORT_WIDE_LANES == 8
 #define PORT_W_EVENS(a, b) __builtin_shufflevector(a, b, 0, 2, 4, 6, 8, 10, 12, 14)
 #define PORT_W_FIRST_PAIRS(v) __builtin_shufflevector(v, v, 0, 0, 1, 1, 2, 2, 3, 3)
@@ -112,11 +114,14 @@ static __attribute__((noinline)) void PORT_W(twice)(struct port_raster_wide cons
 #define PORT_W_FIRST_PAIRS(v) __builtin_shufflevector(v, v, 0, 0, 1, 1)
 #define PORT_W_LAST_PAIRS(v) __builtin_shufflevector(v, v, 2, 2, 3, 3)
 #endif
+/* Return every second word from AT on, one a lane. */
 PORT_W_INLINE wide_ivec PORT_W(evens)(DWORD const *at)
 {
 	return PORT_W_EVENS(port_w_load(at), port_w_load(at + PORT_WIDE_LANES));
 }
 
+/* Write each lane of V to two columns of two rows, from AT on. The rows are
+   DOWN bytes apart. */
 PORT_W_INLINE void PORT_W(fours)(DWORD *at, size_t down, wide_ivec v)
 {
 	wide_ivec first = PORT_W_FIRST_PAIRS(v), last = PORT_W_LAST_PAIRS(v);
@@ -283,7 +288,10 @@ PORT_W_INLINE void PORT_W(write_depth_stencil)(struct port_pixel_state const *pi
 }
 
 /* Round and saturate one channel as in port_word_nearest, then shift
-   its bytes into position in the color words. */
+   its bytes into position in the color words.
+   For values between 0 and 1 after the nudge, adding 2^23 to the
+   scaled value rounds it to a whole number in single precision.
+   The low byte of the sum's bits holds that number. */
 PORT_W_INLINE wide_ivec PORT_W(channel_bytes)(wide_vec value, int shift)
 {
 	wide_vec v = value - port_w_splat(PORT_RASTER_NUDGE);

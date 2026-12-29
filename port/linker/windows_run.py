@@ -15,7 +15,7 @@ from .progress import progress_summary
 from .run_files import (
     RUN_LOG_KEEP, companion_file, drive_summary, frame_numbers, log_tail, remove_run_files, run_root, write_log
 )
-from .run_program import gamepad_script, run_settings
+from .run_program import gamepad_script, run_environment
 from .run_report import RUNTIME_PAD_RE, data_words
 from .run_threads import THREAD_STACK_BYTES
 from .runtime_calls import WORK_COUNTER, WORK_LABEL
@@ -35,8 +35,8 @@ from .windows_places import (
 from .windows_samples import WindowsProgressReader, WindowsSampler, windows_progress_fields
 from .windows_stand_ins import WINDOWS_MISSING_RE, windows_standins_text
 from .wine import (
-    WINDOWS_DESKTOP_GRACE, WINDOWS_DESKTOP_UNSET, WINDOWS_INTERRUPT_WAIT, child_subreaper, windows_desktop_start,
-    windows_desktop_status, windows_run_env, windows_wait
+    WINDOWS_DESKTOP_GRACE, WINDOWS_DESKTOP_UNSET, WINDOWS_INTERRUPT_WAIT, WINDOWS_WAIT_STEP, child_subreaper,
+    windows_desktop_start, windows_desktop_status, windows_run_env, windows_wait
 )
 
 
@@ -123,6 +123,7 @@ class WindowsRun:
         self.stopped_at = self.whole_status = self.status = self.desktop = self.wine_errors = None
 
     def row(self, *cells):
+        """Add a row to run.txt. It has five cells, the kind first. Cells that are not given stay empty."""
         self.rows.append(tuple(cells) + ("",) * (5 - len(cells)))
 
     def link_with_stand_ins(self):
@@ -151,7 +152,7 @@ class WindowsRun:
         outside ASCII could not be opened."""
         script, _ = gamepad_script(self.args, self.folder)
         self.picture = self.folder / "frame.bmp" if self.args.frame is not None else None
-        env = dict(os.environ, **run_settings(self.args, self.root, script, self.picture))
+        env = dict(os.environ, **run_environment(self.args, self.root, script, self.picture))
         env.update(WINEDEBUG="-all", LC_ALL="C.UTF-8", HALO2_PORT_ROOT="Z:%s" % self.root,
                    HALO2_PORT_WINDOWS_SECONDS=str(self.seconds))
         env.setdefault(WINDOWS_STACK_WORDS_SETTING, str(THREAD_STACK_BYTES // WINDOWS_STACK_WORD_BYTES))
@@ -183,20 +184,20 @@ class WindowsRun:
         if self.reader is not None:
             self.reader.start()
         told = FileLines(self.err_file, say_data_line)      # the program's words on the game's data, printed as it says them
-        fixed_addresses = self.windows.runtime.no_randomisation
+        turn_off_randomisation = self.windows.runtime.no_randomisation
         if self.args.windows_desktop:
-            self.run_on_desktop(wine, env, told, fixed_addresses)
+            self.run_on_desktop(wine, env, told, turn_off_randomisation)
         else:
             with open(self.out_file, "wb") as out, open(self.err_file, "wb") as err:
                 self.status, self.stopped_at = windows_wait([wine, str(self.program)], self.folder, env, out, err,
-                                                            fixed_addresses, told)
+                                                            turn_off_randomisation, told)
         self.took = time.monotonic() - self.began
         if self.reader is not None:
             self.reader.stop()
         if self.stopped_at is not None:
             self.windows.link.interrupted.append("the Windows run (Ctrl+C after %.0f s)" % self.stopped_at)
 
-    def run_on_desktop(self, wine, env, told, fixed_addresses):
+    def run_on_desktop(self, wine, env, told, turn_off_randomisation):
         """--windows-desktop: on a desktop of Wine's own with no display driver, where its windows open and nothing reaches a
         display. Its output and status come back through files; the status is waited for up to the time limit and
         WINDOWS_DESKTOP_GRACE more. The program is then an orphan a few processes down, so when reading its memory link.py
@@ -211,14 +212,14 @@ class WindowsRun:
         parent = self.reader is not None and child_subreaper(True)
         errors, status = self.folder / "wine-stderr.txt", self.folder / "status.txt"
         with open(self.folder / "wine-stdout.txt", "wb") as out, open(errors, "wb") as err:
-            self.wine_status, self.stopped_at = windows_wait(command, self.folder, env, out, err, fixed_addresses, told)
+            self.wine_status, self.stopped_at = windows_wait(command, self.folder, env, out, err, turn_off_randomisation, told)
         until = time.monotonic() + WINDOWS_INTERRUPT_WAIT if self.stopped_at is not None else \
             self.began + self.seconds + WINDOWS_DESKTOP_GRACE
         while self.whole_status is None and time.monotonic() <= until:
             try:
                 if status.exists():
                     self.whole_status = windows_desktop_status(status.read_text(errors="replace"))
-                time.sleep(0.5 if self.whole_status is None else 0)
+                time.sleep(WINDOWS_WAIT_STEP if self.whole_status is None else 0)
             except KeyboardInterrupt:
                 self.stopped_at = time.monotonic() - self.began if self.stopped_at is None else self.stopped_at
                 until = time.monotonic()
@@ -267,30 +268,35 @@ class WindowsRun:
         return self.code.place(address) or "0x%08x, outside the image" % address
 
     def say_missing(self, m):
-        caller = self.place(int(m.group(4), 16) - 1, int(m.group(5), 16))
-        self.row("missing", *m.group(1, 2, 3), caller)
-        return "stopped at the first missing function: %s (%s), called from %s" % (*m.group(2, 1), caller)
+        """Report the first missing function and locate its caller one byte before the return address."""
+        group, name, mangled, caller, base = m.groups()
+        place = self.place(int(caller, 16) - 1, int(base, 16))
+        self.row("missing", group, name, mangled, place)
+        return "stopped at the first missing function: %s (%s), called from %s" % (name, group, place)
 
     def say_crash(self, m):
         """Reports where the program crashed and which functions called it.
         The first thread in the start-up's list is the one that crashed and can give more of its stack."""
-        at, base, exception = int(m.group(2), 16), int(m.group(3), 16), windows_exception_words(m.group(1))
+        code, pc, image_base, access, address, stack_text = m.groups()
+        at, base, exception = int(pc, 16), int(image_base, 16), windows_exception_words(code)
         thread = WINDOWS_PLACE_RE.search(self.both, m.end())
-        words = (thread.group(7) or "").split() if thread and thread.group(3) == m.group(2) else []
-        stack = [int(word, 16) for word in fuller_stack(words, (m.group(6) or "").split())]
+        # Match the printed addresses exactly, including leading zeros, before using the thread's stack words.
+        words = (thread["words"] or "").split() if thread and thread["pc"] == pc else []
+        stack = [int(word, 16) for word in fuller_stack(words, (stack_text or "").split())]
         chain = WINDOWS_FRAMES_RE.search(self.both, m.end())
         frames = [int(word, 16) for word in chain.group(1).split()] if chain else []
         said = "crashed (exception 0x%s%s) at %s%s" % (
-            m.group(1), ", " + exception if exception else "", self.place(at, base),
-            ", %s 0x%s" % m.group(4, 5) if m.group(4) else "")
-        self.row("crash", m.group(1), said)
+            code, ", " + exception if exception else "", self.place(at, base),
+            ", %s 0x%s" % (access, address) if access else "")
+        self.row("crash", code, said)
         callers = [self.place(caller - 1, base) for caller, _ in self.code.callers_by_frames(stack, frames, at)]
         for caller in callers:
             self.row("stack", "", caller)
         return said + ("; called from (innermost first): " + " <- ".join(callers[:WINDOWS_CRASH_CALLERS]) if callers else "")
 
     def say_end(self):
-        """What ended the run."""
+        """Find out how the run ended and add the rows on it.
+        said gets the words for the summary. started tells whether the start-up came as far as calling main."""
         missing, crash = WINDOWS_MISSING_RE.search(self.both), WINDOWS_CRASH_RE.search(self.both)
         still = "still running after" in self.both
         no_status = self.desktop is not None and self.whole_status is None

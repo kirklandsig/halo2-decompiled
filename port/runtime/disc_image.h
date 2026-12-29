@@ -5,7 +5,7 @@
 
 #include <stddef.h>
 
-/* the longest name of a file in the image, with its folders */
+/* Space in bytes for a file's name, including its folders and the terminating zero. */
 #define PORT_DISC_NAME 128
 /* room for a sentence that says what is wrong, with a file's name in it */
 #define PORT_DISC_WHY 1400
@@ -51,13 +51,15 @@ enum port_disc_kind
 	PORT_DISC_BAD
 };
 enum port_disc_kind port_disc_image_open(struct port_disc_image *image, const char *path, char *why, size_t size);
-/* The same for a file that is open already. The image takes the descriptor and closes it, also when the file is none.
-   name is what the sentences call it. */
+/* The same for a file that is open already. The call takes the descriptor over: after PORT_DISC_IS
+   port_disc_image_close closes it, after any other answer the call has closed it itself.
+   name is what the sentences in why call the file. */
 enum port_disc_kind port_disc_image_read(struct port_disc_image *image, int descriptor, const char *name, char *why, size_t size);
 void port_disc_image_close(struct port_disc_image *image);
 
 /* Opens the image's file once more, for one reader alone: a descriptor, or -1 with errno set. ENOENT also says that
-   another file has the name now. A file that an app handed over is the same one, and is read at places alone. */
+   another file has the name now. For a file that an app handed over the descriptor is a copy of the image's own. The two
+   share one position, so read it only with port_disc_read_at. */
 int port_disc_image_again(const struct port_disc_image *image, const char *path);
 
 /* the file of this name, its letters' case aside; NULL when there is none */

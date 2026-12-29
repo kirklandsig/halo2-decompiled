@@ -31,22 +31,31 @@ def advance_steps(steps, wait):
     return next(steps, None) if wait() else wait
 
 
-# Flags shared by the simulated films before adding the two bits that control skipping.
+# The opening film's flags (k_intro_movie_flags, include/rendering/movie_player.h) without the two bits that control skipping:
+# SKIPPABLE and ALLOW_DURING_MAP_COPY of films.py.
 BASE_FILM_FLAGS = 0xc4
 
 
-class FakeMemory(object):
+class MemoryBuffer:
+    """Read a block of simulated memory at the last address passed to seek."""
+
+    def seek(self, at):
+        self.at = at
+
+    def read_bytes(self, buffer, size):
+        """Return up to SIZE bytes without moving the read position."""
+        return bytes(buffer[self.at:self.at + size])
+
+
+class FakeMemory(MemoryBuffer):
     """A stand-in for /proc/PID/mem: a byte buffer read at addresses."""
 
     def __init__(self, size=0x200000):
         self.data = bytearray(size)
         self.at = 0
 
-    def seek(self, at):
-        self.at = at
-
     def read(self, n):
-        return bytes(self.data[self.at:self.at + n])
+        return self.read_bytes(self.data, n)
 
     def put(self, at, value, size=4):
         self.data[at:at + size] = (value & ((1 << (8 * size)) - 1)).to_bytes(size, "little")
@@ -63,8 +72,9 @@ class PlayedLevel(object):
     """Simulate a level with four players on one screen so a Probe can test gamepad and profile settings.
     The simulation keeps game memory at fixed addresses and measures time in ticks.
     PAD selects the player's gamepad, starting at zero. The player follows the gamepad commands
-    and profile except for the named FAULTS. A saved setting can have no effect, or one
-    player's sticks can turn another player's view."""
+    and profile except for the named FAULTS. With "speed", "inversion", "sticks", "auto level",
+    "vibration" or "looks", that saved setting has no effect. With "others", the player's sticks
+    turn the other players' views too."""
 
     def __init__(self, faults=(), pad=0, **settings):
         self.pad = pad
@@ -86,14 +96,15 @@ class PlayedLevel(object):
         profile = self.names[PLAYER_SLOTS] + pad * SLOT_SIZE + PROFILE
         # (the players' records come in another order than their gamepads)
         for i in range(PLAYERS_MOST):
-            self.put(self.data + i * PLAYER_SIZE + PLAYER_UNIT, "<i", self.unit(3 - i) if i < PADS else -1)
+            self.put(self.data + i * PLAYER_SIZE + PLAYER_UNIT, "<i", self.unit(PADS - 1 - i) if i < PADS else -1)
         self.put(profile + FLAGS_AT, "<IBBB", s["inverted"] | s["vibration off"] << 1 | s["auto level"] << 3,
                  s["buttons"], s["sticks"], s["speed"])
         self.put(profile + OUTPUT_AT, "<i", s["voice output"])
         self.put(profile + SUBTITLES_AT, "<B", s["subtitles"])
+        player = self.data + (PADS - 1 - pad) * PLAYER_SIZE
         for i in range(LOOKS_SIZE):
             self.put(profile + LOOKS_AT + i, "<B", i + 1)
-            self.put(self.data + (3 - pad) * PLAYER_SIZE + PLAYER_LOOKS + i, "<B", 9 if "looks" in faults else i + 1)
+            self.put(player + PLAYER_LOOKS + i, "<B", 9 if "looks" in faults else i + 1)
         wanted = wanted_preferences(dict(s, **({"speed": 3} if "speed" in faults else {})))
         self.put(self.names[GAMEPAD_PREFERENCES] + pad * PREFERENCES_SIZE, "<ff16BhBB", wanted["across"], wanted["up"],
                  *(wanted["actions"] + [wanted["sticks"], int(wanted["inverted"]), 0]))
@@ -116,7 +127,7 @@ class PlayedLevel(object):
         for i, b in enumerate(struct.pack(form, *values)):
             self.bytes[at + i] = b
 
-    # the runner's side: a file of the game's memory, and the followed script
+    # The level has sparse memory. Unwritten addresses read as zero, even beyond the last write.
     def seek(self, at):
         self.at = at
 
@@ -205,13 +216,15 @@ LIVES, RESPAWN_DELAY, SUICIDE_PENALTY, TEAM_RESPAWN = 0x10, 0x11, 0x12, 0x19
 HILL_SECONDS = 0x28         # how long a hill stays before it moves, 0 for the whole round
 
 
-class PlayedGame(object):
+class PlayedGame(MemoryBuffer):
     """A made-up lobby game for GamesSeen: the options, the engine's globals and the players' records in one block of
-    memory, and a clock of ticks. VARIANT gives settings; WRONG the ones the game does not keep to. GUEST: the copy of a
-    guest, where the host's own fields stay as they were."""
+    memory, and a clock of ticks. VARIANT gives the settings that the memory shows. WRONG gives the settings that the
+    game does not keep to, each with the value it follows instead. TEAMS gives each player's side, by default a side
+    for each. GUEST: the copy of a guest, where the host's own fields stay as they were."""
 
     OPTIONS, ENGINE, POOL, DATA, SIZE = 0x1000, 0x3000, 0x4000, 0x5000, 0x8000
     FIRST_UNIT = 0x10       # Object number of the first player's unit at the start of a round.
+    FIRST_RESPAWNED_UNIT = 0x20
     most = 0        # how many players of a side may play at once (0: all)
     hurries = False     # whether a wait runs down while no place is free, too
 
@@ -249,11 +262,8 @@ class PlayedGame(object):
         self.seen = GamesSeen(self.names.get)
         self.round(0)
 
-    def seek(self, at):
-        self.at = at
-
     def read(self, size):
-        return bytes(self.raw[self.at:self.at + size])
+        return self.read_bytes(self.raw, size)
 
     def put(self, at, form, *values):
         struct.pack_into(form, self.raw, at, *values)
@@ -311,6 +321,9 @@ class PlayedGame(object):
         self.put(self.player(i) + PLAYER_LIVES, "<h", self.lives[i])
 
     def run(self, seconds):
+        """Advance the game by SECONDS, one tick at a time.
+        Count down the waits of dead players, and give a unit to those whose wait is over if they have a life left.
+        GamesSeen looks at every third tick, which is ten times a second."""
         for _ in range(int(seconds * TICKS)):
             self.tick += 1
             gone = (self.tick - self.began) // int(TICKS)
@@ -327,7 +340,7 @@ class PlayedGame(object):
                 if not self.waits[i]:
                     del self.waits[i]
                     if self.lives[i]:
-                        self.put(self.player(i) + PLAYER_UNIT, "<i", 0x20 + i)
+                        self.put(self.player(i) + PLAYER_UNIT, "<i", self.FIRST_RESPAWNED_UNIT + i)
                         self.spend(i)
             if self.tick % 3 == 0:
                 self.seen.look(self, self.tick)
@@ -373,6 +386,7 @@ class PlayedGame(object):
         self.run(0.2)
 
     def wrongs(self, why):
+        """Return the names of the failed verdicts when {game ends WHY} judges the last game seen."""
         return [v[0] for v in judge_end(self.seen.games[-1], why) if not v[3]]
 
 

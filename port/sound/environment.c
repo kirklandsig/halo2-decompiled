@@ -1,7 +1,9 @@
-/* What the room settings take from a source's highs and lows, on its way to
-   the speakers and on its way to the rooms. */
-#include "state.h"
-#include <float.h>
+/* Dulls a source by what stands between it and the listener. The game gives
+   that as the source's environment (DSI3DL2BUFFER). One filter works on the
+   direct path to the speakers and one on the way to the rooms
+   (docs/mixing.md, "Rooms"). Start at sound_room_levels for the settings and
+   at sound_room_shape for the sound. reverb.c uses sound_bands_set too. */
+#include "routing.h"
 #include <math.h>
 
 /* Sets the gains and filter step in BANDS for the low and high frequencies.
@@ -23,13 +25,16 @@ void sound_bands_set(struct sound_bands *bands, double low, double high, double 
     } else {
         bands->high = high < 1.0001 * low ? low : high;
     }
-    /* as loud as the lows: the band is not heard, and follows the sound for when it is */
+    /* With the highs as loud as the lows the band is not heard. The open step, a corner near 21,800 Hz,
+       keeps the band close to the sound, so it is ready when the levels change. */
     bands->step = bands->high == low ? open_step : tangent / (1 + tangent);
 }
 
-/* Each path's two bands: they depend on the room settings alone, so they
-   are set with them (each write of a source's settings, buffer.c) and kept
-   in ROOM_LEVELS. The reference is fixed at 5,000 Hz. */
+/* Works out how loud a source's lows and highs come through and keeps it in
+   ROOM_LEVELS: entry 0 for the direct path, entry 1 for the way to the rooms.
+   An obstruction dulls the direct path alone, an occlusion both. The
+   reference for the highs is fixed at 5,000 Hz. The levels depend on
+   ENVIRONMENT alone, so buffer.c calls this at each write of it. */
 void sound_room_levels(struct source_settings *source)
 {
     const DSI3DL2BUFFER *e = &source->environment;
@@ -44,28 +49,48 @@ void sound_room_levels(struct source_settings *source)
     }
 }
 
-/* Filters the direct and reflected sound in one pass, with distance loss
-   on the reflected path. Separate band states let the processor overlap
-   the two paths' steps. */
-void sound_room_shape(const struct source_settings *source, struct sound_split bands[2][2], double distance,
-                      const struct sound_pair *direct, const struct sound_pair *room,
-                      struct sound_pair out[2][sound_block_frames], unsigned frames)
+/* What the filter of one way does in one frame: the gains of the sound itself
+   and of its low band, and the band's step. */
+struct way_filter { double high, rest, step; };
+
+static inline __attribute__((always_inline)) struct way_filter filter_at(const struct way_loss *loss, unsigned frame)
 {
-    const struct sound_bands *levels = source->room_levels;
-    double base = 1 / (1 + fmin(fmax(0, source->environment.flRoomRolloffFactor), FLT_MAX) * distance);
-    double high[2] = {levels[0].high, levels[1].high * base};
-    double rest[2] = {levels[0].low - levels[0].high, (levels[1].low - levels[1].high) * base};
+    struct sound_pair gains = gain_at(&loss->gains, frame);
+    return (struct way_filter){gains.left, gains.right, gain_at(&loss->step, frame).left};
+}
+
+static int loss_moves(const struct way_loss *loss)
+{
+    return loss->gains.done < loss->gains.total || loss->step.done < loss->step.total;
+}
+
+/* Filters a block for both ways in one pass: DIRECT into OUTPUT[0] for the
+   speakers, ROOM into OUTPUT[1] for the rooms. LOSS has what each way takes
+   away. BANDS keeps the filters of each way, left and right, from block to
+   block. Separate band states let the processor overlap the two ways' steps. */
+void sound_room_shape(const struct way_loss loss[loss_ways], struct sound_split bands[loss_ways][2],
+                      const struct sound_pair *direct, const struct sound_pair *room,
+                      struct sound_pair output[loss_ways][sound_block_frames], unsigned frames)
+{
+    /* (copies, see gain_at) */
+    const struct way_loss direct_loss = loss[0], room_loss = loss[1];
+    int moving = loss_moves(&direct_loss) || loss_moves(&room_loss);
+    struct way_filter to_ears = filter_at(&direct_loss, 0), to_rooms = filter_at(&room_loss, 0);
     struct sound_split direct_left = bands[0][0], direct_right = bands[0][1];
     struct sound_split room_left = bands[1][0], room_right = bands[1][1];
     for (unsigned i = 0; i < frames; ++i) {
-        double l = sound_low_band(&direct_left, direct[i].left, levels[0].step);
-        double r = sound_low_band(&direct_right, direct[i].right, levels[0].step);
-        out[0][i].left = high[0] * direct[i].left + rest[0] * l;
-        out[0][i].right = high[0] * direct[i].right + rest[0] * r;
-        l = sound_low_band(&room_left, room[i].left, levels[1].step);
-        r = sound_low_band(&room_right, room[i].right, levels[1].step);
-        out[1][i].left = high[1] * room[i].left + rest[1] * l;
-        out[1][i].right = high[1] * room[i].right + rest[1] * r;
+        if (moving) {
+            to_ears = filter_at(&direct_loss, i);
+            to_rooms = filter_at(&room_loss, i);
+        }
+        double l = sound_low_band(&direct_left, direct[i].left, to_ears.step);
+        double r = sound_low_band(&direct_right, direct[i].right, to_ears.step);
+        output[0][i].left = to_ears.high * direct[i].left + to_ears.rest * l;
+        output[0][i].right = to_ears.high * direct[i].right + to_ears.rest * r;
+        l = sound_low_band(&room_left, room[i].left, to_rooms.step);
+        r = sound_low_band(&room_right, room[i].right, to_rooms.step);
+        output[1][i].left = to_rooms.high * room[i].left + to_rooms.rest * l;
+        output[1][i].right = to_rooms.high * room[i].right + to_rooms.rest * r;
     }
     sound_settle(&direct_left.low);
     sound_settle(&direct_right.low);

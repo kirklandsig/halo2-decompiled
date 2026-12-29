@@ -27,8 +27,9 @@ another Clang fails:
     sudo apt install clang-18 lld-18 llvm-18
     export PATH=/usr/lib/llvm-18/bin:$PATH
 
-From the repository's root run `python3 port/link.py --check-tools`. Add `--windows`
-to check the Windows tools and DLLs too. It builds nothing. Look for
+If you have no source yet, follow [On Linux](../README.md#on-linux) from `git clone` through
+`cd halo2-decompiled`. From the repository's root run `python3 port/link.py --check-tools --game-opt 2`.
+Add `--windows` to check the Windows tools and DLLs too. It builds nothing. Look for
 `every tool this link needs is installed` or a list of what is missing.
 
 ## What each command makes
@@ -41,13 +42,15 @@ to check the Windows tools and DLLs too. It builds nothing. Look for
 | the same with `--windows` | also `image-msvcrt.exe` and `image-ucrtbase.exe` in `build/port/play/windows/`, one for each C library |
 | `python3 port/android/build_app.py OUT` | packages the library built in [the Android steps](../android/README.md#build) as `OUT/halo2.apk`. Choose `OUT` outside the repository |
 
-`--data` takes the image of your disc, and the game plays from it. It also takes a folder with
-`maps` and `default.xbe` side by side, and `bink` for the films.
-`python3 tools/xiso_extract.py "Halo 2.iso" copy` makes such a folder. It prints each file's path
-and SHA-256.
+Replace `"Halo 2.iso"` with the path of [your disc image or game folder](playing.md#your-copy-of-the-game).
+The game can play straight from the image. To unpack it instead,
+run `python3 tools/xiso_extract.py "Halo 2.iso" copy`. It prints each file's path
+and SHA-256. You can then give `--data copy` to `demo.py`.
 
 To start the Linux program made with `--tag play` by hand, give `HALO2_PORT_DRIVE_D`
-the same image or folder. The game should open in a window.
+the same image or folder. The game should open in a window. This command uses the
+[usual Linux saves folder](saves.md). To use the saves from `demo.py`, add
+`HALO2_PORT_ROOT="$PWD/build/port/window-drives"` before the command.
 
     HALO2_PORT_DRIVE_D="/path/to/Halo 2.iso" HALO2_PORT_WINDOW=1 HALO2_PORT_GRAPHICS=vulkan \
         HALO2_PORT_SOUND_OUTPUT=auto build/port/play/image-run.elf

@@ -102,7 +102,8 @@ def reached(progress):
 
 def stop_of(note, rows):
     """Return the stop recorded in run.txt. At the time limit include the main thread's activity and stack.
-    Fall back to the ended row or the summary line if there is no detailed stop."""
+    Fall back to the ended row or the summary line if there is no detailed stop.
+    A "frame" row with a number is a caller on the stack. The one without a number tells of the kept picture."""
     stop, chain, threads, ended = {}, [], [], None
     for kind, *r in rows:
         if kind == "ended" and r:
@@ -240,7 +241,7 @@ def held_frames(pad, progress, around=PACE_WINDOW):
     return out
 
 
-# ---- the others' words
+# ---- the logs: port/online's bind failure, and what the driver wrote
 
 
 def bind_failure(folders, since=0.0):
@@ -258,7 +259,8 @@ def bind_failure(folders, since=0.0):
 
 
 def log_lines(path):
-    """A log's lines; none where there is no such file."""
+    """Read the driver log, returning no lines on any I/O error.
+    Decoding errors propagate here. read_lines replaces invalid characters in the run files."""
     try:
         with open(path) as f:
             return f.read().splitlines()

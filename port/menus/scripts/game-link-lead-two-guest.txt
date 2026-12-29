@@ -1,30 +1,30 @@
-# port/menus/scripts/game-link-lead-two-guest.txt: a scripted gamepad in
-# port/runtime's format for the second copy of a three-copy system link game: a
-# guest with two players (a second gamepad in port 2) that the host hands the
-# session's lead to in the lobby, and that leads on when the host quits (run
-# with game-link-lead-two-host.txt, which hosts, and
-# game-link-lead-two-third.txt at the same time: python3 port/menus/run.py
-# game-link-lead-two-host game-link-lead-two-guest game-link-lead-two-third
-# --parallel; base 51600, naming 51500 and 51700). As join-guest-two.txt: the
-# second gamepad signs in on the sign-in screen with a new profile; one down
-# and A join the host's lobby at 445 s, after the third copy, so this copy's
-# second player is the session's last record and the first entry of the host's
-# squad leader screen, which makes this copy the leader at about 505 s; A on
-# the lobby's start entry starts the countdown. In the game (steps counted from
-# this copy's own level start, each a tap): the first player's start and A on
-# the pause screen's first entry (quit): the leader's dialog (0xa1), B closes
-# it. The host quits; this copy leads on, and with two players it comes after
-# the one-player guest for the host's part. Then the first player's quit dialog
-# again, the second player's (in its own window), each closed with B, and the
-# first player's start, up to the pause list's last entry, end game (the
-# leader's), A, up and A: the game ends. B on the post-game statistics takes
-# the leader back to its lobby (the third copy has left); there a B signs its
-# own player out while two are signed in (the first player's B alone would
-# leave the second in the lobby), so the second player's B comes first, then
-# the first player's B leaves the lobby alone, and B out to the main menu and
-# its dialog. A step for the second gamepad has "pad 2" (port/menus/docs/writing_a_path.md,
-# "Writing a path"). Needs the player's executable (port/menus/README.md,
-# "Running it").
+# This guest leads a three-copy system link game with two local players and
+# keeps the lead when the host quits (run with game-link-lead-two-host.txt,
+# which hosts, and game-link-lead-two-third.txt).
+# python3 port/menus/run.py game-link-lead-two-host game-link-lead-two-guest game-link-lead-two-third --parallel
+# --online-loopback lists this copy's port base first, then the others.
+# The host runs the network session. Only the leader can start or end the game.
+# As in join-guest-two.txt, sign in a new profile on the second gamepad.
+# Steps marked "pad 2" use that gamepad. The two pads share one clock
+# even when the script switches players (port/menus/docs/writing_a_path.md).
+# Join the lobby after the third copy. This puts the second player's record
+# last in the session and first on the host's squad leader screen. At 505 s
+# the host selects that player. Both players on this second copy now
+# have the leader's pause menu. A on Start requests the countdown.
+# The first +N counts seconds from this copy's level start (level mark).
+# Each later +N counts seconds from the previous tap.
+# Open Quit with the first gamepad and cancel with B. The leader's quit
+# dialog has ID 0xa1 on choice screen 0x7.
+# When the host quits, the third copy has fewer players and is preferred as
+# host if both guests reach the same number of machines. This copy still
+# leads. Open and cancel Quit again, once in each player's window. Both
+# players should get the leader's dialog.
+# The first player chooses End Game and confirms. After the third copy
+# leaves, B on the statistics screen returns both players to the lobby.
+# With two players signed in here, B signs out only the player who pressed
+# it. Press B on pad 2 first so the first player can leave the lobby alone
+# and back out to the main menu.
+# Needs the player's executable (port/menus/README.md, "Running it").
 # menus: --seconds 1300 --tag menus-d --online-loopback 51600,51500,51700 --game-start --cache menus-game-d
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

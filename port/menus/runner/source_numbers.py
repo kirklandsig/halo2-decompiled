@@ -5,12 +5,13 @@ import os
 import re
 
 from runner import ROOT
+import source_tree
 
 # what a text is cut into: comments, texts and characters, words, numbers
 PIECE_RE = re.compile(r"""//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|[A-Za-z_]\w*|\.?\d[\w.]*""", re.S)
 WHOLE_RE = re.compile(r"(0[xX][0-9a-fA-F]+|0|[1-9]\d*)[uUlL]*")
 PLAIN_RE = re.compile(r"-?(\d+|(\d+\.\d*|\.\d+)[fF]?)")          # a number already, whole or real
-# (no division: Python's is another than C's)
+# a sum of whole numbers that work_out can evaluate (no division: Python's is another than C's)
 SUM_RE = re.compile(r"([\d\s()+*|&^~-]|<<|>>)+")
 INCLUDE_RE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*"([^"]+)"', re.M)
 # a macro without parameters, or the list of an enumeration
@@ -44,13 +45,16 @@ def work_out(words, numbers):
 
 
 @functools.lru_cache(maxsize=None)
+def game_files(root=ROOT):
+    """{the name of a source or header of the game: its path}, read once."""
+    return {name: os.path.join(root, path) for name, path in source_tree.by_name(root).items()}
+
+
+@functools.lru_cache(maxsize=None)
 def read_definitions(path):
-    """A file's own part: (the paths of the headers it includes, [(a name, the words it stands for)] in order)."""
+    """A file's own part: (the names of the files it includes, [(a name, the words it stands for)] in order)."""
     with open(path, errors="replace") as f:
         text = write_out(f.read(), {})
-    folder = os.path.dirname(path)
-    beside = [os.path.normpath(os.path.join(folder, way, name)) for name in INCLUDE_RE.findall(text)
-              for way in (".", os.path.join("..", "include"))]
     found = []
     for macro, words, enumerators in DEFINITION_RE.findall(text):
         if macro:
@@ -64,32 +68,31 @@ def read_definitions(path):
             if one:
                 found.append((name, one.group(2) or next_words))
             next_words = name + " + 1"
-    return [header for header in dict.fromkeys(beside) if os.path.isfile(header)], found
+    return INCLUDE_RE.findall(text), found
 
 
-def named_numbers(path):
-    """{name: its number, as text} of the enumerators and macros that the source file PATH sees, in itself and in the
+def named_numbers(file_name, root=ROOT):
+    """{name: its number, as text} of the enumerators and macros that the game file FILE_NAME sees, in itself and in the
     headers it includes. A name that is no number, or a different one in two places (#if), has None."""
-    numbers, seen = {}, set()
+    files, numbers, seen = game_files(root), {}, set()
 
     def read(file):
-        if file in seen:
+        if file in seen or file not in files:
             return
         seen.add(file)
-        headers, found = read_definitions(file)
+        headers, found = read_definitions(files[file])
         for header in headers:
             read(header)
         for name, words in found:
             number = work_out(words, numbers)
             numbers[name] = number if numbers.get(name, number) == number else None
-    read(path)
+    read(file_name)
     return numbers
 
 
 @functools.lru_cache(maxsize=None)
-def source_in_numbers(path):
-    """The source file PATH (from the repository's root, or a whole path) without comments, with its named numbers
-    written out and recognized integer literals in decimal."""
-    path = os.path.normpath(os.path.join(ROOT, path))
-    with open(path, errors="replace") as f:
-        return write_out(f.read(), named_numbers(path))
+def source_in_numbers(file_name, root=ROOT):
+    """The text of the game file FILE_NAME without comments, with its named numbers written out and recognized integer
+    literals in decimal."""
+    with open(game_files(root)[file_name], errors="replace") as f:
+        return write_out(f.read(), named_numbers(file_name, root))

@@ -33,11 +33,17 @@ SECOND_QUEUES = {"off": False, "software": False}       # whether a run queues a
 # only the first three with the Vulkan run that has the second thread off.
 SECOND_ROUNDED = ("software", "late, with the backend's check")
 
-# the compiler's own finder of accesses that two threads make in no order, in all of the device: it comes for 64-bit
-# programs alone. The display's thread is left out: it counts the blanks beside the game, with this setting or without
+# ThreadSanitizer, the compiler's own finder of accesses that two threads make in no order. It checks all of the device
+# and comes for 64-bit programs alone. The vertical blank's thread (port_vblank_main) is left out: it counts the blanks
+# beside the game, with the second thread's setting or without
 RACE_TESTS = (SECOND_TEST, "merge_test.cpp")
 RACE_WORDS = ("-fsanitize=thread",)
 RACE_LEFT_OUT = "race:port_vblank_main\n"
+
+
+def vulkan_device():
+    """Return the caller's device choice, falling back to the software driver only when unset."""
+    return os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
 
 
 def second_numbers(result, start):
@@ -47,21 +53,25 @@ def second_numbers(result, start):
 
 
 def run_second_test(objs, log, report):
-    """second_test.cpp in each of SECOND_MODES, and once with a game that breaks its own rule. Returns 0 without
-    Vulkan or when every check passes, the pictures compared match, and the check finds the broken rule alone"""
+    """Run second_test.cpp in each of SECOND_MODES and compare the pictures with the second thread off.
+    An extra run overwrites vertices while a queued draw still needs them. The memory check must
+    report exactly one changed range and identify a vertex buffer.
+    Return 1 if the build fails. Return 0 if the run with the second thread off reports no Vulkan backend.
+    Otherwise return 0 if the regular runs pass, the pictures compared match and the extra run reports
+    the expected change. Return 1 otherwise. Only the output of the extra run is checked."""
     exe = build_test(SECOND_TEST, objs, log)
     if exe is None:
         report.append("%s: did not build" % SECOND_TEST)
         return 1
 
-    def run(more, tag, words=()):
-        env = dict(test_settings.fresh(), HALO2_PORT_RASTER_THREADS="4", **more)
-        env["HALO2_PORT_VULKAN_DEVICE"] = os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
+    def run_mode(settings, tag, words=()):
+        env = dict(test_settings.fresh(), HALO2_PORT_RASTER_THREADS="4", **settings)
+        env["HALO2_PORT_VULKAN_DEVICE"] = vulkan_device()
         return run_built(exe, log, env, "".join(c if c.isalnum() else "-" for c in tag), words=words)
 
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
-        broken = pool.submit(run, SECOND_MODES["check"], "broken", ("broken",))
-        got = dict(zip(SECOND_MODES, pool.map(lambda mode: run(SECOND_MODES[mode], mode), SECOND_MODES)))
+        broken = pool.submit(run_mode, SECOND_MODES["check"], "broken", ("broken",))
+        got = dict(zip(SECOND_MODES, pool.map(lambda mode: run_mode(SECOND_MODES[mode], mode), SECOND_MODES)))
         broken = broken.result()
     if not vulkan_line(got["off"]["output"]):
         report.append("a second thread for the drawing (%s): NOT RUN: no Vulkan here" % SECOND_TEST)
@@ -69,7 +79,7 @@ def run_second_test(objs, log, report):
     status = 0
     pictures = {mode: [l for l in result["output"].splitlines() if l.startswith("picture ")] for mode, result in got.items()}
     for mode, result in got.items():
-        checks = result["calls"].get("second", [])
+        checks = result["checks"].get("second", [])
         wrong = ["FAIL second: %s" % what for state, what in checks if state != "PASS"]
         queued, waits = (second_numbers(result, "queued") + [0, 0])[:2]
         kept, changed = (second_numbers(result, "kept") + [0, 0])[:2]
@@ -112,7 +122,7 @@ def run_race_test(_objs, log, report):
     # (no code written as the program runs: the finder would not see its accesses. The driver is not built with it)
     env = dict(test_settings.fresh(), HALO2_PORT_GRAPHICS="vulkan", HALO2_PORT_SECOND_THREAD="1", HALO2_PORT_RASTER_THREADS="2",
                HALO2_PORT_VERTEX_CODE="0", HALO2_PORT_PIXEL_CODE="0", HALO2_PORT_DRIVER_CODE="0", **ROOM_256,
-               HALO2_PORT_VULKAN_DEVICE=os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE),
+               HALO2_PORT_VULKAN_DEVICE=vulkan_device(),
                TSAN_OPTIONS="ignore_noninstrumented_modules=1 exitcode=0 suppressions=%s" % left_out)
     env.setdefault("LP_NUM_THREADS", "2")
     status = 0
@@ -121,7 +131,7 @@ def run_race_test(_objs, log, report):
         if not vulkan_line(result["output"]):
             report.append("accesses without order (%s): NOT RUN: no Vulkan here" % test)
             continue
-        states = [state for checks in result["calls"].values() for state, _ in checks]
+        states = [state for checks in result["checks"].values() for state, _ in checks]
         found = sorted(set(re.findall(r"SUMMARY: ThreadSanitizer: (.*)", result["output"])))
         fine = not found and states and "FAIL" not in states and result["done"]
         report.append("accesses without order (%s, the second thread on, 64 bits): %d checks pass, %d fail; %s" % (

@@ -1,11 +1,12 @@
 # Contributing to the Halo 2 decompilation
 
-Thanks for helping. This is a matching decompilation: a function is done
-when the original compiler turns our source back into the retail XBE's exact
-bytes, and `tools/check.py` decides that automatically. Every function of the
-game and of Havok is done, so a change to the source has to keep every match.
-The repository preserves the original game: new features belong in a fork, and
-we are glad to hear about yours.
+Thanks for helping. This is a matching decompilation. `tools/check.py`
+compares the code our compiler produces with the original Xbox executable
+(retail). Where the linker fills in an address, the checker compares
+[what it points to](docs/DECOMPILING.md#what-a-match-means).
+Every function of the game and of the physics library matches. A change to
+the source has to keep every match. The repository preserves the original game: new features belong
+in a fork, and we are glad to hear about yours.
 
 Please read [LEGAL.md](LEGAL.md) and [PROVENANCE.md](PROVENANCE.md) before
 contributing. For a step-by-step start, including a prompt to paste into an AI
@@ -26,10 +27,10 @@ symbols, names, strings, comments or other material from:
 - material obtained in breach of a non-disclosure agreement;
 - stolen development material;
 - proprietary SDK/XDK files;
-- Havok SDK material: headers, documentation, samples or source, including
-  versions that were once free to download. The project's Havok code is
-  written from the retail executable, and must not contain or copy Havok
-  SDK material.
+- the SDK of the physics library: its headers, documentation, samples or
+  source, including versions that were once free to download. The project's
+  own code for that library is written from the retail executable, and must
+  not contain or copy anything from its SDK.
 
 Sources that are acceptable, where appropriate:
 
@@ -42,20 +43,23 @@ Sources that are acceptable, where appropriate:
 - independently developed tools and research, credited.
 
 Name things by what they do. If you don't know a function's purpose yet, use
-the `function_<address>` placeholder form. (On 2026-12-24 nearly every function,
-file and type that still had such a name got a real one:
-[docs/RENAMES.tsv](docs/RENAMES.tsv) lists the old and the new names, and
-[docs/READING_THE_SOURCE.md](docs/READING_THE_SOURCE.md) says how to find your way.) If an
-important lead came from an external source, say which one in your pull
-request. This is the repository's contribution policy, not legal advice; you
+`function_<address>` with the retail address in hex.
+[Reading the source](docs/READING_THE_SOURCE.md) explains the naming rules
+and how to look up an old name or path. If an important lead came from an
+external source, say which one in your pull request. This is the repository's contribution policy, not legal advice; you
 are responsible for complying with the law that applies to you.
 
 ## What you need
 
-- **Your own copy of Halo 2** for the original Xbox (the retail disc build;
-  the README lists its SHA-256), which you are legally entitled to use.
-  Extract `default.xbe` with `tools/xiso_extract.py`. Never commit it, or
-  any other game file.
+The list below is for checking against retail. You can
+[build and check the native port on Linux](port/README.md#first-steps-for-work)
+without the Xbox development kit or game files.
+
+- **Your own copy of Halo 2** for the original Xbox (the retail disc build),
+  which you are legally entitled to use. From the repository root, run
+  `python tools/xiso_extract.py <image.iso> orig default.xbe` with the path
+  to your disc image. Check the SHA-256 it prints for `orig/default.xbe`
+  against the one in the README. Never commit it, or any other game file.
 - **A development toolchain** for byte-for-byte checking. The project does
   not distribute the Microsoft Xbox SDK/XDK or any proprietary Microsoft
   development tools. You are responsible for ensuring that any tools you use
@@ -70,8 +74,9 @@ setup steps.
 
 ## Say what you are working on
 
-Every function matches, so there are no address ranges left to claim. Two
-people can still change the same file without knowing of each other:
+There are no address ranges left to claim. To avoid working on the same
+files as someone else, including the maintainer's automated agents (lanes),
+take these steps.
 
 1. Look through the [open pull
    requests](https://github.com/kirklandsig/halo2-decompiled/pulls). Each one
@@ -84,29 +89,29 @@ people can still change the same file without knowing of each other:
    their pull request first. If there is no answer within 48 hours, go ahead.
    Their credit stays.
 
-Good things to take: a file from [the list of open
-files](docs/tracker/open_files.tsv), which says what stopped its last reader,
-a part of the
-[whole-game build](docs/RECOMPILING.md#what-is-needed-now), or the
-[port](port/README.md). In a fork with functions of its own that don't match
-yet, `python tools/matching/ready.py` lists those whose callees are done.
+For ideas, see [the list of open files](docs/tracker/open_files.tsv),
+the [whole-game build](docs/RECOMPILING.md#what-is-needed-now) or the
+[port](port/README.md). If a file has a reader's note, check whether the
+problem is still there. For a fork with unwritten functions, see
+[how to pick a function](docs/DECOMPILING.md#before-you-start).
 
 ## Working
 
-- Follow [docs/DECOMPILING.md](docs/DECOMPILING.md): the `// @retail 0x...`
-  markers, per-file `// @flags`, stubs for callees that aren't decompiled
-  yet, and the known compiler idioms.
-- Run `python tools/check.py <va> ...` for your functions and a full
-  `python tools/check.py` before you push. A function that matched before
-  must still match.
-- Near-misses are fine to commit with their markers; the checker re-tests
-  them on every build, and they often match once their callers or callees
-  land. `python tools/matching/near.py` counts those near-misses from the csv, with no XBE.
-- If a near miss gets a call's argument registers wrong, the callee probably
-  doesn't match yet (see
-  [Calling conventions under LTCG](docs/DECOMPILING.md#calling-conventions-under-ltcg)).
-  If someone else is working on that callee, say so in your pull request, and
-  we'll sort it out with them.
+For changes to the game's source, follow
+[Naming and readability](docs/DECOMPILING.md#naming-and-readability).
+
+1. Before editing, run `python tools/check.py` from the repository root.
+   Expect all game and physics library functions to match. The checker
+   exits 1 because a separate library function at `0x2cb510` differs.
+   Save a copy of the new `build/report.json` as `build/baseline-report.json`.
+2. After an edit, run `python tools/check.py <va> ...` with the hex addresses
+   from the `// @retail` lines of the functions you changed, their callers
+   and their callees. Each should still match.
+3. Before pushing, run `python tools/check.py` without addresses again.
+   Once it prints `address targets in ...` and writes a fresh report, run
+   `python tools/check.py --compare-reports build/baseline-report.json build/report.json --exit-on-loss`.
+   Expect `Lost matches: 0`. Compare only reports from full checks.
+
 - You don't need to commit `config/functions.csv`; we regenerate its
   statuses when we merge.
 
@@ -116,8 +121,8 @@ yet, `python tools/matching/ready.py` lists those whose callees are done.
   (`<id>+<username>@users.noreply.github.com`). Our publishing checks reject
   other addresses.
 - Fill in the pull request template's provenance checklist.
-- Say in the description what matched and what is near, and list any change
-  outside your own files (shared headers, stubs, other files' flags).
+- Say what you changed and how you checked it. List any changes outside
+  the files named in your draft (shared headers, stubs, other files' flags).
 - Mark the pull request ready when you want it merged. We check it against
   current `main` and merge it with a merge commit, so your authorship stays
   in the history.

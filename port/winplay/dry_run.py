@@ -30,7 +30,8 @@ def level_words(args, way):
 
 
 def answers_words(run):
-    """What the answers do, in their order."""
+    """What the answers do, in their order. An answer is the part of the harness that plays through one of the game's
+    tests or waits (docs/player_rules.md)."""
     args = run.args
     text = "the view answer's steps"
     if args.answer_device:

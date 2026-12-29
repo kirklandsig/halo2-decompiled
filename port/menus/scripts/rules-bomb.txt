@@ -1,12 +1,12 @@
-# port/menus/scripts/rules-bomb.txt: a scripted gamepad (port/runtime's format)
-# for the settings of who carries the bomb: two players and two variants of the
-# type; in each game the first player runs, the second picks the bomb up, keeps
-# it and runs with it, the first fires at it, and it strikes back; with the
-# first variant the carrier is quick, hidden and hard to harm, with the second
-# slow, seen and as easy to harm as anyone; the pause screen ends each game.
-# Each step's comment names the screen the press is meant for and, in brackets,
-# the screen id the game source gives it, with the row in focus; what stands in
-# braces is a reading the runner makes before the step (port/menus/README.md).
+# port/menus/scripts/rules-bomb.txt compares two bomb carrier variants.
+# Two teammates play with a neutral bomb (3b-2) and friendly fire on (18-1).
+# Player one runs, then player two runs with the bomb. Player one shoots and
+# the carrier strikes back. The pause screen ends each game.
+# Game 1 gives the carrier 125% speed (40-2), camouflage (6e-1), half damage
+# taken (6d-1) and 50% extra strike damage (41-0). Game 2 gives 75% speed
+# (40-0) and no carrier bonuses (6e-0 6d-0 41-1). Brackets give screen ID and row.
+# With --ready, {variant puts} writes settings before B saves. {game runs},
+# {game takes} and {game hits} use the gamepads before the tap (port/menus/docs/measuring.md).
 # Needs the player's executable for the physics library's start-up values.
 # menus: --seconds 2400 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start

@@ -21,7 +21,7 @@ Every source file here is made up by the test. The checks:
   in its folder, and the ARM link, given the folder of before, says that it has to be linked again.
 
     python3 port/link/whole_test.py              # all, about a minute
-    python3 port/link/whole_test.py --quick      # without the last one, seconds
+    python3 port/link/whole_test.py --quick      # without link and renamed, seconds
 
 Products go under build/port/whole-test/. Exit status 0 when every check passes, else 1.
 """
@@ -38,8 +38,9 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "build" / "port" / "whole-test"
 sys.path.append(str(ROOT / "port"))
-import linker  # noqa: E402,F401  (puts port/link/ in reach)
-import inside  # noqa: E402
+import linker  # noqa: E402,F401  (puts port/link/ and tools/ in reach)
+import object_files  # noqa: E402
+import source_tree  # noqa: E402
 import whole  # noqa: E402
 from linker import link_copies  # noqa: E402
 from linker.commands import ONLINE_NATIVE_DEFINE, base_command, load_probe  # noqa: E402
@@ -244,7 +245,7 @@ def check_aside():
             spell = (lambda n: n) if target == "msvc-elf" else windows_coff_name
             for order in (("port", "game", "start"), ("game", "port", "start")):
                 paths = set_doubles_aside(rows, doubles, list(order), [objects[o] for o in order], here / "-".join(order),
-                                               inside.Elf if target == "msvc-elf" else inside.Coff, spell)
+                                               object_files.Elf if target == "msvc-elf" else object_files.Coff, spell)
                 program_file = here / ("-".join(order) + (".elf" if target == "msvc-elf" else ".exe"))
                 if target == "msvc-elf":
                     q = subprocess.run(["clang++", "--target=i686-linux-gnu", "-no-pie", "-fuse-ld=bfd", "-o", str(program_file)] +
@@ -339,7 +340,7 @@ def check_known():
     for name in missing:
         ident = bare_name(dem.get(name, name))
         # (src/stubs has empty bodies for the matching build, which no link of the port takes)
-        written = [p.name for p, t in texts.items() if p.parent == ROOT / "src" and has_body(t, ident)]
+        written = [path for path in source_tree.sources() if has_body(texts[ROOT / path], ident)]
         check("known: %s is written nowhere" % ident, not written, written)
     linux = {"_ZTV24c_network_page_allocator": "??_7c_network_page_allocator@@6B@", "g_render_globals_definition": "?g_render_globals_definition@@3PAEA",
              "_Z24session_lobby_leave_bothb": "?session_lobby_leave_both@@YIX_N@Z", "_Z15function_199e2fb": None}
@@ -387,8 +388,8 @@ struct s_current_game *g_current_game;
 void sound_system_update_while_waiting(void) {}
 bool cutscene_is_playing(void) { return false; }
 /* and the counts of its wait for the display (port/graphics/blank_wait.cpp) */
-struct s_connection_counter { long low, high; } g_main_time_last_frame_vblank_count;
-struct s_vertical_blank_counts { s_connection_counter current, previous; } g_vertical_blank_counts;
+struct s_vertical_blank_count { long low, high; } g_main_time_last_frame_target_vblank;
+struct s_vertical_blank_counts { s_vertical_blank_count current, previous; } g_vertical_blank_counts;
 struct s_frame_timing { short frame_interval, requested_interval; bool frame_due; } g_frame_timing;
 __int64 g_main_time_wait_begin_vblank_count, g_main_time_wait_end_vblank_count;
 /* and for a player who aims with the mouse itself (port/window/mouse_look.cpp) */
@@ -399,7 +400,10 @@ struct s_game_time_globals *g_game_time_globals;
 byte g_input_gamepad_globals[0x1bc];
 float unit_zoom_level_scale(long, short) { return 1.0f; }
 bool input_is_using_flight_controls(long) { return false; }
+bool __stdcall window_manager_is_input_captured(long) { return false; }
 void player_control_update_action_flags(struct s_player_input_sample_view *, struct s_player_menu_buttons const *) {}
+/* and for the check of a level's data (port/runtime/level_parts.cpp) */
+struct s_cache_file_globals { long made; } cache_file_globals;
 void program_run()
 {
     long size = sizeof(made_room);
@@ -410,10 +414,11 @@ void program_run()
 
 
 def made_tree(name):
-    """a tree of its own with the port as it is here and a game of one file"""
+    """Make a tree with the port as it is here, a functions.csv without rows and a doubled_known.tsv of one row.
+    Return its folder. link_made_game writes the game's two files into its src/."""
     tree = OUT / ("tree-" + name)
     tree.mkdir(parents=True, exist_ok=True)
-    for folder in ("port", "include"):
+    for folder in ("port", "include", "tools"):
         if (tree / folder).exists():
             shutil.rmtree(tree / folder)
         shutil.copytree(ROOT / folder, tree / folder, ignore=shutil.ignore_patterns("__pycache__"))
@@ -563,7 +568,10 @@ INLINE_CASE = Made("a function written inline in another file", 0, "time: ", "ex
 
 
 def check_renamed(whole_tree, windows, jobs):
-    """A game file that needs a unit of its own gets another name, and a port file becomes two (port/linker/leftovers.py)."""
+    """Check that a link after a rename leaves nothing of the old names (port/linker/leftovers.py).
+    more.cpp becomes later.cpp. made.cpp calls its inline function, so the link generates a unit for it, a source file
+    that makes the compiler emit the function (port/linker/inline_units.py). The port's made_one.c becomes
+    made_first.c and made_second.c."""
     tree = OUT / "tree-renamed"
     shutil.rmtree(tree, ignore_errors=True)
     shutil.copytree(whole_tree, tree)

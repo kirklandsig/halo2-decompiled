@@ -81,8 +81,7 @@ def work_in_a_frame():
 
 @check
 def sampler_stops():
-    """Check how the report summarises sampler pauses and omits the summary when the game never stops.
-    The driver's status line counts only pauses since its previous update."""
+    """Check how the report sums up the sampler's pauses and omits the summary when the game never stops."""
     note = ("image-run.elf linked, 1 bytes; the run was still going after 100 s; 802 samples every 0.12 s "
             "(samples.tsv), the run stopped 800 times to read them (25.50 s in all, half of the stops under 31 ms, the "
             "longest 3780 ms); x")
@@ -96,15 +95,7 @@ def sampler_stops():
         assert outcome.sampler_stops(none, 100.0) is None, none
     folder = os.path.join(scratch(), "stops")
     os.makedirs(folder)
-    path = os.path.join(folder, "run.txt")
-    assert outcome.read_run_txt(path) == ("", []) and outcome.read_tsv(path) == []
-    with open(path, "wb") as f:
-        f.write(b"head\nbad\xff\n\n")
-    with open(path) as f:
-        bad = b"bad\xff".decode(f.encoding, errors="replace")
-    assert outcome.read_run_txt(path) == ("head", [[bad], [""]])
-    assert outcome.read_tsv(path) == [{"head": bad}]
-    with open(path, "w") as f:
+    with open(os.path.join(folder, "run.txt"), "w") as f:
         f.write(note + "\nended\tlimit\tthe time limit\n")
     with open(os.path.join(folder, "progress.tsv"), "w") as f:
         f.write("seconds\tframes presented\n0.0\t0\n50.0\t40\n")
@@ -118,6 +109,24 @@ def sampler_stops():
            "the longest 3.78 s" in text, text
     summary.pop("sampler")
     assert "held still" not in report.report_text(settings, summary, [])
+
+
+@check
+def damaged_run_txt():
+    """A run's table that is not there reads as empty, and one with bytes that are no text is read all the same."""
+    path = os.path.join(scratch(), "damaged-run.txt")
+    assert outcome.read_run_txt(path) == ("", []) and outcome.read_tsv(path) == []
+    with open(path, "wb") as f:
+        f.write(b"head\nbad\xff\n\n")
+    with open(path) as f:
+        bad = b"bad\xff".decode(f.encoding, errors="replace")
+    assert outcome.read_run_txt(path) == ("head", [[bad], [""]])
+    assert outcome.read_tsv(path) == [{"head": bad}]
+
+
+@check
+def stops_in_the_status_line():
+    """The driver's status line counts only the sampler's stops since the line before."""
     d, _, _ = a_driver()
     assert d.held_still() == ""
     d.sampler = SimpleNamespace(held=[])
@@ -178,13 +187,14 @@ def frames_counts_and_png():
     with tempfile.TemporaryDirectory(prefix="frames-", dir=scratch()) as work:
         path = os.path.join(work, "f.bmp")
         write_bmp(path, 4, 3, lambda x, y: (255, 0, 0) if (x, y) == (0, 0) else (0, 0, 0))
-        n = pictures.frame_numbers(path)
+        n = pictures.picture_counts(path)
         assert n["lit"] == 1 and n["colours"] == 2 and n["pixels"] == 12
         width, height, rows = pictures.bmp_pixels(path)
         assert (width, height) == (4, 3) and rows[0][:4] == bytes((0, 0, 255, 255)), "the top row comes first"
         pictures.bmp_to_png(path, path + ".png")
         with open(path + ".png", "rb") as f:
             data = f.read()
+        # The header: width, height, bits of a channel, color type (2 is RGB), and three fields that are zero.
         assert struct.unpack_from(">IIBBBBB", data, data.index(b"IHDR") + 4) == (4, 3, 8, 2, 0, 0, 0)
         # The four bytes before IDAT give the compressed length. Each decoded row begins with a filter byte.
         idat = data.index(b"IDAT")
@@ -201,7 +211,7 @@ def frames_counts_and_png():
             assert frame_time.note_counts(note) == (8, {})
         same = os.path.join(work, "g.bmp")
         shutil.copyfile(path, same)
-        assert pictures.frame_numbers(same)["crc"] == n["crc"]
+        assert pictures.picture_counts(same)["crc"] == n["crc"]
         with open(path + ".bad", "wb") as f:
             f.write(b"not a picture")
         try:
@@ -291,8 +301,10 @@ def map_letters_side_by_side():
 def readme_is_a_document():
     """Check the length of the README and of its pages in docs/, their line widths, and that they name each file and script.
     (tests/test_links.py looks for the headings that a script names.)
-    Also check them and the folder's Python and text files for references to numbered rounds or lanes
-    and lettered runs."""
+    Also check for numbered rounds and lanes and runs named by a single letter.
+    The pages and the Python and text files use different patterns below.
+    In Python and text files, look for round numbers with at least three digits and lane numbers with one or two.
+    Both must start with a nonzero digit. Allow matches in reports.py."""
     readme = open(os.path.join(HERE, "README.md")).read()
     pages = {name: open(os.path.join(HERE, "docs", name)).read() for name in os.listdir(os.path.join(HERE, "docs"))}
     assert len(readme.split("\n")) <= 200, "README.md: %d lines" % len(readme.split("\n"))

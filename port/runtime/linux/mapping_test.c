@@ -1,5 +1,7 @@
-/* Test the fixed-address mapping paths with an older Linux kernel's
-   behavior. Run from the repository root with
+/* Test how memory_linux.h maps memory at fixed addresses on an older Linux
+   kernel. Such a kernel takes the address for MAP_FIXED_NOREPLACE as a hint
+   and can choose another, which the code must discard. Also check what the
+   code does when a mapping fails. Run from the repository root with
    clang -Iport/platform port/runtime/linux/mapping_test.c -o build/mapping_test && build/mapping_test */
 #define _GNU_SOURCE
 #include <assert.h>

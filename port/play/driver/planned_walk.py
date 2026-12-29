@@ -8,7 +8,7 @@ import math
 import os
 
 from driver import watches
-from driver.geometry import DEEP, SPEED, TO_THE_RIM, bearing, box, centre, flat, half_turn, heading, inside
+from driver.geometry import DEEP, SPEED, TO_THE_RIM, bearing, between, box, centre, flat, half_turn, heading, inside
 from driver.enemies import SWARM
 from driver.look import move_stick
 from driver.steps import STEP_WIDE, project_step
@@ -21,7 +21,11 @@ OFF_THE_WAY, UNDER_IT = 2.5, 1.6            # so far beside its line, or under i
 JUMP_AFTER, JUMP_AGAIN_AFTER, ASIDE_AFTER, GIVEN_UP_AFTER = 35, 75, 110, 200
 NO_PLAN_AFTER = 240.0       # seconds after which a question to the planner is asked again
 CARRIED_OFF = 1.0           # and so far from where it was asked, for the answer leads back there
-RIM = 3                     # so many cells of the floor's map a rim is wide at the most, before the fall behind it
+BESIDE = 0.25               # floor so near a place is right beside it
+LOOK_AHEAD = 2.0            # how much of a straight line is looked at for a fall: the map reaches no farther for certain
+# The map can draw the outside of a platform or a bridge like a wall that a unit then goes through. So many cells behind a
+# wall are looked at for a fall: as far as a blow throws the unit
+RIM = 10
 # times a goal sends the unit back to its checkpoint, and ticks a way that was shut counts toward that
 SENT_BACK, SENT_BACK_FOR = 2, 1500
 WayPlace = collections.namedtuple("WayPlace", "x y z how")     # how to come there: "walk", "jump", "drop" or "carried"
@@ -31,9 +35,19 @@ Nearest = collections.namedtuple("Nearest", "point away tick")
 
 class PlannedWalk:
     """s["later_way"] is the way asked for or followed: "key" the goal it is for, "st" the structure it was planned in,
-    "aim" the place it leads to, "way" its places as WayPlace, "end" how the plan
-    ends, "i" the place gone to now, "best" the Nearest so far, "until" the tick a jump
-    is over, "shut" the tick the way proved shut."""
+    "aim" the place it leads to, "way" its places as WayPlace, None before the answer, "end" how the plan ends
+    (Floors.answer in planner/floors.py), "i" the place gone to now, "best" the Nearest so far, "until" the tick a jump
+    or a step aside is over, "shut" the tick the way proved shut.
+
+    "t" is the tick of the last sample. "ask" is the question to the planner, and "asked", "asked_at" and "asked_from"
+    are the second, the tick and the place it was asked at.
+    "got" is the tick of the last progress. The tick in "best" can be later: it moves on while the walk waits for a
+    turn of the view. "tried" counts the jumps and steps aside since the last progress.
+    "off" is the distance from the line to the next place. "along" is the fraction of that line covered.
+    "over" counts samples near a walk or jump point but well above or below it. The count carries over
+    from one point to the next on the same route.
+    "straight" is the tick the last steps straight to the aim began, "near" the question about the machines near a
+    shut way, and "hop" is True once a hop was tried there."""
 
     # ---- the plan
 
@@ -173,6 +187,11 @@ class PlannedWalk:
             w.update(best=Nearest(w["i"], d, tick), tried=0, got=tick)
         held = tick - w["best"].tick
         if self.left_the_way(tick, pos, key, w, before, to):
+            if self.fell(pos, before, to):
+                at = between(before, to, w["along"])
+                self.log("t%d fell off the way to %s, %.1f down, at %s: the next one goes round it" % (
+                    tick, key, at[2] - pos[2], self.where(at)))
+                self.keep_held(key, w, at)
             s["later_way"] = None
         elif held >= GIVEN_UP_AFTER:
             self.later_blocked(seconds, tick, pos, fw, key, w, "held before place %d of %d" % (w["i"] + 1, len(way)))
@@ -207,17 +226,23 @@ class PlannedWalk:
                 return
             w["i"] += 1
 
+    @staticmethod
+    def fell(pos, a, b):
+        """Whether the unit is well under the line from place a to place b."""
+        return pos[2] < min(a[2], b[2]) - UNDER_IT
+
     def left_the_way(self, tick, pos, key, w, a, b):
         """Whether the unit has left the line from place a to place b: a fight's steps, a fall, somebody's push; or
-        stands on another floor over or under b, carried there or fallen, which it would go round for good."""
+        stands on another floor over or under b, carried there or fallen, which it would go round for good.
+        Sets w["along"], the unit's share of that line from 0 to 1, and w["off"], how far beside the line it is."""
         # Unlike a road, a planned step can be almost vertical. Give its horizontal length a minimum
         # and stop at the endpoint even if the unit has gone past it.
         dx, dy = b[0] - a[0], b[1] - a[1]
         length = max(flat(a, b), 1e-6)
         along = ((pos[0] - a[0]) * dx + (pos[1] - a[1]) * dy) / length ** 2
         t = w["along"] = max(0.0, min(1.0, along))
-        w["off"] = flat((a[0] + t * dx, a[1] + t * dy), pos)
-        if w["off"] > OFF_THE_WAY or pos[2] < min(a[2], b[2]) - UNDER_IT:
+        w["off"] = flat(between(a, b, t), pos)
+        if w["off"] > OFF_THE_WAY or self.fell(pos, a, b):
             return True
         if flat(pos, b) < 0.8 and abs(pos[2] - b[2]) > 1.2 and b.how in ("walk", "jump"):
             w["over"] = w.get("over", 0) + 1
@@ -271,8 +296,7 @@ class PlannedWalk:
         the way back onto it first: it may lead round a shaft."""
         s, way, ahead, d = self.s, w["way"], to, flat(pos, to)
         if w["off"] > 0.25 and w["i"] and to.how == "walk":
-            on = min(1.0, w["along"] + 1.2 / max(flat(before, to), 1e-6))
-            ahead = before[0] + on * (to[0] - before[0]), before[1] + on * (to[1] - before[1])
+            ahead = between(before, to, min(1.0, w["along"] + 1.2 / max(flat(before, to), 1e-6)))
         pace = 0.5 if self.deep_drop(pos, w) else 1.0
         ticks = max(8, min(40, int(d / SPEED / pace) + 2))
         off = heading(pos, ahead) - math.atan2(fw[1], fw[0])
@@ -376,11 +400,16 @@ class PlannedWalk:
 
     def hold_place(self, pos, key, w, to):
         """The place just before the unit, kept for the next plans as one that is shut."""
-        held = self.s.setdefault("later_held", {}).setdefault((key, w["st"]), [])
         d = max(flat(pos, to), 0.01)
         step = min(0.6, d)
         if w["end"] != "near" or d > 1.0:
-            held.append([pos[0] + step * (to[0] - pos[0]) / d, pos[1] + step * (to[1] - pos[1]) / d, pos[2]])
+            self.keep_held(key, w, [pos[0] + step * (to[0] - pos[0]) / d, pos[1] + step * (to[1] - pos[1]) / d, pos[2]])
+
+    def keep_held(self, key, w, place):
+        """Keep a place that the goal's next plans go round where they can, in s["later_held"]. The ninth place empties
+        the list."""
+        held = self.s.setdefault("later_held", {}).setdefault((key, w["st"]), [])
+        held.append(place)
         if len(held) > 8:
             del held[:]
 
@@ -402,38 +431,83 @@ class PlannedWalk:
 
     def later_footing(self, pos, way, reach):
         """Return True if the unit can try a step in direction way without walking into a fall.
-        Check for falls within 0.4 of the line up to 0.5 past its end. A wall across the line stops the
-        check because it blocks the step, but a floor's rim is drawn like one: with a fall within RIM cells
-        behind it, it is no wall. Without a current floor map, allow only a step toward a place
+        Check for falls within 0.4 of the line up to 0.5 past its end. A wall ends the check and allows
+        the step unless it marks a floor's rim. Reject the step if a fall comes before any floor
+        in the next RIM cells. Without a current floor map, allow only a step toward a place
         where the unit has stood. On a car, allow only a step straight back toward its centerline.
         The floor map does not show where the car ends."""
         if self.middle_line():
             back = self.back_to_middle(pos)
             return flat(pos, back) >= reach / 2 and math.cos(way - heading(pos, back)) > 0.95
-        g = self.s.get("ground")
-        if g is None or flat(g["at"], pos) > 3.0 or abs(g["at"][2] - pos[2]) > 0.7:
+        g = self.ground_near(pos)
+        if g is None:
             return self.has_trail_footing(project_step(pos, way, STEP_WIDE))
-        rows, size = g["rows"], g["size"]
+        size = g["size"]
 
         def ground(along, aside):
-            """The floor's letter at a place beside the line: # a wall or a narrow gap, o a fall."""
-            x = pos[0] + along * math.cos(way) - aside * math.sin(way) - g["corner"][0]
-            y = pos[1] + along * math.sin(way) + aside * math.cos(way) - g["corner"][1]
-            i, j = int(y // size), int(x // size)
-            return rows[i][j] if 0 <= i < len(rows) and 0 <= j < len(rows[i]) else "o"
+            return floor_letter(g, pos[0] + along * math.cos(way) - aside * math.sin(way),
+                                pos[1] + along * math.sin(way) + aside * math.cos(way))
         cells = 1
         while cells * size <= reach + 0.5:
             on_line = ground(cells * size, 0.0)
             if on_line == "#":
-                return not any(ground((cells + n) * size, 0.0) == "o" for n in range(1, RIM + 1))
+                return not falls_off(ground((cells + n) * size, 0.0) for n in range(1, RIM + 1))
             if "o" in (on_line, ground(cells * size, 2 * size), ground(cells * size, -2 * size)):
                 return False
             cells += 1
         return True
 
+    def ground_near(self, pos):
+        """The map of the floor round the unit, or None where the one there is was drawn for another place."""
+        g = self.s.get("ground")
+        return g if g and flat(g["at"], pos) <= 3.0 and abs(g["at"][2] - pos[2]) <= 0.7 else None
+
+    def on_known_floor(self, pos):
+        """Whether the map has floor under a place or right beside it, as at a rim."""
+        g = self.ground_near(pos)
+        return bool(g) and any(floor_letter(g, pos[0] + x, pos[1] + y) == "." for x in (0.0, -BESIDE, BESIDE)
+                               for y in (0.0, -BESIDE, BESIDE))
+
+    def later_room(self, pos, way, most):
+        """How far the floor goes on from a place before a fall, up to MOST, which is also the answer before a wall and where
+        no map of the floor is there."""
+        g = self.ground_near(pos)
+        if g is None:
+            return most
+        letters = [floor_letter(g, pos[0] + n * g["size"] * math.cos(way), pos[1] + n * g["size"] * math.sin(way))
+                   for n in range(int(most / g["size"]) + RIM + 1)]
+        for n, letter in enumerate(letters[:-RIM]):
+            if letter == "o" or letter == "#" and falls_off(letters[n + 1:n + 1 + RIM]):
+                return n * g["size"]
+            if letter == "#":
+                break
+        return most
+
+    def fall_between(self, pos, to):
+        """Whether the straight line to a place leads over a fall. It tells of the first LOOK_AHEAD of it at the most, and of
+        nothing where the map does not have the floor under the unit, as on a lift or a car."""
+        g = self.ground_near(pos)
+        if g is None or floor_letter(g, *pos[:2]) == "o":
+            return False
+        way, far = heading(pos, to), min(flat(pos, to), LOOK_AHEAD)
+        return any(floor_letter(g, pos[0] + n * g["size"] * math.cos(way), pos[1] + n * g["size"] * math.sin(way)) == "o"
+                   for n in range(1, int(far / g["size"]) + 1))
+
     def later_safe(self, pos, to, reach):
         """Whether a jump or a step aside toward a place may be tried from here."""
         return self.later_footing(pos, heading(pos, to), reach)
+
+
+def falls_off(behind):
+    """Whether what the map draws like a wall is a rim: of the letters BEHIND its first one, a fall comes before any floor."""
+    return next((letter for letter in behind if letter != "#"), "#") == "o"
+
+
+def floor_letter(ground, x, y):
+    """The letter that a map of the floor has at a place: # a wall or a narrow gap, o a fall, which is also what lies outside
+    the map."""
+    rows, i, j = ground["rows"], int((y - ground["corner"][1]) // ground["size"]), int((x - ground["corner"][0]) // ground["size"])
+    return rows[i][j] if 0 <= i < len(rows) and 0 <= j < len(rows[i]) else "o"
 
 
 def is_foe(key):

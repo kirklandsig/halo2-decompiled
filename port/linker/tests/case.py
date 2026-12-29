@@ -43,7 +43,7 @@ def fresh(folder):
 
 
 @contextlib.contextmanager
-def interrupt_as_before():
+def default_interrupt():
     """Install Python's default Ctrl+C handler for the test and restore the previous handler on exit."""
     before = signal.signal(signal.SIGINT, signal.default_int_handler)
     try:
@@ -53,7 +53,7 @@ def interrupt_as_before():
 
 
 def failed(words):
-    """The line of a check that found a fault, and its number of failures."""
+    """Print the line of a check that found a fault and return 1, its number of failures."""
     print("FAIL " + words)
     return 1
 
@@ -101,9 +101,9 @@ def options_with(link, **values):
     return options
 
 
-def plain_c_command(link, folder):
-    """Return the folder's C command or the default 32-bit clang command before extra link options."""
-    return link.folder_c_command(folder) or ["clang", "--target=i686-linux-gnu"] + link.PORT_C_FLAGS
+def plain_c_command(link, folder, compiler=("clang", "--target=i686-linux-gnu")):
+    """Use the folder's own C command if present, otherwise give the compiler the port's default C flags."""
+    return link.folder_c_command(folder) or list(compiler) + link.PORT_C_FLAGS
 
 
 def compile_test_object(link, command, obj, file, diagnostic, limit):
@@ -130,12 +130,19 @@ def read_test_symbols(link, keys):
     return {key: link.read_symbols(ROOT / key) for key in keys}
 
 
+def link_test_image(link, drv, image, objects, flags):
+    """Link the objects and return None on success or the linker's full diagnostic, possibly empty, on failure."""
+    result = link.run(drv + ["-no-pie", "-o", rel(image)] + [rel(obj) for obj in objects] + list(flags))
+    if result.returncode or not image.exists():
+        return result.stderr
+    return None
+
+
 def linked_program(link, drv, image, objects, *more):
     """Link the objects into image, allowing unresolved symbols. Run it and return (exit status, stripped stdout)."""
-    q = link.run(drv + ["-no-pie", "-o", rel(image)] + [rel(o) for o in objects] +
-                 ["-Wl,--unresolved-symbols=ignore-all", *more])
-    if q.returncode or not image.exists():
-        raise SystemExit("%s does not link: %s" % (image.name, q.stderr[-500:]))
+    error = link_test_image(link, drv, image, objects, ["-Wl,--unresolved-symbols=ignore-all", *more])
+    if error is not None:
+        raise SystemExit("%s does not link: %s" % (image.name, error[-500:]))
     ran = subprocess.run([str(image)], capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
     return ran.returncode, ran.stdout.decode("latin-1").strip()
 
@@ -171,8 +178,10 @@ def refusals_missed(tag, cases):
 
 
 class Case:
-    """One compiler's test. compile_cmd builds an object as a game file's is built, drv links a program of objects, and asm
-    assembles; ms_names: whether the names are Microsoft's."""
+    """One compiler's test. A check gets these attributes by naming them as its parameters (run).
+    link is the Package, through which a check reaches the functions of every linker module. case is this object and out
+    the test's folder. compile_cmd builds an object as a game file's is built, drv links a program of objects, asm
+    assembles and cc compiles C. ms_names: whether the names are Microsoft's."""
 
     def __init__(self, args, out):
         self.args, self.out, self.jobs, self.compiler = args, out, args.jobs, args.compiler
@@ -209,7 +218,7 @@ class Case:
 
     def host_built(self, folder, file, owner="port/link"):
         """The object of a C file, built as this folder of the port has its own built."""
-        command = self.link.folder_c_command(owner) or self.cc + self.link.PORT_C_FLAGS
+        command = plain_c_command(self.link, owner, self.cc)
         return self.built(command, folder / (file.stem + ".o"), file)
 
     def handler(self, folder):
@@ -234,9 +243,9 @@ class Case:
 
     def linked(self, image, objects, flags=()):
         """A program of these objects; a linker that makes none ends the check."""
-        p = self.link.run(self.drv + ["-no-pie", "-o", rel(image)] + [rel(obj) for obj in objects] + list(flags))
-        if p.returncode or not image.exists():
-            raise SystemExit("%s does not link:\n%s" % (rel(image), p.stderr[-2000:]))
+        error = link_test_image(self.link, self.drv, image, objects, flags)
+        if error is not None:
+            raise SystemExit("%s does not link:\n%s" % (rel(image), error[-2000:]))
         return image
 
     @functools.cached_property
@@ -258,4 +267,5 @@ class Case:
 
     @property
     def unlink(self):
+        """{a name as the linker reads it: the original name} for calls' program."""
         return self.calls.unlink

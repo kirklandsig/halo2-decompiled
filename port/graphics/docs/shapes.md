@@ -7,64 +7,88 @@ ahead of time from three sources.
 
 1. **Earlier runs.** `graphics_shapes.c` reads up to 512 distinct shapes,
    newest run first, from `shapes.bin` in [the saves folder](../../docs/saves.md).
-   `HALO2_PORT_SHAPES` can name another file. The backend makes as many as fit
-   at the start and keeps the rest on the list for a level that may use them.
-   The file holds only the backend's keys. The reader skips damaged records
-   and keeps complete ones from a short file.
-2. **the game's own passes** (`graphics_own.c`): the menus' and films' pictures,
+   `HALO2_PORT_SHAPES` can name another file. The backend reserves room for
+   the game's own passes, then tries as many shapes from the file as fit.
+   It skips shapes that do not suit the device or the current settings.
+   Shapes beyond the limit stay on the list for a level that may use them.
+   The file holds the draw states as numbers, including the game's pixel
+   program words. It holds no compiled shaders. The reader skips damaged
+   records and keeps complete ones from a short file.
+2. **The game's own passes.** These draws use no material from a level.
+   `graphics_own.c` lists the menus' and films' pictures,
    the glow, the fog, the sprites, the motion sensor, the marks shots leave, the weather.
    All 220 are known from the game's code. By default a card gets all 220
-   and a Vulkan driver on the processor gets the 39 used in nearly every run.
-   `HALO2_PORT_OWN_SHAPES` selects none (`0`), the usual 39 (`1`) or all (`2`).
-   The backend reserves their places before taking shapes from the file.
-   `HALO2_PORT_SHAPES=0` disables both the file and these passes.
-3. **a level's materials** (`graphics_level.c`, `HALO2_PORT_LEVEL_SHAPES`): when
-   the game has loaded a level, the backend can read its materials and the
+   and a Vulkan driver on the processor gets the 43 usual ones.
+   `HALO2_PORT_OWN_SHAPES` selects none (`0`), the usual 43 (`1`) or all (`2`).
+   The backend starts these passes at the first clear with a depth buffer.
+   `HALO2_PORT_SHAPES=0` disables both the file and preparation of these passes.
+3. **A level's materials.** Once the game has loaded a level, the backend
+   can read its materials and the
    trails of shots and sparks. At the first clear with a depth buffer,
    `graphics_level.c` tries the states the game would set for each pass,
    including the stipple pattern of a fading object. It gets the shape's key
    and restores the states. It tries likely values for what the materials
-   leave open. An address outside the allowed memory stops that pass.
-   `HALO2_PORT_LEVEL_SHAPES` gives the seconds to wait behind the loading
-   screen, four by default. Zero skips this work. Up to eight threads make
-   the pipelines, one fewer than the number of processors, with at least one.
-   Work left at the end of the wait continues alongside the game.
+   leave open. It reads nothing behind an address outside the allowed memory.
+   `HALO2_PORT_LEVEL_SHAPES` limits the wait behind the loading screen to
+   four seconds by default, including the time to build the list. Zero skips
+   the level's list. The game's own passes have their own setting.
+   The backend asks for one fewer thread than there are processors, with
+   at least one and at most eight. Work left when the wait ends continues
+   alongside the game on fewer threads.
 
 A draw that takes a pipeline made ahead writes no shader. The thread that made
 the pipeline wrote one and let it go, since a finished pipeline does not need it.
 
-A draw whose own pipeline is not made yet uses the one of its open form, where
-that is made, and asks a thread for its own. The open form's shader takes from
-the uniform buffer how a texture's levels are read; the settled form has that
-built in ([both forms](shaders.md)). Both draw the same pixels.
+If a draw's settled pipeline is still missing, the draw can use the
+[open form](shaders.md) and ask a thread to make the settled one. Both draw
+the same pixels. Without an open pipeline the draw waits if a thread is
+already making its pipeline. Otherwise the draw makes the pipeline itself.
 
-**Which first.** `vulkan/level_shapes.h` starts with passes known from the
-file or drawn in this level earlier in the run. Next come passes drawn in
-other levels, then the rest in order of likelihood (`port_level_chance`).
+**Which first.** `vulkan/level_shapes.h` starts with the game's own usual passes
+and with passes known from the file or drawn in this level earlier in the run.
+Next come passes drawn in other levels, then the rest in order of likelihood
+(`port_level_chance`). The backend puts the game's less usual passes after
+the first 200 shapes across those two groups combined, or at the end if there
+are fewer: there are about 170 of them, a level draws about four in its first
+minute, and the menus draw none.
+
+This order matters most with a slow driver, at a computer's first start. With
+150 ms for each pipeline, eight threads have about 200 ready after the four
+seconds behind the loading screen.
 
 Where the file has a settled shape, a card normally makes its open form first.
 It can then draw while the bitmap is still loading. The settled form comes
 after the rest, without holding up the game. `HALO2_PORT_SHAPES_OPEN_FIRST=0`
-puts the settled form first and the open form last. That is the default on
-a Vulkan driver running on the processor.
+puts the settled form first and the open form last. A Vulkan driver running on
+the processor gets the open form alone; with `HALO2_PORT_VULKAN_OPEN_SHAPES=0`
+it gets both, the settled one first.
 
 **How many.** `HALO2_PORT_LEVEL_SHAPES_MOST` limits the list for a level.
-A card gets up to 1,536 shapes by default. The backend stops making unrequested
-pipelines when less than 512 MB of address space is free. A Vulkan driver on
+A card gets up to 1,536 shapes by default. On a card, the threads check how
+much of the program's address space is free; below 512 MB they leave pipelines
+that no draw has requested to the first draw that needs them.
+`HALO2_PORT_VULKAN_ADDRESSES` sets this limit in MB (zero turns the check off).
+A Vulkan driver on
 the processor gets the 120 likeliest shapes by default, plus shapes drawn
 before. With a limit below 1,536, once visits to the menus total 20 seconds,
 the next visit gets the shapes the menus drew and up to 30 more.
 
 **Given back.** The backend aims to keep 2,048 pipelines on a card and 240
 on a Vulkan driver running on the processor (`HALO2_PORT_VULKAN_PIPELINES`).
-Above that number it gives back the longest unused first, after at least
-20 seconds and 30 presents without use. On the processor it also gives back
-pipelines unused for ten minutes even when there is room, except those made
-ahead for the current level. It keeps any pipeline still in use by a command
-or promised to a draw. All that
-a level may draw with counts as used when it comes; of those the ones never
-drawn go first, the least likely before the rest. When a level goes, what was
-made ahead for it is handed to the next one's list.
+Every 16 presents it checks how many it holds. Above the limit it gives
+back the longest unused first, normally after at least 20 seconds and
+30 presents without use. You can set the seconds after a comma in the
+same setting. A pipeline limit of zero turns this check off.
+
+The game's own passes made ahead and still undrawn have at least ten
+minutes. On the processor, pipelines unused for ten minutes can go even
+when there is room, except those still waiting for their first draw in
+the current level. A pipeline in use by a command or promised to a draw stays.
+
+When a level loads, its pipelines count as used. Among pipelines last used
+at the same time, undrawn ones go first, the least likely first. At a change
+of level the backend reuses any unused pipelines the new level needs.
+It keeps as many of the rest as fit, newest first.
 
 **A refused pipeline.** After a refusal, of the pipeline or of its shader, the
 next draw can try again after 30 seconds. Four refusals stop the retries. Giving
@@ -79,17 +103,21 @@ and `vulkan/driver_code.h` let the driver reuse earlier work if the saves
 folder already exists. `HALO2_PORT_DRIVER_CODE=0` leaves the file and the
 driver's own cache settings alone.
 
-- **`driver-code.bin`** holds the bytes of the Vulkan pipeline cache. A separate
-  thread checks for changes after 20 seconds and when the device closes.
+- **`driver-code.bin`** holds the bytes of the Vulkan pipeline cache. If the
+  driver puts data in the cache within the first 16 pipelines, a separate
+  thread checks its size 20 seconds after the first unsaved pipeline.
+  It tries to save pending changes when the device closes unless the device
+  is lost or hung.
   Android can write sooner and on pause. The limit on the driver's bytes is
   32 MB. On a Mac it is 256 MB and the file is used only with
   `HALO2_PORT_DRIVER_CODE=1`. There the cache holds Metal source.
-- **`driver-code/`**: the drivers of the Mesa project (on Linux nearly every one
-  but Nvidia's, and `llvmpipe`) give that object nothing and keep their code in a
-  folder, by default one for all programs together, where other programs' code
-  pushes the game's out. The device names them a folder of the game's own, of
-  256 MB at most, and only when the player has set nothing about that store. Not
-  on Windows, where no such driver is met.
+- **`driver-code/`** is a separate cache folder for Mesa drivers (on Linux
+  nearly every driver except Nvidia's, and `llvmpipe`). They put nothing in
+  `driver-code.bin` and keep their compiled code in a folder instead, by
+  default shared by all programs so other programs can push the game's code
+  out. The port asks Mesa to use this folder with a limit of 256 MB.
+  It leaves the settings alone on Windows or if the player has already
+  set Mesa's cache folder, size limit or switch to disable the cache.
 
 Giving a driver the wrong cache can end the program. The port checks the
 vendor, device, driver version and cache identifier, the length and a hash

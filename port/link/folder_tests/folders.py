@@ -11,6 +11,8 @@ import types
 import zipfile
 from pathlib import Path
 
+from test_discs import make_folder
+
 from .common import COMMIT, LINUX_FILES, ROOT, SYSTEMS, WINDOWS_FILES, first, linux_program, maker, marks, refused, script, windows_program
 
 
@@ -81,7 +83,7 @@ def check_windows_folder(check, folder, packed, files):
     check("windows: no folders in it, which update.cmd does not put in place", not any("/" in name for name in files), sorted(files))
     page = " ".join(files[maker.PAGE].decode().split())
     check("windows: the page on a newer version", "Double-click update.cmd." in page and
-          'cannot verify the publisher, choose "Run". The file says which build this folder has' in page)
+          'choose "Run" when you have the folder from this project\'s releases page, else "Cancel". The file says which' in page)
     # the launcher starts the start file with the folder it puts the copy in and the saves' given, and nobody at a keyboard
     launcher = json.loads(files["recomplauncher.json"])
     begins, drives = launcher["start"], launcher["start"]["env"].get("HALO2_PORT_ROOT", "")
@@ -112,7 +114,7 @@ def check_linux_folder(check, folder, packed, files):
 def check_films(check, decoder, windows, linux):
     """The films' decoder in a Windows folder, and what each page says of the films. windows, linux: the folders' files"""
     names = {"avcodec-1.dll", "avutil-1.dll", "film-decoder-licence.txt", "film-decoder.txt"}
-    first.make_folder(decoder, {name: name.encode() for name in names})
+    make_folder(decoder, {name: name.encode() for name in names})
     films = maker.films_of(maker.demo_module(), str(decoder))
     whole = maker.windows_files(windows_program(1), windows_program(2), b"list\r\n", COMMIT, "a command", films)
     check("windows: the films' decoder", {name: (name.encode(), False) for name in names} == films and names <= set(whole) and
@@ -128,7 +130,8 @@ def check_films(check, decoder, windows, linux):
 
 
 def check_names(check, unnamed):
-    """The name of a build, and the names of what changed since the commit. unnamed: the files of a Linux folder without one"""
+    """Check the build name and the list of files that differ from the commit.
+    unnamed contains the files of a Linux build with no build name."""
     text = lambda files, name: files[name][0].decode().replace("\r\n", "\n")
     build = [maker.windows_files(windows_program(1), windows_program(2), b"list\r\n", COMMIT, "a command", None, "test build 7 (a)"),
              maker.linux_files(linux_program(), {}, COMMIT, "a command", "test build 7 (a)")]
@@ -209,7 +212,7 @@ def check_command(check):
 PCI_DISPLAY_CONTROLLER = "0x030000\n"
 PCI_VENDOR_AMD = "0x1002\n"
 APT = "    sudo dpkg --add-architecture i386\n    sudo apt update\n    sudo apt install "
-# (the C library's packages, then the others', of a PC with an AMD card)
+# {system: (the commands up to the packages' names, the C library's package, the other packages)}, for a PC with an AMD card
 PACKAGES = {
     "Debian": (APT, "libc6:i386", "libsdl2-2.0-0:i386 libvulkan1:i386 mesa-vulkan-drivers:i386 libpulse0:i386 libavcodec61:i386"),
     "Ubuntu": (APT, "libc6:i386", "libsdl2-2.0-0:i386 libvulkan1:i386 mesa-vulkan-drivers:i386 libpulse0:i386 libavcodec60:i386"),
@@ -268,6 +271,7 @@ def check_starts(check):
           "test build" not in windows and "build='" not in linux, named)
     check("a build's name that is none", all(refused(lambda name=name: maker.build_name_of(name), "--build-name is up to 40 letters")
           for name in ("", "a'b", "x" * 41, " five", 'a"b')) and maker.build_name_of(None) is None)
+    # of play.sh only the function choose and the folder's settings run here, and env then lists what they have set
     text = maker.linux_start({"HALO2_PORT_VULKAN_DEVICE": "50% Card (2)"})
     part = "choose()" + text.split("\nchoose()")[1].split("\n}\n")[0] + "\n}\n"
     part += text.split("# the settings this folder was made with\n")[1].split("\n\n")[0]

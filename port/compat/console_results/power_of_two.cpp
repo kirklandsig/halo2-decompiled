@@ -2,7 +2,7 @@
 // must keep the call to pow for a power of two. Older Windows systems lack exp2.
 // @with port/compat/console_results/power_of_two_library.c
 
-#include "../../../src/sound_speaker_gains.cpp"
+#include "../../../src/sound/sound_speaker_gains.cpp"
 #include "check.h"
 
 /* Call counts from power_of_two_library.c. */

@@ -227,8 +227,10 @@ PORT_W_INLINE wide_vec PORT_W(measure_cube)(struct PORT_W(lod_place) const *at, 
 		port_w_splat(n[PORT_LOD_U_SCALE]), port_w_splat(n[PORT_LOD_V_SCALE]));
 }
 
-/* With no bias or forced minification, all lanes at or below one texel take
-   level zero. Dot-product reads can also skip updating the two minification counts. */
+/* Return 1 if every lane is sure to take level 0 under the magnifying filter, so
+   that the caller can skip the logarithm. With no bias or forced minification
+   that holds when RHO is above 1 in no lane. Dot-product reads can then also
+   skip updating the two minification counts. */
 PORT_W_INLINE int PORT_W(all_magnified)(wide_vec rho, float const n[PORT_LOD_FIELDS])
 {
 	return n[PORT_LOD_BIAS] == 0.0f && !(n[PORT_LOD_HELD] > 0.5f) && !port_w_bits(rho > port_w_splat(1.0f));
@@ -317,7 +319,10 @@ static __attribute__((noinline)) int PORT_W(cube)(struct port_wide_read const *r
 	return odd;
 }
 
-/* Count minified reads and reads past level 0 as port_lookup_lod does. */
+/* Count live lanes with LOD above 0 and above 0.25, as port_lookup_lod does.
+   The first count measures minification. The second excludes 0.25, which
+   can mean minification at level 0 alone. Linear mip filtering can still
+   blend in level 1 at a positive LOD of 0.25 or less. */
 PORT_W_INLINE void PORT_W(count_lod)(struct port_pixel_state const *state, wide_vec lod, int live)
 {
 	state->counts->lookups_minified += (unsigned long)__builtin_popcount((unsigned)(live &
@@ -399,7 +404,8 @@ PORT_W_INLINE void PORT_W(beside_two)(BYTE const *bits, int const place[PORT_WID
 #undef PORT_W_TWO
 }
 
-/* Return 1 where the depth passes port_shadow_test's comparison and 0 elsewhere. */
+/* Return 1 where the depth passes port_shadow_test's comparison and 0 elsewhere.
+   Each lane of WORDS holds its depth in the top 24 bits, above the stencil byte. */
 PORT_W_INLINE wide_vec PORT_W(compare)(DWORD function, wide_ivec words, wide_vec reference)
 {
 #if PORT_WIDE_LANES == 8
@@ -436,7 +442,9 @@ struct PORT_W(shadow_filter)
 };
 
 /* Project the coordinates and find the first texel and filter weights in each lane.
-   A zero q puts the lane out of range. port_sample_shadow then uses the original coordinates. */
+   Set a bit in F->odd for each lane out of range: a coordinate in texels lies 2^23
+   or further from 0, or is a NaN. A zero q puts the lane out of range.
+   port_sample_shadow then uses the original coordinates. */
 PORT_W_INLINE void PORT_W(project_shadow)(struct port_plan_texture const *t, struct port_sampler const *s,
 	struct PORT_W(shadow_input) const *in, struct PORT_W(shadow_filter) *f)
 {
@@ -473,7 +481,9 @@ PORT_W_INLINE void PORT_W(project_shadow)(struct port_plan_texture const *t, str
 
 /* Compare two adjacent depths per row and select the four results for filtering.
    At a clamped edge either texel can stand for both. At the last column
-   the first requested texel is the second one loaded. */
+   the first requested texel is the second one loaded.
+   Add a bit to F->odd for each lane that filters and whose second column is
+   neither of the two loaded, as where it wraps to the other side. */
 PORT_W_INLINE void PORT_W(compare_shadow_texels)(struct port_sampler const *s, DWORD function,
 	struct PORT_W(shadow_filter) *f, wide_vec c[4])
 {

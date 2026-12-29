@@ -6,7 +6,9 @@
 
 #include "vulkan_watch.h"
 
-/* names the watch uses for image properties and errors */
+/* Vulkan values that vulkan_api.h does not name. The first line holds VK_IMAGE_USAGE_STORAGE_BIT,
+   VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT, VK_IMAGE_TILING_LINEAR and VK_IMAGE_VIEW_TYPE_CUBE_ARRAY.
+   The other two are errors. */
 enum
 {
 	USED_AS_STORAGE = 0x8, STORAGE_FORMAT = 0x2, TILING_LINEAR = 1, VIEW_OF_CUBES = 6,
@@ -205,6 +207,7 @@ EXPORT VkResult vkCreateImageView(VkDevice d, const VkImageViewCreateInfo *i, co
 	pthread_mutex_lock(&watch_lock);
 	o = object_make(VIEW, *v);
 	o->image_handle = i->image;
+	o->parts = i->subresourceRange.aspectMask;
 	image = object_find(IMAGE, i->image);
 	if (image)
 	{
@@ -457,7 +460,9 @@ EXPORT void vkUnmapMemory(VkDevice d, VkDeviceMemory m)
 		real_vkUnmapMemory(d, m);
 }
 
-/* Check mapped ranges and track visibility for WATCH_STALE.
+/* Check the mapped ranges, record the flush or invalidation for WATCH_STALE and pass the call to the driver.
+   Return REFUSED without calling the driver if an allocation is gone or not mapped.
+   Return VK_SUCCESS if the driver does not have the call.
    A flush makes the processor's writes visible to the card. An invalidation does the reverse. */
 static VkResult check_ranges(VkDevice d, uint32_t n, const VkMappedMemoryRange *r, int flush)
 {
@@ -504,7 +509,9 @@ EXPORT VkResult vkInvalidateMappedMemoryRanges(VkDevice d, uint32_t n, const VkM
 
 /* ---- WATCH_NODRAW: what stands in for the driver ---- */
 
-/* Estimate image storage at 16 bytes per texel. Allow as much again for all smaller mip levels. */
+/* Stand in for vkGetImageMemoryRequirements: give the image's size and alignment.
+   The size is an estimate of 16 bytes per texel, with as much again for all smaller mip levels.
+   record_requirements fills in the memory types. */
 void own_image_size(VkDevice d, VkImage i, VkMemoryRequirements *m)
 {
 	struct object *o;
@@ -516,7 +523,9 @@ void own_image_size(VkDevice d, VkImage i, VkMemoryRequirements *m)
 	pthread_mutex_unlock(&watch_lock);
 }
 
-/* a piece of memory's bytes, made when it is first mapped */
+/* Stand in for vkMapMemory: point *P at offset AT in bytes of the watch's own.
+   The bytes start as zero and are made when the memory is first mapped. vkFreeMemory frees them.
+   Return VK_ERROR_OUT_OF_HOST_MEMORY if the memory is gone or there is no room for the bytes. */
 VkResult own_bytes(VkDevice d, VkDeviceMemory m, VkDeviceSize at, VkDeviceSize n, VkFlags f, void **p)
 {
 	struct object *o;

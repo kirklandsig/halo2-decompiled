@@ -1,9 +1,10 @@
-// Checks which objects a group of actors considers. Objects in a cluster use its
-// visibility bit. The console also considers objects with no cluster.
+// Checks which objects a group of actors (a clump) considers. A cluster is a region of the map.
+// An object in a cluster counts if the cluster's visibility bit is set. The console also
+// considers objects with no cluster.
 // @part a agree: objects in a cluster
 // @part b differ: objects in no cluster
 
-#include "../../../src/ai_clumps.cpp"
+#include "../../../src/ai/ai_clumps.cpp"
 #include "numbers.h"
 
 s_record_pool *g_actors, *g_clumps, *g_object_headers;
@@ -48,7 +49,7 @@ s_object *object_try_get(long object_index, dword)
 	return 0;
 }
 
-/* Scale the high bits of a 32-bit draw to the full range of cluster indices. */
+/* Returns a random cluster index from 0 to k_maximum_clusters - 1, scaled from a 32-bit draw. */
 static short port_draw_cluster(void)
 {
 	return (short)(((unsigned __int64)port_step() * k_maximum_clusters) >> 32);

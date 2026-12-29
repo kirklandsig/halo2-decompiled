@@ -15,7 +15,7 @@ def held(function, whole):
     """Returns two sets of line numbers. The first contains results computed on the float unit and calls that
     return a rounded float in SSE. Both need a double form. The second contains results that an SSE expression
     in the same block reads from memory. It is None for a file without SSE. in_memory also treats the rounded
-    calls as stored as soon as they return."""
+    calls as stored as soon as they return. whole is true for a file that the console builds without SSE."""
     f, sources, on = function, set(), set()
     for i, (kind, m) in f.steps.items():
         if kind == "narrow":
@@ -32,7 +32,8 @@ def held(function, whole):
         elif kind == "intrinsic" and m.group(4) != "fmuladd" and f.of_the_source(i) or f.narrowed(i):
             sources.add(i)
         elif whole and (kind in ("phi", "choice") or f.of_the_source(i)):
-            # (behind both arms' stores to one field the source reads the field)
+            # A storemerge is what both arms of a branch store to one field. Behind the branch the source reads that field
+            # from memory. So such a result counts only if it is in merged: a phi that nothing but stores read.
             if kind not in ("phi", "choice") or "storemerge" not in plain(m.group(1)) or i in f.merged:
                 on.add(i)
     on, stored = (on | sources, None) if whole else Beside(f, sources).held()
@@ -40,15 +41,17 @@ def held(function, whole):
 
 
 class Beside:
-    """The float unit beside SSE. The console's compiler chooses by whole expressions. An expression is what is worked out for
+    """Decide which results of a function the float unit computes and which SSE computes, in a file that uses both.
+    The console's compiler chooses by whole expressions. An expression is what is worked out for
     one purpose: its inner results are used nowhere else. What is used elsewhere too, or in another basic block, is a variable,
     and so is a number that is read from memory once for several uses."""
 
     def __init__(self, function, sources):
+        # sources: the lines that use the float unit whatever reads their results (see the function held)
         self.f, self.sources = function, sources
         self.shared = self.variables_in_memory()
         self.stored = set()      # what an expression in SSE reads: it lies in memory
-        self.only = set()        # the variables that nothing but the float unit uses beside them
+        self.only = set()        # the variables that only the float unit reads in the basic block that gives them
 
     def once(self, i):
         """Return true if line i is an intermediate result used once in the same block.
@@ -69,6 +72,8 @@ class Beside:
         return any(self.f.stores[i + 1:use]) and self.f.from_call(i)
 
     def arithmetic(self, i):
+        """Return true if either unit could compute line i: arithmetic of the game's own lines, or a conversion from an
+        integer. The lines in sources do not count, since they use the float unit in any case."""
         return (self.f.of_the_source(i) or self.f.steps.get(i, ("",))[0] == "from") and i not in self.sources
 
     def joined(self, i):
@@ -80,20 +85,24 @@ class Beside:
         return kind in ("phi", "choice") and i not in self.f.merged and VARIABLE.search(plain(m.group(1)))
 
     def reads_behind(self, i):
-        """the uses of such a variable in the basic block that begins there"""
+        """Return the uses of line i, a variable that the arms of a branch set (joined), in the block behind the branch.
+        A phi stands at the head of that block. A choice stands at the end of the block before it."""
         f = self.f
         return [u for u in f.reads(i) if f.block[u] == f.block[i] + (f.steps[i][0] == "choice")]
 
     def variables_in_memory(self):
-        """the loads that are variables of SSE"""
+        """Return the line numbers of loads that the rules treat as SSE variables.
+        These include loads shared by several uses and loads from a local variable or field
+        after a store to the same address. The two cases have different exceptions below."""
         f, shared = self.f, set()
         for i, line in enumerate(f.lines):
             m = LOADED.match(line)
             if m and len(f.uses.get(m.group(1), ())) > 1:
                 place = f.lines[f.defined.get(m.group(2), 0)]
                 reads = [u for u in f.uses[m.group(1)] if f.block[u] == f.block[i]]
-                # What PORT_ROUNDED reads from the stack the float unit left there itself; and one of the game's own variables
-                # the console reads again behind a store, where clang sees that the store went elsewhere.
+                # Two kinds of loads do not count. What PORT_ROUNDED reads from the stack the float unit left there itself.
+                # A global variable with a store ahead of its second use is read again by the console, where clang sees
+                # that the store went elsewhere.
                 again = ("ptr @" in line or "ptr @" in place) and len(reads) > 1 and any(
                     f.lines[k].startswith("  store ") for k in range(i, reads[1]))
                 if " = alloca " not in place and not again:
@@ -112,6 +121,9 @@ class Beside:
         return shared
 
     def held(self):
+        """Return the lines that the float unit computes, and those of its results that are stored for SSE to read.
+        Each round chooses a unit for every expression. Another round follows if this one finds a new result to store
+        or a new variable that only the float unit reads."""
         while True:
             self.on = self.sources | {i for i in self.only if self.joined(i)}
             # the results that the float unit has at hand, and those of them that an expression in SSE asks for
@@ -143,7 +155,11 @@ class Beside:
                        if d is not None and d not in lines}
 
     def start(self, d, i, root):
-        """what kind of value line d gives to line i of the expression that ends at root, or None where that decides nothing"""
+        """Return what kind of value line d gives to line i of the expression that ends at root.
+        "fresh" means a source has one use and its result stays on the float unit until line i.
+        "float unit" covers the other results in self.unit from the same block. This includes a source
+        whose result cannot stay on the unit until line i.
+        "sse" means SSE has the value at hand. None means the value does not affect the choice."""
         f, here = self.f, self.f.block[d] == self.f.block[root]
         if d in self.unit and here:
             return "fresh" if d in self.sources and self.once(d) and reaches(f, d, i) else "float unit"
@@ -151,8 +167,8 @@ class Beside:
             return None
         if (self.arithmetic(d) or self.joined(d)) and d not in self.on:
             return "sse" if here or not self.left_in_memory(d) else None
-        # (what the float unit made or what lay in memory another basic block reads from there, as it does a parameter, but
-        # for a loop)
+        # What the float unit made, or what was loaded for several uses, counts as SSE's in its own block, and in a loop
+        # that does not go through that block. Any other block reads it from memory, as it does a parameter.
         if (self.arithmetic(d) or d in self.sources or d in self.shared or d in f.rounded) and (
                 here or f.block[root] in f.loops(f.block[d], False)):
             return "sse"
@@ -267,14 +283,15 @@ class Beside:
         return not any(self.f.used_in_block(i, u) for u in self.f.reads(i))
 
     def settle_steps(self):
-        """the expressions that end in a variable, a comparison, a conversion, a return or a root"""
+        """Choose the unit for each expression that ends in a variable, a comparison, a conversion, a return or a root."""
         f = self.f
         for i in sorted(f.steps):
             kind = f.steps[i][0]
             if self.arithmetic(i) and not self.once(i):
                 self.settle(i, ends_in_variable=not self.goes_to_memory(i))
             elif self.takes_from_the_unit(i):
-                # what stands there is worked out on the float unit in any case, but for a variable of SSE
+                # The float unit works out what line i takes. The exception is a number that two roots or sines take
+                # (asked). It is a variable, so settle decides if it starts from a value of SSE.
                 operand = f.operands(i)[0]
                 d = f.defined.get(operand)
                 if kind == "widen" and operand in f.asked and d in f.steps and self.arithmetic(d) and \
@@ -301,7 +318,7 @@ class Beside:
             any(d in self.unit and f.used_in_block(d, i) for d in map(f.defined.get, sides))
 
     def settle_other_ends(self):
-        """the expressions that end in a store, a call or a vector"""
+        """Choose the unit for each expression that ends in a store, a call or a vector."""
         f = self.f
         for i, line in enumerate(f.lines):
             if i and (i not in f.steps or i in f.merged):
@@ -324,7 +341,7 @@ class Beside:
         needs no value held only in SSE. For a variable set by branches, check that the float
         unit supplies at least one of the incoming values."""
         f, widens = self.f, lambda u: self.f.steps.get(u, ("",))[0] == "widen"
-        # one that starts from none of SSE
+        # the variables that a single line gives: loads for several uses, and arithmetic that is not on the unit yet
         variables = self.shared | {i for i in f.steps if self.arithmetic(i) and not self.once(i) and i not in self.on}
         more = set()
         for i in variables - self.only:

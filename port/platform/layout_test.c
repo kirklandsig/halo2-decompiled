@@ -4,7 +4,9 @@
    the game's C++ in its Windows and Linux forms, and as the Linux host's C, which
    aligns a 64-bit integer to 4 bytes where the game's build aligns it to 8.
    A record whose fields move between them would have the game and the
-   runtime read different words. Compiling is the whole test. */
+   runtime read different words. Compiling is the whole test: SIZE and PLACE
+   each declare an array type, and a wrong size or place gives it the size -1,
+   which the compiler refuses. */
 #include <stddef.h>
 
 #include "xtl.h"

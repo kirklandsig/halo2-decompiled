@@ -3,7 +3,7 @@ See docs/campaign.md, "A campaign, held against the game's own rules"."""
 
 from person.reading import CAMPAIGN
 
-STORE = "g_game_state_globals"       # Begins with s_game_state_globals (include/game_state_memory.h).
+STORE = "g_game_state_globals"       # Begins with s_game_state_globals (include/saves/game_state_memory.h).
 STORE_SAVED, STORE_TIME = 0x2, 0x2518
 
 # Allow up to twice the game's 30 ticks per second between samples, plus a fixed margin.
@@ -36,11 +36,13 @@ class Progress:
         self.pending_setback = None    # Pending tick decrease (report, fault, map, tick before the decrease).
 
     def tell(self, what, words, fault=None):
+        """Count that WHAT happened and write it down, with the FAULT if it was one."""
         self.counts[what] = self.counts.get(what, 0) + 1
         self.note("%s: %s%s" % (what, words, "; FAULT " + fault if fault else ""))
         self.faults += bool(fault)
 
     def look(self, seconds, state, where, tick, saved, at):
+        """Hold a look at the game against the one before, and tell what happened to the campaign between them."""
         if state is None or tick is None or at is None:
             return
         was, now = self.last, Look(seconds, state, where, tick, saved, at)
@@ -62,7 +64,7 @@ class Progress:
             self.goes_on(was, now)
 
     @staticmethod
-    def room(was, now):
+    def most_ticks_between(was, now):
         """The ticks that can have passed since the last look, at the most."""
         return (now.seconds - was.seconds) * ALLOWED_TICKS_PER_SECOND + TICK_MARGIN
 
@@ -95,7 +97,7 @@ class Progress:
             self.tell("BEGAN", "map %s at tick %s" % (now.where, now.tick),
                       None if now.where == place else "the profile had map %s at tick %s" % (place, kept))
             return
-        latest = kept + self.room(was, now)
+        latest = kept + self.most_ticks_between(was, now)
         if not had_checkpoint:
             latest += EXTRA_TICKS_WITHOUT_CHECKPOINT
         self.tell("WENT ON", "map %s at tick %s, the profile had %s" % (now.where, now.tick, kept),
@@ -108,7 +110,8 @@ class Progress:
             if not now.saved:               # (a level read anew has no save: g_game_state_globals's has_selected_save)
                 self.tell("BEGUN AGAIN", "map %s from tick %s to %s, with no save" % (now.where, was.tick, now.tick))
                 return
-            wrong = None if was.at <= now.tick <= was.at + self.room(was, now) else "the save is of tick %s" % was.at
+            latest = was.at + self.most_ticks_between(was, now)
+            wrong = None if was.at <= now.tick <= latest else "the save is of tick %s" % was.at
             self.pending_setback = "map %s from tick %s to %s, the save at %s: %d ticks lost" % (
                 now.where, was.tick, now.tick, was.at, was.tick - now.tick), wrong, now.where, was.tick
             earliest_save = min(was.at, now.tick)

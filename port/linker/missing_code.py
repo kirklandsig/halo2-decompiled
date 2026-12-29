@@ -40,7 +40,8 @@ INSTALL_ONE = """	movl	$174, %%eax
 
 
 def asm_string(s):
-    """Text for an assembler's or C's string."""
+    """Escape backslashes and double quotes for an assembly or C string.
+    The caller supplies the surrounding quotes."""
     return s.replace("\\", "\\\\").replace('"', '\\"')
 
 

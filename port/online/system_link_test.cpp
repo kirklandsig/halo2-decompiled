@@ -46,29 +46,22 @@
 #ifdef PORT_ONLINE_NATIVE
 
 #include "system_link_test_network.h"
-#include "session_search_results.h"
+#include "system_link_test_streams.h"
+#include "game_memory_stage_callbacks.h"
+#include "network_frame.h"
+#include "network_memory_initialize.h"
+#include "network_session_browser_summary.h"
 #include "network_session_records.h"
 #include "party_and_match_sessions.h"
-#include "system_link_test_streams.h"
+#include "session_lobby.h"
+#include "session_search_results.h"
 #include "system_link_globals.h"
 #include "test_checks.h"
+#include "ui_heap_setup.h"
 #include <string.h>
 
-class c_network_game_session;
-struct s_session_description;
-
-/* the game's functions, declared as their files define them */
-bool network_session_manager_host_system_link(void);
-bool network_session_manager_get_hosted_session(c_network_game_session **session);
-bool __stdcall network_session_build_browser_summary(s_session_description *output);
-void __stdcall user_interface_memory_pool_create(long stage);
-void session_search_menu_open(bool flag);
-void session_search_menu_close(void);
-long session_search_menu_next(long start);
-byte *session_search_menu_get_description(long index);
-void session_search_menu_join(long index);
-void __stdcall network_memory_initialize(long stage);
-extern c_network_game_session *g_network_game_sessions;     /* the three sessions (network_session_initialize's) */
+enum { LINK_TEST_PATH_SIZE = 1024 };
+enum { JOIN_WAIT_FRAMES = 30, MIN_JOIN_WAIT_MS = 10000 };
 
 /* How many milliseconds a frame of the join takes on both copies, from the moment
    the client begins it (it writes "joining" in the shared folder):
@@ -82,30 +75,6 @@ static int join_frame_ms(void)
 	return ms < 1 ? 1 : ms > 10000 ? 10000 : ms;
 }
 
-/* The host answers a search with the game's 0x714-byte s_session_description
-   (network_session_description.h). The test writes, reads and compares those
-   0x714 bytes. Its local test_summary has four extra bytes at the end, for a
-   total of 0x718. Only the fields the test reads have names. */
-const int summary_size = 0x714;
-#pragma pack(push, 1)
-struct test_summary
-{
-	short version;
-	short unlisted;        /* 0: the game's list shows the session */
-	byte unknown04[0x10 - 0x4];
-	short network_type;    /* an e_network_session_type */
-	byte unknown12[0x58 - 0x12];
-	s_session_id id;
-	byte unknown60[0xbc - 0x60];
-	short player_count;
-	byte unknownbe[0x718 - 0xbe];
-};
-#pragma pack(pop)
-typedef char test_summary_size[sizeof(test_summary) == 0x718 ? 1 : -1];
-typedef char test_summary_count[offsetof(test_summary, player_count) == 0xbc ? 1 : -1];
-
-enum { LINK_TEST_PATH_SIZE = 1024 };
-
 /* Builds the path to a shared file. The directory, slash, name and
    terminating zero must fit in the caller's 1,024-byte buffer. */
 static void path(char *out, const char *directory, const char *name)
@@ -118,7 +87,7 @@ static bool join_mode;
 /* what a join needs and a map's load makes in the game (the head comment) */
 static void stand_in_memory_stage(void)
 {
-	network_memory_initialize(1);
+	network_memory_initialize(_game_memory_stage_shared);
 	printf("%sjoin stand-in: the memory stage network_memory_initialize(1), %ld connections with the game's own clients\n",
 		who, g_link_connection_capacity);
 }
@@ -150,7 +119,7 @@ static void frames(unsigned int milliseconds) { network_frames(milliseconds, fra
 static void host(const char *directory)
 {
 	char file[LINK_TEST_PATH_SIZE];
-	static test_summary summary;
+	static s_session_description summary;
 	who = join_mode ? "(host, join) " : "(host) ";
 	start_up();
 	frames(100);
@@ -162,9 +131,8 @@ static void host(const char *directory)
 	{
 		frame();
 		port_link_test_sleep(FRAME_MS);
-		memset(&summary, 0, sizeof(summary));
 		ready = network_session_manager_get_hosted_session(NULL) &&
-			network_session_build_browser_summary((s_session_description *)&summary);
+			network_session_build_browser_summary(&summary);
 	}
 	check(ready, "the session is hosted (0x59840) and has a summary (network_session_build_browser_summary 0x64d70)");
 	if (!ready)
@@ -172,7 +140,7 @@ static void host(const char *directory)
 	check(summary.version == k_session_description_version && summary.unlisted == 0 && summary.network_type == _network_session_type_system_link,
 		"the summary: version 2, listed, a networked session (type 1)");
 	path(file, directory, "summary.bin");
-	check(port_link_test_write(file, &summary, summary_size) == 0, "the summary is handed to the client");
+	check(port_link_test_write(file, &summary, sizeof(summary)) == 0, "the summary is handed to the client");
 	printf("host: hosting; the summary's player count is %d\n", summary.player_count);
 
 	/* it answers the client, and with "join" takes it in, until the client is done */
@@ -191,7 +159,7 @@ static void host(const char *directory)
 		{
 			joining_at = port_link_test_milliseconds();
 			period = join_frame_ms();
-			limit += 30u * (unsigned)period;	/* give the host 30 more frame intervals for the join */
+			limit += JOIN_WAIT_FRAMES * (unsigned)period;
 			if (period != FRAME_MS)
 				printf("host: the client's join started; a frame every %d ms from now\n", period);
 		}
@@ -232,7 +200,7 @@ typedef char join_view_has_no_gap[__has_unique_object_representations(join_view)
 
 static void join_look(join_view *view)
 {
-	for (int i = 0; i < 3; i++)
+	for (int i = 0; i < k_network_session_count; i++)
 	{
 		c_network_game_session *session = g_network_game_sessions + i;
 		view[i].state = session->state;
@@ -245,13 +213,13 @@ static void join_look(join_view *view)
 			view[i].requests = session->joining.request_count;
 		}
 		view[i].members = session->member_count;
-		view[i].membership = session->membership_version != NONE && session->update_count != NONE;
+		view[i].membership = session->membership_version != NONE && session->parameters_version != NONE;
 	}
 }
 
 /* joins the session at that place of the list, says how far the join is with each
    change, and checks that the client ends up in the host's session */
-static void join(long index, const test_summary *hosted, const char *directory)
+static void join(long index, const s_session_description *hosted, const char *directory)
 {
 	s_session_state_joining_view *joining = (s_session_state_joining_view *)&g_session_lifecycle_state.state_joining;
 	char file[LINK_TEST_PATH_SIZE];
@@ -263,8 +231,10 @@ static void join(long index, const test_summary *hosted, const char *directory)
 	unsigned int start = port_link_test_milliseconds();
 	/* Allow ten seconds or 30 frame intervals, whichever is longer.
 	   Stop as soon as the join has a result. */
-	unsigned int limit = 10000u > 30u * (unsigned)period ? 10000u : 30u * (unsigned)period;
-	join_view last[3], now[3];
+	unsigned int limit = JOIN_WAIT_FRAMES * (unsigned)period;
+	if (limit < MIN_JOIN_WAIT_MS)
+		limit = MIN_JOIN_WAIT_MS;
+	join_view last[k_network_session_count], now[k_network_session_count];
 	join_look(last);
 	int frames_made = 0;
 	if (period != FRAME_MS)
@@ -274,7 +244,7 @@ static void join(long index, const test_summary *hosted, const char *directory)
 		frame();
 		frames_made++;
 		join_look(now);
-		for (int i = 0; i < 3; i++)
+		for (int i = 0; i < k_network_session_count; i++)
 		{
 			if (memcmp(&now[i], &last[i], sizeof(now[i])) != 0)
 				printf("client: frame %d, %u ms into the join: session %d state %ld, channel connected %ld ms after the "
@@ -290,7 +260,8 @@ static void join(long index, const test_summary *hosted, const char *directory)
 		frames_made);
 	check(result == _session_join_result_joined, "the join succeeds (the joining state's update 0x6fd10 swaps the joined session in: 2)");
 	c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.party_session;
-	check(session->state == _network_session_state_established && memcmp(&session->session_id_low, &hosted->id, sizeof(hosted->id)) == 0,
+	check(session->state == _network_session_state_established &&
+		memcmp(&session->session_id_low, &hosted->session_id, sizeof(hosted->session_id)) == 0,
 		"the client's session is the host's (its id) and live (state 3)");
 	check(session->member_count == 2 && session->local_member_index == 1, "with two members, the client the second");
 	frames(2000);
@@ -300,22 +271,22 @@ static void join(long index, const test_summary *hosted, const char *directory)
 
 /* Runs frames until the host's summary is in the shared folder, for up to 30 s, and
    reads it into hosted. The summary says what the client is to find. */
-static void read_the_summary(const char *directory, test_summary *hosted)
+static void read_the_summary(const char *directory, s_session_description *hosted)
 {
 	char file[LINK_TEST_PATH_SIZE];
 	path(file, directory, "summary.bin");
 	int got = -1;
 	unsigned int start = port_link_test_milliseconds();
-	while ((got = port_link_test_read(file, hosted, summary_size)) < 0 && port_link_test_milliseconds() - start < 30000)
+	while ((got = port_link_test_read(file, hosted, sizeof(*hosted))) < 0 && port_link_test_milliseconds() - start < 30000)
 		frames(100);
-	check(got == summary_size, "the host's summary arrives within 30 s");
+	check(got == (int)sizeof(*hosted), "the host's summary arrives within 30 s");
 }
 
 /* Opens the system link list and returns the index of its first session, or NONE if
    none comes within limit milliseconds. The list stays open: client closes it. */
 static long search(unsigned int limit)
 {
-	user_interface_memory_pool_create(1);
+	user_interface_memory_pool_create(_game_memory_stage_shared);
 	session_search_menu_open(false);
 	check(g_network_link_globals.system_link.active, "the system link list starts (session_search_menu_open 0x199b33, system_link_search_start 0xb2e30)");
 	long index = NONE;
@@ -332,19 +303,19 @@ static long search(unsigned int limit)
 }
 
 /* Checks that the listed session is the host's, is the only one and stays. */
-static void check_the_session(long index, const test_summary *hosted)
+static void check_the_session(long index, const s_session_description *hosted)
 {
-	byte *description = session_search_menu_get_description(index);
-	check(description != NULL, "its description is offered (session_search_menu_get_description 0x199bbf)");
-	if (description)
+	/* The menu returns the search entry's description as bytes. A search update can clear or replace it.
+	   Stopping the search or closing it for the last caller frees the list. */
+	const s_session_description *found = (const s_session_description *)session_search_menu_get_description(index);
+	check(found != NULL, "its description is offered (session_search_menu_get_description 0x199bbf)");
+	if (found)
 	{
-		check(memcmp(description, hosted, summary_size) == 0,
+		check(memcmp(found, hosted, sizeof(*hosted)) == 0,
 			"the description is the host's summary, all 0x714 bytes");
-		test_summary found;
-		memset(&found, 0, sizeof(found));
-		memcpy(&found, description, summary_size);
-		check(memcmp(&found.id, &hosted->id, sizeof(found.id)) == 0 && found.version == k_session_description_version &&
-			found.network_type == _network_session_type_system_link, "with the host's session id, version 2 and type 1");
+		check(memcmp(&found->session_id, &hosted->session_id, sizeof(found->session_id)) == 0 &&
+			found->version == k_session_description_version && found->network_type == _network_session_type_system_link,
+			"with the host's session id, version 2 and type 1");
 	}
 	s_session_search_result *entry = session_search_results_get(index);
 	check(entry && entry->used && entry->reply_received,
@@ -359,7 +330,7 @@ static void check_the_session(long index, const test_summary *hosted)
 /* Finds the session of the client's host and, in join mode, joins it. */
 static void find_the_host(const char *directory)
 {
-	static test_summary hosted;
+	static s_session_description hosted;
 	read_the_summary(directory, &hosted);
 	long index = search(10000);
 	check(index != NONE, "the host's session is in the list within 10 s (session_search_menu_next 0x199b6a)");

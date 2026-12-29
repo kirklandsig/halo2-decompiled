@@ -2,9 +2,10 @@
    (port/window/docs/mouse_aim.md, "Aiming with the mouse itself").
    full_house_test.cpp includes this file and nothing else does.
 
-   The mouse test gives a copy the settings of a PC whose first
-   player has the mouse: a window of the library's off-screen driver, which
-   nobody sees. The test shows that window an empty picture each frame and
+   full_house_test.py --mouse gives a copy the settings of a PC whose first
+   player has the mouse, and a window that nobody sees: the library's
+   off-screen driver has it, or Wine without a display for a Windows copy.
+   The test shows that window an empty picture each frame and
    moves its mouse; the port turns the view by that motion, and the game gives
    that player no help with the aim. Whether the other copies give none either
    is what the meetings of full_house_test_hits.h show. */
@@ -29,7 +30,7 @@ static void mouse_frame(void)
 	static bool open;
 	if (!port_window_wanted())
 		return;
-	bool shown = port_window_present(black, WIDTH, HEIGHT, WIDTH * sizeof(black[0]), PORT_WINDOW_FORMAT_LINEAR_A) != 0;
+	bool shown = port_window_present(black, WIDTH, HEIGHT, WIDTH * sizeof(black[0]), PORT_WINDOW_FORMAT_LINEAR_ARGB8888) != 0;
 	if (open)
 		return;
 	open = true;

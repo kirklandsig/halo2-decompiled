@@ -41,7 +41,8 @@ typedef struct port_device_prealloc
 	DWORD port_count;
 } XDEVICE_PREALLOC_TYPE;
 
-/* a gamepad's sub-type, the byte at +0 of its capabilities */
+/* A gamepad's sub-type, the byte at +0 of its capabilities: the big gamepad,
+   or the slim one (_ALT). The game only chooses its pictures by it. */
 #define XINPUT_DEVSUBTYPE_GC_GAMEPAD 0x01
 #define XINPUT_DEVSUBTYPE_GC_GAMEPAD_ALT 0x02
 
@@ -51,7 +52,10 @@ typedef struct port_input_capabilities
 } XINPUT_CAPABILITIES;
 
 /* a gamepad's buttons and sticks: the button bits at +0, eight analog
-   buttons at +2, the four stick axes at +0xa */
+   buttons at +2, the four stick axes at +0xa.
+   Bits 0 to 7 are up, down, left, right, start, back, left stick and right
+   stick. The analog buttons are A, B, X, Y, black, white, left trigger and
+   right trigger. port/runtime/runtime.h has names for both. */
 struct port_input_gamepad
 {
 	WORD wButtons;
@@ -76,7 +80,7 @@ typedef struct port_input_state
 struct port_input_feedback_header
 {
 	DWORD dwStatus;
-	BYTE port_unknown04[0x3e];
+	BYTE port_unused04[0x3e];
 };
 
 struct port_input_rumble
@@ -96,6 +100,11 @@ typedef struct port_input_feedback
 extern "C" {
 #endif
 
+/* XGetDeviceChanges returns TRUE if devices came or went since the last
+   call. Each of the two masks has one bit per controller port.
+   XInputOpen returns NULL on failure. XInputGetCapabilities returns
+   ERROR_SUCCESS or an error code. The game tests XInputGetState with
+   SUCCEEDED, so a failure there must have the top bit set. */
 void WINAPI XInitDevices(DWORD count, XDEVICE_PREALLOC_TYPE *types);
 BOOL WINAPI XGetDeviceChanges(struct port_xdevice_type *type, DWORD *insertions, DWORD *removals);
 HANDLE WINAPI XInputOpen(struct port_xdevice_type *type, DWORD port, DWORD slot, void *parameters);

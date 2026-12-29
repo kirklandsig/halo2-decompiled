@@ -43,6 +43,12 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections import namedtuple
+
+if __package__:
+    from .runner.processes import STATE, process_fields
+else:
+    from runner.processes import STATE, process_fields
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -57,10 +63,10 @@ WHOLE = ".port-whole"
 # During a rename, savename.old-N holds the old name until the save in folder N is whole.
 # N is zero for a deletion.
 OLD_NAME = re.compile(r"savename\.old-([0-9a-f]{8})$", re.I)
-# the runtime's signature (port/runtime/save_signatures.c): SHA-1 over its own prefix,
+# the runtime's signature (port/runtime/save_signatures.c), SIGNATURE_SIZE bytes long: SHA-1 over its own prefix,
 # a byte that is 0 for a save the player may take along, and the file's bytes
 SIGNATURE_PREFIX = b"port save signature\0\0"
-SIGNATURE = 20
+SIGNATURE_SIZE = 20
 # steps with no more than this between them belong to one action of the player
 # (presses come further apart, and the game asks for its steps one after the
 # other)
@@ -77,12 +83,12 @@ def signature(contents):
 
 def signed(data):
     """True when DATA, a save's file, ends in the signature of the rest."""
-    return len(data) > SIGNATURE and signature(data[:-SIGNATURE]) == data[-SIGNATURE:]
+    return len(data) > SIGNATURE_SIZE and signature(data[:-SIGNATURE_SIZE]) == data[-SIGNATURE_SIZE:]
 
 
 def sign(data):
     """DATA with the signature it needs in place of its own."""
-    contents = data[:-SIGNATURE]
+    contents = data[:-SIGNATURE_SIZE]
     return contents + signature(contents)
 
 
@@ -129,7 +135,12 @@ def saves_in(folder):
                     name, away[entry] = read(os.path.join(at, n)), other.group(1).upper()
         files = [read(os.path.join(at, n)) for n in files_of(at)]
         good = [d for d in files if d and signed(d)]
-        state = "no name" if not name else "no file" if not files else "whole" if good else "damaged"
+        if not name:
+            state = "no name"
+        elif not files:
+            state = "no file"
+        else:
+            state = "whole" if good else "damaged"
         found[entry] = (state, hashlib.sha1(name).hexdigest()[:12] if name else None,
                         hashlib.sha1(good[0]).hexdigest()[:12] if good else None)
     for entry, other in away.items():
@@ -189,16 +200,21 @@ def verdict(before, now, after):
     return ""
 
 
+DiskStep = namedtuple("DiskStep", "number operation place size answer time_ms")
+
+
 def read_log(path):
+    """Return the steps in the disk library's log at PATH, a tuple for each line: (step number, operation, path within
+    the folder, size, "0" or the error's words, time in milliseconds)."""
     steps = []
     with open(path) as f:
         for line in f:
             p = line.rstrip("\n").split("\t")
-            steps.append((int(p[0]), p[1], p[2], int(p[3]), p[4], int(p[5])))
+            steps.append(DiskStep(int(p[0]), p[1], p[2], int(p[3]), p[4], int(p[5])))
     return steps
 
 
-def started(folder, program):
+def saves_after_start(folder, program):
     """The saves in FOLDER once PROGRAM has finished on a copy of them."""
     with tempfile.TemporaryDirectory() as d:
         drive = os.path.join(d, "u")
@@ -209,6 +225,17 @@ def started(folder, program):
         return saves_in(drive)
 
 
+def part_touched(place):
+    """Identify the part of a save touched at FOLDER/FILE or u/FOLDER/FILE.
+    The u/ prefix appears when the disk library's root is the parent of the saves drive.
+    A folder operation omits the final /FILE."""
+    if place.endswith(NAME_FILE):
+        return "the name"
+    if place.startswith("u/"):
+        place = place[2:]
+    return "the file" if "/" in place else "the folder"
+
+
 def steps_table(keep, log, end=None, start=None):
     """Return the report lines and the number of steps where a stop would lose a save.
     KEEP holds a snapshot before each step in LOG. The next action's first
@@ -216,26 +243,27 @@ def steps_table(keep, log, end=None, start=None):
     END, or the snapshot before the last step if END is absent.
     If given, run START on a copy of each snapshot before judging it."""
     steps, letter, lines, lost = read_log(log), Letters(), [], 0
-    look = (lambda folder: started(folder, start)) if start else saves_in
-    states = dict((s[0], look(os.path.join(keep, "%04d" % s[0]))) for s in steps)
-    last = saves_in(end) if end else states[steps[-1][0]] if steps else {}
-    groups = actions(steps, lambda step: step[5])
+    look = (lambda folder: saves_after_start(folder, start)) if start else saves_in
+    states = {step.number: look(os.path.join(keep, "%04d" % step.number)) for step in steps}
+    if end:
+        last = saves_in(end)
+    else:
+        last = states[steps[-1].number] if steps else {}
+    groups = actions(steps, lambda step: step.time_ms)
     for i, group in enumerate(groups):
-        before = states[group[0][0]]
-        after = states[groups[i + 1][0][0]] if i + 1 < len(groups) else last
+        before = states[group[0].number]
+        after = states[groups[i + 1][0].number] if i + 1 < len(groups) else last
         whole_before, whole_after = whole(before), whole(after)
         kinds = (len(whole_after - whole_before), len(whole_before - whole_after))
         lines.append("action %d: %s; %d steps in %d ms; before: %s; after: %s" % (
             i + 1, {(1, 0): "a save made", (0, 1): "a save deleted", (1, 1): "a save changed or renamed",
                     (0, 0): "no whole save changed"}.get(kinds, "%d made, %d gone" % kinds),
-            len(group), group[-1][5] - group[0][5], judged(before, letter), judged(after, letter)))
+            len(group), group[-1].time_ms - group[0].time_ms, judged(before, letter), judged(after, letter)))
         for number, what, place, size, answer, _ in group:
             now = states[number]
             said = verdict(whole_before, whole(now), whole_after)
             lost += bool(said)
-            # (the file's kind by its place: the name's, the game's, a folder)
-            part = "the name" if place.endswith(NAME_FILE) else "the file" if place.count("/") > 1 or (
-                "/" in place and not place.startswith("u/")) else "the folder"
+            part = part_touched(place)
             lines.append("  before step %-4d %-13s %-10s %6s %-24s %s%s" % (
                 number, what, part, size or "", "" if answer == "0" else "(%s)" % answer, judged(now, letter),
                 "   LOST: " + said if said else ""))
@@ -286,11 +314,10 @@ def watched_table(seen):
 
 
 def running(pid):
-    try:
-        with open("/proc/%d/stat" % pid) as f:
-            return f.read().rsplit(")", 1)[1].split()[0] != "Z"
-    except OSError:
-        return False
+    """Return True while PID has a readable process record and is not a zombie (Z) awaiting its parent.
+    The save watch keeps polling in the dead state (X), where the runner's alive() returns False."""
+    fields = process_fields(pid)
+    return fields is not None and fields[STATE] != "Z"
 
 
 def split_name(text):
@@ -328,8 +355,9 @@ def many(source, target, count):
 
 
 def free_folder(drive):
-    """The first free number behind the last save folder in DRIVE that has one, as the runtime names a folder: 8 hex digits
-    in capitals. Names in small letters count as taken, since Windows takes both for one."""
+    """Return the name for one more save folder in DRIVE: the first free number after the highest one there, as the
+    runtime names a folder: 8 hex digits in capitals. After FFFFFFFF it goes on at 00000001. Names in small letters
+    count as taken, since Windows takes both for one."""
     taken = set(n.upper() for n in os.listdir(drive))
     number = max([int(n, 16) for n in taken if re.match(r"[0-9A-F]{8}$", n)] or [0])
     while True:

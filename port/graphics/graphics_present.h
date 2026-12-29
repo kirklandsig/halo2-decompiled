@@ -10,7 +10,9 @@
 
 /* Return the frame's saved ramp, or NULL if the game sets no ramp or
    the ramp leaves every channel value unchanged.
-   Later frames reuse the 64 slots. Pass 0 for pixels already corrected. */
+   Each frame's ramp is kept in one of 64 slots, chosen by its number. The
+   pointer stays valid until the present of frame + 64 reuses the slot.
+   Pass 0 for pixels already corrected. */
 D3DGAMMARAMP const *port_gamma_of(unsigned long frame);
 /* Copy a row of 32-bit pixels, blue first, through the gamma ramp.
    The caller must supply a non-NULL ramp. Alpha stays unchanged. */
@@ -42,7 +44,8 @@ void port_frame_copy(unsigned char const *pixels, DWORD width, DWORD height, uns
 void port_frame_queued_hand(void);
 /* whether the notes are written with no picture (HALO2_PORT_FRAME_NOTES=1) */
 int port_frame_notes_alone(void);
-/* At shutdown, wait up to five seconds for the writer's current frame. */
+/* Wait up to five seconds for the writer to finish its current frame.
+   The app calls this before it pauses. The same wait runs at shutdown. */
 void port_frame_file_finish(void);
 /* the frame the window was handed, written to a file of its own (HALO2_PORT_WINDOW_FRAME_FILE, the frame numbered
    HALO2_PORT_FRAME_NUMBER alone), so a test can compare it with the frame file's */
@@ -50,8 +53,11 @@ void port_window_frame_file(unsigned char const *pixels, DWORD width, DWORD heig
 
 /* ---- the notes (graphics_frame_notes.c) ---- */
 
-/* Notes for the current frame. used is the text length in bytes, room the
-   buffer capacity. text is NULL if allocation fails. */
+/* Notes for the current frame, written by port_frame_notes. used is the
+   text length in bytes, room the buffer capacity. text is NULL if
+   allocation fails. Start with a struct of zeros: port_frame_notes
+   allocates text when it is NULL. Each later call with the same struct
+   writes over the old notes. */
 struct port_notes
 {
 	char *text;

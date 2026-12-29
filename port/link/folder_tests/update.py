@@ -13,6 +13,7 @@ import zipfile
 
 from first_start_tests.windows import windows_path
 from linker.common import load_file
+from test_discs import make_folder
 
 from .common import COMMIT, ROOT, first, maker, marks, windows_program
 
@@ -93,8 +94,8 @@ def build_tools(out):
     wine, why_not = builder.probe.wine_ready()
     if not wine:
         return None, why_not, None
-    runtime = builder.runtime
-    names = (*runtime.WINDOWS_HOST_LAYER, runtime.WINDOWS_START, runtime.WINDOWS_START_LIBRARY["msvcrt"])
+    tests = builder.runtime_tests
+    names = (*tests.WINDOWS_HOST_LAYER, tests.WINDOWS_START, tests.WINDOWS_START_LIBRARY["msvcrt"])
     objects = [builder.compile("port/runtime/" + name) for name in names]
     objects.append(builder.compile("port/link/folder_tests/stand_in_tools.c", ["-I."]))
     builder.libraries = builder.import_libraries(objects)
@@ -124,14 +125,14 @@ class Updater:
 
     def server(self, name, listed, files):
         """The folder that the made-up curl fetches from. listed: GitHub's list, or None where there is no way to it"""
-        folder = first.make_folder(self.base / name / "server", files)
+        folder = make_folder(self.base / name / "server", files)
         if listed is not None:
             (folder / "releases.json").write_text(json.dumps(listed, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         return folder
 
     def folder(self, name, files):
         """A player's folder, under a name that a careless script trips over"""
-        return first.make_folder(self.base / name / "halo2 (new) & \u00e9 \u0414 ^ ! x", {**files, **PLAYERS})
+        return make_folder(self.base / name / "halo2 (new) & \u00e9 \u0414 ^ ! x", {**files, **PLAYERS})
 
     def start(self, folder, reply="yes", windows=None, **settings):
         """(the status, the text window's words) of one start in this folder. The server is the one beside it"""
@@ -294,7 +295,9 @@ def check_stops(player, check):
         return None if right and said and complete == (count == moves - 1) else (count, status, screen)
 
     def back_again(count):
-        """The same where the start that puts the files back is stopped too."""
+        """Return details of a failed recovery check, or None if it passes.
+        Stop the update halfway through. Stop the next run before recovery move count, starting at zero.
+        The game must stay unavailable until a third run restores the old build."""
         folder, _ = stopped("stop twice %d" % count, moves // 2)
         status = player.start(folder, "no", PORT_TEST_MOVES=count)[0]
         runnable = (folder / "halo2-port.exe").exists()
@@ -304,6 +307,7 @@ def check_stops(player, check):
 
     with concurrent.futures.ThreadPoolExecutor(STARTS_AT_ONCE) as pool:
         wrong = [one for one in pool.map(back, range(moves)) if one]
+        # (most files take two moves, out and in, so after half of all moves about a quarter of that number have to go back)
         wrong_again = [one for one in pool.map(back_again, range(moves // 4)) if one]
     check("update.cmd: stopped before each of its moves", text.count(move) == 2 and not wrong, wrong)
     check("update.cmd: stopped once more while the old files go back", not wrong_again, wrong_again)

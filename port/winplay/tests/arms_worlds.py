@@ -1,5 +1,9 @@
-"""port/winplay/tests/arms_worlds.py: a stand-in for port/play's driver and for what the game's memory has of weapons, as far as
-the rules for them and for armoured enemies go by it."""
+"""port/winplay/tests/arms_worlds.py: stand-ins for the checks of driver_rules/arms.py and driver_rules/armoured.py.
+
+Driver stands in for port/play's driver. Field has loose objects and weapon definitions as the game's memory has them, and
+its unit() makes a driver with both rules. Fight puts such a unit beside an armored enemy and a soft one.
+The file also loads port/play's own driver and passes on its Actor, SWARM, Vitality and Nearest, which the checks of the
+other rules use."""
 
 import os
 import struct
@@ -12,7 +16,9 @@ from winplay.driver_rules.arms import Arms
 from winplay.paths import PLAY, load_script
 
 HERE = (0.0, 0.0, 0.0)
-MAGAZINE, CHARGE, ONCE, UNREAD, BLADE = 7, 8, 10, 12, 33        # the numbers of the weapons' definitions
+# The numbers of the weapons' definitions: one fed by a magazine, one by a charge, one that fires once a pull, one whose
+# definition cannot be read, and a blade
+MAGAZINE, CHARGE, ONCE, UNREAD, BLADE = 7, 8, 10, 12, 33
 
 load_script("arms_worlds_driver", os.path.join(PLAY, "drive.py"))
 objects, watches = sys.modules["driver"].objects, sys.modules["driver"].watches       # (port/play's own readers of the game's list)
@@ -24,7 +30,7 @@ Nearest = sys.modules["driver"].planned_walk.Nearest
 class Driver(objects.Objects):
     """What the rule finds of the driver, and what it calls."""
     o = {"step_away": 2.2, "melee": 1.5, "fight_range": 9.0, "fight_near": 4.0}
-    goals, field = (), None
+    goals, field, car_line = (), None, None
 
     def __init__(self):
         self.s, self.said, self.calls = {"later": 112, "play": 0.0, "rounds": (0, 0), "weapons_lying": [((1.0, 1.0, 0.0), 5)]}, [], []
@@ -58,6 +64,13 @@ class Driver(objects.Objects):
 
     def calm(self, tick):
         return not self.s.get("hit")
+
+    def middle_line(self):
+        """The line that the middle of a car goes along, as (0 for x or 1 for y, its value), or None where none is known."""
+        return self.car_line
+
+    def alone(self, pos):
+        return not self.s.get("near")
 
     def later_sample(self, seconds, tick, reads, scripts, pos, fw):
         self.calls.append("sample")
@@ -110,13 +123,13 @@ class Field:
     def __init__(self):
         self.heads, self.records = {}, {}
         self.parts = SimpleNamespace(
-            levels=SimpleNamespace(ARMOURED={}), set_backs=sys.modules["driver"].set_backs,
+            levels=SimpleNamespace(ARMOURED={}), set_backs=sys.modules["driver"].set_backs, weapons=sys.modules["driver"].weapons,
             watches=SimpleNamespace(
                 DEFINITIONS=watches.DEFINITIONS, magazine_specs=lambda i: ["kind%d" % i], weapon_specs=lambda i: ("h%d" % i, "c%d" % i, "s%d" % i)))
         self.reads = {watches.POOL: self.POOL, watches.DEFINITIONS: self.TABLE}
         self.define(MAGAZINE, 30)
         self.define(CHARGE)
-        self.define(ONCE, 18, 4, barrel=1, recovers=0.35)
+        self.define(ONCE, 18, 4, barrel=1, recovers=0.35)       # (4: a behavior of objects.ONE_SHOT, one shot a pull)
         self.define(BLADE, triggers=0)
 
     def define(self, kind, magazine_capacity=0, trigger_behavior=0, triggers=1, barrel=0, recovers=0.05):
@@ -133,6 +146,8 @@ class Field:
 
     def lay(self, i, place, rounds=(0, 0), spent=0.0, kind=MAGAZINE, sort=arms.WEAPON_KIND, parent=0xffffffff, flags=1):
         """Build the object record at PLACE and its entry in slot I of the object list.
+        SORT is the object's type in that list, such as arms.WEAPON_KIND. KIND is the number of its weapon definition.
+        ROUNDS are its two round counts, and SPENT is the share of its charge that is gone.
         The parent can identify a carrier. A flags value of zero marks a free slot."""
         raw = bytearray(self.OBJECT_SIZE)
         struct.pack_into("<I", raw, 0, kind)

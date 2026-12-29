@@ -22,20 +22,24 @@ static int receive_datagram(char *buffer, int size)
 	return recvfrom(lag_test.receiver, buffer, size, 0, NULL, NULL);
 }
 
-/* the link as PORT_ONLINE_LAG has it */
-static void lag_of(const char *setting)
+/* Set PORT_ONLINE_LAG, or remove it for NULL, and restart the network so that
+   the port reads it again. The setting is "DELAY,JITTER,LOSS": two times in
+   milliseconds and the datagrams dropped per thousand. The last one or two may
+   be left out, as 0 (online_host.h). */
+static void set_lag(const char *setting)
 {
 	port_test_setenv("PORT_ONLINE_LAG", setting);
 	restart_xnet();
 }
 
-/* a delay alone: nothing before it, everything in order after it. By the test's clock, and
-   then a wait by the PC's */
+/* Check a delay of 60 milliseconds alone. Nothing comes before it is over, and
+   then everything comes in order. This part goes by the test's clock. After it,
+   check by the PC's clock that select waits for the delay. */
 static void lag_delay(void)
 {
 	port_net_lag before, after;
 	char buffer[64];
-	lag_of("60");
+	set_lag("60");
 	port_net_lag_counts(&before);
 	port_test_clock(1);
 	for (int i = 0; i < 5; i++)
@@ -73,7 +77,7 @@ static void lag_jitter(void)
 	const unsigned int expected_mask = (1u << datagrams) - 1;
 	port_net_lag before, after;
 	char buffer[64];
-	lag_of("5,40");
+	set_lag("5,40");
 	port_net_lag_counts(&before);
 	int seen = 0, behind = 0, last = -1;
 	unsigned int mask = 0;
@@ -107,12 +111,14 @@ static bool lag_reopen_receiver(void)
 	return bind(lag_test.receiver, (const sockaddr *)&lag_test.receiver_address, test_ipv4_size) == 0;
 }
 
-/* loss: about the part asked for; a closed socket keeps nothing */
+/* Check that a loss of 300 in a thousand drops about that many: 601 to 799 of
+   1,000 datagrams come. Then check that closing a socket throws away what the
+   delay still kept for it. */
 static void lag_loss(void)
 {
 	port_net_lag before, after;
 	char buffer[64];
-	lag_of("0,0,300");
+	set_lag("0,0,300");
 	port_net_lag_counts(&before);
 	int seen = 0;
 	for (int i = 0; i < 1000; i++)
@@ -124,8 +130,9 @@ static void lag_loss(void)
 	port_net_lag_counts(&after);
 	check(after.read - before.read == 1000 && seen == (int)(1000 - (after.dropped - before.dropped)) && seen > 600 && seen < 800,
 		"lag: 300 in a thousand are dropped, the rest come");
-	lag_of("20");
+	set_lag("20");
 	send_datagram(buffer, 1);
+	/* nothing is due yet, but the read moves the datagram into the port's own list */
 	receive_datagram(buffer, sizeof(buffer));
 	check(lag_reopen_receiver() && !wait_readable(lag_test.receiver, 60), "lag: what a closed socket had kept is gone");
 }
@@ -137,11 +144,12 @@ static void lag_queue_capacity(void)
 {
 	port_net_lag before, after;
 	char buffer[64];
-	lag_of("9000");
+	set_lag("9000");
 	port_net_lag_counts(&before);
 	for (int i = 0; i < 5000; i++)
 	{
 		send_datagram(buffer, 1);
+		/* after every 50 datagrams, a look moves what came into the port's own list */
 		if (i % 50 == 49)
 			wait_readable(lag_test.receiver, 0);
 	}
@@ -149,7 +157,7 @@ static void lag_queue_capacity(void)
 	check(after.read - before.read == 4096 && receive_datagram(buffer, sizeof(buffer)) == -1 && WSAGetLastError() == WSAEWOULDBLOCK,
 		"lag: of 5,000 datagrams it keeps 4,096 (WSAEWOULDBLOCK until one is due)");
 	check(lag_reopen_receiver(), "lag: the socket closed and made anew");
-	lag_of("20");
+	set_lag("20");
 	send_datagram(buffer, 5);
 	check(wait_readable(lag_test.receiver, 2000) && receive_datagram(buffer, sizeof(buffer)) == 5,
 		"lag: and it keeps datagrams again");
@@ -165,7 +173,7 @@ static void lag_not_set(void)
 	bool plain = true;
 	for (unsigned i = 0; i < sizeof(settings) / sizeof(settings[0]); i++)
 	{
-		lag_of(settings[i]);
+		set_lag(settings[i]);
 		port_net_lag_counts(&before);
 		send_datagram(buffer, 3);
 		plain = wait_readable(lag_test.receiver, 2000) && receive_datagram(buffer, sizeof(buffer)) == 3 && plain;

@@ -1,6 +1,6 @@
 // Checks that an object's damage report preserves the damage kind and its two-bit modifier.
 
-#include "../../../src/damage.cpp"
+#include "../../../src/weapons/damage.cpp"
 #include "check.h"
 #include "one_object.h"
 #include "damage_kinds.h"
@@ -8,7 +8,7 @@
 static void port_test(void)
 {
 	static s_damage_event data;
-	static s_damage_region_accumulator accumulator;
+	static s_damage_object_result accumulator;
 	static s_damage_report report;
 
 	port_make_object();

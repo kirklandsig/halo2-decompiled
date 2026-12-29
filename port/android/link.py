@@ -81,7 +81,7 @@ def check(compiler, path, bundled=None):
 
 def table(compiler, out):
     """Write imports.s and return its path. Each entry pairs a name with its address."""
-    # The system linker resolves the addresses in the outer library or test program.
+    # The system linker resolves the addresses in libgame.so, which carries the game image, or in the test program.
     # This also works with a local dlopen and with static Bionic under QEMU.
     names = check(compiler, out / "image.elf")
     lines = ['.section .data.rel.ro,"aw"', '.balign 8', '.global port_imports', '.hidden port_imports',

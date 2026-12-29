@@ -28,7 +28,7 @@ final class ButtonsPage extends AlertDialog {
     // The triggers that the page saw let go and not pulled since, each as its controller's number and its button.
     private final Set<List<Integer>> letGo = new HashSet<>();
 
-    // What the player chose before, or the buttons of the start.
+    // What the player chose before, or the usual buttons.
     static ButtonChoice saved(SharedPreferences preferences) {
         return ButtonChoice.read(preferences.getString(BUTTONS, null));
     }
@@ -108,7 +108,8 @@ final class ButtonsPage extends AlertDialog {
         return left || right || super.dispatchGenericMotionEvent(event);
     }
 
-    // Returns true if a new pull of this trigger answers the waiting line.
+    // Gives the waiting line this trigger if the player has pulled it anew, and saves the choice.
+    // Returns true if it did.
     // The pull ranges from 0 to 1. It counts from half way on, and the trigger as released below a third (Pushes).
     // The page must see this trigger released before it accepts a pull.
     // A pull counts as used even when no line waits. A trigger held when the page opens or when

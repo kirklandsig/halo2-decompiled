@@ -113,7 +113,9 @@ def compile_files(link):
 
 
 def read_source(link, reading):
-    """The game's source read for the names it defines; reading: the process that does so already, or None."""
+    """Index the names the game's source defines, in link.index.
+    reading is the process ID of the scan that compile_files started, or None. If that scan succeeds, its record is new,
+    so scan can use it even without --reuse."""
     read = reading is not None and SourceIndex.beside_done(reading)
     link.index = SourceIndex().scan(link.out / SOURCE_RECORD, link.args.reuse or read)
     if link.index.kept_files and not read:

@@ -1,8 +1,9 @@
-/* port/graphics/vulkan/draw_sets.h: what a draw hands its shaders. Its constants
-   go into a uniform slot; its descriptor set names that slot, the corners'
-   buffer, the textures and the images it draws on. Beside them stand the
-   framebuffer of a colour image with a depth buffer, and a corner's place on the
-   software rasteriser's step.
+/* port/graphics/vulkan/draw_sets.h: prepares the constants and descriptor set for a draw.
+   Start at port_vk_pixel_set to see how the set names the uniform slot, the corner buffer,
+   the textures and the images the draw uses as inputs. port_vk_pixel_uniforms fills the
+   constants for the slot.
+   This file also pairs a color image with a depth buffer in a framebuffer and snaps
+   corner coordinates to the software rasterizer's grid.
    Part of graphics_vulkan.c. */
 
 /* a colour image's framebuffer with the depth buffer's image beside it, made
@@ -115,7 +116,7 @@ static void port_vk_pixel_uniforms(struct port_pixel_state const *pixel, struct 
 		port_vk_word_color(sampler->border, texel + 8);
 
 		/* A render target uses 255 as the divisor for every channel. */
-		port_shader_over_parts(k, textures && textures[k] && (textures[k]->texel_bytes == 4 ||
+		port_shader_store_reciprocals(k, textures && textures[k] && (textures[k]->texel_bytes == 4 ||
 			textures[k]->texel_bytes == PORT_VK_FOURS) ? textures[k]->divisors : bytes, uniforms);
 		uniforms[4 * PORT_U_DEPTH + k] = sampler->volume ? (float)(sampler->depth ? sampler->depth : 1) : 1.0f;
 		uniforms[4 * PORT_U_ADDRESS_W + k] = (float)sampler->address_w;
@@ -179,11 +180,15 @@ static void port_vk_set_writes(VkWriteDescriptorSet *write, VkDescriptorSet set,
 	write->pBufferInfo = buffer;
 }
 
-/* The draw's descriptor set, and its uniform slot filled. The set is the one kept
-   for the slot (draw_rings.h): its buffers are written once, as it is made, the
-   draw's images and samplers each time. target: the view of the target's colour
-   image; depth: of the depth buffer's depth part (VK_NULL_HANDLE for none). 0
-   where the driver gave no set */
+/* Takes the next uniform slot for a draw, fills it and gives its descriptor set in *set.
+   The caller has made sure that a slot is free. The constants are those of
+   port_vk_uniforms[port_vk_uniforms_now]. The set is the one kept for the slot
+   (draw_rings.h): its buffers are written once, as it is made, the draw's images and
+   samplers each time. target is the view of the target's color image, depth that of the
+   depth buffer's depth part (VK_NULL_HANDLE for none).
+   The bindings are those of port_vk_pixel_start (shaders.h): the textures, then the uniform
+   slot, the corners' buffer, the target's color and the depth.
+   Returns 1, or 0 where the driver gave no set. The slot is then not taken. */
 static int port_vk_pixel_set(struct port_vulkan_texture *const textures[], VkSampler const samplers[], VkImageView target,
 	VkImageView depth, VkDescriptorSet *set)
 {
@@ -209,11 +214,13 @@ static int port_vk_pixel_set(struct port_vulkan_texture *const textures[], VkSam
 		buffers[0].offset = (VkDeviceSize)slot * PORT_VULKAN_UNIFORM_SLOT;
 		buffers[0].range = PORT_VULKAN_UNIFORM_SLOT;
 		port_vk_set_writes(&writes[n++], *set, PORT_TEXTURE_STAGES, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, NULL, &buffers[0]);
-		/* the corners' buffer, the whole of this command buffer's part: the
-		   shaders that weigh a pixel's parts themselves read its triangle's
-		   corners from it, counted from the part's start */
+		/* the corners' buffer: this command buffer's part of it, without the
+		   index numbers that the lighter way has behind the corners. The
+		   vertex shader finds its corner in it, and the shaders that weigh a
+		   pixel's parts themselves read its triangle's corners from it. Both
+		   count from the part's start */
 		buffers[1].buffer = port_vk_vertex_buffer;
-		buffers[1].offset = (VkDeviceSize)PORT_VK_PART * PORT_VULKAN_VERTEX_BYTES;
+		buffers[1].offset = port_vk_corners_at(PORT_VK_PART);
 		buffers[1].range = PORT_VULKAN_VERTEX_BYTES;
 		port_vk_set_writes(&writes[n++], *set, PORT_TEXTURE_STAGES + 1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, NULL,
 			&buffers[1]);

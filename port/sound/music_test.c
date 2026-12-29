@@ -2,14 +2,18 @@
 
      music_test FILE OUT REQUEST [OFFSET]
 
-   Read up to 4 MiB from FILE starting at OFFSET (default 0). The input
-   callback supplies at most 7,000 bytes per call to exercise short reads.
+   Read up to 4 MiB from FILE starting at OFFSET (default 0). Set OFFSET
+   to the first byte of a piece to test it without cutting it out of a larger file.
+   The input callback supplies at most 7,000 bytes per call to exercise short reads.
    Ask the decoder for REQUEST bytes at a time (65,536 in the main menu,
    16,384 during play). REQUEST must be a positive multiple of four,
    the size of one stereo frame in bytes. The test stops at the first
    short output packet. It writes the decoded samples to OUT and
-   reports bytes, calls and timings.
-   MUSIC_TEST_NO_OUTPUT=1 simulates an inactive output.
+   reports bytes, calls and timings. It exits with 2 if it cannot start
+   (arguments, files, memory, a thread or the decoder) and with 3 if a
+   decoding call fails.
+   The program is linked without output.c, so it has a sound_output_active
+   of its own. MUSIC_TEST_NO_OUTPUT=1 simulates an inactive output.
    MUSIC_TEST_OTHER_THREAD=1 prepares the decoder on a separate thread. */
 #define _POSIX_C_SOURCE 200809L
 #include "music.h"
@@ -82,7 +86,7 @@ int main(int argc, char **argv)
     } else {
         sound_music_prepare();
     }
-    double loaded = now_ms() - began, longest = 0, whole = 0;
+    double load_ms = now_ms() - began, longest_ms = 0, all_ms = 0;
     WAVEFORMATEX format;
     struct XWmaFileMediaObject *decoder = NULL;
     WmaCreateInMemoryDecoderEx(read_file, &file, PORT_WMA_YIELD_RATE, &format, &decoder);
@@ -99,8 +103,8 @@ int main(int argc, char **argv)
         if (methods->process(decoder, NULL, &packet) < 0)
             return 3;
         double took = now_ms() - start;
-        whole += took;
-        longest = took > longest ? took : longest;
+        all_ms += took;
+        longest_ms = took > longest_ms ? took : longest_ms;
         fwrite(buffer, 1, done, out);
         bytes += done;
         ++calls;
@@ -108,6 +112,6 @@ int main(int argc, char **argv)
     methods->release(decoder);
     fclose(out);
     printf("bytes %lu calls %lu longest %.2f ms all %.1f ms load %.1f ms\nDONE\n",
-           bytes, calls, longest, whole, loaded);
+           bytes, calls, longest_ms, all_ms, load_ms);
     return 0;
 }

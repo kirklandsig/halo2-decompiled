@@ -6,18 +6,19 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* The level is looked at in windows of five seconds, longer ones for a long
-   queue. Two windows in a row far enough to the same side of the level to keep are a drift. A
-   jump in the host alone can be a change to a device with another delay: the
-   level to keep then moves with it. */
+/* Measure the level over five seconds or four times the queue's lead,
+   whichever is longer. Two successive checks beyond the threshold on the
+   same side of the target indicate drift. A sudden change in the host's
+   share alone may mean a new device has a different delay. Skip that check
+   and use the next full window to adjust the target for the change. */
 enum { follow_window_frames = 5 * sound_output_rate };
 /* What the queue holds this soon is its usual part. */
 enum { follow_first_frames = sound_output_rate / 2 };
 static const double follow_gain = 0.1; /* frames a second for each frame of distance */
-/* Leaving out or repeating frames can change how much the host holds.
-   A change greater than this factor times the maximum correction for
-   one window suggests a jump in device delay. The queue must also
-   change by less than half as much as the host. */
+/* A change in what the host holds that is greater than this factor times
+   the maximum correction for one window suggests a jump in device delay.
+   A smaller one can come from leaving out or repeating frames. The queue
+   must also change by less than half as much as the host. */
 static const double follow_jump = 1.5;
 
 void sound_follow_restart(struct clock_follow *f)
@@ -33,8 +34,9 @@ int sound_follow_change(struct clock_follow *f, unsigned queued)
         return 0;
     f->owed = fmax(-max_owed_frames, fmin(f->owed + f->rate * frames, max_owed_frames));
     int change = (int)fmax(-follow_most_per_write, fmin(f->owed, follow_most_per_write));
-    /* Even the shortest corrected period exceeds the two-frame limit.
-       Only a short queue can leave too few input frames for gather. */
+    /* gather (host_output.c) needs more input frames than the change.
+       Even the shortest corrected period has them. Only a short queue
+       can leave too few, and the change then waits for a later write. */
     if (!change || queued <= (unsigned)abs(change))
         return 0;
     f->owed -= change;
@@ -61,21 +63,21 @@ static void end_window(struct clock_follow *f, unsigned lead)
     /* A device with another delay holds more frames or fewer than the one
        before, while the queue's part stays. The level to keep moves by as many,
        which this window is the first to show in full. */
-    if (f->moved) {
-        f->level += now.held - f->before;
-        f->moved = f->known = 0;
-    } else if (f->known) {
-        const struct follow_parts *oldest_window = &f->past[2 - f->known];
+    if (f->jump_pending) {
+        f->level += now.held - f->held_before_jump;
+        f->jump_pending = f->past_count = 0;
+    } else if (f->past_count) {
+        const struct follow_parts *oldest_window = &f->past[2 - f->past_count];
         double host_change = fabs(now.held - oldest_window->held);
         if (host_change > jump && fabs(now.queued - oldest_window->queued) < host_change / 2) {
-            f->before = oldest_window->held;
-            f->moved = 1;
+            f->held_before_jump = oldest_window->held;
+            f->jump_pending = 1;
             return;
         }
     }
     f->past[0] = f->past[1];
     f->past[1] = now;
-    f->known += f->known < 2;
+    f->past_count += f->past_count < 2;
     if (!f->settled) {
         f->level = queue_growth > start_threshold ? level - queue_growth : level;
         f->settled = 1;

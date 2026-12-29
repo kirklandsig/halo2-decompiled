@@ -18,8 +18,10 @@
    game has the names in its memory too, and would ask for a changed save by the
    name it had before. So a search changes only a save that the game does not
    have yet: a copy that came while the game runs. The save that the game has
-   keeps its name then, whichever folder comes first. A copy that cannot get
-   another name yet stays out of the game's list until it can. */
+   keeps its name then, whichever folder comes first. At startup, a duplicate
+   that cannot get a new name stays in the list until the next startup tries
+   again. If startup reads every save name, a later search leaves a new
+   duplicate out until it can rename it. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -109,7 +111,8 @@ int port_save_comes_first(const char *folder_a, const char *folder_b)
 	return a != b ? a < b : strcmp(folder_a, folder_b) < 0;
 }
 
-/* whether the save at INDEX has a name that stands for another one of these */
+/* Returns 1 if another save has the same display name and takes precedence
+   over the save at INDEX. Otherwise returns 0. */
 static int port_save_is_second(const XGAME_FIND_DATA *saves, size_t count, size_t index)
 {
 	size_t i;
@@ -164,17 +167,24 @@ static const struct { const char *name; size_t name_at; } port_save_named_files[
 	{"ctf", 4}, {"assault", 4}, {"territories", 4}};
 enum { PORT_SAVE_NAMED_FILES = sizeof(port_save_named_files) / sizeof(port_save_named_files[0]) };
 
-/* such a file, as it is on the disk now */
-struct port_save_own
+int port_save_is_file(const char *name, const char *file)
 {
-	char path[PORT_PATH_SIZE + 512];
-	size_t name_at;
-	ssize_t size; /* 0 for a save without one */
-	unsigned char bytes[0x400]; /* more than a profile or a game type has */
-};
+	const size_t length = strlen(file);
+	return strncasecmp(name, file, length) == 0 && (!name[length] || strncmp(name + length, ".port-", 6) == 0);
+}
 
-/* Finds the file with the name inside, the one that the game would open: names in capitals count too. 1, 0 for a save
-   without one, or -1 when the folder cannot be read to its end. */
+int port_save_is_own_file(const char *name)
+{
+	int i;
+	for (i = 0; i < PORT_SAVE_NAMED_FILES; i++)
+		if (port_save_is_file(name, port_save_named_files[i].name))
+			return 1;
+	return port_save_is_file(name, "playlist"); /* (the runtime changes no name in one) */
+}
+
+/* Finds the file with the name inside, the one that the game would open: names in capitals count too. If two names differ
+   only in that, the one spelled as in the table counts. Returns 1, 0 for a save without such a file, or -1 when the folder
+   cannot be read to its end. */
 static int port_save_own_find(const char *folder, struct port_save_own *own)
 {
 	char *const names = port_folder_names(folder);
@@ -196,13 +206,15 @@ static int port_save_own_find(const char *folder, struct port_save_own *own)
 	return best < PORT_SAVE_NAMED_FILES;
 }
 
-/* Reads that file: 0, or -1 when it cannot be read just now, or is a link, which the change would replace. */
-static int port_save_own_read(const char *folder, struct port_save_own *own)
+/* Reads that file: 0, or -1 when it cannot be read just now, or is a link, which a change would replace.
+   A save without such a file, as a copy whose campaign came before its profile, has the size 0. */
+int port_save_own_read(const char *folder, struct port_save_own *own)
 {
-	const int found = port_save_own_find(folder, own);
 	struct stat status;
-	int file;
+	int file, found;
+	own->name_at = 0;
 	own->size = 0;
+	found = port_save_own_find(folder, own);
 	if (found <= 0)
 		return found;
 	if (lstat(own->path, &status) != 0 || !S_ISREG(status.st_mode))
@@ -245,9 +257,10 @@ static int port_save_own_change(const struct port_save_own *own, const WCHAR *na
    another copy of the game waits for the folder (PORT_SAVE_PATIENCE_MS) */
 #define PORT_SAVE_NAMES_MS 1000
 
-/* Replace TO with FROM in the save's folder. On success, ask the system
-   to flush the folder and return 0. If the rename fails, leave the contents
-   of TO unchanged, try to remove FROM and return -1. */
+/* Replace the file at the path TO with the file named FROM in the save's
+   folder. On success, ask the system to flush the folder and return 0. If the
+   rename fails, leave the contents of TO unchanged, try to remove FROM and
+   return -1. */
 static int port_save_put(const char *folder, const char *from, const char *to, int64_t until)
 {
 	char path[PORT_PATH_SIZE + 288];
@@ -262,12 +275,14 @@ static int port_save_put(const char *folder, const char *from, const char *to, i
 	return 0;
 }
 
-/* Update the display name from OLD to NAME and change the name inside
-   the save when possible. Return 1 for a change, 0 if neither file needs
-   a change or -1 on failure. If the display name cannot be replaced,
-   try to restore the original save file. If that fails or the program
-   stops between replacements, the old display name remains beside the
-   file. The next start tries both changes again. */
+/* Updates the display name from OLD to NAME and changes the name inside
+   the save when possible. Returns 1 for a change, 0 if neither file changes
+   or -1 on failure. After recovery of waiting files, the name change
+   leaves a damaged main file untouched.
+   If the display name cannot be replaced, the function tries to restore
+   the original save file. If that fails or the program stops between
+   replacements, the old display name remains beside the file.
+   The next startup tries both changes again. */
 static int port_save_name_change(const char *folder, const WCHAR *old, const WCHAR *name, int64_t until)
 {
 	struct port_save_own own;
@@ -297,8 +312,8 @@ static int port_save_name_change(const char *folder, const WCHAR *old, const WCH
 	return -1;
 }
 
-/* What became of a save's name, for the log. TWIN: the name stands for another one. CHANGED: port_save_name_change's answer.
-   LATE: the save came while the game runs. */
+/* What became of a save's name, for the log. TWIN: the name stands for another one. CHANGED: port_save_name_change's answer,
+   but 0 for a twin that got no number because not all names could be read. LATE: the save came while the game runs. */
 static const char *port_save_name_news(int twin, int changed, int all_read, int late)
 {
 	if (!twin)

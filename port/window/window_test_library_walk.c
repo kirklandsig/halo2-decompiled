@@ -109,7 +109,7 @@ static void frames_now(int n)
 	while (n-- > 0)
 	{
 		pass(1.0 / 60);
-		port_window_present(walk_frame, frame_width, frame_height, frame_width * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+		port_window_present(walk_frame, frame_width, frame_height, frame_width * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 		read_pad();
 	}
 }
@@ -157,8 +157,9 @@ static int library_rules(void)
 /* ---- the steps ---- */
 
 /* Change the focus and track which keys the game should see.
-   One version of the library releases keys on losing focus and reports
-   those still held on return. The other sends no key events. */
+   Versions of the library differ. If tells is set, act as the one that
+   releases keys on losing focus and reports those still held on return.
+   Otherwise act as the one that sends no key events. */
 static void set_focus(int on, int tells)
 {
 	int i;
@@ -301,7 +302,7 @@ static void toggle_key(void)
 	want[i] = down[i];
 }
 
-/* Pick one action, keeping the repeated cases that give each action its odds. */
+/* Pick one action and do it. An action with several cases comes more often. */
 static void step(void)
 {
 	switch (pick(22))
@@ -380,7 +381,7 @@ int main(int count, char **words)
 	other_surface = walk_surface;
 	other_fullscreen = walk_fullscreen;
 	setenv("HALO2_PORT_WINDOW", "1", 1);
-	walk_frame = calloc(1, 1280 * 960 * 4);
+	walk_frame = calloc(1, 1280 * 960 * 4); /* the largest size that try_another_frame_size chooses */
 	did("the window opens");
 	frames_now(3);
 	wide = library.width;

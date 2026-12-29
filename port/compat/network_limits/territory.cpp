@@ -1,9 +1,9 @@
 // Tests how the game reads the state that the host sends in Territories. Four bits can name territory 14,
 // but a map has only eight territories. Also checks that the reader stops reading memory when the message
 // ends partway through the fields shared by all game types.
-// @with src/bitstream_reading_and_writing.cpp src/game_engine_state_sync.cpp
+// @with src/base/bitstream_reading_and_writing.cpp src/network/simulation/game_engine_state_sync.cpp
 
-#include "../../../src/game_engine_entity_definitions.cpp"
+#include "../../../src/network/simulation/game_engine_entity_definitions.cpp"
 #include "limits.h"
 
 static s_territories_globals_update update;

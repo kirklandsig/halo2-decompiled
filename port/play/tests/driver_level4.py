@@ -17,12 +17,14 @@ from tests.common import AHEAD, a_driver, at_third_level_end, box_reads, check
 from tests.driver_levels import at4, level_reads
 
 START = level4.START
-YARD = at4(*level4.YARD)
+YARD = at4(*level4.YARD)    # the stand between the waves, in the world (level4.YARD counts from the level's start)
 FAR = (YARD[0] + 40.0, YARD[1], YARD[2])
 
 
 def world(at, tick_globals=(), boxes=(), fw=AHEAD):
-    """Simulate level 4 with the given globals set and boxes specified by number, centre and half-width."""
+    """Return the readings of one sample of level 4: an unhurt unit at this place of the world that looks along fw.
+    tick_globals has the numbers of the script globals that are set. boxes gives trigger volumes as (number, center,
+    half-width)."""
     reads = level_reads(at, level4.VOLUMES, fw)
     reads[watches.VITALITY] = struct.pack("<4f", 30.0, 70.0, 1.0, 1.0)
     reads.update((watches.global_spec(n), int(n in tick_globals)) for n in watches.GLOBALS)
@@ -70,7 +72,7 @@ def fourth_level_ways():
 
 
 def sample_last_tick(tick, opts=(), **more):
-    """Sample the last tick of level 3 before the transition to level 4."""
+    """Return a driver that has just sampled level 3 for the last time before level 4, what it sent and its log."""
     d, sent, logs = at_third_level_end(opts, tick, origin=(60.49, -9.18, 7.01), start_facing=1.0, **more)
     d.sample(9.0, tick, {watches.VOLUMES: level3.VOLUMES})
     return d, sent, logs
@@ -78,7 +80,8 @@ def sample_last_tick(tick, opts=(), **more):
 
 @check
 def fourth_level_begins():
-    """Its play begins once its opening scene is over, with none after a skipped closing scene, or from a kept save."""
+    """The fourth level's play begins once its opening scene is over. It also begins where no opening scene comes, and
+    from a kept save."""
     # the level after the third's end: nothing is sent in its opening scene; its play begins where the ticks go back
     d, sent, logs = sample_last_tick(60000, arms={(0, 0, 0): 5}, fight={"on": True})
     for sec, tick in ((10.0, 400), (11.0, 1500), (12.0, 2230)):
@@ -88,7 +91,8 @@ def fourth_level_begins():
     assert d.level == 4 and d.goals[d.s["goal"]] == level4.GOALS[0] and "fight" not in d.s, d.s
     assert "arms" not in d.s and "the fourth level's play begins (tick 4)" in logs[-1], logs
     assert math.dist(d.s["origin"], START) < 1e-6 and d.s["start_facing"] == 0.0 and d.past(46) and d.past("last")
-    # after a skipped closing scene there is no opening scene, and the tick does not go back
+    # Where no opening scene comes the tick does not go back. Play begins after tick 400 if the driver skipped the
+    # closing scene, and after tick 2,400 if it did not.
     for opts, begun in (((), 500), (("skip=0",), 2500)):
         d, sent, logs = sample_last_tick(9500, opts)
         for tick in range(0, begun + 1, 100):
@@ -110,6 +114,21 @@ def fourth_level_begins():
         pass
 
 
+@check
+def fourth_level_opening_limits():
+    """Distinguish the end of the opening scene from a small tick drop or a late return to the start."""
+    d, _, _ = a_driver()
+    count = level4.VOLUMES
+    for before, tick, reason in ((5049, 4998, "the opening scene is over (tick 5049)"),
+                                 (5049, 4999, None), (5050, 0, None), (2400, 2400, None),
+                                 (2400, 8999, "no opening scene, tick 8999"), (2400, 9000, None)):
+        assert d.opening4(1.0, tick, count, START, (count, before)) == reason
+    for skipped, least in ((False, 2400), (True, 400)):
+        d.s["skipped"] = skipped
+        assert d.opening4(1.0, least, count, START, (count, least - 1)) is None
+        assert d.opening4(1.0, least + 1, count, START, (count, least)) == "no opening scene, tick %d" % (least + 1)
+
+
 def moves(sent):
     """Return True if an immediate command pushes the left stick away from center."""
     return any(line.startswith("+0 stick left") and line != "+0 stick left 0 0" for line in sent)
@@ -123,9 +142,10 @@ def waves_and_gate():
     d, sent, logs = at_goal("waves4", beside)
     d.waves4(2.0, 1010, beside, (0.0, 1.0, 0.0))
     assert moves(sent), sent
-    # Pursue enemies on the upper floor directly. Take the known route down to enemies in the yard.
+    # Pursue a nearby enemy directly if it is still on the starting floor.
+    # That floor ends at y = 8.0. At or beyond that boundary, take the known route to the yard first.
     unit = at4(6.1, 4.6, -0.33)
-    for foe, want in (((18.0, 18.8, -1.5), "yard"), ((2.0, 5.0, 0.1), "hunt")):
+    for foe, want in (((18.0, 18.8, -1.5), "yard"), ((2.0, 5.0, 0.1), "hunt"), ((2.0, 8.0, 0.1), "yard")):
         d, sent, logs = at_goal("waves4", unit, origin=START, start_facing=0.0, team=1,
                                 vitality=Vitality(30.0, 70.0, 1.0, 1.0), actors=[Actor(3, 19, 3, at4(*foe), 0, 1.0)])
         d.waves4(2.0, 9000, unit, (0.0, 1.0, 0.0))
@@ -226,7 +246,8 @@ def hunts_in_the_yard():
 @check
 def weapons_of_the_yard():
     """The yard's own weapons: with little left the unit goes to the one on its floor, and to those up the ramp once
-    that one has been gone to; from the start's side of the yard it goes to none."""
+    that one has been gone to; from the start's side of the yard it goes to none. The first rows check that the rounds
+    of both weapons count together, and those that are not read as zero."""
     d, _, _ = a_driver()
     for rounds, total in ((None, 0), ((0, None), 0), ((None, 5), 5), ((4, 7), 11)):
         d.s["rounds"] = rounds
@@ -241,9 +262,10 @@ def weapons_of_the_yard():
 
 @check
 def runs_of_the_fourth_level():
-    """Past the gate's two strong ones, to volume 52, and in the third structure."""
+    """Check when the unit runs past enemies: by the gate's two strong ones, to volume 52, past the marksmen behind
+    volume 20, and in the third structure."""
     # the gate's two strong ones (ARMOURED): with neither in the way to the next place the unit runs by them, not with
-    # one in the way or the shield low; one farther off than step_away is not fought
+    # one in the way or the shield low
     def by_gate(*foes, shield=1.0):
         d, sent, logs = at_goal(1016, at4(17.0, 17.6, -1.6), level=4, origin=level4.START, start_facing=0.0,
                                 vitality=Vitality(30.0, 70.0, 1.0, shield), team=1, rounds=(40, 0),
@@ -268,8 +290,9 @@ def runs_of_the_fourth_level():
         d, _, logs = at_goal(goal, at4(0.0, 0.0, 0.0), origin=level4.START, start_facing=0.0, rounds=(60, 60),
                              vitality=Vitality(30.0, 70.0, 1.0, 1.0))
         assert d.rush(1.0, 1000, at4(0.0, 0.0, 0.0), goal, near), (goal, logs)
-    # in the third structure with rounds left: a run once it was turned back three times before one goal, not before
-    for turned, shield, runs in ((3, 0.8, True), (2, 0.8, False), (3, 0.4, False)):
+    # in the third structure with rounds left: a run once it was turned back three times before one goal, not before, and
+    # with a full shield only
+    for turned, shield, runs in ((3, 1.0, True), (2, 1.0, False), (3, 0.8, False)):
         d, sent, logs = at_goal(1064, at4(-115.0, 927.0, -17.4), origin=level4.START, start_facing=0.0, rounds=(45, 0),
                                 vitality=Vitality(30.0, 70.0, 1.0, shield))
         d.s["turned_back"] = {1064: turned}

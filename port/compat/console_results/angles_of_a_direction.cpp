@@ -1,7 +1,7 @@
 // Checks the pitch calculated from a direction. The square root must reach the arc tangent without rounding
 // to a float.
 
-#include "../../../src/quaternion_and_segment_math.cpp"
+#include "../../../src/base/math/quaternion_and_segment_math.cpp"
 #include "check.h"
 
 static void port_test(void)

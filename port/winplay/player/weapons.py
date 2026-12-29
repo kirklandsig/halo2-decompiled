@@ -3,7 +3,7 @@ it, and whether a player may take it.
 
 For a weapon without a magazine, the part used of its charge is kept in the weapon, and a whole charge counts here
 as so many rounds. Unless the unit can wield a pair, the game gives no second weapon of a kind it holds. One replaces
-another of its kind only when it has more charge left (src/unit_object_type.cpp). A definition can name another that
+another of its kind only when it has more charge left (unit_object_type.cpp). A definition can name another that
 counts as its kind, and one with a flag set is no player's, however many rounds it has."""
 
 import math
@@ -13,19 +13,21 @@ from winplay.player.common import CUT_BLADE, OBJECT_MACHINE, OBJECT_PARENT
 
 WEAPON_USED = 0x184             # the part used of a weapon's charge
 CHARGE_ROUNDS = 80              # the rounds a whole charge counts as
-# a definition's fields: its flags, its trigger count and first trigger's address, its magazines, the kind it counts as
+# a definition's fields: its flags, with BARRED the one that keeps every player from taking the weapon; its magazines, its
+# trigger count and first trigger's address, the kind it counts as
 DEFINITION_FLAGS, BARRED = 0x12c, 1 << 29
 DEFINITION_MAGAZINES, DEFINITION_TRIGGERS, DEFINITION_LIKE = 0x2c0, 0x2c8, 0x304
 TRIGGER_BEHAVIOR = 6            # what a trigger does while it is held
 # A stowed item has no parent but still belongs to the unit: the game hides it and keeps its carried flag set.
-# One may also be taken from a machine and from a crate (src/player_interaction.cpp)
+# One may also be taken from a machine and from a crate (src/players/player_interaction.cpp)
 ITEM_FLAGS, ITEM_KEPT = 0x12c, 1
 OBJECT_CRATE = 11
 ITEM_HOLDERS = (OBJECT_MACHINE, OBJECT_CRATE)
 
 
 def definition_field(watcher, kind, offset, form):
-    """The values at OFFSET of the definition KIND, as struct's FORM has them; None where they cannot be read."""
+    """The values at OFFSET of the definition KIND, as struct's FORM has them; None where they cannot be read.
+    "!" is the watch step that leads from a handle to its definition (WATCH_RECORDS in memory.py)."""
     at = watcher.record("!", kind)
     raw = watcher.read_at(at + offset, struct.calcsize(form)) if at else None
     return None if raw is None else struct.unpack(form, raw)
@@ -55,7 +57,8 @@ def weapon_charge(watcher, obj):
 
 
 def weapon_trigger(watcher, obj):
-    """What the first trigger of the weapon at OBJ does while it is held, or None."""
+    """Return the number of what the first trigger of the weapon at OBJ does while it is held, or None.
+    TRIGGER_HELD (common.py) is the number of a trigger that fires on while it is held."""
     count, first = definition_field(watcher, weapon_kind(watcher, obj), DEFINITION_TRIGGERS, "<iI") or (0, 0)
     raw = watcher.read_at(first + TRIGGER_BEHAVIOR, 2) if count > 0 and first else None
     return None if raw is None else struct.unpack("<h", raw)[0]

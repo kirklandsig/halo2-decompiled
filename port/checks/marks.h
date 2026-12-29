@@ -5,7 +5,12 @@
    The game's source is not changed for it. The linker's wrap puts a function of these files in front of one of the game's,
    for the calls that come from the game's other files: run.py gives it each NAME_ of these files. The game's own function is
    PORT_CHECKS_REAL of the name there, and the one in front of it PORT_CHECKS_WRAP. The records' layouts and the functions'
-   arguments are the game source's own. */
+   arguments are the game source's own.
+
+   Four words that all these files use. To close bytes is to have the checker report every use of them
+   (__asan_poison_memory_region). To open them takes that back (__asan_unpoison_memory_region). Memory is marked when these
+   files close and open it as the game gives it back and hands it out. Memory is followed when checks.c sees every change of
+   its owner. */
 
 #ifndef PORT_CHECKS_MARKS_H
 #define PORT_CHECKS_MARKS_H
@@ -45,11 +50,11 @@ void __asan_unpoison_memory_region(void const volatile *address, size_t size);
 #define PORT_CHECKS_PAGE 0x1000u
 #define PORT_CHECKS_SECTOR 512u /* the game reads a file in whole ones */
 /* the console's memory as the game addresses it: taken whole at the start
-   (src/physical_memory_stages.cpp) and handed out piece by piece from there */
+   (src/memory/physical_memory_stages.cpp) and handed out piece by piece from there */
 #define PORT_CHECKS_CONSOLE_START 0x80000000u
 #define PORT_CHECKS_CONSOLE_END 0x84000000u
 
-/* the game's record pool (include/data_array.h, s_record_pool: 0x4c bytes) */
+/* the game's record pool (include/base/data_array.h, s_record_pool: 0x4c bytes) */
 struct port_checks_pool
 {
 	char name[0x20];
@@ -86,9 +91,10 @@ int port_checks_in_state(uintptr_t start, uintptr_t end);
 int port_checks_followed(uintptr_t start, uintptr_t end);
 void port_checks_handed(uintptr_t start, size_t size);
 
-void port_checks_take(void); /* the lock on what these files note */
+void port_checks_take(void); /* the lock on the notes of checks.c and pools.c; of the other files only port_checks_heaps_new_state takes it. The thread
+   that has it must not take it again */
 void port_checks_give(void);
-int port_checks_doubled(unsigned long count);
+int port_checks_doubled(unsigned long count); /* whether a count is a power of two, from 16 on: time to say it again */
 void port_checks_say(const char *what);
 
 /* ---- what each kind of memory does when some of it gets a new owner, or the game state is taken, read or written ---- */

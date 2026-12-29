@@ -263,8 +263,8 @@ static void tilt_play_test(HANDLE device)
 	assert(port_tilt(.5f, .5f) && !tilt_picture(device, FRAME_MS, 0, 0, &x, &y) && tilt_turns(device, 0, 0, 0));
 	assert(port_tilt(.5f, .5f));
 	assert(!XInputGetState(device, &(XINPUT_STATE){0}) && tilt_turns(device, 0, 0, 0));
-	/* A menu reads the pad without asking for a turn. Step past the
-	   last full frame within app.c's IN_PLAY_NS. */
+	/* In a menu the game reads the pad and tells the app that the player cannot turn.
+	   Step past the last full frame within app.c's IN_PLAY_NS. */
 	for (int i = 0; i < IN_PLAY_MS / FRAME_MS; i++)
 		assert(port_tilt(.5f, .5f) && !tilt_picture(device, FRAME_MS, 0, 0, &x, &y));
 	assert(!tilt_picture(device, FRAME_MS, 0, 0, &x, &y) && !port_tilt(.5f, .5f));
@@ -331,7 +331,8 @@ static void tilt_app_pause_test(HANDLE device)
 	puts("PASS tilting after a pause of the app begins anew");
 }
 
-/* The phone's turn on its way from the app to the picture it is for. */
+/* Test tilt aiming and when the first player can look around.
+   Control the clock so each simulated frame takes the intended time. */
 static void tilt_test(void)
 {
 	HANDLE device = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
@@ -411,6 +412,24 @@ static void film_tap_test(void)
 	puts("PASS a tap presses A once during a film and never carries over");
 }
 
+/* Check that a close takes back a requested pause, is noted beside the stop request without setting it, and is refused
+   before a start and after a stop. The stand-in game does not act on a close. */
+static void close_test(void)
+{
+	assert(port_close() == -1);
+	start_game();
+	pthread_mutex_lock(&session->lock);
+	assert(!session->close);
+	session->pause = 1;
+	pthread_mutex_unlock(&session->lock);
+	assert(!port_close());
+	pthread_mutex_lock(&session->lock);
+	assert(session->close && !session->pause && !session->stop);
+	pthread_mutex_unlock(&session->lock);
+	assert(!port_stop() && port_close() == -1);
+	puts("PASS a close wakes the game, and is refused before a start and after a stop");
+}
+
 /* With a failed worker, stop must time out and a new start
    must fail until the old game thread exits. */
 static void failed_worker_test(void)
@@ -438,6 +457,7 @@ int main(void)
 	film_tap_test();
 	tilt_test();
 	assert(!port_stop() && !port_tilt(0, 0));
+	close_test();
 	failed_worker_test();
 	return 0;
 }

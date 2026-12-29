@@ -2,7 +2,7 @@
 // sum, then rounds the sum. It compares the lengths of the summed normals and velocities with 0.0001
 // before rounding either length.
 
-#include "../../../src/havok_components.cpp"
+#include "../../../src/physics/physlib_components.cpp"
 #include <string.h>
 #include "check.h"
 
@@ -24,13 +24,13 @@ bool structure_get_surface_velocity(long index, vector3f *result)
 	return true;
 }
 
-s_havok_property_word hkEntity::entity_property_erase(dword key)
+s_physlib_property_word c_physlib_entity_view::entity_property_erase(dword key)
 {
 	port_property_erases++;
-	return s_havok_property_word(0);
+	return s_physlib_property_word(0);
 }
 
-void hkEntity::entity_property_put(dword key, s_havok_property_word value)
+void c_physlib_entity_view::entity_property_put(dword key, s_physlib_property_word value)
 {
 	port_property_writes++;
 	port_property_nonzero = value.m_data != 0;
@@ -38,7 +38,8 @@ void hkEntity::entity_property_put(dword key, s_havok_property_word value)
 
 /* Each row has 16 input floats and four console results. Each result has three velocity components
    and one word for the velocity mode and property changes. The last input selects the first case.
-   The other three cases use three, two and one moving materials respectively. */
+   The other three cases use three, two and one moving materials respectively. The case with two
+   sets ignores_surface_velocity to disable pushes. The test still checks the computed velocity. */
 static unsigned long const port_bodies[][32] =
 {
 	{ 0x3f8f9001, 0x3ee5d82e, 0x3ef7893d, 0x3e881e1e, 0xbfee2d95, 0x3f7ddd5c, 0x3fae623f, 0x3ee7153e,
@@ -69,10 +70,10 @@ static unsigned long const port_bodies[][32] =
 
 /* Give each surface two contacts. The first can move the body and the second can provide support.
    The last surface repeats material 1 so the game must count its velocity only once. */
-static void port_set_contacts(s_havok_component *component, float const *in, unsigned moving_count)
+static void port_set_contacts(s_physlib_component *component, float const *in, unsigned moving_count)
 {
 	static s_collision_bsp_surface_view surfaces[4];
-	static s_havok_component_contact contacts[2 * NUMBEROF(surfaces)];
+	static s_physlib_component_contact contacts[2 * NUMBEROF(surfaces)];
 	static const unsigned char normal_indices[][3] =
 		{ { 0, 1, 2 }, { 9, 10, 11 }, { 3, 4, 5 }, { 12, 13, 14 },
 		  { 6, 7, 8 }, { 15, 0, 3 }, { 1, 4, 7 }, { 2, 5, 8 } };
@@ -91,7 +92,7 @@ static void port_set_contacts(s_havok_component *component, float const *in, uns
 		for (int j = 0; j < k_real_axis_count; j++)
 			contacts[i].normal.n[j] = in[normal_indices[i][j]];
 		if (i % 2 == 0 && (surface < moving_count || surface == NUMBEROF(surfaces) - 1))
-			contacts[i].surface_flags = k_havok_contact_moving_surface_flag;
+			contacts[i].surface_flags = k_physlib_contact_moving_surface_flag;
 	}
 	component->contacts.data = contacts;
 	component->contacts.size = NUMBEROF(contacts);
@@ -110,14 +111,15 @@ static void port_set_velocities(float const *in)
 	}
 }
 
-/* Run one case and write the body's velocity and packed property changes to out. */
+/* Run one case and write the body's velocity and packed property changes to out.
+   disable_pushes sets the component's ignores_surface_velocity. */
 static void port_run_surface_case(float const *in, float *out, unsigned moving_count, bool disable_pushes)
 {
 	/* The component's destructor would try to free the test's contacts. */
-	alignas(s_havok_component) static byte room[sizeof(s_havok_component)];
-	s_havok_component *component = (s_havok_component *)room;
-	static s_havok_component_rigid_body body;
-	static hkEntity entity;
+	alignas(s_physlib_component) static byte room[sizeof(s_physlib_component)];
+	s_physlib_component *component = (s_physlib_component *)room;
+	static s_physlib_component_rigid_body body;
+	static c_physlib_entity_view entity;
 	byte const port_unset_body_byte = 0x55;
 
 	memset(room, 0, sizeof(room));
@@ -126,10 +128,10 @@ static void port_run_surface_case(float const *in, float *out, unsigned moving_c
 	port_set_contacts(component, in, moving_count);
 	port_set_velocities(in);
 	component->ignores_surface_velocity = disable_pushes;
-	body.rigid_body = (hkRigidBody *)&entity;
+	body.rigid_body = (c_physlib_rigid_body_view *)&entity;
 	port_property_nonzero = port_property_writes = port_property_erases = 0;
 
-	havok_body_update_surface_velocity(&body, 0, component);
+	physlib_body_update_surface_velocity(&body, 0, component);
 
 	/* From low byte to high byte, record the mode, whether the property is nonzero, writes and erases. */
 	unsigned const word = body.surface_velocity_mode | (port_property_nonzero << 8) |

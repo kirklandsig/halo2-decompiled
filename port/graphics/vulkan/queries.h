@@ -102,9 +102,10 @@ PORT_VK_INLINE struct port_vk_query_span port_vk_query_span_of(uint64_t start, u
 	return (struct port_vk_query_span){ first, end - start < left ? (uint32_t)(end - start) : left };
 }
 
-/* the queries after the last one used are reset in the commands being recorded,
-   outside a pass: more than a frame's tests draw, but none whose count is not
-   read yet */
+/* Records the reset that a query needs before it is used again. It covers the queries up to
+   PORT_VULKAN_QUERIES_AHEAD past the last one used, which is more than a frame's tests draw.
+   It stops before a query whose count is not read yet. No render pass may be open, as a reset
+   cannot be inside one */
 static void port_vk_queries_reset(void)
 {
 	uint64_t const reset_limit = port_vk_query_done + PORT_VULKAN_QUERIES;
@@ -224,10 +225,14 @@ void port_vulkan_queries_look(void)
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
-/* The counts of one test, with no longer a wait than they need. The game reads them two frames after the test
-   (visibility_slots_read_results), when the card has mostly finished its commands: what is finished is read first. If a
-   query of the test is still out, the submission that holds it is waited for alone. Only a query that is still being
-   recorded, for a count asked for in the frame of its test, needs everything given. */
+/* Collects the pixel counts for one visibility test. The game normally reads
+   them two frames later (visibility_slots_read_results), when the card has
+   usually finished most of the work.
+   Read finished queries first. If the test still has outstanding queries,
+   wait for the submission that contains its last one. A request in the
+   same frame can arrive while that query is still being recorded.
+   If the submission has not gone to the card yet or the wait fails,
+   try to submit and wait for all outstanding work. */
 void port_vulkan_queries_settle(unsigned long serial)
 {
 	pthread_mutex_lock(&port_vulkan_lock);

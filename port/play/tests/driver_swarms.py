@@ -13,8 +13,10 @@ CREATURE_SALT, ACTOR_SALT = 0xe100, 0xe4a2
 
 
 class Creatures:
-    """The game's pool with these creatures in it, each a dict: its place, who leads it, the ticks until it is gone,
-    what it sits on, what is left of it, and its swarm's actor."""
+    """The game's pool with these creatures in it, each a dict. A key that is left out is as in a live creature of a swarm.
+    "place" is where it is, "leader" who leads it (0 a swarm, 1 a flock), and "going" the ticks until it is gone once it
+    has burst. "on" is the handle of what it sits on, "left" what is left of it, and "actor" the number of its swarm's
+    actor. "active" is 0 for one that is not in play."""
     POOL = 0x300000
 
     def __init__(self, *creatures):
@@ -43,7 +45,9 @@ def swarm_is_read():
     """Each creature of a swarm, with the sight of its swarm's one actor; none that is dead, bursts, sits on a body, is
     not in play or belongs to a flock."""
     first, second = pool_handle(CREATURE_SALT, 0), pool_handle(CREATURE_SALT, 1)
-    there = Creatures({}, {"place": (1.0, 2.0, 0.5), "actor": 9}, {"left": 0.0}, {"going": 5}, {"on": second},
+    # Only the low half of the parent handle determines whether a creature sits on a body.
+    there = Creatures({}, {"place": (1.0, 2.0, 0.5), "actor": 9, "on": 0x1234ffff},
+                      {"left": 0.0}, {"going": 5}, {"on": second},
                       {"active": 0}, {"leader": 1}, {"place": (math.nan, 0.0, 0.0)})
     d, _, _ = fighter([])
     d.memory = there.memory
@@ -79,6 +83,19 @@ def swarm_is_fired_at():
 
 
 @check
+def swarm_out_of_reach():
+    """Creatures on the floor under a walkway do not hold the unit in a fight, nor do any once it has nothing left to
+    fire: a blow goes over them. Another enemy holds it in both places."""
+    under, beside = (0.3, 0.2, -2.5), (2.0, 0.0, 0.0)
+    for foes, rounds, fights in ((swarm(under), (60, 0), False), (swarm(beside), (0, 0), False),
+                                 (swarm(beside), (60, 0), True), ([ENEMY._replace(place=under)], (60, 0), True),
+                                 ([ENEMY._replace(place=beside)], (0, 0), True)):
+        d, _, _ = fighter(foes)
+        d.s.update(rounds=rounds, actors_read=1000)
+        assert bool(d.fight(1.0, 1000, ORIGIN, (1.0, 0.0, 0.0))) == fights, (foes, rounds)
+
+
+@check
 def grenade_beside_a_swarm():
     """Creatures by an enemy do not make it two worth a grenade."""
     d, _, _ = fighter([ENEMY._replace(left=0.5)] + swarm((5.5, 0.0, 0.0), (5.0, 0.5, 0.0)))
@@ -111,12 +128,15 @@ def nobody_to_go_to_but_a_swarm():
 
 @check
 def aim_at_a_creature():
-    """The view goes lower for a small creature than for a unit that stands in the same place."""
+    """The view goes lower for a small creature than for a unit that stands in the same place, and to that unit's feet with
+    a weapon whose rounds burst."""
     d, _, _ = fighter([])
     d.now = 1.0
     d.push_before = lambda *more: (0.0, (0.0, 0.0), (0.0, 0.0), (1.0, 1.0))
     d.look = type("Look", (), {"push": staticmethod(lambda x, y, *more: ((x, y), 0.1)),
                                "stick": staticmethod(lambda x, y: (x, y))})
     up = [d.aim({}, a, ORIGIN, 0.0, 0.0)[3][1] for a in (ENEMY, swarm(ENEMY.place)[0])]
-    want = [-math.degrees(math.atan2(low, 5.0)) for low in (aim.MIDDLE, aim.SMALL_MIDDLE)]
+    d.s.update(weapon=5, bursting=5, rounds=(6, 0))
+    up.append(d.aim({}, ENEMY, ORIGIN, 0.0, 0.0)[3][1])
+    want = [-math.degrees(math.atan2(low, 5.0)) for low in (aim.MIDDLE, aim.SMALL_MIDDLE, aim.FEET)]
     assert all(abs(a - b) < 0.01 for a, b in zip(up, want)), (up, want)

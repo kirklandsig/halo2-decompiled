@@ -1,7 +1,11 @@
-/* port/graphics/vulkan/check.h: the Vulkan backend's comparison of the card's color and depth images
-   with the software path's pixels in memory at each present (HALO2_PORT_GRAPHICS_CHECK).
-   It counts one-step differences separately because the card's blend unit can round a color byte the other way.
-   Part of graphics_vulkan.c. */
+/* port/graphics/vulkan/check.h compares the card's available color and depth images with the software
+   path's pixels in memory when a drawn frame is presented and HALO2_PORT_GRAPHICS_CHECK is on.
+   It counts one-step differences separately because the card's blend unit can round a color
+   byte the other way. Part of graphics_vulkan.c.
+
+   Start at port_vk_check_frame to see how the backend reads back an image.
+   port_vk_check_pixels finds the differences. port_vk_compared_tell counts images that
+   differ and reports selected examples. */
 
 /* a pixel that differs: the image's word and the memory's */
 struct port_vk_difference
@@ -9,9 +13,11 @@ struct port_vk_difference
 	DWORD column, row, drawn, kept;
 };
 
-/* Classify a depth difference of more than one step by the first matching mark below.
+/* The kinds of a depth difference of more than one step, by the first matching mark below.
+   A mark is a bit that the software path sets in port_close_map where it decided a pixel on
+   a value close to the other side (PORT_CLOSE_ in graphics_raster.h).
    Any draw in the frame can leave a mark at this pixel. Keep the order of the counts
-   starting at PORT_VKP_FAR_ALPHA in pixel_counts.h. */
+   starting at PORT_VKP_APART_ALPHA in pixel_counts.h. */
 enum
 {
 	PORT_VK_BY_ALPHA,        /* the alpha test was within a step of its reference */
@@ -99,7 +105,7 @@ static void port_vk_depth_differs(struct port_vk_compared *found, struct port_vk
 				break;
 		found->depths_far++;
 		found->far_by[kind]++;
-		port_vk_pixel_count[PORT_VKP_FAR_ALPHA + kind]++;
+		port_vk_pixel_count[PORT_VKP_APART_ALPHA + kind]++;
 	}
 	found->stencils += (unsigned long)stencil;
 	found->far |= apart > 1 || stencil;
@@ -136,7 +142,11 @@ static void port_vk_check_pixels(struct port_vulkan_image const *image, unsigned
 	}
 }
 
-/* a frame's comparison counted by the worst that was found, and the first few of each kind told */
+enum { PORT_VK_CHECK_LINES = 8, PORT_VK_CHECK_INTERVAL = 25 };
+
+/* Counts the comparison of one image under the worst difference it found, and writes a line to
+   stderr for the first eight of each kind. For images more than one step apart or with other
+   stencils, every 25th gets a line after that. Does nothing if no pixel differs. */
 static void port_vk_compared_tell(struct port_vulkan_image const *image, struct port_vk_compared const *found)
 {
 	unsigned long const frame = port_graphics.swaps + 1, column = found->first.column, row = found->first.row;
@@ -150,7 +160,7 @@ static void port_vk_compared_tell(struct port_vulkan_image const *image, struct 
 	   includes every one-step difference, regardless of PORT_CLOSE_BLEND. */
 	if (!found->far && !image->depth && found->pixels <= (unsigned long)image->width * image->height / 10000 + 1)
 	{
-		if (port_target_counts.frames_one_step_off++ < 8)
+		if (port_target_counts.frames_one_step_off++ < PORT_VK_CHECK_LINES)
 			fprintf(stderr, "graphics: check: frame %lu: %lu pixels of the colour image are one step from the "
 				"device's memory in a byte, first at %lu, %lu\n", frame, found->pixels, column, row);
 		return;
@@ -158,7 +168,7 @@ static void port_vk_compared_tell(struct port_vulkan_image const *image, struct 
 	/* the same in more pixels */
 	if (!found->far && !image->depth)
 	{
-		if (port_vk_pixel_count[PORT_VKP_FRAMES_ONE_STEP]++ < 8)
+		if (port_vk_pixel_count[PORT_VKP_FRAMES_ONE_STEP]++ < PORT_VK_CHECK_LINES)
 			fprintf(stderr, "graphics: check: frame %lu: %lu pixels of the colour image are one step from the "
 				"device's memory in a byte at most (the pixel stage's filtered and weighed colours), first at "
 				"%lu, %lu\n", frame, found->pixels, column, row);
@@ -167,14 +177,13 @@ static void port_vk_compared_tell(struct port_vulkan_image const *image, struct 
 	/* depths a step apart at most */
 	if (!found->far)
 	{
-		if (port_vk_pixel_count[PORT_VKP_DEPTH_ONE_STEP]++ < 8)
+		if (port_vk_pixel_count[PORT_VKP_DEPTH_ONE_STEP]++ < PORT_VK_CHECK_LINES)
 			fprintf(stderr, "graphics: check: frame %lu: %lu depths of the depth and stencil image are one step "
 				"from the device's memory at most, the stencils the same (the depth from 1/w), first at %lu, %lu\n",
 				frame, found->pixels, column, row);
 		return;
 	}
-	/* More than one step apart or different stencils. Report the first eight, then every 25th. */
-	if ((*different)++ >= 8 && *different % 25)
+	if ((*different)++ >= PORT_VK_CHECK_LINES && *different % PORT_VK_CHECK_INTERVAL)
 		return;
 	fprintf(stderr, "graphics: check: frame %lu: the %s image differs from the device's memory in %lu pixels, "
 		"first at %lu, %lu: %08lx against %08lx", frame, image->depth ? "depth and stencil" : "colour", found->pixels,

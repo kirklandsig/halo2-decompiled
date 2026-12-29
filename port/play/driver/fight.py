@@ -1,20 +1,23 @@
-"""The fight: when one begins, whom it is with, and when it ends. What the hands and feet do in it is in
-shooting.py and steps.py."""
+"""Decide when to fight, which enemy to attack and when to stop.
+Start with Fight.fight. Fight.fight_with lists possible targets. Fight.begins and Fight.fight_done
+decide when the fight starts and ends. shooting.py and steps.py control the hands and feet."""
 import collections
 import math
 
 from driver import levels
-from driver.enemies import AT_ITS_BACK
+from driver.enemies import AT_ITS_BACK, SWARM
 from driver.geometry import flat
 from driver.levels import level3, level7
 from driver.look import LET_GO
 
 FAR = 14.0                  # how far a fight goes after some lives lost at once (set_backs.py, early)
+BLAST_FAR = 16.0            # and with a weapon whose rounds burst, which is for a group before that is near
 # and how near one that does not see the unit is fired at before a room full of them: farther off the shots hit little
 AMBUSH_REACH = 7.3
 # one this near is fought even in the rest after a fight: a blow from behind can kill at once
 CLOSE = 3.0
 CROWD = 3                   # so many that see the unit begin a fight before the first hit
+SWARM_FLOOR = 1.5           # a small creature this far above or below the unit is on another floor
 # ticks a fight lasts at most (three times as long while it does harm), and those of the walk after it
 MOST, REST = 450, 200
 NO_USE = 150                # ticks without harm, the shield at least 0.8, after which a fight may be left
@@ -50,7 +53,7 @@ class Fight:
             return False
         foes, seeing, hidden_count = self.fight_with(tick, pos, f)
         near = max(self.o["fight_near"], levels.NEAR.get(self.goal, 0.0), AMBUSH_REACH if self.ambush(pos) else 0.0,
-                   FAR if self.early() and seeing else 0.0)
+                   self.fight_reach() if seeing and (self.early() or self.holds_blast()) else 0.0)
         if not f.get("on"):
             if not self.begins(tick, pos, f, foes, seeing, near, stand):
                 return False
@@ -87,27 +90,37 @@ class Fight:
 
     # ---- whom
 
+    def fight_reach(self):
+        """How far off an enemy is fought. On the fifth level's platform nothing that bursts is fired."""
+        if self.holds_blast() and self.s.get("on_deck") is None:
+            return BLAST_FAR
+        return FAR if self.early() else self.o["fight_range"]
+
     def left_alone(self, a):
         """Whether an enemy stands where the fight left it alone."""
         return math.dist(a.place, self.s.get("left_alone", {}).get(a.record, (1e9, 0.0, 0.0))) <= 0.5
 
     def fight_with(self, tick, pos, f):
-        """Return the possible targets, those that see the unit, and the number excluded by the sight test.
-        Both lists contain (distance, actor) pairs in order of distance. In the first list, enemies that see
-        the unit come first unless an enemy is within arm's reach. A wall often explains a loss of sight."""
+        """Return the possible targets, those counted as seeing the unit, and the count of enemies that fail
+        the sight test or are unreachable swarm creatures. A wall often explains a loss of sight.
+        The current target counts as seeing the unit for KEEP_SIGHT ticks after it last does.
+        Both lists contain (distance, actor) pairs. Sort by distance. Unless a target is within
+        arm's reach, put the second list first and keep distance order within each group."""
         s, goal, arm = self.s, self.goal, self.o["step_away"]
-        reach, high = FAR if self.early() else self.o["fight_range"], levels.HIGH.get(goal, 3.0)
+        reach, high = self.fight_reach(), levels.HIGH.get(goal, 3.0)
         if goal == "aboard5":
             high = 1.2 if s.get("on_deck") is not None else 2.4         # (its two floors are 1.8 apart)
         if goal in ("last", "aboard5") and self.dry():
             reach = min(reach, 2.2)         # (with nothing to fire only blows are left: the walk goes up to them)
         elif goal in levels.RUN_DRY and (self.dry() or s.get("plate7") and flat(pos, level7.LIFT) > 2.5):
+            # (past everybody but one beside it: with nothing to fire, or away from the middle of the shaft's lift)
             reach = min(reach, 1.2)
         foes = sorted(Near(math.dist(a.place, pos), a) for a in self.wanted(self.foes()))
         foes = [x for x in foes if x.away <= reach and abs(x.actor.place[2] - pos[2]) <= high and
                 not self.left_alone(x.actor) and not self.past_harm(x.actor)]
         ambush = self.ambush(pos)
-        hidden = [x for x in foes if not (ambush and x.away <= AMBUSH_REACH) and self.hidden(x.actor, x.away, tick)]
+        hidden = [x for x in foes if self.out_of_reach(x.actor, pos) or
+                  not (ambush and x.away <= AMBUSH_REACH) and self.hidden(x.actor, x.away, tick)]
         no_use = tuple(levels.ARMOURED.get(goal, ()))
         if goal in level3.UNDYING and not any((self.device(n) or 0.0) >= DOOR_OPENING for n in UNDYING_DOORS):
             no_use += tuple(level3.UNDYING_SQUADS)
@@ -124,10 +137,16 @@ class Fight:
             foes = seeing + [x for x in foes if x not in seeing]
         return foes, seeing, len(hidden)
 
+    def out_of_reach(self, a, pos):
+        """Whether neither a shot nor a blow reaches a small creature of a swarm. They run straight at the unit, and
+        gather on the floor under it if it stands on a walkway. With nothing left to fire a blow goes over them."""
+        return a.squad == SWARM and (self.dry() or abs(a.place[2] - pos[2]) > SWARM_FLOOR)
+
     def target(self, tick, f, foes, seeing, near):
         """Choose a target and return (distance, actor). Keep the previous target if it still qualifies and
         is close enough to the first choice. On the fifth level's platform, a wounded enemy nearby can
-        take priority beyond arm's reach."""
+        take priority beyond arm's reach. Also add what the target has lost since the last sample to "harm", note the
+        tick in "harm_at" and set "dry" back to 0."""
         s, arm, (first_away, _) = self.s, self.o["step_away"], foes[0]
         d, a = foes[0]
         for far, foe in seeing if seeing and first_away > arm else foes:
@@ -170,6 +189,7 @@ class Fight:
                 return False
             self.log("t%d actor %d stood still under %d full bursts and hit nothing: left alone while it stays there" %
                      (tick, a.record, int(f["on_it"])))
+            f["on_it"] = 0
         s.setdefault("left_alone", {})[a.record] = a.place
         return True
 
@@ -196,7 +216,7 @@ class Fight:
         for k in ("turn", "pending", "climb", "rested"):
             s.pop(k, None)
         self.log("%.1f s t%d: a fight begins at %s: %d enemies within %.1f, the first %.1f away%s" % (
-            seconds, tick, self.where(pos), len(foes), FAR if self.early() else self.o["fight_range"], foes[0].away,
+            seconds, tick, self.where(pos), len(foes), self.fight_reach(), foes[0].away,
             ", the shield hit" if tick - s.get("hit_at", -10000) <= 150 else ""))
         return f
 
@@ -217,7 +237,8 @@ class Fight:
     def fight_end(self, tick, why):
         """End an active fight and start the rest period.
         Release the triggers and both sticks and cancel pending commands from the last sample.
-        During a retreat for a low shield, release the triggers and the look stick only.
+        If why is "the shield is low", the words Goals.in_danger gives in a retreat, release the triggers and the look
+        stick only.
         Keep the retreat's first move command in effect."""
         s, f = self.s, self.s.get("fight")
         if not f or not f.get("on"):

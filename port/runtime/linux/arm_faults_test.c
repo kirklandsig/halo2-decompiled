@@ -56,6 +56,10 @@ static int reported(uintptr_t *stack)
 
 int main(void)
 {
+	/* The made-up stack has two pages. A code address stands in the first and
+	   the last word of the first page and in the first word of the second. The
+	   scan stops at the end of the page the stack pointer is in, so it never
+	   reports the word on the second page. */
 	uintptr_t code = (uintptr_t)reported;
 	words[0] = words[page_words - 1] = words[page_words] = code;
 	assert(reported(words) == 2);

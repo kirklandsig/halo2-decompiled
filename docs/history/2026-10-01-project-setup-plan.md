@@ -20,7 +20,7 @@
 
 ## Global Constraints
 
-- **Never commit proprietary files.** That covers game files, XBEs, SDK files, Havok and Bink code, and leaked material. Retail lives in `orig/default.xbe` and the SDK in `sdk/xbox` (or `$XDK_DIR`); both are git-ignored.
+- **Never commit proprietary files.** That covers game files, XBEs, SDK files, the physics library and Bink code, and leaked material. Retail lives in `orig/default.xbe` and the SDK in `sdk/xbox` (or `$XDK_DIR`); both are git-ignored.
 - **The retail XBE's SHA-256 is fixed:** `03215919bb7163259257d361f4c7bf802a7ab12aa85e2689436369b5c427935d`. Tools that read retail check it and stop with a clear message on a mismatch.
 - **Every compile uses the SDK's `bin/vc71` tools,** with `/GL /Gr` plus per-file flags. Every link uses `/LTCG`.
 - **Credit:** code adapted from the Halo CE decompilation is CC0.
@@ -1755,7 +1755,7 @@ In `tools/matching/match.py`'s docstring, add after the first paragraph:
 **Files:**
 - Create:
   - `src/crc.cpp`, `src/game_state_memory.cpp`, `src/random_real_between.cpp`
-  - `src/havok_scenery_map_setup.cpp`, `src/hud_state_allocation.cpp`, `src/first_person_memory.cpp`
+  - `src/physlib_scenery_map_setup.cpp`, `src/hud_state_allocation.cpp`, `src/first_person_memory.cpp`
   - `include/game_state_memory.h`, `include/real_math_types.h`, `include/crc.h`
 - Modify: `config/files.json`
 

@@ -26,6 +26,7 @@ CODE_MOST = CODE_HEAD + 12 * 256    # the "few" build allows the header and 12 p
 
 # Each build gives the test, the compiler options and the source files to rebuild with those options.
 # "soon" and "again" shorten the delay before saving. "again" also tests device loss and recovery.
+# "once" keeps the usual delay, so the device is lost before the first save.
 BOTH = ("graphics_vulkan", "graphics_code")
 PROGRAMS = {"plain": ("levels_test", [], ()),
             "soon": ("levels_test", ["-DPORT_VK_CODE_REST=100"], BOTH),
@@ -97,7 +98,8 @@ class CodeRuns:
 
     @staticmethod
     def finish(p, until):
-        """a started program's end: its status, or "killed" (stopped as the file UNTIL came) or "timeout" in its place"""
+        """Wait for a started program and return its exit status.
+        Kill it and return "killed" once the file UNTIL exists, or "timeout" after 240 seconds."""
         began = time.monotonic()
         while p.poll() is None and time.monotonic() - began < 240:
             if until is not None and until.exists():
@@ -150,11 +152,12 @@ class CodeRuns:
             self.wrong.append(what)
 
     def first_of(self, name, got):
+        """Check that a first start compiled pipelines and gave its first device no saved code."""
         self.check(got["code"].compiled > 0 and got["code"].initial_bytes == 0,
                    "%s: a first start that compiled nothing or was given code: %s" % (name, got["code"]))
 
     def second_of(self, name, got, first):
-        """nothing compiled, and the picture the same"""
+        """Check that a second start compiled nothing, reused the saved code and drew the first start's picture."""
         code = got["code"]
         self.check(code.compiled == 0 and code.hits >= first["code"].compiled and code.initial_bytes > CODE_HEAD,
                    "%s: a second start that compiled what the first had: %s after %s" % (name, code, first["code"]))
@@ -177,7 +180,8 @@ class CodeRuns:
         return first["code"].compiled, times
 
     def off(self):
-        """the setting that keeps no code, and a root folder that is not there"""
+        """Check that HALO2_PORT_DRIVER_CODE=0 neither saves nor loads code.
+        Check too that the port does not create a root folder that is missing."""
         home = self.root("off")
         counts = [self.go(home, "off-%d" % n, HALO2_PORT_DRIVER_CODE="0")["code"] for n in range(2)]
         self.check(all(c.compiled > 0 and not c.initial_bytes and not c.requests for c in counts) and not os.listdir(home),
@@ -207,7 +211,8 @@ class CodeRuns:
         self.second_of("damaged", self.go(home, "mended"), first)
 
     def cards(self):
-        """another card's code is none of this one's"""
+        """Check that a card gets no code saved for another card.
+        A second start on the same card must reuse that card's own code."""
         home = self.root("cards")
         self.first_of("cards", self.go(home, "card", WATCH_CARDS="discrete"))
         other = self.go(home, "card-other", WATCH_CARDS="second")
@@ -215,7 +220,8 @@ class CodeRuns:
         self.second_of("cards", self.go(home, "card-again", WATCH_CARDS="second"), other)
 
     def killed(self):
-        """stopped by force once its code was written: what is there is whole"""
+        """Check that the cache file is whole when the program is killed right after writing it.
+        The next start must find pipelines in the file."""
         home = self.root("killed")
         got = self.go(home, "killed", "soon", until=home / CODE_FILE)
         self.check(got["status"] == "killed", "killed: no code written while the program ran")

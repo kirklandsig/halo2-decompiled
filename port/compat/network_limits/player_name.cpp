@@ -1,12 +1,14 @@
-// The name of a player in a message on the screen. A name has room for 32 letters with its end.
+// Tests that a message on the screen cuts off a player's name that has no end. A name has room for 32 letters with its
+// end.
 
-#include "../../../src/game_engine_event_responses.cpp"
+#include "../../../src/game_rules/game_engine_event_responses.cpp"
 #include "limits.h"
 
 s_record_pool *g_player_records;
 void parse_text_substitutions(word *, long) {}
 
-/* Puts the name of a player whose record is readable no further than the name into a text, and gives its length. */
+/* Returns how many letters the game puts into a text for a player whose name has this many letters. The player's record
+   can be read no further than the end of the name's field. */
 static long letters_shown(long letters)
 {
 	static s_record_pool players;

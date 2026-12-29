@@ -1,14 +1,14 @@
-# port/menus/scripts/variant-vehicles.txt: a scripted gamepad (port/runtime's
-# format) for the seven settings of a variant that need a map with vehicles:
-# how long until a vehicle comes back, and what stands at each kind of place.
-# Two variants of the first game type are made: one gives each of the seven its
-# next value; the other has nothing at any place and a third way for the wait.
-# Then two split screen games are played with each of them on two maps that
-# have all seven kinds of place between them. {variant places NAME} watches the
-# places (measures/). Each step's comment names the screen the press is meant
-# for and, in brackets, the screen id the game source gives it, with the row in
-# focus (port/menus/README.md). Needs the player's executable for the physics
-# library's start-up values.
+# This gamepad script tests two Slayer variants on the Vehicles page in split screen.
+# The seven rows set the wait for a vehicle to return (0x4b), four vehicle choices
+# (0x4c to 0x4f) and two weapon station choices (0x51 and 0x52). No page offers 0x50,
+# so placement kind 5 keeps the map's choice. For "next", move down once per setting.
+# For "none", move down twice for the wait and choose nothing on the other six rows.
+# Play both variants on both maps to cover all seven kinds of place.
+# {variant places NAME} checks placements and waits. NAME pairs the map (first or second)
+# with the variant (next or none). Times count seconds from input start. "press a-button 8" holds A for 8 s.
+# Count the first +N from the level's start ("level mark") and later ones from the previous step.
+# [0xdd 1/7] means screen 0xdd with row 1 of 7 in focus. Needs the player's executable
+# for the physics library's start-up values.
 # menus: --seconds 3600 --game-start --cache menus-game --saves-new vehicles
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

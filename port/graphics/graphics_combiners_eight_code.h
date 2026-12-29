@@ -4,10 +4,13 @@
    instructions that set up the registers. port_mix_write then walks the
    steps, chooses registers for their values and writes each step's bytes. */
 
-/* Emits an AVX or SSE instruction's prefix and opcode. AVX encodes the first source
-   register in the prefix when present. The caller passes -1 when it is absent.
+/* Emits an AVX or SSE instruction's prefix and opcode. The caller emits the operands
+   next, with port_mix_place or as a byte.
+   PREFIX stands for the byte that SSE has ahead of 0x0f: 0 for none, 1 for 0x66, 2 for 0xf3.
+   FIRST is the first source register, which AVX encodes in its prefix, or -1 when it is absent.
    With twice, SSE operations with two sources use the destination as their first source.
-   port_mix_place encodes the other operand relative to ecx for constants or eax for the span, or as a register. */
+   0xc5 begins AVX's prefix of two bytes. 0x84 in the second says that the register operand
+   is one of 0 to 7 and that the vectors have 256 bits. */
 static void port_mix_put(struct port_mix *m, unsigned op, unsigned prefix, int first)
 {
 	if (m->twice)
@@ -23,6 +26,9 @@ static void port_mix_put(struct port_mix *m, unsigned op, unsigned prefix, int f
 	port_code_byte(&m->code, op);
 }
 
+/* Emits an instruction's operands: register INTO, and value AT where it is now. That is a
+   register, the number pool (relative to ecx), or the span's registers and the kept slots
+   behind them (relative to eax). For a store, INTO is the register that is stored. */
 static void port_mix_place(struct port_mix *m, int into, int at)
 {
 	struct port_mix_value const *v = &m->v[at];
@@ -44,9 +50,11 @@ static void port_mix_place(struct port_mix *m, int into, int at)
 	}
 }
 
-/* Chooses a register for a new value outside the keep mask, preferably an empty one.
+/* Returns a register for a new value outside the keep mask, preferably an empty one.
    Otherwise it takes the register whose next use is farthest away, counting
-   the distance three times for a value already in memory. */
+   the distance three times for a value already in memory. If memory does not have the
+   value that was there, the function first emits a store to a kept slot.
+   The mask must leave out at least one of the eight registers. */
 static int port_mix_register(struct port_mix *m, unsigned keep)
 {
 	int r, best = -1, far = -1;
@@ -84,7 +92,8 @@ static int port_mix_register(struct port_mix *m, unsigned keep)
 	return best;
 }
 
-/* the value into a register, if it is in none */
+/* Returns the register that holds value AT. If none does, it first emits a load
+   into a register outside the keep mask. */
 static int port_mix_load(struct port_mix *m, int at, unsigned keep)
 {
 	struct port_mix_value *v = &m->v[at];
@@ -178,7 +187,11 @@ static int port_mix_write_pick(struct port_mix *m, int const of[3])
 	return into;
 }
 
-/* a sum, a difference, a product or a bound */
+/* Emit a sum, difference, product or bound and return its result register.
+   The result can reuse a register that this instruction reads for the
+   last time. Save the second operand's original register in before so
+   port_mix_place can still encode the read. Restore the new assignment
+   from after once the instruction is complete. */
 static int port_mix_write_arithmetic(struct port_mix *m, struct port_mix_step const *step, unsigned op, int const of[3])
 {
 	static unsigned char const codes[] = {
@@ -195,7 +208,8 @@ static int port_mix_write_arithmetic(struct port_mix *m, struct port_mix_step co
 	}
 	first = port_mix_load(m, x, port_mix_held(m, y));
 	/* the operands no later step reads give their registers up
-	   before the result takes one */
+	   before the result takes one. Their kept slots wait for
+	   port_mix_let_go, since this step may still read an operand there */
 	before = m->v[y].held;
 	keep = (1u << first) | port_mix_held(m, y);
 	for (k = 0; k < 2; k++)
@@ -224,7 +238,7 @@ static int port_mix_write_arithmetic(struct port_mix *m, struct port_mix_step co
 	return into;
 }
 
-/* the steps' code */
+/* Writes the code of each step in order. Stops early once m->failed is set. */
 static void port_mix_write(struct port_mix *m)
 {
 	int i;
@@ -255,10 +269,11 @@ static void port_mix_write(struct port_mix *m)
 
 /* port_mix_moved updates the address of the number pool after a cached
    program moves to another region. The pool starts at the new region.
-   The first two instructions load the span's registers from [esp + 4]
-   into eax and the output colors from [esp + 8] into edx. The next
-   instruction loads ecx with the pool address. Its address field starts
-   9 bytes from the first instruction. */
+   The first two instructions load pointers from the stack. The pointer
+   at [esp + 4] goes into eax and points to the span's registers.
+   The pointer at [esp + 8] goes into edx and points to the output colors.
+   The next instruction loads ecx with the pool address. Its address
+   field starts 9 bytes from the first instruction. */
 #define PORT_MIX_ECX 9
 
 static void port_mix_moved(unsigned char *region, unsigned start)
@@ -267,8 +282,9 @@ static void port_mix_moved(unsigned char *region, unsigned start)
 	memcpy(region + start + PORT_MIX_ECX, &numbers, sizeof(numbers));
 }
 
-/* the numbers the steps read, each in eight lanes from the region's start;
-   0 when there are too many */
+/* Writes the constants that the steps read to the region's start, each in
+   eight lanes, and sets each one's home to its place there. Returns 1, or 0
+   when there are more than PORT_MIX_NUMBERS. */
 static int port_mix_pool(struct port_mix *m, unsigned char *region)
 {
 	int i, k, lane;
@@ -292,9 +308,13 @@ static int port_mix_pool(struct port_mix *m, unsigned char *region)
 	return 1;
 }
 
-/* Write the constants and machine code into region. Set *start to the
-   byte offset of the first instruction. Return the total bytes used,
-   including the constants and padding, or 0 if the program does not fit.
+/* Write the constants and machine code into region. The caller must
+   provide room for PORT_MIX_NUMBERS vectors of eight floats each,
+   rounded up to a multiple of 64 bytes. The writer fills the constant
+   pool and its padding before it checks the space for instructions.
+   Set *start to the byte offset of the first instruction. Return the
+   total bytes used, including the constants and padding, or 0 if the
+   program does not fit.
    When twice is set, emit SSE4.1 code for four pixels. The caller runs
    it on the first half of each register and then on the second half. */
 static unsigned port_mix_write_code(struct port_mix *m, unsigned char *region, size_t bytes, unsigned *start, int twice)
@@ -312,9 +332,9 @@ static unsigned port_mix_write_code(struct port_mix *m, unsigned char *region, s
 	m->code.at = region + *start;
 	m->code.end = region + bytes;
 	m->code.failed = 0;
-	port_code_u32_le(&m->code, 0x0424448bu);
-	port_code_u32_le(&m->code, 0x0824548bu);
-	port_code_byte(&m->code, 0xb9);
+	port_code_u32_le(&m->code, 0x0424448bu);   /* mov eax, [esp + 4]: the span's registers */
+	port_code_u32_le(&m->code, 0x0824548bu);   /* mov edx, [esp + 8]: the output colors */
+	port_code_byte(&m->code, 0xb9);            /* mov ecx, the pool's address (PORT_MIX_ECX) */
 	port_code_u32_le(&m->code, (uint32_t)(uintptr_t)region);
 	port_mix_write(m);
 	/* ret, with vzeroupper first for AVX */

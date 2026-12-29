@@ -1,0 +1,208 @@
+/* port/runtime/gamepad_ports_test.cpp: which of the game's four ports a
+   gamepad gets on Linux, at first and when it comes back (gamepad_evdev.c),
+   and how the search goes through the devices in its folder
+   (gamepad_evdev_search.c).
+
+   Two pads of one model differ only in their own number and in the socket
+   they are plugged into. If the backend mixed them up, two players would
+   trade places when their pads come back. The pads are stand-ins
+   (test_stand_in_pads.h).
+
+   Start at main for the order of the checks. The search stays off for the
+   first of them. check_flood leaves a stream in the first port that never
+   runs dry, so all that follows also shows that such a stream does not hold
+   the others up. */
+
+#include "test.h"
+#include "test_root.h"
+#include "test_stand_in_pads.h"
+
+extern "C" unsigned int __cdecl alarm(unsigned int seconds);
+
+/* a pad with A and one stick, and the model number that the two of a pair share */
+#define PAD(name, model) name, 0x7000, model, 0, {BTN_A}, false, {{ABS_X, -32768, 32767, 0, 0, 0}, {ABS_Y, -32768, 32767, 0, 0, 0}}, \
+	{{A, 0, EV_KEY, BTN_A, 1}}
+
+static const kind g_radio_one = { PAD("a wireless pad", 1), "00:00:5e:00:53:01", "the same radio" };
+static const kind g_radio_two = { PAD("another of the same kind", 1), "00:00:5e:00:53:02", "the same radio" };
+static const kind g_radio_new = { PAD("a third one", 1), "00:00:5e:00:53:03", "the same radio" };
+/* no number of their own (some drivers give an empty one) */
+static const kind g_wired_left = { PAD("a wired pad", 2), NULL, "usb-1/input0" };
+static const kind g_wired_right = { PAD("another in the next socket", 2), "", "usb-2/input0" };
+/* the maker gave each the same number */
+static const kind g_same_left = { PAD("a pad with a number that others have too", 3), "0000000001", "usb-1/input0" };
+static const kind g_same_right = { PAD("one of these others", 3), "0000000001", "usb-2/input0" };
+static const kind g_numbered_here = { PAD("a wired pad with a number", 4), "00:00:5e:00:53:04", "usb-1/input0" };
+static const kind g_numbered_there = { PAD("the same pad in another socket", 4), "00:00:5e:00:53:04", "usb-3/input0" };
+static const kind g_beside = { PAD("a pad beside a stream that never runs dry", 5) };
+
+static const kind g_keyboard = { "a keyboard", 0x7000, 6, 0, {KEY_ENTER, KEY_A}, false, {}, {} };
+static const kind g_tilted = { "a pad whose right stick is pushed", 0x7000, 7, 0, {BTN_A}, false, {{ABS_RX, -32768, 32767, 0, 0, 0}}, {} };
+
+static const char *const g_call = "port_evdev_attach";
+static stand_in *const g_pads = g_stand_ins;
+
+static void both_out(void)
+{
+	pull_out(&g_pads[0]);
+	pull_out(&g_pads[1]);
+	ports(0);
+}
+
+/* Two pads come, go together and come back in the other order. They stay in
+   the first two ports. */
+static void check_reverse_order(const kind *one, const kind *two, const char *what)
+{
+	const bool came = plug_in(&g_pads[0], one) == 0 && plug_in(&g_pads[1], two) == 1 && ports_stay(3);
+	both_out();
+	const bool two_back = plug_in(&g_pads[1], two) == 1, one_back = plug_in(&g_pads[0], one) == 0;
+	TEST_CHECK(g_call, what, came && two_back && one_back && ports_stay(3));
+}
+
+static void check_wireless_pads(void)
+{
+	check_reverse_order(&g_radio_one, &g_radio_two, "two pads of one kind that go together and come back in the other order keep their ports");
+	both_out();
+	TEST_CHECK(g_call, "the second player's pad comes back to the second player's port while the first's is away",
+		plug_in(&g_pads[1], &g_radio_two) == 1 && ports_stay(2));
+	const int new_port = plug_in(&g_pads[2], &g_radio_new);
+	TEST_CHECK(g_call, "a pad not seen before takes the lowest free port, and one whose port is taken the next",
+		new_port == 0 && plug_in(&g_pads[0], &g_radio_one) == 2 && ports_stay(7));
+	pull_out(&g_pads[2]);
+	both_out();
+}
+
+static void check_wired_pads(void)
+{
+	check_reverse_order(&g_wired_left, &g_wired_right,
+		"two wired pads with no number of their own keep their ports by where they are plugged in");
+	both_out();
+	check_reverse_order(&g_same_left, &g_same_right,
+		"two pads with one and the same number keep their ports by where they are plugged in");
+	both_out();
+	const bool came = plug_in(&g_pads[0], &g_same_left) == 0 && plug_in(&g_pads[1], &g_numbered_here) == 1;
+	both_out();
+	TEST_CHECK(g_call, "a pad with a number of its own keeps its port in another socket too",
+		came && plug_in(&g_pads[1], &g_numbered_there) == 1 && ports_stay(2));
+	pull_out(&g_pads[1]);
+	ports(0);
+}
+
+/* Checks that another pad can connect and send a button press and that
+   port_gamepad_stop_rumble returns while the first stream stays readable.
+   /dev/zero supplies an endless stream of empty reports. */
+static void check_flood(void)
+{
+	const int flood = port_evdev_attach(open("/dev/zero", 0));
+	TEST_CHECK(g_call, "beside a stream that never runs dry another pad plugs in",
+		flood == 0 && plug_in(&g_pads[0], &g_beside) == 1 && ports_stay(3));
+	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 1, XDEVICE_NO_SLOT, NULL);
+	report(&g_pads[0], EV_KEY, BTN_A, 1);
+	TEST_CHECK(g_call, "and is read: its button reaches the game", wait_for_act(pad, &g_beside.acts[0]));
+	port_gamepad_stop_rumble();
+	TEST_CHECK("port_gamepad_stop_rumble", "returns with such a stream plugged in (it needs the backend's lock)", true);
+	XInputClose(pad);
+	unplug_and_wait_for_ports(&g_pads[0], 1);
+}
+
+enum { DEVICES = 70, FIRST_NUMBER = 100 };
+
+/* Waits until the search has asked the first COUNT devices who they are, at
+   most four seconds (it searches once a second). Returns how many it has
+   asked just once, and in *IN_ORDER how many of them had their turn by their
+   number. */
+static int asked_once(int count, int *in_order)
+{
+	int once = 0;
+	for (long i = 0; i < 4000 && g_turns < count; i++)
+		Sleep(1);
+	*in_order = 0;
+	for (int i = 0; i < count; i++)
+	{
+		once += g_pads[i].asked == 1;
+		*in_order += g_pads[i].turn == i + 1;
+	}
+	return once;
+}
+
+/* Many devices are no gamepads. Each look at one opens it, so the search has to
+   leave alone those that it knows. */
+static void check_other_devices(const char *folder)
+{
+	int in_order;
+	g_turns = 0;
+	for (int i = 0; i < DEVICES; i++)
+		lay_down(&g_pads[i], &g_keyboard, folder, FIRST_NUMBER + i);
+	asked_once(DEVICES, &in_order);
+	Sleep(2400); /* two more searches */
+	const int once = asked_once(DEVICES, &in_order);
+	printf("NOTE  %d of %d devices looked at once, %d in the order of their numbers\n", once, DEVICES, in_order);
+	TEST_CHECK(g_call, "the search opens each of 70 devices that are no gamepads once, not every second", once == DEVICES);
+	TEST_CHECK(g_call, "and takes them by their numbers", in_order == DEVICES);
+	for (int i = 0; i < DEVICES; i++)
+		unlink_from_folder(folder, FIRST_NUMBER + i);
+	Sleep(1500);
+	link_in_folder(&g_pads[0], folder, FIRST_NUMBER);
+	for (long i = 0; i < 4000 && g_pads[0].asked < 2; i++)
+		Sleep(1);
+	TEST_CHECK(g_call, "a device that went and came again is looked at again (its number may be another's now)", g_pads[0].asked == 2);
+	unlink_from_folder(folder, FIRST_NUMBER);
+	/* (their terminals stay open: the next ones would get the same numbers, and the search knows those for no gamepads) */
+}
+
+/* Is the right stick of the pad in this port at PLACE? */
+static bool tilted_to(int port, long place)
+{
+	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, port, XDEVICE_NO_SLOT, NULL);
+	bool there = false;
+	for (long i = 0; i < 1500 && !there; i++)
+	{
+		there = SUCCEEDED(XInputGetState(pad, &g_state)) && g_state.Gamepad.sThumbRX == place;
+		if (!there)
+			Sleep(PAD_POLL_MS);
+	}
+	XInputClose(pad);
+	return there;
+}
+
+/* The search finds two pads at once, as at the game's start. By their letters
+   event10 comes before event9, and the folder lists the newest first. */
+static void check_two_found_together(const char *folder)
+{
+	enum { NINE = 9, PLACE = 1000 }; /* (the stick's place tells which is which) */
+	for (int i = 0; i < 2; i++)
+	{
+		open_terminal(&g_pads[i], &g_tilted);
+		g_pads[i].axis_values[ABS_RX] = PLACE + i;
+	}
+	for (int i = 0; i < 2; i++)
+		link_in_folder(&g_pads[i], folder, NINE + i);
+	TEST_CHECK(g_call, "two pads found together: event9 gets the lower port, event10 the next",
+		ports_stay(7) && tilted_to(1, PLACE) && tilted_to(2, PLACE + 1));
+}
+
+int main()
+{
+	char folder[300];
+	test_own_root();
+	snprintf(folder, sizeof(folder), "%s/input", getenv("HALO2_PORT_ROOT"));
+	mkdir(folder, 0755);
+	setenv("HALO2_PORT_INPUT_DIR", folder, 1);
+	setenv("HALO2_PORT_GAMEPADS", "0", 1); /* none is searched for yet */
+	/* A backend that keeps its lock (a fault) would hold this test up for
+	   good. The host's alarm ends it after two minutes; it takes seconds. */
+	alarm(120);
+	XInitDevices(0, NULL);
+#ifdef HOST_IOCTL
+	check_wireless_pads();
+	check_wired_pads();
+	check_flood();
+	setenv("HALO2_PORT_GAMEPADS", "", 1);
+	check_other_devices(folder);
+	check_two_found_together(folder);
+#else
+	TEST_CHECK(g_call, "test.py names the backend's ioctl (HOST_IOCTL), so the stand-ins answer", false);
+#endif
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	return test_failures != 0;
+}

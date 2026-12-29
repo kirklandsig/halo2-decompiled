@@ -6,7 +6,8 @@
    The code is straight-line code for one group of four vertices, run for each group of the block in turn (ebx: the
    group's rows; esi: the groups left). Each product and sum takes its operands in the loops' order
    (graphics_program_rows.c), the first operand the one in the result's register. Where a product with zero
-   may give a NaN instead of zero, port_row_code_run can send the block back through the loops:
+   may give a NaN instead of zero, port_row_code_run can send the block back through the loops.
+   How the code reads, makes and stores the parts:
    - an operand is read where it lies: its row, or the constant's own memory made four-wide (the constants change
      between draws, their places do not), or no memory for a part that is always 0; its sign flipped only where the step
      negates it;
@@ -57,7 +58,9 @@ static inline void port_rc_word(struct port_row_writer *c, DWORD value)
 	c->at += 4;
 }
 
-/* operation xmm, from (two registers) */
+/* operation xmm, from (two registers). The third byte names the operands (x86 calls it ModRM), with xmm in bits
+   3 to 5: 0xc0 is for two registers, 0x83 for ebx plus an offset (port_rc_row), 0x05 for an address alone
+   (port_rc_address) */
 static void port_rc_registers(struct port_row_writer *c, unsigned op, unsigned xmm, unsigned from)
 {
 	port_rc_byte(c, 0x0f);
@@ -65,8 +68,8 @@ static void port_rc_registers(struct port_row_writer *c, unsigned op, unsigned x
 	port_rc_byte(c, 0xc0 | (xmm << 3) | from);
 }
 
-/* operation xmm with a row of the group (from ebx; a store: the row takes
-   xmm), and with a number of its own address */
+/* operation xmm with a row of the group, addressed from ebx. A store writes xmm to the row.
+   port_rc_address does the same with the memory at a fixed address */
 static void port_rc_row(struct port_row_writer *c, unsigned op, unsigned xmm, int row)
 {
 	port_rc_byte(c, 0x0f);
@@ -108,7 +111,7 @@ static struct port_rc_source port_rc_operand(struct port_row_writer *c, int k, i
 	source.negate = _mm_movemask_ps(s->sign[k]) != 0;
 	if (row >= PORT_ROW_ZERO && row < PORT_ROW_ZERO + 4)
 		return source;
-	if (row >= PORT_ROW_CONSTANT && row < PORT_ROW_CONSTANT + 4 && s->constant == 1)
+	if (row >= PORT_ROW_CONSTANT && row < PORT_ROW_CONSTANT + 4 && s->constant == PORT_STEP_CONSTANT_OWN)
 	{
 		if (s->constant_index >= 0 && s->constant_index < PORT_VERTEX_CONSTANTS)
 			source.constant = &port_graphics.vertex_constants[s->constant_index][row - PORT_ROW_CONSTANT];
@@ -119,7 +122,7 @@ static struct port_rc_source port_rc_operand(struct port_row_writer *c, int k, i
 		/* temporary 12: output 0 itself, at a step that says so */
 		if (!s->position)
 			c->refused = 1;
-		row += PORT_ROW_OUTPUT - PORT_ROW_POSITION;
+		row = port_row_holding(row);
 	}
 	source.row = row;
 	return source;
@@ -144,8 +147,9 @@ static void port_rc_load(struct port_row_writer *c, unsigned xmm, int k, int i)
 		port_rc_address(c, PORT_RC_XOR, xmm, &port_row_code_sign);
 }
 
-/* operation xmm with an operand's part, through spare where it is not a
-   row as it lies */
+/* Writes an instruction that combines xmm with part i of operand k.
+   The instruction reads an unnegated row directly. For any other source,
+   the code first loads the value into the spare register. */
 static void port_rc_with(struct port_row_writer *c, unsigned op, unsigned xmm, int k, int i, unsigned spare)
 {
 	struct port_rc_source const source = port_rc_operand(c, k, i);
@@ -436,9 +440,8 @@ static struct port_rc_rows port_rc_rows_of(struct port_row_step const *s, int is
 {
 	unsigned const mask = is_scalar ? s->scalar_mask : s->vector_mask;
 	struct port_rc_rows to;
-	int i, first = is_scalar ? s->scalar_row : s->vector_row;
-	if (first == PORT_ROW_POSITION)
-		first = PORT_ROW_OUTPUT;
+	int const first = port_row_holding(is_scalar ? s->scalar_row : s->vector_row);
+	int i;
 	for (i = 0; i < 4; i++)
 	{
 		unsigned const bit = 8u >> i;
@@ -559,7 +562,11 @@ static int port_rc_straight(struct port_row_writer *c, struct port_rc_rows const
 	return 1;
 }
 
-/* the vector result, to its rows */
+/* Writes instructions to compute the vector result and store its parts in their rows.
+   Store each part immediately if the check finds no possible row conflict anywhere in the vector.
+   A dot product always allows this because the sum is complete before the first store.
+   Otherwise, keep parts x through w in xmm3 through xmm6 until all reads are done.
+   This leaves xmm7 free to hold the scalar result. */
 static void port_rc_vector_result(struct port_row_writer *c)
 {
 	struct port_row_step const *s = c->step;
@@ -588,7 +595,7 @@ static void port_rc_step(struct port_row_writer *c)
 	struct port_rc_rows const to = port_rc_rows_of(s, 1);
 	unsigned const scalar = 7;
 	int i, in_scratch = 0;
-	if (s->constant == 2)
+	if (s->constant == PORT_STEP_CONSTANT_INDEXED)
 		port_rc_indexed(c, (int)s->constant_index);
 	if (s->scalar_parts)
 		in_scratch = port_rc_scalar(c, scalar);
@@ -619,8 +626,11 @@ static void port_rc_look(struct port_row_writer *c)
 	/* Follow port_row_results in graphics_program_rows.c. Only fog and point size use a single part. */
 	static unsigned char const results[] = { 0, 3, 4, 9, 10, 11, 12, 7, 8, PORT_OUTPUT_FOG, PORT_OUTPUT_POINT_SIZE };
 	enum { RESULTS = sizeof(results) / sizeof(results[0]), WHOLE = RESULTS - 2 };
+	/* PORT_PROGRAM_PLACE has one result, the position (results[0]). PORT_PROGRAM_REST has all the others. */
+	int const first = port_row_shape.part == PORT_PROGRAM_REST ? 1 : 0;
+	int const end = port_row_shape.part == PORT_PROGRAM_PLACE ? 1 : RESULTS;
 	int k, i, n = 0;
-	for (k = 0; k < RESULTS; k++)
+	for (k = first; k < end; k++)
 	{
 		if (results[k] && !(port_row_shape.outputs & (1u << results[k])))
 			continue;

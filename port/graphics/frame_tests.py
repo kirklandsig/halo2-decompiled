@@ -32,9 +32,10 @@ EVERY_MODES = ("headless-every", "vulkan-every", EVERY_CHECK_MODE)
 # the frame file's notes alone, every frame, in frame_test.cpp: no picture written, the last presented frame's notes
 # left, no temporary file
 NOTES_MODE = "headless-notes"
-# A run of each frame test with a part of the backend's rings for each command buffer and the corners' part so small
-# (8,192 bytes) that it is used up every few triangles: the commands go on to the card without a wait and
-# the other buffer takes the next ones. The notes count these turns
+# Run each frame test with a ring part that is used up every few triangles. The rings are the backend's buffers for
+# triangle corners, uniform slots and texels. In this run each command buffer has its own part of them (vulkan/state.h).
+# TURNS_ROOM is the size in bytes of a part for the corners. When it is used up, the commands go on to the card
+# without a wait and the other command buffer takes the next ones. The notes count these turns.
 TURNS_MODE = "vulkan-turns"
 TURNS_ROOM = 8192
 VERTEX_MODES = ("headless-vertex-words", "headless-vertex-check")
@@ -109,8 +110,10 @@ def frame_times_fine(path, mode):
     """Check the HALO2_PORT_GRAPHICS_TIMES file. Return (success, report text).
 
     Rows must run from frame 1 through at least FRAME_FILE_NUMBER. Each frame's times
-    must add up to its total, allowing for rounding to whole microseconds; with the
-    second thread on they may be more, as it works beside the game.
+    must add up to its total, allowing for rounding to whole microseconds.
+    The second thread can work alongside the game, so the sum can exceed the total.
+    This check allows that excess whenever HALO2_PORT_SECOND_THREAD has a nonempty
+    value, even "0", which turns the thread off.
     Check drawing time, device waits and render passes against the selected backend.
     The cpu column measures the presenting thread's own processor time in microseconds."""
     try:
@@ -158,7 +161,9 @@ def frame_times_fine(path, mode):
     return fine, words if fine else "FAILS (%s)" % words
 
 
-# Both reports describe these modes. The comparison also names the plain and checked Vulkan runs.
+# What each mode changes, in words for the report. FrameTest.frame adds them to a run's own line. run_names uses them
+# where runs are compared, with words of its own for the plain, checked and host blend runs on Vulkan.
+# HOST_BLEND_DESCRIPTION is for the lines about the host blend run alone.
 HOST_BLEND_DESCRIPTION = "the host device's blend (as on a host without ordered attachment reads)"
 MODE_DESCRIPTIONS = {
     "headless-one-thread": "one drawing thread",
@@ -209,7 +214,8 @@ class Run:
     """one run of a frame test: what it is given, then (look) what it left"""
 
     def __init__(self, stem, mode, number=FRAME_FILE_NUMBER):
-        """Remove the run's old output files. NUMBER selects the frame in numbered runs."""
+        """Choose the run's output files and put its settings in self.env. Old output files are removed.
+        NUMBER selects the frame in numbered runs."""
         self.mode = mode
         name = "%s-%s" % (stem, mode)
         self.frame_file = OUT / (name + ".bmp")
@@ -297,7 +303,7 @@ class Run:
         return (self.note("frame\t") or [0])[0]
 
     def checks(self, *kinds):
-        return [check for kind in kinds for check in self.result["calls"].get(kind, [])]
+        return [check for kind in kinds for check in self.result["checks"].get(kind, [])]
 
     def left_over(self):
         """the names of the temporary files still there"""
@@ -344,7 +350,7 @@ class FrameTest:
     # ---- the runs ----
 
     def run(self, mode):
-        """a run's settings, or None where this test has no such run"""
+        """Prepare the Run for this mode without starting it. Return None where this test has no such run."""
         if mode in EVERY_MODES + (NOTES_MODE,) and self.stem != "frame_test" or \
                 mode == DRAWN_MODE and not self.only_drawn or \
                 mode in SETTING_MODES and self.stem not in SETTING_MODES[mode][0]:
@@ -393,7 +399,8 @@ class FrameTest:
             self.frame(run)
 
     def frame(self, run):
-        """the run's checks, and its frame file: the test's own frame"""
+        """Check a run that saves frame FRAME_FILE_NUMBER. Every check the program printed must pass, and the file
+        must match that frame's size and checksum. Keep the run and its COUNTED numbers for compare."""
         if run.mode in VERTEX_MODES or run.mode == "headless":
             self.vertex_stage(run)
         if run.mode == "headless":
@@ -471,7 +478,8 @@ class FrameTest:
             if fine else "FAILS (state %r, %d presented, said %r, answers %r)" % (state, presented, said[:3], answers)))
 
     def times(self, run):
-        """where each frame's time went, and the copies back to the memory: by what asked for them they add up to all"""
+        """Check the timing of each frame. Check that the counts for each cause of a copy
+        from the backend's image to memory add up to the total number of copies."""
         fine, what = frame_times_fine(run.times_file, run.mode)
         total, by = run.note("copies of the backend's image to the memory\t"), run.note("of them, by what asked: a lock,")
         summed = bool(total) and bool(by) and total[0] == sum(by)
@@ -480,9 +488,11 @@ class FrameTest:
             "FAILS (%r, %r)" % (total, by)))
 
     def presents(self, run):
-        """On Vulkan the present gives the frame's commands to the card without a wait. (The frame written to the file is read
-        back, with a wait; and a test that reads its frame back before each present leaves nothing to give, so the count is
-        summed over the frame tests.) With the check every present waits; the headless device gives none"""
+        """Check the note that counts the presents whose commands went to the card without a wait.
+        The plain Vulkan run must have the note, but its count may be 0: a test that reads its frame back before each
+        present leaves nothing to give, and the frame written to the file is read back with a wait. run_frame_tests
+        therefore checks the sum over the frame tests. With the check every present waits, and the headless device
+        gives none, so in those runs all three numbers of the note must be 0."""
         given = run.note("presents whose commands went to the host device without a wait")
         if run.mode == "vulkan":
             self.given = given[0] if given else None
@@ -504,6 +514,7 @@ class FrameTest:
         The tests end in order 13, 23. The game calls read them in reverse order.
         Each read gives the test index, pixel count and number of outstanding queries.
         Expect 2,800 pixels for index 23 and 60,800 for index 13, with no queries outstanding.
+        Each test submits and draws one quad of two triangles. Its totals must survive until the read.
         A test can end before its count arrives. The software queue may still hold its draws,
         or the device may still have queries to read from the card."""
         try:
@@ -513,7 +524,8 @@ class FrameTest:
         ends = [row for row in rows if row[0] == "end"]
         reads = [(int(row[2]), int(row[4]), int(row[6])) for row in rows if row[0] == "read"]
         late = sum(1 for row in ends if len(row) > 6 and row[6] != "0")
-        fine = len(ends) == 2 and reads == [(23, 2800, 0), (13, 60800, 0)]
+        draws = all(row[7:10] == ["1", "2", "1"] for row in rows if row[0] in ("end", "read"))
+        fine = len(ends) == 2 and reads == [(23, 2800, 0), (13, 60800, 0)] and draws
         self.visibility_late[run.mode] = late if fine else None
         self.record_check(fine, "visibility log (%s, %s): %s" % (
             self.test, run.mode, "2 tests ended (%d of them with a count still to come), read as 2,800 and 60,800 pixels" % late
@@ -551,8 +563,11 @@ class FrameTest:
                 number, presented, written, run.frame_file.exists(), alone, left, run.result["status"])))
 
     def vertex_stage(self, run):
-        """the vertices that draws through indices took from their own earlier runs (taken, run again by the check,
-        different), and those run by the decoded program and by the words' interpreter both (and different)"""
+        """Check how many vertices the run reused and how many it ran both ways.
+        reuse counts the vertices that draws through indices took from the draw's own earlier run, those the check ran
+        again and those that differed. plan counts the vertices run by both the decoded program and the words'
+        interpreter (docs/words.md), and those that differed. The plain run compares none. The run by the words reuses
+        none either. The check's run compares every reused vertex, and nothing may differ."""
         reuse = run.note("vertices of draws through indices taken from")
         plan = run.note("vertices run by the decoded program and by the words'")
         if run.mode == "headless":
@@ -600,9 +615,11 @@ class FrameTest:
             if fine else "FAILS (frame %d of %r: %s, exit %s)" % (number, self.only_drawn, how, run.result["status"])))
 
     def every_file(self, run):
-        """The file left at the end is the frame its notes name (on Vulkan the pixels come a present later than the notes were
-        built), a later frame than the first (which the presenting thread writes), with no temporary file left. The headless
-        runs' frames come from copies made in the software path's queue; the check compares each with the memory after a wait"""
+        """Check that the final picture matches the frame its notes name and no temporary file remains.
+        The presenting thread writes the first frame. The final picture must show a later frame.
+        On Vulkan the pixels can arrive at the same presentation as the notes or at a later one.
+        Headless runs must queue at least one frame copy. EVERY_CHECK_MODE waits for the
+        queued work and compares each queued copy with memory."""
         number, written, left = run.noted_frame(), (run.note("frame files written\t") or [0])[0], run.left_over()
         held = run.holds(number)
         fine = held and number >= 2 and written >= 2 and not left and run.whole
@@ -819,7 +836,8 @@ class FrameTest:
             "left out at the draws (%d times)" % (len(self.window_off), self.answers_left_out)))
 
     def same_files(self):
-        """every run's frame file is the headless device's, byte for byte"""
+        """Compare the available files for FRAME_FILE_NUMBER byte for byte with the plain headless file.
+        The headless file must exist. frame() checks each run for a missing picture."""
         files = {mode: run.frame_file.read_bytes() for mode, run in self.runs.items() if run.frame_file.exists()}
         plain = files.get("headless")
         same = plain is not None and all(data == plain for data in files.values())

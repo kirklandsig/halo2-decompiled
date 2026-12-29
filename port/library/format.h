@@ -8,9 +8,9 @@
 
 typedef unsigned char byte;
 typedef unsigned long dword;
-typedef void *(__stdcall *block_allocate)(void *, long, long);
-typedef void (__stdcall *block_free)(void *, void *);
-typedef dword (__stdcall *block_checksum)(dword, const byte *, dword);
+typedef void *(__stdcall *block_allocate)(void *opaque, long count, long size);
+typedef void (__stdcall *block_free)(void *opaque, void *address);
+typedef dword (__stdcall *block_checksum)(dword checksum, const byte *buffer, dword size);
 
 dword __stdcall zlib_output_checksum_update(dword checksum, const byte *buffer, dword size)
 	__asm__("?zlib_output_checksum_update@@Y" PORT_CC("G") "KKPBEK@Z");
@@ -31,8 +31,10 @@ enum {
    The distance symbols run from 0 through distance_codes - 1. */
 enum { end_symbol = 256, first_length = 257, last_length = 285, distance_codes = 30 };
 
-/* first is the smallest value in the range. Read extra bits after the code
-   and add their unsigned value to first to get the length or distance. */
+/* The lengths or distances that one symbol stands for. first is the smallest
+   value in the range. extra is the number of bits to read after the code. Add
+   their unsigned value to first to get the length or distance.
+   length_range begins with symbol first_length, distance_range with symbol 0. */
 struct code_range {
 	unsigned short first;
 	byte extra;

@@ -1,4 +1,4 @@
-/* Starts, pauses and stops the game inside an app. app.h declares the calls.
+/* Starts, pauses, closes and stops the game inside an app. app.h declares the calls.
    Start with port_start, then follow start_monitor to run_game. The monitor thread loads
    the game below 4 GB, runs it and unloads it. It owns the game's image from load to unload.
    Status and log readers use only the session, which stays alive after the image is gone.
@@ -116,7 +116,7 @@ static int start_monitor(const struct port_setting_pair *settings, size_t count)
 		return 0;
 	app.progress = (struct port_progress){.state = PORT_STARTING};
 	app.last[0] = app.kept.sound[0] = app.kept.films[0] = app.kept.packs[0] = 0;
-	app.pause = app.stop = app.worker_failed = 0;
+	app.pause = app.close = app.stop = app.worker_failed = 0;
 	app.began = port_monotonic_ns();
 	app.pause_start = app.paused_duration = 0;
 	return !pthread_create(&monitor, NULL, run_game, NULL);
@@ -196,6 +196,13 @@ struct port_progress port_status(void)
 	return progress;
 }
 
+/* Whether there is a running game to ask for something: it has started, no stop is requested and it has not ended.
+   The caller holds the lock. */
+static int can_be_asked(void)
+{
+	return started && !app.stop && app.progress.state != PORT_ENDED;
+}
+
 /* Requests a pause or a resume and returns zero when the game reaches the requested state.
    Returns -1 if the game has not started, a stop is requested or the game ends.
    The game acknowledges a pause at a frame boundary. The host serializes control calls. */
@@ -204,16 +211,16 @@ static int set_paused(int pause)
 	if (!pause)
 		forget_tilt();
 	pthread_mutex_lock(&app.lock);
-	if (!started || app.stop || app.progress.state == PORT_ENDED)
+	if (!can_be_asked())
 	{
 		pthread_mutex_unlock(&app.lock);
 		return -1;
 	}
 	app.pause = pause;
 	pthread_cond_broadcast(&app.changed);
-	while (!app.stop && app.progress.state != PORT_ENDED && (app.progress.state == PORT_PAUSED) != pause)
+	while (can_be_asked() && (app.progress.state == PORT_PAUSED) != pause)
 		pthread_cond_wait(&app.changed, &app.lock);
-	int result = app.stop || app.progress.state == PORT_ENDED ? -1 : 0;
+	int result = can_be_asked() ? 0 : -1;
 	pthread_mutex_unlock(&app.lock);
 	if (pause)
 		forget_tilt();
@@ -222,6 +229,23 @@ static int set_paused(int pause)
 
 int port_pause(void) { return set_paused(1); }
 int port_resume(void) { return set_paused(0); }
+
+/* Asks the game to end as the close of a PC's window does, and wakes a paused game for that.
+   Returns zero when it has asked. Returns -1 if the game has not started, a stop is requested or the game has ended.
+   It does not wait for the end. Call port_stop afterwards in any case. */
+int port_close(void)
+{
+	pthread_mutex_lock(&app.lock);
+	int running = can_be_asked();
+	if (running)
+	{
+		app.close = 1;
+		app.pause = 0;
+		pthread_cond_broadcast(&app.changed);
+	}
+	pthread_mutex_unlock(&app.lock);
+	return running ? 0 : -1;
+}
 
 int port_stop(void)
 {

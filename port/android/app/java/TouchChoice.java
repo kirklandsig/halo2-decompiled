@@ -8,7 +8,8 @@ final class TouchChoice {
 
     int speed = USUAL;
 
-    // Returns where the speed stands in SPEEDS, or the next faster one if the table no longer has it.
+    // Returns the index of the first speed in SPEEDS at least as fast as the saved speed.
+    // If the saved speed exceeds them all, returns the last index.
     int place() {
         int place = 0;
         while (place < SPEEDS.length - 1 && SPEEDS[place] < speed)

@@ -2,7 +2,8 @@
 
 Start with read_symbols for one object and Symbols for the definitions and references across a link.
 alignment_check compares the alignment each object requests with the addresses in the program.
-Use text_symbols and symbol_at to look up code addresses, or data_symbols and data_at for variables."""
+Use text_symbols and symbol_at to look up code addresses, or data_symbols and data_at for variables.
+Use image_reader to read a program's bytes at an address, and load_segments for its program headers."""
 
 import collections
 import bisect
@@ -25,7 +26,9 @@ from .compiles import kept_or_built
 STRONG_TYPES = set("TDBRGSCui")      # nm: defined, global, not weak
 WEAK_TYPES = set("WV")               # nm: defined weak (inline, templates)
 UNDEF_TYPES = set("Uwv")             # nm: undefined (w, v: weak undefined)
-NM_DATA_TYPES = "BbDdRrGgSsVv"      # nm: data symbols, including local and weak definitions
+NM_TEXT_TYPES = "TtWw"               # nm: text and weak symbols in a code lookup
+NM_EXPORT_TYPES = NM_TEXT_TYPES + "Ii"  # Also accept indirect symbols when looking up library exports.
+NM_DATA_TYPES = "BbDdRrGgSsV"       # nm: data symbols, including local and weak definitions
 NM_WRITABLE_DATA_TYPES = "BbDdGgSs"  # nm: of those, the ones that a program can write to, but for the weak ones
 OWN_TYPES = {"W": "t", "V": "d"}     # nm: a weak definition once it is a file's own; a strong one takes the small letter
 
@@ -76,7 +79,7 @@ NM_SECTION_LETTERS = ((".bss", "b"), (".data", "d"), (".debug", "N"), (".rodata"
 
 def section_letter(name, kind, flags):
     """nm's letter for a local symbol of a section: by the section's name where it is one nm knows, else by what the section
-    holds."""
+    holds. Return None if nm does not know the name and the section is no part of the loaded program."""
     for known, letter in NM_SECTION_LETTERS:
         if name.startswith(known) and name[len(known):len(known) + 1] in ("", *".$0123456789"):
             return letter
@@ -90,8 +93,8 @@ def section_letter(name, kind, flags):
 
 
 def elf_symbols(data):
-    """The symbols of a 32-bit ELF object's bytes, as read_symbols gives them, or None where it leaves the object to the
-    tools."""
+    """Read the symbols from a 32-bit ELF object's bytes, in the form read_symbols gives them.
+    Return None if nm and readelf have to read the object (tool_symbols)."""
     if data[:7] != b"\x7fELF\x01\x01\x01":
         return None
     try:
@@ -156,7 +159,8 @@ def read_symbols(obj):
 
 
 def own_symbols(obj):
-    """read_symbols by elf_symbols alone: None where it is the tools' to read."""
+    """Read the object's symbols directly from its ELF bytes.
+    Return None if the file cannot be read or elf_symbols cannot handle it. The caller can then try nm and readelf."""
     try:
         return elf_symbols(Path(obj).read_bytes())
     except OSError:
@@ -189,6 +193,19 @@ def symbols_of(objs, jobs):
     return rows
 
 
+def nm_fields(result, maxsplit=-1):
+    """Yield the fields of each nm line. By default, split at every run of whitespace.
+    Pass maxsplit=2 to keep a code name with spaces together in the third field.
+    Callers choose the command because object files, linked programs and shared libraries need different nm options."""
+    for line in result.stdout.splitlines():
+        yield line.split(None, maxsplit)
+
+
+def nm_definitions(image, *options):
+    """Read the definitions in a linked image, with sizes when nm gets -S."""
+    return nm_fields(run([find_tool("nm") or "nm", *options, "--defined-only", str(image)]))
+
+
 def tool_symbols(obj):
     """read_symbols by nm and readelf."""
     p = subprocess.run(["nm", "-P", "-S", "--no-sort", str(obj)], capture_output=True,
@@ -196,8 +213,7 @@ def tool_symbols(obj):
     g = subprocess.run(["readelf", "-gW", str(obj)], capture_output=True, text=True, env=environment())
     comdat = set(GROUP_RE.findall(g.stdout))
     syms = []
-    for line in p.stdout.splitlines():
-        parts = line.split()
+    for parts in nm_fields(p):
         if len(parts) < 2:
             continue
         size = None
@@ -289,9 +305,7 @@ def alignment_check(image, objs, unlink):
     Returns (rows for large alignment requests and all misaligned globals, globals checked, objects supplied).
     The object count includes files that could not be read."""
     addrs = {}
-    p = run([find_tool("nm") or "nm", "--defined-only", str(image)])
-    for line in p.stdout.splitlines():
-        parts = line.split()
+    for parts in nm_definitions(image):
         if len(parts) == 3 and parts[1] in NM_DATA_TYPES:
             try:
                 addrs[unlink.get(parts[2], parts[2])] = int(parts[0], 16)
@@ -313,10 +327,8 @@ def alignment_check(image, objs, unlink):
 
 def data_symbols(image):
     """[(address, size, name)] of the image's data symbols, by address."""
-    p = run([find_tool("nm") or "nm", "-n", "-S", "--defined-only", str(image)])
     out = []
-    for line in p.stdout.splitlines():
-        parts = line.split()
+    for parts in nm_definitions(image, "-n", "-S"):
         if len(parts) == 4 and parts[2] in NM_DATA_TYPES:
             try:
                 out.append((int(parts[0], 16), int(parts[1], 16), parts[3]))
@@ -374,9 +386,8 @@ def text_symbols(image):
     p = run(["nm", "-n", "--defined-only", str(image)])
     ranges = exec_ranges(image)
     out = []
-    for line in p.stdout.splitlines():
-        parts = line.split(None, 2)
-        if len(parts) == 3 and parts[1] in "TtWw":
+    for parts in nm_fields(p, maxsplit=2):
+        if len(parts) == 3 and parts[1] in NM_TEXT_TYPES:
             try:
                 a = int(parts[0], 16)
             except ValueError:
@@ -390,8 +401,8 @@ _SORTED_KEYS = {}
 
 
 def sorted_keys(rows):
-    """The first items of a sorted list of rows, cached until its length changes. Keep those items unchanged between
-    lookups of the words in a thread's stack."""
+    """Return the first item of each row in a sorted list. The result is cached until the list's length changes,
+    so the caller must not change those items in place. The cache serves the lookups of the words in a thread's stack."""
     hit = _SORTED_KEYS.get(id(rows))
     if hit is None or hit[0] is not rows or hit[1] != len(rows):
         hit = (rows, len(rows), [r[0] for r in rows])
@@ -407,16 +418,6 @@ def symbol_at(syms, addr):
     Return (None, 0) before the first symbol. The caller decides how large an offset is plausible."""
     i = bisect.bisect_right(sorted_keys(syms), addr) - 1
     return (syms[i][1], addr - syms[i][0]) if i >= 0 else (None, 0)
-
-
-def symbol_address(image, name):
-    """The first address nm gives for name in an image, local or global, or None."""
-    p = subprocess.run([find_tool("nm") or "nm", str(image)], capture_output=True, text=True, errors="replace")
-    for line in p.stdout.splitlines():
-        parts = line.split()
-        if len(parts) == 3 and parts[2] == name:
-            return int(parts[0], 16)
-    return None
 
 
 PT_LOAD, PF_X = 1, 1  # Loadable segment type and executable permission in an ELF program header.

@@ -3,7 +3,11 @@
 #ifndef PORT_WINDOWS_START_IMAGE_H
 #define PORT_WINDOWS_START_IMAGE_H
 
-/* ---- the C++ initializers: the two markers ---- */
+/* ---- the C++ initializers: the two markers. The compiler puts a pointer to
+   each initializer in a section whose name begins with .CRT$XC, and the
+   linker sorts those sections by the text after the $. So the two null
+   pointers below stand before and after all of them, and start.c calls what
+   lies between ---- */
 
 typedef void (__cdecl *port_initializer)(void);
 #pragma section(".CRT$XCA", read)
@@ -58,17 +62,24 @@ const struct
    blocks: a number, not a variable (the compiler's code reads %fs at it) */
 __asm__(".globl __tls_array\n.set __tls_array, 0x2c\n");
 
-/* ---- the program's manifest: a resource of type 24 with the
-   name 1, which is a program's own. The resource tree has three levels
-   (type, name, language 1033), each a directory of 16 bytes with entries
-   of 8 (a number, and the next level's place from the tree's start with
-   the top bit set, or the data's); then the data's own entry: its address
-   from the image's base, its bytes, its code page and a zero. The linker
-   puts .rsrc$01 before .rsrc$02 and gives the image's header the tree's
-   place. A build with a name (port/link.py) has its details before it, a
-   resource of type 16, from the file PORT_VERSION_FILE
-   (port/link/version_resource.py): the linker takes the resources of one
-   object only, so they are here too ---- */
+/* ---- The manifest asks Windows to run the program with the caller's
+   privileges, use UTF-8 and allow long paths. It requests no special
+   access to the user interface.
+
+   The program's own manifest has resource type 24 and name 1. A build
+   with a name (port/link.py) puts its version details first, as resource
+   type 16. They come from PORT_VERSION_FILE (port/link/version_resource.py).
+   The linker takes resources from only one object, so both go here.
+
+   Follow the resource tree by type, name and language (1033). Each
+   directory has a 16-byte header. Its last .short counts the numbered
+   entries that follow. Each entry takes 8 bytes. The first word gives
+   the number. The second gives an offset from the start of the tree.
+   Its top bit is set for another directory and clear for a data entry.
+
+   A data entry gives the address relative to the image base, the size
+   in bytes, the code page and a zero. The linker puts .rsrc$01 before
+   .rsrc$02 and records the tree's location in the image header. ---- */
 
 __asm__(
 	".section .rsrc$01,\"dr\"\n"

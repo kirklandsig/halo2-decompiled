@@ -2,12 +2,12 @@
 """Test that the game refuses a network message that says more than there is room for.
 
     python3 port/compat/network_limits_test.py                       # all of them
-    python3 port/compat/network_limits_test.py join_data             # these alone
+    python3 port/compat/network_limits_test.py join_data             # only the named tests, and the check of decoders.tsv
 
 A machine in a network game cannot trust what another one sends: a count, a size or an index in a message may lie
 past the end of what it stands for, and a message may speak for a machine that did not send it. The console's program
-relies on it in a few places. The port checks there, under GAME_BUILD, and refuses the message as the game refuses a
-damaged one. limits.py says how the tests run.
+trusts the message in a few places. The port checks there, under GAME_BUILD. It refuses the message as the game refuses
+a damaged one, leaves out what the message asks for, or uses a valid value instead. limits.py says how the tests run.
 
 network_limits/decoders.tsv lists functions that call the message readers named by READS.
 It records what bounds each number they read. The test fails if a file and function pair
@@ -46,8 +46,9 @@ def missing_and_extra():
     The first contains pairs found only in the source.
     The second contains pairs found only in decoders.tsv."""
     listed = {tuple(line.split("\t")[:2]) for line in Path(FOLDER, "decoders.tsv").read_text().splitlines() if line[:1] != "#"}
-    files = sorted([*limits.game_tests.ROOT.glob("src/*.cpp"), *limits.game_tests.ROOT.glob("include/*.h")])
-    there = {(path.name, name) for path in files for name in decoders(path.read_text(encoding="utf-8", errors="replace"))}
+    files = limits.game_tests.source_tree.by_name(limits.game_tests.ROOT)
+    there = {(file, name) for file, path in files.items()
+             for name in decoders((limits.game_tests.ROOT / path).read_text(encoding="utf-8", errors="replace"))}
     return sorted(there - listed), sorted(listed - there)
 
 

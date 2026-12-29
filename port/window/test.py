@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """port/window/test.py: builds the port's window (port/window/*.c) as port/link.py does, builds its test program
-(window_test.cpp) as a game object, links the two with the runtime's host code and runs one mode of the test a process. From the
-top of the tree, with Python 3 and clang:
+(window_test.cpp) as a game object, links the two with the runtime's host code and runs each mode of the test in a
+process of its own. From the top of the tree, with Python 3 and clang:
 
     python3 port/window/test.py                      # every mode on Linux
     python3 port/window/test.py --wine               # the Windows program under Wine too (wine_test.py)
@@ -30,13 +30,14 @@ import threading
 
 sys.dont_write_bytecode = True              # (no compiled copies left in port/window)
 from demo_test import demo_checks  # noqa: E402
-from test_tools import (ABSENT_LIBRARY, asked_for, CHANGES, changes_check, driver, environment, EVENTS_RE, frame_lines,
-    FRAME_RE, frame_summary, key_states_differ, KEYS_ALONE, KEYS_REFUSED, keys_scripts, KEYS_TWINS, literal, ON, ONLY,
-    ONLY_USED, OUT, PARTS, RATE_RE, ROOM_CASES, ROOT, run, SAFE_DRIVERS, SCRIPT_FOUR_PADS, SCRIPT_LINES, state_said,
-    STATE_SETTING, symbols, TEST_MAP, TEST_ROOM, walk_value, WINDOW, windows_cc)  # noqa: E402
+from test_tools import (ABSENT_LIBRARY, asked_for, CHANGES, changes_check, driver_settings, environment, EVENTS_RE,
+    frame_lines, FRAME_RE, frame_summary, key_states_differ, KEYS_ALONE, KEYS_REFUSED, keys_scripts, KEYS_TWINS, literal,
+    ONLY, ONLY_USED, OUT, PARTS, RATE_RE, ROOM_CASES, ROOT, run, SAFE_DRIVERS, SCRIPT_FOUR_PADS, SCRIPT_LINES, state_said,
+    STATE_SETTING, symbols, TEST_MAP, TEST_ROOM, walk_value, WINDOW, WINDOW_ON, windows_cc)  # noqa: E402
 from wine_test import wine_checks  # noqa: E402
 
-sys.path.append(str(ROOT / "port"))
+sys.path += [str(ROOT / "port"), str(ROOT / "tools")]
+import source_tree  # noqa: E402  (tools/source_tree.py)
 import test_settings  # noqa: E402  (port/test_settings.py)
 
 # the window's host code: the host's own 32-bit ABI, the stack realigned on
@@ -52,10 +53,12 @@ LIBRARY = "libSDL2-2.0.so.0"
 # the library's names, none of which an object may import: window_library_calls.c
 # loads the library where it is there
 LOADED_NAME_RE = re.compile(r"^(?:__imp_)?_?(SDL_\w+)(?:@\d+)?$")
-# the system's calls that window_system_calls.c looks up while it runs, all of them
-# newer than the oldest Windows the program starts on: every other one is
-# imported (a name kept as text is what a virus scanner stops at)
-LOOKED_UP = {"SetProcessDpiAwarenessContext", "GetDpiForWindow", "GetDpiForSystem", "AdjustWindowRectExForDpi"}
+# the system's calls that window_system_calls.c looks up by name while it runs: four
+# that are newer than the oldest Windows the program starts on, and wine_get_version,
+# which only Wine has. The system's other calls are all imported (a name kept as text
+# is what a virus scanner stops at)
+LOOKED_UP = {"SetProcessDpiAwarenessContext", "GetDpiForWindow", "GetDpiForSystem", "AdjustWindowRectExForDpi",
+             "wine_get_version"}
 # the ways to hear keys that are another program's, which no file may name
 OTHERS_KEYS_RE = re.compile(r"GetAsyncKeyState|SetWindowsHook|RegisterHotKey|GetKeyboardState")
 # the Linux test program's counts of two host calls on the
@@ -66,7 +69,7 @@ TEST_WRAPPED = ("clock_gettime", "pthread_mutex_lock")
 # the game's side of the aim mode: made-up records under mouse_look.cpp, and
 # the one function of the game's own that it calls there (its file has others,
 # which the linker leaves out)
-TEST_AIM = ("port/window/window_test_aim.cpp", "src/player_control_view.cpp")
+TEST_AIM = ("port/window/window_test_aim.cpp", source_tree.path_of("player_control_view.cpp"))
 # the window library with a renderer that
 # can fail for a while (window_test_lost.c), on Linux
 TEST_LOST = "window_test_lost.c"
@@ -86,8 +89,8 @@ WALK_STEPS = 1500
 WALK_SEEDS = {"walk": (1, 2, 3, 4, 5, 6), "library_walk": (1, 2, 3)}
 TEST_LIBRARY_WRAPPED = ("clock_gettime", "dlopen", "dlsym", "dlclose", "dlerror", "stat")
 # the map lines of the map mode: a gamepad's line (left alone), a first
-# keyboard line, then the one that rules, with two pairs that bind
-# nothing the window knows
+# keyboard line, then the one that rules, with three parts that bind
+# nothing (guide:h, space, y:nosuchkey), and a line for Windows alone
 MAP_LINES = "\n".join([
     "03000000de2800000112000001000000,Some pad,a:b0,b:b1,platform:Linux,",
     "keyboard,first,a:space,",
@@ -167,7 +170,8 @@ def load_probe():
 
 
 def game_cxx(probe):
-    """the probe's command for a game object, -fsyntax-only replaced by -O1"""
+    """Returns the compiler's command for a game object: that of port/probe.py with -O1 in place of
+    -fsyntax-only. The source at its end is left out, so the caller adds the source and the output."""
     settings = argparse.Namespace(compiler="clang", cc="fastcall", std=GAME_STD, target="msvc-elf",
                                   compat="port/compat", platform="port/platform", host_dirs=[], game_build=True)
     cmd = probe.command(settings, "-", OUT)
@@ -257,8 +261,10 @@ def windows_build(probe, log):
 
 
 def names_check():
-    """the names a player may write in a line of keys: docs/controls.md's two tables have each one of window_map.c and no other, and the
-    player's page (port/link/player_folder.py) no other"""
+    """Checks that the player's texts name the buttons and keys that window_map.c knows. Returns one check.
+    The two tables of docs/controls.md must have every name and no other. The player's page
+    (port/link/player_page.py) may leave names out but must have no other. Single letters, digits and
+    numbered keys are not compared, as the texts give them as ranges."""
     code = (WINDOW / "window_map.c").read_text()
     known = {name for pair in re.findall(r'\{"([^"]+)", "([^"]+)"\}', code) for name in pair} | \
         set(re.findall(r'\{"(\w+)", PORT_WINDOW_\w+, \d+\}', code)) | set(re.findall(r'\(key\.at, key\.length, "(\w+)"\)', code))
@@ -267,7 +273,7 @@ def names_check():
     guide = guide[guide.index("| Button | The game's |"):guide.index("The key for the full screen can be no button's")]
     told = {name.rstrip("~") for name in re.findall(r"`([^` :]+)`", guide) if not name.startswith("HALO2_")}      # (back:none is a pair)
     told |= {name.replace("leftstick", "rightstick") for name in told if name.startswith("leftstick")}      # ("the same with rightstick")
-    page = (ROOT / "port" / "link" / "player_folder.py").read_text()
+    page = (ROOT / "port" / "link" / "player_page.py").read_text()
     page = page[page.index("    The buttons    a, b,"):page.index("When a key does not do what you wrote")]
     page = {word for word in re.findall(r"\w+", re.sub(r"\([^)]*\)|The (buttons|keys)|the same", "", page)) if word not in ("to", "and", "with")}
     wrong = sorted({name for name in known ^ told if not numbered.fullmatch(name)} | {name for name in page - known if not numbered.fullmatch(name)})
@@ -291,16 +297,16 @@ def label_checks(checks, part, label):
     return [(state, group, "%s: %s" % (label, what) if group == part else what) for state, group, what in checks]
 
 
-def title_runs(exe, driver, log):
+def title_runs(exe, driver_settings, log):
     """the title mode's five runs (docs/picture.md, "The frame rate in the
     title"): HALO2_PORT_WINDOW_TITLE_RATE=1 on the dummy and the off-screen
     drivers, unset, 0, and a word that is neither, with the window's lines
-    of each: (checks, notes). driver(name) gives a run's environment for a
+    of each: (checks, notes). driver_settings(name) gives a run's environment for a
     driver"""
     checks, notes = Checks(), []
     for label, name, value in (("title-dummy", "dummy", "1"), ("title-offscreen", "offscreen", "1"),
                                ("title-off", "dummy", None), ("title-0", "dummy", "0"), ("title-word", "dummy", "yes")):
-        extra = dict(driver(name))
+        extra = dict(driver_settings(name))
         if value is not None:
             extra["HALO2_PORT_WINDOW_TITLE_RATE"] = value
         c, out, err = run_mode(exe, label, ["title"], extra, log)
@@ -323,9 +329,9 @@ def title_runs(exe, driver, log):
     return checks, notes
 
 
-def vsync_runs(exe, driver, offscreen_auto, accelerates, on_3, log):
+def vsync_runs(exe, driver_settings, offscreen_auto, accelerates, on_3, log):
     """the vsync mode's six runs and the checks of their lines: (checks,
-    notes). driver(name) gives a run's environment for a driver. ON_3: SDL 2
+    notes). driver_settings(name) gives a run's environment for a driver. ON_3: SDL 2
     is a layer over SDL 3, whose clock has a rate of its own where the
     display's is not known, as with the off-screen driver"""
     checks, notes = Checks(), []
@@ -349,7 +355,7 @@ def vsync_runs(exe, driver, offscreen_auto, accelerates, on_3, log):
             ("vsync-off", "dummy", "software", "0", "software", "none", "0", None),
             ("vsync-unknown", "dummy", "software", "yes", "software", "none", "0",
              "HALO2_PORT_WINDOW_VSYNC is not 0 or 1; no wait for the display's refresh")):
-        extra = dict(driver(name), HALO2_PORT_WINDOW_SCALE="2", HALO2_PORT_WINDOW_RENDERER=setting,
+        extra = dict(driver_settings(name), HALO2_PORT_WINDOW_SCALE="2", HALO2_PORT_WINDOW_RENDERER=setting,
                      HALO2_PORT_WINDOW_VSYNC=value, HALO2_PORT_WINDOW_COUNTS="10", WINDOW_TEST_RENDERER=expect,
                      WINDOW_TEST_REFRESH=refresh, WINDOW_TEST_REFRESH_TIMED=timed)
         c, out, err = run_mode(exe, label, ["vsync"], extra, log)
@@ -433,10 +439,12 @@ def state_file(label):
     return path
 
 
-# the line of the unanswered stretches after it: the longest
-# stretch between two takings of the events since the last line and in the
-# run, the stretches of half a second or more since the last line and in
-# the run, and the answers within frames so far
+# Read the window's line "unanswered", which follows the line of the events
+# by part (EVENTS_RE in test_tools.py). A taking is one turn in which the
+# window takes its waiting events. The groups: the longest stretch between
+# two takings since the last line and in the run, the stretches of half a
+# second or more since the last line and in the run, and the answers within
+# frames so far with the seconds in them
 UNANSWERED_RE = re.compile(r"^port window: unanswered: the longest stretch between two takings of the events ([\d.]+) s "
                            r"since the last line \(([\d.]+) s in the run\); stretches of half a second or more (\d+) "
                            r"since the last line \((\d+) in the run\); (\d+) answers within frames so far "
@@ -539,7 +547,7 @@ def rate_checks(out, err):
     return checks
 
 
-def lost_run(exe, driver, log):
+def lost_run(exe, driver_settings, log):
     """Checks when the window keeps the renderer after it loses its device and when the surface
     takes over. window_test_lost.c simulates the loss for mode_lost in window_test_picture.h."""
     if not asked_for("lost"):
@@ -549,9 +557,8 @@ def lost_run(exe, driver, log):
              "port/window/" + TEST_LOST, "-o", str(stand_in), "-Wl,--no-as-needed", "-l:" + LIBRARY, "-ldl"], log)
     if p.returncode != 0:
         return [("FAIL", "lost", "%s did not build: %s" % (TEST_LOST, p.stderr.strip()[-600:]))]
-    c, out, err = run_mode(exe, "lost", ["lost"], dict(driver("offscreen"), HALO2_PORT_WINDOW_LIBRARY=str(stand_in),
-                                                       HALO2_PORT_WINDOW_SCALE="2",
-                                                       HALO2_PORT_WINDOW_RENDERER="software"), log)
+    c, out, err = run_mode(exe, "lost", ["lost"], dict(driver_settings("offscreen"),
+        HALO2_PORT_WINDOW_LIBRARY=str(stand_in), HALO2_PORT_WINDOW_SCALE="2", HALO2_PORT_WINDOW_RENDERER="software"), log)
     said = [line for line in window_lines(err) if "the window's surface draws the frames from now on" in line]
     return c + [("PASS" if len(said) == 1 else "FAIL", "lost",
                  "one line says the renderer was given up, and none the frames it left out before (%d)" % len(said))]
@@ -583,11 +590,13 @@ def made_up_runs(window_objs, log):
     runs = [("made-up-library", "library", []), ("made-up-map", "map", [str(OUT / "map.txt")])]
     for thread in ("1", "0"):
         runs += [("made-up-system-%s-thread-%s" % (mode, thread), "system", [mode, thread])
-                 for mode in ("all", "no-placement", "refused")]
+                 for mode in ("all", "no-placement", "refused", "wine")]
     runs += [("made-up-threads", "library_threads", ["threads"]),
              ("made-up-system-threads", "system_threads", ["busy", "1"])]
     runs += [("made-up-room-" + case, "room", [case, setting]) for case, setting in ROOM_CASES]
     runs += [("made-up-walk-%d-thread-%s" % (seed, thread), "walk", [str(seed), str(WALK_STEPS), thread])
+             for seed in WALK_SEEDS["walk"] for thread in ("0", "1")]
+    runs += [("made-up-walk-wine-%d-thread-%s" % (seed, thread), "walk", [str(seed), str(WALK_STEPS), thread, "wine"])
              for seed in WALK_SEEDS["walk"] for thread in ("0", "1")]
     runs += [("made-up-library-walk-%d-%s" % (seed, way), "library_walk", [str(seed), str(WALK_STEPS), way])
              for seed in WALK_SEEDS["library_walk"] for way in ("surface", "renderer")]
@@ -607,7 +616,7 @@ def made_up_runs(window_objs, log):
                          **({"HALO2_PORT_WINDOW_ROOM": args[1]} if args[1] else {}))
             args = args[:1]
         if name == "walk":
-            args, extra = args[:2], {"HALO2_PORT_WINDOW_THREAD": args[2]}
+            args, extra = args[:2] + args[3:], {"HALO2_PORT_WINDOW_THREAD": args[2]}
         c, out, err = run_mode(exes[name], label, args, extra, said)
         c = [(state, part, "%s: %s" % (label, what)) if part != "run" else (state, part, what)
              for state, part, what in c]
@@ -656,8 +665,8 @@ def host_library_link():
 
 
 def screen_checks(window_objs, win_objs, checks, probe):
-    """what the sources and the objects show with nothing run: nothing of the library imported, only four
-    newer system calls looked up, every defined name the window's own"""
+    """what the sources and the objects show with nothing run: nothing of the library imported, no
+    system call looked up by name but those of LOOKED_UP, every defined name the window's own"""
     imported = sorted({s for obj in window_objs + win_objs if os.path.exists(obj) for s in symbols(obj, True)
                        if LOADED_NAME_RE.match(s)})
     checks.append(("PASS" if not imported else "FAIL", "screen",
@@ -667,10 +676,10 @@ def screen_checks(window_objs, win_objs, checks, probe):
     expand = windows_cc(probe) + ["-E", "-P", "port/window/window_system_calls.c"]
     expanded = subprocess.run(expand, cwd=ROOT, text=True, capture_output=True)
     sources = "".join(texts.values()) + expanded.stdout
-    looked_up = set(re.findall(r'dlsym\((?:port_system_user|dlopen\([^()]*\)), "(\w+)"\)', sources))
+    looked_up = set(re.findall(r'dlsym\((?:port_system_(?:user|ntdll)|dlopen\([^()]*\)), "(\w+)"\)', sources))
     checks.append(("PASS" if expanded.returncode == 0 and looked_up == LOOKED_UP else "FAIL", "screen",
                    "the system's calls looked up by name are the four "
-                   "of a newer Windows (others: %s)" % (", ".join(sorted(looked_up ^ LOOKED_UP)) or "none")))
+                   "of a newer Windows and Wine's own (others: %s)" % (", ".join(sorted(looked_up ^ LOOKED_UP)) or "none")))
     heard = sorted({"%s in %s" % (m, name) for name, text in texts.items() for m in OTHERS_KEYS_RE.findall(text)})
     checks.append(("PASS" if not heard else "FAIL", "screen",
                    "no file asks the system for keys outside the window (%s)" % (", ".join(heard) or "none")))
@@ -687,14 +696,15 @@ def screen_checks(window_objs, win_objs, checks, probe):
 
 
 def fallback_runs(exe, log, checks):
-    """no window wanted, or no library to have one by"""
+    """Runs the modes that need no window library, and adds the results to checks: no window asked for, no
+    library to open one, and then a state file that cannot be written."""
     state = state_file("off")
     c, out, err = run_mode(exe, "off", ["off"], {STATE_SETTING: str(state)}, log)
     checks += c
     checks.append(("PASS" if not window_lines(err) and not state.exists() else "FAIL", "fallback",
                    "off: the window says nothing when it is not asked for, and writes no state file"))
     state = state_file("no-library")
-    c, out, err = run_mode(exe, "no-library", ["no-library"], dict(ON, HALO2_PORT_WINDOW_LIBRARY=ABSENT_LIBRARY,
+    c, out, err = run_mode(exe, "no-library", ["no-library"], dict(WINDOW_ON, HALO2_PORT_WINDOW_LIBRARY=ABSENT_LIBRARY,
                                                                    **{STATE_SETTING: str(state)}), log)
     checks += c
     lines = window_lines(err)
@@ -705,7 +715,7 @@ def fallback_runs(exe, log, checks):
                    "and the window's own words for why (%s)" % (STATE_SETTING, text.strip())))
     # a state file that cannot be written: one line more, the run goes on
     c, out, err = run_mode(exe, "no-library-unwritable", ["no-library"], dict(
-        ON, HALO2_PORT_WINDOW_LIBRARY=ABSENT_LIBRARY, **{STATE_SETTING: str(OUT / "no-such-folder" / "x.state")}),
+        WINDOW_ON, HALO2_PORT_WINDOW_LIBRARY=ABSENT_LIBRARY, **{STATE_SETTING: str(OUT / "no-such-folder" / "x.state")}),
         log)
     checks += c
     lines = window_lines(err)
@@ -716,9 +726,10 @@ def fallback_runs(exe, log, checks):
 
 
 def shown_runs(exe, log, checks):
-    """no display; and every pixel and the player's input on both drivers"""
+    """Runs no-display, then frames (every pixel) and input on both drivers that show nothing, then
+    late-input. Adds the results to checks."""
     state = state_file("no-display")
-    c, out, err = run_mode(exe, "no-display", ["no-display"], dict(driver("x11"), **{STATE_SETTING: str(state)}),
+    c, out, err = run_mode(exe, "no-display", ["no-display"], dict(driver_settings("x11"), **{STATE_SETTING: str(state)}),
                            log)
     checks += c
     lines = window_lines(err)
@@ -729,7 +740,7 @@ def shown_runs(exe, log, checks):
                    "no-display: the state file holds \"none: \" and the window's words (%s)" % text.strip()))
     for name in SAFE_DRIVERS:
         state = state_file("frames-" + name)
-        c, out, err = run_mode(exe, "frames-" + name, ["frames"], dict(driver(name), HALO2_PORT_WINDOW_SCALE="2",
+        c, out, err = run_mode(exe, "frames-" + name, ["frames"], dict(driver_settings(name), HALO2_PORT_WINDOW_SCALE="2",
                                                                        **{STATE_SETTING: str(state)}), log)
         checks += c
         lines = window_lines(err)
@@ -740,9 +751,9 @@ def shown_runs(exe, log, checks):
         checks.append(("PASS" if ok else "FAIL", "state",
                        "frames-%s: after the mode's frames the state file holds one line, \"open: \" and the "
                        "opening line's words (%s)" % (name, text.strip()[:90])))
-        c, out, err = run_mode(exe, "input-" + name, ["input"], driver(name), log)
+        c, out, err = run_mode(exe, "input-" + name, ["input"], driver_settings(name), log)
         checks += c
-    c, out, err = run_mode(exe, "late-input", ["late-input"], driver("offscreen"), log)
+    c, out, err = run_mode(exe, "late-input", ["late-input"], driver_settings("offscreen"), log)
     checks += c
 
 
@@ -753,7 +764,7 @@ def script_runs(exe, log, checks, notes):
     script = OUT / "gamepad-script.txt"
     script.write_text(SCRIPT_LINES)
     for label in ("script", "script-first"):
-        c, out, err = run_mode(exe, label, [label], dict(driver("offscreen"),
+        c, out, err = run_mode(exe, label, [label], dict(driver_settings("offscreen"),
                                                          HALO2_PORT_GAMEPAD_SCRIPT=str(script)), log)
         checks += c
         lines = window_lines(err)
@@ -767,7 +778,8 @@ def script_runs(exe, log, checks, notes):
     script.write_text(SCRIPT_FOUR_PADS)
     for label, more, wanted in (("ports-taken", {"HALO2_PORT_GAMEPAD_SCRIPT": str(script)}, "no gamepad port to read"),
                                 ("ports-free", {}, r"\d+ reads of port 1")):
-        c, out, err = run_mode(exe, label, ["summary"], dict(driver("dummy"), HALO2_PORT_WINDOW_COUNTS="1", **more), log)
+        c, out, err = run_mode(exe, label, ["summary"],
+                               dict(driver_settings("dummy"), HALO2_PORT_WINDOW_COUNTS="1", **more), log)
         checks += c
         lines = window_lines(err)
         said = [line for line in lines if RATE_RE.match(line)]
@@ -789,7 +801,7 @@ def script_runs(exe, log, checks, notes):
     for name in ("dummy", "offscreen"):
         label = "keys-%s" % name
         c, out, err = run_mode(exe, label, ["keys", str(len(KEYS_TWINS))],
-                               dict(driver(name), HALO2_PORT_GAMEPAD_SCRIPT=str(pad_script),
+                               dict(driver_settings(name), HALO2_PORT_GAMEPAD_SCRIPT=str(pad_script),
                                     HALO2_PORT_WINDOW_KEY_SCRIPT=str(key_script)), log)
         checks += c
         notes += ["%s: %s" % (label, line[11:]) for line in out.splitlines()
@@ -813,7 +825,7 @@ def script_runs(exe, log, checks, notes):
                        "keys", "%s: a line for each step as it is made and for each press's release (%d of "
                        "%d), and one when the last step is made" % (label, len(made), steps + presses)))
     c, out, err = run_mode(exe, "keys-missing", ["script-missing"],
-                           dict(driver("dummy"), HALO2_PORT_WINDOW_KEY_SCRIPT=str(OUT / "no-such-keys.txt")),
+                           dict(driver_settings("dummy"), HALO2_PORT_WINDOW_KEY_SCRIPT=str(OUT / "no-such-keys.txt")),
                            log)
     checks += c
     checks.append(("PASS" if any("key script: the file" in line and "cannot be read; no key is scripted" in line
@@ -823,18 +835,19 @@ def script_runs(exe, log, checks, notes):
 
 
 def walk_runs(exe, log, checks):
-    """the walk key"""
+    """Runs the walk mode, which holds the walk key, and adds the results to checks: the default on both
+    drivers, values of HALO2_PORT_WINDOW_WALK, values it refuses, and two maps of a player's."""
     # the walk key (docs/controls.md "Your own keys"): the default map's
     # left shift (position 225) at the default half on both drivers,
     # the setting's values, the values it refuses, and two maps
     said = "HALO2_PORT_WINDOW_WALK is not a number above 0 and up to 1"
-    walks = [("walk-" + name, driver(name), 0.5, "225") for name in SAFE_DRIVERS] + \
-        [("walk-at-" + text, dict(driver("dummy"), HALO2_PORT_WINDOW_WALK=text), float(text), "225")
+    walks = [("walk-" + name, driver_settings(name), 0.5, "225") for name in SAFE_DRIVERS] + \
+        [("walk-at-" + text, dict(driver_settings("dummy"), HALO2_PORT_WINDOW_WALK=text), float(text), "225")
          for text in ("0.25", "0.1", "0.999", "1")] + \
-        [("walk-refused-%d" % number, dict(driver("dummy"), HALO2_PORT_WINDOW_WALK=text), 0.5, "225")
+        [("walk-refused-%d" % number, dict(driver_settings("dummy"), HALO2_PORT_WINDOW_WALK=text), 0.5, "225")
          for number, text in enumerate(WALK_REFUSED, 1)] + \
-        [("walk-map", dict(driver("dummy"), HALO2_PORT_WINDOW_MAP=WALK_MAP), 0.5, "57"),
-         ("walk-map-none", dict(driver("dummy"), HALO2_PORT_WINDOW_MAP=WALK_MAP_NONE), 1.0, "225")]
+        [("walk-map", dict(driver_settings("dummy"), HALO2_PORT_WINDOW_MAP=WALK_MAP), 0.5, "57"),
+         ("walk-map-none", dict(driver_settings("dummy"), HALO2_PORT_WINDOW_MAP=WALK_MAP_NONE), 1.0, "225")]
     for label, extra, part, key in walks:
         c, out, err = run_mode(exe, label, ["walk", str(walk_value(part)), key], extra, log)
         checks += label_checks(c, "walk", "%s (a held key gives %d)" % (label, walk_value(part)))
@@ -858,7 +871,7 @@ def walk_runs(exe, log, checks):
 def map_runs(exe, log, checks):
     """a script that is not there, and a player's own keys, as a line and as a file"""
     c, out, err = run_mode(exe, "script-missing", ["script-missing"],
-                           dict(driver("offscreen"), HALO2_PORT_GAMEPAD_SCRIPT=str(OUT / "no-such-script.txt")),
+                           dict(driver_settings("offscreen"), HALO2_PORT_GAMEPAD_SCRIPT=str(OUT / "no-such-script.txt")),
                            log)
     checks += c
     lines = window_lines(err)
@@ -866,10 +879,11 @@ def map_runs(exe, log, checks):
                    "cannot be read" in err else "FAIL", "script",
                    "script-missing: the script cannot be read, and the window's line names port 1 and no "
                    "script"))
-    c, out, err = run_mode(exe, "changes", ["changes"], dict(driver("offscreen"), HALO2_PORT_WINDOW_MAP=CHANGES), log)
+    c, out, err = run_mode(exe, "changes", ["changes"], dict(driver_settings("offscreen"),
+                                                            HALO2_PORT_WINDOW_MAP=CHANGES), log)
     checks += c
     checks.append(changes_check(err.splitlines(), "map"))
-    c, out, err = run_mode(exe, "map", ["map"], dict(driver("offscreen"), HALO2_PORT_WINDOW_MAP=MAP_LINES), log)
+    c, out, err = run_mode(exe, "map", ["map"], dict(driver_settings("offscreen"), HALO2_PORT_WINDOW_MAP=MAP_LINES), log)
     checks += c
     lines = window_lines(err)
     checks.append(("PASS" if [line.split('"')[1] for line in lines if " is left out: " in line] ==
@@ -884,7 +898,7 @@ def map_runs(exe, log, checks):
     # 32-bit library in a deep folder): the opening line names the
     # file alone, with its version and driver still on the line
     linked = host_library_link()
-    extra = dict(driver("offscreen"), HALO2_PORT_WINDOW_MAP_FILE=str(map_file))
+    extra = dict(driver_settings("offscreen"), HALO2_PORT_WINDOW_MAP_FILE=str(map_file))
     if linked:
         extra["HALO2_PORT_WINDOW_LIBRARY"] = str(linked)
     c, out, err = run_mode(exe, "map-file", ["map-file"], extra, log)
@@ -905,19 +919,19 @@ def aim_runs(exe, log, checks):
     """the mouse that aims by itself, and a gamepad beside the keyboard"""
     # aiming with the mouse itself: asked for, by the player's own
     # measure and map, not asked for, and a word that is neither
-    aims = dict(driver("offscreen"), HALO2_PORT_WINDOW_MOUSE_AIM="1")
+    aims = dict(driver_settings("offscreen"), HALO2_PORT_WINDOW_MOUSE_AIM="1")
     for label, words, extra in (("aim", ["aim", "1"], aims),
                                 ("aim-map", ["aim-map"], dict(aims, HALO2_PORT_WINDOW_MOUSE="2.5",
                                                               HALO2_PORT_WINDOW_MAP="keyboard,round,"
                                                               "rightx:mousex,righty:mousey~,")),
-                                ("aim-off", ["aim", "0"], driver("offscreen")),
+                                ("aim-off", ["aim", "0"], driver_settings("offscreen")),
                                 ("aim-unknown", ["aim", "0"], dict(aims, HALO2_PORT_WINDOW_MOUSE_AIM="yes"))):
         c, out, err = run_mode(exe, label, words, extra, log)
         checks += [(state, part, "%s: %s" % (label, what)) for state, part, what in c]
         said = sum("HALO2_PORT_WINDOW_MOUSE_AIM is not 0 or 1" in line for line in window_lines(err))
         checks.append(("PASS" if said == (label == "aim-unknown") else "FAIL", "aim",
                        "%s: only a word that is neither 0 nor 1 gets a line (%d)" % (label, said)))
-    extra = driver("offscreen")
+    extra = driver_settings("offscreen")
     extra["HALO2_PORT_GAMEPADS"] = None  # the event-device backend on (an empty folder to search)
     c, out, err = run_mode(exe, "beside", ["beside"], extra, log)
     checks += c
@@ -934,7 +948,7 @@ def cost_runs(exe, log, checks, notes):
                              ("offscreen", "2", "surface"), ("offscreen", "2", None)):
         label = "cost-%s-%s%s" % (name, scale, "" if how else "-auto")
         c, out, err = run_mode(exe, label, ["cost"],
-                               dict(driver(name), HALO2_PORT_WINDOW_SCALE=scale, HALO2_PORT_WINDOW_COUNTS="120",
+                               dict(driver_settings(name), HALO2_PORT_WINDOW_SCALE=scale, HALO2_PORT_WINDOW_COUNTS="120",
                                     HALO2_PORT_WINDOW_RENDERER=how), log)
         checks += c
         notes += [line[5:] for line in out.splitlines() if line.startswith("NOTE cost: ")]
@@ -948,7 +962,7 @@ def cost_runs(exe, log, checks, notes):
     for name in ("dummy", "offscreen"):
         label = "events-%s" % name
         c, out, err = run_mode(exe, label, ["events"],
-                               dict(driver(name), HALO2_PORT_WINDOW_COUNTS="40",
+                               dict(driver_settings(name), HALO2_PORT_WINDOW_COUNTS="40",
                                     HALO2_PORT_WINDOW_TITLE_RATE="1"), log)
         checks += c
         notes += ["%s: %s" % (label, line[13:]) for line in out.splitlines() if line.startswith("NOTE events: ")]
@@ -982,31 +996,31 @@ def picture_runs(exe, log, checks, notes):
     for name, scale, how in IDENTICAL_RUNS:
         label = "identical-%s-%s-%s" % (name, scale, how or "auto")
         c, out, err = run_mode(exe, label, ["identical"],
-                               dict(driver(name), HALO2_PORT_WINDOW_SCALE=scale, HALO2_PORT_WINDOW_RENDERER=how),
+                               dict(driver_settings(name), HALO2_PORT_WINDOW_SCALE=scale, HALO2_PORT_WINDOW_RENDERER=how),
                                log)
         checks += c
         sums = [line for line in out.splitlines() if line.startswith("NOTE identical: ") and " checksum " in line]
         notes += ["%s: %s" % (label, line[16:]) for line in sums]
         checks.append(("PASS" if len(sums) == 7 else "FAIL", "identical",
                        "%s: a checksum of each of the 7 pictures as drawn (%d)" % (label, len(sums))))
-    c, out, err = run_mode(exe, "rate", ["rate"], dict(driver("dummy"), HALO2_PORT_WINDOW_COUNTS="30"), log)
+    c, out, err = run_mode(exe, "rate", ["rate"], dict(driver_settings("dummy"), HALO2_PORT_WINDOW_COUNTS="30"), log)
     checks += c + rate_checks(out, err)
     notes += [line[5:] for line in out.splitlines() if line.startswith("NOTE rate: ")]
     notes += [line for line in window_lines(err) if RATE_RE.match(line)]
-    c, out, err = run_mode(exe, "summary", ["summary"], dict(driver("dummy"), HALO2_PORT_WINDOW_COUNTS="1"), log)
+    c, out, err = run_mode(exe, "summary", ["summary"], dict(driver_settings("dummy"), HALO2_PORT_WINDOW_COUNTS="1"), log)
     checks += c + summary_checks(out, err)
     notes += [line for line in window_lines(err) if FRAME_RE.match(line)]
 
 
 def size_runs(exe, log, checks):
-    """the player's sizes and full screen"""
+    """Runs the resize mode and the three full-screen modes, and adds the results to checks."""
     scaled = {"HALO2_PORT_WINDOW_SCALE": "2"}
     for label, name, extra in (("resize-dummy", "dummy", {}), ("resize-offscreen", "offscreen", {}),
                                ("resize-whole", "dummy", {"HALO2_PORT_WINDOW_FIT": "whole"}),
                                ("resize-wide", "dummy", {"HALO2_PORT_WIDESCREEN": "1"}),
                                ("resize-stretch", "dummy", {"HALO2_PORT_WINDOW_FIT": "stretch"}),
                                ("resize-stretch-offscreen", "offscreen", {"HALO2_PORT_WINDOW_FIT": "stretch"})):
-        c, out, err = run_mode(exe, label, ["resize"], dict(driver(name), **scaled, **extra), log)
+        c, out, err = run_mode(exe, label, ["resize"], dict(driver_settings(name), **scaled, **extra), log)
         checks += label_checks(c, "resize", label)
     for label, name, mode, extra in (
             ("fullscreen-dummy", "dummy", "fullscreen", {}),
@@ -1015,7 +1029,7 @@ def size_runs(exe, log, checks):
              {"HALO2_PORT_WINDOW_FULLSCREEN": "1", "HALO2_PORT_WINDOW_COUNTS": "1"}),
             ("fullscreen-key-f10", "dummy", "fullscreen-key", {"HALO2_PORT_WINDOW_FULLSCREEN_KEY": "f10"}),
             ("fullscreen-key-none", "dummy", "fullscreen-key", {"HALO2_PORT_WINDOW_FULLSCREEN_KEY": "none"})):
-        c, out, err = run_mode(exe, label, [mode], dict(driver(name), **scaled, **extra), log)
+        c, out, err = run_mode(exe, label, [mode], dict(driver_settings(name), **scaled, **extra), log)
         checks += label_checks(c, "fullscreen", label)
         if label == "fullscreen-start":
             lines = window_lines(err)
@@ -1035,7 +1049,7 @@ def size_runs(exe, log, checks):
 def accelerates_here(exe, log, notes):
     """whether the off-screen driver makes an accelerated renderer on this host (a graphics library through it),
     asked apart from the window's code; the dummy driver makes none"""
-    p = run([str(exe), "accelerates"], log, env=environment("accelerates", driver("offscreen")))
+    p = run([str(exe), "accelerates"], log, env=environment("accelerates", driver_settings("offscreen")))
     accelerates = "ACCELERATES yes" in p.stdout
     print("the window library's off-screen driver %s an accelerated renderer on this host" % (
         "makes" if accelerates else "does not make"))
@@ -1065,7 +1079,7 @@ def renderer_runs(exe, log, checks, notes, offscreen_auto, on_3):
             ("renderer-surface-offscreen", "offscreen", "surface", "none", None),
             ("renderer-unknown", "dummy", "fastest", "none",
              "HALO2_PORT_WINDOW_RENDERER is not auto, accelerated, software or surface; auto")):
-        extra = dict(driver(name), HALO2_PORT_WINDOW_SCALE="4", HALO2_PORT_WINDOW_RENDERER=setting,
+        extra = dict(driver_settings(name), HALO2_PORT_WINDOW_SCALE="4", HALO2_PORT_WINDOW_RENDERER=setting,
                      WINDOW_TEST_RENDERER=expect)
         c, out, err = run_mode(exe, label, ["renderer"], extra, log)
         checks += label_checks(c, "renderer", label)
@@ -1078,7 +1092,7 @@ def renderer_runs(exe, log, checks, notes, offscreen_auto, on_3):
         else:
             checks.append(("PASS" if not [line for line in own if "render" in line] else "FAIL", "renderer",
                            "%s: no line of the renderer's" % label))
-    checks.take(lost_run(exe, driver, log))
+    checks.take(lost_run(exe, driver_settings, log))
 
 
 def filter_runs(exe, log, checks, notes, offscreen_auto):
@@ -1098,7 +1112,7 @@ def filter_runs(exe, log, checks, notes, offscreen_auto):
              {"HALO2_PORT_WIDESCREEN": "1"}),
             ("filter-nearest-accelerated", "offscreen", None, "nearest", offscreen_auto, {}),
             ("filter-unknown", "dummy", "surface", "smooth", "none", {})):
-        extra = dict(driver(name), HALO2_PORT_WINDOW_SCALE="4", HALO2_PORT_WINDOW_RENDERER=setting,
+        extra = dict(driver_settings(name), HALO2_PORT_WINDOW_SCALE="4", HALO2_PORT_WINDOW_RENDERER=setting,
                      HALO2_PORT_WINDOW_FILTER=word, WINDOW_TEST_RENDERER=expect, **extra)
         c, out, err = run_mode(exe, label, ["filter"], extra, log)
         checks += label_checks(c, "filter", label)
@@ -1123,7 +1137,7 @@ def scale_runs(exe, log, checks, notes):
                               ("scale-auto-small", "dummy", ["320", "240"]),
                               ("scale-auto-game", "offscreen", ["640", "480"])):
         c, out, err = run_mode(exe, label, ["scale-auto"] + size,
-                               dict(driver(name), HALO2_PORT_WINDOW_SCALE="auto"), log)
+                               dict(driver_settings(name), HALO2_PORT_WINDOW_SCALE="auto"), log)
         checks += label_checks(c, "scale", label)
         notes += [line[5:] for line in out.splitlines() if line.startswith("NOTE scale auto: ")]
         room = re.search(r"the display's free room (\d+ x \d+)", out)
@@ -1136,7 +1150,7 @@ def scale_runs(exe, log, checks, notes):
 def close_runs(exe, log, checks, notes):
     """the player's close, the interrupt and termination signals, and the window answered within a long frame"""
     for label in ("close", "quit"):
-        c, out, err = run_mode(exe, label, [label], driver("offscreen"), log, expect_signal=signal.SIGINT)
+        c, out, err = run_mode(exe, label, [label], driver_settings("offscreen"), log, expect_signal=signal.SIGINT)
         checks += c
         checks.append(("PASS" if any("the window was closed" in line for line in window_lines(err)) else "FAIL",
                        "close", "%s: one line says the window was closed" % label))
@@ -1145,7 +1159,7 @@ def close_runs(exe, log, checks, notes):
     # and one of the runtime's
     for label, name in (("close-handler", "offscreen"), ("close-handler-dummy", "dummy"),
                         ("quit-handler", "offscreen")):
-        c, out, err = run_mode(exe, label, [label.replace("-dummy", "")], driver(name), log)
+        c, out, err = run_mode(exe, label, [label.replace("-dummy", "")], driver_settings(name), log)
         checks += label_checks(c, "close", label)
         said = sum("the window was closed" in line for line in window_lines(err))
         interrupts = sum(line.startswith("port runtime: an interrupt from the program") for line in err.splitlines())
@@ -1154,11 +1168,11 @@ def close_runs(exe, log, checks, notes):
                        % (label, said, interrupts)))
     # the window answered within a long frame (port_window_answer)
     for label, name in (("answer", "offscreen"), ("answer-dummy", "dummy")):
-        c, out, err = run_mode(exe, label, ["answer"], dict(driver(name), HALO2_PORT_WINDOW_TITLE_RATE="1"), log)
+        c, out, err = run_mode(exe, label, ["answer"], dict(driver_settings(name), HALO2_PORT_WINDOW_TITLE_RATE="1"), log)
         checks += label_checks(c, "answer", label)
         notes += ["%s: %s" % (label, line[12:]) for line in out.splitlines() if line.startswith("NOTE answer: ")]
     for label, number in (("interrupt", signal.SIGINT), ("terminate", signal.SIGTERM)):
-        c, out, err = run_mode(exe, label, [label], driver("offscreen"), log, expect_signal=number)
+        c, out, err = run_mode(exe, label, [label], driver_settings("offscreen"), log, expect_signal=number)
         checks += [(state, "signals" if part == "close" else part, what.replace(
             "the interrupt signal, as at Ctrl+C", "its signal's default action, as before the window"))
             for state, part, what in c]
@@ -1186,14 +1200,15 @@ def linux_runs(exe, log, checks, notes, args):
     offscreen_auto = "accelerated" if accelerates else "none"
     renderer_runs(exe, log, checks, notes, offscreen_auto, on_3)
     filter_runs(exe, log, checks, notes, offscreen_auto)
-    for c, n in (vsync_runs(exe, driver, offscreen_auto, accelerates, on_3, log), title_runs(exe, driver, log)):
+    for c, n in (vsync_runs(exe, driver_settings, offscreen_auto, accelerates, on_3, log),
+                 title_runs(exe, driver_settings, log)):
         checks.take(c)
         notes += n
     scale_runs(exe, log, checks, notes)
     close_runs(exe, log, checks, notes)
     if args.frame_file:
         c, out, err = run_mode(exe, "frame-file", ["frame-file", os.path.abspath(args.frame_file)],
-                               dict(driver("offscreen"), HALO2_PORT_WINDOW_SCALE=str(args.scale)), log)
+                               dict(driver_settings("offscreen"), HALO2_PORT_WINDOW_SCALE=str(args.scale)), log)
         checks += c
         for line in out.splitlines():
             if line.startswith("NOTE frame file"):
@@ -1202,7 +1217,8 @@ def linux_runs(exe, log, checks, notes, args):
 
 
 def report(checks, notes, skipped):
-    """the failures printed, the counts printed and kept beside the logs: the exit status"""
+    """Print the failures and the summary. Save the summary beside the logs.
+    Return 1 if any check fails and 0 otherwise."""
     parts = {}
     for state, part, what in checks:
         parts.setdefault(part, [0, 0])[0 if state == "PASS" else 1] += 1

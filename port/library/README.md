@@ -13,7 +13,8 @@ which the game calls it. The files are C99.
 | `pages.c` | the allocator over the network's page heap |
 | `startup.c` | the physics' start-up values |
 | `film_decoder_build.sh` | builds the films' decoder for Windows, Linux and Android from FFmpeg's release archive |
-| `test.py`, `movie_test.py`, `startup_test.py`, `movie_*_test.*`, `checks.h` | the tests |
+| `test.py`, `movie_test.py`, `startup_test.py`, `movie_*_test.*`, `*_test.cpp`, `pages_test_factory.cpp`, `checks.h` | the tests |
+| `film_decoder_build_test.py` | tests what `film_decoder_build.sh` reports when `make` fails. `test.py` does not run it |
 | `film_test_decoder.c` | stands in for the decoder where the tests of the app's library play a film |
 
 ## Physics start-up
@@ -32,8 +33,8 @@ read), and `port/link/data_folder.c` tells the player at the start, in a message
     python3 port/library/test.py
 
 It needs clang and a 32-bit C library, and no game data. It links files of the game with this folder's and calls them as
-the game does. Programs and the log of each check go to `build/port/library/`; `--port-base DIR` tests another copy of
-`port/`.
+the game does. Programs and the log of each check go to `build/port/library/`; `--port-base DIR` takes `probe.py`,
+`compat/`, `platform/` and `runtime/` from another copy of `port/`. The files of this folder still come from this copy.
 
 - **Names:** each function here has the name that the game's compiled files ask for.
 - **Films:** the game's own code registers and closes the film player.
@@ -43,8 +44,9 @@ the game does. Programs and the log of each check go to `build/port/library/`; `
 - **Network pages:** the game's own allocator and its list of pages, called from a second file as the game does.
 
 [The film tests](docs/movies.md#the-tests) write their own films and keep their own time. The start-up tests make their
-own small executables; with `HALO2_PORT_XBE` set, one more test reads yours and says only whether that worked. No other
-setting of yours reaches a test, so none can write in a player's folders.
+own small executables; with `HALO2_PORT_XBE` set, one more test reads yours and says only whether that worked. With
+`HALO2_PORT_DRIVE_D` naming a folder that has the game's films, the film tests play those too. No other setting of yours
+reaches a test, so none can write in a player's folders.
 `port/link/library_windows_test.py` runs the same tests as Windows programs.
 
 ## Where the rest is

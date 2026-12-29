@@ -7,10 +7,12 @@ import shutil
 import subprocess
 
 from first_start_tests.windows import build_windows, windows_path
+from test_discs import SECTOR, game_files, make_folder, make_image, taken
 
 from .common import GIVEN_NONE, ROOT, first, maker
 
-# what a start chooses for the player, and which of it is named for their settings file
+# CHOSEN has the settings that a start makes for the player. NAMED are those of them that HALO2_PORT_FILE_FIRST has to list,
+# so that the player's settings file goes before them. check_chosen_settings fills in the two that are empty here.
 CHOSEN = {"HALO2_PORT_FILE_FIRST": "", "HALO2_PORT_GRAPHICS": "vulkan", "HALO2_PORT_SOUND_OUTPUT": "auto", "HALO2_PORT_WINDOW_COUNTS": "100",
           "HALO2_PORT_WINDOW_SCALE": "3", "HALO2_PORT_WINDOW_TITLE_RATE": "1", "HALO2_PORT_VULKAN_DEVICE": "50% Card (2)",
           "HALO2_PORT_WINDOW": "1", "HALO2_PORT_WINDOW_STATE_FILE": "", "HALO2_PORT_WINDOW_NEEDED": "1", "HALO2_PORT_DATA_SAID": "1"}
@@ -21,6 +23,8 @@ NAMED = ("HALO2_PORT_GRAPHICS", "HALO2_PORT_SOUND_OUTPUT", "HALO2_PORT_WINDOW_CO
 # given is the path on the command line, answers supplies the dialog replies and settings sets the environment.
 # how selects a call to play.cmd ("call"), a path dropped on it ("drop") or a direct launch of the program ("itself").
 # again names an earlier start whose folder and saves this one reuses.
+# PORT_TEST_SETTINGS among the settings lists names with a | between two. The stand-in for the game
+# prints each as NAME=VALUE (first_start_tests/stand_in_game.c).
 WindowsStart = collections.namedtuple("WindowsStart", "name given answers settings how again",
                                       defaults=(None, (), {}, "call", None))
 
@@ -33,6 +37,9 @@ WINDOWS_BUILD = "test build 7"
 # PORT_TEST_ENDS gives the stand-in an exit status and a message that simulates a copy check.
 # The stand-in prints the message before first_start runs. A dash in place of the status
 # makes it print the message and continue.
+# The statuses, as port/runtime/launch_windows.c reads them: 1 is the check's own end when something is wrong, 2 a place that
+# is taken, 3 a fault. -1073741510 is 0xc000013a, an end by Ctrl+C or by the window's close. -1073741790 is 0xc0000022:
+# Windows or a virus scanner did not let the program run.
 LOOKS_ENDED = {"broken off": "1 port link: disc image: half is copied",
                "broken off by hand": "-1073741510 port link: disc image: half is copied",
                "taken": "2 port runtime: a place is taken: the game cannot run without it", "blocked": "-1073741790 nothing",
@@ -41,27 +48,28 @@ LOOKS_ENDED = {"broken off": "1 port link: disc image: half is copied",
 
 
 class WindowsPlayer:
-    """A Windows player's starts of the folder, under Wine: the copies of the game they have (whole, signs, faulty, iso, cut) and
-    left, {a start's name: a WindowsLeft}."""
+    """A Windows player's copies of the game and starts of the folder. The constructor makes them all and runs every start
+    under Wine. whole, signs and faulty are folders: signs has the command interpreter's signs in its name, faulty has no
+    fonts. iso is a disc image, and cut is one that is cut short. left is {a start's name: a WindowsLeft}."""
 
     def __init__(self, exe, wine):
-        self.wine, self.base, self.files = wine, first.OUT / "cases" / "windows", first.game_files()
+        self.wine, self.base, self.files = wine, first.OUT / "cases" / "windows", game_files()
         self.program = maker.with_settings(exe.read_bytes(), {"HALO2_PORT_VULKAN_DEVICE": "50% Card (2)", "HALO2_PORT_WINDOW_SCALE": "3"})
-        self.whole = first.make_folder(self.base / "my game (1)", self.files)
-        self.signs = first.make_folder(self.base / "a&b,c;d=e^f%g", self.files)
-        self.faulty = first.make_folder(self.base / "no fonts", {
+        self.whole = make_folder(self.base / "my game (1)", self.files)
+        self.signs = make_folder(self.base / "a&b,c;d=e^f%g", self.files)
+        self.faulty = make_folder(self.base / "no fonts", {
             name: data for name, data in self.files.items() if "font" not in name.lower()})
         self.iso, self.cut = self.base / "my disc.iso", self.base / "cut.iso"
         for image in (self.iso, self.cut):
-            first.make_image(image, self.files)
-        os.truncate(self.cut, 60 * first.SECTOR)
+            make_image(image, self.files)
+        os.truncate(self.cut, 60 * SECTOR)
         starts = self.starts()
         for start in starts:
             if not start.again:
-                self.make_folder(start.name)
-        first.make_folder(self.folder("beside"), self.files)
+                self.make_start_folder(start.name)
+        make_folder(self.folder("beside"), self.files)
         (self.folder("drives") / "drives").mkdir()
-        first.make_folder(self.base / "update" / "halo2 (old)", {
+        make_folder(self.base / "update" / "halo2 (old)", {
             "play.cmd": b"", "drives/u/a profile/name": b"mine", "drives/z/x": b"cache"})
         with concurrent.futures.ThreadPoolExecutor(4) as pool:
             for group in ([s for s in starts if not s.again], [s for s in starts if s.again]):
@@ -89,11 +97,12 @@ class WindowsPlayer:
             WindowsStart("dropped signs", w(self.signs), how="drop"),
             WindowsStart("chosen", whole, settings=chosen),
             WindowsStart("the player's", whole, settings=dict(chosen, HALO2_PORT_GRAPHICS="software", HALO2_PORT_VULKAN_DEVICE="mine")),
-            # (their settings.txt, or what else lies among their saves: make_folder)
+            # (their settings.txt, or what else lies among their saves: make_start_folder)
             WindowsStart("another in the settings", whole),
             WindowsStart("not written down", answers=[w(self.iso), "copy"]),
             WindowsStart("no card's loader", whole, settings={"WINEDLLOVERRIDES": "vulkan-1="}),
             WindowsStart("the processor by the settings", whole, settings={"WINEDLLOVERRIDES": "vulkan-1="}),
+            WindowsStart("moved by the settings", whole, settings=dict(own_place, PORT_TEST_SETTINGS="HALO2_PORT_ROOT|HALO2_PORT_SETTINGS_FILE")),
             WindowsStart("another build", whole),
             WindowsStart("faulty", w(self.faulty)),
             WindowsStart("launcher", settings={"HALO2_PORT_DRIVE_D": w(self.faulty), "RECOMPLAUNCHER": "1"}),
@@ -109,7 +118,7 @@ class WindowsPlayer:
     def folder(self, name):
         return self.base / name / "halo2 (new)"
 
-    def make_folder(self, name):
+    def make_start_folder(self, name):
         folder = self.folder(name)
         folder.mkdir(parents=True)
         (folder / "halo2-port.exe").write_bytes(self.program)
@@ -119,6 +128,10 @@ class WindowsPlayer:
             (folder / "play.cmd").write_bytes(maker.windows_start(build).replace("\n", "\r\n").encode("ascii"))
         saves, own = self.base / name / "saves", {"another in the settings": "HALO2_PORT_DRIVE_D = " + windows_path(self.faulty),
                                                   "the processor by the settings": "HALO2_PORT_GRAPHICS = software"}
+        if name == "moved by the settings":
+            place = self.base / name / "local" / "halo2-port"
+            place.mkdir(parents=True)
+            (place / "settings.txt").write_text("HALO2_PORT_ROOT = %s\n" % windows_path(self.base / name / "moved"))
         if name in own:
             saves.mkdir()
             (saves / "settings.txt").write_text(own[name] + "\n")
@@ -173,6 +186,9 @@ class WindowsPlayer:
         """the saves' folder says which copy the next start takes"""
         return windows_path(copy) in self.text(folder / "data-folder.txt")
 
+    def printed_settings(self, name):
+        """{setting: value} of the settings that the stand-in for the game printed in this start (PORT_TEST_SETTINGS)"""
+        return dict(line.split("=", 1) for line in self.left[name].output.splitlines() if "=" in line)
 
 def check_start_file(player, check):
     """play.cmd: where each start finds the player's copy, and where the saves lie."""
@@ -182,7 +198,7 @@ def check_start_file(player, check):
         check("play.cmd: " + what, right, left[name], *more)
     top = left["first"].top
     said("the first start, with an image", "first", went("first", top / "saves" / "d", ["small window asks for it"]) and
-         first.listing(top / "saves" / "d") == first.taken(player.files) and left["first"].asked.count("MESSAGE|") == 1)
+         first.image_files(top / "saves" / "d") == taken(player.files) and left["first"].asked.count("MESSAGE|") == 1)
     said("the next start", "next", went("next", top / "saves" / "d") and not left["next"].asked)
     said("an image that is not copied", "in place", went("in place", player.iso, ["small window asks for it"]) and
          player.remembers(left["in place"].top / "saves", player.iso) and left["in place"].asked.count("COPY|") == 1 and
@@ -230,9 +246,20 @@ def check_chosen_settings(player, check):
                        ("itself chosen", {})):
         want = dict(CHOSEN, HALO2_PORT_WINDOW_STATE_FILE=windows_path(player.folder(name) / "window.txt"), **mine)
         want["HALO2_PORT_FILE_FIRST"] = {one for one in NAMED if one not in mine}
-        got = dict(line.split("=", 1) for line in player.left[name].output.splitlines() if "=" in line)
+        got = player.printed_settings(name)
         got["HALO2_PORT_FILE_FIRST"] = set(got.get("HALO2_PORT_FILE_FIRST", "").split())
         check("the settings of a start: " + name, got == want, sorted(got.items()), sorted(want.items()))
+
+
+def check_moved_saves(player, check):
+    """A settings file that moves the saves: the game that the start begins has the new folder, and reads the same file."""
+    left = player.left["moved by the settings"]
+    place, moved = left.top / "local" / "halo2-port", left.top / "moved"
+    got = {name: value.replace("\\", "/") for name, value in player.printed_settings("moved by the settings").items()}
+    check("the settings of a start: a file that moves the saves", left.status == "0" and got == {
+        "HALO2_PORT_ROOT": windows_path(moved).replace("\\", "/"),
+        "HALO2_PORT_SETTINGS_FILE": windows_path(place / "settings.txt").replace("\\", "/")} and
+        player.remembers(moved, player.whole) and os.listdir(place) == ["settings.txt"], left, got)
 
 
 def check_program_itself(player, check):
@@ -274,6 +301,6 @@ def check_windows(check):
     if exe is None:
         return "skipped (%s)" % wine
     player = WindowsPlayer(exe, wine)
-    for part in (check_start_file, check_chosen_settings, check_program_itself, check_looks_ended):
+    for part in (check_start_file, check_chosen_settings, check_moved_saves, check_program_itself, check_looks_ended):
         part(player, check)
     return "%d starts" % len(player.left)

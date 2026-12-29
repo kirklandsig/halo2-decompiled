@@ -75,8 +75,8 @@ def own(root, keep=(), rootless=()):
 
     rootless adds program file names allowed to run without a root.
     Earlier calls' names remain allowed.
-    These tests arrange another location for saves, such as a private HOME
-    or the drives beside check-pc.exe."""
+    A test that names a program there has to give its saves another place,
+    such as a private HOME or the drives beside check-pc.exe."""
     global _hook_installed
     root = pathlib.Path(root).resolve()
     for name in set(os.environ) - set(without(keep=keep)):

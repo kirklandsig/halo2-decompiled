@@ -33,7 +33,7 @@
 struct port_shapes_head
 {
 	char name[20];
-	uint32_t version, bytes;
+	uint32_t version, bytes;             /* bytes: the size of one record */
 };
 
 struct port_shapes_entry
@@ -101,7 +101,8 @@ static int port_shapes_put(FILE *file, uint32_t run, void const *record)
 	entry.hash = port_shapes_hash(run, record, port_shapes_size);
 	memcpy(bytes, &entry, sizeof(entry));
 	memcpy(bytes + sizeof(entry), record, port_shapes_size);
-	/* (given to the host at once, in one piece: the buffer is empty) */
+	/* Write the whole entry in one fwrite call and flush it before the next entry.
+	   This reduces the chance that concurrent appends split an entry. */
 	return fwrite(bytes, 1, size, file) == size && fflush(file) == 0;
 }
 
@@ -267,7 +268,9 @@ static void port_shapes_write_again(struct port_shapes_place const *places)
 }
 
 /* Reads the shape list and opens it for appends. Keeps up to room distinct records of size bytes each
-   for port_shapes_at, favoring the most recent runs. Returns the number kept, zero for a new file. */
+   for port_shapes_at, favoring the most recent runs. Returns the number kept, zero for a new file.
+   It also returns zero if the list is off or the file belongs to something else.
+   port_shapes_add then adds nothing. */
 int port_shapes_open(size_t size, int room)
 {
 	size_t const step = sizeof(struct port_shapes_entry) + size;

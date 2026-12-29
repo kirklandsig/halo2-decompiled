@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
-"""Check the print fixture's line and output limits on a native host.
-Use the system formatter so these I/O tests also run without a 32-bit runtime."""
+"""Check the line and output limits of print_test.c, built as a program of the host.
+Use the system formatter so these I/O tests also run without a 32-bit runtime.
+
+An input is "i FORMAT BITS". The answer has the number twice, with a tab between.
+The two bad inputs reach print_test.c's TEXT_SIZE (2048) and pass its LINE_SIZE (256).
+/dev/full refuses every write. It is open for writing only here, so reading it fails too."""
 
 import subprocess
 import tempfile

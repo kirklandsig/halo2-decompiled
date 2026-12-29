@@ -1,9 +1,9 @@
 // Tests that the reader rejects a weapon slot the unit lacks and an update missing its last bit.
 // The host sends three bits for each hand. They can name slot 6, but a unit has only four slots.
 // The last bit says whether a camouflage update follows.
-// @with src/bitstream_reading_and_writing.cpp
+// @with src/base/bitstream_reading_and_writing.cpp
 
-#include "../../../src/simulation_unit_entity_update.cpp"
+#include "../../../src/network/simulation/simulation_unit_entity_update.cpp"
 #include "limits.h"
 
 bool simulation_object_read_update(dword *, long, s_bitstream *, c_object_type_definition const *) { return true; }
@@ -24,7 +24,7 @@ enum
 	AFTER_WEAPON_SET = k_unit_weapon_slot_count * FLAGS_PER_SLOT + GRENADE_FLAG_BITS
 };
 
-static s_unit_entity_update update;
+static s_simulation_unit_state update;
 
 /* Returns true if the game accepts the update and reads both weapon slots back unchanged.
    The last bit says whether a camouflage update follows. If whole is true, the message ends just

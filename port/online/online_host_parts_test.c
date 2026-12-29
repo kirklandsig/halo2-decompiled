@@ -1,9 +1,15 @@
-/* Check the POSIX test's port limits and the packet trace without opening
-   sockets. On Linux, build from the root with
+/* Check the POSIX port and wait limits and the packet trace without opening sockets.
+   port_test_udp_free (online_native_test_host_posix.h) must refuse a port
+   above 65535 before it asks for a socket. A wait must accept all three
+   of the game's socket sets together. The packet trace
+   (online_host_trace.c) must show at most the first 16 bytes of a datagram.
+   build_test.py --native runs this test. To run it alone on Linux, build from the root with
    clang -std=c99 -DPORT_ONLINE_NATIVE -ffunction-sections -Wl,--gc-sections -Wl,--wrap=socket -pthread \
-       port/online/online_host_parts_test.c port/online/online_host_trace.c -o build/online_host_parts_test
+       port/online/online_host_parts_test.c port/online/online_host.c port/online/online_host_posix.c \
+       port/online/online_host_trace.c -o build/online_host_parts_test
    The linker drops the unused host calls and their runtime dependencies. */
 #include "online_native_test_host.c"
+#include "online_host_system.h"
 #include <assert.h>
 
 static int attempts;
@@ -16,8 +22,34 @@ int __wrap_socket(int family, int type, int protocol)
 	return -1;
 }
 
-unsigned int PORT_NET_CALL port_net_milliseconds(void) { return 0; }
-int port_net_host_last_reason(void) { return PORT_NET_ERROR_OTHER; }
+/* poll ignores negative descriptors, so even a full wait needs no open sockets. */
+static void check_wait_limit(void)
+{
+	int sockets[PORT_NET_WAIT_MAX];
+	unsigned char wanted[PORT_NET_WAIT_MAX], ready[PORT_NET_WAIT_MAX];
+	int i;
+	for (i = 0; i < PORT_NET_WAIT_MAX; i++)
+	{
+		sockets[i] = -1;
+		wanted[i] = PORT_NET_READ;
+	}
+	assert(port_net_host_wait(PORT_NET_WAIT_MAX, sockets, wanted, ready, 0) == 0);
+	assert(port_net_host_wait(PORT_NET_WAIT_MAX + 1, NULL, NULL, NULL, 0) == -1);
+	assert(port_net_last_reason() == PORT_NET_ERROR_OTHER);
+}
+
+/* Check network byte order and that a second address clears both fields. */
+static void check_test_address(void)
+{
+	struct sockaddr_in address;
+	static const unsigned char host[] = { 127, 0, 0, 2 }, port[] = { 0x12, 0x34 };
+	port_test_address(&address, 0x7f000002u, 0x1234);
+	assert(address.sin_family == AF_INET);
+	assert(!memcmp(&address.sin_addr.s_addr, host, sizeof(host)));
+	assert(!memcmp(&address.sin_port, port, sizeof(port)));
+	port_test_address(&address, INADDR_ANY, 0);
+	assert(address.sin_family == AF_INET && !address.sin_addr.s_addr && !address.sin_port);
+}
 
 /* Check where the hex prefix ends, including a missing or empty payload. */
 static void check_prefix(const void *buffer, int length, const char *expected)
@@ -37,8 +69,10 @@ static void check_prefix(const void *buffer, int length, const char *expected)
 int main(void)
 {
 	static const unsigned char bytes[17] = { 0x01, 0xab, 0xff, [15] = 0x7e, [16] = 0x42 };
+	check_test_address();
 	assert(!port_test_udp_free(65536) && attempts == 0);
 	assert(!port_test_udp_free(65535) && attempts == 1);
+	check_wait_limit();
 	setenv("PORT_ONLINE_TRACE_PACKETS", "1", 1);
 	check_prefix(NULL, 1, "[]");
 	check_prefix(bytes, -1, "[]");

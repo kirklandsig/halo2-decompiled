@@ -12,19 +12,20 @@ MENU_TIME, LAST_PRESS, MUSIC = 0x20, 0x24, 0x1248
 LAST_FILM, IDLE_WAIT = "g_attract_mode_idle_start_time", "g_attract_mode_delay"
 PICTURE_COUNT, CURRENT_PICTURE = 0x8, 0xc  # offsets in the movie record pointed to by FILM_PLAYS
 SILENCE_ESTIMATE_MS = 100  # from the last observation with music to the estimated start of silence
-FILM_SLACK, FILM_LONGEST = 500, 900.0                    # milliseconds, and seconds
+PICTURE_SLACK = 5          # Pictures the runner may miss between the last reading and the film closing.
+FILM_SLACK, FILM_LONGEST = 500, 900.0                    # milliseconds off its time at most, seconds of play at most
 
 
 def wait_for_session(probe, asked):
     """Wait up to 120 seconds for N machines in the session and, if specified, this copy's host or guest role.
     Allow time for the game to drop a silent machine after 22 seconds and settle who hosts."""
     count, _, part = asked.partition(" ")
-    began, most = probe.now, probe.now + 120
+    began = probe.now
 
     def right():
         got = probe.members()
         return got is not None and got["members"] == int(count) and (not part or got["hosts"] == (part == "host"))
-    yield lambda: right() or probe.now > most
+    yield probe.until_seconds(right, 120)
     got = probe.members() or {"members": 0, "players": 0, "hosts": False, "leads": False}
     probe.said([("the session",
                  "%s machine%s%s" % (count, "" if count == "1" else "s", ", this copy a %s" % part if part else ""),
@@ -41,29 +42,31 @@ class IdleFilm:
 
     def __init__(self, probe):
         self.probe = probe
-        self.wait = self.number(IDLE_WAIT) or 0             # how long the game waits for it, in milliseconds
+        self.wait = self.read_global(IDLE_WAIT) or 0             # how long the game waits for it, in milliseconds
         # Idle time at the last check and estimated start of silence, both in idle milliseconds.
         self.idle_before, self.quiet_from = 0, 0
         # whether the last music request applied was on, and the screen in front with its row
         self.music_before = self.front_before = None
 
-    def number(self, name, at=0):
+    def read_global(self, name, offset=0):
+        """Read the word at OFFSET bytes from the global NAME, or return None if unavailable."""
         base = self.probe.at(name)
-        return read_word(self.probe.mem, base + at) if base else None
+        return read_word(self.probe.mem, base + offset) if base else None
 
     def shown(self):
         return read_film(self.probe.mem, self.probe.at(FILM)) is not None
 
     def idle(self):
         """Menu milliseconds since the later of the last press and the last idle timer reset."""
-        return self.number(MANAGER, MENU_TIME) - max(self.number(MANAGER, LAST_PRESS), self.number(LAST_FILM))
+        now = self.read_global(MANAGER, MENU_TIME)
+        return now - max(self.read_global(MANAGER, LAST_PRESS), self.read_global(LAST_FILM))
 
     def music(self):
-        return self.number(MANAGER, MUSIC) == 1
+        return self.read_global(MANAGER, MUSIC) == 1
 
     def picture(self):
         """(the picture the film is at, how many it has)."""
-        movie = self.number(FILM, FILM_PLAYS)
+        movie = self.read_global(FILM, FILM_PLAYS)
         if not movie:
             return 0, 0
         return read_word(self.probe.mem, movie + CURRENT_PICTURE), read_word(self.probe.mem, movie + PICTURE_COUNT)
@@ -96,29 +99,31 @@ class IdleFilm:
                 "at picture %d of %d" % self.picture() if self.shown() else "it was over by itself", self.shown())]
         probe.pad_line("tap " + button)
         pressed = probe.now
-        yield lambda: not self.shown() or probe.now > pressed + 10
+        yield probe.until_seconds(lambda: not self.shown(), 10)
         return (out +
                 [("the press", "ends the film",
                   "after %.1f s" % (probe.now - pressed) if not self.shown() else "it goes on", not self.shown())])
 
     def run_out(self):
-        """The film is left to its end: the verdict."""
-        probe, began, last = self.probe, self.probe.now, [(0, 0)]
+        """Leave the film to its end and return the verdict.
+        The last picture seen may be up to five before the film's last one."""
+        probe, began, last = self.probe, self.probe.now, (0, 0)
 
         def over():
+            nonlocal last
             if self.shown():
-                last[0] = self.picture()
-            return not self.shown() or probe.now > began + FILM_LONGEST
-        yield over
-        at, count = last[0]
+                last = self.picture()
+            return not self.shown()
+        yield probe.until_seconds(over, FILM_LONGEST)
+        at, count = last
         return [("the film", "to its last picture, and over by itself", "%d of %d pictures in %.1f s%s" % (
             at, count, probe.now - began, ", and it still plays" if self.shown() else ""),
-                 bool(not self.shown() and count and at >= count - 5))]
+                 bool(not self.shown() and count and at >= count - PICTURE_SLACK))]
 
     def look_after(self):
         """Check that the music setting comes back on and the same screen and row regain focus."""
         probe, closed = self.probe, self.probe.now
-        yield lambda: self.music() or probe.now > closed + 20
+        yield probe.until_seconds(self.music, 20)
         out = [("the music", "again after the film",
                 "%.1f s after it" % (probe.now - closed) if self.music() else "silent", self.music())]
         yield lambda: probe.now > closed + 5

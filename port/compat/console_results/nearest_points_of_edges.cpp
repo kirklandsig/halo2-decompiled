@@ -2,7 +2,7 @@
 // Compares the endpoint flags, the x component of the offset and the squared distance.
 
 #include "base_definitions.h"
-#include "../../../src/havok_segment_closest_points.cpp"
+#include "../../../src/physics_library/contacts/physlib_segment_closest_points.cpp"
 #include <string.h>
 #include "check.h"
 
@@ -33,11 +33,11 @@ static void port_test(void)
 	for (int i = 0; i < pair_count; i++)
 	{
 		__m128 given[4];
-		s_havok_segment_closest_points closest;
+		s_physlib_segment_closest_points closest;
 		memset(given, 0, sizeof(given));
 		for (int j = 0; j < NUMBEROF(given); j++)
 			memcpy(&given[j], &pairs[i].given[3 * j], 3 * sizeof(float));
-		int flags = havok_segments_find_closest_points(&given[0], &given[1], &given[2], &given[3], &closest);
+		int flags = physlib_segments_find_closest_points(&given[0], &given[1], &given[2], &given[3], &closest);
 		wrong += flags != pairs[i].flags || memcmp(&closest.offset, &pairs[i].offset_x, sizeof(pairs[i].offset_x)) != 0 ||
 			memcmp(&closest.distance_squared, &pairs[i].distance_squared, sizeof(pairs[i].distance_squared)) != 0;
 	}

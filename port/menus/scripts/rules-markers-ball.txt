@@ -1,14 +1,14 @@
-# port/menus/scripts/rules-markers-ball.txt: a scripted gamepad (port/runtime's
-# format) for the marker over a ball as each of two sides sees it: two players on
-# two teams and two variants of the type. In each game the second player changes
-# to the other team, the runner looks whether the game marks the ball for each of
-# the two, the first player takes it, and the runner looks again. In the first
-# game the ball is marked unless a player's own side has it, in the second only
-# while nobody has it. The pause screen ends each game. Each step's comment names
-# the screen the press is meant for and, in brackets, the screen id the game
-# source gives it, with the row in focus; what stands in braces is a reading the
-# runner makes before the step (port/menus/README.md). Needs the player's
-# executable for the physics library's start-up values.
+# port/menus/scripts/rules-markers-ball.txt checks the ball marker for both teams.
+# In each game player two changes teams. The runner checks both players' views
+# before and after player one picks up the ball.
+#
+# With 2f-0 a team sees the marker unless one of its players carries the ball.
+# With 2f-1 the marker shows only while nobody carries the ball.
+# The pause screen ends each game. Brackets give the screen ID and focused row.
+# With --ready the runner follows the commands in braces before each press.
+# {variant puts} writes settings, {game takes} uses the gamepad and {game marks}
+# checks the markers (port/menus/docs/measuring.md).
+# Needs the player's executable for the physics library's start-up values.
 # menus: --seconds 2400 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

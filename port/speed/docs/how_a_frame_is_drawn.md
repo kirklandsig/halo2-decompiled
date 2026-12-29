@@ -11,16 +11,28 @@ The device's thread looks at each of a draw's vertices once and names its
 triangles by their corners' numbers (`port_assemble_named` in
 `graphics_triangles_named.c`): 12 bytes each, where a triangle written out has
 348. It leaves out those that face away, those with two corners at one place
-(the game joins its strips with them, and they cover no pixels) and those
-wholly before the near plane. Only a triangle that reaches behind the eye or
-far outside the window is written out and cut, by itself.
+(the game joins its strips with them, and they cover no pixels) and those wholly before the near plane.
+Only a triangle that may need cutting is written out, by itself. Depending on the depth test, the cut
+can be at the near plane, at the eye's plane or at either end of the depth range. There are also cuts
+far outside the window.
+
+An indexed draw of 24 or more different vertices can come to this step with only
+the place of each vertex worked out (x, y, z and w). The part of the vertex
+program that works out colors, texture coordinates and fog then runs only for
+the vertices needed to cut triangles and those of the triangles left
+(`port_vertices_finish` in `graphics_streams.c`). In a level these are
+three vertices in eight.
 
 The longer way writes the whole draw out first (`port_assemble`), then cuts it
-and drops what faces away (`port_cull`). It makes the draws the short way gives
-back: lines and points, a corner that is NaN. It also makes those that
-are not offered to it, such as marks laid on a wall, whose depth bias depends on
-the triangle's own slope. With `HALO2_PORT_PLACES=check` a draw that the short
-way takes is made both ways, and the two lists are compared.
+and drops what faces away (`port_cull`). The device takes this longer way if
+the short way fails, for example on a corner that is NaN. It goes straight
+to the longer way for lines and points, draws with separate colours for the
+back, and draws with depth bias, such as marks laid on a wall.
+
+With `HALO2_PORT_PLACES=check` the device makes eligible draws both ways.
+It compares the triangles byte for byte and the counts of triangles cut and
+dropped. Look for `0 different` in the `graphics: triangle places check`
+report on the error output.
 
 The queue can hold back a small draw (32 triangles at most). If the next
 draw is small too and differs only in its triangles, the queue can append
@@ -36,21 +48,24 @@ copy, a wait for that memory) puts the held draw out first.
 ## The queue
 
 The draw is copied into a queue of 256 places, and the device's thread goes on
-with the game (`graphics_queue.c`). Triangles that are given by the numbers of
-their corners stay so there: each vertex that one of them still has is copied
+with the game (`graphics_queue.c`). The queue keeps triangles by their
+corners' numbers. It copies each vertex the remaining triangles share just
 once, 128 bytes on two cache lines (`graphics_queue_triangles.c`). So a frame of
 60,000 triangles with about 60,000 shared vertices copies 8 MB. Written out,
 the same triangles would be 21 MB. Triangles that the game already gives
 written out get a vertex for each corner.
 
-A thread writes a triangle out when it comes to draw it, and mostly its colors
-and coordinates only once a pixel has passed the depth test. It needs them
-earlier where it draws a pixel at a time, where it counts triangles for the
-statistics, and where a texture has one color all over. That color can stand
-for all its reads only if none of them could come out as a number that is none
-(NaN). So the coordinates at the three corners have to be finite and small enough
-to calculate with, and what they are divided by above 0 and not close to it
-(`port_raster_alike_holds`). With the copy go the pixel state, the
+A drawing thread first writes out the positions of a triangle's corners.
+Usually it waits until a pixel passes the depth test to copy the colours and
+texture coordinates. It needs them earlier when it draws one pixel at a time,
+counts triangles for the statistics or uses a texture of one colour.
+
+That colour can stand for every read only if the calculation of the texture
+coordinates cannot give a NaN. `port_raster_alike_holds` checks the bounds
+on the coordinates and their divisor `q` at all three corners. With
+perspective it also checks `w`. Otherwise `q` must be the same at all three.
+
+Besides its triangles, the queue copies a draw's pixel state, the
 processor's rounding, the fog's colour, the [pattern of pixels to leave
 out](../../graphics/docs/picture_rules.md#the-stipple-pattern-which-bit-goes-with-which-pixel)
 and the numbers that move the water's texture reads. Later changes to these
@@ -66,8 +81,14 @@ queued draw still uses. For one resource it waits through the last draw
 that uses that memory. Later draws can stay in the queue. A full queue
 also makes it wait, until 32 places are free.
 
-On a 32-bit PC build addresses are scarce. The queue keeps up to 128 MB
-for the draws' triangles and can use up to 256 MB while draws are waiting.
+On a 32-bit PC build addresses are scarce. Above 128 MB the queue starts
+shrinking triangle buffers that are too large for their next draw. If growing
+a buffer would take the total past 256 MB, the device waits for the queue
+to empty and frees the other buffers.
+
+If the queue cannot get memory for a draw, the device's thread draws it
+at once in a buffer of its own. If that fails too, it draws a few triangles
+at a time (`port_triangles_piece`).
 
 ## The bands
 
@@ -84,18 +105,18 @@ layout (`graphics_meets.c`). Three things keep such waits few and short:
 
 - two draws that write the same rows laid out alike do not wait: a row is
   the same band's in both;
-- a depth buffer that a draw only tests counts as read, not written;
+- a depth buffer that a draw only tests, with no stencil, counts as read, not
+  written;
 - for some passes over the whole screen the device can tell in advance
   which rows each band will read. It then waits only for the bands that
   write those rows.
 
-**Who waits, and who wakes it.** It is the band that waits, never a thread. A
-draw that must wait goes to its bands like any other. A band that comes to it is
-*left waiting*: it is taken out of the set of open bands, and no thread looks at
-it again until the thread that ends what it waits for puts it back. Later draws
-are handed over meanwhile, so the bands that need not wait have work. A draw
-waits for earlier ones alone, so the earliest one can always go on and the bands
-always come to an end.
+**Who waits.** A draw that must wait for an earlier draw goes to its bands
+like any other. When a band reaches it, the drawing thread sets that band
+aside and can take other work. The thread that finishes the earlier draw
+or the rows needed from it makes the band available again. Later draws
+can still go to other bands. Since a draw waits only for earlier ones,
+the earliest unfinished draw can always go on.
 
 When work runs out, one thread keeps looking for a moment. The others
 sleep. New work wakes one thread per piece of work, less the threads
@@ -123,10 +144,21 @@ thread per processor the program may use, up to 32. Where the system reports
 each processor's capacity, only those with at least half the capacity of
 the fastest count. A slow processor can hold up a whole draw on its last band.
 
-Up to 16 threads can take work from the start. About every quarter of a
+*With 2 to 16 drawing threads,* the port leaves one processor free for the
+game to make draws; otherwise the game's thread would wait for its turn and
+the drawing threads would soon run out of draws. From the game's first sleep
+to wait for a vertical blank, the last drawing thread works only during such
+sleeps (`port_raster_device_sleeps`). When the game's thread waits for the
+queue, it helps draw. In the first level, on four processors that nobody else
+used, the frames that kept all of them busy took 43 ms in place of 47. A lone
+drawing thread stays available throughout.
+
+*Above 16,* the first 16 threads always take work. About every quarter of a
 second the port compares the time the threads were awake with the time
-they actually ran. It puts more threads to work or parks some of those
-above 16. `HALO2_PORT_RASTER_THREADS` asks for a fixed count instead.
+they actually ran. It puts more threads to work or parks some of the others.
+
+`HALO2_PORT_RASTER_THREADS` asks for a fixed count of 1 to 32 drawing
+threads instead. All are available for work.
 
 ## A triangle in a band
 
@@ -146,6 +178,10 @@ examples use the form that works on eight pixels at once.
 3. *Which pixels?* A pixel is drawn when its centre is inside. The corners
    lie on a grid of 1/256 of a pixel, so the edges are whole numbers and two
    triangles that share an edge never both draw a pixel or both miss one.
+   Two in three triangles are no wider than eight pixels, so each of their rows
+   is one group of eight. Where the draw tests its depth on w and tests no
+   stencil, they have a shorter walk (`PORT_W(rows_one_group_of)` in
+   `graphics_raster_lanes.h`).
 4. *Depth and stencil,* eight pixels at once. Most of the game's draws that use
    the stencil only mark the pixels they write: the test always passes, and a
    hidden pixel keeps its mark. Their walk leaves the stencil test out
@@ -157,8 +193,12 @@ examples use the form that works on eight pixels at once.
    for a group wait for the triangle's next row, or the next triangle's.
 
 *The forms.* The same code can work on eight pixels in one register, eight
-in two registers of four, or four at a time. Both eight-pixel forms decide
-once for all eight which texture levels and addresses they can share.
+in two registers of four (*by halves*), or four at a time. Both eight-pixel
+forms decide once for all eight which texture levels and addresses they can share.
+
+The code writes the name of such a function as `PORT_W(still_dark)`. That is
+`port_wide8_still_dark` in the first form, `port_wideh_still_dark` by halves and
+`port_wide4_still_dark` for four. To find one, search for the part in the brackets.
 
 On x86, `port_form_best` in `graphics_wide.c` checks for AVX2, FMA,
 POPCNT and system support for the wide registers. Failing that, it takes
@@ -166,8 +206,9 @@ eight by halves with SSE4.1 (`graphics_halves.h`), or four without it.
 
 *On 64-bit ARM* the form by halves is built from the same lines. The SSE steps
 it takes are written for that processor in `graphics_neon.h` and
-`port/compat/not_x86/emmintrin.h`, with the same bits for every number, also for
-those out of range. A picture is therefore the PC's, byte for byte.
+`port/compat/not_x86/emmintrin.h`. For the inputs the drawing uses, the
+results match the PC's bit for bit except for the sign of a NaN produced
+by an operation. The drawing ignores that sign.
 
 ## A pixel's colour
 
@@ -183,19 +224,25 @@ Where machine code is unavailable it can write a list of steps instead.
 neither file takes runs in C (`port_span_combine` in `graphics_plan_colour.c`).
 
 *Levels of detail.* The level comes from how far a texture's coordinates move
-from one pixel to the next. It is not worked out where it cannot matter: where
-the changes over a triangle's box are bounded below one texel (level 0
-everywhere), where the texture has one level and one filter, and where an
-earlier texture of the draw has the same coordinates and size. A level that is
-the same all over a triangle is set at its first group (`port_wide_triangle_begin`).
+from one pixel to the next, with a bias set by the game. The code can skip
+the calculation if the texture has one level and one filter, or if the
+changes over the triangle's box are small enough to guarantee level 0
+even with the bias (`port_plan_near_most`).
+
+Two flat textures can share the calculation if their coordinates and the
+settings that determine the level and number of reads agree
+(`port_wide_like_of`). A level that is the same all over a triangle is set
+at its first group (`port_wide_triangle_begin`).
 
 *Reads.* How each of a draw's textures is read is settled once for a band
 (`port_wide_band_begin`), so a group of pixels need not ask again.
 `graphics_kept.c` caches frequently read texture levels as rows
 of 32-bit colour texels. It keeps the original bytes and any palette beside
 them. When the game may have changed those bytes, the cache compares them
-with memory before using the level again. A wait for one resource calls for
-a check of just the levels that overlap it.
+with memory before using the level again. A wait for a known range of
+memory marks just the levels whose bytes or palettes overlap that range
+for another check. Locking a texture also advances the memory counter, so
+every cached level needs a check before reuse.
 
 Draws, clears and copies all advance the cache's count of use, even on a
 loading screen with no waits. The cache has a limit of 128 MB.
@@ -222,6 +269,19 @@ side by side. So where the texels alone gave the answer, the next group is asked
 first whether its texels are 0 as they lie in memory, before any is weighed
 (`port_wide8_still_dark`, for flat textures that it can look at so).
 
+*A stretch of a row at once.* A texture can have wide empty parts around
+a light, a cloud or a star. A row of pixels crosses the texture in a straight
+line, even in perspective. If the texels leave a group's colours unchanged,
+the code can look along that line for the first texel that might change a
+colour (`port_wide8_dark_way` in `graphics_pixel_lanes_dark.h`).
+
+It looks across up to 32 groups, including the first. For the groups it
+can skip, it still tests, marks and counts pixels as usual, but need not
+work out each pixel's texture coordinates, levels and texels. This needs
+cached texels and either a fixed level over the triangle or level 0 along
+the whole stretch. In the first level's outdoor scenes this saves 3 to 7%
+of the drawing's instructions, in most other scenes 0 to 2%.
+
 A [pass over the whole screen](#passes-over-the-whole-screen) looks at its
 texels as they lie in memory, before it weighs any, and passes over whole
 runs of such groups (`port_wide8_even_unchanged`). If a corner color that
@@ -241,14 +301,17 @@ other textures' coordinates by them. Four numbers supplied by the game
 turn each pair into a shift across and down the texture. See "the water:
 texture mode 6" in `graphics_pixel.c` for the calculation and its limits.
 The pairs and the moved textures are both read for eight pixels at once
-(`port_wide8_dots`). A pair's two bytes fill a word twice over, and a byte that is a
-signed number is made one where the texels are weighed (`signs` in `graphics_plan.h`).
+(`port_wide8_dots`). The two bytes are repeated to fill a 32-bit word.
+`signs` in `graphics_plan.h` says which bytes to treat as signed when
+weighing the texels.
 
-*Texels that do not fit in bytes.* The eight-pixel reads take a texel as a word
-of four bytes. Colors of 5 or 6 bits a component do not fit, and signed bytes
-cannot stand beside a border, whose color is unsigned. Such a texture is read a
-pixel at a time (`apart` in `graphics_plan.h`). The draw's other textures and its
-color program still take eight pixels at once.
+*Texels read one pixel at a time.* The eight-pixel reads take a colour as
+four bytes, each worth a multiple of 1/255. A component stored in 5 or 6 bits
+is a multiple of 1/31 or 1/63, which a byte cannot always give exactly.
+The same reader also cannot mix signed texels with an unsigned border
+colour. Such a texture is read a pixel at a time (`apart` in
+`graphics_plan.h`). The draw's other textures and its colour program
+still take eight pixels at once.
 
 *The lights' depth maps.* A light that casts shadows has a picture of the
 depths it sees, and a lit pixel asks four of its texels whether something
@@ -290,8 +353,9 @@ the scene). Six kinds have a shorter way:
   one texel a pixel: the place is the pixel's own plus a number that is the
   same for the whole triangle, and eight pixels' texels are one load
   (`graphics_pixel_lanes_passes.h`). The shortcut requires an exact
-  calculation. The divisor `q` of the texture coordinates is 1, and the
-  positions lie on a grid of 1/256 no farther out than 4096.
+  calculation. The divisor `q` of the texture coordinates is 1. The scale
+  that converts them to texels is a power of two from 1 to 4096. The
+  screen and texel positions lie on a grid of 1/256, from -4096 to 4096.
 - *Two, four or eight texels a pixel, or a half, a quarter, an eighth.* The
   glow is made by shrinking the scene to 160 by 120 and laid back over it
   four times as large. Which columns a pixel reads, and with what weights, is
@@ -302,20 +366,23 @@ the scene). Six kinds have a shorter way:
   picture). There a step may round, and differently at each pixel, so no one
   number says where a pixel reads. But a coordinate that does not change down
   the screen is the same on every row, rounding and all. The columns' places
-  are therefore taken from the longer way's own steps, once a draw, and each
-  row's place once a row; the rest goes as in the kind before. It takes about
-  half to three quarters of the time.
+  are therefore worked out by the longer way's own steps. Each thread
+  keeps the columns and their weights for later rows and can use them
+  again for the next triangle if they match. The filtering goes as above.
+  It takes about half to three quarters of the time.
 - *One picture that moves another* (the menus' background, the haze over a
   scene): the pictures that step evenly go by rows as above, and only the read
   whose place comes from another picture's texel is each pixel's own. It takes
   a little over half the time.
-- *A texture of one colour* among others is a constant of the program, for
-  every kind of draw: nothing is read for it.
+- *A texture of one color* among others is a constant of the program in most
+  draws: nothing is read for it.
 
 ## Fewer pixels, when asked
 
+With `HALO2_PORT_RASTER_HALF` unset, the port draws every row and column.
 `HALO2_PORT_RASTER_HALF=1` draws the even rows and copies each pixel's
-colour, depth and stencil to the row below. `2` does the same for columns.
+colour, depth and stencil to the row below. `2` also draws only the even
+columns, so each pixel fills a block of two by two.
 The target keeps its size. The pixels actually drawn have their usual bytes.
 
 `port_raster_half_of` in `graphics_raster.c` requires a depth test, an

@@ -40,7 +40,7 @@ void test_clock(DWORD ms)
 
 void test_advance(DWORD ms) { current += (uint64_t)ms * 1000000; }
 
-/* The first moment at which FRAME frames are due. */
+/* Sets the test clock to the first moment at which FRAME frames are due. */
 void test_at_frame(DWORD frame)
 {
     current = ((uint64_t)frame * 1000000000 + sound_output_rate - 1) / sound_output_rate;
@@ -50,7 +50,8 @@ void test_at_frame(DWORD frame)
 DWORD test_mix_frame(void) { return (DWORD)sound_device.frame; }
 void test_real_clock(void) { use_test_clock = 0; }
 
-/* Reads up to COUNT frames of a sound's data as pairs and gives how many it has. */
+/* Reads up to COUNT frames of a sound's data into OUT as pairs. Returns how
+   many frames the data has in all, which can be more than COUNT. */
 DWORD test_samples(const WAVEFORMATEX *wave, const BYTE *data, DWORD size, short *out, DWORD count)
 {
     struct sound_format format = {0};

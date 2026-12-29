@@ -1,5 +1,6 @@
-// Test the player's disc image as a document that is open: the list of its files, the sentences about files that are no
-// image, and the copy out of one with its progress, stop and resume.
+// Test DiscImage, which reads the player's disc image from an open document: the list of its files, what the player reads
+// about a file that the game cannot play from, and the copy of its files with progress, stop and resume.
+// Then test map packs that lie beside a disc image, with no copied game files.
 // discs.py makes the images and the same files in a folder. An open file stands in for the document that Android gives.
 package io.github.kirklandsig.halo2port;
 
@@ -56,6 +57,7 @@ final class DiscTest {
                 read.put(path, bytes.toByteArray());
             }
             assert same(read, contents(new File(discs, "files"), ""));
+            // This map is 2056 bytes long (port/test_discs.py). A skip stops at its end.
             InputStream in = image.open("maps/b.map");
             assert in.skip(5000) == 2056 && in.read() == -1;
         }
@@ -76,7 +78,8 @@ final class DiscTest {
 
     private interface DiscSource { DiscImage open() throws IOException; }
 
-    // The words about a file that the game cannot play from are the same as on a PC.
+    // Check that each rejected image's message contains the words that discs.py writes beside the image.
+    // Also check the message for a document that can be read only from beginning to end and check that it closes.
     private static void refuse(File discs, File folder) throws Exception {
         int count = 0;
         for (File image : discs.listFiles()) {
@@ -88,6 +91,7 @@ final class DiscTest {
             assert said.contains(wanted) : image.getName() + ": " + said;
             count++;
         }
+        // As many as discs.py makes with refused().
         assert count == 8;
         // A document from a cloud can be a pipe, which has no places to read at.
         File pipe = new File(folder, "from a cloud.iso");
@@ -100,7 +104,7 @@ final class DiscTest {
         System.out.println("PASS what the player reads of files that are no whole image, and of a document with no places in it");
     }
 
-    // Copy the files out, stop in the largest map and go on where the copy stood.
+    // Copy the files out, stop in the largest map and go on with that one from its start.
     private static void extract(File discs, File parent) throws IOException {
         Copy copy = new Copy(parent);
         File game = copy.installed();
@@ -122,14 +126,19 @@ final class DiscTest {
         } catch (InterruptedIOException stopped) {
             assert left[0] > 0 && !game.exists();
         }
+        long half = 0;
+        for (byte[] bytes : contents(new File(parent, "incoming/parts"), "").values())
+            half += bytes.length;
+        assert half > 0;
+        long toCopy = left[0] + half;
         // The app was closed meanwhile, and the document is opened anew.
         try (DiscImage image = open(new File(discs, "whole.iso"))) {
             long[] first = {-1};
-            new Copy(parent).installGame(image.files(), "an image", () -> left[0], (total, rest) -> {
+            new Copy(parent).installGame(image.files(), "an image", () -> toCopy, (total, rest) -> {
                 if (first[0] < 0)
                     first[0] = rest;
             });
-            assert first[0] == left[0];
+            assert first[0] == toCopy;
         }
         assert same(contents(game, ""), contents(new File(discs, "files"), ""));
         assert GameFiles.check(game) == null && !GameFiles.installed(game).onlyPacks();

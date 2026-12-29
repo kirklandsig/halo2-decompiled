@@ -24,7 +24,7 @@
 
 /* Read the failed copy records from the game's map file table.
    Each file slot before those records takes 0x804 bytes for a handle and a
-   map header (include/cache_file_record.h). We need the size to locate the
+   map header (include/maps/cache_file_record.h). We need the size to locate the
    records but never read the slots.
    Use the game's table header so a change to its name or layout stops the
    build. A weak declaration alone could leave the table missing. */
@@ -35,7 +35,7 @@ struct s_cache_file
 #include "cache_file_table.h"
 #include "cache_copy_requests.h"
 extern __typeof__(g_cache_file_table) g_cache_file_table __attribute__((weak));
-extern "C" void __cdecl port_link_map_given_up(char const *path, int ends) __attribute__((weak));
+extern "C" int __cdecl port_link_map_given_up(char const *path, int ends) __attribute__((weak));
 extern "C" void __cdecl port_link_maps_watch(void (__cdecl *look)(void)) __attribute__((weak));
 
 /* standstill.c: is told once a second how many pictures the game has finished */
@@ -96,20 +96,27 @@ static void port_link_put_number(char **at, unsigned long value)
 
 /* Report each map the game gave up copying. The game plays from its own
    copy and stops retrying at the limit in map_location_get without naming
-   the file. Pass ends through so the report can distinguish shutdown. */
+   the file. Pass ends through so the report can distinguish shutdown.
+   Where the answer is that the game should try again, clear its count: it
+   asks for the maps it wants in every frame, and gets this one then. The game
+   itself no longer writes to a record at the limit unless it needs the place
+   for another map, whose count may then be one too low. */
 static void look_at_maps(int ends)
 {
 	if (!&g_cache_file_table || !port_link_map_given_up)
 		return;
 	for (int i = 0; i < k_cache_copy_failure_record_count; i++)
 	{
-		s_cache_copy_failure const *failure = &g_cache_file_table.failures[i];
-		if (failure->path[0] && failure->failure_count >= k_maximum_map_copy_failures)
-			port_link_map_given_up(failure->path, ends);
+		s_cache_copy_failure *failure = &g_cache_file_table.failures[i];
+		bool const given_up = failure->path[0] && failure->failure_count >= k_maximum_map_copy_failures;
+		if (given_up && port_link_map_given_up(failure->path, ends))
+			failure->failure_count = 0;
 	}
 }
 
-/* called by the map watcher once a second while the program runs */
+/* Check for maps the game gives up copying and pass the renderer's frame counter
+   to the standstill watch. The map watcher waits a second before each call.
+   On a phone it also waits for a paused game to resume. */
 static void __cdecl look_while_it_runs(void)
 {
 	look_at_maps(0);
@@ -117,7 +124,9 @@ static void __cdecl look_while_it_runs(void)
 		port_link_pictures((unsigned long)g_render_frame_count);
 }
 
-/* the end of the run, after what the port registered for it (the head of this file) */
+/* Ends the process with STATUS, or on Linux by the signal that asked for the end. It runs after what the port
+   registered and before the game's destructors, which never run (the head of this file). First it reports the maps
+   that the game gave up and the SSE fix-up's counts, and flushes the streams. It does not return. */
 static void __cdecl port_link_end(int status, void *data)
 {
 	(void)data;

@@ -1,4 +1,7 @@
-"""Approach enemies while a script waits for a squad to die.
+"""Walk the unit to enemies while it waits.
+
+A hunt can begin while a script waits for a squad to die (waits.py), while the way file says that a wait is
+too early (choosing.py), and at a door that is shut on the way or that somebody holds open (doors.py).
 
 Give allies time to finish the fight. Then approach a nearby enemy directly or ask the planner for
 a way to one. Keep the unit near the vehicles while it waits for a flight."""
@@ -35,7 +38,13 @@ class Hunts:
 
     def begin_hunt(self, since, at):
         """Start the hunt clock at SINCE and centre the leash on AT.
-        Direct pursuit can begin after LEVEL_HUNT_AFTER seconds."""
+        Pursuit, direct or by a planned way, can begin after LEVEL_HUNT_AFTER seconds.
+          since, at         when the clock started, and the center of the leash
+          index             the enemy walked to now, or None
+          best, stale       that enemy's best distance so far, and the pushes since without a gain of HUNT_NEARER.
+                            note_hunt() adds both with the first enemy
+          blocked, was      the blocked pushes in a row, and the unit's place before the last push
+          note              the hunt's entry in the report, None until the first enemy is walked to"""
         self.hunt = {"since": since, "at": list(at), "index": None, "blocked": 0, "was": None, "note": None}
 
     def end_hunt(self, why, second):
@@ -101,7 +110,7 @@ class Hunts:
             return False
         reads = reads_for(o["distance"] - LEVEL_FIGHT_CLOSE + 0.3, self.pace(), LEVEL_SEARCH_READS, 3)
         want = off(angles(r["direction"])[1], bearing(u, o["at"]))
-        # On odd blocked counts try a jump if safe. On even counts alternate sides.
+        # On odd blocked counts try a jump if safe. On even counts from 2 on alternate sides.
         aside = h["blocked"] >= 2 and h["blocked"] % 2 == 0
         jump = h["blocked"] % 2 == 1 and self.blind_jump(u, o["at"])
         if aside:
@@ -145,7 +154,8 @@ class Hunts:
 
     def plan_hunt(self, second, r):
         """Ask for a way to the nearest eligible enemy on any floor, or collect the pending answer.
-        Widen the search after STAND_FAR seconds without contact. Return True while planning or retrying."""
+        Widen the search after STAND_FAR seconds without contact. Return True while planning or retrying.
+        A pending plan is for an enemy when its key is a number, the enemy's index. A wait's key is a pair."""
         if self.planner is None or self.kept is not None:
             return False
         if self.planned is not None and isinstance(self.planned["key"], int):

@@ -1,5 +1,7 @@
-"""port/checks/pools_test.py: the game's pools, caches and heaps under the address checker. A small program is made of the
-game's own pool code (src/record_pool.cpp) and its calls round a load (src/game_state_modules.cpp), built as run.py builds
+"""port/checks/pools_test.py: the game's pools, caches, heaps and level data under the address checker, and some plain faults
+that the checkers find without this folder's marks (in a block of the host's allocator, on the stack, a shift, a division).
+A small program is made of the game's own code for pools, page caches and heaps (record_pool.cpp, physical_memory.cpp,
+loop_allocator.cpp) and its calls round a load (game_state_modules.cpp), built as run.py builds
 the game's files, with the files that mark its memory in front of the pool functions as in the game's link. Each case of
 pools_test.cpp does one thing with a record or with a block, and the test reads what the checkers said: a finding where one
 is due, of the kind and in the function that are due, and none where the game does nothing wrong. test.py runs it."""
@@ -7,7 +9,8 @@ is due, of the kind and in the function that are due, and none where the game do
 import concurrent.futures
 
 from testing import (
-    CHECKS, HOST_CC, HOST_LINK, OUT, ROOT, check, checked_words, game_command, link_copy, must, run)
+    CHECKS, HOST_CC, HOST_LINK, OUT, ROOT, check, checked_words, game_command, link_copy, must, run,
+    source_tree)
 
 
 SIDE_BY_SIDE = 6            # compilers and cases of the program at once
@@ -16,8 +19,9 @@ CACHE_SETTING = "HALO2_PORT_CHECKS_CACHES"
 HEAP_SETTING = "HALO2_PORT_CHECKS_HEAPS"
 LEVEL_SETTING = "HALO2_PORT_CHECKS_LEVEL"
 
-# a case of pools_test.cpp: the finding that is due (its kind and the function
-# it is in) or None, and what the case shows
+# a case of pools_test.cpp: its name, the finding that is due (its kind and the
+# function it is in) or None, what the case shows, and the settings it is run
+# with where it has any
 POOL_CASES = (
     ("none", None, "a pool made and three records taken"),
     ("free", ("use-after-poison", "port_checks_test_read"), "a read of a record that was given back"),
@@ -107,9 +111,9 @@ def pools_program(marks, found, probe, log, side_by_side):
     game, host = game_command(probe) + driver + game_words, HOST_CC + driver
     of_the_game = ("record_pool", "record_pool_dispose", "physical_memory", "physical_memory_candidates",
                    "game_state_modules", "loop_allocator")
-    # the compiler layer's own functions too: the page manager's file asks for the stack probe
+    # each source with the command that builds it (pools_test_host.c has the stack probe that the page manager's file asks for)
     compiled = [(game, CHECKS / "pools_test.cpp"), (game, CHECKS / "pools_test_state.cpp")]
-    compiled += [(game, ROOT / "src" / (name + ".cpp")) for name in of_the_game]
+    compiled += [(game, ROOT / source_tree.path_of(name + ".cpp")) for name in of_the_game]
     compiled += [(host, source) for source in marks + (CHECKS / "pools_test_host.c",)]
 
     def make(step):
@@ -140,6 +144,7 @@ def test_pools(checks, probe, log):
     """Every case, and the link's words that put this folder's functions in front of the game's."""
     found = checks.settings(address=True, undefined=[w for w in checks.UNDEFINED_DEFAULT if w != "promises"])
     wraps = [w for w in checked_words(found)[1] if w.startswith("-Wl,--wrap=")]
+    # (the files of MARKS name 32 functions: with fewer, marked_names has missed some)
     check(len(wraps) == len(checks.marked_names()) >= 32,
           "the link puts this folder's functions in front of %d of the game's functions" % len(wraps))
     with concurrent.futures.ThreadPoolExecutor(SIDE_BY_SIDE) as side_by_side:

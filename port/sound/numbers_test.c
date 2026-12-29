@@ -1,7 +1,8 @@
-/* The numbers the game gives the device, one at a time, over a known sound:
-   for test.py's "the game's numbers" (test_numbers.py), which measures the
-   frequency, the level or the time that comes out and compares it with what the
-   number stands for.
+/* Plays a known sound with one kind of the game's numbers set on the device,
+   such as a pitch, a volume or a filter. It is for test.py's "the game's
+   numbers" (test_numbers.py), which measures the frequency, the level or the
+   time that comes out and compares it with what the number stands for. Start
+   at main. apply_voice_settings turns WHAT and its numbers into device calls.
 
      numbers_test WHAT RATE HZ MS [NUMBER ...]
 
@@ -15,8 +16,10 @@
                                   level, a buffer's headroom
      filter MODE Q W0 W1 [W2 W3]  a stream's filter, its words in decimal or 0x hex
      bus_filter MODE Q W0 W1      the same on the buffer a stream feeds
-     both DELAY DELTA CUTOFF AMPLITUDE | vibrato DELAY DELTA PITCH
-                                  a stream's two oscillators
+     both DELAY DELTA CUTOFF AMPLITUDE
+                                  the oscillator that changes a stream's
+                                  filter cutoff and amplitude
+     vibrato DELAY DELTA PITCH    the oscillator that changes its pitch
      envelope ATTACK RELEASE AT   the envelope, and the flush after AT ms,
                                   a multiple of 10
      source DIRECT HF ROOM ROOMHF BLOCKED THROUGH THROUGH_LF
@@ -49,7 +52,6 @@ ENTRY(IDirectSoundBuffer_SetHeadroom, 8);
 ENTRY(IDirectSoundBuffer_SetI3DL2Source, 12);
 ENTRY(IDirectSoundBuffer_SetVolume, 8);
 ENTRY(IDirectSoundBuffer_Play, 16);
-ENTRY(IDirectSoundBuffer_SetBufferData, 12);
 ENTRY(IDirectSound_CreateSoundStream, 16);
 ENTRY(IDirectSoundStream_FlushEx, 16);
 ENTRY(IDirectSoundStream_SetEG, 8);

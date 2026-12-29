@@ -14,7 +14,8 @@ void __cdecl _cexit(void);
 int __cdecl _flushall(void);
 long __cdecl strtol(const char *text, char **end, int base);
 int __cdecl _write(int handle, const void *data, unsigned int size);
-/* the request file: whether it is there (mode 0), and its removal */
+/* whether a file is there (mode 0; the result is 0 when it is), and a file's removal. start_watch.h removes the request
+   file, by which somebody asks for the threads' places */
 int __cdecl _access(const char *path, int mode);
 int __cdecl _unlink(const char *path);
 unsigned long __cdecl _beginthread(void (__cdecl *routine)(void *), unsigned int stack_size, void *argument);
@@ -29,10 +30,11 @@ PORT_IMPORT void *__stdcall OpenThread(unsigned long access, int inherit, unsign
 /* ntdll.dll's wait and close: the usual ones are names the game uses */
 PORT_IMPORT long __stdcall NtWaitForSingleObject(void *handle, unsigned char alertable, const long long *timeout);
 PORT_IMPORT long __stdcall NtClose(void *handle);
-/* a stack overflow: kernel32.dll's stack guarantee, ntdll.dll's
-   memory query, kernel32.dll's protection change, ntdll.dll's thread
-   start, which takes no lock of the C library's or the heap's, and
-   kernel32.dll's process end, which runs no DLL's code */
+/* a crash's report and the process's end: kernel32.dll's stack
+   guarantee, ntdll.dll's memory query, kernel32.dll's protection change,
+   ntdll.dll's thread start, which takes no lock of the C library's or the
+   heap's, and kernel32.dll's process end, which runs no DLL's code
+   (port_end_process in start_exit.h) */
 PORT_IMPORT int __stdcall SetThreadStackGuarantee(unsigned long *size);
 PORT_IMPORT long __stdcall NtQueryVirtualMemory(void *process, const void *address, int information, void *data,
 	unsigned long size, unsigned long *written);
@@ -43,9 +45,7 @@ PORT_IMPORT long __stdcall RtlCreateUserThread(void *process, void *security, un
 	long (__stdcall *routine)(void *argument), void *argument, void **thread, void *client_id);
 PORT_IMPORT int __stdcall TerminateProcess(void *process, unsigned int status);
 PORT_IMPORT unsigned int __stdcall timeBeginPeriod(unsigned int milliseconds);
-/* the system's rules for the program (kernel32.dll): kind 4 is its power
-   throttling, three words: the form's version (1), the rules the program
-   sets and their states */
+/* this process, for the calls that ask for one */
 PORT_IMPORT void *__stdcall GetCurrentProcess(void);
 /* LoadLibraryA and GetProcAddress let port_system_rules look up
    SetProcessInformation by name. Windows versions before 8 lack that
@@ -54,14 +54,16 @@ PORT_IMPORT void *__stdcall GetCurrentProcess(void);
    without telling the player what to do. */
 PORT_IMPORT void *__stdcall LoadLibraryA(const char *name);
 PORT_IMPORT void *__stdcall GetProcAddress(void *library, const char *name);
+/* SetProcessInformation (kernel32.dll) sets the system's rules for the program. Kind 4 is its power throttling. The data
+   is then three words: the structure's version (1), the rules the program sets and their states */
 typedef int (__stdcall *port_process_information_call)(void *process, int kind, void *data, unsigned long size);
 PORT_IMPORT unsigned int __stdcall GetErrorMode(void);
 PORT_IMPORT unsigned int __stdcall SetErrorMode(unsigned int mode);
-/* the main thread held still while the time limit reads its place */
+/* a thread held still while a report reads its registers and stack, and let go again (start_places.h) */
 PORT_IMPORT unsigned long __stdcall SuspendThread(void *thread);
 PORT_IMPORT unsigned long __stdcall ResumeThread(void *thread);
 PORT_IMPORT int __stdcall GetThreadContext(void *thread, void *context);
-/* the process's threads, listed for the time limit's report (a snapshot:
+/* the process's threads, listed for the reports of their places (a snapshot:
    0x4 lists the threads), and a thread's information block (ntdll.dll's;
    class 0 gives its address) */
 PORT_IMPORT void *__stdcall CreateToolhelp32Snapshot(unsigned long flags, unsigned long process);
@@ -84,11 +86,12 @@ static void port_motors_off(void)
 		port_windows_gamepads_motors_off();
 }
 
-/* ---- the log's cut (port/runtime/log_limit.c, runtime.h): a weak name too.
-   Before the lines the program ends with: the log's middle may be on its way
-   out just then, and a line written meanwhile would be cut off with it. Two
-   seconds at most, then the lines are written all the same. No more
-   cuts begin ---- */
+/* ---- port_log_ready makes the log ready for the lines the program ends
+   with. Call it before them. A log that has grown too long loses its middle
+   (a cut, port/runtime/log_limit.c), and a line written during a cut could
+   be cut off with it. The call waits for a cut that is under way, two
+   seconds at most, and lets no more begin. The lines are written then all
+   the same. port_log_settle (runtime.h) is a weak name too ---- */
 
 void __cdecl port_log_settle(void) __attribute__((weak));
 

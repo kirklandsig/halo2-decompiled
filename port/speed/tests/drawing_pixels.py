@@ -1,4 +1,5 @@
-"""How the drawing gives its pixels their colours, and which it leaves alone."""
+"""Tests of how the drawing gives its pixels their colors, and which it leaves alone.
+Each builds a C program of host/ and runs it in several forms (tests/programs.py)."""
 from tests.common import check
 from tests.programs import ARM, PC, host_test, lacks_arm, right, told
 
@@ -7,7 +8,8 @@ PLAIN_FORMS = ["as set", ("other draws", {}), "four", "each band both ways", "ei
 
 
 def draw_forms(draws, extra):
-    """Build the fault-free runs, skipping 3000 random numbers for the second set of draws."""
+    """Build the runs without a fault. The arguments of each are the number of draws, how many thousand random numbers
+    to skip (3 for the second form, which so gets other draws) and the fault, 0 for none."""
     return [(draws, 3 if index == 1 else 0, 0, form) for index, form in enumerate(PLAIN_FORMS + extra)]
 
 
@@ -35,6 +37,7 @@ def unchanged_pixels():
     Check the single-pixel paths too, and verify that the test catches five deliberate faults."""
     what = "the pixels a draw leaves as they were"
     forms = draw_forms(3000, [("no machine code", {"HALO2_PORT_PIXEL_CODE": "0"}),
+                              ("every count asked for", {"HALO2_PORT_RASTER_COUNTS": "1"}),
                               ("turned off", {"HALO2_PORT_PIXEL_DARK": "0"})])
     faults = ("the alpha forgotten", "another blend", "any program", "one of two", "a corner's red alone")
     runs = host_test(what, "unchanged_pixels_test.c",
@@ -43,17 +46,36 @@ def unchanged_pixels():
         return
     # draws, with such a texel or corner color, passes by rows of that kind, pixels shaded, left as they were, wrong
     numbers = [r.numbers for r in runs]
-    check(what + ": colour, depth and counts as with every span worked out, in nine forms",
-          *right(runs[:9], "3000 draws, ", 6))
+    check(what + ": colour, depth and counts as with every span worked out, in ten forms",
+          *right(runs[:10], "3000 draws, ", 6))
     check(what + ": hundreds of such draws, none with the setting off", all(len(n) == 6 for n in numbers) and
-          all(n[1] > 500 and n[4] > 500000 for n in numbers[:8]) and numbers[8][1:3] == [0, 0], numbers)
+          all(n[1] > 500 and n[4] > 500000 for n in numbers[:9]) and numbers[9][1:3] == [0, 0], numbers)
     check(what + ": many of them passes that go by rows, where eight pixels go together",
           all(n[2] > 300 for n in numbers[:2]) and numbers[2][2] == 0, numbers)
-    check(what + ": each fault put in on purpose is told", *told(runs[9:], 6, 2))
+    check(what + ": each fault put in on purpose is told", *told(runs[10:], 6, 2))
+
+
+def dark_rows():
+    """Compare draws that leave out stretches of a row whose texels change nothing with draws that shade every span.
+    The count of the second levels weighed is compared only where the setting asks for it, which turns the shortcut off."""
+    what = "the stretches of a row left as they are"
+    taken = ["as set", "eight by halves", "one thread", "no queue", "each band both ways", "by halves, each band both ways"]
+    others = ["four", "no level kept",
+              ("every count asked for", {"HALO2_PORT_RASTER_COUNTS": "1"}), ("turned off", {"HALO2_PORT_PIXEL_DARK": "0"})]
+    runs = host_test(what, "dark_rows_test.c", [(3000, k, form) for k, form in enumerate(taken + others)])
+    if not runs:
+        return
+    # draws, pixels shaded, in stretches left out, wrong
+    check(what + ": color, depth, stencil and counts as with every span worked out, in ten forms",
+          *right(runs, "3000 draws, ", 4))
+    left = [r.numbers[2] if len(r.numbers) == 4 else -1 for r in runs]
+    check(what + ": over a million pixels, and none where the shortcut does not reach",
+          min(left[:len(taken)]) > 1000000 and left[len(taken):] == [0] * len(others), left)
 
 
 def colour_programs():
-    """Compare eight-pixel color programs with the plan's individual steps, over a pair's signed parts too.
+    """Compare eight-pixel color programs with the plan's individual steps.
+    Some programs read a pair, a texel of two bytes whose parts may be signed.
     Test generated AVX2 or SSE4.1 code and lists of steps. ARM uses lists throughout."""
     what = "the colour programs"
     runs = host_test(what, "colour_program_test.c", [

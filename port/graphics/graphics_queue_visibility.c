@@ -103,8 +103,8 @@ void port_raster_visibility_ask(struct port_raster_queued *q)
 	port_raster_visibility_last = 1;
 }
 
-/* the last queued draw of the test with this serial (0: of any test)
-   drawn, so port_raster_visibility_read has its counts */
+/* Waits until the last queued draw of the test with this serial (0: of any
+   test) is drawn. port_raster_visibility_read then has its counts. */
 void port_raster_visibility_wait(unsigned long serial)
 {
 	unsigned long n = port_raster_visibility_asked;
@@ -130,7 +130,9 @@ int port_raster_visibility_checks(void)
 	return port_raster_visibility_last && port_raster_visibility_mode == 2;
 }
 
-/* the last draw's count, with every queued draw drawn, against NOW, that of the same draw made at once */
+/* Compares the last draw's queued pixel count with NOW, the count from
+   drawing it again at once. It counts every difference and prints the
+   first 20. The caller must wait for all queued draws to finish first. */
 void port_raster_visibility_compare(unsigned long now)
 {
 	struct port_raster_visibility const *v =

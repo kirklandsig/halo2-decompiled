@@ -66,10 +66,7 @@ static void indexed_drawn(float left, bool turned)
 	for (int i = 0; i < VERTICES_PER_WINDING; i++)
 	{
 		float const at = corner_position_x(i % 3, left, turned);
-		places[first + i][0] = (at - 320.5f) / 320.0f;
-		places[first + i][1] = (corner_heights[i % 3] - 240.5f) / -240.0f;
-		places[first + i][2] = 0.5f;
-		places[first + i][3] = 1.0f;
+		place_in_window(places[first + i], at, corner_heights[i % 3], 0.5f, 1.0f);
 		indices[i] = (WORD)(first + i);
 	}
 	header.Common = 1;
@@ -87,8 +84,9 @@ static void indexed_drawn(float left, bool turned)
 	D3DDevice_DrawIndexedVertices(D3DPT_TRIANGLELIST, VERTICES_PER_WINDING, indices);
 }
 
-/* one shape in the half of the window from left on: turning clockwise, or
-   turned over */
+/* Draw one shape in the half of the window that starts at x = left.
+   The visible triangles wind clockwise unless turned is true. In that case, reflect
+   the shape across its vertical midline to reverse the winding. */
 static void shape_drawn(int kind, float left, bool turned)
 {
 	static int const orders[SHAPES][4] = { { 0, 1, 2, -1 }, { 0, 1, 3, 2 }, { 0, 1, 2, 3 }, { 0, 1, 2, 3 },
@@ -118,20 +116,20 @@ static void shape_drawn(int kind, float left, bool turned)
 
 /* Compare RGB at the left (clockwise) and right (counter-clockwise) sample points.
    A culled side must still have the clear colour. */
-static void check(char const *what, D3DSurface *back, DWORD clockwise, DWORD other)
+static void check(char const *what, D3DSurface *back, DWORD clockwise, DWORD counterclockwise)
 {
 	DWORD const left = surface_word_at(back, 200, 130) | 0xff000000;
 	DWORD const right = surface_word_at(back, 400, 130) | 0xff000000;
-	bool const good = left == clockwise && right == other;
+	bool const good = left == clockwise && right == counterclockwise;
 	test_failures += !good;
 	printf("%s twosided %s: clockwise %08lx (wanted %08lx), counter-clockwise %08lx (wanted %08lx)\n",
 		good ? "PASS" : "FAIL", what, (unsigned long)left, (unsigned long)clockwise, (unsigned long)right,
-		(unsigned long)other);
+		(unsigned long)counterclockwise);
 }
 
 /* Set up the drawing state for one case and return the cleared back buffer.
    Pass the buffer to case_ended to display it and release it. */
-static D3DSurface *case_begun(D3DSurface *depth, int cull, int front, int on)
+static D3DSurface *case_begun(D3DSurface *depth, int cull, int front, int two_sided)
 {
 	D3DSurface *back = NULL;
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
@@ -142,7 +140,7 @@ static D3DSurface *case_begun(D3DSurface *depth, int cull, int front, int on)
 	D3DDevice_SetRenderState(D3DRS_FRONTFACE, front);
 	load_own_program(sides_program, 1);
 	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
-	D3DDevice_SetRenderState(D3DRS_TWOSIDEDLIGHTING, on);
+	D3DDevice_SetRenderState(D3DRS_TWOSIDEDLIGHTING, two_sided);
 	return back;
 }
 
@@ -154,9 +152,10 @@ static void case_ended(D3DSurface *back)
 	D3DResource_Release(back);
 }
 
-/* Tests the comparison of triangle positions after culling removes every triangle from a draw.
-   The next draw turns on two-sided lighting and supplies more vertices.
-   HALO2_PORT_PLACES=check enables the comparison. It must not use vertices from the first draw. */
+/* Tests that HALO2_PORT_PLACES=check finds no difference after culling removes every triangle from a draw.
+   That setting makes a draw's triangles twice, from their corners' vertex numbers (their places) and
+   written out whole, and compares them. The next draw turns on two-sided lighting and supplies more
+   vertices. The comparison must not use vertices from the first draw. */
 static void places_compared(D3DSurface *depth)
 {
 	unsigned long counts[5];
@@ -190,16 +189,17 @@ int main()
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 0);
-	for (int on = 0; on < 2; on++)
+	for (int two_sided = 0; two_sided < 2; two_sided++)
 		for (int face = D3DCULL_CW; face <= D3DCULL_CCW; face++)
 			for (int kind = 0; kind < SHAPES; kind++)
 			{
-				DWORD const clockwise = on && face == D3DCULL_CCW ? BACK : FRONT, other = on && face == D3DCULL_CW ? BACK : FRONT;
-				back = case_begun(depth, 0, face, on);
+				DWORD const clockwise = two_sided && face == D3DCULL_CCW ? BACK : FRONT;
+				DWORD const counterclockwise = two_sided && face == D3DCULL_CW ? BACK : FRONT;
+				back = case_begun(depth, 0, face, two_sided);
 				shape_drawn(kind, 0, false);
 				shape_drawn(kind, 320, true);
-				sprintf(what, "%s, the state %s, front face %x", shape_names[kind], on ? "on" : "off", face);
-				check(what, back, clockwise, other);
+				sprintf(what, "%s, the state %s, front face %x", shape_names[kind], two_sided ? "on" : "off", face);
+				check(what, back, clockwise, counterclockwise);
 				case_ended(back);
 			}
 	/* Keep two-sided lighting on and the clockwise face in front. Cull each winding in turn. */

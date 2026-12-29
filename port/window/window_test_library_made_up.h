@@ -7,6 +7,7 @@
    __wrap_dlsym() can hide a call or substitute failing_call(), which
    makes the call fail for the range of uses the test selects. */
 
+#define FLAG_FULL 0x1u
 #define FLAG_SHOWN 0x4u
 #define FLAG_HIDDEN 0x8u
 #define FLAG_FOCUS 0x200u
@@ -74,14 +75,17 @@ static struct
 	const char *error;       /* the library's reason for a failure; NULL: a short one */
 	int no_focus, no_renderer;
 	double show_takes; /* the seconds the display takes for a frame */
-	/* the state */
+	/* The state. Checks set these fields of it too: width, height, density,
+	   driver_of, software, misses_size, no_opengl, x, y, back_x, back_y,
+	   back_takes, mouse_x, patch, displays, saver, no_driver and rate.
+	   They also reset some of the counts. */
 	uint32_t events[EVENT_CAPACITY][EVENT_WORDS], flags;
 	unsigned first, next_event;
 	int width, height, textures;
 	int density; /* a scaled display's: its own pixels for each of the window's units, each way */
 	const char *driver_of; /* the renderer draws by OpenGL, and this is its driver's name */
 	int software;          /* the only renderer draws on the processor */
-	int misses_size;       /* it goes on telling the window's size from its making, kept here */
+	int misses_size;       /* the renderer keeps giving the window's size from when it was made (kept_width, kept_height) */
 	int kept_width, kept_height;
 	int no_opengl; /* OpenGL cannot be loaded */
 	int opengl;    /* how many times it is loaded and not let go again */
@@ -100,7 +104,8 @@ static struct
 	int mouse_x;        /* the pointer's place across */
 	int put_x, put_y;   /* where in the window the pointer was last put */
 	int held_changes, loose_changes; /* changes to full screen and back, with the mouse held and without */
-	int patch;          /* the third number of the library's version */
+	int patch;          /* the third number of the library's version: 0 gives 2.30.0, any other 2.32.patch.
+	                       The window takes 50 or more for an SDL 2 made on SDL 3 */
 	int displays, hidden, shown; /* display count, window hides and window shows */
 	unsigned long given_back;    /* calls to my_give_back */
 	int saver;          /* whether the screen saver is enabled */
@@ -206,6 +211,7 @@ static int my_fullscreen(void *window, uint32_t flags)
 	static int old_x, old_y;
 	library.held_changes += library.captured;
 	library.loose_changes += !library.captured;
+	library.flags = flags ? library.flags | FLAG_FULL : library.flags & ~FLAG_FULL;
 	if (other_fullscreen)
 	{
 		other_fullscreen(flags != 0);
@@ -557,9 +563,10 @@ static const struct
 	{"SDL_GL_LoadLibrary", (void *)my_opengl, -1, 0}, {"SDL_GL_UnloadLibrary", (void *)my_opengl_let_go, 0, 0}};
 #define CALLS (sizeof(calls) / sizeof(calls[0]))
 
-/* The loader substitutes failing_call for the selected SDL call. Outside
-   the requested range of failures it forwards the arguments to the fake
-   implementation. Eight words cover every call in the table. */
+/* Return the call's failure result within the range of uses that the test
+   selects. Outside that range, forward the arguments to the fake
+   implementation. __wrap_dlsym gives this function in place of the call
+   named in library.fails. Eight words cover every call in the table. */
 typedef intptr_t (*any_call)(intptr_t, intptr_t, intptr_t, intptr_t, intptr_t, intptr_t, intptr_t, intptr_t);
 static intptr_t failing_call(intptr_t a, intptr_t b, intptr_t c, intptr_t d, intptr_t e, intptr_t f, intptr_t g,
 	intptr_t h)

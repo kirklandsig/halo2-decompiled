@@ -38,8 +38,8 @@ HOST = BASE + ["-std=c99", "-O1", "-ffp-contract=off", "-fms-extensions", "-Wall
                "-Wno-unused-parameter", "-Wno-ignored-attributes", "-I" + str(ROOT / "port" / "platform"),
                "-I" + str(SOUND), "-I" + str(HERE), "-include", str(HERE / "darwin.h")]
 DEVICE = ("buffer", "bus", "clock_follow", "common", "decoder", "device", "distortion", "effects", "environment", "filter",
-          "host_output", "mixer", "modulation", "music", "music_linux", "output", "reverb", "routing", "samples", "stream", "voice_source",
-          "waits", "wave_file")
+          "host_output", "mixer", "modulation", "music", "music_linux", "output", "reverb", "routing", "samples", "stream", "sums",
+          "voice_source", "waits", "wave_file")
 
 sys.path.insert(0, str(SOUND))
 from test import part_checks  # noqa: E402  (port/sound/test.py and its parts)

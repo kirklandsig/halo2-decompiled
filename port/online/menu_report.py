@@ -11,7 +11,7 @@ from menu_copies import describe_accounts, profile_accounts
 from menu_screens import (RESULTS_ROWS, SESSION_IN_GAME, SESSION_MANAGER, SESSION_POST_GAME, SESSION_PRE_GAME,
                           Session, is_cached_profile_index)
 
-TIME_SIGNAL = signal.SIGTERM        # link.py's run: the stand-ins' handler reports where the run was
+TIME_SIGNAL = signal.SIGTERM        # ends a Linux copy's run: its handler (port/linker/missing_code.s) reports where the program was
 TRACE_RE = re.compile(r"port online: call (\w+) from ((?:0x[0-9a-f]{8}(?: <- )?)+|\?), call (\d+), at (\d+) ms")
 ERROR_RE = re.compile(r"port online: ERROR: ")
 FAULT_RE = re.compile(r"port link: signal 0x([0-9a-f]{8}) at 0x([0-9a-f]{8}), address 0x([0-9a-f]{8})")
@@ -129,19 +129,33 @@ def summarise_end(copy, names, seconds):
 
 
 def games_of(states):
-    """Return (start, end, lobby) for each game in the owner-state log.
-    All three are times, except that end is (time, state) if the game
-    goes straight to a state other than post-game. Missing times are None."""
+    """Return each game's start time, next (time, state) pair and lobby time.
+    Count a return to the lobby only if it follows the results directly.
+    A missing transition or lobby time is None."""
     games = []
     for k, (began, state) in enumerate(states):
         if state != SESSION_IN_GAME:
             continue
-        after, last = (states[k + i] if k + i < len(states) else None for i in (1, 2))
-        if after is None or after[1] != SESSION_POST_GAME:
-            games.append((began, after, None))
-        else:
-            games.append((began, after[0], last[0] if last and last[1] == SESSION_PRE_GAME else None))
+        after = states[k + 1] if k + 1 < len(states) else None
+        lobby = None
+        if after is not None and after[1] == SESSION_POST_GAME and k + 2 < len(states):
+            when, following = states[k + 2]
+            if following == SESSION_PRE_GAME:
+                lobby = when
+        games.append((began, after, lobby))
     return games
+
+
+def describe_game_end(began, ended, lobby):
+    """Describe how long the game lasted and whether the results and lobby followed it."""
+    if ended is None:
+        return "not ended in this run"
+    when, state = ended
+    if state != SESSION_POST_GAME:
+        return "out of it at %.1f s with no post-game state (the owner state then: %s), %.1f s in the game" % (
+            when, Session.describe(state), when - began)
+    return "post-game (the results) from %.1f s, %.1f s in the game; %s" % (
+        when, when - began, "not back in the lobby in this run" if lobby is None else "the lobby again from %.1f s" % lobby)
 
 
 def summarise_session(copy):
@@ -154,17 +168,10 @@ def summarise_session(copy):
         out.append("  leads its session (network_session_manager_is_leader's test on the copy's memory, each change): %s"
                    % "; ".join("%s from %.1f s" % ("yes" if leads else "no", t)
                                for t, leads in copy.lead_log))
-    out += rows("  the session as the copy has it (each change): %d" % len(copy.house_log), copy.house_log)
+    out += rows("  the session as the copy has it (each change): %d" % len(copy.session_details_log),
+                copy.session_details_log)
     for number, (began, ended, lobby) in enumerate(games_of(copy.state_log), 1):
-        if isinstance(ended, tuple):
-            how = "out of it at %.1f s with no post-game state (the owner state then: %s), %.1f s in the game" % (
-                ended[0], Session.describe(ended[1]), ended[0] - began)
-        elif ended is None:
-            how = "not ended in this run"
-        else:
-            how = "post-game (the results) from %.1f s, %.1f s in the game; %s" % (
-                ended, ended - began,
-                "not back in the lobby in this run" if lobby is None else "the lobby again from %.1f s" % lobby)
+        how = describe_game_end(began, ended, lobby)
         out.append("  game %d: in the game from %.1f s; %s" % (number, began, how))
     return out
 
@@ -263,7 +270,9 @@ def summarise_calls(copy, names):
 
 
 def summarise(copy, names, seconds):
-    """The lines that a run's summary has about one copy."""
+    """The lines that a run's summary has about one copy. NAMES gives the
+    function at a code address (menu_screens.Names). SECONDS is the time
+    from the run's start to its end."""
     out = summarise_end(copy, names, seconds) if copy.windows is None else summarise_windows(copy, names, seconds)
     out += rows("  screens shown (the window manager's screen objects, each time they changed): %d" % len(copy.screen_log),
                 [(t, ", ".join(shown) or "none") for t, shown in copy.screen_log])
@@ -274,5 +283,5 @@ def summarise(copy, names, seconds):
     steps = [(t, match.group(1)) for t, line in copy.lines if (match := STEP_RE.search(line))]
     out += rows("  gamepad script steps: %d" % len(steps), steps)
     out += summarise_calls(copy, names)
-    errors = [(t, l.strip()[l.strip().find("port online:"):]) for t, l in copy.lines if ERROR_RE.search(l)]
+    errors = [(t, line[line.index("port online:"):].rstrip()) for t, line in copy.lines if ERROR_RE.search(line)]
     return out + rows("  the port's error lines: %d" % len(errors), errors)

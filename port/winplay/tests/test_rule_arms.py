@@ -1,5 +1,9 @@
-"""port/winplay/tests/test_rule_arms.py: driver_rules/arms.py: the weapons that lie about, and how each is
-fired."""
+"""port/winplay/tests/test_rule_arms.py: checks of driver_rules/arms.py: which weapon that lies about the unit fetches, and
+how it fires the ones it has.
+
+Begin with arms_loose, the search and the way to a weapon. arms_few_rounds and arms_one_only check when low rounds are
+reason enough to go. arms_on_a_car, arms_not_from_a_kept_place and arms_held_still check what changes where the level
+keeps the unit. The stand-in driver and the weapons on the floor are Driver and Field in arms_worlds.py."""
 
 import struct
 from types import SimpleNamespace
@@ -24,8 +28,8 @@ def arms_join():
 
 @check
 def arms_dry():
-    """A unit is dry by what is read of its weapons, also with one just picked up; before the later levels the driver's own
-    answer holds."""
+    """A unit is dry when it has nothing left to fire. On the later levels the readings of its weapons decide that, also with
+    one just picked up; before them the driver's own answer holds."""
     d = Field().unit(fresh=5)
     for later, have, spent in ((112, (0, 0), True), (112, (0, None), True), (112, (0, 9), False), (None, (0, 0), False)):
         d.s.update({"later": later, "rounds": have})
@@ -72,7 +76,7 @@ def arms_loose():
     d.s["take"] = None
     d.later_sample(0.0, 102 + arms.GO_AGAIN, reads, None, HERE, HERE)
     assert round(d.s["weapons_lying"][0][0][0], 1) == 3.0, d.s
-    for more in ({"rounds": (40, 0)}, {"later": None}, {"take": {"t0": 1}}):
+    for more in ({"rounds": (40, 5)}, {"later": None}, {"take": {"t0": 1}}):
         e = field.unit(**more)
         e.later_sample(0.0, 100, reads, None, HERE, HERE)
         assert e.s["weapons_lying"] == [((1.0, 1.0, 0.0), 5)] and not e.said, (more, e.s)
@@ -80,6 +84,18 @@ def arms_loose():
     d.later_sample(0.0, 9000, {}, None, HERE, HERE)
     assert d.s["weapons_lying"] == [], "a list that is not read gives none"
     return "of 10 things that lie there the one with 60 left, then the full one behind a hole, then 90"
+
+
+@check
+def arms_after_a_set_back():
+    """A weapon gone to a short while ago is left out. One gone to in the life before lies there again after the set back."""
+    field = Field()
+    field.lay(9, (3.0, 0.0, 0.1), spent=0.4, kind=CHARGE)
+    handle, = (handle for handle, listed, *_ in field.unit().pool(field.reads) if listed)
+    for went, found in ((90, False), (900, True)):
+        d = field.unit(loose_went={handle: went})
+        d.later_sample(0.0, 100, field.reads, None, HERE, HERE)
+        assert bool(d.s["loose"]) == found, (went, d.s["loose"])
 
 
 @check
@@ -153,6 +169,93 @@ def arms_few_rounds():
         assert c.o is Driver.o, "the rule outlived the fight's step"
 
 
+def looked_and_walked(d, field, goal):
+    """Has the unit look for weapons and then walk toward the goal. Only the calls of the walk stay in d.calls."""
+    d.later_sample(0.0, 100, field.reads, None, HERE, HERE)
+    d.calls[:] = []
+    d.later_walk(0.0, 101, field.reads, HERE, HERE, goal)
+
+
+@check
+def arms_one_only():
+    """With rounds in one weapon only, 60 or fewer, the unit fetches another while it has the peace for it: nobody near and
+    no hit of late. A room full of enemies may lie ahead, and 38 rounds do not last there. The empty weapon goes into the
+    hand first, for the button changes that one. A unit without a second weapon only takes the new one up."""
+    field = Field()
+    field.lay(3, (3.0, 0.0, 0.0), (15, 30))         # (nearer, but with next to nothing more in it than the unit has)
+    field.lay(4, (8.0, 0.0, 0.0), (90, 30))
+    for rounds, state, weapon_x in (((38, 0), {}, 8.0), ((38, None), {}, 8.0), ((38, 0), {"near": True}, None),
+                                    ((38, 0), {"hit": True}, None), ((61, 0), {}, None), ((38, 5), {}, None),
+                                    ((38, 0), {"later": None}, None)):
+        d = field.unit(rounds=rounds, loose=None, **state)
+        looked_and_walked(d, field, 9001)
+        w = d.s["loose"]
+        assert (w and round(w.place[0], 1)) == weapon_x and d.calls == [(("foe", w.handle), weapon_x) if weapon_x else "walk"], (
+            rounds, state, w, d.calls)
+        if weapon_x:
+            d.take(110, (7.0, 0.0, 0.0), HERE)
+            begun = d.s["took"]
+            assert begun["place"][0] == weapon_x and begun["spare"] == (rounds[1] is not None) and not begun["few"], (rounds, begun)
+
+
+@check
+def arms_on_a_car():
+    """On a car the unit fetches a weapon from the car's own deck, along the line that the car's middle goes, and none from
+    beside it, however near. The place it goes to comes on with the car. On a ship, where no such line is known, it fetches
+    none."""
+    # each: the car's middle line as Driver.middle_line gives it (y stays, at 0.0), and the x of the weapon gone to
+    for car_line, weapon_x in (((1, 0.0), 8.0), (None, None)):
+        field = Field()
+        field.lay(3, (0.5, 3.0, 0.0), (90, 30))
+        field.lay(4, (8.0, 0.2, 0.0), (90, 30))
+        # (step 1 of "there" is a "hold" in arms_worlds.py: the level keeps the unit on what carries it)
+        d = field.unit(rounds=(0, 0), loose=None, weapons_lying=[], goal=1, later_step={"there": (1, 0)}, actors=[])
+        d.goals, d.car_line = ("here", "there"), car_line
+        d.later_sample(0.0, 100, field.reads, None, HERE, HERE)
+        w = d.s["loose"]
+        assert (w and w.place[0]) == weapon_x, (car_line, w)
+        assert d.take(100, HERE, HERE) is bool(weapon_x), (car_line, d.s)
+        if weapon_x:
+            field.lay(4, (18.0, 0.2, 5.0), (90, 30))
+            d.later_sample(0.0, 104, field.reads, None, (10.0, 0.0, 5.0), HERE)
+            assert [round(v, 1) for v in d.s["take"]["place"]] == [18.0, 0.2, 5.0], d.s["take"]
+
+
+@check
+def arms_not_from_a_kept_place():
+    """Where a level's step tells the unit to keep to a place, it does not walk off for a weapon, however little it has."""
+    field = Field()
+    field.lay(4, (8.0, 0.0, 0.0), (90, 30))
+    for step, goes in (("keep", False), ("stand", True)):
+        d = field.unit(rounds=(0, 0), loose=None, goal=0, later_step={})
+        d.goals, d.later_level = ("kept",), lambda: {"waits": {"kept": ((step, HERE, ("ticks", 9000)),)}}
+        looked_and_walked(d, field, "kept")
+        assert (d.calls != ["walk"]) == goes, (step, d.calls)
+
+
+@check
+def arms_changed_back():
+    """Check when the unit changes its weapons a second time on the way to a new one. It has the poorer one in hand for the
+    exchange, and a fight on the way can change back to the good one. Then it changes again before it reaches for the new
+    one, but not while the button for that is held. For some ticks after each change the old weapon still reads as the one
+    in hand: that is no reason for another change."""
+    # each: the rounds read at three samples as (in hand, in the other), what the trip has besides, and whether "spare",
+    # which asks for the change, is set after each sample. The rows: a fight has changed them back; the old weapon still
+    # reads as the one in hand; there is no second weapon; the button is held already
+    for rounds_read, trip_more, changes_again in ((((43, 0), (0, 43), (43, 0)), {}, [False, False, True]),
+                                                  (((43, 0), (43, 0), (0, 43)), {}, [False] * 3),
+                                                  (((43, None), (43, None), (43, None)), {}, [False] * 3),
+                                                  (((0, 43), (0, 43), (43, 0)), {"held": 160}, [False] * 3)):
+        d = Field().unit(weapons_lying=[])
+        d.take_own = d.s["take"] = {"t0": 100, "place": (1.0, 0.0, 0.0), "held": None, "changed": 120, **trip_more}
+        got = []
+        for tick, rounds in zip((124, 164, 204), rounds_read):
+            d.s["rounds"] = rounds
+            d.take(tick, HERE, HERE)
+            got.append(bool(d.s["take"].get("spare")))
+        assert got == changes_again, (rounds_read, trip_more, got)
+
+
 @check
 def arms_stand_after_set_back():
     """Set back to one checkpoint for the second time the driver stands a while, by its own code. With a few rounds left the
@@ -183,7 +286,7 @@ def arms_kinds():
 @check
 def arms_held_still():
     """Where a level's step holds the unit still it fires as far as it can, strikes only at arm's length, and does not go back
-    along its trail; a hold on a firm floor is no ship."""
+    along its trail. At a FIRM_FLOOR goal a "hold" counts as a "stand", at which the unit may walk to a weapon."""
     f = Fight()
     d = f.unit
     assert d.shield(0.0, 8990, HERE, HERE) is True, "it goes back anywhere else"

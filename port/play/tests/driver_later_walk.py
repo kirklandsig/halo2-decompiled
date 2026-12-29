@@ -6,6 +6,7 @@ including turns, blocked paths and rides up columns. AtWait and Gap test jumps a
 import math
 
 from driver import look, watches
+from driver.enemies import Actor
 from driver.planned_walk import Nearest, WayPlace
 from tests.common import AHEAD, ORIGIN, a_driver, box_reads, check, facing, load_drive, walk_of
 from tests.worlds import MADE_UP, NoPlanner, ToyAim, made_up_level, one_wait
@@ -176,7 +177,7 @@ def later_rim_is_no_wall():
     """No step is made toward a floor's rim, which the floor's map draws like a wall with the fall right behind it.
     One toward a thick wall, or over a kerb with floor behind it, may be tried."""
     drive = load_drive()
-    for behind, safe in (("##" + "ooooo", False), ("######" + "oo", True), ("##" + ".....", True)):
+    for behind, safe in (("##" + "ooooo", False), ("#" * 10 + "oo", False), ("#" * 11 + "oo", True), ("##" + ".....", True)):
         d = drive.Driver(lambda *a: None, lambda: "", lambda *a: None)
         d.s.update(later=MADE_UP, ground=ground("......." + behind))
         d.middle_line = lambda: None
@@ -291,6 +292,39 @@ def later_held_while_the_view_turns():
 
 
 @check
+def later_step_away_from_an_edge():
+    """A step back from an enemy leaves floor behind the unit, for a blow throws it farther than the step: straight back on
+    open floor and before a wall, and round the enemy where the floor ends soon behind it."""
+    for floor, back in ((ground("." * 30), True), (ground("." * 13 + "#" * 17), True), (ground("." * 14 + "o" * 16), False)):
+        with made_up_level(UP):
+            one, f = OneWay(), {"steps": 0}
+            one.d.s["ground"] = floor
+            one.d.step_back(f, (-0.6, 0.0, 0.0), ORIGIN, 100)
+        way = math.degrees(f["step"]["way"])
+        assert (abs(way) < 1.0) == back and (back or abs(way) > 89.0), (floor["rows"][0], way)
+
+
+@check
+def later_step_in_from_an_edge():
+    """A unit with a fall close by steps in from it, also from the very rim, and dodges to no place at an edge. In the open it
+    does neither, but dodges as ever. On a lift beside a floor it stays."""
+    # The floor ends 3.0 and 0.4 units ahead of the unit, then 0.2 and 0.6 units behind it.
+    for column, steps_in in ((30, False), (17, True), (14, True), (12, False)):
+        with made_up_level(UP):
+            one, f = OneWay(), {"steps": 0}
+            one.d.s["ground"] = dict(ground("." * column + "o" * (30 - column)), corner=[-3.0, -3.0])
+            assert one.d.step_in(f, ORIGIN, 100) == steps_in == ("step" in f), (column, f)
+        assert not steps_in or abs(math.degrees(f["step"]["way"]) - 180.0) < 1.0, f
+    foe, narrow = Actor(3, 40, 3, (-6.0, 0.0, 0.0), 3, 1.0), ["o" * 30] * 9 + ["." * 30] * 12 + ["o" * 30] * 9    # (y -1.2 to 1.2)
+    for rows, dodges in ((["." * 30] * 30, 1), (narrow, 0)):
+        with made_up_level(UP):
+            one, f = OneWay(), {"steps": 0, "dodges": 0}
+            one.d.s.update(ground=dict(ground(""), rows=rows), hit_at=95)
+            one.d.dodge(f, 100, ORIGIN, 6.0, foe)
+        assert f["dodges"] == dodges, f
+
+
+@check
 def later_low_rim():
     """Check when the driver jumps over a low rim that blocks the unit.
     It jumps if the planned route drops beyond the rim. It stays put if the route continues at the same height
@@ -303,6 +337,32 @@ def later_low_rim():
             for tick in range(2400, 2500, 4):
                 one.follow(tick, w)
         assert one.pushes == ["crouched"] * hops, (how, one.pushes)
+
+
+@check
+def later_fallen_off_the_way():
+    """Where the unit fell off its way the next plan goes round. Without that the planner can give the same way after each
+    fall, as over the corner of a gap in the tenth level's car. A unit 1.0 under its way has not fallen, and keeps it."""
+    for z, held in ((-1.8, [[3.0, 0.0, 0.0]]), (-1.0, None)):
+        with made_up_level(UP):
+            one, w = OneWay(), on_a_way([(0.0, 0.0, 0.0, "walk"), (6.0, 0.0, 0.0, "walk")])
+            one.d.s["later_way"] = w
+            one.follow(300, w, (3.0, 0.4, z))
+            assert (one.d.s["later_way"] is None) == bool(held), z
+            one.d.ask_way(10.0, 304, {}, (3.0, 0.4, z), 1, {"point": (6.0, 0.0, 0.0)}, 0)
+        assert [list(p) for p in one.d.s["planner"].asked[-1]["held"]] == (held or []), (z, one.d.s["planner"].asked)
+
+
+@check
+def later_no_return_over_a_pit():
+    """Check that the driver abandons the return route after a retreat if a pit blocks the next step.
+    A fight can push the unit off the route, as at the start of level 14. The driver keeps walking
+    on open ground and when the map shows no floor under the unit, as on a lift or a car."""
+    for floor, goes in ((ground("." * 30), True), (ground("." * 12 + "o" * 6 + "." * 12), False), (ground("o" * 30), True)):
+        with made_up_level(UP):
+            one = OneWay(pushes_only=True)
+            one.d.s.update(ground=floor, **{"return": [(3.0, 0.0, 0.0)], "return_from": 2000})
+            assert one.d.returning(2004, ORIGIN, AHEAD) == goes == bool(one.pushes) == ("return" in one.d.s), one.pushes
 
 
 @check
@@ -362,7 +422,9 @@ def later_floors_end():
 
 
 class AtWait:
-    """A driver at a made-up level's only wait, its pushes kept: (tick, where to, jump)."""
+    """Run the driver at a made-up level's only wait and record each push as (tick, target, jump).
+    The constructor's step argument gives the initial step index and the tick when that step begins.
+    The step method returns the index after one sample, or None when the wait ends."""
 
     def __init__(self, name, step=(0, 1000)):
         self.name, self.pushes, self.logs = name, [], []

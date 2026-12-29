@@ -25,11 +25,11 @@
    which program or library each code address belongs to, so that run.py can
    name the code, and FILE.threads, every thread's name and processor time.
 
-   Why a timer for each thread: one for the whole process would give a tick
-   that a thread blocks to another, which may be asleep. Its signal could also
-   come after the port has started its program again (port/runtime/
-   places_linux.c) and end the new one; the system takes the threads' timers
-   away at that start.
+   Why a timer for each thread: with one timer for the whole process, a tick
+   that falls to a thread which blocks the signal would go to another thread,
+   which may be asleep. Its signal could also come after the port has started
+   its program again (port/runtime/places_linux.c) and end the new program.
+   The system takes the threads' timers away at that start.
 
    Why the ring is small: the game's memory has fixed places high in the
    address space, and a large block of the sampler's could lie in one. */

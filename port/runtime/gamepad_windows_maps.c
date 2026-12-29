@@ -26,6 +26,8 @@
      U, V and R, and their documents do not say outright which is which. A
      PlayStation pad shows it as it is plugged in (port_joy_look_at_rest);
    - +aN and -aN are the halves of an axis, aN~ the axis turned round;
+   - before the colon a sign takes one side of a stick: +rightx:b9 is a
+     button that pushes the right stick to the right;
    - the only hat is the direction pad: 1 up, 2 right, 4 down, 8 left.
 
    The GUID, the 32-digit hexadecimal identifier at the start of the line,
@@ -56,7 +58,9 @@
 #include "gamepad_windows_known.h"
 #include "host_settings.h"
 
-/* ---- the joystick calls, as they are documented ---- */
+/* ---- the joystick calls, as they are documented ----
+
+   port_joy_caps is the system's JOYCAPSA and port_joy_state its JOYINFOEX. */
 
 struct port_joy_caps
 {
@@ -192,7 +196,9 @@ static const char *port_joy_text_map(const char *text, unsigned long model, size
 	return found;
 }
 
-/* the text of the file a setting names, kept from the first time on */
+/* Reads the file that a setting names and returns its text, or "" if there is
+   none. Each call reads the file again and nothing frees the text, so the
+   caller keeps it. */
 static const char *port_joy_file_text(const char *name)
 {
 	const char *path = port_setting(name);
@@ -203,8 +209,10 @@ static const char *port_joy_file_text(const char *name)
 	return text ? text : "";
 }
 
-/* whether another program has the model in its own hands: a launcher that
-   shows a pad to its games a second time says so in these two lists */
+/* Returns 1 if another program keeps the model for itself. A launcher that
+   shows a pad to its games a second time says so in two lists. The first names
+   the pads to leave alone. The second, when it is set, names the only pads
+   that are not to be left alone. */
 static int port_joy_kept_elsewhere(unsigned long model)
 {
 	unsigned int ids[PORT_MAP_IDS_MAX];
@@ -339,7 +347,8 @@ int port_joypad_guessed(unsigned long model)
 	return fields == port_joy_form_of_4 || fields == port_joy_form_of_3;
 }
 
-/* a number from the text, up to 99; its end, or NULL with none */
+/* Reads a number of one or two digits at TEXT into *NUMBER. Returns the place
+   after its last digit, or NULL if there is no digit. */
 static const char *port_joy_number(const char *text, const char *end, unsigned char *number)
 {
 	int value = 0, digits = 0;
@@ -353,12 +362,18 @@ static const char *port_joy_number(const char *text, const char *end, unsigned c
 }
 
 /* Adds a map field to the pad's bindings if there is room and it recognizes
-   the game control and the joystick button, axis or hat direction named. */
+   the game control and the joystick button, axis or hat direction named.
+   KEY can start with the sign of a stick's side. */
 static void port_joy_bind(struct port_joypad *pad, const char *key, size_t key_length,
 	const char *value, const char *end)
 {
-	struct port_joypad_bind bind = {0, 0, 0, 0, 0};
+	struct port_joypad_bind bind = {0, 0, 0, 0, 0, 0};
 	int target;
+	if (key_length && (*key == '+' || *key == '-'))
+	{
+		bind.side = *key++ == '+' ? 1 : -1;
+		key_length--;
+	}
 	for (target = 0; target < PORT_JOY_ELEMENTS && !port_same_word(key, key_length, port_joy_elements[target].name); target++)
 		;
 	if (target == PORT_JOY_ELEMENTS || pad->binds == PORT_JOYPAD_BINDS || value == end)
@@ -464,7 +479,8 @@ static int port_joy_two_sticks(const struct port_joypad *pad)
 	return 1;
 }
 
-/* Puts the triggers and right stick's vertical axis in the order the map expects.
+/* Puts the last three axes in the order the map expects: the left trigger, the
+   right trigger, the right stick's vertical axis. The pad must have all six axes.
    At rest the triggers are near their low ends and the stick near the middle.
    Returns 1 on success or 0 with the order unchanged if it cannot tell them apart. */
 static int port_joy_look_at_rest(struct port_joypad *pad)
@@ -632,6 +648,30 @@ static inline unsigned char port_joy_trigger(const struct port_joypad_bind *bind
 	return (unsigned char)((value + 32768) * 255 / 65535);
 }
 
+/* Pushes a stick's axis as one binding says, unless another has pushed it
+   further: a direction pad can move a stick beside the stick's own axes.
+   VALUE is an axis's reading, DOWN says whether a button or a direction is
+   pressed, which is a full push. A whole axis that moves one side alone
+   rests at its low end, as a trigger does. */
+static void port_joy_push(short *stick, const struct port_joypad_bind *bind, long value, int down)
+{
+	const int is_vertical = port_joy_elements[bind->target].axis == PORT_JOY_LEFT_Y ||
+		port_joy_elements[bind->target].axis == PORT_JOY_RIGHT_Y;
+	if (bind->from != 'a')
+		value = down ? 32767 : 0;
+	else if (bind->side && !bind->half)
+		value = (value + 32768) / 2;
+	if (!value)
+		return;
+	if (bind->side < 0)
+		value = ~value;
+	/* (the map's sticks have down positive, the library's up) */
+	if (is_vertical)
+		value = ~value;
+	if (abs((int)value) > abs(*stick))
+		*stick = (short)value;
+}
+
 int port_joypad_read(const struct port_joypad *pad, struct port_winpad_state *state)
 {
 	struct port_joy_state now;
@@ -644,10 +684,10 @@ int port_joypad_read(const struct port_joypad *pad, struct port_winpad_state *st
 	{
 		const struct port_joypad_bind *bind = &pad->bind[i];
 		const unsigned short bit = port_joy_elements[bind->target].bit;
-		const int axis = port_joy_elements[bind->target].axis, from_axis = bind->from == 'a';
+		const int axis = port_joy_elements[bind->target].axis;
 		long value = 0; /* -32768 to 32767, or 0 to 32767 for half an axis */
 		int down;
-		if (from_axis)
+		if (bind->from == 'a')
 		{
 			if (!port_joy_axis(pad, bind, &now, &value))
 				continue;
@@ -660,14 +700,13 @@ int port_joypad_read(const struct port_joypad *pad, struct port_winpad_state *st
 		else if (axis <= PORT_JOY_RIGHT_TRIGGER)
 		{
 			const unsigned char pull = port_joy_trigger(bind, value, down);
-			if (axis == PORT_JOY_LEFT_TRIGGER)
-				state->left_trigger = pull;
-			else
-				state->right_trigger = pull;
+			unsigned char *trigger = axis == PORT_JOY_LEFT_TRIGGER ? &state->left_trigger : &state->right_trigger;
+			/* two of the pad's parts can pull one trigger: the one that pulls it further counts */
+			if (pull > *trigger)
+				*trigger = pull;
 		}
-		else if (from_axis)
-			/* (the map's sticks have down positive, the library's up) */
-			*sticks[axis - PORT_JOY_LEFT_X] = (short)(axis == PORT_JOY_LEFT_Y || axis == PORT_JOY_RIGHT_Y ? ~value : value);
+		else
+			port_joy_push(sticks[axis - PORT_JOY_LEFT_X], bind, value, down);
 	}
 	return 0;
 }

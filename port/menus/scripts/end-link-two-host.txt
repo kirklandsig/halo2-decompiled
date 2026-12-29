@@ -1,14 +1,14 @@
-# port/menus/scripts/end-link-two-host.txt: a scripted gamepad (port/runtime's
-# format) for the hosting copy of a system link game of two copies: the guest
-# has two players on one screen; the first game ends by its time; in the second
-# the host's machine goes without a word (run with end-link-two-guest.txt at
-# the same time: python3 port/menus/run.py end-link-two-host end-link-two-guest
-# --parallel). It makes two variants first ({variant puts}: values no menu
-# offers). Its program stops in the second game. Each step's comment names the
-# screen the press is meant for and, in brackets, the screen id the game source
-# gives it, with the row in focus; what stands in braces is a reading the
-# runner makes before the step (port/menus/README.md). Needs the player's
-# executable for the physics library's start-up values.
+# Host two system link games against two players sharing the guest's screen
+# (run with end-link-two-guest.txt). Let game one time out. In game two, stop
+# the host's program without warning while the guest plays on.
+# python3 port/menus/run.py end-link-two-host end-link-two-guest --parallel --ready 90 --pace 0.15
+# On Score and Rounds, "setting 1" means the first row (rounds, setting id 0).
+# Before B saves, {variant puts} writes hexadecimal setting-value pairs.
+# Both variants give one round (0-0) to 25 points (2-19). Play them in reverse order.
+# Game one uses row 2 (a-28, 40 s). Without teams the results open on page 2.
+# Game two uses row 1 (a-50, 80 s). The wait for 70 s or less ends at least 10 s into play.
+# With --ready the runner checks [screen id row/count] and handles braces before the press.
+# This gamepad script needs the player's executable for the physics library (port/menus/README.md).
 # menus: --seconds 2400 --tag menus-f --online-loopback 51800,51900 --game-start --cache menus-game-f
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

@@ -14,9 +14,10 @@
 
 typedef void (__cdecl *fake_motor_hook)(unsigned long number, unsigned short left, unsigned short right);
 
-/* the stand-in's number 2 plugged in, and its motors set going through the
-   game's call. The hook that hears each motor speed the library is sent from
-   here on, or NULL when a check has failed */
+/* Plugs in the stand-in's gamepad number 2 and starts its motors through the
+   game's call. Returns the address of the library's motor hook, where the
+   caller stores the function to call after each later motor command, or NULL
+   if a check has failed. */
 static fake_motor_hook *motors_going(void *library)
 {
 	static XINPUT_FEEDBACK feedback;
@@ -34,11 +35,12 @@ static fake_motor_hook *motors_going(void *library)
 	return test_failures ? NULL : hook;
 }
 
-/* what the way out that is tried has to do, as its check says it */
+/* the text of the check in way_out_heard: what this way of ending the
+   program has to do */
 static const char *g_way_out;
-/* the overflow ways: the threads that are not to stop the motors, the
-   main one and the one that overflowed (their ids, from the thread
-   information block) */
+/* g_overflow is set in the two stack overflow modes. There neither the main
+   thread nor the one that overflowed may stop the motors. Their ids come
+   from the thread information block. */
 static bool g_overflow;
 static unsigned long g_main_thread;
 static volatile unsigned long g_overflowed_thread;
@@ -101,8 +103,10 @@ static volatile int g_overflow_never;
    program may end before the main thread has written it */
 static volatile long g_overflow_go;
 
-/* each call keeps 1,000 bytes of variables and uses its callee's result
-   (no tail call), until the stack is gone */
+/* Calls itself until the stack is full. Each call keeps 1,000 bytes of
+   variables and uses its callee's result (no tail call). Nothing sets
+   g_overflow_never. It is volatile, so the compiler has to allow for an end
+   to the calls. */
 static __attribute__((noinline)) int overflow_stack(int level)
 {
 	volatile char room[1000];
@@ -213,9 +217,10 @@ static void __cdecl event_exit_function(void)
 	}
 }
 
-/* the system's routine for a console event (kernel32.dll's export, the
-   code the system's event thread runs: it calls the program's handlers),
-   with event 2, the console window closed */
+/* Calls the system's routine for a console event with event 2, the console
+   window closed. The system's event thread runs the same routine, which
+   calls the program's handlers. It is an export of kernel32.dll or
+   kernelbase.dll. */
 static void __cdecl event_close(void *unused)
 {
 	static const char *const libraries[2] = {"kernel32.dll", "kernelbase.dll"};

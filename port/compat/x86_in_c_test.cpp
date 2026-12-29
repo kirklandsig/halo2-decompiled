@@ -26,7 +26,8 @@ typedef unsigned char byte;
 #define TEXT(x) TEXT_OF(x)
 #define IN(name) TEXT(name.FORM)
 /* On 32-bit x86, compile the assembly from .inc files in namespace block.
-   Every build compiles the replacements from .call files in namespace call. */
+   Every build compiles the replacements from .call files in namespace call.
+   BESIDE runs the assembly form of a call on 32-bit x86 and does nothing elsewhere. */
 #if defined(__i386__)
 #define ON_A_PC 1
 #define BESIDE(what) block::what
@@ -152,7 +153,7 @@ static void report_result(const result *r)
 	failed |= r->wrong != 0 || r->inputs == 0;
 }
 
-/* ---- Each try generates inputs. The checksum reuses its buffer. The zero-based trial number i selects special cases. ---- */
+/* ---- Each try generates the inputs of one trial and compares both forms. The zero-based trial number i selects special cases. ---- */
 
 #define ALIGNED __attribute__((aligned(16)))
 
@@ -212,6 +213,7 @@ static void try_pixel32_interpolate(result *r, long i)
 	SAME_BITS(pixel32, (t, second, first));
 }
 
+/* Keeps its buffer from one trial to the next and changes up to four bytes of it each time. */
 static void try_checksum(result *r, long i)
 {
 	static byte buffer[512];
@@ -362,6 +364,7 @@ static void try_xmmintrin(result *r, long i)
 	BOTH(__builtin_ia32_minps(p.v, q.v), PORT_MINPS(p.v, q.v));
 	BOTH(__builtin_ia32_maxps(p.v, q.v), PORT_MAXPS(p.v, q.v));
 	x = p;
+	/* Newer versions of clang have no built-in function for this instruction. */
 	__asm__("sqrtss %0, %0" : "+x"(x.v));
 	BOTH(x.v, _mm_sqrt_ss(p).v);
 	BOTH(__builtin_ia32_rsqrtss(p.v), _mm_rsqrt_ss(p).v);

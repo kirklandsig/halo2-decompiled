@@ -10,7 +10,7 @@ takes the host's state of every player but its own, and sends its own player's.
 - **No executable of the game** (`HALO2_PORT_XBE`): a copy faults on a map's
   first tick, for want of [the physics library's start-up
   values](../../library/README.md#physics-start-up).
-- **A shape in a buffer that is not aligned.** `havok_tree_walk_ray_cells` reads a leaf's shape from a `char` array with
+- **A shape in a buffer that is not aligned.** `physlib_tree_walk_ray_cells` reads a leaf's shape from a `char` array with
   moves that need a 16-byte boundary, which the console's compiler happened to
   give it. The runtime makes such a move itself and goes on
   (`port/runtime/sse_fixup.c`), so it stops nobody.
@@ -42,8 +42,8 @@ Distances are in the game's own units.
 - **It ends by itself** at its time limit or score to win. The lobby's own game
   has 8 minutes and 25 points. The clock is the game's tick count, so on a slow
   machine the 8 minutes take longer. With flags or bombs its last five seconds
-  wait while one is carried or armed, or somebody who could take it is near, at
-  its home too (0x2431a0).
+  wait while one is carried or armed, or while somebody who could take it is near,
+  even at its home (`ctf_update_overtime_eligibility`, 0x2431a0).
 - **A member leaves** from its pause list, or from the results. The others play
   on, and the results keep its row in the last place. It can join the same game
   again while that runs.
@@ -97,8 +97,9 @@ stand-ins ([how they answer](how_it_works.md#how-the-stand-ins-answer-offline))
 give the answers, and `online_service_test.cpp` checks what the game does with
 them. Signing in without an account fails at once, the lists of
 accounts, users and invitations are empty, and everything else is behind the
-game's own sign-in test. From the title to a lobby the game makes three calls,
-and one more when the main menu's Xbox Live item is chosen:
+game's own sign-in test. From the title to a lobby the game makes the first
+three calls below. The main menu's Xbox Live item asks for the list of accounts
+again, and an account chosen there starts the sign-in:
 
 | When | The call | From | The answer |
 | --- | --- | --- | --- |

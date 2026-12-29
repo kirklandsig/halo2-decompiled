@@ -20,18 +20,23 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.*;
 
 public final class Play extends Activity implements SurfaceHolder.Callback {
-    // Native game results from app.h and app_internal.h. LOAD_FAILED means Java could not load the library.
+    // Native game results from app.h and app_internal.h. The results below zero are the app's own.
     static final int SUCCESS = 0, ADDRESS_IN_USE = Report.ADDRESS_IN_USE, APP_FAILURE = 125, DISPLAY_FAILURE = 126;
+    // STOP_FAILED means the library could not stop the game. LOAD_FAILED means Java could not load the library.
     // IMAGE_LOST means the player's disc image could not be opened any more. HEAP_TOO_NEAR means that the app ended the
     // game as a precaution, because the Java heap may have come close to the game's memory (Bridge.heapTooNear).
     static final int STOP_FAILED = -1, LOAD_FAILED = -2, IMAGE_LOST = -3, HEAP_TOO_NEAR = -4;
     private static final int POLL_MS = 50;
+    // How long the app waits for the game to start shutting down after the player chooses End game.
+    // The game allows 30 seconds to leave a solo campaign level and 6 more seconds in the menus.
+    // If the level does not end in time, the game closes without a save (port/window/window_room.c).
+    private static final int CLOSE_MOST_MS = 45000;
 
     // The library belongs to the process. A new activity must queue behind
     // the previous one's stop, even when Android replaces the activity.
     private static final ExecutorService control = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private TextView preparing;
+    private TextView message;          // a line over the picture: the game prepares something, or is ending
     private LastRun lastRun;
     private Sound audio;
     private AlertDialog interrupted;
@@ -52,7 +57,8 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         getWindow().setDecorFitsSystemWindows(false);
         SurfaceView view = new SurfaceView(this);
         view.getHolder().addCallback(this);
-        Overlay overlay = new Overlay(this, getIntent().getFloatExtra("cameraSpeed", 1));
+        Overlay overlay = new Overlay(this, getIntent().getFloatExtra("cameraSpeed", 1),
+                TouchLayout.read(getIntent().getStringExtra("touchLayout")));
         FrameLayout screen = new FrameLayout(this);
         screen.addView(view);
         screen.addView(overlay);
@@ -67,14 +73,14 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
             return insets;
         });
         // Independent of the touch controls, which disappear while a gamepad plays.
-        preparing = new TextView(this);
-        preparing.setText(R.string.preparing);
-        preparing.setGravity(Gravity.CENTER);
-        preparing.setBackgroundColor(0xcc000000);
-        preparing.setTextColor(0xffffffff);
-        preparing.setVisibility(View.GONE);
+        message = new TextView(this);
+        message.setText(R.string.preparing);
+        message.setGravity(Gravity.CENTER);
+        message.setBackgroundColor(0xcc000000);
+        message.setTextColor(0xffffffff);
+        message.setVisibility(View.GONE);
         int wrap = FrameLayout.LayoutParams.WRAP_CONTENT;
-        screen.addView(preparing, new FrameLayout.LayoutParams(wrap, wrap, Gravity.CENTER));
+        screen.addView(message, new FrameLayout.LayoutParams(wrap, wrap, Gravity.CENTER));
         setContentView(screen);
         pads = new Pads(getSystemService(InputManager.class), overlay, ButtonChoice.read(getIntent().getStringExtra("buttons")));
         tilt = new Tilt(getSystemService(SensorManager.class), () -> getDisplay().getRotation());
@@ -94,6 +100,9 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
             WindowInsetsController bars = getWindow().getInsetsController();
             bars.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
             bars.hide(WindowInsets.Type.systemBars());
+        } else if (runRequested) {
+            // The game runs on behind the notifications, and what the player lets go there does not reach this window.
+            pads.letGo();
         }
     }
 
@@ -109,8 +118,9 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         super.onPause();
     }
 
-    // The game runs only while its sound may play. A message, if any,
-    // stays until the player resumes or ends the game.
+    // Takes whether the game's sound may play, and runs or pauses the game by that.
+    // The game runs only while its sound may play. message is a string resource, or 0 for no message.
+    // A message stays until the player resumes or ends the game.
     void sound(boolean allowed, int message) {
         audible = allowed;
         update();
@@ -155,7 +165,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
 
     // Hide the preparation message and stop polling and input before queuing a pause or stop.
     private void stopPollingAndInput() {
-        preparing.setVisibility(View.GONE);
+        message.setVisibility(View.GONE);
         ui.removeCallbacks(poll);
         pads.pause();
         tilt.pause();
@@ -179,6 +189,8 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         }
     }
 
+    // Starts the game, or resumes it if it was started before, and gives it the surface. Runs on the control thread.
+    // The UI thread then begins to listen to the controllers and to poll the game.
     private void start() {
         boolean resume = started;
         if (!started) {
@@ -215,7 +227,8 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         });
     }
 
-    // The document was there when the player tapped Play and is gone, or its right to be read.
+    // Ends the activity because the disc image cannot be opened.
+    // It was there when the player tapped Play, and now it or the right to read it is gone.
     private void imageLost() {
         if (leaving)
             return;
@@ -226,14 +239,15 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
     }
 
     // Poll the game, the motors and the gyroscope's use every 50 ms while the activity can play.
-    // End the game as well when the Java heap may be growing toward its memory. The closed part of the heap holds until then.
+    // End the game as well when the Java heap may be growing toward its memory. The heap's last pages before that memory
+    // are closed (heap_loan.h), so no Java object can lie in it until then.
     private void tick() {
         heapTooNear = Bridge.heapTooNear();
         if (heapTooNear || Bridge.stoppingOrEnded()) {
             end();
             return;
         }
-        preparing.setVisibility(Bridge.preparing() ? View.VISIBLE : View.GONE);
+        message.setVisibility(Bridge.preparing() ? View.VISIBLE : View.GONE);
         pads.poll();
         tilt.poll();
         ui.postDelayed(poll, POLL_MS);
@@ -278,23 +292,33 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
 
     private void end() { end(false); }
 
+    // Stops the game, saves its report and returns the result to the launcher. Only the first call counts.
+    // The control thread does the work, after the calls that already wait there.
     private void end(boolean playerRequestedExit) {
         if (leaving)
             return;
         leaving = true;
         runRequested = false;
         stopPollingAndInput();
+        if (playerRequestedExit) {
+            message.setText(R.string.closing);
+            message.setVisibility(View.VISIBLE);
+        }
         control.execute(() -> {
+            // Decide who ended the game before a close or stop() changes its state.
+            LastRun.Ending ending = LastRun.Ending.GAME;
+            if (started && !heapTooNear && !Bridge.stoppingOrEnded())
+                ending = playerRequestedExit ? LastRun.Ending.PLAYER : LastRun.Ending.INTERRUPTED;
+            // When the player ends the game, ask it to save the last solo campaign checkpoint, as closing the PC window does.
+            // The wait also ends if the Java heap comes too near. Check the heap again if the wait fails.
+            // If that check says the heap is too near, stopGame() reports it unless the stop fails.
+            if (ending == LastRun.Ending.PLAYER && !Bridge.closeAndWait(CLOSE_MOST_MS))
+                heapTooNear = Bridge.heapTooNear();
             detach();
             if (!attempted) {
                 ui.post(() -> finishGame(SUCCESS, "", ""));
                 return;
             }
-
-            // Decide who ended the game before stop() changes its state.
-            LastRun.Ending ending = LastRun.Ending.GAME;
-            if (started && !heapTooNear && !Bridge.stoppingOrEnded())
-                ending = playerRequestedExit ? LastRun.Ending.PLAYER : LastRun.Ending.INTERRUPTED;
             int result = stopGame();
             started = false;
             closeImage();
@@ -313,7 +337,8 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         return Bridge.result();
     }
 
-    // Closes the disc image once the game has stopped. The control thread calls it.
+    // Closes the disc image after the control thread calls stopGame(), even if the stop fails.
+    // Game threads may still run after a failed stop.
     private void closeImage() {
         try {
             if (image != null)
@@ -324,7 +349,12 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         image = null;
     }
 
+    // Goes back to the first page with the game's result. Does nothing if Android is putting a new activity in this one's
+    // place, as it may for a change that the manifest does not list. The new activity starts the game again. To Android
+    // the two are one, so finish() here would close the new one.
     private void finishGame(int result, String log, String packs) {
+        if (isChangingConfigurations())
+            return;
         // RESULT_OK tells the launcher to read the report, even if the game failed.
         setResult(RESULT_OK, new Intent().putExtra("result", result).putExtra("log", log)
                 .putExtra("packs", packs));

@@ -12,7 +12,7 @@ from person.notes import Notes
 from person.reading import CAMPAIGN, SLOT_SETTINGS, SLOTS
 from rules import progress
 
-# the levels a profile has come to (include/player_profile_storage.h: a number for each difficulty), and the last ones there are
+# the levels a profile has come to (player_profile_storage.h: a number for each difficulty), and the last ones there are
 PROFILE_LEVELS, LAST_LEVELS = SLOT_SETTINGS + 0xec, (805, 801, 705, 701)
 LOOK_SPEED_DIRECTION_CHANGE_ROW = 5
 
@@ -35,7 +35,7 @@ MENU_KEYS = {"a-button": "enter", "b-button": "backspace", "start-button": "esca
 
 class Player(Games, Menus, Hands, Notes):
     """The player of one start of the game, RUN (starts/)."""
-    at_keyboard = False             # whether the player uses the window's keyboard and no gamepad
+    at_keyboard = False             # When true, say() sends keys to the window. A gamepad can still send input separately.
 
     def __init__(self, game, run):
         Notes.__init__(self, game, str(run.folder), run.frame)
@@ -48,6 +48,7 @@ class Player(Games, Menus, Hands, Notes):
         self.saved = self.saved_at = self.level = None  # (the last: the campaign's map, as Game.map_key has it)
 
     def look(self, now):
+        """One look at the game, which is held against the campaign's rules too."""
         super().look(now)
         if getattr(self.game, "memory", None):
             self.saved, self.saved_at = progress.last_save(self.game.memory)
@@ -56,6 +57,7 @@ class Player(Games, Menus, Hands, Notes):
             self.level = self.game.map_key
 
     def say(self, *lines):
+        """Lines for the gamepad's script; at the keyboard, the same presses as keys for the window's script."""
         if not self.at_keyboard:
             return super().say(*lines)
         with open(self.run.folder / "keys.txt", "a") as f:
@@ -111,6 +113,15 @@ class Player(Games, Menus, Hands, Notes):
         else:
             self.progress.pending_resume = None
             yield from self.to_difficulty(1 if kept.place else 0)       # (the row to resume comes first if there is one)
+        self.tap("a-button")
+
+    def to_level_together(self, kept, *pads):
+        """Begin a campaign level that the players of the gamepads PADS play beside the first, on one screen."""
+        self.keep_place(kept)
+        self.progress.pending_resume = None
+        yield from self.main_row(0, screens.CAMPAIGN_OPTIONS)
+        yield from self.choose(2 if kept.place else 1, screens.SIGN_IN)     # (the row to resume comes first if there is one)
+        yield from self.sign_in(*pads)
         self.tap("a-button")
 
     def chosen_level(self, row):

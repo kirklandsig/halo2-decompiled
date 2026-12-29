@@ -1,11 +1,11 @@
-# port/menus/scripts/rules-weapons.txt: a scripted gamepad (port/runtime's
-# format) for the weapons of a game type: one player plays six variants of the
-# first type, each with another choice of the weapons on the map and of the two
-# a life begins with; the runner holds what stands at the map's places and what
-# the player carries to the choice, and the pause screen ends each game. Each
-# step's comment names the screen the press is meant for and, in brackets, the
-# screen id the game source gives it, with the row in focus; what stands in
-# braces is a reading the runner makes before the step (port/menus/README.md).
+# Check the weapons on the map and in one player's hands in six Slayer variants.
+# With --ready, {variant puts ...} writes three hexadecimal setting-value pairs
+# before B saves each variant. Setting 0x53 selects the weapons on the map.
+# Settings 0x59 and 0x5e select the primary and secondary starting weapons.
+# The first pair identifies the variant for {game holds ...}. Before Start
+# opens the pause screen, the runner compares the weapons in play with those
+# settings. The pause screen ends each game. Brackets give the expected
+# screen ID and row in focus before each press.
 # Needs the player's executable for the physics library's start-up values.
 # menus: --seconds 2400 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start

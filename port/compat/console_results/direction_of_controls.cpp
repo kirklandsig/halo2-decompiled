@@ -1,7 +1,7 @@
 // Convert a network control packet to a unit's controls. Check the target direction derived from the transmitted
 // angles.
 
-#include "../../../src/simulation_control_packets.cpp"
+#include "../../../src/network/simulation/simulation_control_packets.cpp"
 #include "check.h"
 #include "directions.h"
 

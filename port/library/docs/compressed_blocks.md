@@ -1,13 +1,15 @@
 # Compressed blocks
 
 The game packs uploads and the state sent to a joining machine as a four-byte
-unpacked size followed by a zlib stream. The port supplies the writer
-([encode.c](../encode.c)), the deflate block reader ([blocks.c](../blocks.c))
-and the Adler-32 checksum ([checksum.c](../checksum.c)). The game reads the
-size and handles the stream header and trailer.
+unpacked size, high byte first, followed by a zlib stream. The game writes and
+reads the size. The port's [writer](../encode.c) writes the whole zlib stream.
+On reading, the game checks the stream header and trailer. The port supplies
+the [deflate block reader](../blocks.c) and the [Adler-32 checksum](../checksum.c).
 
-The addresses below are those of the console program. The return values are
-defined in [format.h](../format.h).
+The addresses below are those of the console program. [format.h](../format.h)
+defines the return values. Both the game and the port define `zlib_pack_buffer`.
+[Which definition the link keeps](../../link/docs/names.md) explains why the
+port's writer runs.
 
 | Call | Game caller | Native behavior |
 | --- | --- | --- |
@@ -23,10 +25,10 @@ blocks if they are as small or smaller.
 The search needs one 196,608-byte workspace. The writer calls the supplied allocation and release functions
 with the game's context, or uses host memory if both are absent. Supplying only one is an error.
 The reader handles stored, fixed and dynamic blocks and uses the window and table space the game
-already allocated. [Upload writer](../../../src/online_storage.cpp), [simulation
-view](../../../src/simulation_remote_machine_view.cpp), [outer writer](../../../src/zlib_block_compress.cpp), [outer
-reader](../../../src/zlib_block_decompress.cpp), [decoder setup and reset](../../../src/zlib_inflate_streams.cpp), [game
-stream loop](../../../src/zlib_inflate_loop.cpp), [RFC 1950 container](https://www.rfc-editor.org/rfc/rfc1950), [RFC
+already allocated. [Upload writer](../../../src/network/online/online_storage.cpp), [simulation
+view](../../../src/network/simulation/simulation_remote_machine_view.cpp), [outer writer](../../../src/base/zlib_block_compress.cpp), [outer
+reader](../../../src/base/zlib_block_decompress.cpp), [decoder setup and reset](../../../src/base/zlib_inflate_streams.cpp), [game
+stream loop](../../../src/base/zlib_inflate_loop.cpp), [RFC 1950 container](https://www.rfc-editor.org/rfc/rfc1950), [RFC
 1951 compressed format](https://www.rfc-editor.org/rfc/rfc1951).
 
 **Space limits.** The writer cannot make dynamic Huffman blocks, so a stream that fits with dynamic codes

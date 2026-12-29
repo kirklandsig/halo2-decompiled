@@ -1,6 +1,7 @@
 """How the game turns the view for a push of the look stick, so that the driver can ask how to push for a turn.
 
-The rule is the game's (src/input_gamepads.cpp, player_control_read_gamepad): each axis of the stick loses a dead zone;
+The rule is the game's (input_gamepads.cpp, input_gamepad_mapping.cpp, and player_control_read_gamepad in
+player_control_gamepad_input.cpp): each axis of the stick loses a dead zone;
 the two together are stretched from the stick's round to a square; what is left goes through a curve to a share of the
 player's look speed; and an axis held past a threshold speeds up over some time. Near a target its aim help slows the
 view. The curve, the speeds and the times are read from the running game; none is written down here. The move stick
@@ -17,10 +18,11 @@ CURVE = [SETTINGS + "0x78->0x%x:float4" % (16 * i) for i in range(POINTS // 4)]
 SPEED = "g_input_gamepad_globals+0x0:float2"            # degrees a second, to the side and up
 HELD = "g_player_control_globals->0x8c:float2"          # how long each axis has been held
 VIEW = "g_player_control_globals->0x24:float2"          # the view's own yaw and pitch, in radians
-# near a target the view turns by 1 less the first of these times how near
+# The game's aim help. The first number is how much it slows the view: the turn speed is multiplied by
+# 1 - slowdown * strength, and the strength counts as 1 right at a target. The second number is not used here.
 HELP = SETTINGS + "0x0:float2"
 READS = [VIEW, HELP, COUNT] + list(RAMPS) + CURVE + [SPEED, HELD]
-DEAD = 9000.0 / 32767.0                                 # the dead zone (src/input_gamepads.cpp)
+DEAD = 9000.0 / 32767.0                                 # the dead zone (src/players/input_gamepads.cpp)
 # the lines that take back what is still to come and let both sticks go: a push whose end is taken back goes on
 LET_GO = ("+0 drop", "+0 stick left 0 0", "+0 stick right 0 0")
 
@@ -46,6 +48,21 @@ def floats(v, n):
     return tuple(v)
 
 
+def read_curve_points(reads, key, count):
+    """Read up to four curve points, ignoring any values beyond the end of the curve.
+    Retry a failed full group once. In port/winplay each get reads the running game again."""
+    if count == 4:
+        points = floats(reads.get(key), count)
+        if points is not None:
+            return points
+    raw = reads.get(key)
+    if isinstance(raw, (bytes, bytearray)):
+        raw = raw[:4 * count]
+    elif isinstance(raw, (list, tuple)):
+        raw = raw[:count]
+    return floats(raw, count)
+
+
 def least_turn_input(turn, degrees, high, iterations):
     """Bisect the input range from zero to high and return the upper estimate for the requested turn."""
     low = 0.0
@@ -59,11 +76,12 @@ def least_turn_input(turn, degrees, high, iterations):
 
 
 class Look:
-    """The game's own rule for the look stick, from its settings as they are read (None where they are not)."""
+    """The game's own rule for the look stick. read makes a Look from the settings as they are read, or returns None
+    where one is missing or out of range. Only the aim help may be missing: it then counts as 0."""
 
     def __init__(self, curve, threshold, ramps, speed, aim_help=(0.0, 0.0)):
         self.curve, self.threshold, self.ramps, self.speed = curve, threshold, ramps, speed
-        self.near = 1.0 - min(0.9, max(0.0, aim_help[0]))      # what is left of the speed right at a target
+        self.speed_at_target = 1.0 - min(0.9, max(0.0, aim_help[0]))  # fraction of full turn speed
 
     @classmethod
     def read(cls, reads):
@@ -73,19 +91,14 @@ class Look:
         if not isinstance(n, int) or not 2 <= n <= POINTS or None in (yaw, pitch, speed):
             return None
         curve = []
-        for k in range((n + 3) // 4):
-            four = floats(reads.get(CURVE[k]), 4) if 4 * k + 4 <= n else None
-            if four is None:                        # (the last four may run past the curve's end)
-                raw = reads.get(CURVE[k])
-                m = min(4, n - 4 * k)
-                four = floats(raw[:4 * m], m) if isinstance(raw, (bytes, bytearray)) and len(raw) >= 4 * m else \
-                    floats(raw[:m], m) if isinstance(raw, (list, tuple)) and len(raw) >= m else None
-            if four is None:
+        for start in range(0, n, 4):
+            points = read_curve_points(reads, CURVE[start // 4], min(4, n - start))
+            if points is None:
                 return None
-            curve += four
+            curve.extend(points)
         if min(speed) <= 0.0 or max(speed) > 1000.0 or curve[-1] <= 0.0 or min(yaw[1], pitch[0]) < 0.0:
             return None
-        return cls(curve[:n], yaw[0], (yaw[1:3], pitch), speed, floats(reads.get(HELP), 2) or (0.0, 0.0))
+        return cls(curve, yaw[0], (yaw[1:3], pitch), speed, floats(reads.get(HELP), 2) or (0.0, 0.0))
 
     def share(self, v):
         """The curve at a deflection of 0 to 1 (player_control_sample_response_curve)."""
@@ -95,18 +108,18 @@ class Look:
 
     def turn(self, axis, v, seconds, held=0.0):
         """The degrees that axis (0 to the side, 1 up) turns with the deflection v (past the dead zone) for so long."""
-        long, most = self.ramps[axis]
+        ramp_seconds, factor = self.ramps[axis]
         if abs(v) < self.threshold:
             extra = 0.0
-        elif long <= 0.0:
-            extra = (most - 1.0) * seconds
+        elif ramp_seconds <= 0.0:
+            extra = (factor - 1.0) * seconds
         else:
             def area(t):
-                return t * t / (2.0 * long) if t < long else t - long / 2.0
-            extra = (most - 1.0) * (area(held + seconds) - area(held))
+                return t * t / (2.0 * ramp_seconds) if t < ramp_seconds else t - ramp_seconds / 2.0
+            extra = (factor - 1.0) * (area(held + seconds) - area(held))
         return self.share(abs(v)) * self.speed[axis] * (seconds + extra)
 
-    def least(self, axis, degrees, held=0.0, most=3.0):
+    def seconds_to_turn(self, axis, degrees, held=0.0, most=3.0):
         """Return the seconds needed to turn the axis by the requested angle at full deflection.
         Return most if the turn takes longer."""
         return least_turn_input(lambda duration: self.turn(axis, 1.0, duration, held), degrees, most, 24)
@@ -130,9 +143,12 @@ class Look:
         return tuple(0.0 if v == 0.0 else math.copysign(DEAD + (1.0 - DEAD) * min(1.0, abs(v) / by), v)
                      for v in (x, y))
 
-    def push(self, ex, ey, least, held=(0.0, 0.0)):
+    def push(self, ex, ey, least_seconds, held=(0.0, 0.0)):
         """The push that turns the view by ex and ey degrees on both axes at once: (the deflections past the dead zone,
-        its seconds, no fewer than least)."""
-        seconds = max([least] + [self.least(k, abs(e), held[k]) for k, e in enumerate((ex, ey)) if abs(e) > 0.05])
+        its seconds, no fewer than least_seconds)."""
+        seconds = least_seconds
+        for axis, error in enumerate((ex, ey)):
+            if abs(error) > 0.05:
+                seconds = max(seconds, self.seconds_to_turn(axis, abs(error), held[axis]))
         return tuple(0.0 if abs(e) <= 0.05 else math.copysign(self.deflection(k, abs(e), seconds, held[k]), e)
                      for k, e in enumerate((ex, ey))), seconds

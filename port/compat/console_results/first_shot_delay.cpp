@@ -1,7 +1,7 @@
 // Check the delay before an actor's first shot. The console returns the difficulty factor in an SSE register
 // and rounds the adjusted delay in seconds before multiplying by the tick rate (port/compat/float_returns.txt).
 
-#include "../../../src/actor_firing_patterns.cpp"
+#include "../../../src/ai/actor_firing_patterns.cpp"
 #include <string.h>
 #include "check.h"
 #include "one_actor.h"
@@ -10,7 +10,8 @@ s_random_globals *g_random_seeds;
 s_current_game *g_current_game;
 s_game_time_globals *g_game_time_globals;
 
-/* Each row fixes both ends of the random delay range at the same value and supplies its own difficulty factor. */
+/* Stand-ins for two functions of the game. The random draw gives the lower end of its range, which each row of
+   the test also uses as the upper end. The difficulty lookup gives port_factor, the factor of the current row. */
 static real port_factor;
 real random_real_between(dword *, char const *, long, real lower, real) { return lower; }
 real game_lookup_difficulty_modifier(short, short) { return port_factor; }

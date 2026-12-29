@@ -73,7 +73,7 @@ class Plugs:
         came = yield from self.answered(lambda: pad in self.asked_for(), 10 if asks else held)
         yield from self.wait(held)
         self.note("PULLED pad %d %s: %s, ticks %s to %s" % (pad, place, self.state_words(), tick, self.game.tick))
-        self.stop("pulled pad %d %s" % (pad, place))
+        self.measure_at("pulled pad %d %s" % (pad, place))
         if came != asks:
             self.fault("the dialog %s" % ("did not come" if asks else "came unasked"))
         if pauses and asks:
@@ -102,8 +102,9 @@ class Plugs:
             self.fault("the dialog stays after A")
         yield from self.wait(2)
 
-    def quick(self, pad, place):
-        """Reconnect after four milliseconds to try to fit both events between gamepad reads."""
+    def replug_at_once(self, pad, place):
+        """Unplug PAD and put it back four milliseconds later, to try to fit both events between two gamepad reads.
+        Write down what the game says of its gamepads. If a dialog asks for one all the same, press A on PAD."""
         prefix = self.pad_prefix(pad)
         self.say("+0 %sunplug" % prefix, "+0.004 %splug" % prefix)
         yield from self.wait(4)
@@ -122,9 +123,10 @@ class Plugs:
         self.note("ARRIVED pad %d in %s: %s" % (pad, place, self.state_words()))
 
     def plugs_menus(self):
+        """Gamepads go and come in the main menu and the settings, and a second one that nobody has signed in on."""
         yield from self.rest(10, "main menu")
         yield from self.pull(1, "main menu", True)
-        yield from self.quick(1, "main menu")
+        yield from self.replug_at_once(1, "main menu")
         yield from self.main_row(-1, screens.SETTINGS)
         yield from self.pull(1, "settings", True)
         yield from self.press("b-button", screens.MAIN)
@@ -132,6 +134,7 @@ class Plugs:
         yield from self.pull(SECOND, "main menu, nobody on it", False)
 
     def plugs_split(self):
+        """A second player joins, and gamepads go and come at the sign-in, in the lobby and in a split screen game."""
         yield from self.main_row(2, screens.SIGN_IN)
         yield from self.join(SECOND, screens.SIGN_IN)
         yield from self.pull(SECOND, "sign-in", True)
@@ -148,7 +151,7 @@ class Plugs:
         yield from self.both_out()
         yield from self.arrives(THIRD, "the split screen game", "start-button")
         yield from self.pull(THIRD, "split screen game, nobody on it", False)
-        yield from self.quick(SECOND, "split screen game")
+        yield from self.replug_at_once(SECOND, "split screen game")
         yield from self.walk(16, [1, SECOND])
         yield from self.end_shared()
 
@@ -184,7 +187,7 @@ class Plugs:
         self.say("+0 unplug", "+0 pad %d unplug" % SECOND)
         yield from self.wait(6)
         self.note("BOTH OUT: %s" % self.state_words())
-        self.stop("both out")
+        self.measure_at("both out")
         self.say("+0 pad %d plug" % SECOND)
         yield from self.wait(4)
         self.tap("a-button", SECOND)
@@ -204,6 +207,7 @@ class Plugs:
             self.note("answered pad %d: %s" % (asked[0], self.state_words()))
 
     def plugs_level(self, kept):
+        """The gamepad goes and comes in a level: in its opening scene, in play and behind the pause screen."""
         yield from self.to_level(kept)
         yield from self.in_level()
         yield from self.wait(11)
@@ -216,11 +220,11 @@ class Plugs:
         yield from self.pull(1, "level", True, pauses=True)
         yield from self.wait(2)
         self.note("the stick after it: %s" % (self.game.sticks(0),))
-        self.stop("level after")
+        self.measure_at("level after")
         yield from self.arrives(SECOND, "the level", "start-button")
         yield from self.pull(SECOND, "level, nobody on it", False)
         yield from self.pull_paused()
-        yield from self.quick(1, "level")
+        yield from self.replug_at_once(1, "level")
         yield from self.walk(12, [1])
         yield from self.quit_campaign()
 

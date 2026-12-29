@@ -23,7 +23,6 @@
 #include <pthread.h>
 #include <stdio.h>
 #include <string.h>
-#include <time.h>
 
 #include "window_system.h"
 #include "../runtime/host_faults.h" /* port_host_fault_stack */
@@ -37,23 +36,21 @@
 #define PORT_SYSTEM_KEEP_DISPLAY_ON 0x80000002u
 #define PORT_SYSTEM_DISPLAY_MAY_REST 0x80000000u
 #define PORT_SYSTEM_TAKE_MOST 4096     /* so many messages at one look, so that a flood of them holds no frame */
-#define PORT_SYSTEM_HIDE 0             /* for show_window */
 #define PORT_SYSTEM_INSIDE 1           /* where a press was: in the window's inside, and not on its frame */
 #define PORT_SYSTEM_ACTIVATE_AND_EAT 2 /* the answer to a press on a window that is not active */
-#define PORT_SYSTEM_ROOT_OWNER 3u      /* for owner: past those between them */
+#define PORT_SYSTEM_ROOT_OWNER 3u      /* for owner: the last window in the chain of owners */
 #define PORT_SYSTEM_ARROW ((const char *)(uintptr_t)32512)
 /* A program asks Windows for the raw input of a kind of device by two numbers, its category (usage page) and its type in
    that (usage). These are the mouse's. */
 #define PORT_SYSTEM_GENERIC_DESKTOP_PAGE 1
 #define PORT_SYSTEM_MOUSE_USAGE 2
 #define PORT_SYSTEM_EACH_DISPLAY ((void *)(intptr_t)-4) /* aware of each display's density, the frame drawn for it */
-#define PORT_SYSTEM_END_POLL_NS 50000000L /* time between queue checks during shutdown */
 /* times, in milliseconds */
 #define PORT_SYSTEM_ASK_MS 1000u         /* the queue is asked at least this often */
 #define PORT_SYSTEM_END_MS 4000u         /* the end of the session waits this long for the program's own */
 #define PORT_SYSTEM_TURN_MS 50u          /* the window's own thread looks after the window this often */
 #define PORT_SYSTEM_CALL_MS 2000u        /* another thread waits this long at most for that one's answer */
-#define PORT_SYSTEM_FRONT_MS 30000u      /* so long the program's text window in front is no player's doing, */
+#define PORT_SYSTEM_FRONT_MS 30000u      /* for this long after the opening, the program's text window in front is not the player's doing, */
 #define PORT_SYSTEM_FRONT_AGAIN_MS 250u  /* it is looked for this often, */
 #define PORT_SYSTEM_FRONT_TURNS 3        /* and put behind so many times */
 
@@ -93,10 +90,11 @@ static struct
 
 /* ---- after the messages ---- */
 
-/* The display kept on while the window is open (a gamepad's input does not
-   count as the user's), but not for a window put away in the task bar:
-   the PC of a player who left would never rest or lock itself. On the
-   window's thread: the state is the thread's that asks. */
+/* Ask Windows to keep the display on (1) or let it rest again (0).
+   It stays on while the window is open, because a gamepad's input does not
+   count as the user's. It may rest while the window is minimized. Otherwise
+   the PC of a player who left would never rest or lock itself.
+   Call on the window's thread: the state belongs to the thread that asks. */
 static void port_system_keep_display(int on)
 {
 	static int kept;
@@ -162,15 +160,8 @@ static void port_system_turn(void)
    The game's thread may itself be closing the window. */
 static void port_system_session_ends(void)
 {
-	const uint32_t from = port_system_now();
 	port_window_end();
-	while (port_system_now() - from < PORT_SYSTEM_END_MS)
-	{
-		const struct timespec pause = {0, PORT_SYSTEM_END_POLL_NS};
-		struct port_system_message message;
-		port_system.peek(&message, NULL, 0, 0, PORT_SYSTEM_LEAVE);
-		nanosleep(&pause, NULL);
-	}
+	port_system_wait(PORT_SYSTEM_END_MS);
 }
 
 static intptr_t port_system_do(uint32_t message, uintptr_t wparam, intptr_t lparam);
@@ -205,8 +196,10 @@ static intptr_t PORT_SYSTEM_CALL port_system_procedure(void *window, uint32_t me
 		port_system_focus_came(message == PORT_SYSTEM_SET_FOCUS);
 		return 0;
 	case PORT_SYSTEM_MOUSE_ACTIVATE:
-		/* a press on the title bar or the frame: the pointer is the player's until the
-		   release */
+		/* The low half of lparam says where the pointer is. The high half is the
+		   button's message, or 0 without a press.
+		   A press on the title bar or the frame: the pointer is the player's until
+		   the release. */
 		if ((lparam & 0xffff) != PORT_SYSTEM_INSIDE && ((lparam >> 16) & 0xffff) != 0)
 			port_system_frame_pressed();
 		/* a press inside that brings the player back to the window makes it the active one
@@ -450,9 +443,12 @@ static int port_system_title(const char *text)
 	return port_system.set_text(port_system_window, text) != 0;
 }
 
-/* the player's close: the window hidden, so it leaves the display at once
-   while the start-up's exit runs the exit-time functions on a thread of
-   its own (the window itself goes with the process) */
+/* Hide the window when shutdown begins. The startup code
+   runs the exit functions on a separate thread if it can start one.
+   Otherwise the calling thread runs them. The window itself goes
+   away when the process ends.
+   Return 1 when the window thread issues the hide request. Return 0
+   if there is no window or the call to its thread fails or times out. */
 static int port_system_hide(void)
 {
 	if (!port_system_window)
@@ -580,8 +576,11 @@ static int port_system_open(char *why, size_t room)
 	return port_system_open_here(why, room);
 }
 
-/* With a thread of the window's own there is nothing to take here: the
-   first call lets that thread begin (window.c has all it needs by then) */
+/* Process waiting messages on the presenting thread unless the window
+   has its own thread. In that case the first call tells the window
+   thread to start taking queued messages. By then window.c has read
+   the key map and tried to connect the window's gamepad. Later calls
+   do nothing. */
 static void port_system_pump(void)
 {
 	if (!port_system_threaded)
@@ -627,6 +626,6 @@ static unsigned port_system_window_id(void)
 const struct port_window_backend port_window_system_backend = {
 	"system", port_system_open, port_system_resize, port_system_size, port_system_show, port_system_pump, port_system_capture,
 	port_system_has_focus, port_system_fullscreen, port_system_describe, port_system_window_id, port_system_title,
-	port_system_hide, port_system_has_messages};
+	port_system_hide, port_system_has_messages, NULL /* is_full: Windows switches no program's window to full screen by itself */};
 
 #endif

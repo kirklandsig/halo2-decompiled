@@ -4,6 +4,9 @@ reserve ports. Also check the highest allowed port base, the warnings for busy
 ports, for a list with parts that cannot be used and for missing headset
 devices, and the bases that the checks of online_native_test.cpp take.
 
+Start at main(). It builds online_host_test.c, a program that plays one copy,
+and runs every check with it.
+
 The test sends no packets. It runs in a private Linux network namespace
 so other programs on the PC cannot occupy its ports.
 
@@ -16,7 +19,6 @@ import subprocess
 import sys
 
 import build_test
-import private_network
 import test_settings
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -25,6 +27,7 @@ OUT = os.path.join(ROOT, "build", "port", "online-host")
 PROGRAM = os.path.join(OUT, "online_host_test")
 FIRST_GAME_PORT, LAST_GAME_PORT = 1000, 1006
 HIGHEST_BASE = 65535 - LAST_GAME_PORT
+BASE_SAMPLE_COUNT = 40  # Number of bases printed by bases() in online_host_test.c.
 
 
 @contextlib.contextmanager
@@ -33,7 +36,7 @@ def copy(*words, **more):
     Normally it prints its base, waits for a newline to bind the ports,
     prints 'bound' and waits for another newline to exit. With 'again'
     it retries until it binds the ports, printing 'refused' after 30
-    failures and the base on success."""
+    failures and the base on success. It then waits for a newline to exit."""
     with subprocess.Popen([PROGRAM, *words], cwd=OUT, env=test_settings.fresh(PORT_ONLINE_ADDRESS="127.0.0.1", **more),
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as process:
         try:
@@ -44,6 +47,10 @@ def copy(*words, **more):
 
 
 def copies(count):
+    """Check that count copies, started one after the other, choose the bases
+    30000, 30100 and so on, and that each binds its ports. When the first is
+    killed, a new copy must get its place at once. With four copies, a fifth
+    must be refused. Return True if all of this holds."""
     with contextlib.ExitStack() as stack:
         # Let each finish choosing before the next starts. Without a claim
         # they all find the very same ports free, whatever the scheduling.
@@ -175,6 +182,7 @@ def lists_read():
     settings more than once. Nothing is said of a list that is whole."""
     good = []
     for setting, value, words in (("PORT_ONLINE_BROADCAST", "192.0.2.7,192.0.2.8,", []),
+                                  ("PORT_ONLINE_BROADCAST", "192.0.2.7 ,\t192.0.2.8\t", []),
                                   ("PORT_ONLINE_BROADCAST", "192.0.2.7, next door,192.0.2.8:31001", ["PORT_ONLINE_BROADCAST: 2 "]),
                                   ("PORT_ONLINE_LINK_BASES", "30100,,30200", []),
                                   ("PORT_ONLINE_LINK_BASES", "30100,seventy,70000,1x", ["PORT_ONLINE_LINK_BASES: 3 "])):
@@ -203,17 +211,22 @@ def headset_ends():
 
 
 def free_bases():
-    """The bases for online_native_test.cpp's checks, where few ports are free and
-    another program holds one: none of them has that port, and two in a row,
-    which are for two copies, share none."""
+    """Check the bases that online_host_test.c prints for the word "bases".
+    They come from port_test_free_base, which online_native_test.cpp's checks use.
+    Few ports are free here, and another program holds one. No base may include
+    that port. Two bases in a row are for two copies, so they may share no port.
+    Return the two results in a list."""
     subprocess.run(["ip", "link", "set", "lo", "up"], check=True)
     with open("/proc/sys/net/ipv4/ip_local_port_range", "w") as ports:
         ports.write("40000 40030")
-    with holds(40015):
+    held_port = 40015
+    with holds(held_port):
         output = subprocess.run([PROGRAM, "bases"], cwd=OUT, capture_output=True, text=True).stdout
     bases = [int(line) for line in output.split()]
-    good = [len(bases) == 40 and not any(base + FIRST_GAME_PORT <= 40015 <= base + LAST_GAME_PORT for base in bases),
-            all(abs(one - other) > LAST_GAME_PORT - FIRST_GAME_PORT for one, other in zip(bases, bases[1:]))]
+    avoids_held_port = len(bases) == BASE_SAMPLE_COUNT and not any(
+        base + FIRST_GAME_PORT <= held_port <= base + LAST_GAME_PORT for base in bases)
+    separate = all(abs(one - other) > LAST_GAME_PORT - FIRST_GAME_PORT for one, other in zip(bases, bases[1:]))
+    good = [avoids_held_port, separate]
     for name, passed in zip(("a port that another program holds", "two that share a port"), good):
         if not passed:
             print("FAIL: the bases for a test: %s: %s" % (name, bases))
@@ -221,8 +234,6 @@ def free_bases():
 
 
 def main():
-    if not sys.argv[1:]:
-        return private_network.start_again(__file__, ["--alone"])
     if sys.argv[1:] != ["--alone"]:
         # Discard unexpected arguments. Forwarding them would restart the test indefinitely.
         return subprocess.run(["unshare", "-Urn", sys.executable, os.path.abspath(__file__), "--alone"]).returncode

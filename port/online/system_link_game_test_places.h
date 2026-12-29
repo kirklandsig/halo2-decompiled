@@ -17,10 +17,9 @@
    selected to move, even if one of them fails to get a place. */
 static const real PLACE_APART = 2.0f;	/* as VOICE_APART */
 
-/* what became of a place: taken, or why it was refused */
 enum
 {
-	PLACE_TAKEN,
+	PLACE_ACCEPTED,
 	PLACE_KILL_VOLUME,
 	PLACE_NEAR_PLAYER,	/* within PLACE_APART of a player that stays */
 	PLACE_NEAR_PLACE,	/* within PLACE_APART of a place given before it */
@@ -28,10 +27,11 @@ enum
 	PLACE_REASONS
 };
 
-/* whether a place on the ground keeps the rules: PLACE_TAKEN, or why not.
-   moving: by player, who is put somewhere in this go, and so does not count
-   where it stands now. given, given_count: the places given before in this go.
-   volume gets the kill volume, or NONE */
+/* Returns PLACE_ACCEPTED or the first rule the place breaks.
+   Check kill volumes before spacing so a nearby player cannot hide a kill volume.
+   Skip every player marked in moving and check the given_count places
+   assigned so far. Voice placement skips only the listener and talker.
+   volume gets the kill volume, or NONE. */
 static int place_refused(const real *place, const bool *moving, real given[][3], long given_count, long *volume)
 {
 	*volume = kill_volume_at(place);
@@ -46,7 +46,7 @@ static int place_refused(const real *place, const bool *moving, real given[][3],
 	for (long k = 0; k < given_count; k++)
 		if (separation(given[k], place) < PLACE_APART)
 			return PLACE_NEAR_PLACE;
-	return PLACE_TAKEN;
+	return PLACE_ACCEPTED;
 }
 
 /* the host's counts of one game: the places refused, by reason, and how often a
@@ -59,15 +59,38 @@ static long front_unplaced;
 static real refused_first[3];		/* the game's first place refused for a kill volume, */
 static long refused_volume = NONE;	/* and its trigger volume */
 
-/* counts a refused place; refused: one of the two lists above */
-static void note_refused(long *refused, int reason, const real *place, long volume)
+/* One search counts either individual places beside a vehicle or whole
+   rows in front of it. A row counts only its first refusal. */
+struct s_place_refusals
 {
-	refused[reason]++;
-	if (reason == PLACE_KILL_VOLUME && refused_volume == NONE)
+	long count[PLACE_REASONS];
+	long first_volume;
+	real first_killing[3];
+};
+
+/* Count the refusal in this search and in the corresponding game totals.
+   Both kinds of search contribute to the game's first kill volume. */
+static void note_refused(s_place_refusals *search, long *totals, int reason, const real *place, long volume)
+{
+	search->count[reason]++;
+	totals[reason]++;
+	if (reason != PLACE_KILL_VOLUME || search->first_volume != NONE)
+		return;
+	memcpy(search->first_killing, place, sizeof(search->first_killing));
+	search->first_volume = volume;
+	if (refused_volume == NONE)
 	{
 		memcpy(refused_first, place, sizeof(refused_first));
 		refused_volume = volume;
 	}
+}
+
+/* Report the first place this search rejected for a kill volume, if any. */
+static void print_first_kill_volume(const s_place_refusals &refused)
+{
+	if (refused.first_volume != NONE)
+		printf("%s  the first place in a kill volume: (%.3f %.3f %.3f), trigger volume %ld\n", who, refused.first_killing[0],
+			refused.first_killing[1], refused.first_killing[2], refused.first_volume);
 }
 
 /* the host's totals of the game, at its end */
@@ -110,6 +133,7 @@ static real placed_where[SAMPLED_PLAYERS][3];	/* and where the last time */
 static long vehicles_seen;		/* the most vehicles found at once in this game */
 
 static const double EIGHTH_TURN = 0.7853982;
+static const double QUARTER_TURN = 1.5707963;  /* from forward to the vehicle's left */
 static const struct { byte side; real distance; } BESIDE_PLACES[] =
 {
 	{0, 0.9f}, {1, 1.3f}, {4, 0.9f}, {2, 1.3f}, {0, 1.3f}, {7, 1.3f}, {3, 1.3f}, {4, 1.3f},
@@ -118,24 +142,33 @@ static const struct { byte side; real distance; } BESIDE_PLACES[] =
 };
 enum { BESIDE_PLACE_COUNT = sizeof(BESIDE_PLACES) / sizeof(BESIDE_PLACES[0]) };
 
+/* Return the ground height under the point, or the starting height if the ray misses. */
+static real ground_or_height(real x, real y, real height)
+{
+	real z;
+	return ground_at(x, y, height, &z) ? z : height;
+}
+
 /* place n of the table beside a vehicle whose origin is centre. It is on the
    ground, which is looked for from 1 above the origin to 4 below, or else at
    the origin's height. Returns the angle of its side */
 static double beside_place(const point3f *centre, const real *vehicle_forward, long n, real *ground)
 {
-	double angle = atan2((double)vehicle_forward[1], (double)vehicle_forward[0]) + 1.5707963 +
+	double angle = atan2((double)vehicle_forward[1], (double)vehicle_forward[0]) + QUARTER_TURN +
 		(double)BESIDE_PLACES[n].side * EIGHTH_TURN;
 	ground[0] = centre->x + BESIDE_PLACES[n].distance * (real)cos(angle);
 	ground[1] = centre->y + BESIDE_PLACES[n].distance * (real)sin(angle);
-	if (!ground_at(ground[0], ground[1], centre->z, &ground[2]))
-		ground[2] = centre->z;
+	ground[2] = ground_or_height(ground[0], ground[1], centre->z);
 	return angle;
 }
 
-/* whether the game's own test would offer a player who stands at a place a seat
-   of the vehicle; why gets the reason in words when it would not
-   (system_link_game_test_seat_entry.h) */
-static bool seat_test_at_place(long vehicle, long unit_index, const real *ground, char *why, size_t why_size);
+/* Room for the facing description followed by the marker's measurements. */
+typedef char seat_reason_text[512];
+
+/* Returns true if the test predicts that the player can enter a seat
+   from this place or cannot judge. Returns false if the test rules out
+   entry and writes the reason in why. See system_link_game_test_seat_entry.h. */
+static bool seat_test_at_place(long vehicle, long unit_index, const real *ground, seat_reason_text &why);
 static void measure_eye_height(void);
 
 /* a search for a place beside a vehicle: the place it found, and what it
@@ -146,32 +179,30 @@ struct s_beside_search
 	long side;
 	real distance, ground[3];
 	double angle;
-	long skipped, refused[PLACE_REASONS];
-	long first_volume;		/* the trigger volume of the first place in a kill volume, or NONE */
-	real first_killing[3];
+	long skipped;
+	s_place_refusals refused;
 	long first_seat_side;		/* the first that the seat-entry test refused, or NONE; how far away, and why */
 	real first_seat_distance;
-	char first_seat_why[512];
+	seat_reason_text first_seat_why;
 };
 
-/* goes round the table from its place number first until one keeps the rules;
-   counts the refusals in the game's totals too */
-static void search_beside(long unit_index, long vehicle, const point3f *centre, const real *vehicle_forward, long first,
+/* Search from first_entry until a place passes and count refusals in the game totals too. */
+static void search_beside(long unit_index, long vehicle, const point3f *centre, const real *vehicle_forward, long first_entry,
 	const bool *moving, real given[][3], long given_count, bool seat_test, s_beside_search *search)
 {
 	memset(search, 0, sizeof(*search));
-	search->first_volume = search->first_seat_side = NONE;
+	search->refused.first_volume = search->first_seat_side = NONE;
 	for (long n = 0; n < BESIDE_PLACE_COUNT; n++)
 	{
-		long at = (first + n) % BESIDE_PLACE_COUNT, volume = NONE;
-		char why[512] = "";
+		long at = (first_entry + n) % BESIDE_PLACE_COUNT, volume = NONE;
+		seat_reason_text why = "";
 		search->side = BESIDE_PLACES[at].side;
 		search->distance = BESIDE_PLACES[at].distance;
 		search->angle = beside_place(centre, vehicle_forward, at, search->ground);
 		int reason = place_refused(search->ground, moving, given, given_count, &volume);
-		if (reason == PLACE_TAKEN && seat_test && !seat_test_at_place(vehicle, unit_index, search->ground, why, sizeof(why)))
+		if (reason == PLACE_ACCEPTED && seat_test && !seat_test_at_place(vehicle, unit_index, search->ground, why))
 			reason = PLACE_SEAT_TEST;
-		if (reason == PLACE_TAKEN)
+		if (reason == PLACE_ACCEPTED)
 		{
 			search->found = true;
 			return;
@@ -182,49 +213,56 @@ static void search_beside(long unit_index, long vehicle, const point3f *centre, 
 			search->first_seat_distance = search->distance;
 			memcpy(search->first_seat_why, why, sizeof(why));
 		}
-		if (reason == PLACE_KILL_VOLUME && search->first_volume == NONE)
-		{
-			search->first_volume = volume;
-			memcpy(search->first_killing, search->ground, sizeof(search->ground));
-		}
-		search->refused[reason]++;
 		search->skipped++;
-		note_refused(beside_refused, reason, search->ground, volume);
+		note_refused(&search->refused, beside_refused, reason, search->ground, volume);
 	}
 }
 
-/* the lines about a player are for its first places, and then for one in eight */
+/* Returns true if the test prints a line about player i's next place. It does so
+   for the player's first six places, and then for one in eight */
 static bool placing_is_told(long i)
 {
 	return placed_count[i] < 6 || placed_count[i] % 8 == 0;
 }
 
+/* Report the search totals and the first seat and kill volume refusals. */
 static void tell_beside_search(long i, long vehicle, long this_try, const s_beside_search *search)
 {
+	const s_place_refusals &refused = search->refused;
 	if (search->skipped)
 		printf("%splayer %ld: %ld places beside vehicle 0x%lx were refused in try %ld: %ld in a kill volume, %ld within %.0f of a player "
 			"that stays, %ld within it of a place given before it, %ld by the game's own seat-entry test%s\n",
-			who, i, search->skipped, (unsigned long)vehicle, this_try, search->refused[PLACE_KILL_VOLUME], search->refused[PLACE_NEAR_PLAYER],
-			PLACE_APART, search->refused[PLACE_NEAR_PLACE], search->refused[PLACE_SEAT_TEST],
+			who, i, search->skipped, (unsigned long)vehicle, this_try, refused.count[PLACE_KILL_VOLUME], refused.count[PLACE_NEAR_PLAYER],
+			PLACE_APART, refused.count[PLACE_NEAR_PLACE], refused.count[PLACE_SEAT_TEST],
 			search->found ? "" : "; none was left, it is not put in this try");
 	if (search->first_seat_side != NONE && (placing_is_told(i) || !search->found))
 		printf("%s  the first place the seat-entry test refused: side %ld, %.1f away: %s\n", who, search->first_seat_side,
 			search->first_seat_distance, search->first_seat_why);
-	if (search->first_volume != NONE)
-		printf("%s  the first place in a kill volume: (%.3f %.3f %.3f), trigger volume %ld\n", who, search->first_killing[0],
-			search->first_killing[1], search->first_killing[2], search->first_volume);
+	print_first_kill_volume(refused);
+}
+
+/* Beside a vehicle the lift starts at its origin's height. In front of
+   the vehicle it starts at the ground under the target. */
+static const real UNIT_CLEARANCE = 0.3f;
+
+/* Detach the object before setting its position and turning it upright. */
+static void put_upright(long object_index, const point3f &place, const vector3f &forward)
+{
+	object_detach_by_type(object_index);
+	object_set_position_and_axes(object_index, &place, &forward, g_real_math_up3d, NULL, false);
 }
 
 /* Moves player i's unit beside a vehicle and turns it to face the vehicle
    as the game's teleporters do. Returns true if the unit moves.
-   The search starts at table entry first_place and takes the first place that passes
+   The search starts at table entry first_entry and takes the first place that passes
    the rules. If seat_test is true, the place must also pass seat_test_at_place.
    moving identifies the players whose current positions the search ignores.
    On success the function appends the ground point to given and increments
    *given_count. It puts the unit at that point's x and y, 0.3 above the
    vehicle's origin. slot and count give the vehicle's number and the total
-   number of vehicles for the printed report. */
-static bool put_beside_vehicle(long i, long unit_index, long vehicle, long first_place, long this_try, long slot, long count,
+   number of vehicles for the printed report. this_try is the number of the
+   try. placed_try keeps it whether or not the search finds a place. */
+static bool put_beside_vehicle(long i, long unit_index, long vehicle, long first_entry, long this_try, long slot, long count,
 	const bool *moving, real given[][3], long *given_count, bool seat_test = false)
 {
 	byte *object = object_data(vehicle);
@@ -237,7 +275,7 @@ static bool put_beside_vehicle(long i, long unit_index, long vehicle, long first
 	point3f centre;
 	s_beside_search search;
 	object_get_world_position(vehicle, &centre);
-	search_beside(unit_index, vehicle, &centre, (const real *)&((s_object_common_datum *)object)->forward, first_place,
+	search_beside(unit_index, vehicle, &centre, (const real *)&((s_object_common_datum *)object)->forward, first_entry,
 		moving, given, *given_count, seat_test, &search);
 	tell_beside_search(i, vehicle, this_try, &search);
 	if (!search.found)
@@ -246,10 +284,9 @@ static bool put_beside_vehicle(long i, long unit_index, long vehicle, long first
 		return false;
 	}
 	memcpy(given[(*given_count)++], search.ground, sizeof(search.ground));
-	point3f place = {search.ground[0], search.ground[1], centre.z + 0.3f};
-	vector3f forward = {-(real)cos(search.angle), -(real)sin(search.angle), 0.0f};
-	object_detach_by_type(unit_index);
-	object_set_position_and_axes(unit_index, &place, &forward, g_real_math_up3d, NULL, false);
+	point3f place = {{search.ground[0], search.ground[1], centre.z + UNIT_CLEARANCE}};
+	vector3f forward = {{-(real)cos(search.angle), -(real)sin(search.angle), 0.0f}};
+	put_upright(unit_index, place, forward);
 	if (placing_is_told(i))
 		printf("%splayer %ld is put beside vehicle 0x%lx (%ld of %ld here, at %.3f %.3f %.3f): side %ld, %.1f away, at game time %ld (try %ld; "
 			"it stood %.2f from its last place)\n", who, i, (unsigned long)vehicle, slot, count, centre.x, centre.y, centre.z, search.side,

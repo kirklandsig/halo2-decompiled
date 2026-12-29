@@ -1,7 +1,11 @@
 # A folder for a player, on Windows and on Linux
 
-A player needs no source and no tools, only a folder that starts with a double click. One command on Linux builds the
-game and makes such a folder, for one system or for both:
+A player needs a copy of the game and a folder with the port, but no source or build tools.
+To make that folder, start with a Git clone and [the build tools](../../docs/building.md#the-tools)
+on Linux. For Windows also install `libwine:i386` for the lists of library names.
+
+From the repository's root run one of these commands. Replace `DIR` and `OTHER` with different
+output folders if you build for both systems.
 
     python3 port/link/player_folder.py --windows DIR
     python3 port/link/player_folder.py --linux DIR
@@ -10,9 +14,9 @@ game and makes such a folder, for one system or for both:
 This is the one way to make a folder that is handed on. (`port/window/demo.py --windows-folder` calls it too and puts
 the window's options into the folder, for work on the window.)
 
-You need the tools [for Linux](../../README.md#on-linux) and a Git clone, since the folder names its commit. For
-Windows also run `sudo apt install libwine:i386`: the link reads the names of Windows's libraries from Wine's. The
-command writes the folder `DIR` and beside it `DIR.zip` for Windows or `DIR.tar.gz` for Linux.
+Look for `is ready` and `hand on` for each folder. Beside the folder is an archive of the same name
+with `.zip` for Windows or `.tar.gz` for Linux. Hand on the archive. If you used an existing folder,
+the command lists any unrelated files it left there. They stay out of the archive.
 
 | File | What it is for |
 | --- | --- |
@@ -32,28 +36,31 @@ command writes the folder `DIR` and beside it `DIR.zip` for Windows or `DIR.tar.
   file is looked through for the source's folder, the home folder, any other user's folder, the user's name and the
   computer's, in both encodings a program can hold them in. When one is found no folder is made, and the command says
   which file has what. A name that is a word of the source too, as `root` is, counts as the name of a folder only.
-- **The same bytes.** Two builds of one commit with the same tools are the same file, wherever the source lies: the
-  files' dates and the Windows programs' own are the commit's. With changes in the tree that are in no commit
-  `built-from.txt` names the changed files and says that the build is one to try, not one to hand on.
+- **The same bytes.** To make the same archive again, use the same commit, tools, build options and
+  output folder name. The archive includes that name. The files and the Windows programs carry the
+  commit's date. For uncommitted changes that the script checks, `built-from.txt` lists up to 20 files
+  and marks the build as one to try, not one to hand on.
 - **Its name.** `--build-name "test build 5"` puts that into the window's title, the first line of `log.txt`, the page
-  and `built-from.txt`, so a tester's words can be held to one build. On Windows `play.cmd` then starts no other build's
+  and `built-from.txt`, so a tester's words can be held to one build. The start file then starts no other build's
   program.
 - **System Link** works by default, between programs of one build: another version of the compiler can round a
-  number otherwise, and the two games drift apart. `--no-online-native` leaves it out.
+  number otherwise, and the two games drift apart. `-- --no-online-native` leaves it out.
 - **Settings.** A player's start chooses the largest window that fits, the graphics card and the sound: on Windows the
   program itself (`port/runtime/launch_windows.c`), on Linux `play.sh`. `--set NAME=VALUE` sets a default for
   `HALO2_PORT_*` or `PORT_ONLINE_*`. Windows stores it in the program. The environment takes priority
   over `settings.txt`, which takes priority over the defaults in `HALO2_PORT_FILE_FIRST`.
 - `--jobs N` limits simultaneous compiles. Arguments after `--` go to `port/link.py`.
-  `--built TAG` packages existing programs from `build/port/TAG` and takes no link arguments. One that was linked before
-  the source changed is refused: `built-from.txt` would name a commit it is not of.
+  `--built TAG` packages `image-run.elf` or `windows/image-msvcrt.exe` from `build/port/TAG/`
+  and takes no link arguments. It refuses a program if a source file it checks is newer.
+  It can miss deleted files and changes that keep an older date. The command in `built-from.txt`
+  cannot recover the original link options. If in doubt, leave out `--built` to build again.
 
 ## What the folders need
 
 The Linux folder maker accepts only `libc.so.6` and `libm.so.6` as linked libraries,
 with names through glibc 2.35 (Ubuntu 22.04). The runtime test checks a stricter limit of 2.34.
-All else is opened by name as the game runs, so its lack never stops the start, and where a window is
-wanted and cannot be had the start file shows what `check-pc.sh` says. A 64-bit system brings none of these by itself:
+The game opens the other libraries as it runs. If it cannot open a window, `play.sh` runs
+`check-pc.sh`. On a 64-bit system check for the 32-bit versions of these packages:
 
 | For | Debian and Ubuntu | Fedora | Arch (with multilib on) | openSUSE Tumbleweed |
 | --- | --- | --- | --- | --- |
@@ -65,10 +72,12 @@ wanted and cannot be had the start file shows what `check-pc.sh` says. A 64-bit 
 
 - **SDL 2 made on SDL 3.** On Fedora, Arch and Tumbleweed SDL 2 is a thin layer that opens SDL 3 by its name. Where
   SDL 3 is missing, the layer ends the whole program at once (status 99, "Failed loading SDL3 library"). Tumbleweed's
-  package does not ask for it. `check-pc.sh` looks for it, and `play.sh` shows the check after such an end.
+  package does not ask for it. `check-pc.sh` looks for it. After status 99, `play.sh` runs the check
+  only if it finds `Failed loading SDL3 library` in the log.
 - **Releases without 32-bit libraries.** Red Hat's 10 and its like (AlmaLinux, Rocky) have none at all, openSUSE Leap 16
   has the C library's and no window library, graphics loader or desktop's sound. The game does not run there, and
-  `check-pc.sh` says so in place of a command. Red Hat 9's like has all but the music's decoder.
+  `check-pc.sh` says so in place of a command. Systems based on Red Hat 9 have all but the decoder
+  for the music and the films.
 
 What the game does without each:
 
@@ -79,25 +88,29 @@ What the game does without each:
 | the graphics loader, or every driver | is drawn by the processor: the menus run, a level is too slow to play |
 | the desktop's sound library | plays through the sound card's (`libasound.so.2`) |
 | both sound libraries | is silent. Where the window's library is itself linked with the sound card's, as on Ubuntu, there is no window either |
-| the music's decoder | plays without its music, and says so |
+| the decoder for the music and the films | plays without both, and says so |
 
 It does not start on Ubuntu 20.04 and Debian 11 (version 2.31), on the systems of Red Hat's version 8 (2.28), or where
-there is another C library (Alpine). The names it asks for that are newer than 2.31 all have an older form or a call of
-the kernel behind them, so an older system could be reached; the port does not do it.
+there is another C library (Alpine). The names it asks for that are newer than 2.31 all have an older form or a call
+of the kernel behind them, so an older system could be reached; the port does not do it.
 
-`check-pc.sh` runs on a system with no 32-bit part at all, looks for each and ends with the one command that installs
-what lacks there. The Windows program needs only libraries every Windows has.
+Run `sh check-pc.sh` in the player's folder. It works even without 32-bit libraries.
+Look in `pc-check.txt` for what is missing. Where the script knows the packages to install,
+it gives the command at the end. See [the Windows image](program.md#the-windows-image) for
+the libraries the Windows program needs.
 
 ## Where it has run
 
-The Linux folder, always without a display and drawn by the processor:
+The Linux folder has been tried without a physical display, with the processor drawing:
 
-- on Ubuntu 22.04, 24.04 and 26.04, Debian 12 and 13, Fedora 44, openSUSE Tumbleweed and Leap 15.6 and AlmaLinux 9, with
-  the packages that `check-pc.sh` names there. On Arch the start and the graphics are tried, and not the window library;
-- on flatpak's system, which has no packages of its own, started from the menu by the rules of GNOME and of KDE;
-- on a desktop of its own (GNOME 46) that no display showed: started by its name as a double click does, asked for the
-  copy in the real windows, then started from the desktop's menu. A campaign was begun, saved, found again and played
-  on;
+- on Ubuntu 22.04, 24.04 and 26.04, Debian 12 and 13, Fedora 44, openSUSE Tumbleweed and Leap 15.6,
+  and AlmaLinux 9, with the packages that `check-pc.sh` names there. On Arch only the start and
+  graphics were tried;
+- on flatpak's system, which has no packages of its own, started from the menu by the rules of GNOME
+  and of KDE;
+- on a desktop of its own (GNOME 46) with no physical display: started by its name as a double click
+  does, asked for the copy in the real windows, then started from the desktop's menu. A campaign was
+  begun, saved, found again and played on;
 - twice on one PC, the second folder with a folder `drives` in it, for a System Link match of the two.
 
 Debian 12's software Vulkan driver (Mesa 22.3) stops at the first picture.
@@ -106,19 +119,22 @@ The Linux desktop launcher still needs a test on a real PC.
 
 ## A newer version
 
-The saves and everything else the game writes are the user's, not the folder's. So a newer version is a new folder,
-unpacked anywhere: it finds the copy of the game and the saved games, and the old folder can be deleted. On Windows
-`update.cmd` puts it into the folder that is there instead, if the player wants that. [Where the
-saves are](../../docs/saves.md) has the places, and what two games at once on one PC need.
+Unpack the new version into a new folder. If the old folder contains `drives`, move it beside
+the new program before starting it. Otherwise the new version finds the usual saves and settings
+where they are. See [Where the saves are](../../docs/saves.md) for other locations and two games
+on one PC. On Windows [update.cmd](../../runtime/docs/windows.md#the-update-file) can update
+the existing folder instead.
 
 ## After a game
 
-`log.txt` beside the start file has what it said and `log-before.txt` what the game before it said. On Linux these are
-links: the files are with the saves, since the folder may be one that nobody can write to, and then there are no links.
-A start from a menu or by a double click has nobody who reads the program's lines, so the program keeps them itself ([On
-a Linux desktop](../../runtime/docs/linux.md#the-log)). In a terminal `play.sh` stands between the two: the lines go to
-the terminal and into the log, 32 MB at most, Ctrl+C stays the game's, and the game's status comes back.
-`HALO2_PORT_LOG=0` keeps no log.
+`log.txt` has the last game's messages and `log-before.txt` the previous game's.
+On Windows both files are beside the program. On Linux they are with the saves.
+If the program's folder is writable, `play.sh` puts links to them beside the program.
+
+On Linux the [program keeps its own log](../../runtime/docs/linux.md#the-log) when started from
+the desktop. In a terminal `play.sh` copies the messages to both the terminal and the log.
+The copy stops at 8 MB (16 MB in some shells). Ctrl+C reaches the game and `play.sh` returns
+the game's exit status. `HALO2_PORT_LOG=0` turns off both ways of keeping a log on Linux.
 
 **On Windows** the text window belongs to the game: closed first, it ends the game at once ([Started by a
 player](../../runtime/docs/windows.md#started-by-a-player)). The music needs the decoder that comes with Windows; the
@@ -126,10 +142,12 @@ editions sold without the media player (an N in their name) lack it, and the tex
 
 ## The Windows program without a folder
 
-To try a change on a Windows PC the program alone is enough:
+To try a change on a Windows PC, build on Linux from the repository's root:
 
     python3 port/link.py --tag play --windows --jobs 8 --game-opt 2 --port-opt 3
 
-builds `build/port/play/windows/image-msvcrt.exe` and `image-ucrtbase.exe`, the same game against either C library of
-Windows. A double click starts either as in a player's folder. With `HALO2_PORT_WINDOW` set in a command prompt it
-chooses nothing by itself and takes the settings that are set there, the same ones as on Linux.
+Look in `build/port/play/windows/` for `image-msvcrt.exe` and `image-ucrtbase.exe`.
+The command makes one for each available Windows C library. Copy either executable to the
+Windows PC and double-click it. It starts as in a player's folder.
+To bypass the player's launcher, set `HALO2_PORT_WINDOW` in a command prompt and start the
+executable there. Give it the same settings as on Linux.

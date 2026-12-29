@@ -8,7 +8,7 @@ Make the weak copy local so calls from its own file reach it. Other files use th
 
 from pathlib import Path
 
-import inside
+import object_files
 
 from .common import plural
 from .names import bare_name, demangle_all
@@ -43,7 +43,7 @@ def keep_windows_copies(program, games, keys, paths, folder):
         if not any(key in games for key, _ in program.strong.get(name, ())):
             continue
         for key in [key for key, _ in program.weak[name] if key in games]:
-            obj = changed.get(key) or inside.Coff(Path(objects[key]).read_bytes())
+            obj = changed.get(key) or object_files.Coff(Path(objects[key]).read_bytes())
             if obj.is_function(windows_coff_name(name)):
                 obj.make_own(windows_coff_name(name))
                 program.make_own(key, name)

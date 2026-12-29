@@ -199,8 +199,9 @@ struct port_raster_block_test
 	int count;
 };
 
-/* Bound the starting 1/w by adding a rounding allowance calculated
-   from the plane's values at both ends of each axis. */
+/* Return 1/w at the triangle's first corner (PLANE[0]) plus an allowance
+   for rounding. The allowance is a millionth of the summed sizes of the
+   plane's terms: PLANE[0] and the change to both ends of the box on each axis. */
 static inline __attribute__((always_inline)) float port_raster_bound_start(float const plane[5], long const box[4])
 {
 	float rounds, ends[2];

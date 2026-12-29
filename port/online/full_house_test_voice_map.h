@@ -12,17 +12,17 @@ enum
 	HOUSE_TURN_MIN_REACH_MS = 500	/* to count a nearby or radio turn */
 };
 
+static const real HOUSE_DISTANCE_LIMIT = 1000.0f;	/* nearest distance reported if no closer pair was measured */
+
 /* On nonradio turns only the speakers should play nearby speech. The test
    compares received frames with frames excluded from the first headset. */
 static long house_turns_with_unexpected_headset_frames;
 
-/* Return the talker's frame count while muted on this copy's first headset. */
+/* Returns how many of the talker's frames came while the game had the talker off this
+   copy's first headset: muted, or near by and for the speakers alone. */
 static unsigned int house_frames_off(long talker)
 {
-	port_voice_heard now;
-	memset(&now, 0, sizeof(now));
-	port_voice_heard_from((unsigned int)talker, &now);
-	return now.off[0];
+	return house_heard_now(talker).off[0];
 }
 
 /* Checks each other talker separately at the end of a turn.
@@ -32,7 +32,7 @@ static unsigned int house_frames_off(long talker)
    Any changed or out-of-order frame fails the check. */
 static void house_turn_ends(void)
 {
-	for (int t = 0; house_turn_on && t < 2; t++)
+	for (int t = 0; house_turn_judged && t < 2; t++)
 	{
 		long talker = house_turn.talker[t];
 		unsigned int frames_heard, spoiled;  /* spoiled counts frames even when the log gives received speech in ms */
@@ -58,7 +58,7 @@ static void house_turn_ends(void)
 			printf("%svoice turn %ld: player %ld: %u ms of its talk came, %u of them spoiled; surely in reach for %u ms, perhaps for %u, "
 				"%.1f away at the nearest\n", who, house_turn.turn, talker, heard, spoiled, sure, maybe, house_turn.least[t]);
 	}
-	house_turn_on = false;
+	house_turn_judged = false;
 }
 
 /* Starts a turn and returns true if it finds at least one talker.
@@ -68,12 +68,12 @@ static bool house_turn_begins(long turn, bool seen, unsigned int now)
 {
 	memset(&house_turn, 0, sizeof(house_turn));
 	house_turn_known = true;
-	house_turn_on = seen;
+	house_turn_judged = seen;
 	house_turn.turn = turn;
 	if (!house_find_talkers())
 	{
 		house_turn.talker[0] = house_turn.talker[1] = NONE;
-		house_turn_on = false;
+		house_turn_judged = false;
 		return false;
 	}
 	house_turn.last = now;
@@ -83,7 +83,7 @@ static bool house_turn_begins(long turn, bool seen, unsigned int now)
 	for (int t = 0; t < 2; t++)
 		if (house_turn.talker[t] != NONE)
 			house_mark(house_turn.talker[t], &house_turn.mark[t]);
-	house_turn.least[0] = house_turn.least[1] = 1000.0f;
+	house_turn.least[0] = house_turn.least[1] = HOUSE_DISTANCE_LIMIT;
 	return true;
 }
 
@@ -102,12 +102,12 @@ static void house_allow_late_speech(long talker, unsigned int now)
    Speech may still arrive for a while afterward (house_maybe_until). */
 static real house_in_reach(long talker, unsigned int now, bool *sure, bool *maybe)
 {
-	real there[3], here[3], least = 1000.0f;
+	real there[3], here[3], least = HOUSE_DISTANCE_LIMIT;
 	bool known = voice_position(talker, there), talker_lives = voice_player_is_alive(talker);
 	*sure = *maybe = false;
 	for (long i = 0; i < PLAYERS; i++)
 	{
-		if (!(house.own_mask >> i & 1) || muted_pair(i, talker))
+		if (!(house_samples.own_mask >> i & 1) || muted_pair(i, talker))
 			continue;
 		bool lives = voice_player_is_alive(i);
 		if (!known || !voice_position(i, here) || (!lives && !talker_lives))
@@ -146,7 +146,7 @@ static void house_reach_adds_up(int t, unsigned int now, unsigned int passed, bo
 	   (voice_observer_update_talk_button 0x57620,
 	   voice_observer_update_local_talkers 0x57360) */
 	for (long i = 0; house_turn.radio && i < PLAYERS; i++)
-		if ((house.own_mask >> i & 1) && !muted_pair(i, talker) && voice_players_on_same_side(i, talker))
+		if ((house_samples.own_mask >> i & 1) && !muted_pair(i, talker) && voice_players_on_same_side(i, talker))
 		{
 			house_turn.mate[t] = true;
 			house_allow_late_speech(talker, now);
@@ -192,7 +192,8 @@ static void house_voice_frame(void)
 	for (int t = 0; t < 2; t++)
 		if (house_turn.talker[t] != NONE && house_turn.talker[t] != house_own_talker)
 			house_reach_adds_up(t, now, passed, talking);
-	/* who talks next may have been near until just before its turn */
+	/* who talks next may have been near until just before its turn: the call is
+	   made for house_maybe_until, which it keeps up to date */
 	for (long k = 0; k < house_talker_count; k++)
 	{
 		bool sure, maybe;
@@ -207,7 +208,7 @@ static void house_voice_report(void)
 	if (!house_talks)
 		return;
 	/* the turn the end cut short is not judged */
-	house_turn_on = house_turn_known = false;
+	house_turn_judged = house_turn_known = false;
 	port_voice_talk(0, 0);
 	printf("%svoice in the map: %ld turns of others, with the talker surely in reach in %ld and never in reach in %ld; %ld NOT as they should be; "
 		"%u ms surely in reach, %u ms came\n", who, house_turns_judged, house_turns_near, house_turns_far, house_turns_wrong, house_ms_sure, house_ms_heard);

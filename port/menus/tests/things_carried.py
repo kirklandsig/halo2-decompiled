@@ -2,7 +2,6 @@
 Start with MadeUpField for the rules of flag captures, bomb planting and overtime.
 The tests also check marker visibility and carrier settings. They compare the
 memory layouts and rules the runner uses with the game's source."""
-import glob
 import itertools
 import math
 import os
@@ -18,22 +17,22 @@ from measures.flags import bring_home, lying_about, send_home
 from measures.game import (
     ARMED, ASSAULT, BASES, BOUNDS_APART, CARRIERS, CHARGE_AT, CLOCK, CTF, FLAG_AWAY, FLAG_SECONDS, FLAG_STATE,
     GOALS_AT, GOAL_BOUNDS, NEAR_RULES, NEUTRAL, ODDBALL, OWN_AT, PLANTED, REQUESTED_ROUND_STATE, SCORES, SCORE_SIZE,
-    THINGS, THING_SIZE, UNIT_CAMOUFLAGE, UNIT_PLACE, read_game, slot_state)
+    THINGS, THING_SIZE, UNIT_CAMOUFLAGE, UNIT_PLACE, Carried, read_game, slot_state)
 from measures.layout import MAP_GLOBALS, SCENARIO, TICKS
 from measures.markers import (
     DRAWS_FOR, DRAWS_MOST, MARKS, MARK_HEIGHT, STACK_READ, marker_due, stack_ends, watch_markers)
 from measures.probe import Probe
 from measures.variant import FIELDS, OFFERED, VARIANT_AT
 from measures.words import measurement_faults
-from runner import ROOT
 from runner.gamepads import BUTTONS
 from runner.source_numbers import source_in_numbers
-from tests.common import bit_place, check, field_places, hold_places, place_read, read_file, replaced
+import source_tree
+from tests.common import bit_place, check, field_places, hold_places, place_read, read_source, replaced
 from tests.made_up import (
     ROUND_ACTIVE, ROUND_FINISHED, ROUND_FORMAT, TIME_LIMIT, PlayedGame, advance_steps, walking_sticks)
 
 # the source of the rules of flags and bombs
-CARRYING = "src/ctf_assault.cpp"
+CARRYING = "ctf_assault.cpp"
 
 
 def failed_measurement_names(results):
@@ -54,9 +53,9 @@ def a_flag_that_lies_about_goes_home_by_its_settings():
             pass
 
         def carried(self, unit):
-            return (1.0, 0.0, [0, 0], [], (where["me"], 0.0, 0.0))
+            return Carried(1.0, 0.0, [0, 0], [], (where["me"], 0.0, 0.0))
 
-        def place(self, index):
+        def position_of(self, index):
             return (where["flag"], 0.0, 0.0)
 
         def object(self, index):
@@ -69,7 +68,11 @@ def a_flag_that_lies_about_goes_home_by_its_settings():
         where["tap"] = where["tap"] or words[0] == "tap" and words[1] == BUTTONS[7]
 
     def play(steps, probe, game, touch, seconds, carried, holds=False):
-        """The step's results, in a game in which a TOUCH sends the flag home or not and it lies so many SECONDS."""
+        """Run the step and return the names of failed measurements and the full results.
+        TOUCH lets a player on the flag's side send it home by touching it. The countdown starts
+        at SECONDS and falls by one at each whole second of game time while the flag lies away
+        from home. The flag goes home at zero. CARRIED starts the player with the flag.
+        If HOLDS is true, the player keeps the flag even when told to drop it."""
         wait, left, away = lambda: True, seconds, True
         for tick in range(6000):
             probe.tick = game.tick = tick
@@ -110,27 +113,36 @@ def a_flag_that_lies_about_goes_home_by_its_settings():
             found, results = play(step, probe, game, touch, return_seconds, drop, holds)
             assert results and found == wrong, (drop, settings, return_seconds, touch, holds, results)
             assert not drop or holds or where["fell"] - 0.1 >= IN_THE_OPEN, where
+
+
+@check
+def a_flags_time_and_the_button_that_drops_it_are_the_sources():
+    """The steps read a fallen flag's seconds, and the setting they begin with, where the game's rules have them. The
+    button that they press to let a flag fall is the one that the game drops it by."""
     code, lies_for = source_in_numbers(CARRYING), VARIANT_AT + FIELDS[0x36][1]
     seconds, setting = re.search(r"(\w+->\w+)\[slot\] = (ctf_options\(\)->\w+);", code).groups()
-    assert (place_read(CARRYING, seconds, "s_slot_table") == FLAG_SECONDS
+    assert (place_read(CARRYING, seconds, "s_ctf_assault_state") == FLAG_SECONDS
             and place_read(CARRYING, setting, "s_ctf_options") == lies_for), (seconds, setting)
     ceiling = re.search(r"dword countdown_ceiling_seconds = (ctf_options\(\)->\w+);", code).group(1)
     assert place_read(CARRYING, ceiling, "s_ctf_options") == lies_for
     assert re.search(r"->cannot_be_stowed\)\)\s*\{[^}]*if \(action->buttons & %d\)\s*"
                      r"player_drop_hand_weapon\(player_index, true\);" % 0x4010000,
-                     source_in_numbers("src/player_lifecycle.cpp"))
+                     source_in_numbers("player_lifecycle.cpp"))
     assert re.search(r"SET_FLAG\(\w+->action_buttons, 16,\s*\w+\[7\] != 0\);",
-                     source_in_numbers("src/player_control_gamepad_input.cpp"))
+                     source_in_numbers("player_control_gamepad_input.cpp"))
 
 
 class MadeUpField:
     """Simulate a flat level for steps that carry a flag or a bomb. The runner's sticks move and turn the players.
-    Each tick applies some rules of c_game_engine_markers (src/ctf_carrier_scoring.cpp, src/ctf_assault.cpp).
+    Each tick applies some rules of c_ctf_assault_engine (ctf_carrier_scoring.cpp, ctf_assault.cpp).
     WRONG names the faults to simulate. Side 0 has its base at -20 and side 1 at 20.
     Each side's flag or bomb is [place, carrier]. PLAYERS gives each player's starting position.
     HAS maps each carrier's player number to the side that owns the flag or bomb."""
 
     WALK, FUSE, PLANTS, PICKUP_RANGE = 0.09, 3, 1.0, 2.0
+    ZONE = 2.0      # the radius within which a carrier arms its bomb at a goal
+    BODY = 0.0      # how near the middles of two players can come to each other
+    STANDS = ()     # the players who cannot be moved from their place
     TIMER_INTERVAL = int(TICKS)   # Ticks between updates of a dropped flag or planted bomb.
     OVERTIME_TICKS = int(EXTRA_SECONDS * TICKS)
 
@@ -158,7 +170,7 @@ class MadeUpField:
         for side, (x, y) in self.homes.items():
             game.put(game.ENGINE + OWN_AT + GOALS_AT[0] + 2 * side, "<h", side)
             game.put(0x7200 + side * MARKER_SIZE, "<3f", x, y, 0.0)
-            game.put(game.ENGINE + OWN_AT + GOAL_BOUNDS + 12 * side, "<3f", 2.0, 0.1, 0.9)
+            game.put(game.ENGINE + OWN_AT + GOAL_BOUNDS + 12 * side, "<3f", self.ZONE, 0.1, 0.9)
         self.probe = Probe(None, game.names.get, lambda mem: None)
         self.probe.mem, self.probe.pad_line, self.probe.control = game, self.line, lambda pad=None: (
             1, self.yaw[self.probe.pad if pad is None else pad], 0.0)
@@ -180,9 +192,9 @@ class MadeUpField:
 
     def carried(self, unit):
         x, y = self.at[unit - self.game.FIRST_UNIT]
-        return (1.0, 0.0, [0, 0], [], (x, y, 0.0))
+        return Carried(1.0, 0.0, [0, 0], [], (x, y, 0.0))
 
-    def place(self, index):
+    def position_of(self, index):
         x, y = self.things[index - 0x100][0]
         return x, y, 0.0
 
@@ -210,7 +222,7 @@ class MadeUpField:
                 thing[0], self.away[side], self.left[side] = list(self.at[who]), True, -1
                 other = 1 - who
                 if self.engine == ASSAULT and not self.state[side] & ARMED:
-                    if math.dist(self.at[who], self.homes[other]) < 2.0:
+                    if math.dist(self.at[who], self.homes[other]) < self.ZONE:
                         self.charge[side] += 1
                         if self.charge[side] == (self.settings[0x3f] + 2 * ("slow" in self.wrong)) * TICKS:
                             self.state[side] |= ARMED
@@ -271,7 +283,14 @@ class MadeUpField:
         for i, sticks in enumerate(self.sticks):
             self.yaw[i] -= math.radians(sticks["right"][0] * 8)
             step = sticks["left"][1] * self.WALK
-            self.at[i] = [self.at[i][0] + step * math.cos(self.yaw[i]), self.at[i][1] + step * math.sin(self.yaw[i])]
+            to = [self.at[i][0] + step * math.cos(self.yaw[i]), self.at[i][1] + step * math.sin(self.yaw[i])]
+            if i in self.STANDS:
+                continue
+            for other in self.at[:i] + self.at[i + 1:]:     # (one player slides round another)
+                apart = math.dist(to, other)
+                if 0 < apart < self.BODY:
+                    to = [b + (a - b) * self.BODY / apart for a, b in zip(to, other)]
+            self.at[i] = to
         if self.over is None:
             self.advance_objectives(tick)
             self.update_round_clock(tick)
@@ -387,8 +406,8 @@ def a_carrier_scores_by_where_its_own_flag_is():
         assert found == wants, (on, own_away, wrong, got)
     assert re.search(r"if \(\(g_current_game->engine_flags & %d\) &&\s+\S+->team_mode != 1 &&\s+"
                      r"\S+->team_mode != 2 &&\s+\S+->engine_index != %d\)" % (1 << FIELDS[0x35][2], ASSAULT),
-                     source_in_numbers("src/ctf_carrier_scoring.cpp"))
-    assert "CHECK_OFFSET(s_current_game, team_mode, 0x240);" in read_file(os.path.join(ROOT, "include", "globals.h"))
+                     source_in_numbers("ctf_carrier_scoring.cpp"))
+    assert "CHECK_OFFSET(s_current_game, team_mode, 0x240);" in read_source("globals.h")
     assert [FIELDS[n] for n in (0x35, 0x32, 0x3f)] == [("bit", 0xf0, 3), ("long", 0x240 - VARIANT_AT),
                                                        ("word", 0x244 - VARIANT_AT)]
 
@@ -436,6 +455,13 @@ def a_bomb_is_armed_and_let_fall_by_its_settings():
     field = bomb_field(long_round, other_player=(20.1, 0.0))
     found, got = field.play(lambda probe, n: arm_bomb(probe, n, "gone off"), 1)
     assert found == [] and math.dist(field.at[1], field.homes[1]) > 2, (got, field.at)
+    # (another player stands on the goal and cannot be moved: the carrier arms the bomb beside that player, at the edge
+    # of a small zone)
+    class HeldGoal(MadeUpField):
+        ZONE, BODY, STANDS = 0.5, 0.4, (1,)
+    field = HeldGoal(ASSAULT, long_round, [(12.0, 2.0), (20.0, 0.0)], {0: 0})
+    found, got = field.play(lambda probe, n: arm_bomb(probe, n, "gone off"), 1)
+    assert found == [] and field.probe.tick < 600, (got, field.probe.tick)
     # (planted in the tick after it is armed, between two looks)
     field = bomb_field(long_round)
     field.PLANTS = 1.6
@@ -446,11 +472,11 @@ def a_bomb_is_armed_and_let_fall_by_its_settings():
     field.homes[1] = (60.0, 60.0)
     with replaced(goals=lambda *asked: [((20.0, 0.0, 3.0), 1.5, 0.5, 0.5)], WALK_MOST=120.0):
         found, got = field.play(lambda probe, n: arm_bomb(probe, n, "gone off"), 1)
-    assert found == ["the bomb"] and got[0][2].endswith(" from it at the nearest, 3.0 below it"), got
+    assert found == ["the bomb"] and got[0][2].endswith(" from it at the nearest, 3.0 below it; at the end 3.0 below it"), got
     assert [FIELDS[n] for n in (0x61, 0x5c, 0x3d)] == [("bit", 0xf0, 5), ("bit", 0xf0, 2), ("long", 0xf4)]
     charge = re.search(r"else if \(!\(ctf_options\(\)->engine_flags\.flags & %d\)\)\s*(\w+->\w+)\[slot\] = -1;" %
                        (1 << FIELDS[0x61][2]), source_in_numbers(CARRYING))
-    assert charge and place_read(CARRYING, charge.group(1), "s_slot_table") == CHARGE_AT
+    assert charge and place_read(CARRYING, charge.group(1), "s_ctf_assault_state") == CHARGE_AT
 
 
 @check
@@ -497,22 +523,22 @@ def a_round_goes_on_while_somebody_has_a_flag():
     assert ("->overtime_ticks = real_to_long((real)g_game_time_globals->ticks_per_second * %d.0f);" % EXTRA_SECONDS
             in source_in_numbers(CARRYING))
     assert ("CHECK_OFFSET(s_map_item_constants, pickup_radius, 0x%x);" % REACH
-            in read_file(os.path.join(ROOT, "include", "multiplayer_starting_weapons.h")))
+            in read_source("multiplayer_starting_weapons.h"))
 
 
 @check
 def the_flag_and_bomb_table_is_where_the_source_keeps_it():
-    """The offsets in the types' own table, under the console's layout of s_slot_table: the goals, their bounds, the
+    """The offsets in the types' own table, under the console's layout of s_ctf_assault_state: the goals, their bounds, the
     seconds, the state and the charge; and the bits of the state."""
-    text = read_file(os.path.join(ROOT, "include", "game_engine_markers.h"))
-    hold_places(["game_engine_markers.h"], [
-        ("offsetof(s_slot_table, first_goal_markers)", GOALS_AT[0]),
-        ("offsetof(s_slot_table, second_goal_markers)", GOALS_AT[1]),
-        ("offsetof(s_slot_table, bounds)", GOAL_BOUNDS),
-        ("sizeof(*((s_slot_table *)0)->bounds)", BOUNDS_APART),
-        ("offsetof(s_slot_table, seconds_left)", FLAG_SECONDS),
-        ("offsetof(s_slot_table, flags)", FLAG_STATE),
-        ("offsetof(s_slot_table, charge_ticks)", CHARGE_AT)])
+    text = read_source("ctf_assault_engine.h")
+    hold_places(["ctf_assault_engine.h"], [
+        ("offsetof(s_ctf_assault_state, first_goal_markers)", GOALS_AT[0]),
+        ("offsetof(s_ctf_assault_state, second_goal_markers)", GOALS_AT[1]),
+        ("offsetof(s_ctf_assault_state, bounds)", GOAL_BOUNDS),
+        ("sizeof(*((s_ctf_assault_state *)0)->bounds)", BOUNDS_APART),
+        ("offsetof(s_ctf_assault_state, seconds_left)", FLAG_SECONDS),
+        ("offsetof(s_ctf_assault_state, flags)", FLAG_STATE),
+        ("offsetof(s_ctf_assault_state, charge_ticks)", CHARGE_AT)])
     bits = re.findall(r"byte (\w+) : 1;", text[text.index("struct s_slot_flags"):])
     names = "is_away_from_home", "is_planted", "is_fully_charged"
     assert [1 << bits.index(name) for name in names] == [FLAG_AWAY, PLANTED, ARMED]
@@ -526,10 +552,12 @@ def check_marker_rules():
             (CTF, 0, 0, FLAG_AWAY, None, 1), (CTF, 3, 0, FLAG_AWAY, None, 0),
             (CTF, 3, 1, 0, None, 1), (CTF, 3, 1, FLAG_AWAY, 0, 0),
             (CTF, 3, NEUTRAL, 0, None, 0), (CTF, 0, NEUTRAL, FLAG_AWAY, 1, 0),
+            (CTF, 2, NEUTRAL, 0, 1, 1), (CTF, 0, NEUTRAL, 0, None, 1),
             (CTF, 1, NEUTRAL, FLAG_AWAY, 1, 1), (CTF, 1, NEUTRAL, FLAG_AWAY, 0, 0),
             (ASSAULT, 3, 0, 0, None, 1), (ASSAULT, 3, 1, 0, None, 0),
             (ASSAULT, 0, 1, FLAG_AWAY, 1, 1), (ASSAULT, 1, 1, FLAG_AWAY, 1, 0),
             (ASSAULT, 2, 1, FLAG_AWAY | ARMED, 1, 1), (ASSAULT, 2, NEUTRAL, 0, None, 1),
+            (ASSAULT, 2, NEUTRAL, ARMED, 1, 1), (ASSAULT, 2, NEUTRAL, FLAG_AWAY, 1, 0),
             (ASSAULT, 3, NEUTRAL, 0, None, 0), (ASSAULT, 0, NEUTRAL, FLAG_AWAY, 1, 1),
             (ODDBALL, 0, 0, 0, None, 1),
             (ODDBALL, 0, 0, 0, 1, 1), (ODDBALL, 0, 0, 0, 0, 0), (ODDBALL, 1, 0, 0, 1, 0), (ODDBALL, 2, 0, 0, None, 0)):
@@ -538,8 +566,9 @@ def check_marker_rules():
 
 def check_marker_readings():
     """Check {game marks N} on simulated stacks, including markers for a different player or object.
-    A run that has found none yet proves nothing by finding none. A busy PC, where the game goes on for
-    four seconds from one look to the next, takes as many looks."""
+    A missing marker counts as evidence only after the runner finds the drawing thread.
+    Check that the runner still takes enough samples when four seconds of game time pass
+    between samples on a busy PC."""
     def record(thing, height, first=b"\1\0", pad=0):
         return first + bytes(2) + struct.pack("<i3f3fi", 1, 4.0, 5.0, 6.0, height, 0.1, 0.0, thing) + struct.pack(
             "<4I", 3, 0x8001000 + DRAWS_MOST, 0x8001033, pad)
@@ -591,15 +620,15 @@ def check_marker_layout():
     """Check marker heights, field offsets and the call that draws each player's markers against the source."""
     code = source_in_numbers(CARRYING)
     built = code[code.index("bool ctf_build_objective_marker("):][:900]
-    assert re.findall(r"list->base_height = ([\d.]+)f;", built) == ["%g" % MARK_HEIGHT[ASSAULT],
+    assert re.findall(r"hud_marker->base_height = ([\d.]+)f;", built) == ["%g" % MARK_HEIGHT[ASSAULT],
                                                                     "%g" % MARK_HEIGHT[CTF]]
-    assert ("list->ignored_object_index = object_index;" in built
+    assert ("hud_marker->ignored_object_index = object_index;" in built
             and [FIELDS[n] for n in (0x3a, 0x43, 0x2f)] == [("long", 0x100)] * 2 + [("word", 0xfa)])
-    places = field_places("map_marker_lists.h", "s_marker_list", [
+    places = field_places("hud_marker.h", "s_hud_marker", [
         "never_fades", "label_index", "base_height", "maximum_lift", "screen_height_offset", "ignored_object_index"])
     assert not places or list(places.values()) == [0, 4, 0x14, 0x18, 0x1c, 0x20], places
-    calls = [name for name in glob.glob(os.path.join(ROOT, "src", "*.cpp")) if "->draw_player_hud(" in read_file(name)]
-    code = " ".join(read_file(calls[0]).split())
+    calls = [name for name in map(os.path.basename, source_tree.sources()) if "->draw_player_hud(" in read_source(name)]
+    code = " ".join(read_source(calls[0]).split())
     assert len(calls) == 1 and (
         "void %s(long user_index) { c_game_engine_interface *engine = game_engine_get(); "
         "if (engine && user_index != NONE) { engine->draw_player_hud(user_index); } }" %
@@ -618,11 +647,11 @@ def a_marker_is_found_where_its_setting_wants_one():
 def check_carrier_settings():
     """Check carrier bonuses, speed settings and pickup eligibility against the game rules."""
     bits = {}
-    for engines, name, own in (((CTF, ASSAULT), "ctf_assault", "c_game_engine_markers"),
+    for engines, name, own in (((CTF, ASSAULT), "ctf_assault", "c_ctf_assault_engine"),
                                ((ODDBALL,), "team_ball_scoring", "c_ball_possession_engine")):
-        body = source_in_numbers("src/%s.cpp" % name).split("bool %s::player_has_bonus(" % own)[1].split("\n}")[0]
+        body = source_in_numbers("%s.cpp" % name).split("bool %s::player_has_bonus(" % own)[1].split("\n}")[0]
         bonus_rules = {int(kind): what for kind, what in re.findall(r"type == (\d)\)\s*result = ([^;]*);", body)}
-        declared = CARRYING if name == "ctf_assault" else "include/globals.h"
+        declared = CARRYING if name == "ctf_assault" else "globals.h"
         bits.update((e, tuple(bit_place(declared, *re.search(r"(\w+)\.(\w+)$", bonus_rules[kind]).groups())
                               for kind in (1, 3))) for e in engines)
         assert bonus_rules[2].endswith("== 0"), bonus_rules
@@ -631,8 +660,8 @@ def check_carrier_settings():
                                                   ("bit", 0xf0, bits[engine][1])), engine
         assert {speed, hides, harm, takes} <= set(OFFERED[engine]), engine
     for name, way in (("game_engine_defaults", "c_ball_possession_engine::get_player_speed_multiplier("),
-                      ("ctf_assault", "c_game_engine_markers::get_player_speed_multiplier(")):
-        body = source_in_numbers("src/%s.cpp" % name).split(way)[1].split("\n}")[0]
+                      ("ctf_assault", "c_ctf_assault_engine::get_player_speed_multiplier(")):
+        body = source_in_numbers("%s.cpp" % name).split(way)[1].split("\n}")[0]
         assert ([float(x) for x in re.findall(r"result = ([\d.]+)f;", body)] ==
                 [1.0] + [CARRIER_SPEEDS[n] for n in (1, 2, 0)]), way
     for way, may in (((ODDBALL, -1, 0), True), ((CTF, 0, 0), False), ((CTF, 1, 0), True),

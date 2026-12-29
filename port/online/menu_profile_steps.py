@@ -3,7 +3,7 @@
 Start at profile_step for the title's profile list and the name screen.
 Start at accounts_step for the account list. Planner in menu_planner.py
 inherits both methods and keeps the state they use between calls."""
-from menu_plans import (CHANGE_WAIT, MENU_SETTLE, PRESSES, PROFILE_AGAIN, PROFILE_DIALOGS,
+from menu_plans import (CHANGE_WAIT, SCREEN_OF_THE_MAIN_MENU, MENU_SETTLE, PRESSES, PROFILE_AGAIN, PROFILE_DIALOGS,
                         PROFILE_NAME, PROFILE_TASK, PROFILE_TITLE)
 from menu_screens import (AccountList, PROFILE_ACCOUNTS, PROFILE_LIST, ProfileList,
                           create_profile_position, has_focused_item, is_cached_profile_index)
@@ -52,10 +52,11 @@ class ProfileSteps:
             return (saved[0], None) if saved else (None, "the list has no saved profile of the drive")
         return focus, None
 
-    def profile_read(self, t, screens):
+    def take_listed_profile(self, t, screens):
         """Read the profile list from memory and decide the next action.
         Return True after pressing A, moving one item toward the target
-        or stopping the plan. Return False if the list cannot be read.
+        or stopping the plan. Return False if the list or its focused
+        item cannot be read.
         The caller then stops for --profile-name or presses A on the
         item in focus."""
         view = self.read_list() if self.read_list else None
@@ -80,9 +81,7 @@ class ProfileSteps:
             self.profile = ["chosen", screens, t, 1]
             return True
         if self.profile_moves >= limit:
-            self.note(t, "the list of profiles: %d moves and the focus not on the item wanted: the plan stops at "
-                         "step %d" % (self.profile_moves, self.index + 1))
-            self.halt()
+            self.give_up(t, "the list of profiles: %d moves and the focus not on the item wanted" % self.profile_moves)
             return True
         button = "dpad-down" if target is None or target > view["focus"] else "dpad-up"
         self.tap(t, button, "step %d, the list of profiles: from item %d towards %s" % (
@@ -106,14 +105,20 @@ class ProfileSteps:
     def profile_step(self, t, screens, settled):
         """Chooses a saved profile or creates a new one from the title's list.
         The step keeps [the phase, the screens it last acted on, when it last
-        pressed, how many presses]."""
+        pressed, how many presses]. Each phase waits on one press:
+        "chosen", A on an item of the list;
+        "named", START on the name screen, which accepts the name;
+        "cancel", B on the name screen;
+        "title", START on the title after that B;
+        "signin-cancel", A on Cancel in the automatic sign-in's dialog;
+        "retitle", START on the title after that Cancel."""
         if self.profile_move is not None:
             if self.await_profile_move(t, screens):
                 return
             self.profile_move = None
             settled = True
         if self.profile is None:
-            if settled and PROFILE_LIST in screens and not self.profile_read(t, screens):
+            if settled and PROFILE_LIST in screens and not self.take_listed_profile(t, screens):
                 self.take_unread_profile(t, screens)
             return
         phase, before, at, count = self.profile
@@ -161,12 +166,12 @@ class ProfileSteps:
             self.saved_profile_taken(t, sign_in_tried, "--profile new asked for a new profile (a drive seeded without u/ has "
                                      "none saved)")
 
-    def saved_profile_taken(self, t, sign_in_tried, not_new):
+    def saved_profile_taken(self, t, sign_in_tried, why):
         """Record the saved profile and whether the game tries automatic sign-in.
         Stop the plan if it requires a new profile. Otherwise advance one step."""
         self.profile_taken, self.profile_sign_in_tried, self.profile = ("kept", t), sign_in_tried, None
         if self.profile_want == "new":
-            self.give_up(t, not_new)
+            self.give_up(t, why)
         else:
             self.index += 1
 
@@ -231,7 +236,9 @@ class ProfileSteps:
             self.index += 1
 
     def after_name_cancel(self, t, screens):
-        """B on the name screen: the title again, or the list."""
+        """Try the second profile item if B brings back the list.
+        If the name screen closes without the list, press START to reopen it
+        from the title."""
         if PROFILE_LIST in screens:
             self.profile_down(t, screens)
         elif PROFILE_NAME not in screens:
@@ -250,7 +257,10 @@ class ProfileSteps:
             self.profile_retaken, self.profile = True, None
 
     def after_signin_cancel(self, t, screens):
-        """Cancel on the automatic sign-in's dialog: the title again, or the list."""
+        """Resume profile selection after canceling automatic sign-in.
+        Wait for the dialog to close. If the list returns, choose again.
+        If the title returns, press START to reopen the list. Stop the plan
+        if neither returns."""
         if any(n in screens for n in PROFILE_DIALOGS):
             return
         if PROFILE_LIST in screens:
@@ -274,19 +284,26 @@ class ProfileSteps:
         self.profile = ["chosen", screens, t, 1]
 
     def accounts_step(self, t, screens, settled, want, history):
-        """("accounts", WANT, "a-button", HOLD): the list of
-        accounts (c_gamertag_select_screen), read from the copy's memory
-        (AccountList); the focus moved onto the item wanted a checked dpad
-        tap at a time, then A, and the plan goes on when the screens
-        change, as after a press. WANT None is "Don't sign in", a number N
-        the Nth account shown. The list's focus starts on the account
-        the profile taken remembers (focus_signed_in_gamertag), so a
-        profile that remembers one of the machine's accounts does not start
-        on "Don't sign in". When the list cannot be read: A for "Don't
-        sign in", a tap of dpad-down and A for the first account. A copy
-        without a network or a free network port can show the main menu
-        without the list. Only a request for "Don't sign in" can advance
-        there, once the main menu has been up for MENU_SETTLE seconds."""
+        """Choose "Don't sign in" if WANT is None or the Nth account shown
+        if WANT is N. Read the list (c_gamertag_select_screen) from the
+        copy's memory with AccountList. Check the focus after each dpad
+        tap, then press A on the requested item. The plan advances when
+        the screens change and settle. In ("accounts", WANT, "a-button",
+        HOLD), HOLD gives the retry button's hold time in seconds.
+        With --taps, the planner ignores HOLD and taps the button.
+
+        The focus starts on the account the profile remembers, if it is
+        on this machine (focus_signed_in_gamertag). Otherwise the focus
+        stays on the first item, "Don't sign in" when offered.
+        If the list cannot be read, assume the focus
+        is on "Don't sign in" unless a move is in progress. During a move,
+        wait for a readable change in focus and retry the move as needed.
+        Otherwise press A for that choice or tap down and A to try the
+        first account for any numbered request.
+
+        A copy without a network or a free network port can show the main
+        menu without the list. Only a request for "Don't sign in" can
+        advance there, once the menu has been up for MENU_SETTLE seconds."""
         what, where = "\"Don't sign in\"" if want is None else "account %d" % want, "the list of accounts"
         if self.accounts is not None:
             if PROFILE_ACCOUNTS not in screens:
@@ -296,8 +313,8 @@ class ProfileSteps:
             if self.still_moving(t, self.accounts, self.accounts[2] if view is None or view["focus"] is None else view["focus"], where):
                 return
             self.accounts = None
-        since = history.get(self.copy.name, {}).get("c_main_menu_screen")
-        if want is None and since is not None and t - since >= MENU_SETTLE and "c_main_menu_screen" in screens and \
+        since = history.get(self.copy.name, {}).get(SCREEN_OF_THE_MAIN_MENU)
+        if want is None and since is not None and t - since >= MENU_SETTLE and SCREEN_OF_THE_MAIN_MENU in screens and \
                 PROFILE_ACCOUNTS not in screens:
             self.note(t, "no list of accounts: the main menu came at once, as it does without a network")
             self.index += 1

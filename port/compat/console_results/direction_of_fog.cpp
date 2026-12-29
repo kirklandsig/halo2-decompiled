@@ -1,6 +1,6 @@
 // Check the direction of fog given two angles. Compare each component with the console.
 
-#include "../../../src/cluster_sky_fog.cpp"
+#include "../../../src/rendering/cluster_sky_fog.cpp"
 #include "check.h"
 #include "directions.h"
 

@@ -2,7 +2,7 @@
    its buffers and streams, mix bins, filters, envelopes, low-frequency
    oscillators, 3d and reverb parameters, the effects image, wave formats,
    media packets and the in-memory WMA decoder. Part of the platform
-   layer's xtl.h. The calls are made in port/sound.
+   layer's xtl.h. The calls are implemented in port/sound.
 
    Start at "the calls" for the C functions or "the objects" for their
    C++ member forms. The sections above them describe the records and
@@ -10,7 +10,7 @@
    in-memory decoder".
 
    The field offsets, sizes and values come from the game's compiled code.
-   The comments name the matching functions. The game uses the two flush
+   The comments name the game functions that show them. The game uses the two flush
    flags together, so the port chooses which flag gets which bit.
    Fields the game never touches are padding named for their offset. Argument counts follow
    the game's build, which calls each device call as a C function with the
@@ -74,7 +74,8 @@ typedef WAVEFORMATEX *LPWAVEFORMATEX;
 /* ---- mix bins ---- */
 
 /* A mix bin is a destination for sound, such as a speaker or an input
-   buffer. Each pair names a bin and sets the volume sent to it.
+   buffer. Each pair names a bin and sets the volume sent to it, in
+   hundredths of a decibel.
    A pair takes 8 bytes. sound_mixbins_add writes [pairs + count * 8]
    and +4. */
 typedef struct port_dsmixbinvolumepair
@@ -93,7 +94,10 @@ typedef struct port_dsmixbins
 
 /* ---- buffer and stream descriptions ---- */
 
-/* 0x18 bytes (dwSize is 0x18): sound_driver_create_impulse_buffer and sound_driver_initialize write
+/* Describes a sound buffer to create. With DSBCAPS_CTRL3D in dwFlags the
+   sound has a place. With DSBCAPS_MIXIN, DSBCAPS_FXIN or DSBCAPS_FXIN2 other
+   sounds play into the buffer, and it has no samples of its own.
+   0x18 bytes (dwSize is 0x18): sound_driver_create_impulse_buffer and sound_driver_initialize write
    size +0, flags +4, byte count +8, format +0xc, mix bins +0x10 and the
    input mix bin +0x14 */
 typedef struct port_dsbufferdesc
@@ -125,7 +129,7 @@ typedef struct port_dsstreamdesc
 	PORT_ADDRESS(LPWAVEFORMATEX) lpwfxFormat;
 	PORT_ADDRESS(port_dsstream_callback) lpfnCallback;
 	PORT_ADDRESS(LPVOID) lpvContext;
-	DWORD port_unknown14;
+	DWORD port_unused14;
 } DSSTREAMDESC;
 
 /* ---- device capabilities and voice properties ---- */
@@ -134,7 +138,7 @@ typedef struct port_dsstreamdesc
    object follows at +0x2ab0 (sound_driver_initialize); the game reads no field */
 typedef struct port_dscaps
 {
-	DWORD port_unknown00[4];
+	DWORD port_unused00[4];
 } DSCAPS;
 
 /* 0x5c bytes: sound_driver_channel_update keeps three of them side by side at 0x5c
@@ -164,7 +168,11 @@ typedef struct port_dsfilterdesc
 #define DSFILTER_MODE_MULTI 2
 #define DSFILTER_MODE_PARAMEQ 3
 
-/* 0x18 bytes (sound_driver_apply_channel_effects): which oscillator +0, delay +4, delta +8,
+/* One of a stream's two low-frequency oscillators, each a slow sine.
+   dwLFO 0 moves the filter and the level, dwLFO 1 the pitch. The sine begins
+   after dwDelay steps and goes on by dwDelta in each, with 65,536 to a turn.
+   A step is 32 output frames in the port.
+   0x18 bytes (sound_driver_apply_channel_effects): which oscillator +0, delay +4, delta +8,
    pitch +0xc, filter cut-off +0x10 and amplitude +0x14 */
 typedef struct port_dslfodesc
 {
@@ -176,20 +184,24 @@ typedef struct port_dslfodesc
 	LONG lAmplitudeModulation;
 } DSLFODESC;
 
-/* 0x28 bytes, cleared whole by sound_stream_set_envelope, which writes
-   +0, +4, attack +0xc, release +0x18 and sustain +0x1c */
+/* A stream's envelope: how its level rises at the start, and how it falls
+   to zero after a flush with DSSTREAMFLUSHEX_ENVELOPE. The port counts attack
+   and release in steps of 512 output frames. A sustain of 255 is the full level.
+   0x28 bytes, cleared whole by sound_stream_set_envelope, which writes
+   what the envelope controls +0 (DSEG_AMPLITUDE), its mode +4
+   (DSEG_MODE_ATTACK), attack +0xc, release +0x18 and sustain +0x1c */
 typedef struct port_dsenvelopedesc
 {
 	DWORD dwEG;
 	DWORD dwMode;
-	DWORD port_unknown08;
+	DWORD port_unused08;
 	DWORD dwAttack;
-	DWORD port_unknown10;
-	DWORD port_unknown14;
+	DWORD port_unused10;
+	DWORD port_unused14;
 	DWORD dwRelease;
 	DWORD dwSustain;
-	DWORD port_unknown20;
-	DWORD port_unknown24;
+	DWORD port_unused20;
+	DWORD port_unused24;
 } DSENVELOPEDESC;
 
 #define DSEG_AMPLITUDE 1                        /* sound_stream_set_envelope: mov [esp], 1 */
@@ -207,7 +219,10 @@ typedef struct port_dsi3dl2obstruction
 	float flLFRatio;
 } port_dsi3dl2obstruction;
 
-/* 0x24 bytes, cleared whole by sound_driver_voice_environment_set, which
+/* The surroundings of a sound: the levels of its direct path and of the
+   room, and what stands between it and the listener. HF in a name is the
+   level of the high frequencies.
+   0x24 bytes, cleared whole by sound_driver_voice_environment_set, which
    writes direct +0, direct high +4, room +8, room high +0xc, roll-off
    +0x10, obstruction +0x14 and occlusion +0x1c (its low ratio, 0.25, at
    +0x20) */
@@ -264,10 +279,10 @@ typedef struct port_dseffectimageloc
    reads the state segment at +0xc and its size in dwords at +0x10 */
 typedef struct port_dseffectmap
 {
-	DWORD port_unknown00[3];
+	DWORD port_unused00[3];
 	PORT_ADDRESS(LPVOID) lpvStateSegment;
 	DWORD dwStateSize;
-	DWORD port_unknown14[3];
+	DWORD port_unused14[3];
 } port_dseffectmap;
 
 /* the effect count at +0 (sound_effects_create_input_voices compares it with 15) and the
@@ -337,6 +352,14 @@ struct XWmaFileMediaObject
 typedef DWORD (CALLBACK *port_wma_read_callback)(LPVOID context, DWORD offset, DWORD byte_count, PORT_ADDRESS(LPVOID) *data);
 
 /* ---- the calls (C linkage; argument counts as in the game's build) ---- */
+
+/* - Volumes are in hundredths of a decibel.
+   - Headroom runs from 0 to 7. Each step halves the sound.
+   - A 3d setting with DS3D_DEFERRED in apply waits for
+     IDirectSound_CommitDeferredSettings. With DS3D_IMMEDIATE it counts at once.
+   - IDirectSoundBuffer_SetBufferData plays from the caller's memory and
+     makes no copy.
+   - Flag 1 of IDirectSoundBuffer_Play repeats the buffer. */
 
 #ifdef __cplusplus
 extern "C" {

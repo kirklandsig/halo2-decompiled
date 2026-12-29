@@ -68,7 +68,9 @@ static int port_uniform_fixed(struct port_shader_key const *key, int index, int 
 	return 0;
 }
 
-/* a part of the block's vector of this number */
+/* Return the ID of component part of uniform vector index.
+   If the shader key fixes the value, use a constant. Otherwise load the
+   vector from the draw's uniform block and extract the component. */
 uint32_t port_uniform(struct port_fragment *f, int index, int part)
 {
 	struct port_spirv *s = &f->s;
@@ -83,8 +85,8 @@ uint32_t port_uniform_vector(struct port_fragment *f, int index)
 {
 	struct port_spirv *s = &f->s;
 	uint32_t pointer = port_new_id(s);
-	PORT_OP(s, &s->code, OP_ACCESS, s->p_uniform_vec4, pointer, f->uniform, port_const_index(s, 0),
-		port_const_index(s, index));
+	PORT_OP(s, &s->code, OP_ACCESS, s->p_uniform_vec4, pointer, f->uniform, port_const_int(s, 0),
+		port_const_int(s, index));
 	return port_load(s, s->t_vec4, pointer);
 }
 
@@ -152,18 +154,18 @@ static uint32_t port_shader_depth_word(struct port_fragment *f)
 uint32_t port_shader_stipple(struct port_fragment *f, uint32_t frag_coord)
 {
 	struct port_spirv *s = &f->s;
-	uint32_t place = port_load(s, s->t_vec4, frag_coord), half = port_const_f(s, 0.5f), low = port_const_index(s, 31);
+	uint32_t place = port_load(s, s->t_vec4, frag_coord), half = port_const_f(s, 0.5f), low = port_const_int(s, 31);
 	uint32_t column = port_binary_int(s, OP_BITWISE_AND,
 		port_to_whole_small(s, port_sub(s, port_extract(s, place, 0), half)), low);
 	uint32_t row = port_binary_int(s, OP_BITWISE_AND,
 		port_to_whole_small(s, port_sub(s, port_extract(s, place, 1), half)), low);
 	uint32_t pointer = port_new_id(s), word;
-	PORT_OP(s, &s->code, OP_ACCESS, f->p_uniform_int, pointer, f->uniform, port_const_index(s, 1),
-		port_binary_int(s, OP_SHIFT_RIGHT_LOGICAL, row, port_const_index(s, 2)),
-		port_binary_int(s, OP_BITWISE_AND, row, port_const_index(s, 3)));
+	PORT_OP(s, &s->code, OP_ACCESS, f->p_uniform_int, pointer, f->uniform, port_const_int(s, 1),
+		port_binary_int(s, OP_SHIFT_RIGHT_LOGICAL, row, port_const_int(s, 2)),
+		port_binary_int(s, OP_BITWISE_AND, row, port_const_int(s, 3)));
 	word = port_load(s, s->t_int, pointer);
 	return port_discard_if(s, port_relation(s, OP_IEQUAL, port_binary_int(s, OP_BITWISE_AND,
-		port_binary_int(s, OP_SHIFT_RIGHT_LOGICAL, word, column), port_const_index(s, 1)), port_const_index(s, 0)));
+		port_binary_int(s, OP_SHIFT_RIGHT_LOGICAL, word, column), port_const_int(s, 1)), port_const_int(s, 0)));
 }
 
 /* Discard a pixel before interpolation and texture reads only if its depth word (whole) must fail the depth test.
@@ -225,13 +227,13 @@ int port_fragment_outputs(struct port_fragment *f, uint32_t *interface)
 }
 
 /* Declare the fragment shader's inputs and outputs, fill interface with their ids and return the count.
-   On devices with too few input components, the vertex shader passes the record's first vector index
-   in place of the flat inputs (graphics_shader_vertex.c). */
+   On devices that cannot pass all 96 components between the two shaders, the vertex shader passes the
+   index of the record's first vector in place of the flat inputs (graphics_shader_vertex.c). */
 static int port_fragment_interface(struct port_fragment *f, uint32_t interface[PORT_FRAGMENT_INPUTS + 4])
 {
 	struct port_spirv *s = &f->s;
 	int n = 0, i;
-	if (port_shader_few)
+	if (port_shader_few_outputs)
 	{
 		uint32_t p_in_int = port_new_id(s);
 		PORT_OP(s, &s->globals, OP_POINTER, p_in_int, STORAGE_INPUT, s->t_int);
@@ -243,7 +245,7 @@ static int port_fragment_interface(struct port_fragment *f, uint32_t interface[P
 	for (i = 0; i < PORT_FRAGMENT_INPUTS; i++)
 	{
 		f->inputs[i] = 0;
-		if (port_shader_few && PORT_FLAT_ROW(i + 1))
+		if (port_shader_few_outputs && PORT_FLAT_ROW(i + 1))
 			continue;
 		f->inputs[i] = port_declare(s, s->p_in_vec4, STORAGE_INPUT);
 		PORT_OP(s, &s->notes, OP_DECORATE, f->inputs[i], DECORATION_LOCATION, (uint32_t)i);
@@ -261,7 +263,7 @@ void port_fragment_uniforms(struct port_fragment *f)
 	struct port_spirv *s = &f->s;
 	uint32_t t_struct, t_array, p_struct;
 	t_array = port_new_id(s);
-	PORT_OP(s, &s->globals, OP_ARRAY, t_array, s->t_vec4, port_const_i(s, PORT_U_VECTORS));
+	PORT_OP(s, &s->globals, OP_ARRAY, t_array, s->t_vec4, port_const_bits(s, PORT_U_VECTORS));
 	t_struct = port_new_id(s);
 	if (key->stipple)
 	{
@@ -269,7 +271,7 @@ void port_fragment_uniforms(struct port_fragment *f)
 		uint32_t t_vector = port_new_id(s), t_rows = port_new_id(s);
 		f->t_ivec4 = t_vector;
 		PORT_OP(s, &s->globals, OP_VECTOR, t_vector, s->t_int, 4);
-		PORT_OP(s, &s->globals, OP_ARRAY, t_rows, t_vector, port_const_index(s, PORT_U_STIPPLE_VECTORS));
+		PORT_OP(s, &s->globals, OP_ARRAY, t_rows, t_vector, port_const_int(s, PORT_U_STIPPLE_VECTORS));
 		PORT_OP(s, &s->notes, OP_DECORATE, t_rows, DECORATION_ARRAY_STRIDE, 16);
 		PORT_OP(s, &s->globals, OP_STRUCT, t_struct, t_array, t_rows);
 		PORT_OP(s, &s->notes, OP_MEMBER_DECORATE, t_struct, 1, DECORATION_OFFSET, 16 * PORT_U_STIPPLE);
@@ -410,8 +412,8 @@ static void port_fragment_loads(struct port_fragment *f)
 			/* the flat row of the triangle's record (port_corner_row) */
 			int at = port_corner_row(i + 1);
 			uint32_t pointer = port_new_id(s);
-			PORT_OP(s, &s->code, OP_ACCESS, f->p_corner_vector, pointer, f->corners, port_const_index(s, 0),
-				port_binary_int(s, OP_IADD, f->number, port_const_index(s, at / 4)));
+			PORT_OP(s, &s->code, OP_ACCESS, f->p_corner_vector, pointer, f->corners, port_const_int(s, 0),
+				port_binary_int(s, OP_IADD, f->number, port_const_int(s, at / 4)));
 			vector = port_load(s, s->t_vec4, pointer);
 		}
 		/* with key->first_lane, the triangle's place in the corners' buffer as the subgroup's first lane has it: every
@@ -419,7 +421,7 @@ static void port_fragment_loads(struct port_fragment *f)
 		if (i == 8 && s->first_lane)
 		{
 			uint32_t first = port_new_id(s);
-			PORT_OP(s, &s->code, OP_BROADCAST_FIRST, s->t_vec4, first, port_const_index(s, 3), vector);   /* Subgroup */
+			PORT_OP(s, &s->code, OP_BROADCAST_FIRST, s->t_vec4, first, port_const_int(s, 3), vector);   /* Subgroup */
 			vector = first;
 		}
 		for (c = 0; c < 4; c++)
@@ -427,7 +429,9 @@ static void port_fragment_loads(struct port_fragment *f)
 	}
 }
 
-/* Round colours halfway between two bytes towards the lower byte, as the software rasteriser does. */
+/* Build the color vector for the shader's output and return its ID. Subtract PORT_RASTER_NUDGE from each part first, so
+   that a value halfway between two bytes goes to the lower byte, as in the software rasterizer. out then holds the IDs
+   of the lowered parts. */
 uint32_t port_shader_colour(struct port_spirv *s, uint32_t out[4])
 {
 	uint32_t nudge = port_const_f(s, PORT_RASTER_NUDGE), vector;
@@ -451,7 +455,7 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 	memset(f, 0, sizeof(*f));
 	f->key = key;
 	port_spirv_start(s);
-	port_shader_division_of(key, s);
+	port_shader_set_division(key, s);
 	n = port_fragment_interface(f, interface);
 	port_fragment_uniforms(f);
 	port_fragment_textures(f);
@@ -527,7 +531,7 @@ void port_shader_key_of(struct port_pixel_state const *state, struct port_shader
 			key->reads |= 1u << i;
 		key->dot_mappings[i] = state->dot_mappings[i];
 		key->input_textures[i] = state->input_textures[i];
-		/* a depth texture through the shadow compare, as modes 1 and 2 read it (graphics_pixel.c's port_pixel_shade) */
+		/* a depth texture through the shadow compare, as modes 1 and 2 read it (graphics_pixel.c's port_pixel_regular_read) */
 		if (state->samplers[i].on && state->samplers[i].format == PORT_SHADOW_FORMAT &&
 			(state->texture_modes[i] == PORT_MODE_FLAT || state->texture_modes[i] == PORT_MODE_VOLUME))
 		{

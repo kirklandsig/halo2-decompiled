@@ -1,26 +1,26 @@
-# port/menus/scripts/game-link-lead-on-host.txt: a scripted gamepad in
-# port/runtime's format for the hosting copy of a three-copy system link game
-# whose lead a guest hands on from its own lobby (run with
-# game-link-lead-on-guest.txt and game-link-lead-on-third.txt at the same time:
-# python3 port/menus/run.py game-link-lead-on-host game-link-lead-on-guest
-# game-link-lead-on-third --parallel; base 51500, naming 51600 and 51700). As
-# game-link-lead-host.txt: a new game's lobby, the third copy joins at 420 s
-# and the second at 445 s, B opens the squad leader screen (0xb1) and A on its
-# first entry makes the second copy (the last to join) the leader. The second
-# copy then hands the lead back from its own squad leader screen (its second
-# entry is this copy's player): a request this copy, the host, takes from the
-# leader alone (network_session_handle_delegate_leader). B and A again give the
-# lead to the second copy once more, which hands it on to the third copy with a
-# second request, and the third copy starts the game. This copy never takes its
-# lobby's start entry. In the game (steps counted from the level's start, each
-# a tap): start and A on the pause screen's first entry (quit): the dialog of a
-# copy that does not lead (0x37), B closes it. The third copy ends the game and
-# its B on the post-game statistics takes the session back to the lobby with
-# this copy and the second still in it. The second copy leaves; then B here
-# asks whether to leave (a host that does not lead, two copies in: the dialog),
-# up and A leave the session to the third copy, and B out of the games list,
-# the sign-in and the sign-out dialog. Needs the player's executable
-# (port/menus/README.md, "Running it").
+# This host gives a guest the lead twice in a three-copy system link game so
+# the guest can pass it to each of the others (run with
+# game-link-lead-on-guest.txt and game-link-lead-on-third.txt).
+# python3 port/menus/run.py game-link-lead-on-host game-link-lead-on-guest game-link-lead-on-third --parallel
+# --online-loopback lists this copy's port base first, then the others.
+# The host runs the network session. Only the leader can start or end the game.
+# As in game-link-lead-host.txt, the third copy joins first. B opens the
+# squad leader screen (0xb1). A on the first entry makes the last arrival
+# (the second copy) the leader.
+# The second copy chooses this host's player on its own squad leader screen.
+# The host accepts such a request only from the leader
+# (network_session_handle_delegate_leader). Repeat B and A to give the lead
+# back to the second copy. This time it chooses the third copy, which starts
+# the game.
+# The first +N counts seconds from this copy's level start (level mark).
+# Each later +N counts seconds from the previous tap.
+# Quit opens dialog ID 0x37 on choice screen 0x7 because this host no longer
+# leads. Cancel with B. The third copy ends the game and takes all three
+# back to the lobby with B on the statistics screen.
+# Only the leader sees Start and Settings, so [0xe 0/?] means no lobby row
+# has focus here. After the second copy leaves, press B and confirm to leave
+# the third copy alone. Back out to the main menu and cancel sign-out.
+# Needs the player's executable (port/menus/README.md, "Running it").
 # menus: --seconds 1260 --tag menus-c --online-loopback 51500,51600,51700 --game-start --cache menus-game-c
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

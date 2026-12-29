@@ -12,6 +12,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import source_tree
+
 from .common import ROOT, environment
 from .compiler_errors import ERROR_RE
 from .host import Host, host_file
@@ -47,7 +49,10 @@ def refused_for_source(codes, logs, root=None):
 
 
 def made_before(text):
-    """(a log without its last line that says what the object was made of, that digest or None)."""
+    """Split a compile log at the last occurrence of MADE_LINE.
+    The log normally ends with this marker and the digest of the object's inputs.
+    Return the text before the marker and everything after it with surrounding whitespace removed.
+    Return the original log and None if the marker is absent, does not start a line, or the log lacks a final newline."""
     at = text.rfind(MADE_LINE)
     if at < 0 or (at and text[at - 1] != "\n") or not text.endswith("\n"):
         return text, None
@@ -56,6 +61,7 @@ def made_before(text):
 
 def refused_before(text):
     """Returns the syntax probe's output from an earlier compile log marked as a source failure, or None.
+    Leaves out the probe's command, the first line after PROBE_LINE.
     Takes the log after made_before removes its digest line."""
     if not text.endswith("\n" + REFUSED_LINE + "\n") or PROBE_LINE not in text:
         return None
@@ -82,14 +88,16 @@ def shown_path(path):
     return str(path) if rel.startswith("..") else rel
 
 
-def included_sources(path, text):
-    """Yield existing files named by quoted includes with a suffix other than .h, in source order."""
-    for match in INCLUDE_NAMED_RE.finditer(text):
-        name = match.group(1)
-        suffix = os.path.splitext(name)[1]
-        source = path.parent / name
-        if suffix and suffix != ".h" and source.is_file():
-            yield source
+def included_sources(path, text, root=ROOT):
+    """Yield the files named by quoted includes with a suffix other than .h, in source order: each beside the file that
+    includes it, or a game file by its name."""
+    for name in INCLUDE_NAMED_RE.findall(text):
+        if os.path.splitext(name)[1] in ("", ".h"):
+            continue
+        if (path.parent / name).is_file():
+            yield path.parent / name
+        elif name in (game_files := source_tree.by_name(root)):
+            yield root / game_files[name]
 
 
 def headers_state(root=None):
@@ -111,7 +119,7 @@ def headers_state(root=None):
         except OSError:
             continue
         made.append("%s\t%s" % (os.path.relpath(p, root), digest))
-        made.extend(str(source_state(q)) for q in included_sources(p, text))
+        made.extend(str(source_state(q)) for q in included_sources(p, text, root))
     STATES[key] = hashlib.sha1("\n".join(made).encode("utf-8", "surrogateescape")).hexdigest()
     return STATES[key]
 
@@ -240,7 +248,9 @@ def command_key(words, tag_dir=None):
 
 
 def reuse_record(cmd, tag_dir, kind="", digest="", made=None):
-    """The text of the record beside an object: its command, how it was built, a unit's digest, and what it was made of."""
+    """The text of the record beside an object: its command, how it was built, a digest, and what it was made of.
+    kind says in words how it was built, or is empty. digest is that of the text of a source file the link generates
+    (inline_units.py). It is stored under "text" and is empty for a file of the tree. made is made_of's digest."""
     return json.dumps({"command": command_key(cmd, tag_dir), "kind": kind, "text": digest, "made": made}) + "\n"
 
 

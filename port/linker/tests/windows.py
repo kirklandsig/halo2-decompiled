@@ -1,4 +1,10 @@
-"""The Windows link's own parts, with no Windows program run."""
+"""Check how the linker makes a Windows program and how it starts and reads a run, without running a Windows program.
+
+Start with check_windows_names, which links the port's own files. check_windows_missing covers the report on missing
+names and check_windows_stand_ins the code that takes their place. check_windows_work covers the counter in front of
+the game's sound work call. check_windows_map and check_return_addresses read the linker's map and a program's code.
+For a run, start with check_windows_process, where a host process stands in for Wine's.
+port/link/link_test.py runs these checks."""
 
 import argparse
 import os
@@ -11,6 +17,7 @@ import sys
 import time
 import types
 
+import source_tree
 import version_resource
 
 from .case import ROOT, failed, fresh, passed, small_link, verdict
@@ -66,11 +73,15 @@ class PortFilesForWindows:
 
     def __init__(self, link, probe, options, folder):
         self.link, self.probe, self.options, self.folder = link, probe, options, folder / "windows"
-        self.out, self.game = folder, "\n".join(p.read_text(errors="replace") for p in sorted((ROOT / "src").glob("*.cpp")))
+        self.out, self.game = folder, "\n".join((ROOT / path).read_text(errors="replace") for path in source_tree.sources())
         self.scratch = {}                   # {port file: the file built in its place}
 
     def lacked(self, sources=()):
-        """{name: (demangled, who refers to it, the C libraries that lack it)} of what is in no object and not the game's."""
+        """Link the images and return the names that they lack and that the game's source does not define.
+        The result is {linker's name: (readable name, the files that refer to it, the C libraries whose image lacks it)}.
+        sources maps a port file to the file built in its place.
+        The names come from windows/undefined.tsv. Its columns used here are 1 symbol, 2 mangled, 4 referenced by
+        and 6 missing with."""
         table = self.folder / "undefined.tsv"
         table.unlink(missing_ok=True)
         self.scratch = dict(sources)
@@ -97,11 +108,13 @@ class PortFilesForWindows:
 
 
 def check_windows_names(link, probe, out, jobs):
-    """The Windows image of the port's own files, for the older C library (msvcrt) too: every name it lacks must be one the
-    game's source defines. A name the C library lacks is so found in the round that brings it, without a build of the whole
-    game. Then once more with a port file in which the compiler makes a call of cbrt, which the older library lacks too and no
-    port file gives: it must be named, for msvcrt alone. That second link keeps every other object, and its log must still hold
-    the command that built each one: port/online's tests compile their own file with it."""
+    """Check that the Windows images of the port's own files lack only names that the game's source defines.
+    There is one image for each C library, the older msvcrt and ucrtbase. This finds a name that a C library lacks
+    without a build of the whole game.
+
+    A second link takes a port file in which the compiler makes a call of cbrt. msvcrt lacks cbrt and no port file gives
+    it, so the link must name it, for msvcrt alone. That link keeps every other object. Its log must still hold the
+    command that built each one, because port/online's tests compile their own file with it."""
     options = link.read_options(["--compiler", "clang", "--windows", "--reuse", "--jobs", str(jobs)])
     if not probe.windows_tools() or not probe.windows_dll_dir(options):
         return passed("winnames: skipped (no lld-link and its tools, or no folder of DLLs)")
@@ -127,9 +140,10 @@ def check_windows_names(link, probe, out, jobs):
 
 
 def not_made_fails(link):
-    """What is wrong with the status of a link whose --windows made no program, though no name is missing (link.py's
-    WINDOWS_STATUS), or two programs that can drift apart in a network game (DIFFER_STATUS); a missing name's own status
-    comes first."""
+    """Return what is wrong with the exit statuses that end_status gives for made-up links.
+    Each row holds the reason why no Windows program is made, the missing names, the differences between the Linux and
+    the Windows program, and the status expected. A program that is not made gives WINDOWS_STATUS. Two programs that can
+    drift apart in a network game give DIFFER_STATUS. A missing name comes before both and gives MISSING_STATUS."""
     fails = []
     for not_made, missing, differ, wanted in (
             ("", [], [], 0), ("", [], ["floor on Linux, ceil on Windows"], link.DIFFER_STATUS),
@@ -237,6 +251,8 @@ def check_return_addresses(link, out):
     image[0x80:0x84] = b"PE\0\0"
     struct.pack_into("<H", image, 0x86, 1)                       # one section
     struct.pack_into("<H", image, 0x94, 0xe0)                    # the optional header's size
+    # The section's name, then its size in memory (0x100), its address (0x1000), its size in the file (0x200)
+    # and its offset there (0x400).
     image[0x178:0x17d] = b".text"
     struct.pack_into("<IIII", image, 0x180, 0x100, 0x1000, 0x200, 0x400)
     struct.pack_into("<I", image, 0x19c, 0x60000020)             # code, executed, read
@@ -313,10 +329,11 @@ def check_start_names(link, probe, out):
     # the host's C headers stand in for Windows's, as in the probe's msvc targets; of the game's headers it reads one, by a
     # name in quotes
     headers = [word for d in probe.host_include_dirs() if "/lib/gcc/" not in d for word in ("-idirafter", d)]
+    folders = [word for folder in source_tree.include_folders() for word in ("-iquote", folder)]
     got = {}
     for target, more in (("i686-linux-gnu", []), ("i686-pc-windows-msvc", headers)):
         obj = out / ("start-%s.o" % target)
-        p = link.run(["clang++", "--target=" + target, "-fms-extensions", "-w", "-iquote", "include"] + more + [
+        p = link.run(["clang++", "--target=" + target, "-fms-extensions", "-w"] + folders + more + [
             "-c", "port/link/start.cpp", "-o", str(obj)])
         got[target] = p.stderr[-500:] if p.returncode else sorted(link.coff_symbols_of(nm, [obj])[obj][0] & {"main", "_main"})
         obj.unlink(missing_ok=True)
@@ -324,9 +341,10 @@ def check_start_names(link, probe, out):
                    "port/link/start.cpp defines main in an ELF object, _main in a COFF one")
 
 
-# check_windows_process: a host process that stands in for the Windows run's Wine process: it maps a made-up image file from its
-# first byte (as Wine maps the image) with the run's own setting in its environment, and sets the word at WINWORK_OFFSET (the
-# counter's place) to 1, 2 and 3, 0.3 s apart
+# WINWORK_CHILD is the program that check_windows_process starts in the place of the run's Wine process. It maps a made-up
+# image file from its first byte, as Wine maps the image, and has the run's own setting in its environment. It sets the word
+# at WINWORK_OFFSET, the counter's place, to 1, 2 and 3, 0.3 s apart.
+# WINWORK_GAME and WINWORK_PORT are the two source files of check_windows_work.
 WINWORK_OFFSET = 0x1000
 
 WINWORK_CHILD = r"""
@@ -379,7 +397,9 @@ def check_windows_settings(link):
 
 
 def check_windows_end_kind(link):
-    """The kind of a Windows run's end, in the order the report's words are chosen."""
+    """Check the words that windows_end_kind gives for each way a Windows run ends.
+    Each row holds its arguments in order (missing, crashed, interrupted, waited_out, status, said_still), then the words
+    expected. Where several hold, the first in that order counts."""
     kinds = [(link.windows_end_kind(*how), want) for *how, want in (
         (True, True, True, True, 5, True, "missing function"), (False, True, True, True, 5, True, "fault"),
         (False, False, True, True, 5, True, "interrupt"), (False, False, False, True, None, True, "no status"),
@@ -437,11 +457,11 @@ def check_windows_fields(link, probe, out):
     """Where the port's counters lie in the Windows program (windows_progress_fields), by a made-up map; those whose object the
     map lacks are named as not read."""
     folder = fresh(out / "windows-fields")
-    names = sorted(set("_" + field[5] for field in link.PROGRESS_FIELDS))
+    names = sorted({"_" + field.variable for field in link.PROGRESS_FIELDS})
     bases = dict((name, 0x500000 + 0x100000 * i) for i, name in enumerate(names))
     got, note = link.windows_progress_fields(probe, folder / "all", [(at, name) for name, at in bases.items()])
     part, part_note = link.windows_progress_fields(probe, folder / "one", [(bases[names[0]], names[0])])
-    want, faults = [field[0] for field in link.PROGRESS_FIELDS], []
+    want, faults = [field.label for field in link.PROGRESS_FIELDS], []
     astray = [g for g in got if not any(base <= g[1] < base + 0x100000 for base in bases.values()) or
               g[2] not in ("<I", "<Q") or g[2] == "<Q" and g[1] % 8]
     if [g[0] for g in got] != want or note or astray:
@@ -450,6 +470,13 @@ def check_windows_fields(link, probe, out):
         faults.append("with one object in the map %s (%s)" % (part, part_note))
     if link.coff_section(folder / "all" / "progress" / "graphics-offsets.c", ".data") is not None:
         faults.append("a source file is read as an object")
+    # A short table loses the whole folder. Extra bytes beyond the last complete pair are padding.
+    field = link.PROGRESS_FIELDS[0]
+    pair = struct.pack("<II", 12, 4)
+    for table, expected in ((pair[:-1], []), (pair + b"\0", [(12, 4)])):
+        with link.replaced(run=lambda command: types.SimpleNamespace(returncode=0), coff_section=lambda *args: table):
+            if link.windows_field_offsets(probe, field.folder, [field], folder) != expected:
+                faults.append("wrong offsets for %d bytes" % len(table))
     shutil.rmtree(folder)
     return verdict("windows fields", faults, "%d counters as the Windows build lays them out (%s), the others named as not read "
                    "when the map lacks their object" % (len(got), ", ".join("%s +%#x" % (g[0], g[1] % 0x100000) for g in got)))
@@ -487,7 +514,9 @@ def check_windows_process(link, out):
 
 
 def check_orphans(link):
-    """An orphan comes to link.py while it is the orphans' parent (child_subreaper)."""
+    """Check that child_subreaper makes this process the parent of its orphaned descendants.
+    A program on a desktop of Wine's own is such an orphan, and a system may let link.py read only its descendants'
+    memory."""
     if not link.child_subreaper(True):
         return passed("orphans: skipped (the host has no such parent)")
     try:

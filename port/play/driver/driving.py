@@ -15,7 +15,8 @@ from driver.look import LET_GO, move_stick
 # within six ticks at the current rate. About half the vehicles below TIP_LOST hit the ground
 # some 10 ticks later. Release the stick for at most TIP_LONG ticks because a slope can keep the axis low.
 TIP, TIP_LOST, TIP_LONG = 0.7, 0.4, 45
-# a way a tick under which it stands, and for so long that something holds it
+# Below STANDS world units per tick the vehicle counts as stationary.
+# After STANDS_FOR ticks at that speed with the stick pushed, the driver treats it as stuck.
 STANDS, STANDS_FOR = 0.02, 45
 ROADS = {4: level4.ROAD, 5: level5.ROAD}    # the levels whose road a vehicle is driven along
 BACK_TICKS = (30, 40, 50, 60)  # Reverse for 40 ticks on the first hold, cycling through these durations.
@@ -27,6 +28,9 @@ SHOT_NEAR = 5.5             # and no nearer than this: the burst reaches back to
 SHOT_LEAD = 6               # ticks from a look to the shot that it leads to
 MAX_LEAD_SAMPLE_TICKS = 30  # two looks at a target farther apart than this do not tell where it goes
 MAX_TARGET_HEIGHT_DIFFERENCE = 4.0
+# The fifth level's vehicle stops for a group ahead of it: so many that see the unit, within GROUP_REACH and GROUP_ASIDE
+# degrees of its way. It backs off from one nearer than GROUP_NEAR, and stands so many ticks at the most
+GROUP, GROUP_REACH, GROUP_ASIDE, GROUP_NEAR, GROUP_FOR = 3, 16.0, 60.0, 10.0, 900
 # How far beside its target a gun may point as it is fired: in degrees, or as a distance at the target if that is more.
 # First for a gun that keeps firing, then for the fifth level's vehicle.
 AIMED, AIMED_SHOT = (6.0, 0.8), (2.5, 0.35)
@@ -59,10 +63,11 @@ def round_bumps(at, aim, bumps, clear=2.2):
 
 class Driving:
     """The unit in a driver's seat, in s["ride"]: "i" the end of the stretch of road it is on, "went" the way
-    driven, "slow" and "idle" how long it has stood, "held" how often something held it, "back" the tick until which
+    driven, "slow" the ticks it has stood while the stick pushes it, "idle" those with the stick let go for a sharp
+    turn, "over" those on its side, "held" how often something held it, "back" the tick until which
     it goes backward, "bumps" what held it. In the fourth level the move stick only goes ahead or back: the vehicle
     turns the way the view does. The fifth level's goes where the stick points, counted from the view
-    (vehicle_update_direct_steering in src/vehicles.cpp), so its gun can point elsewhere. "aimed" is the enemy it
+    (vehicle_update_direct_steering in vehicles.cpp), so its gun can point elsewhere. "aimed" is the enemy it
     last pointed at, as (record, tick, place)."""
 
     def ride(self, seconds, tick, reads, pos):
@@ -89,7 +94,9 @@ class Driving:
         turn = half_turn(want - bearing((0.0, 0.0), seat["forward"]))
         view = s.get("view") or self.view(s["facing"])
         self.learn_gain(r, view[0])
-        stick = self.wheel(tick, reads, pos, r, seat, road, at, turn, off, along, ticks, moved)
+        stick = self.before_group(tick, pos, r, want)
+        if stick is None:
+            stick = self.wheel(tick, reads, pos, r, seat, road, at, turn, off, along, ticks, moved)
         if self.tips(r, tick, seat["up"][2], stick, speed):
             stick, r["slow"] = 0.0, 0
         stick = self.gets_out(tick, pos, r, seat, at, stick, ticks, moved)
@@ -119,8 +126,9 @@ class Driving:
             self.press_seat_action()
 
     def drive_and_aim(self, tick, pos, r, stick, want, view, ticks):
-        """Push both sticks and the trigger for one sample: want is the way to drive, in degrees round. Return how many
-        degrees the view is off its aim, and whether the gun is to fire."""
+        """Send the steering, aiming and trigger commands for one sample. want is the driving direction in degrees.
+        Return the horizontal aiming error in degrees and whether the aim and range allow a shot.
+        On level five, gun_lines also checks the trigger and the time since the last shot."""
         (yaw, pitch), foe = view, self.gun_target(tick, r, pos)
         err = half_turn((bearing(pos, foe.place) if foe else want) - yaw)
         up, fire = self.gun(pos, yaw, pitch, foe)
@@ -266,6 +274,26 @@ class Driving:
             stick, self.s["tips_at"] = level4.SLOW_STICK, tick
         return stick
 
+    def before_group(self, tick, pos, r, want):
+        """The move stick of the fifth level's vehicle before a group that stands on its way (want, in degrees round): back
+        from it, or still where the gun's burst reaches the group and not the unit. None to drive on. In the middle of a
+        group the gun cannot be fired, and on normal the shield is gone within 300 ticks."""
+        if self.level != 5:
+            return None
+        group = [flat(a.place, pos) for a in self.foes(pos, GROUP_REACH, MAX_TARGET_HEIGHT_DIFFERENCE)
+                 if self.sees(a) and abs(half_turn(bearing(pos, a.place) - want)) <= GROUP_ASIDE]
+        if len(group) < GROUP:
+            return None
+        since, place = r.get("group") or (tick, None)
+        if place is None or flat(place, pos) > GROUP_REACH:
+            r["group"] = since, place = tick, pos
+            self.log("t%d %d that see the unit ahead, the first %.1f away, at %s: the vehicle keeps off and fires" % (
+                tick, len(group), min(group), self.where(pos)))
+        if tick - since > GROUP_FOR:
+            return None
+        r["slow"] = r["idle"] = 0           # (nothing holds it)
+        return -1.0 if min(group) < GROUP_NEAR else 0.0
+
     @staticmethod
     def bump(r, at, way, road):
         """What holds the vehicle, 1.0 before its middle, kept with the side to pass it by: the road's at first,
@@ -284,8 +312,11 @@ class Driving:
         r["bumps"].append({"at": q, "n": 1, "side": 1 if to[1] * math.cos(way) - to[0] * math.sin(way) >= 0.0 else -1})
 
     def tips(self, r, tick, up, stick, speed):
-        """Whether the vehicle is tipping over, its upward axis at up, so that the stick is let go. A fresh fall below
-        TIP_LOST can start another tip. One that rode slowly forward onto something then backs up for 30 ticks."""
+        """Return True while the driver should release the stick because the vehicle is tipping.
+        up is the vertical component of the vehicle's upward axis. A fresh fall below TIP_LOST can start another tip.
+        If the stick points forward and horizontal speed is below 1.5 when the tip starts, schedule 30 ticks
+        in reverse when the vehicle starts to recover or the release time runs out.
+        If up reaches 0.8 first, clear the tip without scheduling reverse."""
         was, r["up"] = r.get("up"), (tick, up)
         if up < 0.9:
             self.s["tips_at"] = tick
@@ -358,8 +389,10 @@ class Driving:
         return foe._replace(place=tuple(b + lead_fraction * (b - a) for a, b in zip(was, foe.place)))
 
     def gun(self, pos, yaw, pitch, foe=None):
-        """How many degrees the view goes up, a little down along the road or to foe, else to the nearest enemy if
-        ahead, and whether to fire at that one."""
+        """Return how many degrees to turn the view up, less than 0 for down, and whether to fire. The view goes to the
+        height of foe, or without one to that of the nearest enemy within SIGHT, if it is at most 25 degrees to the side.
+        Else it goes to 4 degrees under level, along the road. Fire at an enemy in range once the view is within AIMED
+        or AIMED_SHOT of it sideways."""
         foe = foe or min(self.foes(pos, SIGHT), key=lambda a: math.dist(a.place, pos), default=None)
         if foe is None:
             return -4.0 - pitch, False

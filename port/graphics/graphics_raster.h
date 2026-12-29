@@ -1,8 +1,12 @@
-/* port/graphics/graphics_raster.h: triangles, from a draw's vertices to the software drawing. By the files that have them:
-   a triangle and the stipple pattern (here); triangles put together, cut and culled (graphics_triangles.c,
-   graphics_triangles_cut.c, graphics_triangles_named.c); a triangle's numbers (graphics_planes.c); the software path's
-   draws, clears and copies, which go through its queue (graphics_queue.c); and what the backend's check asks of them
-   (graphics_raster_plain.c). */
+/* port/graphics/graphics_raster.h: triangles, from a draw's vertices to the software drawing.
+   Start with struct port_triangle. port_assemble makes a draw's triangles, and port_raster_list draws or queues them.
+   The parts in their order, with the files that have them:
+   - a triangle and the stipple pattern (here);
+   - triangles put together, cut and culled (graphics_triangles.c, graphics_triangles_cut.c, graphics_triangles_named.c);
+   - a triangle's numbers (graphics_planes.c);
+   - what goes through the software path's queue: draws (graphics_queue.c), clears, copies and swizzled targets
+     (graphics_queue_rows.c) and the draws of visibility tests (graphics_queue_visibility.c);
+   - a pixel's color and what the backend's check asks of it (graphics_raster_plain.c). */
 #ifndef PORT_GRAPHICS_RASTER_H
 #define PORT_GRAPHICS_RASTER_H
 
@@ -26,7 +30,8 @@ struct port_triangle
 	float fog[3];                /* the fog output's first part */
 };
 
-/* a triangle of three vertices, and of the three at these places among VERTICES */
+/* Writes the triangle with the corners A, B and C into OUT.
+   port_triangle_of_places takes the corners by their three indices in VERTICES instead. */
 static inline void port_triangle_of(struct port_triangle *out, struct port_vertex_out const *a,
 	struct port_vertex_out const *b, struct port_vertex_out const *c)
 {
@@ -54,10 +59,11 @@ static inline void port_triangle_of_places(struct port_triangle *out, struct por
 	port_triangle_of(out, &vertices[place[0]], &vertices[place[1]], &vertices[place[2]]);
 }
 
-/* the stipple pattern the game has set (32 rows of 32 pixels), each row's bits turned round, so that a
-   column's bit is its number. 1 where a draw made now goes through it: the stipple is on and the pattern
-   has a hole. The game keeps it on for all of its objects' draws, nearly all of them under a pattern with
-   no hole, which are drawn as without it */
+/* Returns 1 and fills ROWS if a draw made now goes through the stipple pattern the game has set: the
+   stipple is on and the pattern has a hole. Returns 0 otherwise and leaves ROWS as it is.
+   The pattern is 32 rows of 32 pixels. ROWS has each row's bits turned round, so that a column's bit is
+   its number. The game keeps the stipple on for all of its objects' draws, nearly all of them under a
+   pattern with no hole. Those are drawn as without it. */
 static inline int port_stipple_rows(DWORD rows[32])
 {
 	DWORD const *pattern = port_graphics.stipple;
@@ -104,10 +110,18 @@ struct port_named_triangles
 {
 	unsigned (*corners)[3];  /* in memory of its own, until the next draw's */
 	unsigned count;
+	unsigned used;           /* the draw's vertices, those that a cut added among them */
 	unsigned before_guard;   /* how many the cull left, before the guard lines cut them */
 	unsigned past;           /* triangles in count with all three corners more than one pixel past the same side */
-	int nowhere;             /* 1 if a texture coordinate on an active stage is NaN or infinite at any vertex */
+	int nowhere;             /* 1 if a texture coordinate on an active stage is NaN or infinite at a vertex that has
+	                            all its results. port_named_finish adds the vertices that it finishes */
 };
+/* Works out the results that the vertices of the first COUNT triangles still lack, such as colors, texture coordinates
+   and fog (port_vertices_finish). Sets NOWHERE if one of those coordinates on an active stage is NaN or infinite.
+   Call it after port_assemble_named and before anything reads more of a vertex than x, y, z and w. It does nothing for a
+   draw whose vertices came whole */
+void port_named_finish(struct port_named_triangles *named, unsigned count, struct port_vertex_out *vertices,
+	struct port_pixel_state const *pixel, int pixel_on);
 /* Builds the draw's triangles as indices into vertices. With two-sided
    lighting off, the result matches port_assemble followed by clipping,
    culling and rounding to steps of 1/256 of a pixel.
@@ -118,10 +132,15 @@ struct port_named_triangles
    state. pixel_on says whether the pixel stage runs. rectangle gives
    the left, top, right and bottom bounds.
 
+   The vertices may have x, y, z and w alone (port_vertices_unfinished). Those
+   of a triangle that needs a cut are finished here, the others are the caller's
+   to finish with port_named_finish.
+
    Returns 1 with the triangles in out, the vertex positions rounded to
    steps and the clipping and culling counts updated.
    Returns 0 with the original vertices and counts restored. The caller
-   must then use port_assemble. This happens for lines, points, a list
+   must then use port_assemble, after port_vertices_finish_all if the
+   vertices came unfinished. This happens for lines, points, a list
    with no triangle, insufficient room or a failed allocation. It also
    happens with depth on w for a NaN corner unless the triangle lies
    wholly before the near plane. With depth on z and no depth range
@@ -142,10 +161,11 @@ struct port_triangle_counts
 };
 void port_triangle_counts_read(struct port_triangle_counts *to);
 void port_triangle_counts_set(struct port_triangle_counts const *from);
-/* the triangles the cull mode keeps (D3DRS_CULLMODE: 0 all, 0x901 drops
-   those whose corners turn anticlockwise on the screen, 0x900 those that
-   turn clockwise; those dropped are counted) but for those with two corners
-   at one place, packed to the front; how many are left */
+/* Removes the triangles that the cull mode drops and those with two corners
+   at one place. Packs the rest to the front and returns how many are left.
+   MODE is D3DRS_CULLMODE: 0 drops none, 0x901 those whose corners do not
+   turn clockwise on the screen, 0x900 those that do. Only the triangles that
+   the mode drops are counted. */
 unsigned port_cull(struct port_triangle *triangles, unsigned count, DWORD mode);
 
 /* The cuts (graphics_triangles_cut.c). Each puts what is left of the triangles into out and answers how
@@ -212,7 +232,7 @@ void port_triangle_z_plane(struct port_triangle const *triangle, struct port_pix
 int port_triangle_lod_planes(struct port_triangle const *triangle, struct port_pixel_state const *state,
 	struct port_lod_planes *planes);
 
-/* ---- the software path's draws (graphics_queue.c) ----
+/* ---- the software path's draws (graphics_queue.c, graphics_queue_rows.c, graphics_queue_visibility.c) ----
 
    The device's thread calls all of these. What is queued is drawn in its
    order by threads of its own (graphics_queue.h). A call that queues a clear
@@ -227,6 +247,7 @@ struct port_triangle_list
 	struct port_vertex_out const *vertices;
 	unsigned const (*corners)[3];
 	unsigned count;
+	unsigned used;           /* how many vertices there are; not read with the triangles written out */
 };
 /* Draws the triangles into the target within [x0, x1) by [y0, y1).
    Only the color bytes covered by mask are written. If pixel is not NULL,
@@ -243,7 +264,7 @@ unsigned long port_raster_list(struct port_target const *target, struct port_tri
 static inline unsigned long port_raster(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
 	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel)
 {
-	struct port_triangle_list const list = { triangles, NULL, NULL, count };
+	struct port_triangle_list const list = { triangles, NULL, NULL, count, 0 };
 	return port_raster_list(target, &list, x0, y0, x1, y1, mask, pixel);
 }
 /* the wait until every queued draw is drawn. The device calls it through
@@ -253,6 +274,10 @@ static inline unsigned long port_raster(struct port_target const *target, struct
    alone, a visibility test for its draws and the present or frame file for
    its copy */
 void port_raster_finish(void);
+/* whether the software path has drawn nothing yet, as with the backend on: no draw to wait for, and no texture level kept
+   that port_raster_finish would have looked at again. Asking counts as a wait: from the first one on, draws may be
+   queued */
+int port_raster_unused(void);
 /* Waits through the last queued draw, clear or copy that touches the
    specified memory. A resource lock or busy test uses this wait.
    NULL or zero bytes waits for all queued work. */
@@ -266,8 +291,12 @@ unsigned long port_raster_queued_pixels(void);
    On 0 the device waits for queued draws and clears the rectangle itself. */
 int port_raster_clear(struct port_target const *target, DWORD x, DWORD y, DWORD width, DWORD height, DWORD mask,
 	D3DCOLOR color);
-/* a copy of a target's pixels, queued (the present's frame for the window or
-   the frame file), and the wait until the copy of that ticket is whole */
+/* Queues a copy of the presented frame for the window or the frame file.
+   OUT must have room for all the target's pixels at four bytes per pixel.
+   Returns 1 and sets TICKET on success. The queue owns OUT until
+   port_raster_copy_wait returns for that ticket.
+   Returns 0 if the copy cannot be queued. The caller must then wait for
+   queued draws before reading the target itself. */
 int port_raster_copy(struct port_target const *target, void *out, unsigned long *ticket);
 void port_raster_copy_wait(unsigned long ticket);
 /* a visibility test's draws, queued with their counts to come.
@@ -294,6 +323,9 @@ int port_raster_swizzled_close(struct port_target const *swizzled, struct port_t
    queue starts its threads; graphics_bands.c) */
 long port_raster_processors(void);
 void port_raster_thread_counts(unsigned long *shared, unsigned *threads);
+/* The device's thread says so before it sleeps until a blank of the display (1) and when it has woken (0). Its processor
+   is lent to a drawing thread meanwhile (graphics_threads.c). */
+void port_raster_device_sleeps(int asleep);
 /* the calling thread's x87 control word: how that unit rounds; and whether that unit and the SSE unit both round to the
    nearest (graphics_planes.c) */
 unsigned short port_raster_x87_control(void);

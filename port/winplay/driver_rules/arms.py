@@ -3,9 +3,9 @@
 Start with Arms.later_sample for the search, take for a direct pickup and later_walk for a planned route.
 rounds_now corrects the ammunition readings. fight decides when a pickup takes priority and how far to fire.
 
-When ammunition runs low, the driver checks the distance and ammunition of every weapon nobody carries.
-It goes to a nearby weapon with more ammunition than the unit has left. An empty unit can put off a fight
-to fetch one close by. Where a level holds the unit still, as on a ship, it fires farther than elsewhere."""
+When ammunition runs low, sooner if it is all in one weapon, the driver checks the distance and ammunition of every
+weapon nobody carries. It goes to a nearby weapon with more ammunition than the unit has left. An empty unit can put
+off a fight to fetch one close by. Where a level holds the unit still, as on a ship, it fires farther than elsewhere."""
 
 import collections
 import math
@@ -43,18 +43,20 @@ WAY_TICKS = 600                 # ticks on the way before it is given up
 NO_NEARER = 90                  # so many ticks on a straight walk without coming nearer by
 NEARER_BY = 0.25                # this: it lies behind a rim, and is given up,
 AT_WEAPON = 1.0                 # but not from so near, where the unit reaches for it
+ON_DECK = 0.8                   # one so near the line that a car's middle goes along lies on its deck
 FIRST_NEAR = 4.0                # one so near is fetched before the fight goes on,
 FIRST_TICKS = 150               # ticks a pickup already underway takes priority over a fight, twice as many with nothing in hand
 
 # Where the level keeps the unit
 STILL_STEPS = ("hold", "aboard")    # these steps of a level's list keep it where it is, or on what carries it,
-FIRM_FLOOR = ("hall9",)         # but at this goal it waits for a lift on a floor that does not move, and may go for a weapon
+FIRM_FLOOR = ("hall9",)         # but at this goal it waits for a lift on a floor that does not move, and may go for a weapon;
+UNSEEN = ("last12",)            # and at this one the place it is to keep to is out of everybody's sight: the same
 WALK_STEPS = (None, "wait", "stand")    # at these it may walk to something
 BODY_APART = 0.7                # an enemy's body so far from the place the game notes for it: something carries it along
 HELD_RANGE = 14.0               # kept still it cannot go to cover, and fires at an enemy as far off as this;
 STRIKE_RANGE = 2.2              # with nothing to fire it strikes at one so near
 
-Weapon = collections.namedtuple("Weapon", "handle place left")     # one that lies about, and the rounds left in it
+Weapon = collections.namedtuple("Weapon", "handle place left")     # one that lies about. left: its rounds, or hundredths of its charge
 
 
 # ---- what lies about
@@ -84,8 +86,14 @@ def lying(driver, reads):
 # ---- which one to go to
 
 def lately(went, handle, tick):
-    """Whether one was gone to a short while ago."""
+    """Whether the object HANDLE was gone to or given up less than GO_AGAIN ticks ago. WENT maps a handle to that tick."""
     return 0 <= tick - went.get(handle, -GO_AGAIN) < GO_AGAIN
+
+
+def drop_later(went, tick):
+    """Drop what was gone to at a later tick: the level was set back since, and it lies there again."""
+    for handle in [handle for handle, at in went.items() if at > tick]:
+        del went[handle]
 
 
 def beside(place, pos):
@@ -100,8 +108,18 @@ def choice(weapons, pos, went, tick, last=None, have=0):
     return min(left, key=lambda w: math.dist(w.place, pos) - (KEEP_CHOICE if w.handle == last else 0.0), default=None)
 
 
+def on_deck(driver, place, pos):
+    """Whether a place lies on the deck of the car that carries the unit: near the line along the car's middle, and level
+    with the unit. False on a ship, as nobody knows where its floor ends."""
+    axis, line = driver.middle_line() or (0, math.inf)
+    return abs(place[axis] - line) <= ON_DECK and abs(place[2] - pos[2]) <= STRAIGHT_LEVEL
+
+
 def straight(driver, pos, to):
-    """Whether the driver may walk straight to a place: it is beside the unit, or the floor is known to go on as far."""
+    """Whether the driver may walk straight to a place: it is beside the unit, or the floor is known to go on as far. On what
+    carries the unit only the deck counts."""
+    if held_still(driver):
+        return on_deck(driver, to, pos)
     far = math.dist(to[:2], pos[:2])
     return abs(to[2] - pos[2]) <= STRAIGHT_LEVEL and (
         far <= STRAIGHT_NEAR or far <= STRAIGHT_KNOWN and bool(driver.later_safe(pos, to, far)))
@@ -114,19 +132,39 @@ def few(driver):
 
 
 def scant(driver, tick, pos):
-    """Whether the unit, with a few rounds left, should fetch the weapon it found: with nobody at it, or where one lies so
-    near that it is had before the next blow falls. A checkpoint made with next to no rounds costs every life after it."""
+    """Return True if the unit has a few rounds left and should fetch the weapon it found.
+    It can go when its shield is up and it has taken no recent hit. It can also go if the weapon is close
+    enough to reach by a straight walk before the next blow. A checkpoint with almost no rounds costs every life after it."""
     found = driver.s.get("loose")
     return few(driver) and bool(found) and (
         math.dist(found.place, pos) <= FIRST_NEAR and straight(driver, pos, found.place) or driver.calm(tick))
 
 
+def one_only(driver, tick, pos):
+    """Whether the unit has rounds in one weapon only, and those are low, and it has the peace to fetch another one. The
+    second is empty, or it has none, as at the start of the twelfth level."""
+    now, other = driver.s.get("rounds") or (None, None)
+    return bool(driver.s.get("later")) and not other and 0 < (now or 0) <= driver.parts.weapons.TAKE_UNDER and \
+        driver.calm(tick) and driver.alone(pos)
+
+
+def runs_low(driver, tick, pos):
+    """Whether the few rounds that the unit has left are reason enough to fetch another weapon now."""
+    return scant(driver, tick, pos) or one_only(driver, tick, pos)
+
+
+def better_in_hand(driver):
+    """Whether the weapon in hand has more left than the second one."""
+    now, other = driver.s.get("rounds") or (None, None)
+    return other is not None and (now or 0) > other
+
+
 # ---- where the unit is, and who is there
 
 def step_of(driver, goal):
-    """The first word of the step, "stand" for a "hold" on a FIRM_FLOOR, None at a volume."""
+    """The first word of the step, "stand" for a "hold" on a FIRM_FLOOR or a "keep" to a place UNSEEN, None at a volume."""
     what, *_ = step_at(driver, goal) or (None,)
-    return "stand" if what == "hold" and goal in FIRM_FLOOR else what
+    return "stand" if what == "hold" and goal in FIRM_FLOOR or what == "keep" and goal in UNSEEN else what
 
 
 def forget_trail(driver):
@@ -151,7 +189,8 @@ def carried(driver, reads):
 
 
 def since_when(s, key, handle, tick):
-    """The tick from which the unit has been on its way to one."""
+    """Return the tick since when the unit has been on its way to the object HANDLE, and keep it in s[KEY].
+    The count restarts at TICK for another object, or when the game time has gone back."""
     last, since = s.get(key) or (None, tick)
     if last != handle or since > tick:
         since = tick
@@ -169,12 +208,14 @@ def no_nearer(walk, far, tick):
 
 
 class Arms(Rule):
-    """The driver's look round, and when it counts as dry."""
+    """Finds a weapon for the driver, takes the unit to it and fits its fights to the ammunition that is left.
+    The unit is dry when the weapon in hand reads empty and no rounds are known in the other."""
 
-    USES = ("calm", "dry", "enemy", "fight", "later_go", "later_level", "later_safe", "later_sample", "later_walk", "left_in",
-            "log", "make_of", "memory", "middle_of_actor", "pool", "push", "restored", "rounds_now", "send", "shield", "take",
-            "trigger", "where")
-    NEEDS = ("set_backs.STAND_MORE", "watches.DEFINITIONS", "watches.magazine_specs", "watches.weapon_specs")
+    USES = ("alone", "calm", "dry", "enemy", "fight", "later_go", "later_level", "later_safe", "later_sample", "later_walk",
+            "left_in", "log", "make_of", "memory", "middle_line", "middle_of_actor", "pool", "push", "restored",
+            "rounds_now", "send", "shield", "take", "trigger", "where")
+    NEEDS = ("set_backs.STAND_MORE", "watches.DEFINITIONS", "watches.magazine_specs", "watches.weapon_specs",
+             "weapons.TAKE_UNDER")
 
     # ---- the looks
 
@@ -189,19 +230,39 @@ class Arms(Rule):
         s = self.s
         if held_still(self):
             s["actors"] = carried(self, reads)
+            self.follow_on_deck(reads)
         if s.get("later") and tick is not None and pos is not None and "play" in s:
+            drop_later(s.setdefault("loose_went", {}), tick)
             now, other = s.get("rounds") or (None, None)
-            if now is not None and not s.get("take") and now + (other or 0) <= ROUNDS_LOOK and self.looks_again("looked_round", tick):
-                self.look_for_arms(tick, reads, pos, now + (other or 0))
+            have = (now or 0) + (other or 0)
+            if now is not None and not s.get("take") and (have <= ROUNDS_LOOK or one_only(self, tick, pos)) and \
+                    self.looks_again("looked_round", tick):
+                self.look_for_arms(tick, reads, pos, have)
         return super().later_sample(seconds, tick, reads, scripts, pos, fw)
 
+    def follow_on_deck(self, reads):
+        """What lies on a car comes on with it: the places, as they are now, of the weapon chosen and of the one gone to."""
+        s, w, t = self.s, self.s.get("loose"), self.s.get("take")
+        if not w and not t:
+            return
+        places = {handle: place for handle, place, _ in loose(self, reads, WEAPON_KIND, PLACE_AT + struct.calcsize("<3f"))}
+        if w and w.handle in places:
+            s["loose"] = w._replace(place=places[w.handle])
+        if t and t.get("handle") in places:
+            t["place"] = places[t["handle"]]
+
     def look_for_arms(self, tick, reads, pos, have):
-        """The nearest weapon worth the way becomes the one to go to."""
+        """Choose a nearby weapon worth fetching and record whether the unit can walk straight to it.
+        Favor the previous choice by KEEP_CHOICE. A search with ammunition resets the choice record.
+        With no ammunition left, skip a new weapon if the record already holds VAIN_MOST different weapons.
+        Each choice expires GO_AGAIN ticks after the unit first records it."""
         s, found = self.s, lying(self, reads)
+        if held_still(self):
+            found = [w for w in found if on_deck(self, w.place, pos)]
         tried = s["loose_tried"] = {} if have else dict(
             (h, t) for h, t in s.get("loose_tried", {}).items() if 0 <= tick - t < GO_AGAIN)
         last = s.get("loose")
-        w = choice(found, pos, s.setdefault("loose_went", {}), tick, last.handle if last else None, have)
+        w = choice(found, pos, s["loose_went"], tick, last.handle if last else None, have)
         if w and w.handle not in tried and len(tried) >= VAIN_MOST:
             w = None
         elif w:
@@ -251,17 +312,26 @@ class Arms(Rule):
     def take(self, tick, pos, fw):
         s = self.s
         before, w = s.get("take"), s.get("loose")
-        if w and not before and scant(self, tick, pos) and straight(self, pos, w.place):
+        if w and not before and straight(self, pos, w.place) and (
+                runs_low(self, tick, pos) or self.dry() and held_still(self)):
             # (the button changes the weapon in hand for the one that lies there: the poorer one into the hand first)
             first, second = s["rounds"]
             s["take"] = {"t0": tick, "place": w.place, "walks": 0, "tries": 0, "held": None, "had": first + (second or 0),
-                         "spare": second is not None and first > second, "few": True}
+                         "spare": better_in_hand(self), "few": few(self)}
             s.pop("pending", None)
             self.send(["+0 stick left 0 0"])
             self.log("t%d %d rounds left: first to the weapon at %s" % (tick, first + (second or 0), self.where(w.place)))
+        if before and before.get("changed"):
+            # (The poorer weapon was changed into the hand for the exchange. A fight on the way can change back to the good
+            # one, and the button would then give that away: "spare" asks for the change once more. What is read of the hand
+            # lags behind a change, so "poorer_seen" first notes that the poorer one was seen there.)
+            if not better_in_hand(self):
+                before["poorer_seen"] = True
+            elif before.pop("poorer_seen", False) and before.get("held") is None:
+                before["spare"] = True
         got, now = super().take(tick, pos, fw), s.get("take")
         if now and now is not before and w:
-            s["loose_went"][w.handle], s["loose"] = tick, None
+            s["loose_went"][w.handle], s["loose"], now["handle"] = tick, None, w.handle
         if s.get("later") and now and now.get("held") is None and not now.get("via"):
             far = math.dist(now["place"][:2], pos[:2])
             if no_nearer(now, far, tick) and far > AT_WEAPON:
@@ -275,9 +345,12 @@ class Arms(Rule):
         # Plan a route to the chosen weapon if the unit cannot walk straight to it. take handles direct pickups.
         # Keep the usual walk when the level requires the unit to stand still, use something or board a car
         # within reach. boarding.py records the start of a boarding attempt in car_since.
+        # The key ("foe", handle) makes the driver treat the way as one to an enemy. Every third time such a way
+        # proves shut, the driver notes the handle in later_left, and the weapon is given up here.
         s, step = self.s, step_of(self, goal)
         w = s.get("loose")
-        if w and (step in WALK_STEPS or step == "board" and not s.get("car_since")) and (self.dry() or scant(self, tick, pos)):
+        if w and (step in WALK_STEPS or step == "board" and not s.get("car_since")) and \
+                (self.dry() or runs_low(self, tick, pos)):
             if tick - since_when(s, "loose_way", w.handle, tick) > WAY_TICKS or \
                     tick - s.get("later_left", {}).get(w.handle, -GO_AGAIN) < WAY_TICKS:
                 s["loose_went"][w.handle], s["loose"] = tick, None
@@ -320,8 +393,9 @@ class Arms(Rule):
         return super().shield(seconds, tick, pos, fw)
 
     def restored(self, seconds, tick, pos):
-        # (the driver stands long at a checkpoint it is set back to for the second time; with so few rounds only for its shield,
-        # for what lies near is taken away meanwhile)
+        # With few rounds left, stand at a checkpoint only for the shield.
+        # From the second set back to a save on, the driver stands at least STAND_MORE ticks.
+        # What lies near is taken away meanwhile.
         table = self.parts.set_backs
         usual = table.STAND_MORE
         if few(self):

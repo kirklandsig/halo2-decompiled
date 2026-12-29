@@ -1,8 +1,8 @@
 # Post-mortem: how the last functions were matched
 
 On 2026-12-23 the last of the game's 11,326 functions matched the retail
-executable byte for byte (#2330). Havok's 1,436 had been complete since
-2026-12-02. After two weeks of near standstill, the last 82 game functions
+executable byte for byte (#2330). The physics library's 1,436 had been complete
+since 2026-12-02. After two weeks of near standstill, the last 82 game functions
 fell in two days.
 
 What changed was the method: reading the retail code instead of patching old
@@ -23,8 +23,8 @@ themselves are in [MATCHING_WITH_LANES.md](MATCHING_WITH_LANES.md) and
 | 1 October | First commit. Eight functions match that evening, 2,182 a day later |
 | 9 October | First commit of OpenHalo 2, our static recompilation |
 | 18 October | Our first pull requests here |
-| 14 to 18 November | 89 of the last 91 Havok functions match |
-| 2 December | Havok is complete |
+| 14 to 18 November | 89 of the last 91 functions of the physics library match |
+| 2 December | The physics library is complete |
 | 12 December | The native port reaches the title screen |
 | 21 December | 82 game functions are open. The last push starts |
 | 23 December | The last function matches. First Windows test build of the port |
@@ -42,7 +42,7 @@ What it brought along was a witness. Its test harness, fecheck, gives a retail
 function and its decompiled version the same captured memory and compares what
 they do. Our first two pull requests with it (#566, #571) corrected 31 functions
 whose source did not behave like retail. That made them behave right, not match.
-We turned to matching in mid-November, with Havok.
+We turned to matching in mid-November, with the physics library.
 
 ## The curve
 
@@ -73,12 +73,12 @@ the [README](../README.md#the-community) says more about each.
 | @mrv777 | 11 October | 1 | Analysis of the objective game modes |
 | @mjshfrvstj-sys | 14 October | 2 | Automatic tests for every pull request |
 | @RWayne93 | 17 October | 3 | Online messages, the creature death timer |
-| @andrewnakas | 18 October | 380 | Havok, the last hard functions, compiler rules, tools |
-| @Roasted-Codes | 20 October | 31 | The first contributor matches in Havok, more than 200 functions there |
+| @andrewnakas | 18 October | 380 | The physics library, the last hard functions, compiler rules, tools |
+| @Roasted-Codes | 20 October | 31 | The first contributor matches in the physics library, more than 200 functions there |
 | @ccgman123 | 21 October | 36 | Matches, careful near-miss notes, faster searches |
 | @marioag0412 | 21 October | 33 | Matches across the game, render states |
 | @alosec | 25 October | 16 | Behaviour fixes, a macOS port that finished all thirteen campaign levels |
-| @averycpawelek | 27 October | 16 | About 150 Havok matches, unit code |
+| @averycpawelek | 27 October | 16 | About 150 matches in the physics library, unit code |
 | @NiceLikeTryce | 1 December | 51 | The 911-entry script table, which made 894 functions reachable |
 | @kierzo89 | 2 December | 2 | Tests that compare behaviour with retail |
 | @ultragi-st | 2 December | 16 | Eleven matches and big score cuts |
@@ -89,7 +89,7 @@ We matched few of the game's functions, but most of the last ones:
 
 | Stage | Open at its start | Ours | Others |
 | --- | ---: | ---: | ---: |
-| Havok, from 14 November | 91 | 90 | 1 |
+| The physics library, from 14 November | 91 | 90 | 1 |
 | Game, from 21 December | 82 | 69 | 13 |
 
 Of the 13 others, the maintainer's lanes matched 11 on their own. They finished
@@ -114,13 +114,13 @@ two values in each other's registers, operands or loads in another order, a
 local in another stack slot, and a call expanded that retail kept, or the
 reverse.
 
-## Havok, the first endgame
+## The physics library, the first endgame
 
-Havok fell fast because one experiment cost 0.3 seconds. It was compiled without
-link-time code generation, so one object file already shows the final code. For
-the game each try needs a link of 12 to 20 seconds.
+The physics library fell fast because one experiment cost 0.3 seconds. It was
+compiled without link-time code generation, so one object file already shows the
+final code. For the game each try needs a link of 12 to 20 seconds.
 
-![Column chart. 89 Havok functions fell in five days, the last two took two more weeks.](postmortem/havok.svg)
+![Column chart. 89 functions of the physics library fell in five days, the last two took two more weeks.](postmortem/physics_library.svg)
 
 Three things made those days possible: a workbench that scored and stored every
 variant, idioms copied from matched functions that contain the same instruction,
@@ -275,7 +275,8 @@ Kirk's name, mostly from automated agents. Without merges it is 20,089.
 
 By code size, no. The fully matched Twilight Princess has 11.5 MB of code, Super
 Mario Galaxy 5.4, Pikmin 2 4.7, Metroid Prime 4.0 and Melee 3.9. Halo 2 with
-Havok has 3.1 MB. There may be a larger project that we did not find.
+the physics library has 3.1 MB. There may be a larger project that we did not
+find.
 
 What stands out is the pace, 84 days from the first commit to the last function,
 and that the game was built with link-time code generation.
@@ -323,9 +324,9 @@ and that the game was built with link-time code generation.
   for `0x206090`. The start score is unknown for five of our 66 earlier matches.
   If all five were hard, 0.47 becomes 0.60.
 - **Models, tokens and agents:** our local transcripts, which begin on 26
-  November. The Havok push of mid-November is not in them. A function counts as
-  worked on before when an earlier agent named its address in at least 15
-  commands.
+  November. The push on the physics library in mid-November is not in them. A
+  function counts as worked on before when an earlier agent named its address in
+  at least 15 commands.
 - **Hit rates:** only batches whose size was recorded. Several others for
   `0x206090`, from weaker starting points, gave no match and are not counted.
 - **The path of `0x206090`:** the agents' logs of that day. The two lines were

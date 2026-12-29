@@ -16,8 +16,9 @@ What can stop a run is looked for before anything is built, and each of these en
 game's maps, no display, no 32-bit form of the window library, a graphics device's name that none has, kept drives that
 another run uses. A run whose window could not open ends with status 4, any other with the link's own.
 
-Of the port's settings it sets those of its options and takes a scripted gamepad, the frame file and, in a silent run,
-the sound's switches out of the environment; every other one passes through.
+Of the port's settings it sets those of its options. It takes out of the environment a scripted gamepad, the frame file,
+the sound's wave file and a window driver (--driver names one). In a silent run it also takes out the sound's output and
+queue, and with --graphics software the drawing path. Every other one passes through.
 
 What it does by subject is in the files beside it: demo_library.py (the window library), demo_cards.py (the graphics
 device), demo_sound.py, demo_drives.py (the console's drives), demo_run.py (the link's run) and demo_log.py (what the
@@ -52,7 +53,7 @@ TAG = "window-demo"
 # -- comes later on the link's command line, so it counts
 OPTIMISED = ["--game-opt", "2", "--port-opt", "3"]
 # the default map (window_map.c) for a person: what to press, the map's own pairs, the part of the gamepad they drive, and
-# what that does in the game's own layout. test.py holds the pairs against the map
+# what that does in the game's own layout. demo_test.py checks the pairs against the map
 CONTROLS = [
     ("W, A, S, D", ["-lefty:w", "-leftx:a", "+lefty:s", "+leftx:d"], "left stick", "move"),
     ("left shift, held", ["walk:lshift"], "left stick, half way", "walk with W, A, S, D (--walk for another part)"),
@@ -87,7 +88,7 @@ PLAYER_FOLDER = ROOT / "port" / "link" / "player_folder.py"
 # the note that have to go wherever they go
 FILM_DECODER_LIBRARIES = ("avcodec-*.dll", "avutil-*.dll")
 FILM_DECODER_TEXTS = ("film-decoder-licence.txt", "film-decoder.txt")
-# printed under the controls, and in the player's page (port/link/player_folder.py). The times are measured
+# printed under the controls, and in the player's page (port/link/player_page.py). The times are measured
 OPENING_SCENE = [
     "A level of the campaign begins with an opening scene. The space bar or Enter (A)",
     "skips it, Escape (start) does not, and only once the game has copied the next level",
@@ -112,8 +113,9 @@ DISPLAY_NAMES = ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET")
 WINDOW_KEYS = [
     ("F11, Alt+Enter", "none", "full screen on and off (drag the window's edges to resize it)"),
 ]
-# the player's executable, which the physics library's start-up values are read from: its name at the root of the data
-# folder, and the setting that names another
+# the player's executable: its name at the root of the data folder, and the setting that names another. The game's physics
+# library needs start-up values that are in no source file and are read from this one (port/library/README.md, "Physics
+# start-up"). Without them the first level stops at its first physics step
 XBE_NAME = "default.xbe"
 XBE_SETTING = "HALO2_PORT_XBE"
 # what the game's own words on the screen are about: it knows only a gamepad
@@ -182,8 +184,8 @@ def players_options(args):
 
 
 def build_said(args):
-    """the same in words, for the start's lines; an option of the two
-    given after -- is named, since it is the one that counts"""
+    """Say in words how the program is built (build_options), for the lines printed at the start.
+    A --game-opt or --port-opt given after -- is named, since it is the one that counts."""
     given = [word for word in args.link if word.split("=", 1)[0] in OPTIMISED[::2]]
     return ("unoptimised (--unoptimised)" if args.unoptimised else
             "optimised, the game's files and the port's own (--unoptimised for the other)") + \
@@ -433,7 +435,8 @@ def command_line():
 
 
 def check_options(args):
-    """What cannot go together, or has no such value."""
+    """Raise Refused for an empty --card or --windows-folder, and where one of them or --film-decoder does not go with
+    the other options."""
     if args.card is not None and (not args.card or args.graphics != "vulkan"):
         raise Refused("--card takes a part of a graphics device's name, and goes with the default --graphics vulkan "
                       "(the software path draws on no device)")
@@ -448,7 +451,8 @@ def check_options(args):
 
 
 def check_values(args, output):
-    """The options' own values; OUTPUT is the way the sound takes, None for a silent run."""
+    """Raise Refused for a --scale or --walk out of its range, for --sound-queue in a silent run and for --fresh with
+    --root. OUTPUT is the way the sound takes, None for a silent run."""
     if args.scale != "auto" and not (args.scale.isdigit() and 1 <= int(args.scale) <= 16):
         raise Refused("--scale is auto or a whole number from 1 to 16")
     if args.walk is not None and not 0.0 < args.walk <= 1.0:
@@ -462,7 +466,8 @@ def check_values(args, output):
 
 
 def answer(value):
-    """A step's answer; the steps that give a text in its place refuse with it."""
+    """Return value, or raise Refused with it if it is a text.
+    sound_settings and start_up_values give an error's text in place of their result."""
     if isinstance(value, str):
         raise Refused(value)
     return value
@@ -517,7 +522,9 @@ def choose_card(args, env, settings, linux_runs):
 
 
 def take_drives(drives):
-    """The kept drives, held for the run, so that a second run on them is refused before anything is built."""
+    """Lock the kept drives for the run and return the lock's file descriptor, or -1 where there is no fcntl.
+    The caller keeps the descriptor open for the run and closes it afterwards. Raise Refused if the folder cannot be used,
+    or if another run or a game still uses it, so that a second run is refused before anything is built."""
     try:
         drives.mkdir(parents=True, exist_ok=True)
         held = hold_drives(drives)

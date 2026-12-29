@@ -5,13 +5,16 @@
    Start with port_GetTickCount for the clock. Follow port_CreateThread
    into port_thread_start to see how a worker runs and signals completion.
    port_WaitForSingleObject selects the wait for each type of handle.
+   port_copy_wait and port_copy_finished are the port's own calls. With them
+   the loading screen waits for the thread that copies a map
+   (include/maps/map_copy_signal.h).
 
    What the callers rely on:
    - GetTickCount: milliseconds that only move forward and wrap at 32 bits;
      the game keeps differences (main_menu_music.cpp, online_session_search.cpp)
      and next-due times (animation_cache.cpp, unicode_strings.cpp), and seeds
      random numbers with it (transport_random.cpp).
-   - havok_processor_clock.cpp uses QueryPerformanceCounter and
+   - physlib_processor_clock.cpp uses QueryPerformanceCounter and
      QueryPerformanceFrequency to measure processor ticks per second.
      The performance counter's starting value cancels out.
    - timing_ticks_to_seconds assumes 733,333,333 processor ticks per second
@@ -90,7 +93,7 @@ int __stdcall port_QueryPerformanceFrequency(long long *frequency)
 
 /* Gives the game a processor time stamp from the monotonic clock at 11 ticks per 15 nanoseconds.
    The game converts rdtsc ticks to seconds at the console's rate. A faster host counter shortens
-   the texture cache's memory waits (include/texture_cache_allocation_retry.h). A reset after sleep
+   the texture cache's memory waits (include/rendering/texture_cache_allocation_retry.h). A reset after sleep
    can prolong a wait until the counter catches up with the starting count.
 
    Scaling whole groups of 15 nanoseconds and the remainder separately keeps the multiplication
@@ -121,7 +124,8 @@ __asm__(
 	"	pushl %ecx\n"
 	"	pushl %ebp\n"
 	"	movl %esp, %ebp\n"
-	/* an empty float stack and the alignment the C library expects */
+	/* room for the 512 bytes that fxsave writes, at a multiple of 16, which
+	   fxsave needs and the C library expects; then an empty float stack */
 	"	subl $512, %esp\n"
 	"	andl $-16, %esp\n"
 	"	fxsave (%esp)\n"
@@ -140,7 +144,7 @@ __asm__(
 );
 #endif
 
-/* debug output (havok_debug_writer.cpp passes zero-terminated text): the host's
+/* debug output (physlib_debug_writer.cpp passes zero-terminated text): the host's
    standard error (the port's choice) */
 void __stdcall port_OutputDebugStringA(char const *text) PORT_SYMBOL(OutputDebugStringA, "_OutputDebugStringA@4");
 void __stdcall port_OutputDebugStringA(char const *text)
@@ -157,6 +161,11 @@ void __stdcall port_OutputDebugStringA(char const *text)
 }
 
 /* ---- giving up the processor ---- */
+
+/* SwitchToThread: one turn of a loop in which the game waits. port_wait_turn
+   yields the processor and counts the turn (game_waits.h). While a disk is
+   away, port_away_turn has the window answer and rests a little
+   (lost_files.h). */
 
 PORT_EXPORT(SwitchToThread, "_SwitchToThread@0");
 void WINAPI port_SwitchToThread(void)
@@ -192,7 +201,7 @@ DWORD WINAPI port_GetCurrentThreadId(void)
 #endif
 }
 
-/* ---- waiting with a timeout ---- */
+/* ---- what a thread or a semaphore needs to be waited for ---- */
 
 /* Initializes the mutex and condition variable that let callers wait on a thread or semaphore.
    On failure, undoes partial initialization, sets the last error and returns 0. */
@@ -232,6 +241,10 @@ static void port_thread_release(struct port_thread *thread)
 	}
 }
 
+/* Run the game's routine on the new thread, then mark the thread finished and
+   wake whoever waits for it. In the app (PORT_APP), PORT_APP_WORD ends the
+   game with a message if the parameter's address does not fit in the game's
+   four bytes. */
 static void *port_thread_start(void *argument)
 {
 	struct port_thread *thread = (struct port_thread *)argument;
@@ -326,14 +339,15 @@ void WINAPI port_SetThreadPriority(HANDLE handle, int priority)
 
 /* ---- mutexes ---- */
 
-/* Destroy the mutex and free its memory. The owner may take the mutex
-   more than once. Each take needs a release. */
+/* Destroy the mutex and free its memory. */
 static void port_mutex_close(void *object)
 {
 	pthread_mutex_destroy((pthread_mutex_t *)object);
 	free(object);
 }
 
+/* Create a mutex and return its handle, or NULL with the last error set. The
+   owner may take the mutex more than once. Each take needs a release. */
 PORT_EXPORT(CreateMutexA, "_CreateMutexA@12");
 HANDLE WINAPI port_CreateMutexA(void *security, BOOL initial_owner, const char *name)
 {
@@ -473,8 +487,11 @@ static int port_wait_late(pthread_cond_t *changed, pthread_mutex_t *lock, const 
 	return 0;
 }
 
-/* The loading screen waits for a map copy task or the next frame deadline.
-   A wake alone does not mean the task is done.
+/* port_copy_wait lets the loading screen wait until *done is set, until
+   port_copy_finished wakes it or until the next frame's deadline, whichever
+   is first. A wake alone does not mean the task is done, so the caller looks
+   at *done itself. async.cpp calls port_copy_finished after each map copy
+   task.
    Check the flag under the same lock the worker takes to signal completion,
    so the signal cannot slip between the check and the wait. */
 static pthread_mutex_t port_copy_lock = PTHREAD_MUTEX_INITIALIZER;

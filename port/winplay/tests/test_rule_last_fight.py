@@ -148,6 +148,8 @@ def driven_last_fight():
         gap = math.dist(foe[:2], d.at[:2])
         for k in (0, 1):
             foe[k] += (d.at[k] - foe[k]) / max(gap, 0.01) * min(gap, PURSUIT_PER_TICK * FIGHT_SAMPLE_TICKS)
+        # The distance counts while the unit keeps away: up to the first window, and from 140 ticks after it up to the
+        # second. In a window the unit stands to fire.
         if tick < 1500 or 1700 < tick < 2400:
             near.append(gap)
         out.append(last_fight.out_of(d.at))

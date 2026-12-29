@@ -3,13 +3,13 @@
 
 #include "game_state_memory.h"
 
-static void *g_havok_scenery_map;
+static void *g_physlib_scenery_map;
 
-void havok_scenery_map_allocate(void)
+void physlib_scenery_map_allocate(void)
 {
-	if (!g_havok_scenery_map)
+	if (!g_physlib_scenery_map)
 	{
-		g_havok_scenery_map = game_state_reserve_block("unknown", "unknown", 8000);
+		g_physlib_scenery_map = game_state_reserve_block("unknown", "unknown", 8000);
 	}
 }
 
@@ -19,7 +19,7 @@ void first_person_weapons_allocate(void);
 /* called through pointers, so the linker keeps them out of line */
 void (*volatile g_initializers[])(void) =
 {
-	havok_scenery_map_allocate,
+	physlib_scenery_map_allocate,
 	hud_state_allocate,
 	first_person_weapons_allocate,
 };

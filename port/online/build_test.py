@@ -11,7 +11,8 @@ With --native, compile NATIVE_GAME_SIDE as game files and build the host
 files too. Both sides use PORT_ONLINE_NATIVE. The offline test checks that
 services without native support still answer offline. online_native_test.cpp
 tests native networking over the loopback interface. menu_pad_test.c checks
-the scripted gamepads. online_windows_parts_test.c checks two parts of the
+the scripted gamepads. online_host_parts_test.c checks the POSIX port and
+wait limits and the packet trace. online_windows_parts_test.c checks two parts of the
 Windows code without Windows. network_cards_test.c checks that the game keeps
 running while the system takes its time listing network cards.
 
@@ -21,8 +22,9 @@ more. On each run the stand-in sound library overflows a different headset
 thread's stack. The runtime must report a stack overflow outside the main
 thread. The fault itself must then end the process.
 
-On Windows the runtime's host layer supplies the call. Its thread startup
-code reserves space for the crash report from the program's startup code.
+The call that gives a thread such a stack is port_host_fault_stack. On
+Windows the runtime's host layer supplies it and sets up no other stack.
+There each thread's start reserves room for the report on its own stack.
 
 Use port/probe.py's command() to compile the game-side files with the game's
 compiler layer and platform headers. Build objects at -O1 in place of the
@@ -231,11 +233,10 @@ def plain_name(name):
     return re.sub(r"@\d+$", "", re.sub(r"^(__imp_)?_?", "", name))
 
 
-def name_rule(folder, game_side, refers, words):
+def name_rule(folder, game_side, refers, object_label, report_path):
     """Returns True if no host object refers to a name in GAME_SIDE after linker decorations are removed.
     Writes each host object's references to host-names.txt. REFERS maps source files to linker names.
-    WORDS gives the object label and the path shown in the summary."""
-    object_label, report_path = words
+    OBJECT_LABEL and REPORT_PATH appear in the summary."""
     clashes = ["%s refers to %s" % (src, name)
                for src, names in refers.items() for name in names if plain_name(name) in game_side]
     with open(os.path.join(folder, "host-names.txt"), "w") as f:
@@ -300,10 +301,11 @@ def link_and_run(build, built, env):
     return good
 
 
-def standalone_test(build, host_cc, env, name, flags):
-    """Build the test program NAME from its one C file with FLAGS and run it. Return True if both succeed."""
+def standalone_test(build, host_cc, env, name, flags, extra_sources=()):
+    """Build and run a C test without the game. Return True if both steps succeed."""
     exe = os.path.join(build.out, name)
-    cmd = host_cc + flags + ["-pthread", os.path.join(HERE, name + ".c"), "-lm", "-o", exe]
+    sources = [os.path.join(HERE, src) for src in (name + ".c", *extra_sources)]
+    cmd = host_cc + flags + ["-pthread", *sources, "-lm", "-o", exe]
     return build.step("build " + name, cmd) and build.step("run " + name, [exe], cwd=build.out, env=env)
 
 
@@ -311,6 +313,13 @@ def pad_test(build, host_cc, env):
     """The scripted gamepads' own test: true when it passes. It has the runtime's
     input calls in itself, so it stands alone."""
     return standalone_test(build, host_cc, env, "menu_pad_test", [NATIVE_FLAG])
+
+
+def host_parts_test(build, host_cc, env):
+    """Check port and wait limits and the packet trace with a stand-in for socket()."""
+    return standalone_test(build, host_cc, env, "online_host_parts_test",
+                           [NATIVE_FLAG, "-ffunction-sections", "-Wl,--gc-sections", "-Wl,--wrap=socket"],
+                           ("online_host.c", "online_host_posix.c", "online_host_trace.c"))
 
 
 def windows_parts_test(build, host_cc, env):
@@ -371,7 +380,7 @@ def overflow_runs(build, env):
 
 
 def names_of(build, option, objects):
-    """The external names that nm lists of objects under one of its options."""
+    """Return the sorted external names that nm lists for OBJECTS. OPTION is the list of nm's options to use."""
     names = set()
     for obj in objects:
         nm = subprocess.run(["nm"] + option + [obj], capture_output=True, text=True, env=build.env)
@@ -396,7 +405,7 @@ def list_names(build, built):
     print("of them native: %d (native-defined.txt)" % len(written("native-defined.txt", native)))
     game_side = set(m.group(1) for m in (re.match(r"^_(\w+)@\d+$", n) for n in names) if m)
     return name_rule(build.out, game_side, {src: names_of(build, ["-u"], [built[src]]) for src in HOST_SOURCES},
-                     ("host objects", "host-names.txt"))
+                     "host objects", "host-names.txt")
 
 
 def this_host(build):
@@ -416,7 +425,9 @@ def this_host(build):
         env["LD_LIBRARY_PATH"] = server + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
     good = link_and_run(build, built, env)
     if native and good:
-        good = pad_test(build, host_cc, env) and windows_parts_test(build, host_cc, env) and \
+        good = standalone_test(build, host_cc, env, "voice_codec_test", [NATIVE_FLAG]) and \
+            pad_test(build, host_cc, env) and host_parts_test(build, host_cc, env) and \
+            windows_parts_test(build, host_cc, env) and \
             cards_test(build, built, host_cc, env) and overflow_runs(build, env)
     return list_names(build, built) and good
 

@@ -1,18 +1,20 @@
 /* port: the online service calls recorded by online_offline.cpp's PORT_CALLED
    and online_accounts.cpp's PORT_NATIVE_CALLED, by address and name, for the tests
    that read the record (online_offline_test.cpp, online_service_test.cpp).
-   The tests also use all_zero to check cleared output buffers.
    It is included after xonline.h, which declares all of these calls but two. */
 #ifndef PORT_ONLINE_SERVICE_CALLS_H
 #define PORT_ONLINE_SERVICE_CALLS_H
 
-/* the two that the game declares itself, as online_result_cache.cpp does */
-extern "C" long __stdcall XOnlineQuerySearch(DWORD procedure, DWORD query,
+/* The game declares these two in online_result_cache.cpp. Use the return
+   type of their definitions in online_offline.cpp. */
+extern "C" HRESULT __stdcall XOnlineQuerySearch(DWORD procedure, DWORD query,
 	DWORD flags, DWORD maximum_results, DWORD attribute_count,
 	const void *attributes, DWORD parameter_count, const void *parameters,
 	void *event, void **task);
-extern "C" long __stdcall XOnlineQuerySearchGetResults(void *task,
+extern "C" HRESULT __stdcall XOnlineQuerySearchGetResults(void *task,
 	DWORD *returned_size, DWORD *count, DWORD *buffer_size, void *buffer);
+
+enum { RECORD_CAPACITY = 128 };  /* room for every entry in online_offline.cpp's port_call_records */
 
 /* the stand-ins' record: up to maximum entries (the functions and their
    counts) in the order of the first calls; returns how many there are in
@@ -133,16 +135,6 @@ static inline const char *port_online_service_call_name(const void *function)
 		if (port_online_service_calls[i].function == function)
 			return port_online_service_calls[i].name;
 	return 0;
-}
-
-/* Returns true if every byte in the output buffer is zero. */
-static bool all_zero(const void *data, unsigned size)
-{
-	const BYTE *bytes = (const BYTE *)data;
-	for (unsigned i = 0; i < size; i++)
-		if (bytes[i])
-			return false;
-	return true;
 }
 
 #endif

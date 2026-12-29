@@ -1,21 +1,21 @@
-# port/menus/scripts/variant-options.txt: a scripted gamepad (port/runtime's
-# format) for editing a game variant's options: the slow presses to the main
-# menu (those of port/play's campaign-slow.txt, at 60, 105 and 150 s, once the
-# title screen is up), then the settings, their game variants, the first game
-# type's variant list and a new variant (as variants.txt), whose editing screen
-# lists six entries (c_variant_editing_options_list::handle_item: each opens
-# the variant's settings of one category, c_variant_category_options_screen, screen 0xdd, the
-# runner reads which category). The first entry's first setting gets a new
-# value (its values' screen 0xdf: one down from the current value, A sets it);
-# then each of the six entries is opened and closed with B, B saves the variant
-# back to the list, and the new variant is deleted (its actions, the choice
-# dialog) before B back out of each screen to the main menu. No level is
-# started. Times are seconds after the game's input start-up; each step's
-# comment names the screen the press is meant for and, in brackets, the screen
-# id the game source gives it (port/menus/README.md). A d-pad move is a tap:
-# down for exactly one of the game's reads, so it moves the focus once at any
-# frame rate (the runner appends the taps to the followed script once the game
-# runs; port/menus/README.md).
+# port/menus/scripts/variant-options.txt (port/runtime gamepad script)
+# Edit a new Slayer variant, visit all six settings pages and delete it.
+# Follow port/play's campaign-slow.txt through the name keyboard. In
+# Settings, choose game variants and create a variant of the first type
+# as in variants.txt. No level is started.
+# The six categories in menu order are score and rounds, players, teams,
+# Slayer rules, vehicles, and weapons and equipment. Each opens screen
+# 0xdd (c_variant_category_options_screen). The runner reads the category
+# that c_variant_editing_options_list::handle_item chose for that row.
+#
+# Give the first setting its next value on screen 0xdf. B closes each
+# page and B in the editor saves the variant. At 855 s, Delete opens
+# dialog ID 0xb on screen 0x7, the screen for two choices.
+#
+# Times count seconds from input start-up. "press a-button 8" holds A for
+# 8 seconds. A tap lasts one gamepad read, so the d-pad moves focus once.
+# [0xdf 1/7] expects screen 0xdf with row 1 of 7 in focus before the press.
+# With --ready, the runner appends each step at run time, using taps for presses.
 # menus: --seconds 1105
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

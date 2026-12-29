@@ -20,7 +20,13 @@
    - log-back: the log's disk goes away for one line, and is back;
    - crash, crash-library, crash-driver, crash-nowhere, crash-thread, divide,
      abort: the ends by a fault; with PORT_TEST_HANDLER the program has its own handler
-     of a bad address, put in before the runtime's. */
+     of a bad address, put in before the runtime's.
+
+   Begin at main, which has a branch for each mode but the faults. Those are in
+   ends. PORT_TEST_WORD stands in each line that line() writes, so that the
+   lines of one run can be told from another's. PORT_TEST_HOME is the folder
+   that port_root_folder has to fall back on: in root the home from the
+   system's list of users, in homeless the folder the program is in. */
 
 #include "test.h"
 #include "test_root.h"
@@ -117,12 +123,13 @@ static void roots()
 
 static void homeless()
 {
-	const char *program = getenv("PORT_TEST_HOME");
+	const char *program_folder = getenv("PORT_TEST_HOME");
 	setenv("HALO2_PORT_ROOT", "", 1);
 	setenv("XDG_DATA_HOME", "", 1);
 	setenv("HOME", "", 1);
-	TEST_CHECK("port_root_folder", "with no home at all the folder the program is in", program && root_under(program));
-	TEST_CHECK("port_root_folder", "the same when it is asked again", root_under(program ? program : ""));
+	TEST_CHECK("port_root_folder", "with no home at all the folder the program is in",
+		program_folder && root_under(program_folder));
+	TEST_CHECK("port_root_folder", "the same when it is asked again", root_under(program_folder ? program_folder : ""));
 }
 
 static void line(const char *text)
@@ -130,8 +137,8 @@ static void line(const char *text)
 	const char *word = getenv("PORT_TEST_WORD");
 	const char *const parts[] = {"port test: ", word ? word : "a run", ": ", text, "\n"};
 	char whole[256] = "";
-	for (int i = 0; i < 5; i++)
-		test_copy(whole + test_length(whole), parts[i]);
+	for (const char *part : parts)
+		test_copy(whole + test_length(whole), part);
 	write(2, whole, test_length(whole));
 }
 

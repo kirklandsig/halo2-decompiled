@@ -12,10 +12,12 @@
 
 /* The mixer's thread sets it, others may look whether there is one. */
 static const struct sound_sink *sink;
-/* The samples of a frame, 2 or 6. CHANNELS is what the setting says, and only
-   the mixer's thread sets it. 0 leaves it to the host, whose answer is in
-   DETECTED. The two are apart since a host that was given up on may still
-   answer later: that must not change a device or a file opened since. */
+/* CHANNELS fixes the number of samples per frame at 2 or 6, or leaves
+   the choice to the host when it is 0. Only the mixer's thread sets it.
+   With automatic detection, the mixer fixes it at 2 for a wave file,
+   for no output or when it stops waiting for the host.
+   DETECTED holds the host's answer separately. A late answer must
+   never change the channel count of a device or file opened since. */
 static unsigned channels = 2;
 static unsigned detected = 2;
 
@@ -46,7 +48,7 @@ unsigned sound_output_channels(void)
 void sound_fold_down(int16_t *pair, const int16_t *six, unsigned frames)
 {
     enum { surround = 181, half = 128, whole = 256 }; /* 0.707, 0.5 and 1 */
-    for (unsigned i = 0; i < frames; ++i, six += sound_output_most)
+    for (unsigned i = 0; i < frames; ++i, six += sound_output_most_channels)
         for (unsigned side = 0; side < 2; ++side) {
             long others = (six[speaker_centre] + (long)six[speaker_rear_left + side]) * surround + six[speaker_low] * half;
             long sum = six[speaker_front_left + side] + others / whole;
@@ -141,11 +143,12 @@ static unsigned ask_speakers(const struct output_entry *output)
     return output->speakers ? output->speakers() : 0;
 }
 
-/* Returns true if the speaker query times out and reports the timeout
-   once per process. The connection may still be starting. When auto has
-   other outputs to try, it checks first because opening a silent server
-   can hold up the search for the others. */
-static int turn_from(const struct output_entry *output, unsigned speakers)
+/* Returns true if SPEAKERS, the answer of the speaker query, says that the
+   query timed out. Reports the timeout once per process. The connection may
+   still be starting. When auto has other outputs to try, this check comes
+   before the open, because opening a silent server can hold up the search
+   for the others. */
+static int server_is_silent(const struct output_entry *output, unsigned speakers)
 {
     static int told;
     if (speakers != sound_host_silent)
@@ -163,7 +166,8 @@ static int open_any(void)
 {
     for (unsigned i = 0; i < output_count; ++i) {
         const struct output_entry *output = &outputs[i];
-        if (!output->open || (output_count > 1 && turn_from(output, ask_speakers(output))) || output->open() <= 0)
+        if (!output->open || (output_count > 1 && server_is_silent(output, ask_speakers(output))) ||
+            output->open() <= 0)
             continue;
         sound_host_change(output->host, output->open);
         return 1;
@@ -202,7 +206,7 @@ static void open_wanted(const char *wanted)
         if (!tried->open)
             continue;
         unsigned speakers = ask || (automatic && output_count > 1) ? ask_speakers(tried) : 0;
-        if (automatic && turn_from(tried, speakers)) {
+        if (automatic && server_is_silent(tried, speakers)) {
             waits = waits ? waits : tried;
             continue;
         }

@@ -1,20 +1,21 @@
-// The balls that a fallen body can have for its shape. A body starts with the first and takes a later one when there is
-// room for it. The game looks at three, and a character of a level can have fewer.
+// Tests which sphere a fallen body takes for its shape. A body starts with the first sphere of its character and takes
+// the last of the later ones that there is room for. The game looks at three, and a character of a level can have fewer.
+// The game must not read past the last one.
 
-#include "../../../src/biped_lunge_and_ragdoll.cpp"
+#include "../../../src/characters/biped_lunge_and_ragdoll.cpp"
 #include "../network_limits/limits.h"
 
-real g_havok_contact_margin;
-c_havok_sphere_shape::c_havok_sphere_shape(real sphere_radius)
+real g_physlib_contact_margin;
+c_physlib_sphere_shape::c_physlib_sphere_shape(real sphere_radius)
 {
 	size_and_flags = 0;
 	radius = sphere_radius;
 }
-long c_havok_sphere_shape::type() { return _havok_shape_type_sphere; }
+long c_physlib_sphere_shape::type() { return _physlib_shape_type_sphere; }
 static long asked;
 static bool blocked;
 
-bool __fastcall havok_shape_has_contact(transform4x3f const *, void *, long, long)
+bool __fastcall physlib_shape_has_contact(transform4x3f const *, void *, long, long)
 {
 	asked++;
 	return blocked;

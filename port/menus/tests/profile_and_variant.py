@@ -19,25 +19,24 @@ from measures.game import (
 from measures.gamepad import RUMBLE_AT, VIEWS_LEAST, read_without_hands
 from measures.layout import (
     AXES, CONTROL_ANGLES, CONTROL_FIRST, CONTROL_SIZE, ENGINE, HEADER_SIZE, LANGUAGE, LOOKS_AT, LOOKS_SIZE, MAP_GLOBALS,
-    MAP_LANGUAGE, OBJECTS, POOL_MAXIMUM, PROFILE_SIZE, RULES_DATA, RULES_OBJECTS, RULES_TAG, SCENARIO, TICKS)
+    MAP_LANGUAGE, OBJECTS, PROFILE_SIZE, RULES_DATA, RULES_OBJECTS, RULES_TAG, SCENARIO, TICKS)
 from measures.places import (
-    ANY, CHOICES, NOTHING, PLACES, PLACE_GROUP, PLACE_KIND, PLACE_SECONDS, PLACE_SIZE, RESPAWN_AT, STATES_AT,
-    STATE_SIZE, SavedPlace, named_things, respawn_seconds, wait_right, watch_map_places)
+    ANY, CHOICES, NOTHING, PLACES, PLACES_FILLED, PLACE_GROUP, PLACE_KIND, PLACE_SECONDS, PLACE_SIZE, RESPAWN_AT,
+    RULES_OBJECT_COUNT, STATES_AT, STATE_SIZE, SavedPlace, named_things, respawn_seconds, wait_right, watch_map_places)
 from measures.probe import Probe, probe_name
 from measures.profile import (
     BUTTONS_AT, FLAGS_AT, KEPT_FILE, LAYOUTS, MASK_AT, OFFLINE_AT, OUTPUT_AT, SPEEDS_ACROSS, SPEEDS_UP, SPEED_AT,
     STICKS_AT, SUBTITLES_AT, keep_profiles)
-from measures.variant import EVERY, FIELDS, NOT_OFFERED, OFFERED, SHARED, VARIANT_AT, VARIANT_SIZE, variant_values
+from measures.variant import COMMON, FIELDS, NOT_OFFERED, OFFERED, SHARED, VARIANT_AT, VARIANT_SIZE, variant_values
 from measures.walking import walking_controls
 from measures.words import is_finished, measurement_faults, measurement_lines
-from runner import ROOT
 from runner.facts import EDITED_VARIANT, TAGS, TAG_DATA, TAG_SIZE, VARIANT_ENGINE
 from runner.gamepads import PADS
 from runner.memory import write_memory
-from runner.screens import MANAGER, POOL_DATA
+from runner.screens import MANAGER, POOL_DATA, POOL_MAXIMUM
 from runner.source_numbers import source_in_numbers
 from tests.common import (
-    check, field_places, hold_places, read_file, replaced, scratch_root, scripts, variant_setting_fields)
+    check, field_places, hold_places, read_source, replaced, scratch_root, scripts, variant_setting_fields)
 from tests.made_up import PlayedLevel
 
 
@@ -50,9 +49,9 @@ def the_settings_readings_are_where_the_source_keeps_them():
     settings = variant_setting_fields()
     for setting, field in FIELDS.items():
         assert settings[setting] == field, "setting 0x%x is %s, not %s" % (setting, settings[setting], field)
-    offered = set(EVERY).union(*OFFERED.values())
+    offered = set(COMMON).union(*OFFERED.values())
     assert len(offered) == 92 and offered <= set(FIELDS), len(offered)
-    text = source_in_numbers("src/player_slot_state.cpp")
+    text = source_in_numbers("player_slot_state.cpp")
     made = text[text.index("\nvoid player_slot_apply_gamepad_settings("):]
     made = made[:made.index("\n}")]
     for name, speeds in (("horizontal", SPEEDS_ACROSS), ("vertical", SPEEDS_UP)):
@@ -64,7 +63,7 @@ def the_settings_readings_are_where_the_source_keeps_them():
         cases[int(case)] = dict((int(a), int(b)) for a, b in re.findall(r"button_map\[(\d+)\] = (\d+);", body))
     assert (cases[1], cases[2], cases[3]) == LAYOUTS[1:], cases
     # (what a player looks like ends with the emblem's flag, right behind the emblem's two parts)
-    emblem_flag = re.search(r"byte emblems\[2\];\s*bool (\w+);", source_in_numbers("include/screen_widgets.h")).group(1)
+    emblem_flag = re.search(r"byte emblems\[2\];\s*bool (\w+);", source_in_numbers("screen_widgets.h")).group(1)
     holds = [("offsetof(s_player_profile_settings, controller_flags)", FLAGS_AT),
              ("offsetof(s_player_profile_settings, button_layout)", BUTTONS_AT),
              ("offsetof(s_player_profile_settings, thumbstick_layout)", STICKS_AT),
@@ -112,7 +111,8 @@ def a_level_shows_what_each_setting_does():
         for settings in asked:
             wrong = measurement_faults(PlayedLevel(**settings).measure(frames=frames))
             assert not wrong, (frames, settings, wrong)
-    # (a machine that stalls for a while: a sweep that few views fell in is made again)
+    # (a machine that stalls for a while: with no least number of views, the sweep keeps the FEW that fell in it;
+    # with the runner's own VIEWS_LEAST it is made again until it has enough)
     for stalled, sweep, few in ((40, "turn", 5), (52, "look", 3)):
         for least, right in ((0, lambda views: views == few), (VIEWS_LEAST, lambda views: views >= VIEWS_LEAST)):
             with replaced(VIEWS_LEAST=least):
@@ -218,7 +218,7 @@ def a_variant_is_held_to_the_one_that_was_kept():
     for engine, own in OFFERED.items():
         initial = variant(engine)
         values = variant_values(initial)
-        every = [s for s in EVERY + own if s in values]
+        every = [s for s in COMMON + own if s in values]
         # (settings of one word: each once, so that no two undo each other)
         assert len(set(FIELDS[s] for s in every)) == len(every), engine
         changed = variant(engine, every)
@@ -291,6 +291,7 @@ def writing_a_variant_bit_preserves_its_neighbours():
 def a_value_no_menu_offers_is_put_into_the_variant():
     """{variant puts SETTING-VALUE} writes that one setting of the variant under edit and nothing beside it, and says
     what it holds then; a value that did not stay is wrong. The runner's own writing goes into a running program."""
+    # One setting kept in a byte, one in a long and one in a word, then a write that does not stay.
     for setting, value, stays in ((0x4b, 2, True), (0x10, 0x12345, True), (0x2c, 700, True), (0x4b, 2, False)):
         level = PlayedLevel()
         manager = level.names[MANAGER]
@@ -319,18 +320,17 @@ def a_value_no_menu_offers_is_put_into_the_variant():
     assert game.communicate("\n", timeout=30)[0].strip() == "after!"
 
 
-@check
-def every_value_put_into_a_variant_is_one_the_game_keeps():
-    """Check that each {variant puts} in a script uses a setting for that game type and a value in range.
-    The game calls game_variant_validate_or_reset when it saves and loads a variant.
-    A value outside the allowed range causes the game to replace the variant with its defaults."""
-    text = read_file(os.path.join(ROOT, "src", "game_variant_validation.cpp"))
-    constants = text + "".join(read_file(os.path.join(ROOT, "include", header)) for header in (
+def read_variant_field_ranges():
+    """Read the limits the game enforces when it validates a variant."""
+    text = read_source("game_variant_validation.cpp")
+    constants = text + "".join(read_source(header) for header in (
         "saved_game_variant_types.h", "game_variant_validation.h", "globals.h"))
     bounds = dict(re.findall(r"\b(_match_engine_\w+|k_variant_\w+)\s*=\s*(0x[0-9a-f]+|\d+)\b", constants))
     number = lambda word: int(bounds.get(word, word), 0)
     body = text[text.index("\nbool game_variant_validate_or_reset("):]
     body = body[:body.index("\n}")]
+    # RANGES gives the least and the most value by (game type, the field's place in the variant).
+    # ENGINES gives the game types for which the body pins a part of the variant. None stands for every type.
     ranges, engines = {}, {"": None, "ball.": (ODDBALL,), "territories.": (TERRITORIES,), "flag.": (ASSAULT,)}
     pinned = re.findall(r"(?:pin_value\(&|PIN\()variant->((\w+\.)?\w+), (\w+), (\w+)\)", body)
     flags = text[text.index("void flag_settings_verify("):text.index("void king_settings_verify(")]
@@ -351,8 +351,18 @@ def every_value_put_into_a_variant_is_one_the_game_keeps():
     for name, least, most in of_flag:
         for engine in (CTF, ASSAULT):
             ranges[engine, places["flag." + name]] = number(least), number(most)
+    return ranges
+
+
+@check
+def every_value_put_into_a_variant_is_one_the_game_keeps():
+    """Check that each {variant puts} in a script uses a setting for that game type and a value in range.
+    The game calls game_variant_validate_or_reset when it saves and loads a variant.
+    An out-of-range value resets the variant to Slayer defaults when the game saves it.
+    When loading, the game checks a copy and reports failure without changing the variant it reads."""
+    ranges = read_variant_field_ranges()
     settings_without_ranges = [
-        (engine, hex(i)) for engine, own in OFFERED.items() for i in EVERY + own
+        (engine, hex(i)) for engine, own in OFFERED.items() for i in COMMON + own
         if FIELDS[i][0] != "bit" and (engine, FIELDS[i][1]) not in ranges]
     assert not settings_without_ranges, settings_without_ranges
 
@@ -361,7 +371,7 @@ def every_value_put_into_a_variant_is_one_the_game_keeps():
             setting, value = (int(x, 16) for x in word.split("-"))
             field = FIELDS[setting]
             least, most = (0, 1) if field[0] == "bit" else ranges.get((engine, field[1]), (0, -1))
-            if setting not in EVERY + OFFERED[engine] + NOT_OFFERED.get(engine, ()) or not least <= value <= most:
+            if setting not in COMMON + OFFERED[engine] + NOT_OFFERED.get(engine, ()) or not least <= value <= most:
                 yield word
     assert (list(faults(SLAYER, "57-3 57-4 2b-1 a-0 14-2")) == ["57-4", "2b-1", "14-2"]
             and list(faults(TERRITORIES, "4a-0 4a-8")) == ["4a-0"]
@@ -392,7 +402,8 @@ def choose_object_for_place(kind, choices, faults):
         stands = None
     else:
         if asked == ANY:
-            asked = {1: 0, 2: 0, 3: 2, 4: 4, 5: 2, 6: 7, 7: 7}[kind]
+            # Any numbered choice is right. Take the first object that CHOICES lists for the kind.
+            asked = next(iter(CHOICES[kind].values()))
         stands = 0x100 + asked
     if "another" in faults and kind == 1:
         stands = 0x51
@@ -401,11 +412,14 @@ def choose_object_for_place(kind, choices, faults):
     return stands
 
 
+COLLECTION_SECONDS = 12
+
+
 def fill_places(game, at, choices, respawn, faults):
     """Put one object of each requested kind in the level and record the waits for empty places."""
     for i in range(8):
         place = at["places"] + i * PLACE_SIZE
-        seconds = 20 if i % 2 else 0        # (its own, or its collection's)
+        seconds = 20 if i % 2 else 0        # its own delay, or 0 to take the 12 seconds of its collection
         game.put(place + PLACE_SECONDS, "<h", seconds)
         game.put(place + PLACE_KIND, "<b", i)
         game.put(place + PLACE_GROUP, "<4sI", b"chev", 0xe0000006)
@@ -414,7 +428,7 @@ def fill_places(game, at, choices, respawn, faults):
         game.put(at["things"] + i * 0x100, "<I", 0xe0000000 | (stands or 0))
         game.put(at["engine"] + STATES_AT + i * STATE_SIZE, "<i", -1 if stands is None else 0x30000 + i)
         if stands is None:
-            wait = respawn_seconds(seconds or 12, respawn)
+            wait = respawn_seconds(seconds or COLLECTION_SECONDS, respawn)
             game.waits.append((at["engine"] + STATES_AT + i * STATE_SIZE + 4,
                                wait * 2 if "wait" in faults and wait > 0 else wait))
 
@@ -430,10 +444,10 @@ def make_level_with_places(choices, respawn, faults):
     game.put(at["globals"] + RULES_TAG, "<I", 0xe0010005)
     game.put(at["tags"] + 5 * TAG_SIZE + TAG_DATA, "<I", at["rules"])
     game.put(at["tags"] + 6 * TAG_SIZE + TAG_DATA, "<I", at["collection"])
-    game.put(at["collection"] + 8, "<h", 12)
+    game.put(at["collection"] + 8, "<h", COLLECTION_SECONDS)
     game.put(at["rules"] + RULES_DATA, "<I", at["data"])
     game.put(at["data"] + RULES_OBJECTS, "<I", at["list"])
-    for i in range(12):
+    for i in range(RULES_OBJECT_COUNT):
         game.put(at["list"] + i * 8 + 4, "<I", 0xe0000100 + i)
     game.put(at["pool"] + POOL_MAXIMUM, "<I", 16)
     game.put(at["pool"] + POOL_DATA, "<I", at["headers"])
@@ -482,7 +496,11 @@ class PlaceReading(NamedTuple):
 
 
 def measure_places(choices, respawn=0, faults=(), comes=None):
-    """Run {variant places here} as empty places count down, optionally placing an object at second COMES."""
+    """Run {variant places here} as empty places count down and return its PlaceReading.
+    RESPAWN is the value of setting 0x4b. 0 keeps the map's delay, 1 lets nothing return, 2 halves the delay
+    and 3 doubles it. FAULTS change the level. "another" puts a different object at the place of kind 1 and "there"
+    puts one at the place of kind 2. "wait" doubles the waits, "cut" restarts them halfway, and "used" gives the
+    extra place to this game type. COMES is the second at which an object appears at every empty place."""
     game = make_level_with_places(choices, respawn, faults)
     probe = Probe(game.line, game.names.get, lambda mem: game.session)
     name = "variant places here"
@@ -578,11 +596,29 @@ def a_long_countdown_uses_real_seconds():
     probe.mem, probe.tick = game, 0
     places = [SavedPlace(index=0, kind=1, seconds=200, stands=None, wait=199)]
     with replaced(map_places=lambda probe: places):
-        waiting = next(watch_map_places(probe))
+        reading = watch_map_places(probe)
+        next(reading)                               # (the wait for the level to fill its places)
+        waiting = next(reading)
         probe.tick, probe.now = 300 * TICKS, 149
         assert not waiting()
         probe.now = 150
         assert waiting()
+
+
+def a_reading_waits_until_the_level_has_filled_its_places():
+    """Check that a reading asked for in a level's first instant begins two seconds into the game."""
+    game = make_level_with_places([1] * 7, 0, ())
+    probe = Probe(None, game.names.get, None)
+    probe.mem = game
+    read_at = []
+    with replaced(map_places=lambda probe: read_at.append(probe.tick) or []):
+        reading = watch_map_places(probe)
+        filled = next(reading)
+        for probe.tick in (None, 6, PLACES_FILLED - 1):
+            assert not filled(), probe.tick
+        probe.tick = PLACES_FILLED
+        assert filled() and not read_at
+        assert next(reading, None) is None and read_at == [PLACES_FILLED]
 
 
 @check
@@ -591,6 +627,7 @@ def every_place_holds_what_its_setting_asks():
     the_requested_objects_and_waits_are_accepted()
     a_wrong_vehicle_is_reported()
     a_long_countdown_uses_real_seconds()
+    a_reading_waits_until_the_level_has_filled_its_places()
     a_vehicle_in_an_empty_place_is_reported()
     the_extra_place_counts_only_when_this_game_uses_it()
     a_doubled_wait_is_reported()

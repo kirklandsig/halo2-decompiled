@@ -1,8 +1,13 @@
-/* Test startup, pause, resume, shutdown and restart under QEMU with static Bionic.
+/* Test startup, pause, resume, close, shutdown and restart under QEMU with static Bionic.
    Two starts have the wide picture and the one that is stretched over the screen, as a player
    chooses them in the app. In the last start the game plays a film with sound.
    Also check that Bionic lets only one writer at a time enter the shared log callback.
-   Stand-ins supply the log and window calls without Android services. */
+   port/android/test.py names PICTURE_FRAME, the frame whose picture the first start writes.
+   Stand-ins supply the log and window calls without Android services.
+   port/android/test.py prepares and passes five arguments in this order.
+   ROOT is the game's private folder for saves. DRIVE is an empty disc folder.
+   FRAME is the picture that the game writes. FILM_DRIVE is a disc folder with the film
+   from film_in_app.py. WAVE gets the film's sound. */
 #define _GNU_SOURCE
 #include "app.h"
 #include "screen.h"
@@ -118,6 +123,20 @@ static int start_and_place(const struct port_setting_pair *settings, size_t coun
 	return atomic_load(&picture_width) == width && atomic_load(&picture_left) == (PHONE_WIDTH - width) / 2;
 }
 
+/* Start the game and end it as the player does in the app, by the close. Outside a campaign level it ends at its next
+   frame, by the window's own code, with nothing left for the stop but to join. Return 1 if it does. */
+static int close_the_game(const struct port_setting_pair *settings, size_t count)
+{
+	static char log[PORT_LAST_BYTES];
+	if (port_start(settings, count))
+		return 0;
+	const int asked = wait_for_menu_map(1, log, sizeof(log)) && !port_close();
+	while (asked && port_status().state != PORT_ENDED)
+		usleep(POLL_INTERVAL_US);
+	port_last(log, sizeof(log));
+	return !port_stop() && asked && !port_status().result && strstr(log, "port window: the window was closed");
+}
+
 /* Play the film of film_in_app.py until SOUND_SECONDS of its sound are in the wave file, a minute at most, and stop the game
    in the middle of it. Return 1 if so much sound came, the app was told that a film plays, the game stopped with the result
    0 and nothing of its memory left, and the report tells of a stereo track and of no silence. Return 0 otherwise. */
@@ -146,8 +165,7 @@ static int play_film(const struct port_setting_pair *settings, size_t count, con
 		strstr(report, "sound at 44100 Hz in 2 channels; it plays\n") && !strstr(report, "the film is silent");
 }
 
-/* The arguments are the folder for saves, the game's drive, the file for its picture, the film's drive and the file for the
-   film's sound. port/android/test.py makes them. */
+
 int main(int argc, char **argv)
 {
 	enum { FRAMES_BEFORE_PAUSE = 150 };
@@ -156,7 +174,7 @@ int main(int argc, char **argv)
 	check_log_stream();
 	struct port_setting_pair settings[] = {
 		{"HALO2_PORT_ROOT", argv[1]}, {"HALO2_PORT_DRIVE_D", argv[2]},
-		{"HALO2_PORT_FRAME_FILE", argv[3]}, {"HALO2_PORT_FRAME_FILE_SECONDS", "0.15"},
+		{"HALO2_PORT_FRAME_FILE", argv[3]}, {"HALO2_PORT_FRAME_NUMBER", PICTURE_FRAME},
 		{"HALO2_PORT_WINDOW", "0"}, {"HALO2_PORT_GRAPHICS", "software"},
 		{"HALO2_PORT_RASTER_THREADS", "4"}, {"HALO2_PORT_SOUND_OUTPUT", ""},
 		{"PORT_ONLINE_ADDRESS", "off"}
@@ -191,6 +209,9 @@ int main(int argc, char **argv)
 	if (!start_and_place(chosen, 3, PHONE_WIDTH))
 		return 1;
 	puts("PASS restart with the picture stretched over the phone");
+	if (!close_the_game(chosen, 2))
+		return 1;
+	puts("PASS the player's close ends the game by itself");
 
 	const struct port_setting_pair film[] = {settings[0], {"HALO2_PORT_DRIVE_D", argv[4]}, {"HALO2_PORT_SOUND_WAV", argv[5]},
 		{"HALO2_PORT_WINDOW", "0"}, {"HALO2_PORT_GRAPHICS", "software"}, {"PORT_ONLINE_ADDRESS", "off"}};

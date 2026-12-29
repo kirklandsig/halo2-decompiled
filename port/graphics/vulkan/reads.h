@@ -93,8 +93,10 @@ void port_vulkan_forget(DWORD physical)
 	pthread_mutex_lock(&port_vulkan_lock);
 	if (port_vulkan_state > 0)
 	{
-		/* Drop the active range first. A nearly full range table can write back
-		   bytes outside the range being dropped, and parked images can be smaller. */
+		/* Drop the active image first. When the range table is nearly full, a drop writes the
+		   carried bytes outside its own range back to memory (port_vk_carry_split_room).
+		   If a smaller parked image went first, those could be bytes of the active image,
+		   which are to be discarded. */
 		while ((image = port_vk_image_at(physical)) != NULL)
 			port_vk_forget_image(image);
 		for (i = 0; i < PORT_VULKAN_IMAGES; i++)

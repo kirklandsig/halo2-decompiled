@@ -1,5 +1,7 @@
 /* Checks that the sound queue (host_output.c) keeps pace with a card that plays
    a little too fast or too slow. test.py runs it and judges the counts.
+   The runs retry and answer check two waits instead: the queue's for a lost
+   device, and the game's for a host that answers late.
 
    Start at main at the end of the file. In a run with PPM and SECONDS, the main
    thread supplies frames and advances the clock between writes. It calls settled
@@ -24,7 +26,8 @@
                    during the stop and for MUTE milliseconds afterward, as ALSA can
                    when it passes sound to a server
      retry         how long a closed device waits for its next try, by a coarse clock
-     answer        a host that starts just as the game's wait for it ends, by the same clock
+     answer        a host that starts its output before the game's wait runs out
+                   and returns afterward, by the same clock
 
    The queue is built in, and gets a clock that only this program moves on and a card with
    a buffer of the usual reserve. Apart from the PC's sleep, the clock moves on only when
@@ -58,8 +61,8 @@ static int own_sleep(const struct timespec *time, struct timespec *left);
 static pthread_mutex_t clock_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t moved = PTHREAD_COND_INITIALIZER;
 static uint64_t now_us = 1000000, wakes;
-/* For retry and answer (0: not they): their sleeps move the clock on themselves, by whole
-   ticks of this length. */
+/* The length of the clock's tick in the runs retry and answer. There each sleep moves the
+   clock on itself, by whole ticks. 0 in the other runs, where the main thread moves the clock. */
 static unsigned tick_us;
 /* Set while the call to the host has not started its output yet: the sleeps wait for that. */
 static int starting;
@@ -105,8 +108,9 @@ unsigned sound_output_channels(void)
     return 2;
 }
 
-/* The device: when all it holds will have played, on its own clock. Updated
-   on the queue's thread. */
+/* The device: how long it takes for a frame, and when all it holds will have
+   played, both in microseconds of the test's clock. The queue's thread
+   updates PLAY_END. */
 static double frame_us = 1e6 / sound_output_rate, play_end;
 static unsigned long taken, dry;
 static unsigned carried; /* the frames of a write that waits for room */
@@ -116,9 +120,9 @@ static unsigned later;
 /* When the PC sleeps, once (0: never). */
 static uint64_t sleeps_from;
 enum { sleep_s = 3600 };
-/* When the device stands still, once (0: never), for how long, and until when;
-   how long after that it says that it holds nothing, and until when. */
-static uint64_t stands_from, stand_us, stands_to, mute_us, mute_to;
+/* When the device stops (0 means never), how long it stops and how long afterward it reports
+   an empty buffer. mute_to is the time when it resumes reporting the actual frame count. */
+static uint64_t stands_from, stand_us, mute_us, mute_to;
 
 /* How long the queue's answer may take to be at a new delay. */
 enum { settle_s = 3 };
@@ -143,8 +147,7 @@ static int play(const int16_t *samples, unsigned frames)
     }
     if (stands_from && now_us >= stands_from) {
         play_end += stand_us;
-        stands_to = now_us + stand_us;
-        mute_to = stands_to + mute_us;
+        mute_to = now_us + stand_us + mute_us;
         stands_from = 0;
     }
     while (unplayed() && unplayed() + frames > sound_host_reserve)
@@ -155,11 +158,17 @@ static int play(const int16_t *samples, unsigned frames)
     return 1;
 }
 
+/* Returns the extra delay in frames while the replacement device is playing, otherwise zero. */
+static unsigned extra_delay(void)
+{
+    return now_us >= away_from && now_us < away_to ? later : 0;
+}
+
 static unsigned holding(void)
 {
     if (now_us < mute_to)
         return 0;
-    return (unsigned)unplayed() + (now_us >= away_from && now_us < away_to ? later : 0);
+    return (unsigned)unplayed() + extra_delay();
 }
 
 static void finish(int played)
@@ -169,7 +178,7 @@ static void finish(int played)
 
 static const struct sound_host device = {"test", play, finish, 0, sound_host_reserve, holding};
 
-/* The host's open, tried again: it is there. */
+/* Stands in for the host's open when the queue tries it again. Always succeeds. */
 static int available(void)
 {
     return 1;
@@ -177,8 +186,9 @@ static int available(void)
 
 enum { coarse_tick_us = 15625 };
 
-/* follow_test retry: before the writer starts, its retry gets a clock with coarse ticks.
-   Counting sleeps would keep the player waiting over half a second more. Prints RETRY:
+/* follow_test retry: calls the queue's reopen directly, with no queue thread, on a clock
+   with coarse ticks. reopen has to measure its wait by that clock. Counting the length of its
+   sleeps would keep the player waiting over half a second more. Prints RETRY:
    whether the device was opened, and after how many microseconds. */
 static int retry(void)
 {
@@ -192,15 +202,16 @@ static int retry(void)
     return 0;
 }
 
-/* What a frame made now waits for: the queue, the write that waits for room
-   and the device, on the test's own books. Asked just after a write, so the
-   newest frame is new. */
+/* Returns how many frames play before one made now: those in the queue, in the
+   write that waits for room and in the device, and the delay of a device that
+   plays later. The test counts them itself, to hold the queue's own answer
+   against. Called just after a write, so the newest frame has no age to add. */
 static double really_behind(void)
 {
     pthread_mutex_lock(&lock);
     unsigned queued = count;
     pthread_mutex_unlock(&lock);
-    return queued + carried + unplayed() + (now_us >= away_from && now_us < away_to ? later : 0);
+    return queued + carried + unplayed() + extra_delay();
 }
 
 static int settling(uint64_t since)
@@ -261,7 +272,8 @@ static int answer(void)
     _Exit(0); /* without an answer the call never ends: the clock stands still */
 }
 
-/* A short final write must keep its correction pending until enough frames arrive. */
+/* Returns 1 if each correction waits until the queue has enough frames
+   and the first write with enough frames applies the whole correction. */
 static int short_writes(void)
 {
     for (int change = -follow_most_per_write; change <= follow_most_per_write; ++change) {

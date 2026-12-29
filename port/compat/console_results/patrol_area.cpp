@@ -1,6 +1,6 @@
 // Checks that a patrolling actor chooses the closer destination even when the farther one is straight ahead.
 
-#include "../../../src/actor_behavior_patrol.cpp"
+#include "../../../src/ai/behaviors/actor_behavior_patrol.cpp"
 #include <string.h>
 #include "check.h"
 

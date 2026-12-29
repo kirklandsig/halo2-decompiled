@@ -1,6 +1,7 @@
-// Check what the game gets from a controller: each button as the player chose it, and a trigger as an axis and as a key.
-// Then check who plays for the first player, the touch controls or a controller, with several players and with devices that
-// Android lists and nobody uses. Last come pauses, controllers that come and go, and the motors.
+// Check how the app sends controller input to the game and switches between a controller and touch controls.
+// Start at main for the order of the tests and at takeTurns for the switch.
+// The tests cover button choices, triggers reported as axes or keys or both, several players, devices that Android lists
+// but nobody uses, pauses, controllers that come and go, and the motors.
 package io.github.kirklandsig.halo2port;
 
 import android.hardware.input.InputManager;
@@ -187,8 +188,8 @@ public class PadsTest {
         System.out.println("PASS a gamepad that only stands in Android's list takes neither the buttons nor a player's place");
     }
 
-    // The first player's place goes to the controller by a button, a stick, a trigger or a direction, and to the touch
-    // controls by a finger. Whatever is still held at the change counts for nothing until it is let go and used again.
+    // Check how a button, stick, trigger or direction gives the controller the first player's place and a finger takes it back.
+    // A control that stays held cannot take the place back by itself. If another stick takes it back, the game gets both sticks.
     private static void takeTurns() {
         InputManager manager = new InputManager();
         manager.count = 1;
@@ -290,6 +291,25 @@ public class PadsTest {
         System.out.println("PASS four players by first use, their places while a finger plays, and a place given back");
     }
 
+    // Check that nothing stays held when another window comes to the front, and that the stick works afterwards. The player
+    // lets a stick and a button go there, and this window never hears of it. Android's last event still has the stick's old
+    // place. It may come before or after letGo(), which Play calls when its window loses the focus.
+    private static void anotherWindow() {
+        MotionEvent pushed = new MotionEvent(CONTROLLER).with(AXIS_X, 1).with(AXIS_RTRIGGER, 1);
+        for (boolean eventFirst : new boolean[]{false, true}) {
+            Pads pads = playing(new ButtonChoice());
+            assert pads.motion(pushed) && key(pads, CONTROLLER, BUTTON_A, true) && !controllerPlays(0);
+            MotionEvent last = pushed.canceled();
+            if (eventFirst)
+                assert pads.motion(last) && controllerPlays(0);
+            pads.letGo();
+            assert controllerPlays(0);
+            assert pads.motion(last) && controllerPlays(0);
+            assert stick(pads, CONTROLLER, 1) && Bridge.states[0][LEFT_X] == 32767;
+        }
+        System.out.println("PASS nothing stays held when another window comes to the front, and the stick works after it");
+    }
+
     // A pause lets go of everything, also when controllers went while the app was away. A controller shakes as long as the
     // game asks for it and its player holds it.
     private static void pausesAndMotors() {
@@ -346,6 +366,7 @@ public class PadsTest {
         phantom();
         takeTurns();
         severalPlayers();
+        anotherWindow();
         pausesAndMotors();
     }
 }

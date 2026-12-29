@@ -7,6 +7,9 @@ import time
 
 from tests.common import HERE, capture, scratch
 
+# The program behind FAKE_LINK and QUICK_LINK. link_program puts frame_count, link_delay and frame_delay before it.
+# runs.py appends lines that use its imports and its names here, out and root, so keep those names.
+# It writes to port-out beside itself, which must be the folder in StandIn.port_out.
 LINK_BODY = r'''
 # Record the launch arguments, environment and initial cache contents in seen.json.
 # Then simulate a run that produces frames and logs and ends with a signal.
@@ -59,20 +62,20 @@ for n in range(1, frame_count + 1):
 for d in ("z", "n"):
     os.rmdir(os.path.join(root, d))
 with open(os.path.join(out, "run.txt"), "w") as f:
-    f.write("image-run.elf linked; the run stopped at signal 11 in havok_island_solve_constraints+0x2d "
-            "(src/havok_island_constraint_solver.cpp): a write at address 0x10; files the run opened: "
+    f.write("image-run.elf linked; the run stopped at signal 11 in physlib_island_solve_constraints+0x2d "
+            "(src/physics_library/constraints/physlib_island_constraint_solver.cpp): a write at address 0x10; files the run opened: "
             "d: 3 files (secret_name.map)\n")
     f.write("pad\truntime\t8.00 s (line 6): start-button down (at 8.4 s of the run)\t\t\n")
     f.write("pad\truntime\t11.00 s (line 6): start-button up (at 11.5 s of the run)\t\t\n")
     f.write("pad\truntime\t12.00 s (line 7, read 61): dpad-down tap (at 12.5 s of the run)\t\t\n")
     f.write("pad\truntime\t13.00 s (line 9, tick 525 of level 3): pad 2: a-button tap (at 13.5 s of the run)\t\t\n")
     f.write("pad\truntime\t14.00 s (line 8, level 3, its tick 0): mark (at 14.5 s of the run)\t\t\n")
-    f.write("signal\t11\thavok_island_solve_constraints+0x2d (src/havok_island_constraint_solver.cpp)\t"
+    f.write("signal\t11\tphyslib_island_solve_constraints+0x2d (src/physics_library/constraints/physlib_island_constraint_solver.cpp)\t"
             "a write at address 0x10\t\n")
-    f.write("stack\t\tfunction_3193c0+0x88 (src/havok_motion_accessors.cpp)\t\t\n")
-    f.write("frame\t1\tfunction_3193c0+0x88 (src/havok_motion_accessors.cpp)\t\t\n")
-    f.write("frame\t2\tc_havok_island_integrator::havok_island_integrate+0x1f1 "
-            "(src/havok_island_integration.cpp)\t\t\n")
+    f.write("stack\t\tfunction_3193c0+0x88 (src/physics_library/dynamics/physlib_motion_accessors.cpp)\t\t\n")
+    f.write("frame\t1\tfunction_3193c0+0x88 (src/physics_library/dynamics/physlib_motion_accessors.cpp)\t\t\n")
+    f.write("frame\t2\tc_physlib_island_integrator::physlib_island_integrate+0x1f1 "
+            "(src/physics_library/dynamics/physlib_island_integration.cpp)\t\t\n")
 with open(os.path.join(out, "script-bodies.txt"), "w") as f:
     f.write("script 0 type 0 return 4\n")
 with open(os.path.join(out, "progress.tsv"), "w") as f:

@@ -10,13 +10,13 @@
 #include <string.h>
 
 #include "graphics_plan.h"
+#include "graphics_shader_internal.h"   /* PORT_LOD_FIELDS and PORT_SHADER_COMPARE_LESS */
 
-/* ---- the same numbers in fewer steps ---- */
+/* ---- a channel's steps as values ---- */
 
-/* (the largest whole number not above x is graphics_pixel.h's port_floorf) */
-
-/* a channel of n + 1 steps to its value: the division by n, once for
-   each step (the same single-precision division, so the same values) */
+/* Tables that turn a channel's whole number into its value: a channel of
+   n + 1 steps is divided by n. Each step is divided once, ahead (the same
+   single-precision division, so the same values) */
 float port_over_255[256], port_over_63[64], port_over_31[32], port_over_15[16];
 
 __attribute__((constructor)) static void port_pixel_tables(void)
@@ -52,6 +52,7 @@ DWORD port_swizzle(DWORD x, DWORD y, DWORD width, DWORD height)
 	return offset;
 }
 
+/* Copy a row from the swizzled image to pixels, or write pixels back into the image when back is set. */
 void port_swizzled_row(DWORD *image, DWORD row, DWORD width, DWORD height, DWORD *pixels, int back)
 {
 	/* SIDE has the bits a column's number is spread over: a subtraction of it
@@ -212,13 +213,12 @@ static void port_block_texel(struct port_sampler const *s, DWORD x, DWORD y, flo
    front of, where the texel holds the clear or the offset depth of the
    place itself, gives 1, lit (a choice the game's own passes support; see
    docs/picture_rules.md) */
-#define PORT_SHADOW_LESS 0x201
 static int port_shadow_test(DWORD function, DWORD depth, float reference)
 {
 	float d = (float)depth;
 	switch (function)
 	{
-	case PORT_SHADOW_LESS: return d < reference;
+	case PORT_SHADER_COMPARE_LESS: return d < reference;
 	case D3DCMP_EQUAL: return d == reference;
 	case D3DCMP_LESSEQUAL: return d <= reference;
 	case D3DCMP_GREATER: return d > reference;
@@ -239,7 +239,17 @@ static inline float port_pair_part(BYTE byte)
 	return (float)(2 * value) / 255.0f;
 }
 
-/* one texel's bytes at p (a format that is not compressed) */
+/* Map an RGBA channel index to the four bits taken from the top of D3DTSS_COLORSIGN.
+   The sampler puts alpha in the lowest bit, followed by red, green and blue. */
+static inline __attribute__((always_inline)) unsigned port_texel_sign_bit(int channel)
+{
+	return channel == 3 ? 1u : 2u << channel;
+}
+
+/* Decode one uncompressed texel at p into four floats in out, in red,
+   green, blue, alpha order. For a pair of bytes, s->kind includes the
+   sign bits and this function applies them. The caller applies s->signs
+   after this read. */
 void port_texel_bytes(struct port_sampler const *s, BYTE const *p, float out[4])
 {
 	unsigned v;
@@ -309,10 +319,10 @@ void port_texel_bytes(struct port_sampler const *s, BYTE const *p, float out[4])
 		if (s->kind >= PORT_TEXEL_PAIR && s->kind < PORT_TEXEL_DXT1)
 		{
 			unsigned signed_parts = (unsigned)s->kind - PORT_TEXEL_PAIR;
-			out[0] = signed_parts & 2 ? port_pair_part(p[0]) : port_over_255[p[0]];
-			out[1] = signed_parts & 4 ? port_pair_part(p[1]) : port_over_255[p[1]];
-			out[2] = signed_parts & 8 ? port_pair_part(p[0]) : port_over_255[p[0]];
-			out[3] = signed_parts & 1 ? port_pair_part(p[1]) : port_over_255[p[1]];
+			out[0] = signed_parts & port_texel_sign_bit(0) ? port_pair_part(p[0]) : port_over_255[p[0]];
+			out[1] = signed_parts & port_texel_sign_bit(1) ? port_pair_part(p[1]) : port_over_255[p[1]];
+			out[2] = signed_parts & port_texel_sign_bit(2) ? port_pair_part(p[0]) : port_over_255[p[0]];
+			out[3] = signed_parts & port_texel_sign_bit(3) ? port_pair_part(p[1]) : port_over_255[p[1]];
 			break;
 		}
 		out[0] = out[1] = out[2] = out[3] = 0.0f;
@@ -320,13 +330,14 @@ void port_texel_bytes(struct port_sampler const *s, BYTE const *p, float out[4])
 	}
 }
 
-/* those parts of a texel read as signed numbers, each by its byte as a
-   pair's are (a part of fewer bits by the byte it stands for) */
+/* Turns the parts named in signs into signed numbers, each by its byte as a
+   pair's are (a part of fewer bits by the byte it stands for). The bits: 1
+   the alpha, 2 the red, 4 the green, 8 the blue */
 static __attribute__((noinline)) void port_texel_signs(unsigned signs, float out[4])
 {
 	int c;
 	for (c = 0; c < 4; c++)
-		if (signs & (c == 3 ? 1u : 2u << c))
+		if (signs & port_texel_sign_bit(c))
 			out[c] = port_pair_part((BYTE)lrintf(out[c] * 255.0f));
 }
 
@@ -463,8 +474,10 @@ void port_sample3(struct port_sampler const *s, float u, float v, float w, int l
 
 /* ---- a whole level's texels ---- */
 
-/* one level of a sampler's texture as a sampler of its own (the level
-   table left out: nothing that reads a texel needs it) */
+/* Set up out to read texels from one level of sampler. Use level zero
+   if the requested level is outside the table. The copy keeps the level
+   count but omits the table because texel reads do not need it.
+   Use the original sampler to select another level. */
 void port_sampler_level_of(struct port_sampler const *sampler, DWORD level, struct port_sampler *out)
 {
 	memcpy(out, sampler, offsetof(struct port_sampler, mips));
@@ -524,7 +537,7 @@ void port_sampler_decode(struct port_sampler const *sampler, DWORD level, DWORD 
 		return;
 	}
 	s.bits += (size_t)face * s.face_bytes;
-	if (s.kind >= PORT_TEXEL_DXT1 && s.kind <= PORT_TEXEL_DXT5 && !s.signs && port_decode_blocks())
+	if (s.kind >= PORT_TEXEL_DXT1 && s.kind <= PORT_TEXEL_DXT5 && !s.signs && port_decode_mode())
 	{
 		/* each block once, its texels inside the level put in their places
 		   (the rows of WIDTH texels, as below) */
@@ -584,9 +597,11 @@ static inline __attribute__((always_inline)) void port_blend_mips(struct port_pi
 	state->counts->mip_weighed++;
 }
 
-/* a texture at u, v through a level of detail: a flat texture, or one
-   face of a cube map. u and v are in texels for a linear texture and in
-   fractions of the size otherwise. The level of detail (a triangle's or a
+/* Reads a texture at u, v through a level of detail: a flat texture, or one
+   face of a cube map. u and v are in texels for a linear texture (s->linear)
+   and in fractions of the size otherwise. The linear filter is another
+   thing: it weighs four texels. A linear texture has one level, so no
+   second level is weighed in for it. The level of detail (a triangle's or a
    pixel's on the stage: port_pixel_lods, port_pixel_lods_at,
    port_lookup_lod) says how: 0 the magnifying filter on level 0; above 0
    the minifying filter, on the level the whole part names and, with the
@@ -613,7 +628,7 @@ void port_sample_lod(struct port_pixel_state const *state, struct port_sampler c
 		return;
 	}
 	{
-		int linear = s->min_filter == D3DTEXF_LINEAR;
+		int weigh_four = s->min_filter == D3DTEXF_LINEAR;
 		float part;
 		DWORD const first = port_first_mip(s, lod, &part);
 		if (first || s->cube)
@@ -622,26 +637,27 @@ void port_sample_lod(struct port_pixel_state const *state, struct port_sampler c
 			from = &level;
 		}
 		if (s->linear)
-			port_sample(from, u, v, linear, out);
+			port_sample(from, u, v, weigh_four, out);
 		else
-			port_sample(from, u * (float)from->width, v * (float)from->height, linear, out);
+			port_sample(from, u * (float)from->width, v * (float)from->height, weigh_four, out);
 		if (part > 0.0f)
 		{
 			float next[4];
 			port_sampler_face_level(s, first + 1, face_offset, &level);
-			port_sample(&level, u * (float)level.width, v * (float)level.height, linear, next);
+			port_sample(&level, u * (float)level.width, v * (float)level.height, weigh_four, next);
 			port_blend_mips(state, out, next, part);
 		}
 	}
 }
 
-/* a depth texture read through the shadow compare: at the first two
-   coordinates over q (in texels for a linear map, as entry 9 is) through
-   the stage's filter and address modes, each texel compared with the third
-   coordinate over q (port_shadow_test), on a copy of the sampler that
-   carries it (one level). The game reads its maps so under mode 2 (its
-   light passes' programs, PSTextureModes 0x22); mode 1 reads them the
-   same */
+/* Reads a depth texture through the shadow compare. The place is the first
+   two coordinates over q, in texels for a linear map, as the game's own
+   shadow map is (its render target entry 9, PORT_SHADOW_FORMAT). The read
+   goes through the stage's filter and address modes, and each texel is
+   compared with the third coordinate over q (port_shadow_test), which a copy
+   of the sampler carries (one level). The game reads its maps so under
+   texture mode 2 (its light passes' programs, PSTextureModes 0x22); mode 1
+   reads them the same */
 void port_sample_shadow(struct port_pixel_state const *state, struct port_sampler const *s,
 	float const coordinates[4], float lod, float out[4])
 {
@@ -666,20 +682,20 @@ void port_sample_volume(struct port_pixel_state const *state, struct port_sample
 	struct port_sampler level;
 	DWORD first = 0;
 	float part = 0.0f;
-	int linear = s->mag_filter == D3DTEXF_LINEAR;
+	int weigh_eight = s->mag_filter == D3DTEXF_LINEAR;
 	if (lod > 0.0f)
 	{
-		linear = s->min_filter == D3DTEXF_LINEAR;
+		weigh_eight = s->min_filter == D3DTEXF_LINEAR;
 		first = port_first_mip(s, lod, &part);
 	}
 	port_sampler_level_of(s, first, &level);
 	port_sample3(&level, s->linear ? u : u * (float)level.width, s->linear ? v : v * (float)level.height,
-		w * (float)level.depth, linear, out);
+		w * (float)level.depth, weigh_eight, out);
 	if (part > 0.0f)
 	{
 		float next[4];
 		port_sampler_level_of(s, first + 1, &level);
-		port_sample3(&level, u * (float)level.width, v * (float)level.height, w * (float)level.depth, linear, next);
+		port_sample3(&level, u * (float)level.width, v * (float)level.height, w * (float)level.depth, weigh_eight, next);
 		port_blend_mips(state, out, next, part);
 	}
 	state->counts->volume_lookups++;
@@ -716,7 +732,7 @@ void port_sample_cube(struct port_pixel_state const *state, DWORD stage, float c
 void port_sample_flat(struct port_pixel_state const *state, struct port_sampler const *s, DWORD stage, float u,
 	float v, float out[4])
 {
-	float numbers[8], lod, step[2], sum[4] = { 0.0f, 0.0f, 0.0f, 0.0f }, next[4];
+	float numbers[PORT_LOD_FIELDS], lod, step[2], sum[4] = { 0.0f, 0.0f, 0.0f, 0.0f }, next[4];
 	DWORD most = s->cube || s->volume ? 1 : port_sampler_spread(s);
 	unsigned count, i;
 	int c;

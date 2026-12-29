@@ -1,8 +1,9 @@
 // Tests which vehicle body a rider pushes when getting in or out. The game returns the last rigid body that has
-// any model bodies, or NONE if there is no such body. On the console the search can run forever if the seat's node
+// any model bodies, or NONE if there is no such body. The seat's node does not change the answer. On the console a
+// search for that node's body, whose result nothing uses, can run forever if the seat's node
 // has a parent and neither node has a body.
 
-#include "../../../src/havok_components.cpp"
+#include "../../../src/physics/physlib_components.cpp"
 #include "../network_limits/limits.h"
 
 enum { NODES = 4, WITH_BODY = 1, BODIES = 3 };
@@ -15,11 +16,11 @@ static void port_test(void)
 	static s_record_pool objects;
 	static s_object_header_datum header;
 	static s_tag_instance tags[3];
-	static s_shape_block_table physics;
+	static s_physics_model_tag physics;
 	static s_physics_rigid_body link;
 	static s_physics_model_node nodes[NODES];
-	static s_havok_component_rigid_body bodies[BODIES];
-	s_havok_component *component = (s_havok_component *)memory_before_a_wall(sizeof(s_havok_component));
+	static s_physlib_component_rigid_body bodies[BODIES];
+	s_physlib_component *component = (s_physlib_component *)memory_before_a_wall(sizeof(s_physlib_component));
 
 	limit_seconds(3);
 	/* The object, its definition (tag 0), the definition's model (tag 1) and that one's physics model (tag 2). */
@@ -46,10 +47,10 @@ static void port_test(void)
 	component->rigid_bodies.size = BODIES;
 	bodies[1].model_body_count = 1;
 
-	limit_check(havok_component_last_mapped_body(component, WITH_BODY) == 1, "the body is found for the node that has one");
-	limit_check(havok_component_last_mapped_body(component, WITH_BODY + 1) == 1, "for its child");
-	limit_check(havok_component_last_mapped_body(component, 0) == 1, "for the first node");
-	limit_check(havok_component_last_mapped_body(component, WITH_BODY + 2) == 1, "and for a node two below it");
+	limit_check(physlib_component_last_mapped_body(component, WITH_BODY) == 1, "the body is found for the node that has one");
+	limit_check(physlib_component_last_mapped_body(component, WITH_BODY + 1) == 1, "for its child");
+	limit_check(physlib_component_last_mapped_body(component, 0) == 1, "for the first node");
+	limit_check(physlib_component_last_mapped_body(component, WITH_BODY + 2) == 1, "and for a node two below it");
 	bodies[1].model_body_count = 0;
-	limit_check(havok_component_last_mapped_body(component, WITH_BODY) == NONE, "one without bodies of the model has none");
+	limit_check(physlib_component_last_mapped_body(component, WITH_BODY) == NONE, "one without bodies of the model has none");
 }

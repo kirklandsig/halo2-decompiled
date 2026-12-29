@@ -1,6 +1,6 @@
 """List unwritten functions ready to decompile, smallest first.
 
-Run python tools/matching/ready.py [N] [--claims FILE] [--owner third:havok].
+Run python tools/matching/ready.py [N] [--claims FILE] [--owner third:physics_library].
 Print addresses, sizes, names and calls for up to N functions (default 20).
 Skip disabled drafts and, with --claims, addresses in the Active claims table.
 open_work.py also calls ready and filters the results by personal claims.
@@ -249,7 +249,7 @@ def main():
     ap.add_argument('--claims', metavar='FILE',
                     help='markdown copy of the issue #9 Active claims table')
     ap.add_argument('--owner', default='game',
-                    help="the functions to list: 'game' (default) or 'third:havok' for Havok")
+                    help="the functions to list: 'game' (default) or 'third:physics_library' for the physics library")
     args = ap.parse_args()
     rows = read_rows(FUNCTIONS_CSV)
     found = ready(rows, args.owner, disabled=disabled_addresses())

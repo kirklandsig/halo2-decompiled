@@ -10,15 +10,18 @@ sixth original markers therefore follow the first original marker.
 
 Placement fails if the object lacks the named marker. Otherwise `cloth_place_on_object`
 places the rest shape at the center of the object's bounds. It calls `cloth_solve_links`
-five times to settle the grid. Each link holds two vertices a fixed distance apart.
+five times to settle the grid. Each link has a target distance between two vertices.
+The solver moves the free vertices toward that distance.
 
 During play `cloths_update` takes one step per frame with positive elapsed game time.
 It solves the links, moves the vertices, updates their normals and checks whether to
 delete the cloth. The step size does not depend on the elapsed time.
 
 `cloth_follow_object` runs before the first pass over the links and after each pass.
-If the center of the object's bounds moves more than 0.4 world units, the whole grid
-moves with it and loses its own motion. The function reads the linear speed of the root
+If the center of the object's bounds moves more than 0.4 world units from its stored
+position, the whole grid moves with it and loses its own motion. The stored position
+starts at zero. On the first call this can add the center to the vertices a second time.
+The function reads the linear speed of the root
 object at the top of the parent chain and pins the attached vertices to their markers.
 
 At a root speed of 1.5 world units per second or higher, `cloth_move_vertices` sets every
@@ -38,8 +41,8 @@ scales the wind for that cloth.
 
 A normal is a vector perpendicular to a surface. `cloth_update_normals` adds each triangle's
 unit normal to the stored normals of its three vertices without clearing them first.
-It normalizes each sum and uses the forward direction if the sum has zero length.
+It normalizes each sum and uses the forward direction if the sum is shorter than 0.0001.
 The back face draws with reversed normals. In first person, the cloth is hidden if its
 root object is a biped controlled by the local player viewing it.
 
-[game_loop.cpp](../../src/game_loop.cpp) · [object_widgets.cpp](../../src/object_widgets.cpp) · [flexible_surface.cpp](../../src/flexible_surface.cpp) · [cloth_pool.cpp](../../src/cloth_pool.cpp)
+[game_loop.cpp](../../src/main/game_loop.cpp) · [object_widgets.cpp](../../src/effects/object_widgets.cpp) · [flexible_surface.cpp](../../src/effects/flexible_surface.cpp) · [cloth_pool.cpp](../../src/effects/cloth_pool.cpp)

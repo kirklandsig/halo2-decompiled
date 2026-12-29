@@ -1,5 +1,6 @@
 /* port/runtime/host_edges_test.cpp: tests of the runtime's edges (files.c,
-   handles.c, clock_threads.c, times.c, paths.c, errors.c, memory.c): a handle
+   file_search.c, handles.c, clock_threads.c, times.c, paths.c, errors.c,
+   memory.c): a handle
    closed while another thread is in a call on it, a stale one, reads and
    writes at and past a file's end, waits with no time and with a little, a
    thread that ends while others wait for it, the odd forms of a path, and
@@ -60,9 +61,9 @@ static void wait_and_close_threads(const HANDLE *threads, int count, DWORD timeo
 
 enum { WAIT_LIMIT_MS = 20000 };
 
-/* waits, a millisecond at a time, for a flag another thread sets; whether
-   it came within the time */
-static bool came(volatile long *flag, long milliseconds)
+/* Poll once a millisecond until the flag is set or time runs out.
+   Return true if the flag is set on the final check. */
+static bool wait_for_flag(volatile long *flag, long milliseconds)
 {
 	DWORD begin = GetTickCount();
 	while (!*flag && GetTickCount() - begin < (DWORD)milliseconds)
@@ -126,7 +127,9 @@ static bool pipe_holds(int descriptor, int wanted)
 	return waiting == wanted;
 }
 
-/* a read that has half of its bytes when the file is closed and another file is opened */
+/* Checks that a read under way when its file is closed still ends with its
+   own file's bytes. The read has half of its bytes when the file is closed
+   and another file is opened. The other file's position must not move. */
 static void a_read_in_flight(int descriptor)
 {
 	HANDLE other, thread;
@@ -146,7 +149,7 @@ static void a_read_in_flight(int descriptor)
 	pipe_holds(descriptor, 0); /* taken: the call goes on to the last two */
 	Sleep(SETTLE);
 	write(descriptor, "gh", 2);
-	came(&call.done, WAIT_LIMIT_MS);
+	wait_for_flag(&call.done, WAIT_LIMIT_MS);
 	bool same = call.done && call.result && call.count == 8;
 	for (long i = 0; i < 8; i++)
 		same = same && g_back[i] == "abcdefgh"[i];
@@ -179,7 +182,7 @@ static void a_write_in_flight(int descriptor)
 		else
 			Sleep(1);
 	}
-	came(&call.done, WAIT_LIMIT_MS);
+	wait_for_flag(&call.done, WAIT_LIMIT_MS);
 	bool same = call.done && call.result && call.count == PAST_THE_PIPE && got == PAST_THE_PIPE;
 	for (long i = 0; i < got; i++)
 		same = same && g_back[i] == g_bytes[i];
@@ -308,7 +311,7 @@ static HANDLE start_wait(wait_call *call, HANDLE object, DWORD milliseconds)
 	call->error = 0;
 	call->started = call->done = 0;
 	HANDLE thread = start(waiting_thread, call);
-	came(&call->started, WAIT_LIMIT_MS);
+	wait_for_flag(&call->started, WAIT_LIMIT_MS);
 	Sleep(SETTLE);
 	return thread;
 }
@@ -318,7 +321,7 @@ static volatile long g_release;
 static unsigned long __stdcall held_thread(void *parameter)
 {
 	(void)parameter;
-	came(&g_release, WAIT_LIMIT_MS);
+	wait_for_flag(&g_release, WAIT_LIMIT_MS);
 	return 0;
 }
 
@@ -331,7 +334,7 @@ static bool closed_under_wait(HANDLE object, DWORD *close_time)
 	DWORD begin = GetTickCount();
 	bool closed = CloseHandle(object) != 0;
 	*close_time = GetTickCount() - begin;
-	bool ended = came(&call.done, WAIT_LIMIT_MS);
+	bool ended = wait_for_flag(&call.done, WAIT_LIMIT_MS);
 	wait_and_close_threads(&waiter, 1, WAIT_LIMIT_MS);
 	return closed && ended && call.waited >= 1990 && call.error == 0;
 }
@@ -359,7 +362,7 @@ static void closed_under_waits()
 	close_time = GetTickCount() - begin;
 	bool waiting = !call.done;
 	g_release = 1;
-	bool ended = came(&call.done, WAIT_LIMIT_MS);
+	bool ended = wait_for_flag(&call.done, WAIT_LIMIT_MS);
 	TEST_CHECK("CloseHandle", "a running thread's handle another thread waits on closes at once", closed && close_time < 1000);
 	TEST_CHECK("WaitForSingleObject", "a wait on a thread whose handle is closed meanwhile ends with the thread",
 		waiting && ended && call.error == 0);
@@ -429,7 +432,7 @@ static void waits_on_a_mutex()
 	Sleep(SETTLE);
 	bool still = !call.done;
 	ReleaseMutex(mutex);
-	TEST_CHECK("ReleaseMutex", "a mutex taken twice is free after the second release", still && came(&call.done, WAIT_LIMIT_MS));
+	TEST_CHECK("ReleaseMutex", "a mutex taken twice is free after the second release", still && wait_for_flag(&call.done, WAIT_LIMIT_MS));
 	wait_and_close_threads(&waiter, 1, INFINITE);
 	CloseHandle(mutex);
 }
@@ -459,7 +462,9 @@ static void many_releases()
 	CloseHandle(g_items);
 }
 
-/* seen by every thread that waits on it, and by a wait that begins after it */
+/* Checks that a thread's end wakes every thread that waits on it, and that
+   a wait that begins after the end returns. Also checks that a wait of 60 ms
+   on a running thread ends after that time. Leaves g_release at 1. */
 static void a_threads_end()
 {
 	g_release = 0;
@@ -477,7 +482,7 @@ static void a_threads_end()
 	g_release = 1;
 	for (long i = 0; i < 3; i++)
 	{
-		all = came(&calls[i].done, WAIT_LIMIT_MS) && all;
+		all = wait_for_flag(&calls[i].done, WAIT_LIMIT_MS) && all;
 		wait_and_close_threads(&waiters[i], 1, INFINITE);
 	}
 	TEST_CHECK("WaitForSingleObject", "a thread's end wakes every thread that waits on it", all);
@@ -487,6 +492,10 @@ static void a_threads_end()
 	CloseHandle(thread);
 }
 
+/* Checks that the handles of 200 threads can be closed while the threads run
+   or end. g_release must be 1, as a_threads_end leaves it, so that each
+   thread ends at once. Also checks that a wait on no handle returns with an
+   error. */
 static void threads_closed_at_once()
 {
 	bool all = true;
@@ -561,25 +570,25 @@ static void pieces_of_a_file(HANDLE file)
 
 /* Checks reads and writes across and past the end of a file, how the
    file grows, and which seeks fail. FILE must contain the 0x3000 bytes
-   that pieces_of_a_file writes. */
+   that pieces_of_a_file writes. It is 0x9000 bytes long afterward. */
 static void past_a_files_end(HANDLE file)
 {
 	DWORD count = 0;
 	test_fill(g_back, 'k', 64);
 	SetFilePointer(file, 0x3000 - 5, NULL, FILE_BEGIN);
-	bool end = ReadFile(file, g_back, 32, &count, NULL) && count == 5 && bytes_are(g_back + 5, 27, 'k');
-	TEST_CHECK("ReadFile", "across the end: the bytes there are, the buffer's rest as it was", end);
-	end = SetFilePointer(file, 0x5000, NULL, FILE_BEGIN) == 0x5000 && ReadFile(file, g_back, 32, &count, NULL) && count == 0 &&
+	bool right = ReadFile(file, g_back, 32, &count, NULL) && count == 5 && bytes_are(g_back + 5, 27, 'k');
+	TEST_CHECK("ReadFile", "across the end: the bytes there are, the buffer's rest as it was", right);
+	right = SetFilePointer(file, 0x5000, NULL, FILE_BEGIN) == 0x5000 && ReadFile(file, g_back, 32, &count, NULL) && count == 0 &&
 		GetFileSize(file, NULL) == 0x3000 && SetFilePointer(file, 0, NULL, FROM_CURRENT_POSITION) == 0x5000;
-	TEST_CHECK("SetFilePointer", "past the end: a read there gives 0, the size and the position stay", end);
-	end = WriteFile(file, g_bytes, 3, &count, NULL) && count == 3 && GetFileSize(file, NULL) == 0x5003 &&
+	TEST_CHECK("SetFilePointer", "past the end: a read there gives 0, the size and the position stay", right);
+	right = WriteFile(file, g_bytes, 3, &count, NULL) && count == 3 && GetFileSize(file, NULL) == 0x5003 &&
 		SetFilePointer(file, 0x3000, NULL, FILE_BEGIN) == 0x3000 && ReadFile(file, g_back, 0x2000, &count, NULL) &&
 		count == 0x2000 && bytes_are(g_back, 0x2000, 0);
-	TEST_CHECK("WriteFile", "past the end grows the file, with zeros between", end);
-	end = SetFilePointer(file, 0x9000, NULL, FILE_BEGIN) == 0x9000 && SetEndOfFile(file) && GetFileSize(file, NULL) == 0x9000 &&
+	TEST_CHECK("WriteFile", "past the end grows the file, with zeros between", right);
+	right = SetFilePointer(file, 0x9000, NULL, FILE_BEGIN) == 0x9000 && SetEndOfFile(file) && GetFileSize(file, NULL) == 0x9000 &&
 		SetFilePointer(file, 0x5003, NULL, FILE_BEGIN) == 0x5003 && ReadFile(file, g_back, 0x4000, &count, NULL) &&
 		count == 0x9000 - 0x5003 && bytes_are(g_back, 0x9000 - 0x5003, 0);
-	TEST_CHECK("SetEndOfFile", "grows a file with zeros (the game sizes its cache files so)", end);
+	TEST_CHECK("SetEndOfFile", "grows a file with zeros (the game sizes its cache files so)", right);
 #ifdef __ELF__
 	/* the room on the disk, which Windows gives with the length */
 	enum { CHECKPOINT = 0x40b000, SMALL_MAP_COPY = 0x5000000 };
@@ -589,19 +598,20 @@ static void past_a_files_end(HANDLE file)
 	TEST_CHECK("SetEndOfFile", "a copy of a map takes its room as it is written", copy >= 0 && copy < 0x100000);
 #endif
 	SetLastError(0);
-	end = SetFilePointer(file, 0, NULL, 9) == INVALID_SET_FILE_POINTER && GetLastError() != 0;
-	TEST_CHECK("SetFilePointer", "a method it does not know fails, with an error", end);
+	right = SetFilePointer(file, 0, NULL, 9) == INVALID_SET_FILE_POINTER && GetLastError() != 0;
+	TEST_CHECK("SetFilePointer", "a method it does not know fails, with an error", right);
 	SetFilePointer(file, 100, NULL, FILE_BEGIN);
 	LONG high = -1;
-	end = SetFilePointer(file, -200, &high, FROM_CURRENT_POSITION) == INVALID_SET_FILE_POINTER && GetLastError() != 0 &&
+	right = SetFilePointer(file, -200, &high, FROM_CURRENT_POSITION) == INVALID_SET_FILE_POINTER && GetLastError() != 0 &&
 		SetFilePointer(file, 0, NULL, FROM_CURRENT_POSITION) == 100;
-	TEST_CHECK("SetFilePointer", "a move before the start fails and moves nothing", end);
+	TEST_CHECK("SetFilePointer", "a move before the start fails and moves nothing", right);
 }
 
 /* Checks that reading a write-only file and writing a read-only file
    both fail, transfer zero bytes and set an error. Also checks that a
    read-only file keeps its size, a file handle cannot continue a search,
-   and a closed handle cannot give the file size. */
+   and a closed handle cannot give the file size. The file edges.bin must have
+   the 0x9000 bytes that past_a_files_end leaves. */
 static void the_wrong_way()
 {
 	HANDLE file = test_open("z:\\edges.bin", GENERIC_WRITE, OPEN_EXISTING);
@@ -626,7 +636,8 @@ static void the_wrong_way()
 }
 
 /* Checks that OPEN_ALWAYS preserves the file's size and TRUNCATE_EXISTING
-   empties an existing file but cannot create one. */
+   empties an existing file but cannot create one. The file edges.bin must
+   still have the 0x9000 bytes that past_a_files_end leaves. */
 static void opened_again()
 {
 	HANDLE file = test_open("z:\\edges.bin", GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS);
@@ -670,7 +681,8 @@ static long count_found(const char *pattern)
 	return count;
 }
 
-static bool make(const char *path)
+/* Create or truncate the file. Return true if both open and close succeed. */
+static bool make_empty_file(const char *path)
 {
 	HANDLE file = test_open(path, GENERIC_WRITE, CREATE_ALWAYS);
 	return file != INVALID_HANDLE_VALUE && CloseHandle(file);
@@ -679,34 +691,33 @@ static bool make(const char *path)
 #ifdef __ELF__
 #define HOST_RLIMIT_NOFILE 7
 
-/* a host that can open nothing more cannot list a folder either, so a name
-   there in another case cannot be found: the game must hear of an error,
-   not that the file (a save, say) is not there */
+/* Checks that the game hears of an error, and not that a file (a save, say)
+   is not there, when the host can open nothing more. Such a host cannot list
+   a folder either, so a name there in another case cannot be found. The exact
+   name needs no list. The files Names\Inner\File.Bin and kept.bin must be
+   on z: already. */
 static void names_with_no_descriptor()
 {
-	host_limit limits[2], none[2];
-	bool set = getrlimit(HOST_RLIMIT_NOFILE, limits) == 0;
-	none[0] = 0;
-	none[1] = limits[1];
+	host_limit limits[2] = {};
+	const bool saved = getrlimit(HOST_RLIMIT_NOFILE, limits) == 0;
+	const host_limit none[2] = {0, limits[1]};
 	SetLastError(0);
-	set = set && setrlimit(HOST_RLIMIT_NOFILE, none) == 0;
+	const bool limited = saved && setrlimit(HOST_RLIMIT_NOFILE, none) == 0;
 	DWORD attributes = GetFileAttributesA("z:\\NAMES\\inner\\FILE.BIN"), error = GetLastError();
 	DWORD exact = GetFileAttributesA("z:\\kept.bin");
-	set = setrlimit(HOST_RLIMIT_NOFILE, limits) == 0 && set;
+	const bool restored = saved && setrlimit(HOST_RLIMIT_NOFILE, limits) == 0;
 	TEST_CHECK("GetFileAttributesA", "a name in another case, the host unable to list its folder: an error, not \"not found\"",
-		set && attributes == INVALID_ATTRIBUTES && error != 0 && error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND);
-	TEST_CHECK("GetFileAttributesA", "the exact name needs no list", set && exact == FILE_ATTRIBUTE_NORMAL);
+		limited && restored && attributes == INVALID_ATTRIBUTES && error != 0 && error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND);
+	TEST_CHECK("GetFileAttributesA", "the exact name needs no list", limited && restored && exact == FILE_ATTRIBUTE_NORMAL);
 	TEST_CHECK("GetFileAttributesA", "and the other case is found again once the host can",
 		GetFileAttributesA("z:\\NAMES\\inner\\FILE.BIN") == FILE_ATTRIBUTE_NORMAL);
 }
 #endif
 
-static void names()
+/* Check that an empty path names nothing, even when the title's drive exists. */
+static void check_empty_names()
 {
 	WIN32_FILE_ATTRIBUTE_DATA data;
-	static char path[2048];
-
-	/* no name at all names nothing (not the title's own drive) */
 	CreateDirectoryA("d:\\", NULL);
 	SetLastError(0);
 	TEST_CHECK("GetFileAttributesA", "an empty name is no file and no folder",
@@ -717,70 +728,100 @@ static void names()
 		test_open("", GENERIC_READ, OPEN_EXISTING) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_PATH_NOT_FOUND);
 	TEST_CHECK("RemoveDirectoryA", "an empty name removes nothing",
 		!RemoveDirectoryA("") && GetFileAttributesA("d:\\") != INVALID_ATTRIBUTES);
+}
 
-	/* Check that names match regardless of case at every level. An exact
-	   match takes priority. The search finds three entries, including
-	   "." and ".." alongside File.Bin. */
+/* Check that names match regardless of case at every level. An exact
+   match takes priority. The search finds three entries, including
+   "." and ".." alongside File.Bin. */
+static void check_name_case()
+{
 	CreateDirectoryA("z:\\Names", NULL);
 	CreateDirectoryA("z:\\Names\\Inner", NULL);
-	make("z:\\nAMES\\iNNER\\File.Bin");
+	make_empty_file("z:\\nAMES\\iNNER\\File.Bin");
 	TEST_CHECK("GetFileAttributesA", "names match without regard to case at every level",
 		GetFileAttributesA("Z:\\NAMES\\INNER\\FILE.BIN") == FILE_ATTRIBUTE_NORMAL && count_found("z:\\names\\inner\\*.*") == 3);
+}
 
-	/* separators: at the end, twice, and of the other kind */
+/* Check trailing, repeated and mixed separators on the paths made by check_name_case. */
+static void check_path_separators()
+{
 	TEST_CHECK("GetFileAttributesA", "separators at a folder's end, and two together",
 		(GetFileAttributesA("z:\\Names\\") & FILE_ATTRIBUTE_DIRECTORY) && GetFileAttributesA("z:\\Names\\") != INVALID_ATTRIBUTES &&
 		GetFileAttributesA("z:\\\\Names\\\\Inner\\\\File.Bin") == FILE_ATTRIBUTE_NORMAL);
 	TEST_CHECK("GetFileAttributesA", "the host's separator in a console path",
 		GetFileAttributesA("z:/Names\\Inner/File.Bin") == FILE_ATTRIBUTE_NORMAL);
 	TEST_CHECK("FindFirstFileA", "a search with the host's separator after a console one", count_found("z:\\Names\\Inner/*.bin") == 1);
+}
 
-	/* "." and "..": inside the drive, and never out of it */
+/* Check that "." and ".." work inside a drive and cannot escape its root. */
+static void check_dot_components()
+{
 	TEST_CHECK("GetFileAttributesA", "\"..\" and \".\" inside a path",
 		GetFileAttributesA("z:\\Names\\.\\Other\\..\\Inner\\File.Bin") == FILE_ATTRIBUTE_NORMAL);
-	make("z:\\Names\\..\\..\\..\\kept.bin");
+	make_empty_file("z:\\Names\\..\\..\\..\\kept.bin");
 	TEST_CHECK("CreateFileA", "\"..\" past the drive's root stays on the drive", GetFileAttributesA("z:\\kept.bin") == FILE_ATTRIBUTE_NORMAL);
 #ifdef __ELF__
 	names_with_no_descriptor();
 #endif
-	make("z:\\..\\d\\out.bin");
+	make_empty_file("z:\\..\\d\\out.bin");
 	TEST_CHECK("CreateFileA", "\"..\" reaches no other drive's folder", GetFileAttributesA("d:\\out.bin") == INVALID_ATTRIBUTES);
+}
 
-	/* a search's pattern: brackets are letters like any other */
-	make("z:\\Names\\[a]b.bin");
-	make("z:\\Names\\ab.bin");
+/* Check literal brackets, single-character matches and stars in search patterns. */
+static void check_search_patterns()
+{
+	make_empty_file("z:\\Names\\[a]b.bin");
+	make_empty_file("z:\\Names\\ab.bin");
 	TEST_CHECK("FindFirstFileA", "brackets in a pattern stand for themselves",
 		count_found("z:\\Names\\[a]*.bin") == 1 && test_same(g_found_name, "[a]b.bin"));
 	TEST_CHECK("FindFirstFileA", "one letter for each question mark", count_found("z:\\Names\\?b.bin") == 1 && count_found("z:\\Names\\?.bin") == 0);
 	TEST_CHECK("FindFirstFileA", "stars that must go back over a name", count_found("z:\\Names\\*b*.b*n") == 2);
+}
 
-	/* long names */
-	{
-		test_copy(path, "z:\\Names\\");
-		unsigned long at = test_length(path);
-		test_fill(path + at, 'n', 200);
-		path[at + 200] = 0;
-		TEST_CHECK("CreateFileA", "a name of 200 letters", make(path) && GetFileAttributesA(path) == FILE_ATTRIBUTE_NORMAL && DeleteFileA(path));
-		test_fill(path + at, 'n', 300);
-		path[at + 300] = 0;
-		SetLastError(0);
-		TEST_CHECK("CreateFileA", "a name no host folder can hold fails as a bad name",
-			test_open(path, GENERIC_WRITE, CREATE_ALWAYS) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_INVALID_NAME);
-		for (unsigned long i = at; i < 1900; i++)
-			path[i] = i % 100 ? 'n' : '\\';
-		path[1900] = 0;
-		SetLastError(0);
-		TEST_CHECK("GetFileAttributesA", "a path too long to map fails as a bad name",
-			GetFileAttributesA(path) == INVALID_ATTRIBUTES && GetLastError() == ERROR_INVALID_NAME);
-	}
+/* Check a long filename, an oversized component and a path too long to map. */
+static void check_long_names()
+{
+	static char path[2048];
+	test_copy(path, "z:\\Names\\");
+	unsigned long at = test_length(path);
+	test_fill(path + at, 'n', 200);
+	path[at + 200] = 0;
+	TEST_CHECK("CreateFileA", "a name of 200 letters",
+		make_empty_file(path) && GetFileAttributesA(path) == FILE_ATTRIBUTE_NORMAL && DeleteFileA(path));
+	test_fill(path + at, 'n', 300);
+	path[at + 300] = 0;
+	SetLastError(0);
+	TEST_CHECK("CreateFileA", "a name no host folder can hold fails as a bad name",
+		test_open(path, GENERIC_WRITE, CREATE_ALWAYS) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_INVALID_NAME);
+	for (unsigned long i = at; i < 1900; i++)
+		path[i] = i % 100 ? 'n' : '\\';
+	path[1900] = 0;
+	SetLastError(0);
+	TEST_CHECK("GetFileAttributesA", "a path too long to map fails as a bad name",
+		GetFileAttributesA(path) == INVALID_ATTRIBUTES && GetLastError() == ERROR_INVALID_NAME);
+}
 
-	/* a name below a file */
+/* Check that kept.bin cannot serve as a folder and that each delete call rejects the wrong type. */
+static void check_file_and_folder_types()
+{
 	SetLastError(0);
 	TEST_CHECK("CreateFileA", "a name below a file is a path not found",
 		test_open("z:\\kept.bin\\x.bin", GENERIC_READ, OPEN_EXISTING) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_PATH_NOT_FOUND);
 	TEST_CHECK("DeleteFileA", "leaves a folder alone", !DeleteFileA("z:\\Names") && GetLastError() == ERROR_ACCESS_DENIED);
 	TEST_CHECK("RemoveDirectoryA", "leaves a file alone",
 		!RemoveDirectoryA("z:\\kept.bin") && GetFileAttributesA("z:\\kept.bin") != INVALID_ATTRIBUTES);
+}
+
+/* Run in order. The later checks use the Names folder and kept.bin made here. */
+static void names()
+{
+	check_empty_names();
+	check_name_case();
+	check_path_separators();
+	check_dot_components();
+	check_search_patterns();
+	check_long_names();
+	check_file_and_folder_types();
 }
 
 /* ---- the clock, from several threads ---- */

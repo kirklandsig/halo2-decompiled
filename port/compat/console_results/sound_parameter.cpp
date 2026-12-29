@@ -1,7 +1,7 @@
 // Check the signed 24-bit fixed-point encoding of a sound effect parameter. The port replaces the
 // console's assembly multiplications with C++ and must leave the floating-point stack unchanged.
 
-#include "../../../src/sound_dsp_fixed_point.cpp"
+#include "../../../src/sound/sound_dsp_fixed_point.cpp"
 #include "check.h"
 
 /* Return the tag word that records which floating-point registers are empty.

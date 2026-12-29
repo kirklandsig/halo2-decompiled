@@ -18,7 +18,11 @@
 
    Offline, the port's stand-ins must answer as the notes beside each
    group say; read the callers named there before changing one. The
-   native families (built with PORT_ONLINE_NATIVE) have a "Natively" note as well. */
+   native families (built with PORT_ONLINE_NATIVE) have a "Natively" note as well.
+
+   Start at XNetGetEthernetLinkStatus in the note on the secure network
+   layer. Its answer decides whether the game starts the transport and so
+   reaches most of the other calls. */
 #ifndef PORT_XTL_NET_H
 #define PORT_XTL_NET_H
 
@@ -291,10 +295,12 @@ typedef struct port_xnet_startup_params
    - The game takes only an address whose first byte is 0 as a peer's
      (transport_address_to_secure_xnet_ip 0x7aec0) and treats 127.0.0.1 as its own
      (network_session_join 0x59e50, network_observer_answer_connect_request). XNetXnAddrToInAddr needs a
-     registered key; for the machine's own console address it gives
-     127.0.0.1, and for any other with a host address a secure address
-     0.x.y.z of the port's own, one per peer (40 at most), now under that
-     key. XNetInAddrToXnAddr turns a secure address back into the peer's
+     registered key. It gives 127.0.0.1 for the machine's own console
+     address. For another machine, the first byte of its host address
+     must be between 1 and 223. The port gives each peer a secure
+     address of its own, 0.x.y.z, under the registered key. It can keep
+     up to 40 peers. The call fails if a new peer needs a slot and
+     none is available. XNetInAddrToXnAddr turns a secure address back into the peer's
      console address and key identifier, as transport_security_resolve_address 0x7ab60 needs,
      and fails (clearing both) for anything else. A peer the port has only
      received from is known from the header of its datagrams, when its key
@@ -311,8 +317,9 @@ typedef struct port_xnet_startup_params
      127.0.0.1; for anything else, 1 and 0.
    - XNetUnregisterInAddr closes the connection behind a secure address on the
      console. The port's peers have none to close, and another session may still
-     use the address, so it changes nothing. It returns 0 for a known peer's
-     address and 1 for anything else (no caller reads it). */
+     use the address, so it stays valid; the port only notes that the game needs
+     the peer no more. It returns 0 for a known peer's address and 1 for
+     anything else (no caller reads it). */
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -329,9 +336,11 @@ int __stdcall XNetInAddrToXnAddr(IN_ADDR address, XNADDR *result, XNKID *kid);
 int __stdcall XNetTsAddrToInAddr(const TSADDR *address, DWORD service, const XNKID *kid, IN_ADDR *result);
 int __stdcall XNetConnect(IN_ADDR address);
 int __stdcall XNetUnregisterInAddr(IN_ADDR address);
-/* the game maps 0, 1, 2 and 3 to its own states (transport_security_get_connect_status 0x7acf0);
-   only 2 lets a peer's connection request through (network_observer_answer_connect_request
-   0x785d0), so offline any other value will do */
+/* Gives the state of the connection to a secure address: 0 idle, 1 pending,
+   2 connected, 3 lost (transport_security_get_connect_status 0x7acf0 maps
+   them to the game's own states). Only 2 lets a peer's connection request
+   through (network_observer_answer_connect_request 0x785d0), so offline any
+   other value will do. */
 DWORD __stdcall XNetGetConnectStatus(IN_ADDR address);
 #ifdef __cplusplus
 }
@@ -374,8 +383,8 @@ typedef struct port_xnqos
 
 /* XNetQosListen's last argument (network_session_set_key 0x5fb00 passes 1,
    network_session_release_key 0x5fb60 passes 0x10; session_listing_update_probe_reply also
-   passes 5 and 9, which are these flags combined with others it writes as
-   numbers) */
+   passes 5 and 9: flag 1 with its own k_probe_listen_set_data, 4, or
+   k_probe_listen_set_bandwidth, 8) */
 #define XNET_QOS_LISTEN_ENABLE 0x01
 #define XNET_QOS_LISTEN_RELEASE 0x10
 
@@ -396,10 +405,12 @@ typedef struct port_xnqos
    0x7b7b0 needs the contacted flag) and releases it. For the others,
    each machine answers probes itself on the game port
    1002 (unused by the game) plus the port base. XNetQosListen keeps a
-   listener per key: flag 1 starts it (0 even if the port is busy;
-   session_listing_update_probe_reply needs 0), 4 sets the data to answer with (its 5, up
-   to cfgQosDataLimitDiv4 0xff times 4 = 0x3fc bytes, its buffer's size),
-   8 the rate (its 9), 0x10 stops it. XNetQosLookup schedules up to 16
+   listener per key. Flag 1 starts it and returns 0 even if the port is
+   busy, because session_listing_update_probe_reply needs 0. Flag 4 sets
+   the data to answer with, up to 0x3fc bytes (cfgQosDataLimitDiv4 0xff
+   times 4, the size of that function's buffer). Flag 8 sets the rate.
+   That function adds flag 1 to both, which makes 5 and 9. Flag 0x10 stops
+   the listener. XNetQosLookup schedules up to 16
    probes per target over most of a second. network_observer_channel_update_qos_lookup
    0x77480 asks for 8. A request for zero probes asks for data alone
    (session_state_joining_update_lookup 0x6f4b0). The port repeats that

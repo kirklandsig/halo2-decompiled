@@ -2,6 +2,7 @@
    Start at present_parameters for device setup and load_own_program for the test vertex program.
    begin_pixel_count starts a visibility test. The sections below the vertex program cover random
    numbers, the order of texels in a swizzled texture, reading pixels back and sampling textures.
+   The last part, from the texture modes on, names the words of a pixel program. Start there at show_register.
    test.h supplies the checks and includes the device's own counts. */
 #ifndef PORT_GRAPHICS_TEST_DRAWING_H
 #define PORT_GRAPHICS_TEST_DRAWING_H
@@ -11,7 +12,9 @@
 #include "graphics_visibility.h"
 #include "graphics_pixel.h"
 
-/* like render_device_configure's block for a display of this size, but with discard and immediate presentation */
+/* Returns the parameters for a device with a lockable 32-bit back buffer of this size and a 24-bit depth buffer with
+   stencil. They are like render_device_configure's block for a display of this size, but with discard and immediate
+   presentation. */
 static inline D3DPRESENT_PARAMETERS present_parameters(DWORD width, DWORD height)
 {
 	D3DPRESENT_PARAMETERS parameters;
@@ -64,7 +67,8 @@ static inline void begin_pixel_count(void *device)
 /* ---- a vertex program of the test's own ----
 
    The game's programs end with the same steps (g_vertex_shader_builtin_code), so these do: the
-   corner's place times constant 10 over its w, plus constant 11. An instruction is four words. */
+   corner's place times constant 10 over its w, plus constant 11. An instruction is four words.
+   The first comment of graphics_program.c lists the fields of those words by their bits. */
 
 enum
 {
@@ -159,10 +163,21 @@ static inline void set_window_constants(float width, float height, float depth_s
 #define DEPTH_STEPS 16777215.0f      /* the largest depth in 24 bits */
 
 /* Undo the 640 by 480 window transform for x and y, so that whole coordinates lie on the edges of pixels. Supply z and w in
-   clip coordinates. */
+   clip coordinates. PLACE gets the four numbers that a vertex program takes. */
+static inline __attribute__((always_inline)) void place_in_window(float place[4], float x, float y, float clip_z, float w)
+{
+	place[0] = (x - 320.5f) * w / 320.0f;
+	place[1] = (y - 240.5f) * w / -240.0f;
+	place[2] = clip_z;
+	place[3] = w;
+}
+
+/* Send the place from place_in_window as the position of an immediate vertex. The position completes the vertex. */
 static inline __attribute__((always_inline)) void set_window_vertex(float x, float y, float clip_z, float w)
 {
-	D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (x - 320.5f) * w / 320.0f, (y - 240.5f) * w / -240.0f, clip_z, w);
+	float place[4];
+	place_in_window(place, x, y, clip_z, w);
+	D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, place[0], place[1], place[2], place[3]);
 }
 
 /* Set the test program's color input before sending the position that completes the vertex. */
@@ -422,9 +437,9 @@ static inline __attribute__((always_inline)) constexpr DWORD combiner_inputs(DWO
 }
 
 /* Sets up and selects a pixel program that shows register `reg` through the final combiner alone.
-   The register can hold a texture sample or the vertex color. dot_mapping is for the modes that take dot products.
-   compare is the word for modes that compare the texture coordinates with 0. The device supports none of these and only
-   counts the draws whose word is not 0, which is what passed_test.cpp gives it for. */
+   The register can hold a texture sample or the vertex color. dot_mapping selects the mapping for dot products.
+   compare specifies how to compare texture coordinates with zero. The device supports no such comparisons.
+   It only counts draws with a nonzero compare word. passed_test.cpp supplies one to test that count. */
 static inline void show_register(D3DPIXELSHADERDEF *program, DWORD modes, DWORD reg, DWORD dot_mapping = 0, DWORD compare = 0)
 {
 	memset(program, 0, sizeof(*program));

@@ -43,9 +43,11 @@ import time
 
 MARK = "PORT_RUN_MARK"
 LIMIT = "HALO2_PORT_WINDOWS_SECONDS"
-# the start-up ends a program whose exit-time functions hang after 15 s
+# Seconds to wait after each request to exit. This is longer than the 15 s after which
+# the start-up (start_exit.h) ends a program whose exit-time functions hang.
 PATIENCE = 20
-# the least time after the limit before the program's own default limit
+# The program's own time limit is at least this many seconds later than this script's,
+# unless it is set already. It ends the program in case this script is stopped.
 LIMIT_AFTER = 3 * PATIENCE
 # Wine's own programs, which serve every program of the Wine folder and stay
 # after the one that made Wine start them
@@ -56,6 +58,8 @@ SERVICES = {"services.exe", "winedevice.exe", "plugplay.exe", "svchost.exe", "rp
 # status is the 32-bit Windows exit status, or None if unknown.
 # seconds excludes time spent asking the program to exit.
 # left lists remaining processes as (id, name) pairs.
+# In Process, files holds the paths of the files the process has mapped.
+# They show whether it runs one of the port's programs.
 Result = collections.namedtuple("Result", "how status seconds left")
 Process = collections.namedtuple("Process", "id name files")
 
@@ -151,7 +155,7 @@ def run(words, seconds, out, folder=None, settings=None, patience=PATIENCE, size
     desktop = [wine, "explorer", "/desktop=%s,%s,null" % (mark, size)]
 
     def ended(limit):
-        """Return True if the launcher and all port programs exit within LIMIT seconds
+        """Return True if the launcher and all port programs exit within limit seconds
         and the batch file writes the status or no marked processes remain.
         Wine's launcher can exit before the batch file starts the program.
         Once the status file exists, helpers alone do not keep this wait going.

@@ -2,8 +2,8 @@
 // The message gives the instance, the breakable index and the collision surface index.
 // The game needs the right surface because it follows that surface's edges.
 
-#include "../../../src/simulation_damage_events_apply.cpp"
-#include "../../../src/breakable_surface_groups.cpp"
+#include "../../../src/network/simulation/simulation_damage_events_apply.cpp"
+#include "../../../src/network/simulation/breakable_surface_groups.cpp"
 #include "limits.h"
 
 enum { SURFACES = 3, BREAKABLE_INDEX = 4 };
@@ -14,13 +14,16 @@ short g_scenario_loaded_structure;
 
 static long shown;
 void __stdcall breakable_surface_play_effects(long, long, s_surface_shatter_event const *, long) { shown++; }
+/* The game only asks whether the damage has a tag, so any address will do. */
 void *cache_tag_get_in_group(long, long) { return &shown; }
 
 static s_bsp3d outside;
 static s_structure_bsp_tag level;
 static s_breakable_surface_state state;
 
-/* Counts effects for a hit identified by instance, breakable index and collision surface index. */
+/* Returns how many times the game plays the effects for a hit on this surface. instance is a placed copy of
+   geometry, or NONE for the structure itself. collision_surface_index is the surface's place in that geometry.
+   breakable_index is the number that the map gives the surface among those that can break. */
 static long shows(long instance, long breakable_index, long collision_surface_index)
 {
 	static c_breakable_surface_damage_event_definition definition;

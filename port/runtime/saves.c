@@ -1,8 +1,9 @@
 /* port/runtime/saves.c: writes and recovers the files inside a save.
    The game overwrites a file and writes its signature last. The runtime
    normally directs those writes to a numbered .port-new- file beside the
-   original. It flushes the new file, renames it to .port-whole and then
-   gives it the original file's name.
+   original, the side file. At close it flushes the side file and renames it
+   to .port-whole, a name that says that the file is complete. Then it gives
+   it the original file's name.
 
    Start with port_save_open. At close, port_side_finish tries to put the
    new file in place and port_save_file_end handles the result.
@@ -35,8 +36,9 @@
 #include "monotonic.h"
 #include "save_folders.h"
 
-/* another program may be in the way of a rename, or have a file open: so long
-   a call is tried again */
+/* Another program may be in the way of a rename, or have a file open. A call
+   is tried again for up to PORT_SAVE_HELD_MS, with a pause of
+   PORT_SAVE_AGAIN_MS before each new try. */
 #define PORT_SAVE_HELD_MS 1000
 #define PORT_SAVE_AGAIN_MS 20
 /* so many such waits for a new save that can be neither renamed nor copied */
@@ -62,9 +64,13 @@ int port_file_of_save(const char *host_path)
 	return port_is_there(stat(path, &status)) != 0;
 }
 
+/* Writes the path of this program's side file for HOST_PATH into SIDE. The
+   number at its end is made at the first call, from the process id and the
+   clock. It stays the same until the program ends, so a later call gives the
+   same path again. */
 static void port_side_name(const char *host_path, char *side, size_t size)
 {
-	static unsigned long number; /* threads that make it at once use the first number that takes */
+	static unsigned long number; /* 0 until it is made; if several threads make one at once, all use the one stored first */
 	if (!__atomic_load_n(&number, __ATOMIC_RELAXED))
 	{
 		struct timespec now;
@@ -98,9 +104,9 @@ static int port_file_copy(int from, int to)
 	return e;
 }
 
-/* a file's name on the disk, as its last rename left it, and what was done
-   to its folder before that. Linux has a call for the folder; Windows takes
-   a file's name along with a flush of the file */
+/* Flushes a file's name to the disk, as its last rename left it, and what was
+   done to its folder before that. Linux has a call for the folder; Windows
+   takes a file's name along with a flush of the file. */
 static void port_name_flush(const char *host_path)
 {
 #ifndef _WIN32
@@ -118,8 +124,10 @@ static void port_name_flush(const char *host_path)
 #endif
 }
 
-/* Renames a file, and tries again until the given time while another program may be in the way.
-   EPERM is not waited for: a folder on a server gives it that never puts one file in another's place. */
+/* Renames a file and returns 0 on success or the error number on failure.
+   Retry until the given time if another program may be in the way.
+   Do not retry EPERM. A folder on a server can give this error whenever
+   one file would replace another. */
 int port_rename_until(const char *from, const char *to, int64_t until)
 {
 	while (rename(from, to) != 0)
@@ -132,8 +140,10 @@ int port_rename_until(const char *from, const char *to, int64_t until)
 	return 0;
 }
 
-/* a whole file, on the disk, in the place of the game's: 0, or errno's
-   number, and then the whole one is still there */
+/* Puts a whole file, which is flushed to the disk already, in the place of the
+   game's. It tries to rename the file until the given time. If that fails it
+   copies the bytes over the game's file and then removes the whole one.
+   Returns 0, or errno's number, and then the whole one is still there. */
 static int port_whole_in_place(const char *whole, const char *host_path, int64_t until)
 {
 	struct stat status;
@@ -252,7 +262,8 @@ static int port_is_at_least_as_new(const struct stat *made, const struct stat *t
 
 /* Returns 1 if the side file should replace the target, 0 if it should
    not, or -1 if we cannot tell because a file cannot be read.
-   If is_whole is set, the second name tells us the file is complete.
+   If is_whole is set, the new file has the name .port-whole, which tells us
+   that it is complete.
    A numbered file must pass the signature check.
    Either can replace a missing target or a regular file that fails the
    signature check. A later timestamp protects a signed target. A tie alone does not.
@@ -287,7 +298,8 @@ static int port_new_is_last(const char *path_of_new_file, const char *host_path,
    port_new_is_last allows it. Return 0 and put the game's path in newest if no
    replacement is pending. Return 1 and put the .port-whole path in newest
    if the replacement still waits, as when another program holds a file
-   open. Return -1 if we cannot tell whether to replace the game's file. */
+   open. Return -1 if we cannot tell whether to replace the game's file.
+   The .port-whole path is in newest then too. */
 static int port_file_settle(const char *host_path, char *newest, size_t size)
 {
 	struct stat status;
@@ -333,7 +345,11 @@ static int port_side_settle(const char *side, const char *host_path)
 	return -1;
 }
 
-/* Puts what ended programs left in its place, each file on its own: one that cannot go stops no other. */
+/* Recovers saves from numbered side files and .port-whole files in the folder.
+   Skip paths that do not fit the buffers. Try each remaining file even
+   if another one fails. Return -1 if a check finds that a newer file may
+   still be waiting or the folder cannot be read. Return 0 otherwise,
+   including when the folder is missing. */
 int port_save_settle(const char *folder)
 {
 	const size_t end = sizeof(PORT_SAVE_WHOLE) - 1;
@@ -513,8 +529,13 @@ static int port_side_open(struct port_file *file, const char *host_path, const c
 		from = port_old_open(host_path, status.st_mode);
 		if (from >= 0 && strcmp(newest, host_path) != 0)
 		{
-			close(from);
-			from = open(newest, O_RDONLY | O_CLOEXEC);
+			/* (a waiting file that port_file_settle could not tell of may not be there) */
+			const int waiting = open(newest, O_RDONLY | O_CLOEXEC);
+			if (waiting >= 0 || errno != ENOENT)
+			{
+				close(from);
+				from = waiting;
+			}
 		}
 		if (from < 0)
 			return -1;
@@ -538,9 +559,9 @@ static int port_side_open(struct port_file *file, const char *host_path, const c
 
 /* Tries to replace the game's file with the closed, flushed side file.
    Returns 0 on success or an error number on failure.
-   A virus scanner may block reads and renames for seconds. Retry up to
-   PORT_SAVE_TURNS times while the file still has its numbered name.
-   Once it has its second name, the game can read the new save even if
+   A virus scanner may block reads and renames for seconds. Make up to
+   PORT_SAVE_TURNS attempts while the file still has its numbered name.
+   Once it is named .port-whole, the game can read the new save even if
    the final replacement fails. */
 static int port_side_commit(const char *side, const char *host_path)
 {
@@ -617,7 +638,9 @@ int port_save_open(struct port_file *file, const char *host_path, int open_flags
 	return descriptor;
 }
 
-/* Remove a waiting replacement too, or the deleted save would return. */
+/* Removes what waits beside a file of a save that is to be deleted: its
+   .port-whole file and this program's side file. Otherwise the deleted save
+   would return. */
 void port_save_remove_waiting(const char *host_path)
 {
 	if (port_file_of_save(host_path))
@@ -630,6 +653,11 @@ void port_save_remove_waiting(const char *host_path)
 	}
 }
 
+/* Puts the side file of a save, flushed and closed, in the place of the game's
+   file. ERROR is the error number of what failed before, or 0. If there is one,
+   or a write failed (file->failed), the side file is removed instead, the old
+   save stays and ERROR is returned as it is. Else returns 0 or the error number
+   of the replacement. */
 int port_side_finish(struct port_file *file, int error)
 {
 	char side[PORT_SAVE_PATH_SIZE];
@@ -641,6 +669,9 @@ int port_side_finish(struct port_file *file, int error)
 	return error;
 }
 
+/* Gives up the room kept for a full disk, if this file has a side file and may
+   use that room. Returns 1 if there was any: the call that found the disk full
+   can be tried again. */
 int port_save_release_room(struct port_file *file)
 {
 	return file->side_target && file->may_have_room && port_save_room_give(file->side_target);

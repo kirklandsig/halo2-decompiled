@@ -241,11 +241,11 @@ class Run:
 @pytest.mark.parametrize('difficult', [False, True])
 def test_contact_time_search(solver_images, precision, overflow, mutate, difficult):
     retail, compiled, mapping = solver_images
-    entries = [0x317950, symbol(mapping, 'c_havok_island_collision_detection::havok_narrow_phase_search_pairs')]
+    entries = [0x317950, symbol(mapping, 'c_physlib_island_collision_detection::physlib_narrow_phase_search_pairs')]
     globals_ = [(0x480118, 0x480154, 0x480158),
-                tuple(symbol(mapping, name) for name in ('g_havok_memory_allocator', 'g_havok_timing_buffer_cursor', 'g_havok_timing_buffer_limit'))]
-    names = {'minimum': 'havok_contacts_minimum_distance', 'bisect': 'c_havok_contact_time_search::havok_pair_search_contact_time',
-             'construct': 's_havok_stack_contact_array::s_havok_stack_contact_array', 'destroy': 's_havok_stack_contact_array::~s_havok_stack_contact_array'}
+                tuple(symbol(mapping, name) for name in ('g_physlib_memory_allocator', 'g_physlib_timing_buffer_cursor', 'g_physlib_timing_buffer_limit'))]
+    names = {'minimum': 'physlib_contacts_minimum_distance', 'bisect': 'c_physlib_contact_time_search::physlib_pair_search_contact_time',
+             'construct': 's_physlib_stack_contact_array::s_physlib_stack_contact_array', 'destroy': 's_physlib_stack_contact_array::~s_physlib_stack_contact_array'}
     helpers = [dict(zip((0x3163c0, 0x316460, 0x317060, 0x317100), names)),
                {symbol(mapping, name): kind for kind, name in names.items()}]
     coverage = set()

@@ -14,8 +14,12 @@
 
    Start at first_start. It calls start_with_question for "ask" and
    "ask:NAME". For a plain file name it calls start_with_file, which uses
-   the file without asking or saving the choice for next time. A plain
-   folder name or no setting leaves the drive unchanged.
+   the file without asking or saving the choice for next time. If that name
+   is an image whose files an earlier start has copied, and
+   HALO2_PORT_COPY_IMAGE is on, start_with_copied plays from the copy
+   (is_copied_before), even when the image is gone. copied-from.txt beside
+   the copied files says which image they are from. A plain folder name or
+   no setting leaves the drive unchanged.
 
    The player chooses a disc image or default.xbe in the folder that holds the
    disc's files (ask_player.c). For an image, port_disc_image_check first
@@ -69,7 +73,8 @@
 #define ASK "ask"
 #define SPEAKER "port link: "
 #define COPY_SPEAKER "port link: disc image: "
-#define REMEMBERED "data-folder.txt"
+#define REMEMBERED "data-folder.txt" /* the player's choice, beside the saves */
+#define COPIED_FROM "copied-from.txt" /* beside an image's files: the image whose files are all there */
 
 enum
 {
@@ -110,6 +115,25 @@ static int is_file(const char *path)
 	return stat(path, &status) == 0 && S_ISREG(status.st_mode);
 }
 
+/* the last part of a name: a file's name without its folder */
+static const char *last_name(const char *path)
+{
+	const char *last = path + strlen(path);
+	while (last > path && !strchr(SEPARATORS, last[-1]))
+		last--;
+	return last;
+}
+
+/* Cuts the separators at a folder's end off, but for the one of a disk ("C:\", "/"). With two in a row before the next
+   name, a network share's own folder ("\\server\share\") may not be found. */
+static void cut_separators(char *path)
+{
+	size_t length = strlen(path);
+	while (length > 1 && strchr(SEPARATORS, path[length - 1]) && path[length - 2] != ':')
+		length--;
+	path[length] = 0;
+}
+
 /* cuts a name's last part off: what is left is the folder it is in */
 static void cut_last(char *path)
 {
@@ -118,11 +142,9 @@ static void cut_last(char *path)
 		length--;
 	while (length && !strchr(SEPARATORS, path[length - 1]))
 		length--;
-	while (length > 1 && strchr(SEPARATORS, path[length - 1]) && path[length - 2] != ':')
-		length--;
-	if (length)
-		path[length] = 0;
-	else
+	path[length] = 0;
+	cut_separators(path);
+	if (!length)
 		strcpy(path, ".");
 }
 
@@ -149,17 +171,10 @@ static int has_folder(const char *folder, const char *name)
    Both tests ignore case. Returns 0 and leaves path unchanged otherwise. */
 static int is_copy(char *path)
 {
-	char name[NAME];
-	size_t first, last;
 	if (has_folder(path, "maps"))
 		return 1;
 	/* the maps folder itself: its name says so, not another folder's beside it */
-	for (last = strlen(path); last && strchr(SEPARATORS, path[last - 1]); last--)
-		;
-	for (first = last; first && !strchr(SEPARATORS, path[first - 1]); first--)
-		;
-	snprintf(name, sizeof(name), "%.*s", (int)(last - first), path + first);
-	if (strcasecmp(name, "maps") != 0)
+	if (strcasecmp(last_name(path), "maps") != 0)
 		return 0;
 	cut_last(path);
 	return 1;
@@ -173,14 +188,14 @@ static void mark_image(const struct port_disc_image *image, char *mark, size_t s
 	snprintf(mark, size, "image %lld %llx", image->length, image->list_sum);
 }
 
-/* Reads the copy of last time. The first line of the file is its name, the second an image's mark. Returns true if the file has
-   a name. */
-static int remembered(struct game_copy *copy)
+/* Reads a note from a file in a folder. The first line is the name of a folder or an image, the second an image's mark. The
+   notes are data-folder.txt (REMEMBERED) and copied-from.txt (COPIED_FROM). Returns true if the file has a name. */
+static int read_note(const char *folder, const char *file, struct game_copy *copy)
 {
 	char path[NAME + 32], text[NAME + 80], *end;
 	long got;
 	int fd;
-	snprintf(path, sizeof(path), "%s/" REMEMBERED, root);
+	snprintf(path, sizeof(path), "%s/%s", folder, file);
 	fd = open(path, O_RDONLY);
 	if (fd < 0)
 		return 0;
@@ -194,29 +209,19 @@ static int remembered(struct game_copy *copy)
 	return snprintf(copy->name, sizeof(copy->name), "%s", text) > 0;
 }
 
-/* Asks the disk to store the file's bytes before the file gets its name.
-   This keeps a power failure from leaving a name without the bytes.
-   Returns true if fsync succeeds or reports EINVAL or EBADF. Some network
-   folders lack this operation and store the bytes in their own time. */
-static int on_the_disk(int fd)
-{
-	return fsync(fd) == 0 || errno == EINVAL || errno == EBADF;
-}
-
-/* Saves the chosen game folder in data-folder.txt beside the saves.
-   Writes a temporary file first so a full disk leaves the old choice intact. */
-static void remember(const struct game_copy *copy)
+/* Writes a note that read_note can read. The folder has to be there. Says nothing if the note cannot be written.
+   Writes a temporary file first so a full disk leaves the old note intact. */
+static void write_note(const char *folder, const char *file, const struct game_copy *copy)
 {
 	char path[NAME + 32], part[NAME + 40], text[NAME + 80];
 	int fd, good, length;
-	port_disc_folders(root);
-	snprintf(path, sizeof(path), "%s/" REMEMBERED, root);
+	snprintf(path, sizeof(path), "%s/%s", folder, file);
 	snprintf(part, sizeof(part), "%s.part", path);
 	length = snprintf(text, sizeof(text), *copy->mark ? "%s\n%s\n" : "%s\n", copy->name, copy->mark);
 	fd = open(part, O_WRONLY | O_CREAT | O_TRUNC, 0666);
 	if (fd < 0)
 		return;
-	good = write(fd, text, (size_t)length) == length && on_the_disk(fd);
+	good = write(fd, text, (size_t)length) == length && port_disc_flushed(fd);
 	if (close(fd) != 0 || !good || rename(part, path) != 0)
 		unlink(part);
 }
@@ -264,38 +269,22 @@ static void make_whole(char *name, size_t size)
 #endif
 }
 
-/* Puts the copy's name into the environment, where the runtime looks for drive D. */
-static void set_drive_d_setting(const char *name)
-{
-#ifdef _WIN32
-	char setting[NAME + 32];
-	snprintf(setting, sizeof(setting), DATA_SETTING "=%s", name);
-	_putenv(setting);
-#else
-	setenv(DATA_SETTING, name, 1);
-#endif
-}
-
-/* Use the chosen copy as drive D, making its name absolute when possible. */
+/* Use the chosen copy as drive D, making its name absolute when possible. The runtime looks for it in the environment. */
 static void set_drive_d(struct game_copy *chosen)
 {
 	make_whole(chosen->name, sizeof(chosen->name));
-	set_drive_d_setting(chosen->name);
+	setenv(DATA_SETTING, chosen->name, 1);
 }
 
-/* a file's name without its folder */
-static const char *last_name(const char *path)
-{
-	const char *last = path + strlen(path);
-	while (last > path && !strchr(SEPARATORS, last[-1]))
-		last--;
-	return last;
-}
-
-/* Copies an image's files to disc_folder, and says how far it is. Answers as take. */
+/* Copies an image's files to disc_folder and reports progress.
+   Sets copy->name to the destination folder. On success, records the
+   source image in copied-from.txt if possible and returns 0.
+   Returns -1 on failure or 1 if the player stops the copy.
+   In either case, why gets a message for the player. */
 static int copy_image(const struct port_disc_image *image, const char *name, struct game_copy *copy, char *why, size_t why_size)
 {
 	static char fault[PORT_DISC_WHY], text[2 * NAME + 512];
+	static struct game_copy from;
 	int answer;
 	snprintf(copy->name, sizeof(copy->name), "%s", disc_folder);
 	snprintf(text, sizeof(text), "the game's files (%.1f GB) are copied from %s to %s. That is done once and takes some minutes; "
@@ -307,7 +296,12 @@ static int copy_image(const struct port_disc_image *image, const char *name, str
 	answer = port_disc_image_copy(image, disc_folder, say_progress, NULL, fault, sizeof(fault));
 	port_progress_end();
 	if (answer == 0)
+	{
 		port_host_player_note(COPY_SPEAKER, "all files are copied, and whole");
+		snprintf(from.name, sizeof(from.name), "%s", name);
+		mark_image(image, from.mark, sizeof(from.mark));
+		write_note(disc_folder, COPIED_FROM, &from);
+	}
 	else if (answer < 0)
 		snprintf(why, why_size, "%s", fault);
 	else
@@ -363,6 +357,7 @@ static int take(const char *name, int chosen_now, struct game_copy *copy, char *
 	snprintf(copy->name, sizeof(copy->name), "%s", name);
 	if (is_folder(name))
 	{
+		cut_separators(copy->name);
 		if (is_copy(copy->name))
 			return 0;
 		snprintf(why, why_size, "There is no maps folder in %s.", name);
@@ -445,7 +440,7 @@ static int copy_tree(const char *from, const char *to)
 		failed = got < 0 || write(out, block, (size_t)got) != got;
 	close(in);
 	/* (on the disk before the folder has its name: that says it is whole) */
-	failed = failed || (out >= 0 && !on_the_disk(out));
+	failed = failed || (out >= 0 && !port_disc_flushed(out));
 	if (out < 0 || close(out) != 0 || failed)
 		return -1;
 	return 0;
@@ -634,7 +629,11 @@ static int find_places(void)
 	return 0;
 }
 
-/* the image of last time, as take() answers for a name: the same one, at the same place */
+/* Opens the remembered image at its saved path and checks its length
+   and file list sum against the saved mark. If they match, the game
+   uses the image directly unless the copy setting requests extraction.
+   Returns 0 with the choice in copy, -1 on failure or 1 if the player
+   stops the copy. Both nonzero results put a message in why. */
 static int take_remembered_image(void)
 {
 	static char fault[PORT_DISC_WHY];
@@ -663,7 +662,12 @@ static int take_remembered_image(void)
 	return answer;
 }
 
-/* the copy of last time, as take() answers for a name */
+/* Tries the player's saved choice. A mark identifies an image.
+   For a folder, checks for a maps subfolder. If there is none but
+   the path itself ends in a component named maps, it accepts the
+   parent folder without checking that the path exists.
+   Returns 0 with the choice in copy, -1 on failure or 1 if the player
+   stops copying an image. Both nonzero results put a message in why. */
 static int take_remembered(void)
 {
 	if (*last.mark)
@@ -742,7 +746,7 @@ static void start_with_question(const char *name)
 		port_bare_name(given);
 	if (*given)
 		answer = take(given, 0, &copy, why, sizeof(why), NULL);
-	else if (remembered(&last))
+	else if (read_note(root, REMEMBERED, &last))
 		answer = take_remembered();
 	else
 		say_first();
@@ -750,7 +754,35 @@ static void start_with_question(const char *name)
 		ask_for_copy();
 	set_drive_d(&copy);
 	if (strcmp(copy.name, last.name) != 0 || strcmp(copy.mark, last.mark) != 0)
-		remember(&copy);
+	{
+		port_disc_folders(root);
+		write_note(root, REMEMBERED, &copy);
+	}
+}
+
+/* Whether the setting names an image to copy whose files were all copied at an earlier start. The image may be gone since
+   then, as the player read that it is not needed any more. One that is there has to be the same. */
+static int is_copied_before(const char *name)
+{
+	static char fault[PORT_DISC_WHY];
+	static struct game_copy from;
+	struct port_disc_image image;
+	char mark[sizeof(from.mark)];
+	if (!port_setting_on(COPY_SETTING) || find_places() != 0 || !read_note(disc_folder, COPIED_FROM, &from) ||
+		strcmp(from.name, name) != 0 || !has_folder(disc_folder, "maps"))
+		return 0;
+	if (port_disc_image_open(&image, name, fault, sizeof(fault)) != PORT_DISC_IS)
+		return !is_file(name);
+	mark_image(&image, mark, sizeof(mark));
+	port_disc_image_close(&image);
+	return strcmp(mark, from.mark) == 0;
+}
+
+/* Has the game play from the files that were copied at an earlier start. Call is_copied_before first: it finds disc_folder. */
+static void start_with_copied(void)
+{
+	snprintf(copy.name, sizeof(copy.name), "%s", disc_folder);
+	set_drive_d(&copy);
 }
 
 static void __attribute__((constructor(150))) first_start(void)
@@ -764,6 +796,8 @@ static void __attribute__((constructor(150))) first_start(void)
 		start_with_question("");
 	else if (strncmp(setting, ask_first, sizeof(ask_first) - 1) == 0)
 		start_with_question(setting + sizeof(ask_first) - 1);
+	else if (is_copied_before(setting))
+		start_with_copied();
 	else if (is_file(setting))
 		start_with_file(setting);
 	errno = saved;

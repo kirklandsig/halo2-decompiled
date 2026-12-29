@@ -28,11 +28,12 @@ static uint32_t word(int which)
 /* reads the made-up code and stack; 0 for memory that is neither */
 static int made_read(uint32_t address, void *bytes, size_t length)
 {
-	const unsigned char *from = address >= STACK ? (const unsigned char *)stack + (address - STACK) : code + (address - CODE);
 	const uint32_t end = address >= STACK ? STACK + sizeof(stack) : CODE + sizeof(code);
+	const unsigned char *from;
 	size_t i;
 	if (address < CODE || address >= end || length > end - address)
 		return 0;
+	from = address >= STACK ? (const unsigned char *)stack + (address - STACK) : code + (address - CODE);
 	for (i = 0; i < length; i++)
 		((unsigned char *)bytes)[i] = from[i];
 	return 1;
@@ -40,7 +41,7 @@ static int made_read(uint32_t address, void *bytes, size_t length)
 
 static const struct port_program_code program = {CODE, CODE + sizeof(code), made_read};
 
-/* a call at the offset BEHIND in a function; gives the address it returns to */
+/* Writes a direct call of the function TO at the offset BEHIND in the function FROM. Gives the address it returns to. */
 static uint32_t calls(int from, int behind, int to)
 {
 	unsigned char *at = code + from * FUNCTION_SIZE + behind;
@@ -160,11 +161,37 @@ static void test_library_caller()
 	TEST_CHECK("port_library_caller", "none that is not on the stack", port_library_caller(&program, word(0), word(20)) == 0);
 }
 
+/* how often a long stack with no frames on it was read */
+static int quiet_reads;
+
+static int quiet_read(uint32_t address, void *bytes, size_t length)
+{
+	quiet_reads++;
+	if (address < STACK)
+		return 0;
+	memset(bytes, 0, length);
+	return 1;
+}
+
+/* Checks that a search of the full stack range reads many words at once.
+   The test counts reads because each real read makes the thread wait
+   for the system. */
+static void test_long_stack()
+{
+	const struct port_program_code quiet = {CODE, CODE + sizeof(code), quiet_read};
+	const int words = PORT_FRAME_SPAN / 4, enough = words / 100;
+	uint32_t callers[8];
+	quiet_reads = 0;
+	TEST_CHECK("port_crash_callers", "a long stack is read many words at a time",
+		port_crash_callers(&quiet, word(0), 0x10, callers, 8) == 0 && quiet_reads < enough);
+}
+
 int main()
 {
 	test_own_root();
 	test_callers();
 	test_library_caller();
+	test_long_stack();
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	return test_failures != 0;
 }

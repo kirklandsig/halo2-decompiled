@@ -47,6 +47,7 @@ class KeyCases(AtTheKeyboard):
         yield from self.wait(3)
 
     def campaign_keys(self):
+        """The keys and buttons of a player on foot, and the pause screen, in a campaign level."""
         yield from self.to_two_weapons()
         for part in (presses.MOVES, presses.ARMS, presses.TWO_CARRIED):
             yield from self.one_by_one(part)
@@ -56,6 +57,7 @@ class KeyCases(AtTheKeyboard):
         yield from self.close_the_window()
 
     def own_keys(self):
+        """A file of own keys, the mouse that aims by itself, and a gamepad beside the keyboard."""
         yield from self.to_two_weapons()
         yield from self.both_kinds()
         yield from self.one_by_one(presses.OWN)
@@ -82,6 +84,7 @@ class KeyCases(AtTheKeyboard):
         yield from self.wait(2)
 
     def shared_keys(self):
+        """The lobby, the list of scores, a weapon in each hand and one off the ground, in a split screen game."""
         yield from self.from_title_to_lobby()
         yield from self.lobby_keys()
         yield from self.shared_with()
@@ -101,9 +104,10 @@ class KeyCases(AtTheKeyboard):
             self.judged(inputs, rule and rule(None, None, Shown(self.game)))
 
     def switch_keys(self):
+        """A switch of the map, reached over the floors and turned."""
         yield from self.from_title_to_lobby()
         yield from self.shared_with(SWITCH_MAP)
-        for _, handle, place in self.about(body.SWITCH, max_height_difference=50):
+        for _, handle, place in self.nearby(body.SWITCH, max_height_difference=50):
             if (yield from self.by_the_floors(place)):
                 self.game.watched = struct.unpack("<i", struct.pack("<I", handle))[0]
                 yield from self.face(place, level=False, near=4)
@@ -115,6 +119,7 @@ class KeyCases(AtTheKeyboard):
         yield from self.close_the_window()
 
     def ride_keys(self):
+        """Test the vehicle seats and mounted gun. Then overturn a vehicle and test whether the player can set it upright."""
         yield from self.from_title_to_lobby()
         yield from self.shared_with(RIDE_MAP)
         yield from self.ride()
@@ -122,7 +127,7 @@ class KeyCases(AtTheKeyboard):
 
 
 class Shown:
-    """The screen in front alone."""
+    """A reading for the rules of the lobby's presses, where the player has no body: the front screen and its focused row alone."""
 
     def __init__(self, game):
         _, self.screen, self.row = reading.front_selection(game)
@@ -133,7 +138,8 @@ CASES = {"keys-campaign": KeyCases.campaign_keys, "keys-shared": KeyCases.shared
 
 
 def with_keys(kind):
-    """A start of the game (starts/) with no gamepad but the one of keys-own."""
+    """Return a subclass of KIND, a class of starts/ that starts the game. For keys-own it writes the player's own settings and
+    key file to the drives and plugs in a gamepad. The other cases get no gamepad."""
     class Start(kind):
         def environment(self):
             env = super().environment()
@@ -151,6 +157,7 @@ class Keys(command.Case):
         return with_keys(super().kind())
 
     def play(self):
+        """The case's one start, and how many presses came out right."""
         run = self.start(KeyCases, CASES[self.name], KEY_CASE_TIMEOUT_SECONDS)
         self.judge_end(run, "level" if self.name in ("keys-campaign", "keys-own") else "")
         tried = run.player.tried if run.player else []

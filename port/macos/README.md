@@ -34,8 +34,9 @@ window, Vulkan and the sound are on, and the keyboard and the first gamepad are 
 | window size | `HALO2_PORT_WINDOW_SCALE` in `options.txt` (the application takes `auto`) |
 
 `options.txt` has a setting on each line, `NAME=VALUE`. The Mac build does not know the port's `settings.txt` yet
-(`port/runtime/memory.c`, which loads it, is not built). The settings that only the Mac has begin with
-`HALO2_PORT_MACOS_` and are in [Settings](../docs/settings.md#variables-that-one-folder-alone-reads) with all others.
+(`port/runtime/memory.c`, which loads it, is not built). The settings that only the Mac has are in
+[Settings](../docs/settings.md#variables-that-one-folder-alone-reads) with all others; most begin with
+`HALO2_PORT_MACOS_`.
 
 **Without the application:** after `link_game.py` and `build_host.py`, `sh port/macos/play.sh FOLDER` starts the game
 from a terminal, with `FOLDER` the one that has `maps` and `default.xbe` in it. Its saves go to
@@ -55,7 +56,7 @@ before. `sh port/macos/test/run.sh` builds the pass and a small image, loads it 
 
 | File | What it is |
 | --- | --- |
-| `pass/guest_bias.cpp`, `pass/guest_bias.h` | the LLVM pass, and the base (a folder down, so that the PC link does not take them as its own) |
+| `pass/` | the two LLVM passes, for the game (`guest_bias.cpp`) and for the port's C files (`host_bias.cpp`), with the base and the variables that both sides share; a folder down, so that the PC link does not take them as its own |
 | `memory.s`, `guest/` | the image's `memcpy`, `memmove`, `memset` and `memcmp`; its text functions |
 | `link_pc.sh`, `link_game.py`, `include/` | the lists of a PC link; the image; a header for the first of them |
 | `build_host.py`, `loader/`, `host/` | the loader, with the Mac's memory, gamepads, language and stand-ins for what is not built |
@@ -109,7 +110,9 @@ be found on GitHub.
 
 ## What may be shared
 
-The source in this repository may, under its licence (GPL-3.0; see `LEGAL.md`). The build uses
-no game files, and `dmg.sh VERSION` makes a disk image for testers from the application (strip and sign included). The
-copied libraries have licences of their own (Homebrew's FFmpeg is a GPL build), so their source goes with a release.
-Never send the game's files or your saves' game data to anyone. The application is signed ad hoc and not notarised.
+The source in this repository may, under its licence (GPL-3.0; see `LEGAL.md`). The build uses no game files, and
+`dmg.sh VERSION` makes a disk image for testers from the application (strip and sign included). It refuses one that
+was built inside your home folder, because that folder's name ends up in the programs: build in a folder outside of
+it. The copied libraries have licences of their own (Homebrew's FFmpeg is a GPL build), so
+their source goes with a release. Never send the game's files or your saves' game data to anyone. The application is
+signed ad hoc and not notarised.

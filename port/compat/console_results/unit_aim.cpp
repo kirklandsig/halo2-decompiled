@@ -1,9 +1,9 @@
 // Check one tick of a unit's turn toward its desired aim.
 // Compare both direction and turning speed with the console's results.
 
-#include "../../../src/unit_object_type.cpp"
-#include "../../../src/clamped_arccosine.cpp"
-#include "../../../src/unit_turn_motion.cpp"
+#include "../../../src/characters/unit_object_type.cpp"
+#include "../../../src/base/math/clamped_arccosine.cpp"
+#include "../../../src/characters/unit_turn_motion.cpp"
 #include "check.h"
 #include "unit_aim.h"
 
@@ -28,7 +28,9 @@ static void port_test(void)
 		{ { 0xbe8e90f6, 0xbf523d01, 0x3efefca1, 0xbe59c835, 0xbf6153c8, 0x3ed93fce, 0x3f21ee3c, 0xbff4c5d4, 0xbf17a774 },
 		  { 0xbea1d9b0, 0xbf5436dc, 0x3eec3d2c, 0x3f863391, 0xbf40bd90, 0xbf22647f } }
 	};
-	/* Without optimization the port rounds steps of the turn that the console keeps. */
+	/* How many steps of the last digit each number may differ by in a build without optimization, where the port rounds
+	   steps of the turn that the console keeps. The speed comes from the arc cosine of a dot product close to 1, which
+	   turns one step of the product into hundreds of steps of the speed. The fourth row allows for that. */
 	static int const allowed[][6] =
 	{
 		{ 0, 0, 0, 0, 0, 0 },

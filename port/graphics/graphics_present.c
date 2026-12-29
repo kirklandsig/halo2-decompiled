@@ -83,7 +83,8 @@ char const *port_backend_name(void)
 /* the gamma ramp (D3DDevice_SetGammaRamp) works on the picture that is
    shown, never on the back buffer's memory. The window and the frame file
    can be handed a frame a few presents late, so each present keeps the ramp
-   it was made with, by its number (port_gamma_present) */
+   it was made with, by its number (port_gamma_present). bent is 1 if the
+   game set a ramp that changes at least one channel value */
 enum { PORT_GAMMA_KEPT = 64 };
 static struct { int bent; D3DGAMMARAMP ramp; } port_gamma_kept[PORT_GAMMA_KEPT];
 
@@ -156,9 +157,10 @@ static void const *port_gamma_picture(void const *pixels, DWORD width, DWORD hei
    copy here. The window shows only the device's two linear 32-bit color formats (the back buffer's) and never fails
    the caller. */
 
-/* the window's last answer (port_window_wanted), -1 before the first question. The draws and push runs come to it
-   tens of thousands of times a second. When the window was not wanted (off, failed or closed) they leave the call
-   out: a window opens only at a present (port_window_present) */
+/* The last result of port_window_wanted, or -1 before the first call. port_target_window_answer reads it to decide
+   whether to let the window take its waiting events (port_window_answer). The draws and push runs come there tens of
+   thousands of times a second. When the window was not wanted (off, failed or closed) that call is left out: a window
+   opens only at a present (port_window_present) */
 static int port_window_answering = -1;
 static unsigned long long port_window_answer_counts[2];   /* calls made, left out */
 
@@ -350,9 +352,9 @@ static void port_target_present_left_out(void)
 	port_time_leave();
 }
 
-/* the frame on the drawing backend's image: what the game wrote into the memory since the backend last worked on it goes
-   there now. 1 when the present's commands carry a copy of the image, for the window or for the frame file's writer.
-   With the check the depth buffer and the swizzled targets are compared with the memory too */
+/* Bring the drawing backend's image up to date with what the game wrote into the memory, and submit the frame's
+   commands. Return 1 when these commands carry a copy of the image, for the window or for the frame file's writer.
+   With the check on, compare the depth buffer and the swizzled targets with the memory too. */
 static int port_present_backend(struct port_target const *target, enum port_frame_due due)
 {
 	struct port_target depth;
@@ -424,6 +426,8 @@ void port_target_present(void)
 }
 
 #ifdef PORT_APP
+/* Finish the drawing before the app pauses (port_app_frame): wait for every
+   queued draw, then for the frame file's writer (port_frame_file_finish). */
 void port_app_drain(void)
 {
 #ifdef __ANDROID__

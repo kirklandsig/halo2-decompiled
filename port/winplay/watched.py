@@ -36,6 +36,7 @@ def watch_cell(value):
 
 def write_watch_table(path, specs, samples):
     """Write each sample's run time and values to the table.
+    specs holds the Watcher's parsed specs, each a tuple that begins with the spec's text.
     Keep millisecond precision so --report-only assigns samples to the same steps as the original report."""
     with open(path, "w") as f:
         f.write("seconds\t" + "\t".join(s[0] for s in specs) + "\n")
@@ -93,7 +94,9 @@ def then_steps(copy):
 # ---- the summary
 
 def watch_summary(specs, samples, spans, unread=0, where=None):
-    """Summarise the samples by watch spec and by step of the second script."""
+    """Summarize the samples by watch spec and by step of the second script.
+    specs holds the texts of the specs. unread counts the reads made before the image's process was found,
+    and where is the result of Watcher.where()."""
     def is_vector(v):
         return isinstance(v, list)
 

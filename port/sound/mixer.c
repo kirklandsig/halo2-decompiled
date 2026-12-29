@@ -1,8 +1,11 @@
 /* Mixes all voices into 16-bit samples for the output (output.c).
    Start at sound_mix_update to see how one counter of output frames
-   follows the PC's steady clock. Game calls that take the mixing lock
-   first render the frames due. While a host output plays, the device's
-   clock thread also renders between calls.
+   follows the PC's steady clock. Game calls that change a sound first
+   render the frames due. A call that only sets or asks one thing renders
+   when at least sound_step_frames frames are due or a flush is pending
+   (sound_mix_if_step_due).
+   While a host output plays, the device's clock thread also renders
+   between calls.
    render mixes one block. For a single voice, see sound_rate for pitch,
    sound_seek and sound_cursor for position, and sound_mix_span for
    resampling. */
@@ -25,16 +28,16 @@
    device and make it again: SESSION counts the starts. */
 static int running, rendering;
 static unsigned session;
-/* The clock at the last look, and the part of a frame left over then, in
-   thousand millionths. */
+/* The PC's clock at the last update, in nanoseconds, and the part of a frame
+   that was left over then, in billionths of a frame. */
 static uint64_t last_ns, clock_fraction;
 
 /* The device's clock. The console's sound hardware plays on between the
    game's calls. Here the device renders when it is called, and the game
    calls once a frame, so a long frame would leave the sound card dry.
    While a host output plays, a thread therefore takes the device's lock
-   every tick (HALO2_PORT_SOUND_TICK_MS; 0: never), and taking the lock
-   renders what is due.
+   every tick (HALO2_PORT_SOUND_TICK_MS; 0: never) and renders what is due
+   (sound_lock_and_mix).
 
    The game's completion callbacks are left to the game's own thread, at its
    work call. Only while that thread is held up in the graphics driver does
@@ -156,8 +159,8 @@ double sound_format_pitch(const struct sound_format *format)
     return pitch_units_per_octave * log2((double)format->wave.nSamplesPerSec / sound_output_rate);
 }
 
-/* What a voice's phase moves on for each output frame, frame_unit for one
-   frame of its source. The limits are the game's own
+/* Converts a pitch to a voice's step: how far its phase moves for each output
+   frame, with frame_unit for one frame of its source. The limits are the game's own
    (sound_driver_channel_properties.cpp): eight octaves down, two up. */
 uint64_t sound_rate(double pitch)
 {
@@ -297,7 +300,7 @@ static int16_t quantize(double value)
 /* The four further speakers' sums and all six speakers' samples of the one
    block that is being rendered (struct sound_mix; under the device's lock). */
 static struct sound_pair centre_low[sound_block_frames], rear[sound_block_frames];
-static int16_t speakers[sound_output_most * sound_block_frames];
+static int16_t speakers[sound_output_most_channels * sound_block_frames];
 
 /* The next COUNT frames of everything that plays. Without an output, or
    with a COUNT of 0, nothing is summed: the voices only move on, and packets
@@ -327,7 +330,7 @@ static void render(unsigned count)
         sound_bus_mix(mix, count);
         if (mix->centre_low) {
             for (unsigned i = 0; i < count; ++i) {
-                int16_t *frame = speakers + sound_output_most * i;
+                int16_t *frame = speakers + sound_output_most_channels * i;
                 frame[speaker_front_left] = quantize(mix->dry[i].left);
                 frame[speaker_front_right] = quantize(mix->dry[i].right);
                 frame[speaker_centre] = quantize(mix->centre_low[i].left);
@@ -358,6 +361,37 @@ static void render(unsigned count)
      sound goes on from there. */
 enum { most_elapsed_s = 60, asleep_s = 2 };
 
+/* The frames due at the clock's time NOW. LEFT_OVER gets the part of the next
+   one that has gone by, in thousand millionths. */
+static uint64_t frames_due(uint64_t now, uint64_t *left_over)
+{
+    const uint64_t ns_per_second = 1000000000;
+    uint64_t ns = now >= last_ns ? now - last_ns : 0;
+    if (tick_ms && ns > asleep_s * ns_per_second)
+        ns = 0;
+    if (ns > most_elapsed_s * ns_per_second)
+        ns = most_elapsed_s * ns_per_second;
+    /* The elapsed time cap keeps the product within 64 bits. */
+    uint64_t scaled = ns * sound_output_rate + clock_fraction;
+    *left_over = scaled % ns_per_second;
+    return scaled / ns_per_second;
+}
+
+/* The frames that sound_mix_update would render now. */
+uint64_t sound_frames_due(void)
+{
+    uint64_t left_over;
+    return running && !rendering ? frames_due(sound_now(), &left_over) : 0;
+}
+
+/* Renders the frames due by now if they are a step of the oscillators or
+   more, or if a flush waits for the next render. */
+void sound_mix_if_step_due(void)
+{
+    if (sound_device.flush_due || sound_frames_due() >= sound_step_frames)
+        sound_mix_update(0);
+}
+
 /* Renders the frames due by now. With CALLBACKS set, this is the game's
    work call. First deliver any pending packet callbacks. Then stop at
    each new packet completion that needs a callback so the game can
@@ -367,17 +401,8 @@ void sound_mix_update(int callbacks)
     if (!running || rendering)
         return;
     uint64_t now = sound_now();
-    uint64_t ns = now >= last_ns ? now - last_ns : 0;
-    const uint64_t ns_per_second = 1000000000;
-    if (tick_ms && ns > asleep_s * ns_per_second)
-        ns = 0;
-    if (ns > most_elapsed_s * ns_per_second)
-        ns = most_elapsed_s * ns_per_second;
+    uint64_t frames = frames_due(now, &clock_fraction);
     last_ns = now;
-    /* The elapsed time cap keeps the product within 64 bits. */
-    uint64_t scaled = ns * sound_output_rate + clock_fraction;
-    uint64_t frames = scaled / ns_per_second;
-    clock_fraction = scaled % ns_per_second;
     unsigned active_session = session;
     rendering = 1;
     if (callbacks || sound_device.flush_due) {
@@ -392,11 +417,8 @@ void sound_mix_update(int callbacks)
     while (frames && running && active_session == session) {
         unsigned limit = sound_output_active() ? sound_block_frames : sound_output_rate;
         unsigned count = frames < limit ? (unsigned)frames : limit;
-        for (LPDIRECTSOUNDSTREAM s = sound_device.streams; s; s = s->next) {
-            count = sound_modulate(s, count);
-            if (callbacks)
-                count = sound_stream_interval(s, count);
-        }
+        for (LPDIRECTSOUNDSTREAM s = sound_device.streams; callbacks && s; s = s->next)
+            count = sound_stream_interval(s, count);
         render(count);
         frames -= count;
         if (callbacks)

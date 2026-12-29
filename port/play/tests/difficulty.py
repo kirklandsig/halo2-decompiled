@@ -5,16 +5,10 @@ import os
 import struct
 
 from harness import folders, outcome, report, script_copy
-from tests.common import HERE, capture, check, line, refused, scratch
+from tests.common import capture, check, check_rejected, line, refused, scratch, script_text
 
 BY_SECONDS = ("campaign-timed", "campaign-slow", "tutorial")        # timed scripts used in these checks
 INDEXED_DIFFICULTIES = tuple(enumerate(script_copy.DIFFICULTIES))
-
-
-def kept(name):
-    """A kept script's text."""
-    with open(os.path.join(HERE, "scripts", name + ".txt"), encoding="ascii") as f:
-        return f.read()
 
 
 def for_difficulty(text):
@@ -25,7 +19,7 @@ def for_difficulty(text):
 @check
 def difficulty_by_its_screen():
     """A script that waits for the screen selects the requested row directly, whatever the initial focus."""
-    text = kept("campaign")
+    text = script_text("campaign")
     for goal, name in INDEXED_DIFFICULTIES:
         for opens, _ in INDEXED_DIFFICULTIES:
             got = script_copy.with_difficulty(text, name, opens)
@@ -36,7 +30,7 @@ def difficulty_by_its_screen():
 
 
 def find_timed_choice(text, name, opens=script_copy.DIFFICULTY_DEFAULT):
-    """Return all lines of the script for difficulty NAME, and the index of the kept script's difficulty press in them."""
+    """Return the script lines for difficulty NAME and the new index of the original difficulty press."""
     press = for_difficulty(text)[0]
     lines = script_copy.with_difficulty(text, name, opens).split("\n")
     return lines, lines.index(press)
@@ -47,7 +41,7 @@ def difficulty_by_taps():
     """Timed scripts move from the default difficulty, normal, with direction pad taps one second apart.
     Selecting normal needs no taps."""
     for script in BY_SECONDS:
-        text = kept(script)
+        text = script_text(script)
         assert script_copy.with_difficulty(text, "normal") == text
         for name, way, n in (("easy", "dpad-up", 1), ("heroic", "dpad-down", 1), ("legendary", "dpad-down", 2)):
             got, i = find_timed_choice(text, name)
@@ -61,7 +55,7 @@ def difficulty_by_taps():
 def difficulty_from_the_one_chosen_last():
     """The screen opens on the difficulty chosen last: the taps go from there to the one asked for."""
     for script in BY_SECONDS:
-        text = kept(script)
+        text = script_text(script)
         for opens, _ in INDEXED_DIFFICULTIES:
             for goal, name in INDEXED_DIFFICULTIES:
                 got, i = find_timed_choice(text, name, opens)
@@ -72,13 +66,11 @@ def difficulty_from_the_one_chosen_last():
 
 @check
 def difficulty_refused():
-    """No such difficulty, a script that never comes to its screen, and no script at all."""
-    for bad in (("1 press a-button 8  # the title\n", "easy"), ("180 press a-button  # choose difficulty\n", "hard")):
-        try:
-            script_copy.with_difficulty(*bad)
-        except ValueError:
-            continue
-        raise AssertionError("taken: %r" % (bad,))
+    """Check that with_difficulty rejects an unknown difficulty and a request to change the difficulty
+    in a script with no difficulty screen.
+    Check that run.py rejects a difficulty request without a script."""
+    bad = (("1 press a-button 8  # the title\n", "easy"), ("180 press a-button  # choose difficulty\n", "hard"))
+    check_rejected(lambda pair: script_copy.with_difficulty(*pair), bad)
     refused(["--name", "none", "--out", os.path.join(scratch(), "difficulty"), "--dry-run", "--difficulty", "easy"])
 
 
@@ -109,7 +101,8 @@ ON_Z, FROZEN = ("z", "Preferences.dat"), ("preferences.kept",)
 @check
 def difficulty_a_kept_cache_remembers():
     """The screen opens on the saved difficulty, clamped to 0 through 3. Missing or invalid preferences
-    give normal. Check which file the run uses when it forgets, replaces or freezes preferences."""
+    give normal. Check which file the run uses when it forgets or freezes the
+    preferences or starts from kept saves."""
     cache = KeptCache("remembered")
     assert cache.opens_on() == 1 and cache.opens_on(cache=None) == 1
     for value, want in ((0, 0), (1, 1), (2, 2), (3, 3), (9, 3), (-4, 0)):
@@ -163,7 +156,8 @@ def difficulty_told_in_the_report():
 
 @check
 def difficulty_the_game_played():
-    """It is the driver's last reading before a level's play, not the menus' (normal)."""
+    """outcome.played_difficulty gives the difficulty that the driver read last before a level's play began: not the
+    menus' (normal), nor one read during play. It gives None where no play began."""
     log = os.path.join(scratch(), "difficulty.log")
     reads = "%s: the game's difficulty reads %d (0 easy, ...)"
     menus, chosen = reads % ("0.2 s tick 0", 1), reads % ("189.0 s tick 4", 3)

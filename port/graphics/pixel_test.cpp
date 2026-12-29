@@ -30,7 +30,7 @@ static bool open_device(void)
 	g_checking = g_drawing && strstr(backend, "checked") != NULL;
 	g_counting = g_drawing && port_vulkan_queries_precise() != 0;
 	g_computing = g_drawing && port_vulkan_computes() != 0;
-	printf("card counts %d computes %d\n", g_counting, g_computing);      /* for test.py */
+	printf("card counts %d computes %d\n", g_counting, g_computing);      /* card_tests.py reads this line */
 	printf("backend %s\n", backend);
 	g_expected = (DWORD *)malloc(g_width * g_height * 4);
 	g_read = (unsigned char *)malloc(g_width * g_height * 4);
@@ -39,8 +39,7 @@ static bool open_device(void)
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &g_back);
 	D3DDevice_GetDepthStencilSurface(&g_depth);
 	D3DDevice_SetRenderTarget(g_back, g_depth);
-	D3DDevice_LoadVertexShaderProgram(game_program, 0);
-	D3DDevice_SelectVertexShaderDirect(NULL, 0);
+	load_and_select_program(game_program);
 	return true;
 }
 
@@ -70,7 +69,8 @@ static bool make_font(void)
 
 /* Draw a stippled quad with a shape no other draw in this test uses.
    This gives every later shape a different number from the one it gets without this draw.
-   test.py uses the change to test shapes saved between runs. The next clear removes the quad's pixels. */
+   shape_tests.py asks for it with PIXEL_TEST_SHAPE_FIRST to test shapes saved between runs. The next clear removes
+   the quad's pixels. */
 static void draw_a_shape_of_its_own(void)
 {
 	static DWORD pattern[32];
@@ -98,12 +98,11 @@ static void check_counts(void)
 {
 	unsigned long counts[8];
 	port_backend_counts(counts);
-	/* [6]: the frames compared with the memory; [7]: those more than one step apart in a byte. A host device's blend
-	   unit rounds in steps of its own, and may leave one such frame */
+	/* The host's blend unit can round a byte more than one step away in frame 10. */
 	TEST_CHECK("pixel", "with the check, every presented frame's image was compared with the memory: none differed "
 		"by more than one step in a byte (but frame 10 where the host device blends)",
-		counts[6] == (g_checking ? (unsigned long)g_frames : 0) &&
-		counts[7] <= (g_checking && !port_vulkan_blending_shapes() ? 1u : 0u));
+		counts[PORT_BACKEND_FRAMES_CHECKED] == (g_checking ? (unsigned long)g_frames : 0) &&
+		counts[PORT_BACKEND_FRAMES_DIFFERENT] <= (g_checking && !port_vulkan_blending_shapes() ? 1u : 0u));
 }
 
 /* Checks which draws the backend's pixel stage handles and how closely its frames match the software path's.
@@ -111,7 +110,9 @@ static void check_counts(void)
    Only where the host device blends may the glyphs off the pixel grid differ by one step. */
 static void check_pixel_stage(void)
 {
-	enum { MIN_BACKEND_DRAWS = 51 };
+	/* A lower bound alone. test_blend_modes draws five pairs of quads and draw_text_off_the_grid
+	   draws twenty pairs of glyphs and one on the grid. Extra draws need no change here. */
+	enum { MIN_BACKEND_DRAWS = 5 * 2 + 20 * 2 + 1 };
 	unsigned long counts[PORT_VULKAN_PIXEL_COUNTS];
 	unsigned long blending_shapes = port_vulkan_blending_shapes();
 	port_vulkan_pixel_counts(counts);
@@ -130,7 +131,7 @@ static void check_pixel_stage(void)
 		"where the host device blends, none where the shaders blend themselves; "
 		"no depth buffer a depth step apart (the test's depths come out exact)",
 		counts[PORT_VKP_FRAMES_ONE_STEP] == (g_checking && !blending_shapes ? 1u : 0u) &&
-			g_frame_a_step_apart == (g_checking && !blending_shapes ? 5 : 0) &&
+			g_last_frame_a_step_apart == (g_checking && !blending_shapes ? 5 : 0) &&
 			counts[PORT_VKP_DEPTH_ONE_STEP] == 0);
 	printf("backend pixel stage: %lu draws (%lu in the depth buffer's pass alone), %lu left to the software "
 		"path, %lu texture images, %lu uploads, %lu pipelines; checked pixels one step apart %lu, "
@@ -139,9 +140,9 @@ static void check_pixel_stage(void)
 		counts[PORT_VKP_NEAR], counts[PORT_VKP_SMALL], counts[PORT_VKP_FAR]);
 }
 
-/* Each shape of the pixel stage drawn (the program's words, the texture modes, the alpha test, the depth on w) has a
-   place in the backend's table, and a shader where a draw made its pipeline itself. No shape may lack room, and the
-   host device must refuse no shader */
+/* Check that every shape of the pixel stage drawn had room in the backend's table, and that the host device refused no
+   shader. A shape is what a draw's shaders depend on: the program's words, the texture modes, the alpha test, the depth
+   on w. Each has a place in the table, and a shader where a draw made its pipeline itself. */
 static void check_host_shaders(void)
 {
 	enum { SHAPES_DRAWN, SHADERS_REFUSED, SHAPES_OVER_CAPACITY };
@@ -163,15 +164,15 @@ static void print_counts(void)
 	/* the shapes with the early depth test */
 	printf("early depth shapes %lu\n", port_vulkan_depth_reading_shapes());
 	/* the copies made in the software path's queue: of swizzled targets into rows, of frames for the frame file;
-	   and with the copies' check, those compared and those that differ */
+	   and with HALO2_PORT_SWIZZLED_QUEUE=check, those compared and those that differ */
 	port_queued_copy_counts(counts);
 	printf("queued copies %lu %lu %lu %lu\n", counts[0], counts[1], counts[2], counts[3]);
-	/* the locks and busy tests that waited for their own memory's queued draws alone; and with that check, those
-	   compared and those that differ */
+	/* the locks and busy tests that waited for their own memory's queued draws alone; and with
+	   HALO2_PORT_RESOURCE_WAITS=check, those compared and those that differ */
 	port_resource_wait_counts(counts);
 	printf("resource waits %lu %lu %lu\n", counts[0], counts[1], counts[2]);
 	/* the draws made from their triangles' places, their triangles, and the draws whose places the backend did not take;
-	   and with that check, the draws compared and those that differ */
+	   and with HALO2_PORT_PLACES=check, the draws compared and those that differ */
 	port_target_places_counts(counts);
 	printf("places %lu %lu %lu %lu %lu\n", counts[0], counts[1], counts[2], counts[3], counts[4]);
 	/* the shapes kept from run to run (port_vulkan_shapes_counts) */

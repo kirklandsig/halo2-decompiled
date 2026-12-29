@@ -64,10 +64,11 @@ static int port_vk_light_by_hand(struct port_sampler const *s, int unbiased_byte
 		!s->cube && !s->volume && s->format != PORT_SHADOW_FORMAT;
 }
 
-/* The sampler that a stage's states ask for; mode: its texture mode (3, 11 and 12
-   read a cube map). The levels follow the game's rule (port_stage_lod). A stage
-   that reads no level past the first still has two filters, and the card takes the
-   smaller picture's from a level just above 0 on: so its last level is 0.25 */
+/* Works out the sampler that a stage's states ask for. mode is the stage's texture
+   mode: PORT_MODE_CUBE, PORT_MODE_DOT_CUBE and PORT_MODE_REFLECTION read a cube map.
+   The levels follow the game's rule (port_stage_lod). A stage that reads no level
+   past the first still has two filters, and the card takes the smaller picture's
+   from a level just above 0 on: so its last level is 0.25 */
 static void port_vk_sampler_state_of(struct port_sampler const *s, DWORD mode, struct port_vk_sampler_state *state)
 {
 	int const cube = port_pixel_mode_reads_cube(mode), shadow = s->format == PORT_SHADOW_FORMAT;

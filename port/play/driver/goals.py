@@ -6,6 +6,7 @@ from driver import levels, look
 from driver.geometry import box, centre, flat, half_turn, inside, local
 from driver.levels import level3, level4
 from driver.look import Look, floats
+from driver.runs import RUN_STATE
 
 # the first tick the driver walks at where the script takes no steps of its own at a level's start
 START_TICK = 200
@@ -59,6 +60,7 @@ class Goals:
                 or self.on_top_floor(seconds, tick, reads, pos, fw, goal)
                 or self.off_the_lip(tick, pos, fw, goal)
                 or not s.get("restored") and self.board(tick, reads, pos, fw)
+                or self.cover_first(tick, pos, fw)
                 or self.in_danger(seconds, tick, pos, fw, goal, volume)
                 or self.restored(seconds, tick, pos)
                 or self.waits_for_others(seconds, tick, reads, pos, fw)
@@ -164,6 +166,9 @@ class Goals:
         runs = self.rush(seconds, tick, pos, goal, volume) or self.refuge(seconds, tick, pos) or self.lure(tick, pos)
         if runs and s.get("vitality"):
             self.record_trail(pos, s["vitality"].shield)        # (the way back from where the run ends)
+        # (from such a rest first out again by the way it came in)
+        if runs and "rush" in s and (self.rests_on_run(seconds, tick, pos, fw) or self.returning(tick, pos, fw)):
+            return True
         # After a recent hit during a retreat, give the fight first turn if an enemy is within 1.5.
         # If a fight is already active, use step_away instead.
         side = self.o["step_away"] if (s.get("fight") or {}).get("on") else 1.5
@@ -180,16 +185,17 @@ class Goals:
                              self.returning(tick, pos, fw))
 
     def nearly_inside(self, pos, goal, volume, foes):
-        """Within 2.5 of the volume's middle at its height the unit goes on in, whatever its shield, except at volume
-        17 while an enemy near sees it."""
+        """Whether the unit is so near the goal's volume that it goes on in, whatever its shield: within 2.5 of the
+        middle and at the volume's height. Not at volume 17 while an enemy within 7.0 sees it."""
         if volume is None or flat(pos, centre(volume)) >= 2.5 or \
                 not -1.0 <= local(pos, volume)[2] <= volume.extent[2] + 1.0:
             return False
         return goal != 17 or not any(self.sees(a) and math.dist(a.place, pos) <= 7.0 for a in foes)
 
     def waits_for_others(self, seconds, tick, reads, pos, fw):
-        """The stand in a volume until all players have stayed in it long enough or the wait runs out."""
-        if not self.both(seconds, tick, reads, pos):
+        """Stand in a volume whose script waits for all players, until they have stayed in it long enough or the wait
+        runs out. Return True while the unit stands there."""
+        if not self.waits_in_shared_volume(seconds, tick, reads, pos):
             return False
         if self.s.get("later"):
             self.later_stop()
@@ -209,7 +215,9 @@ class Goals:
         """Handle the wait for a door that a script unlocks late.
         Return True when the unit hunts, takes cover or waits in place.
         Return False when the caller can walk, even if the door is still closed and the unit
-        can only go as far as the approach to it."""
+        can only go as far as the approach to it.
+        The door before volume 21 opens once a group is beaten down. There the unit hunts: enemies within 20 in the
+        first 1,200 ticks after the last goal, then within 40."""
         s, why = self.s, self.hold(goal, tick)
         if why and (goal == 21 and self.hunt(seconds, tick, pos, fw, 20.0 if tick - self.passed_at() < 1200 else 40.0)
                     or self.shelter(goal, tick, pos, fw)):
@@ -325,7 +333,10 @@ class Goals:
         return bool(why)
 
     def passed(self, seconds, tick, pos, note):
-        """The goal is done: on to the next one."""
+        """The goal is done: on to the next one, with a walk that begins again. note tells the log how it was passed.
+        A run through fire gets its whole time again. It ends instead before a goal of FIGHT_FOR, and one with a time
+        of its own (rush_for) ends once the enemies of ARMOURED are behind the unit. Past a door that shuts behind the
+        unit (DOOR_SHUTS) the trail back is forgotten."""
         s = self.s
         goal = self.goal
         s["passed"].append((goal, tick))
@@ -335,8 +346,7 @@ class Goals:
         if "rush" in s and (fought or behind):
             self.log("t%d the run is over: the way to volume %s is fought for" % (tick, self.goal) if fought else
                      "t%d the run is over: the strong ones are behind the unit" % tick)
-            s.pop("rush")
-            s.pop("rush_for", None)
+            self.forget(RUN_STATE)
         elif "rush" in s:
             s["rush"] = tick                # (a run that is on has all its ticks for the next volume again)
         self.reset_walk()

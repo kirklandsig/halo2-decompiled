@@ -11,6 +11,7 @@
 
 #include "test.h"
 #include "test_root.h"
+#include "map_pack_layout.h"
 
 /* the host's own calls: on Windows through the runtime's (host_windows.h) */
 #ifndef __ELF__
@@ -32,7 +33,7 @@ struct sheet
 #define WRITE(sheet, ...) \
 	((sheet)->length += (unsigned long)snprintf((sheet)->text + (sheet)->length, SHEET_BYTES - (sheet)->length, __VA_ARGS__))
 
-/* a sum of some bytes after another one: 32-bit FNV-1a */
+/* Goes on with a checksum over some more bytes and returns it: 32-bit FNV-1a, begun with first_of_sum. */
 static unsigned long summed(unsigned long sum, const unsigned char *bytes, unsigned long size)
 {
 	while (size--)
@@ -167,7 +168,7 @@ static void ask_all(sheet *to)
 		ask_search(to, patterns[i]);
 }
 
-/* prints the first line in which two sheets differ */
+/* Whether two sheets have the same answers. If not, prints the first line that differs, from each sheet. */
 static bool same_answers(const sheet *a, const sheet *b)
 {
 	unsigned long i, line = 0;
@@ -187,6 +188,27 @@ static bool same_answers(const sheet *a, const sheet *b)
 	return false;
 }
 
+#ifdef __ELF__
+extern "C" int __cdecl open(const char *path, int flags, ...);
+extern "C" int __cdecl close(int descriptor);
+
+/* Check the same image through an open file descriptor, as the Android app supplies it. */
+static bool same_by_descriptor(const sheet *folder)
+{
+	static sheet image;
+	char setting[32];
+	const int descriptor = open(getenv("HALO2_PORT_DRIVE_D"), 0 /* O_RDONLY */);
+	if (descriptor < 0)
+		return false;
+	snprintf(setting, sizeof(setting), "descriptor:%d", descriptor);
+	const bool set = setenv("HALO2_PORT_DRIVE_D", setting, 1) == 0;
+	if (set)
+		ask_all(&image);
+	close(descriptor);
+	return set && same_answers(folder, &image);
+}
+#endif
+
 static void answers()
 {
 	static sheet folder, image, whole;
@@ -198,7 +220,11 @@ static void answers()
 	ask_all(&whole);
 	TEST_CHECK("CreateFileA", "the questions have answers", folder.length > 4000 && folder.length < SHEET_BYTES - 1);
 	TEST_CHECK("ReadFile", "an image of the game's part gives the folder's answers to every question", same_answers(&folder, &image));
-	TEST_CHECK("ReadFile", "an image of the whole disc does too", same_answers(&folder, &whole));
+	bool same = same_answers(&folder, &whole);
+#ifdef __ELF__
+	same = same && same_by_descriptor(&folder);
+#endif
+	TEST_CHECK("ReadFile", "an image of the whole disc does too", same);
 }
 
 /* ---- what cannot be changed ---- */
@@ -218,6 +244,7 @@ static bool refused(const char *path, DWORD access_mode, DWORD disposition, DWOR
 
 static void refuses_to_write()
 {
+	enum { A_MAP_BYTES = MAP_HEADER_BYTES + 70000 }; /* maps/a.map in test_discs.game_files */
 	static const char *const paths[] = {"d:\\maps\\a.map", "d:\\new.txt", "d:\\", "d:\\maps", "d:"};
 	static const DWORD dispositions[] = {CREATE_NEW, CREATE_ALWAYS, OPEN_EXISTING, OPEN_ALWAYS, TRUNCATE_EXISTING};
 	const DWORD exists = 0x20000000 | 17; /* the runtime's own code for "it is there already" (runtime.h) */
@@ -240,7 +267,7 @@ static void refuses_to_write()
 	SetFilePointer(file, 4, NULL, FILE_BEGIN);
 	const bool cut = SetEndOfFile(file) != 0;
 	TEST_CHECK("WriteFile", "an open file of it takes no bytes and no other length", !written && !cut &&
-		GetFileSize(file, NULL) == 72048);
+		GetFileSize(file, NULL) == A_MAP_BYTES);
 	CloseHandle(file);
 	bool deleted = false, made = false;
 	for (const char *path : paths)
@@ -343,7 +370,7 @@ static void several_readers()
 
 /* ---- map packs beside an image ---- */
 
-/* the number of packages that the game's search finds, with the first one's map open for reading */
+/* The number of packages that the game's search finds. *opens says whether the map of the first one opens for reading. */
 static int packages(bool *opens)
 {
 	XCONTENT_FIND_DATA data;
@@ -366,9 +393,51 @@ static int packages(bool *opens)
 	return count;
 }
 
+enum { CONTENT_NAME_BYTES = 1024 }; /* the room for what HALO2_PORT_CONTENT is set to */
+
+#ifdef __ELF__
+extern "C" int __cdecl chdir(const char *folder);
+extern "C" int __cdecl chmod(const char *path, unsigned int mode);
+
+/* The game opens the map of a pack that the player may not read. disc_checks.py looks for the line that tells the player. */
+static void pack_that_may_not_be_read()
+{
+	char map[1100], console_map[1100];
+	XCONTENT_FIND_DATA pack;
+	CloseHandle(XFindFirstContent("t:\\", 0, &pack));
+	snprintf(map, sizeof(map), "%s/packs/one/a_map.map", root());
+	chmod(map, 0);
+	snprintf(console_map, sizeof(console_map), "%s\\a_map.map", pack.szContentDirectory);
+	const bool refused = test_open(console_map, GENERIC_READ, OPEN_EXISTING) == INVALID_HANDLE_VALUE;
+	chmod(map, 0644);
+	TEST_CHECK("CreateFileA", "a pack's map that may not be read fails", refused);
+}
+#else
+/* Windows lets a program read a file whatever its mark. */
+static void pack_that_may_not_be_read() {}
+#endif
+
+/* Sets HALO2_PORT_CONTENT to one pack's own folder, in a way that has no slash: by its name alone from the folder above,
+   which stays the program's current folder, or with Windows's own separators. NAME gets the setting's text and has room for
+   CONTENT_NAME_BYTES. */
+static void name_a_pack_without_a_slash(char *name)
+{
+#ifdef __ELF__
+	snprintf(name, CONTENT_NAME_BYTES, "%s/packs", root());
+	chdir(name);
+	test_copy(name, "one");
+#else
+	snprintf(name, CONTENT_NAME_BYTES, "%s/packs/one", root());
+	for (char *letter = name; *letter; letter++)
+		if (*letter == '/')
+			*letter = '\\';
+#endif
+	setenv("HALO2_PORT_CONTENT", name, 1);
+}
+
 static void map_packs()
 {
-	static char content[1024];
+	static char content[CONTENT_NAME_BYTES];
 	bool opens;
 	insert("disc.iso");
 	const int beside = packages(&opens);
@@ -377,6 +446,10 @@ static void map_packs()
 	setenv("HALO2_PORT_CONTENT", content, 1);
 	const int named = packages(&opens);
 	TEST_CHECK("XFindFirstContent", "the packs of the folder that HALO2_PORT_CONTENT names", named == 2 && opens);
+	pack_that_may_not_be_read();
+	name_a_pack_without_a_slash(content);
+	const int alone = packages(&opens);
+	TEST_CHECK("XFindFirstContent", "that folder is a pack itself, by a name with no slash in it", alone == 1 && opens);
 	insert("copy");
 	const int folder = packages(&opens);
 	TEST_CHECK("XFindFirstContent", "a folder has its own folder for packs, whatever that names", folder == 0);

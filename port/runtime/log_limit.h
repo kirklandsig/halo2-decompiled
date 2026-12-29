@@ -4,8 +4,9 @@
 #ifndef PORT_LOG_LIMIT_H
 #define PORT_LOG_LIMIT_H
 
-/* waits for the turn, so long at most: 1 when the caller has it, and gives it
-   back with port_log_give; 0 when another still has it */
+/* Waits for the lock, at most this many milliseconds. Returns 1 with the lock
+   held, and the caller gives it back with port_log_give. Returns 0 when
+   another still has it. */
 int port_log_take(int milliseconds);
 void port_log_give(void);
 #ifndef _WIN32

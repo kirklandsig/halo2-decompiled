@@ -1,5 +1,10 @@
 """port/runtime/linux/check_pc_cases.py: the PCs check_pc_checks.py makes up,
-and the lines check-pc.sh must say on each of them."""
+and the lines check-pc.sh must say on each of them.
+
+Begin at ORDER, the PC on which everything passes. CASES has all the PCs: each
+says what it changes of ORDER and which lines that brings. INSTEAD says which
+lines of the PC in order go when such a line comes. What stands above ORDER,
+and between ORDER and CASES, are the texts and numbers the cases are made of."""
 
 FOLDER_32, FOLDER_64 = "/usr/lib/i386-linux-gnu", "/usr/lib/x86_64-linux-gnu"
 LIBRARIES = ("libm.so.6", "libSDL2-2.0.so.0", "libvulkan.so.1", "libpulse.so.0",
@@ -39,7 +44,26 @@ KEYBOARD_KEYS = "1000000000000 0 0 0 fffffffffffffffe"  # and the A button
 LEFT_HALF = ("f00000000 0 0 0 27e0000000000000 0 0 0 0", "3", 0x2006, 0x057e)
 RIGHT_HALF = ("5bdb000000000000 0 0 0 0", "18", 0x2007, 0x057e)
 
-# what a PC in order has; a case changes some of it
+# What a PC in order has, one on which everything passes. A case changes some of it. The keys with no word beside them:
+#   system     its name in SYSTEMS
+#   machine    what uname says of the processor
+#   library    what getconf says of the C library; None: it is another one
+#   loader     the status with which the 32-bit loader ends; None: there is no loader
+#   cards      the makers' numbers of the graphics cards
+#   nvidia     the version of NVIDIA's own driver, where the kernel has it
+#   drivers    the graphics drivers that have a list for the Vulkan loader
+#   node       the rights of the card's device
+#   pads       for each gamepad its event device and that device's rights, then "made" for one that a program shows,
+#              or its keys, axes, model and maker where they are not the usual ones
+#   line       the library whose list of gamepads has PAD_LINE
+#   room       MB free on the disk of the saves
+#   writes     whether the folder of the saves can be written to
+#   log        the last game's log
+#   runs       whether a game that runs now holds that log
+#   desktop    whether there is a display
+#   window     whether nobody reads the screen, so that a message window comes; "file": an older desktop collects the
+#              words in a file; "KDE": the desktop is KDE
+#   needs      the second number of the C library the program needs: 34 is 2.34
 ORDER = {
     "system": "ubuntu", "machine": "x86_64", "library": "glibc 2.39", "loader": 0,
     "lacks": (),              # libraries that are here in their 64-bit form alone
@@ -88,7 +112,8 @@ CODEC_NAMES = b"\0wmav2\0binkvideo\0Bink video\0binkaudio_rdft\0"
 DECODER_WORDS = {"music": b"prev_block_len_bits %d out of range\n\0", "films": b"Too many block type values\n\0"}
 NO_PACKAGE = ("to know", "This check does not know the decoder's package on this release")
 
-# the last game's log: a good one, with a folder's name in it, and one in which much went wrong
+# The last game's logs. GAME_LOG is the beginning of each one below. SHORT_LOG has one line on the pictures, GOOD_LOG is that of a
+# good game, and BAD_LOG that of one in which much went wrong, with a folder's name in it.
 GAME_LOG = "port build: 5\nport runtime: this game's settings: HALO2_PORT_GRAPHICS=vulkan\n"
 # the line that every game ends with, but for one that crashed or was ended from outside
 END_LINE = "port link: sse fix-up: 0 moves made unaligned in the run, at 0 places\n"
@@ -113,9 +138,12 @@ BAD_LOG = GAME_LOG + "graphics: Vulkan backend on (llvmpipe (LLVM 20.1.2, 256 bi
 SOUND_LOST = "sound: pulse output: no sound device now, silence until one opens. Plug in or switch on speakers or headphones: the sound comes by itself\n"
 SOUND_BACK = "sound: pulse output: a sound device opened, playing on it\n"
 
-# a case: its name, what differs from ORDER, the lines it must give
-# (a label and the words' beginning; in place of the line of the PC in
-# order at the same part, or added), and the packages it must name
+# A case: its name, what differs from ORDER, the lines it must give, and
+# what the report must say of the packages to install.
+# A line is its label and the beginning of its words. It comes in place of
+# lines of the PC in order (INSTEAD), or is one more.
+# The last part is a text that ends where a line of the report ends. None:
+# the report must not say that a package is missing.
 CASES = [
     ("a PC in order", {}, [], None),
     ("no libraries in the loader's list", {"listed": False}, [], None),
@@ -369,8 +397,9 @@ CASES = [
     ("the wrong folder of files, in a window on KDE", {"window": "KDE", "program": "data", "copy": ()}, [
         ("DID NOT PASS", "Something is wrong with the folder of your copy of the game's files.")], None),
 ]
-# the lines of the PC in order a case's line stands in place of: by the
-# case's line's beginning, the beginnings of those that go
+# Which lines of the PC in order must not be there when a case has a line of
+# its own. A row: how the case's line begins, and how each line begins that
+# goes.
 INSTEAD = [
     ("The C library is version", ["The C library is new enough", "The game's program starts here", "The folder of your copy"]),
     ("Your copy has ", ["Your copy has the game's films"]),

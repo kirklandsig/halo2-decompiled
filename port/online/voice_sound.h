@@ -21,22 +21,26 @@ int port_voice_sound_settings(void);
    Call this even when nobody speaks to keep an earpiece file running. */
 int port_voice_sound_capture(int talking, const float *mask, unsigned char *frame);
 
-/* a frame for the earpiece from a talker (an ear of voice_headset.c's:
-   the game's talkers 0 to 15, then the ports' voice mail); frame NULL: the
-   talker's next frame was lost */
+/* Queues one frame of a talker for the earpiece. ear is the talker's number:
+   0 to 15 for the game's talkers, PORT_VOICE_MAIL_EAR + the port for a
+   port's own voice mail. frame has PORT_VOICE_HEADSET_SIZE bytes. NULL means
+   that the talker's next frame was lost. */
 void port_voice_sound_play(unsigned int ear, const unsigned char *frame);
 
 /* Returns the milliseconds of sound left in a talker's queue during playback.
-   Returns 0 just after the queue runs dry in a word. Otherwise returns -1
-   while idle, including the initial wait for enough sound to start playing. */
+   After the queue runs dry in a word, returns 0 until the talker plays again
+   or half a second has passed. Otherwise returns -1 while idle, including
+   the initial wait for enough sound to start playing. */
 int port_voice_sound_left(unsigned int ear);
 
 /* ---- the host's own sound, for voice_sound.c ----
    A device of 16-bit samples, one channel, 8,000 a second: the sound server of a
    POSIX desktop (voice_sound_posix.c) or the wave devices of Windows
-   (voice_sound_windows.c). One that is not there, or goes away, is asked for
-   again every two seconds while the headset is on. Until it is there a read gives
-   a quiet room and a write plays nothing, each at the device's pace. */
+   (voice_sound_windows.c). One that is not there, goes away or says nothing for two
+   seconds is let go, and asked for again every two seconds while the headset is on.
+   On a POSIX desktop the first sound of a stream may take ten seconds. Until a device
+   is there a read gives a quiet room and a write plays nothing, each at the device's
+   pace. */
 
 struct port_voice_device;
 
@@ -47,11 +51,15 @@ struct port_voice_device;
    server lists the stream under that name. Windows ignores it.
    A test may name another library in PORT_ONLINE_HEADSET_LIBRARY. */
 struct port_voice_device *port_voice_device_open(int record, const char *what);
-/* the next count samples of the microphone (a block: 160); waits for
-   them. 0 even when the device goes away, -1 on Windows for a wrong direction or count */
+/* Reads one block of 160 samples into samples. Pass a recording device
+   and a count of 160. Waits for the block. If the device is unavailable,
+   supplies quiet room sound. Returns 0 even if the device goes away.
+   On Windows, returns -1 for the wrong direction or count. */
 int port_voice_device_read(struct port_voice_device *device, short *samples, int count);
-/* count samples to play (a block); waits while the device still has
-   about 60 ms to play. 0 even when the device goes away, -1 on Windows for a wrong direction or count */
+/* Queues one block of 160 samples for playback. Pass an output device
+   and a count of 160. Waits for room while the device has about 60 ms
+   left to play. Returns 0 even if the device goes away and the block
+   is discarded. On Windows, returns -1 for the wrong direction or count. */
 int port_voice_device_write(struct port_voice_device *device, const short *samples, int count);
 void port_voice_device_close(struct port_voice_device *device);
 
@@ -62,9 +70,10 @@ void port_voice_device_close(struct port_voice_device *device);
    estimate of the room's noise back toward its initial level. */
 void port_voice_quiet_room(short *samples, int count);
 
-/* tells the player what became of a device. told: how often this call was
-   made for it, since one that comes and goes all the time is not told of
-   for ever */
+/* Writes a line to standard error that says what became of a device.
+   record is 1 for the microphone and 0 for the earpiece. *told counts the
+   calls for this device. It starts at 0 and each call adds one. After eight
+   lines no more are written, since a device may come and go all the time. */
 enum port_voice_device_news { port_voice_device_missing, port_voice_device_lost, port_voice_device_back };
 void port_voice_device_tell(int record, enum port_voice_device_news news, int *told);
 

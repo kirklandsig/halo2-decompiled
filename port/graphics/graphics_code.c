@@ -64,9 +64,10 @@ static void port_code_hash(struct port_code_head const *head, void const *bytes,
 	out[1] = (uint32_t)(hash >> 32);
 }
 
-/* Checks whether the driver's cache data has a valid header for CARD.
-   The vendor, device and cache identifier must match. The data must fit
-   the file limit and extend past the driver's header. */
+/* Returns 1 if the driver's cache data is fit for CARD, 0 if not.
+   Its header must have the expected version and the card's vendor, device
+   and cache identifier. The data must fit the file limit and extend past
+   the driver's header. */
 int port_code_whole(struct port_code_card const *card, void const *bytes, size_t size)
 {
 	struct

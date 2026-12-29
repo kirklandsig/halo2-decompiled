@@ -1,5 +1,7 @@
 """Maps that the game gives up reading, and what the player is told of each."""
 
+import os
+
 from test_discs import BUILD, MAP_CHECKSUM_OFFSET, MAP_SHARED_FLAG_OFFSET, MAP_SHARED_TIME_OFFSET, WHOLE_DISC, game_files, make_folder, make_image
 
 from .common import Place
@@ -47,7 +49,8 @@ def check_given_up(check, name, said):
 
 
 def spoiled(path):
-    """a copy of the game in which each of those files is as the game gives it up"""
+    """Make a copy of the game at path with the damage that GIVEN_UP lists, and return its folder.
+    game_files has no d.map, so that one is made from single_player_shared.map."""
     files = game_files()
     for file, change, _ in GIVEN_UP:
         if change:
@@ -77,8 +80,19 @@ def check_damaged(check, image):
     got = p.start(damaged, PORT_TEST_GIVEN_UP="d:\\maps\\shared.map|d:\\maps\\a.map|d:\\maps\\none.map")
     lines = got[2].splitlines()[1:]
     check("Linux: a damaged map in an image", len(lines) == 2 and lines[0].startswith("END|port link: game data: shared.map is damaged") and
-          lines[0].endswith("Copy the image of your disc again, or make it again from your disc.") and "there is no none.map in %s/maps" % damaged
-          in lines[1], got)
+          "there is no none.map in %s/maps" % damaged in lines[1] and
+          all(line.endswith("Copy the image of your disc again, or make it again from your disc.") for line in lines), got)
     whole = make_folder(p.base / "whole", files)
     got = p.start(whole, PORT_TEST_GIVEN_UP="|".join("d:\\maps\\" + f for f, _, _ in GIVEN_UP if "maps/" + f in files))
     check("Linux: a whole copy, given up for the disk's sake", got[0] == 0 and got[2] == "", got)
+    for what, copy in (("the image", damaged), ("the folder", whole)):
+        got = p.start(copy, PORT_TEST_GIVEN_UP="d:\\maps\\shared.map|d:\\maps\\a.map", PORT_TEST_UNPLUGGED="%s unplugged" % copy)
+        check("Linux: %s is gone with its drive: the runtime says so, and no line here" % what, got[0] == 0 and
+              not copy.exists() and "game data" not in got[2], got)
+    os.rename("%s unplugged" % damaged, damaged)
+    got = p.start(damaged, PORT_TEST_GIVEN_UP="d:\\maps\\shared.map|d:\\maps\\a.map", PORT_TEST_UNPLUGGED="%s unplugged" % damaged,
+                  PORT_TEST_RUNS="1")
+    lines = got[2].splitlines()[-3:]
+    check("Linux: a drive that is back: the game tries both maps again, and a damaged one gets its line then", got[0] == 0 and
+          got[1].count("to be tried again: ") == 2 and lines[:2] == ["drive d is back"] * 2 and
+          lines[2].startswith("SAY|port link: game data: shared.map is damaged"), got)

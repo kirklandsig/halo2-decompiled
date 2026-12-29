@@ -72,11 +72,12 @@ static inline __attribute__((always_inline)) void port_pipe_set_range(struct por
    to finish. Bands wait only for earlier draws, so the earliest unfinished
    draw can always proceed.
 
-   With perspective correction (1/w), the texture row no longer lies on
-   a plane. Finding its bounds from the edges and corners saves a third
-   of the waits at hand-over, but the device thread still limits the frame
-   when processors are free. With fewer processors, checking waiting bands
-   adds work for the drawing threads.
+   A triangle with perspective correction (1/w) is not bounded here, because
+   its texture row does not lie on a plane. The draw then waits for the whole
+   earlier one. Finding the bounds from the edges and corners would save a
+   third of the waits at hand-over, but the device thread still limits the
+   frame when processors are free. With fewer processors, checking waiting
+   bands adds work for the drawing threads.
 
    HALO2_PORT_RASTER_PASSES=0: every such draw waits for the whole one
    before it. The bands' check (HALO2_PORT_RASTER_PIPE=check) compares a
@@ -103,7 +104,9 @@ static unsigned long long port_pipe_source_bands(long first, long last, long hei
 	unsigned bands = port_pipe_band_count;
 	if (address == D3DTADDRESS_WRAP || address == PORT_ADDRESS_MIRROR)
 	{
-		/* wrap in one piece or two, mirror outside the texture or a full height or more in any band */
+		/* Rows inside the texture are read where they lie. Outside it, mirror may read any band, and so may
+		   a wrap over a full height or more. A shorter wrap reads one run of rows, or two where it passes
+		   the texture's end. */
 		if (first >= 0 && last < height)
 			return port_raster_rows_bands(first, last, bands);
 		if (address == PORT_ADDRESS_MIRROR || last - first + 1 >= height)
@@ -119,8 +122,13 @@ static unsigned long long port_pipe_source_bands(long first, long last, long hei
 	return port_raster_rows_bands(first, last, bands);
 }
 
-/* The texture row at corner zero, its vertical slope and the horizontal
-   changes to either edge of the expanded screen rectangle. */
+/* A triangle's texture row as a plane over the screen. ROW is the texture
+   row at corner zero, Y that corner's place down the screen and GY the
+   change from one screen row to the next. ACROSS0 and ACROSS1 are the
+   changes from corner zero to either edge of the expanded screen rectangle.
+   LOW and HIGH are the least and the greatest texture row at a corner.
+   MARGIN widens the rows at both ends for rounding and filtering. TOP and
+   BOTTOM are the triangle's screen rows, with one more at each end. */
 struct port_pipe_row_plane
 {
 	double row, y, gy, across0, across1;
@@ -285,7 +293,7 @@ static void port_pipe_swizzle_ranges(struct port_pipe_draw *d)
 	d->read_count = d->write_count = 1;
 }
 
-/* a stage's texture, and its palette */
+/* Adds a stage's texture to D's reads, and its palette if it has one. */
 static void port_pipe_reads_of(struct port_pipe_draw *d, unsigned stage)
 {
 	struct port_sampler const *s = &d->q->pixel.samplers[stage];
@@ -307,7 +315,7 @@ static void port_pipe_reads_of(struct port_pipe_draw *d, unsigned stage)
 	r->to = (BYTE const *)(s->palette + PORT_PALETTE_ENTRIES);
 }
 
-/* the memory a draw reads and writes for scheduling, counting a frame copy's source as a write */
+/* Fills in D's read and write ranges and the outer bounds of each. A frame copy's source counts as a write. */
 void port_pipe_ranges_of(struct port_pipe_draw *d)
 {
 	struct port_raster_queued const *q = d->q;
@@ -371,8 +379,9 @@ static int port_pipe_alike(struct port_pipe_range const *a, struct port_pipe_ran
 	return a->kind == b->kind && a->width == b->width && a->height == b->height && a->format == b->format;
 }
 
-/* the bands' waits for rows alone: NEEDS takes the bands of the earlier draw
-   that each band waits for; emptied at the first such meeting (*PASSES 0) */
+/* Makes NEEDS ready to take the bands of the earlier draw that each band
+   waits for. The first call for two draws finds *PASSES at 0, empties NEEDS
+   and sets *PASSES to 1. Later calls leave NEEDS as it is. */
 static void port_pipe_needs_begin(unsigned long long *needs, int *passes)
 {
 	if (!*passes)
@@ -412,8 +421,12 @@ int port_pipe_meets(struct port_pipe_draw const *n, struct port_pipe_draw const 
 			int sourced;
 			if (!port_pipe_meet(w, r) || port_pipe_banded(r, w))
 				continue;
-			/* (keep one reading of its number for indexing: M's place may be
-			   set up for a later draw just now, and the caller then drops the answer) */
+			/* Save the stage number plus one for the array index below.
+			   port_pipe_sourced checks SOURCED again for zero. Always use
+			   the saved value for the index because another thread may
+			   already be preparing M's slot for a later draw. If the slot
+			   changes hands, port_pipe_find_met in graphics_bands.c
+			   discards the answer. */
 			sourced = __atomic_load_n(&r->sourced, __ATOMIC_RELAXED);
 			if (!needs || !sourced || !port_pipe_sourced(r, w))
 				return 2;

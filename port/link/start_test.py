@@ -17,8 +17,9 @@ Each exit case checks the order of the messages and the final status or signal.
 - An exit handler stalls. A second Ctrl+C must end the process promptly.
 
 The tests also check when the program reports abandoned map copies and whether it flushes buffered output.
-A game whose pictures stop is said to have stopped after 10 looks, with the places of its own threads and not of a
-library's; 20 times in a run at most, and each time it goes on.
+The program reports a stop when 10 consecutive checks see no change in the picture count.
+It reports where the game's threads are, excluding library threads. It reports at most 20 stops per run
+and says when the pictures resume after each reported stop.
 A thread with default attributes gets a 2 MB stack. A thread that requests 512 KB gets that size.
 
 Compile the C files separately with the Windows compiler flags and the stand-in headers in
@@ -116,11 +117,12 @@ static void on_limit(int number)
 	if (!port_link_time_end())
 		_exit(99);
 }
-void port_link_map_given_up(const char *path, int ends)
+int port_link_map_given_up(const char *path, int ends)
 {
-	if (is("given up") == ends) /* report while it runs in that case alone, else at the end */
-		return;
+	if ((is("given up") || is("tried again")) == ends) /* report while it runs in these cases alone, else at the end */
+		return 0;
 	say(strstr(path, "one") ? "given up one\n" : strstr(path, "three") ? "given up three\n" : "given up another\n");
+	return is("tried again") && strstr(path, "three"); /* its drive is back */
 }
 void port_link_maps_watch(void (*look)(void))
 {
@@ -243,7 +245,9 @@ void port_test_game(void)
 		stacks();
 	if (is("stops"))
 		stops();
-	if (is("given up"))
+	if (is("given up") || is("tried again"))
+		test_look();
+	if (is("tried again"))
 		test_look();
 	if (is("limit") || is("exit in limit") || is("return in limit"))
 		kill(getpid(), SIGUSR1);
@@ -277,13 +281,15 @@ void port_test_library_thread(void *(*routine)(void *), void *argument)
 }
 """
 
-# The "given up" case reports abandoned maps during the run. The rest except "second interrupt" do so after the handlers.
+# The cases "given up" and "tried again" report abandoned maps during the run, the second one twice: map three is no longer
+# among them then. The rest except "second interrupt" do so after the handlers.
 SLOW, LAST = ["slow begins", "slow done"], ["last function", "given up one", "given up three"]
 # Each case gives its name, expected messages in order and exit status. A negative status names a signal.
 ENDS = (
     ("exit", SLOW + LAST, 7),
     ("return", SLOW + LAST, 0),
     ("given up", LAST[1:] + SLOW + LAST[:1], 7),
+    ("tried again", LAST[1:] + LAST[1:2] + SLOW + LAST[:1], 7),
     ("limit", SLOW + LAST, 5),
     ("interrupt", SLOW + LAST, -signal.SIGINT),
     ("limit in exit", SLOW + LAST, 7),
@@ -355,7 +361,8 @@ def build(port, out):
 
 
 def windows_case(port, out, name):
-    """One of the C files compiled as port/link.py's Windows step does."""
+    """Check that one C file compiles with the base Windows compiler flags and the stand-in headers.
+    Return the case name and a list of errors. An empty list means the file compiles."""
     probe = load_probe()
     p = subprocess.run(probe.WINDOWS_PORT_CC + ["-I" + probe.WINDOWS_HOST_HEADERS, "-c", "-o",
                                                 str(out / (name + ".obj")), str(port / "link" / (name + ".c"))],

@@ -10,7 +10,8 @@ is positive, the creature advances the deterministic random seed. It multiplies 
 high 16 bits of the updated seed by 1/65535 to get a fraction from zero to one,
 inclusive. The creature uses that fraction to interpolate between the two death
 times. It multiplies the result by the tick rate, rounds to an integer with `fistp`
-and stores the count as a short in `destruction_ticks`.
+and stores the count as a short in `destruction_ticks`. A delay that rounds to zero
+leaves the timer off.
 
 After the timer check, a creature with a controller calls `creature_controller_on_death`
 even when neither time is positive. It passes the creature's object index, the category
@@ -23,4 +24,4 @@ Type 1 only tells the flock which member died.
 It skips a zero count. Otherwise it decrements the count and calls
 `damage_destroy_object` when the result reaches zero or below.
 
-[creature_object_type.cpp](../../src/creature_object_type.cpp) · [damage.cpp](../../src/damage.cpp) · [creature_controller_events.cpp](../../src/creature_controller_events.cpp)
+[creature_object_type.cpp](../../src/characters/creature_object_type.cpp) · [damage.cpp](../../src/weapons/damage.cpp) · [creature_controller_events.cpp](../../src/ai/swarms/creature_controller_events.cpp)

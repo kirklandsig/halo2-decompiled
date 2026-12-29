@@ -60,6 +60,8 @@
 #include "test_random.h"
 #include "test_target.h"
 
+/* the bytes kept for a cube map's face: room for 256 by 256 words and the
+   smaller levels, which take a third more */
 #define TEST_FACE (3u << 17)
 #define TEST_BYTES (6 * TEST_FACE + 64)
 
@@ -83,7 +85,9 @@ static void test_fill(size_t from, size_t past)
 static struct port_sampler test_held[TEST_HELD];
 static unsigned test_place;   /* the last draw's; often the next one's too, written over between them */
 
-/* the texture's levels read from the memory alone (KEPT 0), or as a draw's */
+/* Set how the texture's levels are read. With KEPT 0 they are read from the
+   memory alone. Else the choice is open again, as when a draw begins, and a
+   reader can ask the cache. */
 static void test_kept(struct port_plan_texture *t, int kept)
 {
 	unsigned face, level;
@@ -95,7 +99,14 @@ static void test_kept(struct port_plan_texture *t, int kept)
 	}
 }
 
-/* some bytes written over, as the game or a draw writes them */
+/* Write over some bytes, as the game or a draw does, and tell the cache.
+   WAY is what the cache is told:
+     0      before the write, that a draw writes this memory (the first eight
+            places alone, else 3)
+     1      a change anywhere
+     2      a change anywhere, with every draw done
+     3 to 7 a change of just these bytes
+   Now and then a palette entry changes too, and WAY becomes 1. */
 static void test_write(void)
 {
 	/* (at a texture's first bytes, or anywhere) */
@@ -140,7 +151,10 @@ static inline __attribute__((always_inline)) void test_random_filters(struct por
 	s->mip_filter = s->mip_reads ? D3DTEXF_POINT + test_next(2) : D3DTEXF_NONE;
 }
 
-/* a stage of any kind; its levels one after another in each face */
+/* Make a stage of any kind, or take the texture held at its place, and give
+   it address modes and filters. A texture's levels lie one after another in
+   each face. WHICH picks from KINDS: the first five are compressed blocks,
+   the last two lie in rows, and the rest are swizzled. */
 static void test_stage(void)
 {
 	static int const kinds[] = { PORT_TEXEL_DXT1, PORT_TEXEL_DXT3, PORT_TEXEL_DXT5, PORT_TEXEL_DXT1, PORT_TEXEL_DXT5,
@@ -192,6 +206,9 @@ way:
    should be marked if the range touches any byte of the level or its
    palette. The test uses made-up addresses and never reads their memory.
    Many ranges start or end close to a level's boundaries.
+   Every level's checked is set to 7 before a change is reported. The
+   report marks a level by setting checked to 0, so a 7 that stays is a
+   level left alone.
    Clear the table of cached levels before returning. Return the number
    of incorrect marks plus one if fewer than 2000 overlaps occur. */
 static unsigned long test_marks(void)

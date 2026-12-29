@@ -32,8 +32,9 @@ static int check_vsync_renderer(port_window_status &status, const char *expect, 
 	renderer_matches_setting("vsync", expect, name);
 	TEST_CHECK("vsync", waits ? "the window's drawing waits for the display's refresh" :
 		"the window's drawing does not wait for the display's refresh", status.refresh_wait == (waits ? 1 : 0));
-	/* Ask the library independently. Unlike the size checks, ignore the
-	   result on failure and report an unknown refresh rate as zero. */
+	/* Ask the library itself for the rate, to compare it with the window's.
+	   A failed call or a rate outside 1 to 999 Hz counts as unknown and
+	   gives zero. The window has the same limits (window_library_draw.c). */
 	library_mode display = {};
 	int rate = g_desktop_mode && g_desktop_mode(0, &display) == 0 && display.rate > 0 &&
 		display.rate < 1000 ? display.rate : 0;
@@ -134,7 +135,7 @@ static void measure_frame_cost(frame_cost &cost)
 	port_window_status &before = cost.before, &after = cost.after;
 	start_input();
 	make_frame(640, 480, 640 * 4, 3);
-	int shown = port_window_present(g_frame, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+	int shown = port_window_present(g_frame, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 	port_window_read_status(&before);
 	TEST_CHECK("cost", "the first frame opens the window; the opening's time is counted apart from the frames'",
 		shown == 1 && before.frames == 1 && before.open_microseconds > 0);
@@ -145,7 +146,7 @@ static void measure_frame_cost(frame_cost &cost)
 	{
 		change_frame_pixel(i);
 		double wall_before = host_seconds(HOST_CLOCK_STEADY), cpu_before = host_seconds(HOST_CLOCK_THREAD_CPU);
-		port_window_present(g_frame, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+		port_window_present(g_frame, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 		double cpu_after = host_seconds(HOST_CLOCK_THREAD_CPU), wall_after = host_seconds(HOST_CLOCK_STEADY);
 		cost.took[i] = wall_after - wall_before;
 		cost.wall += cost.took[i];
@@ -302,7 +303,8 @@ static unsigned long count_event_messages(const struct port_window_status &a, co
 	return count;
 }
 
-/* the game's rhythm, a frame and then a read, with nothing waiting */
+/* Check the counts and times of the events over 80 frames, each followed by
+   a gamepad read as in the game, with no event waiting. */
 static void events_in_rhythm()
 {
 	enum { FRAMES = 80 };
@@ -383,7 +385,8 @@ static void events_at_a_read()
 		g_state.Gamepad.bAnalogButtons[7] == 255);
 }
 
-/* let go, taken by a frame this time, then a read gives nothing held */
+/* Check that a frame takes the releases of W, D and the left button, which
+   events_at_a_read left held, and that the next read has nothing held. */
 static void events_at_a_frame()
 {
 	struct port_window_status a, b;
@@ -471,7 +474,7 @@ static void mode_rate()
 	for (int i = 0; i < FRAMES; i++)
 	{
 		change_frame_pixel(i);
-		shown += port_window_present(g_frame, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+		shown += port_window_present(g_frame, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 		double now = host_seconds(HOST_CLOCK_STEADY);
 		if (i == 0)
 			mark = now;         /* the window's own first count starts when it has opened */
@@ -516,6 +519,8 @@ static void record_title_update(title_run &run, const struct port_window_status 
 		"\"%s\"); the window counted %lu frames in %.3f s, the test %lu in %.3f s\n", i + 1,
 		after[i] - after[0], i >= TITLE_HIDE_AT && run.hidden ? ", the window hidden" : "", status.title,
 		read ? read : "(nothing)", status.title_frames, status.title_microseconds / 1e6, expected, since);
+	/* The title gives one decimal, so it can be half a tenth off the window's
+	   rate. The limit of 0.051 leaves a little more. */
 	run.rates_formatted = run.rates_formatted && form && status.title_updates == run.seen + 1 &&
 		rate - window_rate < 0.051 && window_rate - rate < 0.051;
 	run.library_agrees = run.library_agrees && read && test_same(read, status.title);
@@ -553,7 +558,7 @@ static void measure_title_updates(title_run &run)
 			run.hidden = true;
 		}
 		change_frame_pixel(i);
-		run.shown += port_window_present(g_frame, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+		run.shown += port_window_present(g_frame, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 		after[i] = host_seconds(HOST_CLOCK_STEADY);
 		port_window_read_status(&status);
 		/* the window's first rate counts from its opening, which comes
@@ -716,12 +721,12 @@ static void mode_summary()
 		unsigned char fourth, filler;
 		unsigned int format;
 	} frames[] = {
-		{64, 48, 0, 0, 0xff, 0xff, PORT_WINDOW_FORMAT_LINEAR_A},
-		{64, 48, 12, 1, 0x00, 0xee, PORT_WINDOW_FORMAT_LINEAR_A},
-		{64, 48, 12, 2, 0x5a, 0x11, PORT_WINDOW_FORMAT_LINEAR_A},
-		{64, 48, 0, 2, 0xa5, 0x00, PORT_WINDOW_FORMAT_LINEAR_B},
-		{32, 24, 4, 2, 0x01, 0x77, PORT_WINDOW_FORMAT_LINEAR_A},
-		{64, 48, 0, 3, 0x80, 0x00, PORT_WINDOW_FORMAT_LINEAR_B},
+		{64, 48, 0, 0, 0xff, 0xff, PORT_WINDOW_FORMAT_LINEAR_ARGB8888},
+		{64, 48, 12, 1, 0x00, 0xee, PORT_WINDOW_FORMAT_LINEAR_ARGB8888},
+		{64, 48, 12, 2, 0x5a, 0x11, PORT_WINDOW_FORMAT_LINEAR_ARGB8888},
+		{64, 48, 0, 2, 0xa5, 0x00, PORT_WINDOW_FORMAT_LINEAR_XRGB8888},
+		{32, 24, 4, 2, 0x01, 0x77, PORT_WINDOW_FORMAT_LINEAR_ARGB8888},
+		{64, 48, 0, 3, 0x80, 0x00, PORT_WINDOW_FORMAT_LINEAR_XRGB8888},
 	};
 	enum { FRAMES = sizeof(frames) / sizeof(frames[0]), PAUSE_US = 50000 };
 	start_input();

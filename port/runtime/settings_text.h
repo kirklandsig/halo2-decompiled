@@ -1,0 +1,207 @@
+/* port/runtime/settings_text.h: part of settings.c: reads the settings file's bytes as UTF-8 text and takes its
+   lines apart. The file may be UTF-8, with or without a byte order mark, or UTF-16 with one. The code calls this
+   the file's letters (enum port_letters).
+   struct port_text is a text that grows. It is for this and for what the game says and writes. */
+
+/* ---- a text that grows ---- */
+
+struct port_text
+{
+	char *data;
+	size_t length, room;
+	int failed; /* no memory: the text is worth nothing */
+};
+
+static void port_text_add(struct port_text *text, const char *data, size_t length)
+{
+	if (text->failed)
+		return;
+	if (text->length + length + 1 > text->room)
+	{
+		const size_t room = (text->length + length + 1) * 2;
+		char *grown = (char *)realloc(text->data, room);
+		if (!grown)
+		{
+			text->failed = 1;
+			return;
+		}
+		text->data = grown;
+		text->room = room;
+	}
+	memcpy(text->data + text->length, data, length);
+	text->length += length;
+	text->data[text->length] = 0;
+}
+
+static void port_text_put(struct port_text *text, const char *words)
+{
+	port_text_add(text, words, strlen(words));
+}
+
+/* ---- the file's lines ---- */
+
+static int port_is_blank(char letter)
+{
+	return letter == ' ' || letter == '\t';
+}
+
+static size_t port_blanks(const char *text)
+{
+	size_t count = 0;
+	while (port_is_blank(text[count]))
+		count++;
+	return count;
+}
+
+enum port_line_kind { PORT_LINE_EMPTY, PORT_LINE_REMARK, PORT_LINE_SETTING, PORT_LINE_BAD };
+
+struct port_line
+{
+	enum port_line_kind kind;
+	const char *start, *end; /* the line, without its end */
+	const char *next;        /* the next one's start, or NULL after the last */
+	const char *name, *value;
+	size_t name_length, value_length; /* the value without the marks around it */
+};
+
+static int port_is_name(char letter)
+{
+	return (letter >= 'A' && letter <= 'Z') || (letter >= '0' && letter <= '9') || letter == '_';
+}
+
+/* Classifies the line at AT as blank, a comment, a setting or a bad line.
+   END points just past the text. For a setting, the name and value point
+   into that text. Use their lengths to read them. NEXT points to the
+   following line or is NULL after the last line. */
+static void port_line_read(const char *at, const char *end, struct port_line *line)
+{
+	const char *last, *equals;
+	line->start = at;
+	while (at < end && *at != '\n' && *at != '\r')
+		at++;
+	line->end = last = at;
+	if (at == end)
+		line->next = NULL;
+	else
+		line->next = at + (at + 1 < end && at[0] == '\r' && at[1] == '\n' ? 2 : 1);
+	line->name = line->value = NULL;
+	line->name_length = line->value_length = 0;
+	for (at = line->start; at < last && port_is_blank(*at); at++)
+		;
+	while (last > at && port_is_blank(last[-1]))
+		last--;
+	line->kind = at == last ? PORT_LINE_EMPTY : *at == '#' ? PORT_LINE_REMARK : PORT_LINE_BAD;
+	if (line->kind != PORT_LINE_BAD || !(equals = (const char *)memchr(at, '=', (size_t)(last - at))))
+		return;
+	line->name = at;
+	while (at < equals && port_is_name(*at))
+		at++;
+	line->name_length = (size_t)(at - line->name);
+	while (at < equals && port_is_blank(*at))
+		at++;
+	if (!line->name_length || at < equals || memchr(equals, 0, (size_t)(last - equals)))
+		return;
+	for (at = equals + 1; at < last && port_is_blank(*at); at++)
+		;
+	if (last - at >= 2 && (*at == '"' || *at == '\'') && last[-1] == *at)
+	{
+		at++;
+		last--;
+	}
+	line->kind = PORT_LINE_SETTING;
+	line->value = at;
+	line->value_length = (size_t)(last - at);
+}
+
+/* ---- the file as a text ---- */
+
+/* the longest settings file the game reads, in bytes */
+#define PORT_SETTINGS_MOST (1024 * 1024)
+
+enum port_letters { PORT_LETTERS_PLAIN, PORT_LETTERS_MARKED, PORT_LETTERS_LITTLE, PORT_LETTERS_BIG };
+
+/* a file's bytes, or NULL with errno's number in *e */
+static char *port_file_bytes(const char *path, size_t *length, int *e)
+{
+	struct stat status;
+	char *bytes = NULL;
+	size_t got = 0;
+	ssize_t now;
+	int file = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+	*e = errno;
+	if (file < 0)
+		return NULL;
+	*e = EINVAL;
+	if (fstat(file, &status) == 0 && S_ISREG(status.st_mode) && status.st_size <= PORT_SETTINGS_MOST)
+	{
+		bytes = (char *)malloc((size_t)status.st_size + 1);
+		*e = ENOMEM;
+	}
+	while (bytes && got < (size_t)status.st_size)
+	{
+		now = read(file, bytes + got, (size_t)status.st_size - got);
+		if (now < 0 && errno == EINTR)
+			continue;
+		if (now < 0)
+		{
+			*e = errno;
+			free(bytes);
+			bytes = NULL;
+		}
+		if (now <= 0)
+			break;
+		got += (size_t)now;
+	}
+	close(file);
+	if (bytes)
+		bytes[got] = 0;
+	*length = got;
+	return bytes;
+}
+
+static void port_letter_add(struct port_text *text, unsigned long letter)
+{
+	char bytes[4];
+	int count = letter < 0x80 ? 1 : letter < 0x800 ? 2 : letter < 0x10000 ? 3 : 4, i;
+	static const unsigned char leads[] = {0, 0, 0xc0, 0xe0, 0xf0};
+	for (i = count - 1; i > 0; i--, letter >>= 6)
+		bytes[i] = (char)(0x80 | (letter & 0x3f));
+	bytes[0] = (char)(leads[count] | letter);
+	port_text_add(text, bytes, (size_t)count);
+}
+
+/* Appends the file's text as UTF-8 without a byte order mark.
+   Returns the original encoding and whether the file has a mark. */
+static enum port_letters port_letters_read(const char *bytes, size_t length, struct port_text *text)
+{
+	const unsigned char *b = (const unsigned char *)bytes;
+	size_t i;
+	int big;
+	if (length >= 3 && b[0] == 0xef && b[1] == 0xbb && b[2] == 0xbf)
+	{
+		port_text_add(text, bytes + 3, length - 3);
+		return PORT_LETTERS_MARKED;
+	}
+	if (length < 2 || !((b[0] == 0xff && b[1] == 0xfe) || (b[0] == 0xfe && b[1] == 0xff)))
+	{
+		port_text_add(text, bytes, length);
+		return PORT_LETTERS_PLAIN;
+	}
+	big = b[0] == 0xfe;
+	port_text_add(text, "", 0);
+	for (i = 2; i + 1 < length; i += 2)
+	{
+		unsigned long letter = (unsigned long)b[i + !big] << 8 | b[i + big];
+		if (letter >= 0xd800 && letter < 0xdc00 && i + 3 < length)
+		{
+			const unsigned long second = (unsigned long)b[i + 2 + !big] << 8 | b[i + 2 + big];
+			if (second >= 0xdc00 && second < 0xe000)
+			{
+				letter = 0x10000 + ((letter - 0xd800) << 10) + (second - 0xdc00);
+				i += 2;
+			}
+		}
+		port_letter_add(text, letter);
+	}
+	return big ? PORT_LETTERS_BIG : PORT_LETTERS_LITTLE;
+}

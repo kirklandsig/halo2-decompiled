@@ -4,7 +4,6 @@ For references outside a variable's bounds, start with list_past, which uses por
 
 import collections
 import concurrent.futures
-import glob
 import hashlib
 import json
 import re
@@ -13,7 +12,9 @@ import struct
 from pathlib import Path
 
 import inside
+import object_files
 import past
+import source_tree
 
 from .common import APART_FLAG, APART_STATUS, ROOT, find_tool, from_root, plural, run, say, write_table
 from .missing_globals import data_offsets
@@ -32,7 +33,8 @@ def inside_fields(files, compile_cmd, outdir, jobs, reuse=False):
     g_frame_storage, subtract the field's offset from 0x48574c to find the record's base.
     Return (base addresses by record symbol, conflicting address reports, files examined, unread files).
     Clear outdir before compiling small units to find the offsets. Retry a header through the first .cpp file that includes it.
-    With reuse, keep previous results while the inputs match."""
+    With reuse, keep previous results while the inputs match. New results are saved in FIELDS_KEPT_FILE.
+    reuse.WRITTEN notes the files they come from, so that changed_meanwhile deletes them if one changes during the link."""
     kept = outdir / FIELDS_KEPT_FILE
     scanner = hashlib.sha256(Path(inside.__file__).read_bytes()).hexdigest()
     files = list(files)
@@ -78,7 +80,7 @@ def inside_fields(files, compile_cmd, outdir, jobs, reuse=False):
                 refused = []                    # Retry all fields with the including file's declarations available.
             refused += more
         try:
-            got = inside.field_places(inside.Elf(obj.read_bytes()), names)
+            got = inside.field_places(object_files.Elf(obj.read_bytes()), names)
         except (OSError, ValueError, IndexError, struct.error):
             return f, None
         return f, [(f,) + place for place in got]
@@ -104,7 +106,7 @@ def inside_plan(tables, index, whole, known=True, bases=None):
     def load(key):
         if key not in objs:
             try:
-                objs[key] = inside.Elf((ROOT / key).read_bytes())
+                objs[key] = object_files.Elf((ROOT / key).read_bytes())
             except (OSError, ValueError, IndexError, struct.error):
                 objs[key] = None
         return objs[key]
@@ -197,7 +199,9 @@ def past_places(built, path, jobs):
 def inside_join(rows, keys, paths, outdir, spell, load=None):
     """Join globals to their records in copies of the object files and return the updated paths in input order.
     Delete outdir even if nothing needs joining. Each key identifies its path in the join plan.
-    spell maps a symbol to its name in the copy."""
+    spell maps a symbol to its name in the copy. load parses the object's bytes.
+    It defaults to object_files.Elf. The Windows link passes object_files.Coff.
+    Raise ValueError if a planned join cannot be applied."""
     if outdir.exists():
         shutil.rmtree(outdir)
     if not inside.to_join(rows):
@@ -208,7 +212,7 @@ def inside_join(rows, keys, paths, outdir, spell, load=None):
         new = outdir / Path(path).name
         new.write_bytes(data)
         return new
-    new = inside.join(rows, dict(zip(keys, paths)), lambda p: Path(p).read_bytes(), write, load or inside.Elf, spell)
+    new = inside.join(rows, dict(zip(keys, paths)), lambda p: Path(p).read_bytes(), write, load or object_files.Elf, spell)
     return [new.get(k, p) for k, p in zip(keys, paths)]
 
 
@@ -233,8 +237,8 @@ def join_names(link):
         path.unlink(missing_ok=True)
         link.tell("joined", "names inside another object: each left with memory of its own (--no-join)")
         return
-    files = sorted(from_root(h) for h in glob.glob(str(ROOT / "include" / "**" / "*.h"), recursive=True)) + \
-        sorted(r["file"] for r in link.built if r["file"].startswith("src/"))
+    built = set(r["file"] for r in link.built)
+    files = source_tree.headers() + [path for path in source_tree.sources() if path in built]
     bases, elsewhere, asked, unread = inside_fields(files, list(link.compile_cmd) + ["-O0"], link.out / "fields", link.args.jobs,
                                                     link.args.reuse)
     link.joined, link.gone = inside_plan(link.tables, link.index, link.whole_game, True, bases)

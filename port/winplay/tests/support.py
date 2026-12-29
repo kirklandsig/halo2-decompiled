@@ -14,6 +14,8 @@ CHECKS = []
 
 
 def check(fn):
+    """Add FN to the checks that test.py runs, and return it. FN passes when it returns, and test.py prints what it returns
+    behind its name. An exception fails it, and Skip skips it."""
     CHECKS.append(fn)
     return fn
 

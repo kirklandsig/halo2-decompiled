@@ -1,15 +1,16 @@
 // Check that the game restores a checkpoint or a core file and retries a checkpoint with the wrong header.
 // A short read or a checkpoint whose header never matches must send the player to the menu
-// and leave the running game's data intact.
-// @with src/game_state_cache.cpp
+// and leave the running game's data intact. After a checkpoint the player also hears why.
+// After a core file only the log says it.
+// @with src/saves/game_state_cache.cpp
 
-#include "../../../src/game_state_memory.cpp"
+#include "../../../src/saves/game_state_memory.cpp"
 #include "../network_limits/limits.h"
 #include "game_state_test.h"
 
 enum { ON_DISK = 0x07070707, HALF = k_game_state_size / 2, READS_BEYOND_TIMEOUT = 1000000000 };
 
-static s_arena_header on_disk;                  /* the header that the file holds */
+static s_saved_state_header on_disk;                  /* the header that the file holds */
 static dword readable;                          /* so many of the file's bytes can be read */
 static long bad_reads;                          /* so many reads bring another header first */
 static long menus;
@@ -32,7 +33,7 @@ static dword bytes_from_disk(void *memory, dword size)
 	if (bad_reads > 0)
 	{
 		bad_reads--;
-		((s_arena_header *)memory)->map_identifier++;
+		((s_saved_state_header *)memory)->map_identifier++;
 	}
 	return count;
 }
@@ -69,7 +70,7 @@ static bool is_loaded(void)
 
 static bool goes_to_the_menu(void)
 {
-	return loads == 0 && menus == 1 && reports == 1 && !main_globals.reset_map && body_is_filled_with(IN_THE_GAME);
+	return loads == 0 && menus == 1 && !main_globals.reset_map && body_is_filled_with(IN_THE_GAME);
 }
 
 static void port_test(void)
@@ -92,16 +93,16 @@ static void port_test(void)
 	begin();
 	readable = HALF;
 	game_state_restore_selected_save(0);
-	limit_check(goes_to_the_menu(), "half a checkpoint leads to the menu and leaves the running game whole");
+	limit_check(goes_to_the_menu() && player_told == 1, "half a checkpoint leads to the menu and leaves the running game whole");
 
 	begin();
 	readable = HALF;
 	game_state_restore_from_core_file("core");
-	limit_check(goes_to_the_menu(), "so does half a core file");
+	limit_check(goes_to_the_menu() && reports == 1, "so does half a core file");
 
 	begin();
 	/* Without GAME_BUILD the game retries until the header matches or the test times out. */
 	bad_reads = READS_BEYOND_TIMEOUT;
 	game_state_restore_selected_save(0);
-	limit_check(goes_to_the_menu(), "a checkpoint that no read brings leads to the menu");
+	limit_check(goes_to_the_menu() && player_told == 1, "a checkpoint that no read brings leads to the menu");
 }

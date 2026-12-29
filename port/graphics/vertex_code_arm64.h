@@ -1,4 +1,6 @@
-/* ARM64 instructions for a vertex program's plan in rows, by Scarlet-Noble.
+/* port/graphics/vertex_code_arm64.h turns a vertex program's plan in rows into ARM64 instructions, by Scarlet-Noble.
+   The plan says which rows each step reads and writes (struct port_row_step in graphics_program_internal.h).
+   The loops named below are those in graphics_program_rows.c, which run the same plan without generated code.
    Included by graphics_program_code.c, as vertex_code_x86.h is for 32-bit x86.
 
    The code is straight-line code for one group of four vertices, run for each group of the block in turn. The
@@ -39,8 +41,9 @@ enum
 	PORT_V_SELECT,                      /* a's bits where set: b, else c */
 	PORT_V_ROW_AT,                      /* the constant at imm + the address in lane b of a */
 	PORT_V_TRN1S, PORT_V_TRN2S, PORT_V_TRN1D, PORT_V_TRN2D,
-	/* scalar operation imm (past PORT_SCALAR_OVER_ROOT) on the parts a, b, c, d; no value of its own. With
-	   PORT_V_EXPONENT the power or logarithm in z is unused: the parts from bit 4 on */
+	/* a call for a scalar operation past PORT_SCALAR_OVER_ROOT on the parts a, b, c and d. It has no value of its
+	   own: PORT_V_RESULT takes each part of its result. imm holds the operation. For a power or logarithm whose z
+	   is unused, imm also has PORT_V_EXPONENT set and the mask of the needed parts from bit 4 on */
 	PORT_V_CALL,
 	PORT_V_RESULT                       /* part imm of the call a's result */
 };
@@ -77,7 +80,7 @@ struct port_values
 
 static struct port_values port_values;
 
-/* what each operation reads */
+/* Puts the numbers of the values that v reads into operands and returns how many there are. */
 static int port_value_operands(struct port_value const *v, int operands[4])
 {
 	switch (v->op)
@@ -99,6 +102,9 @@ static int port_value_operands(struct port_value const *v, int operands[4])
 	}
 }
 
+/* Returns the number of the value that op makes from a, b, c, d and imm. An equal value already in the list
+   is used again, so each is made once. If the list is full, sets refused and returns 0.
+   port_v0, port_v1 and port_v2 do the same for operations on no, one and two values. */
 static int port_value_make(int op, int a, int b, int c, int d, int imm)
 {
 	struct port_values *p = &port_values;
@@ -150,12 +156,6 @@ struct port_state
 	int address;
 };
 
-/* a row as the state has it: temporary 12's are output 0's */
-static int port_state_row(int row)
-{
-	return row >= PORT_ROW_POSITION && row < PORT_ROW_POSITION + 4 ? PORT_ROW_OUTPUT + row - PORT_ROW_POSITION : row;
-}
-
 /* Returns the value number for one part of an operand, with its sign reversed if requested.
    The plan gives the part's location as a byte offset from the start of the rows. */
 static int port_step_part(struct port_state const *s, unsigned short const place, int const negated,
@@ -164,7 +164,7 @@ static int port_step_part(struct port_state const *s, unsigned short const place
 	int const row = place / PORT_ROW_PLACE(1);
 	int value;
 	if (row < PORT_ROW_INPUT)
-		value = s->row[port_state_row(row)];
+		value = s->row[port_row_holding(row)];
 	else if (row < PORT_ROW_CONSTANT)
 		value = port_v0(PORT_V_LOAD, row);
 	else if (row < PORT_ROW_ZERO)
@@ -182,13 +182,13 @@ static void port_step_constant(struct port_state const *s, struct port_row_step 
 	int lane[4], pair[4], i;
 	for (i = 0; i < 4; i++)
 		constant[i] = port_v0(PORT_V_ZERO, 0);
-	if (step->constant == 1 && step->constant_index >= 0 && step->constant_index < PORT_VERTEX_CONSTANTS)
+	if (step->constant == PORT_STEP_CONSTANT_OWN && step->constant_index >= 0 && step->constant_index < PORT_VERTEX_CONSTANTS)
 	{
 		int const row = port_v0(PORT_V_CONSTANT, index);
 		for (i = 0; i < 4; i++)
 			constant[i] = port_v1(PORT_V_DUP, row, i);
 	}
-	else if (step->constant == 2)
+	else if (step->constant == PORT_STEP_CONSTANT_INDEXED)
 	{
 		for (i = 0; i < 4; i++)
 			lane[i] = port_value_make(PORT_V_ROW_AT, s->address, i, 0, 0, index);
@@ -214,7 +214,8 @@ static int port_step_dot(int vector_op, int const a[4], int const b[4])
 	return vector_op == PORT_VECTOR_DOT4 ? port_v2(PORT_V_ADD, port_v_mul(a[3], b[3]), sum) : sum;
 }
 
-/* a part of a vector operation that works each part from the operands' same part; ZERO for another operation */
+/* Returns one part of the vector result, for an operation that makes each part from the same part of its operands.
+   Any other operation gives zero. */
 static int port_step_part_alone(int vector_op, int a, int b, int c, int one, int zero)
 {
 	switch (vector_op)
@@ -231,7 +232,10 @@ static int port_step_part_alone(int vector_op, int a, int b, int c, int one, int
 	}
 }
 
-/* the vector operation's result, a value a part; zeros for parts left uncomputed */
+/* Records a value number for each requested part of the vector result.
+   The entries start at zero's value number. A requested dot product fills all four.
+   Distance always fills x, z and w. The caller uses only the requested parts.
+   The address operation updates the address register instead. */
 static void port_step_vector(struct port_state *s, struct port_row_step const *step, int const a[4], int const b[4],
 	int const c[4], int vector[4])
 {
@@ -329,9 +333,9 @@ static void port_step_writes(struct port_state *s, struct port_row_step const *s
 	for (i = 0; i < 4; i++)
 	{
 		if (step->vector_mask & (8u >> i))
-			s->row[port_state_row(step->vector_row + i)] = vector[i];
+			s->row[port_row_holding(step->vector_row + i)] = vector[i];
 		if (step->scalar_mask & (8u >> i))
-			s->row[port_state_row(step->scalar_row + i)] = scalar[i];
+			s->row[port_row_holding(step->scalar_row + i)] = scalar[i];
 	}
 	for (i = 0; i < 4; i++)
 		if (step->output_mask & (8u >> i))
@@ -381,16 +385,20 @@ static inline void port_value_store_row(struct port_state const *s, int row)
 	p->store_value[p->stores++] = s->row[row];
 }
 
-/* Store all four parts of the whole outputs in register order, then fog and point size.
+/* Record stores for the outputs that port_row_results in graphics_program_rows.c lists.
+   Take all four parts of the whole outputs in register order, then fog and point size.
    This order determines the order of stores for outputs that share a value.
    The ARM64 writer selects rows by value availability, including initial values.
    The x86 writer checks the position and the outputs that the program writes for NaNs. */
 static void port_values_stores(struct port_state const *s)
 {
 	static unsigned char const whole[] = { 0, 3, 4, 7, 8, 9, 10, 11, 12 };
+	int const first = port_row_shape.part == PORT_PROGRAM_REST ? 1 : 0;
 	int i, part;
 	port_values.stores = 0;
-	for (i = 0; i < (int)(sizeof(whole) / sizeof(whole[0])); i++)
+	/* Under PORT_PROGRAM_REST the position, whole[0], is left out: the steps may read it, but it is no result of theirs.
+	   PORT_PROGRAM_PLACE needs no test: its plan gives the other outputs no value. */
+	for (i = first; i < (int)(sizeof(whole) / sizeof(whole[0])); i++)
 		for (part = 0; part < 4; part++)
 			port_value_store_row(s, PORT_ROW_OUTPUT + 4 * whole[i] + part);
 	port_value_store_row(s, PORT_ROW_OUTPUT + 4 * PORT_OUTPUT_FOG);
@@ -451,7 +459,12 @@ static void port_values_uses(void)
 	}
 }
 
-/* ---- the instructions ---- */
+/* ---- the instructions ----
+
+   port_a64 writes one instruction. port_a64_3 and port_a64_2 write one with three and two registers.
+   port_a64_q loads or stores a whole vector register at a byte offset from a base register.
+   port_a64_address and port_a64_word write the instructions that put an address or a 32-bit number
+   into a general register. No room for an instruction, or an offset it cannot hold, sets refused. */
 
 static void port_a64(uint32_t word)
 {
@@ -473,7 +486,7 @@ static void port_a64_2(uint32_t op, int d, int n) { port_a64(op | (uint32_t)n <<
 #define PORT_A64_SP 31
 #define PORT_A64_GROUP 19               /* x19: the group's rows; w20: groups left */
 #define PORT_A64_CONSTANTS 9
-#define PORT_A64_NOTHING 14             /* four zeros, for a constant outside the file */
+#define PORT_A64_NOTHING 14             /* x14: the address of four zeros, read where no constant has the number */
 
 static void port_a64_q(uint32_t op, int reg, int base, size_t offset)
 {
@@ -540,7 +553,12 @@ static void port_row_code_exponent(float *group, unsigned step)
 			_mm_storeu_ps(scratch + i * (PORT_ROW_PLACE(1) / 4), result[i]);
 }
 
-/* ---- the registers ---- */
+/* ---- the registers ----
+
+   port_value_in_register returns the register that holds a value. If none does, it loads the value or makes it
+   again. It pins the register until the caller clears pinned. port_register_take returns a register that is not
+   pinned: a free one, or else the one whose value is needed furthest ahead. port_register_give_up empties a
+   register. It first saves a value that is still needed, cannot be made again and has no saved copy. */
 
 static int port_value_next_use(int k)
 {
@@ -662,8 +680,9 @@ static void port_value_used(int k, int place)
 	}
 }
 
-/* a call for a group's scalar operation (port_row_code_library, or port_row_code_exponent for a power or logarithm
-   whose z is unused), and its results out of the scratch rows, which are the next call's too */
+/* Writes instructions to call a scalar operation for four vertices and load its live results.
+   The call uses port_row_code_library, or port_row_code_exponent for a power or logarithm
+   whose z is unused. The results must leave the scratch rows before the next call reuses them. */
 static void port_value_emit_call(int k, struct port_value const *v, int const operands[4])
 {
 	struct port_values *p = &port_values;
@@ -701,8 +720,9 @@ static void port_value_emit_call(int k, struct port_value const *v, int const op
 	}
 }
 
-/* the constant at imm + the address in a lane of register A (port_address_step): a size of 256 or more, or NaN,
-   is -256; else the whole number not above; the constant there, or zeros outside the file */
+/* Writes the instructions that load a constant's four floats into register TO. The constant's number is imm plus
+   the address in one lane of register A, rounded down. As in port_address_step, an address of magnitude 256 or
+   more, or NaN, counts as -256. A number that no constant has gives four zeros. */
 static void port_value_emit_row_at(int lane, int imm, int to, int a)
 {
 	port_a64_2(0x5e000400u | (uint32_t)(lane << 3 | 4) << 16, to, a);      /* mov s(to), a.s[lane] */
@@ -720,7 +740,8 @@ static void port_value_emit_row_at(int lane, int imm, int to, int a)
 	port_a64_q(PORT_A64_LDR_Q, to, 12, 0);
 }
 
-/* the instruction of an operation that takes its operands' registers and nothing else, on four floats; 0: another */
+/* Returns the instruction word, its register fields empty, for an operation on four floats that needs only its
+   operands' registers. Returns 0 for an operation that port_value_emit handles in another way. */
 static uint32_t port_a64_of(int op)
 {
 	switch (op)
@@ -759,8 +780,11 @@ static void port_value_emit(int k)
 		return;                             /* (a result is made with its call) */
 	for (i = 0; i < n; i++)
 		at[i] = port_value_in_register(operands[i]);
-	/* a register an operand no longer needs may take the result (not the selection's two sides: its register first
-	   takes the mask) */
+	/* An operand's register can hold the result after its last use.
+	   DUP copies one lane and FMUL can multiply by one lane directly.
+	   Selection must keep both alternatives in their registers. If the destination
+	   does not already hold the mask, ORR copies it there. BSL then uses the mask
+	   in the destination to select bits from the two alternatives. */
 	for (i = 0; i < n; i++)
 		if (v->op != PORT_V_SELECT || i == 0)
 		{

@@ -1,8 +1,8 @@
 /* Plays the mixer's stereo or six-channel sound through Windows' wave output.
    Start at sound_windows_open for setup and wave_play for each block.
    The runtime loads the wave calls (port/runtime/host_wave.h).
-   sound_windows_speakers uses a separate COM query to find the default
-   device's speaker layout. */
+   sound_windows_speakers asks for the default device's speaker layout
+   through COM, Windows' system of objects with method tables. */
 #ifdef _WIN32
 #include "host_output.h"
 #include "wave_file.h"
@@ -38,13 +38,12 @@ static void *device;
    left to it and the next device gets new ones. */
 struct wave_set {
     struct port_wave_block blocks[wave_blocks];
-    int16_t samples[wave_blocks][sound_output_most * sound_host_period];
+    int16_t samples[wave_blocks][sound_output_most_channels * sound_host_period];
     uint32_t written; /* frames since this device opened */
     int handed[wave_blocks]; /* with the system and not yet taken back */
 };
 static struct wave_set *set;
 static unsigned next;
-static int started;
 /* A device plays from the first block it is given. So that one late
    block cannot leave it dry at the start, it is held paused until it has
    the first few (sound_host_first_writes): from the open, and again
@@ -125,6 +124,16 @@ static int device_lost(void)
     return 0;
 }
 
+/* Count an underrun and try to pause for a refill if no earlier block is still playing.
+   Skip the block just written, or pass wave_blocks before a write to check them all. */
+static void check_for_underrun(unsigned skip)
+{
+    if (!paused && !count_pending(skip)) {
+        sound_host_underrun();
+        paused = !wave->out_pause(device);
+    }
+}
+
 static int wave_play(const int16_t *frames_in, unsigned frames)
 {
     if (!device) /* none opened at the start */
@@ -133,11 +142,7 @@ static int wave_play(const int16_t *frames_in, unsigned frames)
     if (!take_back(next))
         return device_lost();
 
-    /* Check whether the device ran dry before this write. */
-    if (started && !paused && !count_pending(wave_blocks)) {
-        sound_host_underrun();
-        paused = !wave->out_pause(device);
-    }
+    check_for_underrun(wave_blocks);
     if (device_channels == sound_output_channels())
         memcpy(set->samples[next], frames_in, frames * device_channels * sizeof(*frames_in));
     else
@@ -153,19 +158,10 @@ static int wave_play(const int16_t *frames_in, unsigned frames)
     }
     set->written += frames;
     set->handed[next] = 1;
-    started = 1;
     unsigned submitted_index = next;
     next = (next + 1) % wave_blocks;
-    if (!paused) {
-        /* Check again after the write, which can itself take too long.
-           If no earlier block remains, count an underrun and pause to
-           rebuild the reserve. Otherwise a slow writer could keep the
-           device just one block ahead of silence. */
-        if (!count_pending(submitted_index)) {
-            sound_host_underrun();
-            paused = !wave->out_pause(device);
-        }
-    }
+    /* A slow write can itself drain the reserve and leave just one block ahead of silence. */
+    check_for_underrun(submitted_index);
     if (paused) {
         /* the blocks waiting to play (a paused device finishes none) */
         unsigned out = count_pending(wave_blocks), wanted = sound_host_first_writes();
@@ -197,9 +193,9 @@ static unsigned wave_holding(void)
     return frames;
 }
 
-/* Tries to close the wave device even if draining it fails. With PLAYED set, it first
-   tries to restart a paused device and waits for the remaining blocks in submission
-   order until a restart or wait fails. */
+/* Closes the wave device. With PLAYED set, it first restarts a paused device and waits
+   for the remaining blocks in submission order. If the restart or a wait fails, it
+   stops waiting and closes the device all the same. */
 static void wave_finish(int played)
 {
     if (!device)
@@ -212,28 +208,33 @@ static void wave_finish(int played)
     let_device_go();
 }
 
-/* Stereo uses plain PCM. Six channels use the extended format (0xfffe).
+enum { wave_extended_kind = 0xfffe, wave_plain_bytes = 18, wave_extra_bytes = 22,
+       wave_extended_bytes = wave_plain_bytes + wave_extra_bytes };
+enum { wave_more_at = 16, wave_mask_at = wave_plain_bytes + 2, wave_pcm_at = wave_mask_at + 4 };
+
+/* Fills in the wave format for CHANNELS. PLAIN and BYTES are the same
+   memory, as a record and as bytes (the union in open_device).
+   Stereo uses plain PCM. Six channels use the extended format.
    Its 22 extra bytes hold the valid bit count, the speaker mask and the
    PCM identifier. Mask 0x3f gives front left, front right, centre, low
    frequency, rear left and rear right in that order.
    Write the extension at byte offset 18 regardless of struct padding. */
-enum { wave_plain_bytes = 18, wave_extended_bytes = 40 };
 static void shape_format(struct port_wave_format *plain, unsigned char *bytes, unsigned channels)
 {
     const unsigned short valid = 16;
     const unsigned long mask = 0x3f;
     memset(bytes, 0, wave_extended_bytes);
-    plain->kind = channels == 2 ? PORT_WAVE_PLAIN : 0xfffe;
+    plain->kind = channels == 2 ? PORT_WAVE_PLAIN : wave_extended_kind;
     plain->channels = (unsigned short)channels;
     plain->rate = sound_output_rate;
     plain->bytes_a_second = sound_output_rate * 2 * channels;
     plain->step = (unsigned short)(2 * channels);
     plain->bits = 16;
-    plain->more = channels == 2 ? 0 : wave_extended_bytes - wave_plain_bytes;
+    plain->more = channels == 2 ? 0 : wave_extra_bytes;
     if (channels != 2) {
         memcpy(bytes + wave_plain_bytes, &valid, 2);
-        memcpy(bytes + wave_plain_bytes + 2, &mask, 4);
-        memcpy(bytes + wave_plain_bytes + 6, sound_pcm_id, sizeof(sound_pcm_id));
+        memcpy(bytes + wave_mask_at, &mask, 4);
+        memcpy(bytes + wave_pcm_at, sound_pcm_id, sizeof(sound_pcm_id));
     }
 }
 
@@ -272,15 +273,17 @@ typedef long(__stdcall *activate_call)(void *self, const struct component_id *wa
                                        void *settings, void **object);
 typedef long(__stdcall *mix_format_call)(void *self, void **format);
 
-/* A mix format names its speakers in the extended format's mask (at byte
-   20, after the 16 valid bits that follow the plain format's 18); a plain
-   format names none and is the pair. */
+/* Returns 6 if the speaker mask includes the front pair, the center,
+   the low-frequency speaker and either the rear pair or the side pair.
+   Otherwise it returns 2. A plain format has no mask.
+   In the extended format the mask starts at byte 20, after the 18-byte
+   plain format and the two bytes that give the valid bit count. */
 static unsigned format_speakers(const unsigned char *format)
 {
-    unsigned kind = sound_le16(format), more = sound_le16(format + 16);
-    if (kind != 0xfffe || more < 22)
+    unsigned kind = sound_le16(format), more = sound_le16(format + wave_more_at);
+    if (kind != wave_extended_kind || more < wave_extra_bytes)
         return 2;
-    uint32_t mask = sound_le32(format + 20);
+    uint32_t mask = sound_le32(format + wave_mask_at);
     int rear = (mask & rear_pair) == rear_pair || (mask & side_pair) == side_pair;
     return (mask & front_four) == front_four && rear ? 6 : 2;
 }
@@ -355,7 +358,6 @@ static int open_device(void)
         }
     }
     next = 0;
-    started = 0;
     if (wave->out_pause(device)) {
         let_device_go();
         return 0;

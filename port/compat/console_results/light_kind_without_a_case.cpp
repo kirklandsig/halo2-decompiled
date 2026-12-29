@@ -1,8 +1,10 @@
 // Checks that unhandled light projection modes give the same shadow constants as mode 2, whatever the stack holds.
+// The mode says where a light's depth is measured from: 1 is the near plane and 2 is the light itself.
+// The output and of_kind_2 call the mode a kind. It is not the light's e_light_kind.
 // A light can have mode zero between levels. The test fills the stack with a large value
 // so that a distance left unset by the switch can change the shadow constants.
 
-#include "../../../src/light_shadow_constants.cpp"
+#include "../../../src/rendering/light_shadow_constants.cpp"
 #include "check.h"
 
 s_shader_input_state g_shader_input_state;
@@ -17,7 +19,8 @@ void render_target_set_size(long, dword, dword) {}
 long real_ceiled_to_long(real value) { return (long)value; }
 extern "C" void __cdecl port_assume_reached(const char *, int, const char *) { port_assume_hits++; }
 
-/* Check the depth row and compare unhandled modes with the constants saved for mode 2. */
+/* Check the depth row and compare unhandled modes with the constants for mode 2.
+   Call this function with mode 2 before any unhandled mode. That call saves the reference constants. */
 static void port_check_mode(short mode)
 {
 	static s_light_frame_view source;

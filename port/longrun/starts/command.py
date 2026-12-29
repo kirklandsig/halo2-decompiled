@@ -32,6 +32,8 @@ def arguments(doc, cases, add_options):
     parser.add_argument("--out", type=pathlib.Path, default=OUT)
     parser.add_argument("--only", nargs="+", metavar="NAME", choices=cases, help="these cases alone")
     parser.add_argument("--jobs", type=int, default=2, help="copies of the game at a time (default 2)")
+    parser.add_argument("--graphics", choices=("vulkan", "software"), default="vulkan", help="what draws: the Vulkan driver (default), "
+                        "or the port's own drawing, with which no driver takes memory")
     parser.add_argument("--pictures", action="store_true", help="keep pictures of some places (the player's data: look, then delete)")
     parser.add_argument("--keep", action="store_true", help="keep the runs' drives")
     if add_options:
@@ -80,7 +82,8 @@ def main(doc, cases, case, names, places=None, add_options=None, usual=None):
 
 
 class Case:
-    """The starts of one case, one after another on the same drives."""
+    """The starts of one case, one after another on the same drives.
+    A subclass supplies play(). It makes each start with start() and hands it to tell_all()."""
 
     def __init__(self, args, name):
         self.args, self.name, self.top = args, name, args.out / name
@@ -117,7 +120,7 @@ class Case:
         print("%s: %s" % (self.name, line), flush=True)
 
     def tell_all(self, run, before=""):
-        """What a start has to say and its faults, each line with BEFORE."""
+        """Print what a start has to say and its faults, each line with BEFORE, and count the faults for run()."""
         for line in run.told + ["FAULT " + fault for fault in run.faults]:
             self.tell(before + line)
         self.faults += len(run.faults)

@@ -3,9 +3,13 @@
    the others keep an order in each way that the port and the game have, and are to be named nowhere.
 
    races_test [racing|in-order [LIBRARY]]: LIBRARY is this file built with RACES_TEST_LIBRARY, whose one function both threads
-   call as well. "at-once" has two threads come to each of 32 values at the same moment, once, and nothing else.
+   call as well. "at-once" has two threads come to each of 32 values at the same moment, once, and nothing else. "ending"
+   has many threads one after another, each of which begins while the last one is not quite over; all of it is in order.
    With RACES_TEST_OWN_CALLS the program has functions of its own in front of those that start a thread, wait for its end
-   and take a mutex, as some of the port's tests do. */
+   and take a mutex, as some of the port's tests do.
+
+   Begin with main and beside, the two threads: each goes through the parts that are in order, and with "racing" through those
+   in no order too. main prints what was counted, and races_test.py compares it. */
 
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -56,10 +60,10 @@ static int counted, waited_for, answer, made, handed, bare;
 static int volatile turn;
 static int atomic_turn, behind_atomic;
 static struct { bool volatile set, beside; } announced;
-static char side_by_side[4];
+static char side_by_side[4];	/* each thread has a byte of its own in the same four */
 char block[64], from_file[16];	/* (seen from outside, or the compiler leaves their writes out or makes them smaller) */
 int behind_announced;
-static int *given;
+static int *given;	/* made by main before it starts the thread; the place in it, "made", comes from pthread_once */
 static void (*library_count)(pthread_mutex_t *, int *);
 static int counted_by_library;
 
@@ -147,6 +151,39 @@ static void use_own_block(void)
 	}
 }
 
+/* What the C library takes for itself does not come to the detector, and it may take what another thread has just given back.
+   (How the two take turns is hidden from the detector, or that would put them in an order.) */
+static char *given_back, long_text[40000];
+static int is_given_back;
+
+__attribute__((disable_sanitizer_instrumentation)) static void hidden_turn(int mine)
+{
+	if (mine)
+		__atomic_store_n(&is_given_back, 1, __ATOMIC_SEQ_CST);
+	while (!__atomic_load_n(&is_given_back, __ATOMIC_SEQ_CST))
+		sched_yield();
+}
+
+static void give_block_back(void)
+{
+	memset(given_back, 'b', sizeof(long_text));
+	free(given_back);
+	hidden_turn(1);
+}
+
+/* 1 if the library's block lies over the place of the other thread's */
+static int use_library_block(void)
+{
+	char *copy;
+	int over_it;
+	hidden_turn(0);
+	copy = strdup(long_text);
+	over_it = copy < given_back + sizeof(long_text) && given_back < copy + sizeof(long_text);
+	memset(copy, 'c', sizeof(long_text));
+	free(copy);
+	return over_it;
+}
+
 /* ---- in no order ---- */
 
 static void race_count(void) { bare++; }
@@ -207,9 +244,51 @@ static void *touch_all(void *mine)
 	return NULL;
 }
 
+/* ---- a thread that begins while another ends ---- */
+
+#ifndef _WIN32
+static pthread_key_t kept;
+static int ended, last_steps;
+
+/* The C library calls this for the value that a thread has kept, after the thread's own function has returned. */
+static void let_go(void *value)
+{
+	(void)value;
+	for (int i = 0; i < 20 * TIMES; i++)
+		__atomic_fetch_add(&last_steps, 1, __ATOMIC_RELAXED);
+}
+
+static void *count_and_end(void *value)
+{
+	pthread_setspecific(kept, value);
+	count_locked();
+	pthread_mutex_lock(&lock);
+	ended++;
+	pthread_cond_signal(&changed);
+	pthread_mutex_unlock(&lock);
+	return NULL;
+}
+
+static void begin_as_others_end(void)
+{
+	pthread_key_create(&kept, let_go);
+	for (int i = 0; i < TIMES; i++)
+	{
+		pthread_t thread;
+		pthread_create(&thread, NULL, count_and_end, &kept);
+		pthread_detach(thread);
+		pthread_mutex_lock(&lock);
+		while (ended <= i)
+			pthread_cond_wait(&changed, &lock);
+		pthread_mutex_unlock(&lock);
+	}
+}
+#endif
+
 static void *beside(void *argument)
 {
 	int racing = argument != NULL;
+	give_block_back();
 	pthread_once(&once, make);
 	given[made]++;
 	side_by_side[0]++;
@@ -234,7 +313,7 @@ static void *beside(void *argument)
 int main(int count, char **words)
 {
 	pthread_t thread;
-	int racing = count > 1 && !strcmp(words[1], "racing"), seen, looked = 0;
+	int racing = count > 1 && !strcmp(words[1], "racing"), seen, over_it, looked = 0;
 	if (count > 1 && !strcmp(words[1], "at-once"))
 	{
 		pthread_create(&thread, NULL, touch_all, words);
@@ -242,6 +321,13 @@ int main(int count, char **words)
 		pthread_join(thread, NULL);
 		return 0;
 	}
+#ifndef _WIN32
+	if (count > 1 && !strcmp(words[1], "ending"))
+	{
+		begin_as_others_end();
+		return 0;
+	}
+#endif
 	if (count > 2)
 	{
 		void *library = dlopen(words[2], RTLD_NOW);
@@ -255,7 +341,10 @@ int main(int count, char **words)
 		pthread_join(thread, NULL);
 	}
 	given = calloc(8, sizeof(int));
+	given_back = malloc(sizeof(long_text));
+	memset(long_text, 'a', sizeof(long_text) - 1);
 	pthread_create(&thread, NULL, beside, racing ? words[0] : NULL);	/* (its own file is one that is there) */
+	over_it = use_library_block();
 	pthread_once(&once, make);
 	side_by_side[1]++;
 	count_locked();
@@ -269,11 +358,12 @@ int main(int count, char **words)
 	{
 		race_count();
 		race_last_byte();
+		/* (a tenth of a second, for the other thread's writes to come first: a report has the address of the later access) */
 		nanosleep(&(struct timespec){0, 100000000}, NULL);
 		looked = race_look_at_file() + read_behind_flag();
 	}
 	pthread_join(thread, NULL);
-	printf("%d %d %d %d %d %d\n", counted, handed, behind_atomic, seen, given[made], looked);
+	printf("%d %d %d %d %d %d %d\n", counted, handed, behind_atomic, seen, given[made], over_it, looked);
 	return 0;
 }
 

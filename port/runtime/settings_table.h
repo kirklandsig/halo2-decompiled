@@ -1,14 +1,18 @@
-/* port/runtime/settings_table.h: every setting of the port, once. Three
-   things are made from it, so they cannot differ:
+/* port/runtime/settings_table.h: the table of the port's settings, each once:
+   all that a player may set, and most variables for work on the port. Some
+   that one folder alone reads have no line here; port/docs/settings.md lists
+   them. To add a setting, begin at "To add one" below. Three things are made
+   from the table, so they cannot differ:
 
    - the settings file a player opens and changes, settings.txt, which the
      game writes at its first start (settings.c);
    - the check of each value in that file (settings.c);
    - the two tables of port/docs/settings.md, which port/runtime/settings_test.py
-     --write puts there: the player's under "Settings", all others under
+     --write puts there: the player's under "The player's settings", all others
+     under
      "Variables for work on the port".
 
-   What belongs into the file: what a PC needs to be told and the console did
+   What belongs in settings.txt: what a PC needs to be told and the console did
    not, so where the player's files are, a window or the full screen, which
    card, sound device, gamepad and network, the mouse, the keys and the log. The
    port shows and plays the game as the console did, so what changes its picture,
@@ -21,10 +25,18 @@
    aiming by tilting a phone, for those who play on its screen; and, as an
    experiment, a campaign for three or four on one screen. How the finished
    picture lies in the window (HALO2_PORT_WINDOW_FIT) is a player's too: windows
-   and displays have every shape, and it changes nothing in the game.
+   and displays have every shape, and it changes nothing in the game. So is
+   which gamepad the game's pictures show (HALO2_PORT_GAMEPAD_KIND): nothing
+   else changes with it.
 
-   To add one, add its line here, run settings_test.py --write, and read it in
-   the code with port_setting (host_settings.h).
+   To add one:
+   1. Add its line here, under GROUP_VARIABLES, or under GROUP for what a
+      player may set. A name under GROUP must be in PLAYERS of
+      settings_test.py too, or that test reports it.
+   2. Read it in the code with port_setting (host_settings.h), or in Python
+      with settings.get. The code has its own value for a setting that is not
+      set. USUAL below does not reach the code: keep the two the same.
+   3. Run settings_test.py --write.
 
    GROUP(title, folders)       a heading; the folders whose code reads what
                                is under it, for that page alone. Its settings
@@ -39,13 +51,16 @@
    ROW(words)                  what the settings that follow do: one row of
                                that page, one comment in the file. Words in
                                backquotes are values or names; the file
-                               leaves the quotes out
+                               leaves the quotes out. Words for several
+                               settings follow the order of their names
    SETTING(name, takes, usual) one name; what values it takes; the one the
                                game uses by itself, which the file shows
-                               behind the name ("" where the game works it
-                               out)
+                               behind the name. "" where there is no one
+                               value to show: the game works it out, or does
+                               without
 
-   TAKES is one or more of these with | between them, the words first:
+   TAKES is one or more of these with | between them. The words come first:
+   the first form that fits counts, and file, folder and * fit any text.
 
      word         that word as it stands (0, 1, auto, check)
      1..16        a whole number between the two, both allowed; 1.. has no
@@ -58,6 +73,15 @@
      address      a network address of four numbers, 192.0.2.7
      addresses    up to 16 of them with commas between
      *            any text; the code that reads it says what it cannot use
+
+   Under GROUP a range needs both its ends, and two numbers with a comma are
+   not allowed: settings.c knows neither form (port_part_takes). It checks the
+   values of the settings file alone, not those of the environment.
+
+   The value check runs the faster and the plain way side by side and compares
+   them, where the ROW says nothing else. A shape, in the ROWs on drawing, is
+   the set of draw states that determines the shader and pipeline
+   (port/graphics/graphics_shapes.h).
 
    Python reads this file too (port/runtime/settings.py): one call to a
    line, with nothing but plain texts in it. */
@@ -90,6 +114,8 @@ ROW("what draws, `vulkan`: the graphics card, which the start files ask for; `so
 SETTING("HALO2_PORT_GRAPHICS", "vulkan|software", "software")
 ROW("which graphics card, by a part of its name, where the PC has more than one")
 SETTING("HALO2_PORT_VULKAN_DEVICE", "*", "")
+ROW("`1`: a lighter way of drawing for a small graphics chip with which the picture is jerky; a pixel may lie a step or two beside the exact one; `0`: the exact way; unset: the exact one, but the lighter one on a phone whose chip is one of Qualcomm's, works on fewer than 64 pixels at once or does not say. The app for Android has both on its page Settings")
+SETTING("HALO2_PORT_VULKAN_LIGHT", "0|1", "")
 
 GROUP("The sound device and the headset", "sound, online")
 ROW("Use `off` for silence. The start files use `auto`. Choose `pulse` or `alsa` on Linux or `windows` on Windows to select a device interface.")
@@ -139,7 +165,7 @@ SETTING("HALO2_PORT_TILT_AIM_INVERT_HORIZONTAL", "0|1", "0")
 SETTING("HALO2_PORT_TILT_AIM_INVERT_VERTICAL", "0|1", "0")
 
 GROUP("The campaign on one screen", "runtime")
-ROW("Experimental: `3` or `4` players in a campaign on one screen; `2`: the original game. The levels are made for two. All begin together and come along where a script moves the first two, and the computer's friends know all of them. Where a level has machines for two alone, as in the seventh level's flight, three and four wait until one of the two gets out. No later level was played to its end by more than two")
+ROW("Experimental: `3` or `4` players in a campaign on one screen; `2`: the original game. The levels are made for two. All begin together and come along where a script moves the first two, and the computer's friends know all of them. Where a level has machines for two alone, as in the seventh level's flight, three and four wait until one of the two gets out. In tests that kept some or all of them from harm, four have played the seventh to the tenth level, each to its end")
 SETTING("HALO2_PORT_CAMPAIGN_PLAYERS", "2|3|4", "2")
 
 GROUP("The log", "runtime")
@@ -220,7 +246,7 @@ SETTING("HALO2_PORT_WINDOW_COUNTS", "0..", "0")
 SETTING("HALO2_PORT_WINDOW_STATE_FILE", "file", "")
 SETTING("HALO2_PORT_WINDOW_KEY_SCRIPT", "file", "")
 SETTING("HALO2_PORT_WINDOW_KEY_SCRIPT_FOLLOW", "0|1", "0")
-ROW("`1`: the copy of the menu's map stays from start to start, for test runs that start the game many times; the menu then opens behind the film and not after it")
+ROW("`1`: the copy of the menu's map stays from start to start, for test runs that start the game many times; its map then runs behind the opening film, and the title and the music still wait for the film's end")
 SETTING("HALO2_PORT_KEEP_COPIES", "0|1", "0")
 ROW("`0`: no mending of the game's misaligned moves; `0`: no stack of its own for a stack overflow's report (Linux)")
 SETTING("HALO2_PORT_SSE_FIXUP", "0|1", "1")
@@ -307,8 +333,6 @@ ROW("how many textures are kept on the card, 8 to 1,024, and after a comma how m
 SETTING("HALO2_PORT_VULKAN_TEXTURE_ROOM", "8..1024,1..", "")
 ROW("`0`: a texture let go waits for the frame the card is at, also when its last draw is long finished")
 SETTING("HALO2_PORT_VULKAN_TEXTURE_UNREAD", "0|1", "1")
-ROW("`1`: a lighter way of shading for small graphics chips, whose pixels may lie a step or two beside the exact ones; `0`: the exact way (unset: the exact one, but the lighter one on a phone whose chip works on fewer than 64 pixels at once or does not say). The app for Android has both on its page Settings")
-SETTING("HALO2_PORT_VULKAN_LIGHT", "0|1", "")
 ROW("`0`: the triangles' corners stay in the PC's memory, also where the card has room the processor can write to")
 SETTING("HALO2_PORT_VULKAN_CARD_WRITES", "0|1", "1")
 ROW("`0`: each of the game's busy tests looks through every kept texture; `1`: only when one may lie in the memory asked about")
@@ -352,9 +376,9 @@ ROW("hidden blocks of eight by eight pixels passed over: unset, where nobody rea
 SETTING("HALO2_PORT_RASTER_COARSE", "0|1|check", "")
 ROW("a triangle of one colour worked out once")
 SETTING("HALO2_PORT_RASTER_STILL", "0|1", "1")
-ROW("the counts of hidden triangles: unset, with a frame file; `1` always; `0` never")
+ROW("the counts of hidden triangles and of texels not read for pixels that stay as they are: unset, with a frame file; `1` always; `0` never")
 SETTING("HALO2_PORT_RASTER_COUNTS", "0|1", "")
-ROW("the number of threads follows how busy the PC is (`shake`: a test); draws under way at once, 8 to 128")
+ROW("the number of threads follows how busy the PC is and whether the game's thread sleeps (`shake`: a test); draws under way at once, 8 to 128")
 SETTING("HALO2_PORT_RASTER_FOLLOW", "0|1|shake", "1")
 SETTING("HALO2_PORT_RASTER_FLIGHT", "8..128", "64")
 ROW("for measuring: the draws a thread takes from a band; how many times it looks before it sleeps; each band made late by so many microseconds")
@@ -389,8 +413,12 @@ ROW("the tests' own: the parts and the size of the rings")
 SETTING("HALO2_PORT_VULKAN_RING_PARTS", "0|1", "")
 SETTING("HALO2_PORT_VULKAN_RING_ROOM", "0..", "")
 
+GROUP_VARIABLES("Finding a fault: the depth of a surface's layers", "graphics")
+ROW("the steps of the depth buffer that a surface's later layers are laid nearer than it, say `200`: for a card that leaves parts of them out, as it does not find equal depths equal. A layer may then show through what lies that close before it")
+SETTING("HALO2_PORT_LAYERS_NEARER", "0..", "0")
+
 GROUP_OUTSIDE("The program's own notes, and the tools", "runtime, compat, winplay")
-ROW("another settings file; `0`: none is read or written")
+ROW("another settings file; `0`: none is read or written. The program names its own here for a program that it starts, where the file moves the saves")
 SETTING("HALO2_PORT_SETTINGS_FILE", "0|file", "")
 ROW("the names of settings that a player's start chose, and not the player, so that the settings file goes before them")
 SETTING("HALO2_PORT_FILE_FIRST", "*", "")

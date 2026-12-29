@@ -3,7 +3,7 @@
 // @only -O2: without optimization every step is rounded, and 8 of the 12 queries give different grid coordinates.
 
 #include "base_definitions.h"
-#include "../../../src/havok_surface_tree_queries.cpp"
+#include "../../../src/physics_library/shapes/physlib_surface_tree_queries.cpp"
 #include <string.h>
 #include "check.h"
 
@@ -38,20 +38,20 @@ static void port_test(void)
 	for (int i = 0; i < rows; i++)
 	{
 		/* a tree whose first command ends the walk */
-		static __attribute__((aligned(16))) s_havok_surface_tree tree;
-		static __attribute__((aligned(16))) c_havok_tree_bounds_query box;
-		static __attribute__((aligned(16))) c_havok_tree_sphere_query sphere;
+		static __attribute__((aligned(16))) s_physlib_surface_tree tree;
+		static __attribute__((aligned(16))) c_physlib_tree_bounds_query box;
+		static __attribute__((aligned(16))) c_physlib_tree_sphere_query sphere;
 		s_query_bounds bounds = {};
 		memcpy(&tree, boxes[i].grid, sizeof(boxes[i].grid));
 		memcpy(&bounds.minimum, &boxes[i].bounds[0], sizeof(tree.origin));
-		memcpy(&bounds.maximum, &boxes[i].bounds[k_havok_grid_axis_count], sizeof(tree.origin));
+		memcpy(&bounds.maximum, &boxes[i].bounds[k_physlib_grid_axis_count], sizeof(tree.origin));
 
-		box.havok_tree_query_bounds(&tree, &bounds, 0);
+		box.physlib_tree_query_bounds(&tree, &bounds, 0);
 		/* The lower corner's fourth component is zero, so it also describes a sphere of radius zero. */
-		sphere.havok_tree_query_sphere(&tree, &bounds.minimum, 0);
+		sphere.physlib_tree_query_sphere(&tree, &bounds.minimum, 0);
 		wrong += memcmp(box.upper, &boxes[i].cells[0], sizeof(box.upper)) != 0 ||
-			memcmp(box.lower, &boxes[i].cells[k_havok_grid_axis_count], sizeof(box.lower)) != 0;
-		wrong += memcmp(sphere.centre, &boxes[i].cells[k_havok_grid_axis_count], sizeof(sphere.centre)) != 0;
+			memcmp(box.lower, &boxes[i].cells[k_physlib_grid_axis_count], sizeof(box.lower)) != 0;
+		wrong += memcmp(sphere.centre, &boxes[i].cells[k_physlib_grid_axis_count], sizeof(sphere.centre)) != 0;
 	}
 	printf("%d of %d places in other cells than on the console\n", wrong, 2 * rows);
 	port_check(!wrong, "the cells a box and a sphere touch");

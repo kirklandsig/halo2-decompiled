@@ -1,5 +1,8 @@
-/* The phone report compares a driver with these Vulkan limits. The renderer
-   asks for its own (port/graphics/vulkan/device.h).
+/* The phone report checks these Vulkan limits and whether the driver supports
+   the image uses at the end of this file (app/driver.c). The renderer makes
+   its own requests (port/graphics/vulkan/device.h).
+   PORT_DRAW_LIMITS calls check(field, comparison, value) for each limit. The
+   field is one of VkPhysicalDeviceLimits.
    They require room for 64 components between shader stages and two input
    attachments. The renderer adds the colour and depth input bindings only
    when it uses the corresponding ordered reads.

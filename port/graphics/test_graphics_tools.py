@@ -1,5 +1,7 @@
-"""Check how the graphics tools report build failures and test results, and verify the frame checksum.
-The tests cover both runners without needing a console ABI or a driver."""
+"""Check how the graphics tools build tests, report results and compute the frame checksum.
+The build checks cover the order of objects, which warnings count as failures and when a failed build stops.
+The result checks cover run_built for a test built like the game and run_host_test for a host C test.
+The tests replace the calls that compile and start programs. They need no compiler or graphics driver."""
 
 import contextlib
 import io
@@ -97,12 +99,12 @@ class GraphicsToolsTest(unittest.TestCase):
         output = "done 1 failure\nPASS case first\nFAIL case second\nPASS incomplete\n"
         errors = "FAIL case diagnostic\n"
         checks = {"case": [("PASS", "first"), ("FAIL", "second")]}
-        for stdout, status, calls in ((output, 1, checks), ("", "timeout", {})):
+        for stdout, status, expected in ((output, 1, checks), ("", "timeout", {})):
             with patch.object(tools, "run", return_value=self.clean), patch.object(Path, "write_text"), \
                     patch.object(tools, "run_test_program", return_value=(stdout, errors, status)):
                 host = tools.run_host_test("example.c", [], self.log)
                 game = tools.run_built(tools.OUT / "example", self.log)
-            self.assertEqual(host, dict(calls=calls, done=bool(stdout), status=status, output=stdout))
+            self.assertEqual(host, dict(checks=expected, done=bool(stdout), status=status, output=stdout))
             self.assertEqual(game, dict(host, output=stdout + "stderr: " + errors))
 
     def test_frame_checksum(self):

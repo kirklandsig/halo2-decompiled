@@ -259,6 +259,12 @@ def watch_index(value, mask, size):
     return None if value == none else value
 
 
+def read_word(read_mem, address):
+    """Read an unsigned little-endian word, or return None if fewer than four bytes are available."""
+    data = read_mem(address, 4)
+    return struct.unpack("<I", data)[0] if data and len(data) == 4 else None
+
+
 def watch_address(read_mem, addr, steps, vals, kinds):
     """Follow the steps from addr, returning the final address or None if it cannot be resolved.
     A labelled index uses an earlier value and its width from this sample. A nested expression reads a 4-byte index."""
@@ -266,8 +272,7 @@ def watch_address(read_mem, addr, steps, vals, kinds):
         if step[0] == "add":
             addr = (addr + step[1]) & 0xffffffff
         elif step[0] == "through":
-            b = read_mem(addr, 4)
-            addr = struct.unpack("<I", b)[0] if b and len(b) == 4 else 0
+            addr = read_word(read_mem, addr)
             if not addr:
                 return None
             addr = (addr + step[1]) & 0xffffffff
@@ -276,10 +281,10 @@ def watch_address(read_mem, addr, steps, vals, kinds):
             if source[0] == "watch":
                 v, size = vals[source[1]], watch_size(kinds[source[1]])
             else:
-                iaddr, isteps = source[1]
-                a = watch_address(read_mem, iaddr, isteps, vals, kinds)
-                b = read_mem(a, 4) if a else None
-                v, size = (struct.unpack("<I", b)[0] if b and len(b) == 4 else None), 4
+                index_addr, index_steps = source[1]
+                address = watch_address(read_mem, index_addr, index_steps, vals, kinds)
+                v = read_word(read_mem, address) if address else None
+                size = 4
             v = watch_index(v, mask, size)
             if v is None:
                 return None
@@ -365,13 +370,13 @@ class WatchList(object):
     """A sampler's watches: those the run starts with, and those added while it goes (--watch-file's new lines, a
     --sample-module file's view.watch). The list only grows, so a sample's values stay in the order of the watches it
     knew."""
-    watch_from, watch_addrs, watch_source, watch_log = None, None, None, None
-    watch_shift = 0             # how far the run has the image from its own addresses (WindowsSampler.at)
+    watch_image, watch_addrs, watch_file, watch_log = None, None, None, None
+    watch_shift = 0             # bytes from the image's linked base to where the run loaded it (set by WindowsSampler.move_base)
 
     def start_watches(self, image, names, specs, source=None, log=None):
         """The watches the run starts with. image: the file the globals' addresses are read from, or names: {plain name:
         address}. source: a WatchFile, or None. log: where an added watch is written, deleted here if present."""
-        self.watch_from, self.watch_addrs, self.watch_source, self.watch_log = image, names, source, log
+        self.watch_image, self.watch_addrs, self.watch_file, self.watch_log = image, names, source, log
         self.watches, self.watch_bad, self.watch_why = \
             watch_globals(image, specs, names) if specs else ([], [], {})
         self.watched, self.watch_lock = [], threading.Lock()
@@ -390,8 +395,8 @@ class WatchList(object):
             if not new:
                 return {}
             if self.watch_addrs is None:
-                self.watch_addrs = image_names(self.watch_from)      # once a run, not at each addition
-            got, bad, why = watch_globals(self.watch_from, new, self.watch_addrs, self.watches)
+                self.watch_addrs = image_names(self.watch_image)      # once a run, not at each addition
+            got, bad, why = watch_globals(self.watch_image, new, self.watch_addrs, self.watches)
             if self.watch_shift:
                 got = move_watches(got, self.watch_shift)
             # a new list, never the old one longer: a sample may be reading that one
@@ -418,7 +423,7 @@ class WatchList(object):
 
     def look_for_watches(self, seconds):
         """--watch-file, looked at as a sample is due and before it is taken: its new lines' watches are in that sample."""
-        if self.watch_source is not None:
-            specs = self.watch_source.look()
+        if self.watch_file is not None:
+            specs = self.watch_file.look()
             if specs:
                 self.add_watches(specs, seconds)

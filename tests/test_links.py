@@ -1,5 +1,5 @@
-"""Every link in the guides leads somewhere: in the pages at the top of the repository, in docs/ and in port/. So does
-every page that the port's programs and scripts name with its heading.
+"""Every link in the guides leads somewhere: in the pages at the top of the repository, in docs/, port/, src/ and
+include/. So does every page that the port's programs and scripts name with its heading.
 
 A link is looked at when it names a file or a folder here, a heading of a page (the part behind #), or one of this
 repository's files by its address on GitHub. Other addresses are left alone, so the test needs no network. A file that
@@ -64,7 +64,7 @@ def test_every_link_of_the_guides_leads_somewhere():
                             check=True).stdout.splitlines()
     files = [name for name in listed if (ROOT / name).is_file()]
     pages = {name: (ROOT / name).read_text(encoding="utf-8") for name in files if name.endswith(".md")}
-    guides = [name for name in pages if "/" not in name or name.startswith(("docs/", "port/"))]
+    guides = [name for name in pages if "/" not in name or name.startswith(("docs/", "port/", "src/", "include/"))]
     assert "port/README.md" in guides and sum(len(links_of(pages[name])) for name in guides) > 500
     broken = [line for line in broken_links(pages, files) if line.split(":")[0] in guides]
     assert not broken, "\n" + "\n".join(broken)
