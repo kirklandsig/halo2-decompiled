@@ -58,7 +58,7 @@ public class TiltTest {
     }
 
     // Check which way the view turns in each display orientation. Turning the phone like a wheel leaves the view still.
-    // The first event after a start only sets the time, so begin with the phone at rest.
+    // The first event after a start or after a turn of the picture only sets the time, so the phone is at rest for it.
     private static void axes(SensorManager phone) {
         turn(phone, 10, 10, 0, 0, 0);
         // Turned a quarter to the left, the phone's top points left and its right edge up.

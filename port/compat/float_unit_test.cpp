@@ -2,6 +2,10 @@
    Start with root_times for rounding and products_of_two_vectors for the order of addition.
    Each pattern uses the fewest steps that ask its question.
 
+   The float unit (x87) keeps a result at a double's precision until it is stored. SSE rounds each step to a float.
+   A basic block is a run of instructions without a branch. port/compat/docs/float_rounding.md has the rules that the
+   patterns test.
+
    float_unit_test.py compiles this file as one that the console's compiler built with SSE, and as one that it built without.
    It runs each pattern on the same 20,000 inputs and compares the checksum with one from the console compiler's code, or
    with one worked out by hand. It skips the comparison where the game has no matching function.
@@ -17,8 +21,10 @@
 /* The start of a pattern: T for one that writes its results to o or a record, R for one that returns a float */
 #define T extern "C" void __cdecl
 #define R extern "C" float __cdecl
+/* clang has PORT_ROUNDED from msvc.h, where it rounds x by a store. This one is for the console's compiler, whose code
+   gave most of the checksums. It leaves x as it is. */
 #ifndef PORT_ROUNDED
-#define PORT_ROUNDED(x) (x)       /* the console's compiler, for the checksums */
+#define PORT_ROUNDED(x) (x)
 #endif
 
 /* These stand in the driver's program, so that the compiler does not know what they do. fill gives a vector three input
@@ -330,7 +336,9 @@ T product_by_shared_number(float *o, float a, float b, float c, float e) { o[0] 
 T sum_in_product_by_number(float *o, float a, float b, float c, float e) { o[0] = a / e; o[1] = a * (b + c) / e; }
 T two_factors_by_number(float *o, float a, float b, float c) { o[0] = a / b; o[1] = a * c / b; }
 
-/* a variable of SSE that only the float unit reads */
+/* a result of plain arithmetic, or a number from memory, that the float unit reads. In most of these patterns nothing else
+   reads it in the same basic block. The last two use a result of the float unit more than once instead, the second of
+   them in a loop. */
 T product_for_sine_and_cosine(float *o, float a, float b, float c) {
 	float m = b * c;
 	o[0] = (float)sin(a) * m;
@@ -633,7 +641,7 @@ T root_in_sum_and_arm(float *o, float a, float b, float c, float e) {
 		o[0] = c * t + b;
 }
 
-/* a sine behind a call, and what a function's own variable has of it */
+/* a sine or a cosine that waits through a call, or that multiplies the fields of a vector of the function's own */
 T sine_behind_call(float *o, float const *v, float a) {
 	float t = (float)sin(a);
 	other_call();
@@ -944,7 +952,9 @@ T product_with_its_sign_turned(float *o, float a, float b, float c, float e) {
    of the first stores to separate variables. A larger offset or a later store ranks higher.
    If the third product ranks above the first, the console often adds the last two products first.
    Three squares of values read from memory keep their order. So does a sum written over several
-   statements or a sum with a term that is not a product. */
+   statements, or one that has a term that is not a product among its first three.
+   float_order.py still reorders three products with such a term behind them, as in
+   products_and_a_distance. */
 struct rows { v3 i, j, k; float scale; };
 inline float dot(v3 const *a, v3 const *b) { return a->i * b->i + a->j * b->j + a->k * b->k; }
 inline float size(v3 const *a) { return a->i * a->i + a->j * a->j + a->k * a->k; }

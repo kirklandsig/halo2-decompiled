@@ -13,6 +13,7 @@ from test_speakers import answer_problems
 # processing they take the source's left and right shares (the pan) times its front and rear shares (its direction along the
 # listener's forward axis), each split by equal power. On two speakers a side's front and rear come to the root of their
 # squares. Without the selection all four keep the pan's two levels.
+# POSITIONS are the places of the source, in the order of positions in positions_test.c. The two tables must agree.
 POSITIONS = ((0, 0, 2), (-3, 0, 0), (3, 0, 0), (0, 0, -1), (-1, 0, 1), (1.5, 0, -0.5), (0, 2, 0), (1, -1, 2),
              (-2, 0.5, -3), (0, 0, 0))
 SOUND_FRAMES = 4800
@@ -101,7 +102,7 @@ def first_wrong(recording, start, wanted, what):
 
 def capture_places(bench, channels, light, listener, mode=None):
     """One capture of positions_test: the recording and the problems that every one may have"""
-    arguments = ["positions", "light" if light else "plain", listener]
+    arguments = ["light" if light else "plain", listener]
     if mode:
         arguments.append(mode)
     recording = bench.record("positions_test", arguments, channels)
@@ -251,7 +252,8 @@ class GlidingVoice:
         if not self.light:
             return {path: (pair, pair, 0, 0) for _, _, _, pairs in routes for path, pair in pairs.items()}
         known = self.known if self.at == frame else set()
-        begun, moved, length, routed = {}, not known, self.glide_length(frame), set()
+        starting = not known
+        begun, length, routed = {}, self.glide_length(frame), set()
         glides = False
         for route, b, level, pairs in routes:
             own = set(route_paths(route))
@@ -275,7 +277,7 @@ class GlidingVoice:
                 routed.add(path)
         if glides:
             self.glides.append([length, 0])
-        if moved or glides:
+        if starting or glides:
             self.moved_at = frame
         if any(done < total for _, _, total, done in begun.values()):
             self.glides[-1][1] = min(self.glides[-1][1] + frames, self.glides[-1][0])
@@ -309,7 +311,9 @@ def glide_text(voice):
 # "moving" changes position every two work calls. "turning" turns the listener every four.
 # Every four calls "restarting" replays the samples from the start, while "stopping" resumes where it stopped.
 # Both take the new position's gains immediately.
-# For "pacing", each entry gives the interval in ms and whether the voice moves before it.
+# For "pacing", each entry of PACE gives the interval in ms and whether the voice moves before it.
+# TURNS and PACE repeat facings and pace in positions_test.c and must agree with them. The comments beside pace there say
+# what its rows test.
 MOVE_STEPS, MOVE_STEP_FRAMES = 20, 960
 STEPS_AFTER_RESTART = 5
 TURNS = tuple(tuple(single(c) for c in facing) for facing in ((0, 0, 1), (1, 0, 0), (0, 0, -1), (-1, 0, 0), (0.6, 0, 0.8)))

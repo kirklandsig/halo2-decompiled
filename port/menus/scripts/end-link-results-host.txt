@@ -1,14 +1,14 @@
 # port/menus/scripts/end-link-results-host.txt: a scripted gamepad
-# (port/runtime's format) for the hosting copy of a system link game of two
-# copies: the host ends the game from its pause screen, and its machine goes
-# without a word while the results are up (run with end-link-results-guest.txt
-# at the same time: python3 port/menus/run.py end-link-results-host
-# end-link-results-guest --parallel). It makes a variant first ({variant puts}:
-# values no menu offers). Its program stops at the results. Each step's comment
-# names the screen the press is meant for and, in brackets, the screen id the
-# game source gives it, with the row in focus; what stands in braces is a
-# reading the runner makes before the step (port/menus/README.md). Needs the
-# player's executable for the physics library's start-up values.
+# (port/runtime's format) for the host of a two-copy system link game. The host ends the game
+# from its pause screen and disappears at the results (run with end-link-results-guest.txt).
+# python3 port/menus/run.py end-link-results-host end-link-results-guest \
+#     --parallel --ready 90 --pace 0.15 --draw-frames 1s
+# Brackets give the screen ID and focus before a press. "A on setting 1" opens row 1, the rounds (setting 0).
+# {variant puts} writes hexadecimal SETTING-VALUE pairs before saving. The round lasts
+# up to 40 s (a-28). One round (0-0) and 25 points to win (2-19) are the Slayer defaults.
+# Without teams the results open on page 2. Right from page 6 returns to page 2.
+# {program stops} ends this copy instead of unplugging the gamepad.
+# Needs the player's executable for the physics library's start-up values.
 # menus: --seconds 2000 --tag menus-f --online-loopback 51800,51900 --game-start --cache menus-game-f
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

@@ -1,5 +1,6 @@
-// The balls that a fallen body can have for its shape. A body starts with the first and takes a later one when there is
-// room for it. The game looks at three, and a character of a level can have fewer.
+// Tests which sphere a fallen body takes for its shape. A body starts with the first sphere of its character and takes
+// the last of the later ones that there is room for. The game looks at three, and a character of a level can have fewer.
+// The game must not read past the last one.
 
 #include "../../../src/biped_lunge_and_ragdoll.cpp"
 #include "../network_limits/limits.h"

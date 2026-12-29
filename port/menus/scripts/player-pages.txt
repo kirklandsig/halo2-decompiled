@@ -1,20 +1,20 @@
-# port/menus/scripts/player-pages.txt: a scripted gamepad (port/runtime's
-# format) for the profile's multiplayer settings and each of their seven pages:
-# the slow presses to the main menu (those of port/play's campaign-slow.txt, at
-# 60, 105 and 150 s, once the title screen is up), then the settings, the
-# profile list, the profile made at the start, its first action (edit), the
-# edit menu's second entry (the multiplayer settings, 0x2f), and there each
-# entry in turn (c_multiplayer_settings_edit_list::handle_item: the model 0x34,
-# the four colours 0x32, one screen class for each, and the two emblem screens
-# 0x31 and 0xe9, emblem_screen_id): A opens it, B goes back
-# (c_profile_setting_screen::on_event puts the profile's settings back as they were), one
-# down to the next. Then B back out of each screen to the main menu. Times are
-# seconds after the game's input start-up; each step's comment names the screen
-# the press is meant for and, in brackets, the screen id the game source gives
-# it (port/menus/README.md). A d-pad move is a tap: down for exactly one of the
-# game's reads, so it moves the focus once at any frame rate (the runner
-# appends the taps to the followed script once the game runs;
-# port/menus/README.md).
+# Open all seven multiplayer settings pages without keeping changes.
+#
+# Edit the profile made at the start and choose the second entry (0x2f).
+# c_multiplayer_settings_edit_list::handle_item opens the model (0x34),
+# the four colours (each has its own screen class with ID 0x32) and the
+# two emblem pages (emblem_screen_id selects 0x31 or 0xe9).
+#
+# B restores the previous settings (c_profile_setting_screen::on_event).
+# Move down once between pages. After the last one, return to the main menu.
+#
+# Times count seconds from the start of gamepad input. A d-pad tap lasts
+# one read, so the focus moves once at any frame rate.
+# [0x26 1/6] means screen 0x26 with row 1 of 6 in focus before the press.
+# ?/18 accepts any row of 18. New profiles get random colours and emblems.
+# With --ready the runner appends each step to a script copy the game reads.
+# It sends each press as a tap when the screen and row match or time runs out.
+# See port/menus/docs/screens.md and port/menus/docs/writing_a_path.md.
 # menus: --seconds 915
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

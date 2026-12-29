@@ -1,4 +1,7 @@
-"""port/winplay/tests/test_sight.py: enemies that the unit cannot see: behind a wall, round a corner, on another floor."""
+"""Test how the player deals with enemies it cannot see: behind a wall, round a corner or on another floor.
+
+Start with level_sight, where the player asks the planner for a way to a hidden enemy. In level_ambush the player
+stops near a hidden enemy and lets it come out. level_sight_height covers enemies above and below the player."""
 
 from winplay.player import level, stands
 from winplay.tests.support import change, check, put_back
@@ -8,8 +11,8 @@ from winplay.tests.fight_worlds import FightWatcher, SquadWorld, fire_world_run
 
 
 class SightPlanner:
-    """The planner's process: every enemy asked for is hidden for the first HIDDEN looks and seen from then on; there is no way
-    anywhere."""
+    """A stand-in for the planner's process. Every enemy asked for is hidden for the first HIDDEN looks and seen from
+    then on. There is no way anywhere."""
     problem = None
 
     def __init__(self, hidden):
@@ -131,7 +134,8 @@ def level_sight():
 @check
 def level_sight_height():
     """An enemy well above the unit's floor is fought when the planner says it is seen, and only then. One at touching distance
-    counts as seen even when called hidden on the unit's floor, but not under it."""
+    counts as seen even when called hidden on the unit's floor, but not under it. One the planner has said nothing of
+    counts as seen. enemies() leaves out one on another floor that is not seen, too steep to aim at or too far in height."""
     (seen, _), (hidden, _), (untold, lv) = (sight_run(p, 4.0, 150.0) for p in (SightPlanner(0), SightPlanner(1e9), None))
     assert seen.foe_gone is not None and hidden.foe_gone is None and untold.foe_gone is None and not lv.fights, (
         seen.foe_gone, hidden.foe_gone, untold.foe_gone)

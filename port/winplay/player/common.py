@@ -8,6 +8,8 @@ OBJECT_PARENT = 0x14            # the handle of the object that holds this one (
 OBJECT_MACHINE = 7              # an object header's type for a machine (a door, a lift)
 OBJECT_WEAPON_TYPES = (2,)      # and for a weapon
 MACHINE_AT = {"definition": 0x0, "centre": 0x30, "radius": 0x3c, "forward": 0x70, "open": 0x140, "flags": 0x1cc}
+# Three watch specs (memory.py explains their form). The first gives the handle of the player's unit.
+# The offset for TEAMS_AT_PEACE is TEAMS_AT_PEACE_AT and 2 bytes more for each team before it.
 PLAYER_UNIT_HANDLE = "g_player_records->0x44->0x2c:i32"
 VOLUME_COUNT_SPEC = "g_scenario->0x108:i32"         # the level's trigger volumes; the count tells the levels apart
 TEAMS_AT_PEACE = "g_game_allegiance_globals->0x%x:u16"  # the teams at peace with one, a bit each
@@ -36,7 +38,8 @@ LEVEL_SEARCH_READS = 12         # the usual limit on reads of a walk push in the
 # no push of the aim is shorter than so many seconds, nor than so many of the game's frames: the game holds the stick for the
 # whole of a frame, so a push for less than that turns the view too far, and the next one back again
 LOOK_LEAST, LOOK_LEAST_FRAMES = 0.1, 3
-# a turn of the fight this long has the look stick right over, which turns some GAIN times as fast as the usual push
+# A turn of FAST degrees or more in a fight has the look stick right over. Until its speed is learned, that is taken
+# to turn GAIN times as fast as the usual push.
 LEVEL_TURN_FAST, LEVEL_TURN_GAIN = 40.0, 2.0
 
 # ---- the volumes and the ways to them
@@ -60,11 +63,15 @@ WAY_HOPS = ("crouched", "leap")     # the legs that are a jump: tried again from
 # edge, blind_jump() allows this only when the goal is high enough above the unit.
 WAY_STUCK, WAY_STILL, WAY_STILL_PART, WAY_FAR = 2, 0.12, 0.15, 0.5
 STUCK_DROP = 2.0                # a unit this far below its way has fallen off it
-FOOTING, FOOTING_BACK = 0.7, 1.0    # beside an edge floor is known this near the unit's track; so far back it is looked for
+# On the stretches of an "edges" line, floor is known only within FOOTING of the unit's own track or of the way.
+# Before the unit backs away in a fight, it checks for floor FOOTING_BACK behind it.
+FOOTING, FOOTING_BACK = 0.7, 1.0
 # a "dash" way is walked with the stick kept over from push to push: each so many reads at most, HOLD seconds between two
 DASH_READS, DASH_HOLD = 14, 1.0
 THING_LEAST, THING_MOST, THING_ROUND, THINGS_KEPT = 0.2, 4.0, 0.2, 24   # loose things on a way: their size, the room kept round one
-DOOR_KEPT, DOOR_KEPT_MOST = 45.0, 900.0     # a shut door on the way: noted so lately, so long at most, the unit is not stuck
+# A unit held up by a shut door is not taken to be stuck (progress.py) while the door was noted in the last DOOR_KEPT
+# seconds, and for DOOR_KEPT_MOST seconds at most.
+DOOR_KEPT, DOOR_KEPT_MOST = 45.0, 900.0
 PLAN_WAIT = 90.0                # seconds a planner's answer is waited for (the first one reads the level's mesh)
 PLAN_HUNTS = 2                  # the ways asked for to one enemy before waiting to try again
 
@@ -90,8 +97,9 @@ LEVEL_FIGHT_AIM = 6.0           # degrees off: the view is on an enemy
 LEVEL_FIGHT_LEAST = 0.005       # a body with less left than this is none to fight: the level keeps some so
 LEVEL_FIGHT_SHIELD = 0.3        # an enemy with so much shield can kill with one stroke: it is kept away from
 LEVEL_THROW_FAR = 7.5           # the farthest enemy a grenade is thrown at in a fight
-LEVEL_PULL_ROUNDS, LEVEL_PULL_TICKS, LEVEL_PULL_EVERY = 40, 4, 13   # with the trigger's kind unknown, at most this many rounds
-                                                                    # seen loaded means pulls, held so many ticks, one in so many
+LEVEL_PULL_ROUNDS, LEVEL_PULL_TICKS, LEVEL_PULL_EVERY = 40, 4, 13   # ROUNDS: with the trigger's kind unknown, a weapon never
+                                                                    # seen loaded with more is fired pull by pull. TICKS: how long
+                                                                    # a pull is held. EVERY: ticks from one pull to the next.
 LEVEL_HUNT_AFTER = 20.0         # seconds of a stand for a squad's end before its enemies are walked to
 LEVEL_HUNT_MOVED = 0.15         # a push that moved the unit less than this was blocked
 

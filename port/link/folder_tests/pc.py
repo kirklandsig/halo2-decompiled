@@ -6,7 +6,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from .common import SYSTEMS, first, made
+from .common import SYSTEMS, first, make_linux_folder
 
 LIBRARY_FOLDER = "/usr/lib/i386-linux-gnu"
 SMALL = """#include <math.h>
@@ -56,15 +56,16 @@ class PC:
     """Simulate a PC missing the 32-bit libraries matched by lacks, using bubblewrap without a display or network.
     Replace first.OUT/name with a fresh setup that has its own loader cache and writable home (OWN).
     The game folder and supplied copy are read-only."""
+    # ("home" is put in apart, so that no line of this file reads as somebody's folder, as in check_machine of folders.py)
     FOLDER, COPY, OWN = ("/%s/player/" % "home" + name for name in ("My games/Halo 2", "my copy", "own"))
-    ANY = ["bwrap", "--unshare-all", "--die-with-parent"]
+    BWRAP = ["bwrap", "--unshare-all", "--die-with-parent"]
 
     def __init__(self, name, lacks, folder, system=None, copy=None, xbe=None):
         self.base, self.path = first.OUT / name, "/usr/bin:/bin"
         shutil.rmtree(self.base, ignore_errors=True)
         for place in ("own", "none", "libraries"):
             (self.base / place).mkdir(parents=True)
-        self.words = self.system(lacks) + ["--bind", str(self.base / "own"), self.OWN, "--ro-bind", str(folder), self.FOLDER]
+        self.words = self.sandbox_words(lacks) + ["--bind", str(self.base / "own"), self.OWN, "--ro-bind", str(folder), self.FOLDER]
         # the copy as a player has it, the executable in it; all of it is only looked at, where it lies
         inside = {file.name: file for file in sorted(Path(copy).iterdir())} if copy else {}
         if xbe:
@@ -79,14 +80,16 @@ class PC:
         self.list_libraries()
         self.words += ["--ro-bind", str(self.base / "list"), "/etc/ld.so.cache", "--remount-ro", "/" + "home", "--chdir", "/"]
 
-    def system(self, lacks):
+    def sandbox_words(self, lacks):
+        """Return the bwrap command for this PC's system without the libraries that lacks matches.
+        Link the remaining libraries into the PC and set list_words to build its loader cache."""
         self.list_words = ["/sbin/ldconfig", "-X"]
         links = self.base / "libraries"
         for file in Path(LIBRARY_FOLDER).iterdir():
             if not any(file.match(pattern) for pattern in lacks):
                 (links / file.name).symlink_to("/tmp/libraries/" + file.name)
-        words = self.ANY + ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/run", "--tmpfs", "/tmp",
-                            "--tmpfs", "/" + "home", "--ro-bind", LIBRARY_FOLDER, "/tmp/libraries", "--ro-bind", str(links), LIBRARY_FOLDER]
+        words = self.BWRAP + ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/run", "--tmpfs", "/tmp",
+                              "--tmpfs", "/" + "home", "--ro-bind", LIBRARY_FOLDER, "/tmp/libraries", "--ro-bind", str(links), LIBRARY_FOLDER]
         for other in ("/usr/lib32", "/usr/libx32"):              # second folders of such libraries, which some systems have
             if os.path.isdir(other):
                 words += ["--ro-bind", str(self.base / "none"), other]
@@ -126,19 +129,21 @@ def one_pc(what, system, folder):
     good = not p.stderr and p.returncode in (0, 1) and p.stdout.startswith((pc.base / "own" / "pc-check.txt").read_text())
     others = [other for name, (_, other, _) in LACKING.items() if other and other != sentence and other in text]
     if sentence:
+        expected = "its own sentence and package" if package else "its own sentence"
         # (what these three lack, other libraries need too, and the check says so of each)
         good = good and sentence in text and package in text and (not others or what in (
             "every 32-bit library", "the C library's mathematics", "the window library's own needs"))
     else:
+        expected = "no sentence"
         good = good and set(others) <= {LACKING["every graphics driver"][1]}
-    return "%s without %s: %s" % (system, what, "its own sentence%s" % (" and package" if package else "") if sentence else "no sentence"), good, \
-        p.returncode, p.stderr, p.stdout[-1200:]
+    name = "%s without %s: %s" % (system, what, expected)
+    return name, good, p.returncode, p.stderr, p.stdout[-1200:]
 
 
 def check_pc(check):
     if not shutil.which("bwrap"):
         return "skipped (no bubblewrap)"
-    folder = made("halo2", small_program("small"))
+    folder = make_linux_folder("halo2", small_program("small"))
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
         for job in [pool.submit(one_pc, what, system, folder) for system in SYSTEMS for what in LACKING]:
             check(*job.result())

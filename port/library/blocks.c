@@ -77,8 +77,9 @@ struct reader {
 enum { inflate_table_entry_size = 8, inflate_table_capacity = 1440 };
 typedef char check_table_space[sizeof(struct reader) <= inflate_table_entry_size * inflate_table_capacity ? 1 : -1];
 
-/* Fills the bit buffer with just enough bytes for the current field.
-   What follows the last block is the game's to read. */
+/* Reads input until the bit buffer holds width bits. Returns 1, or 0 if the
+   input runs out first. It takes just enough bytes for the current field,
+   because what follows the last block is the game's to read. */
 static int fill_bits(struct s_block_state *block, struct s_inflate_stream *stream, unsigned width)
 {
 	while (block->bit_count < width) {
@@ -149,7 +150,9 @@ static int read_symbol(struct s_block_state *block, struct s_inflate_stream *str
 	return invalid_code;
 }
 
-/* The widths that RFC 1951 (3.2.6) gives a block with fixed codes. */
+/* Builds the trees of a block with fixed codes from the widths in RFC 1951
+   (3.2.6). There are 288 codes for literals and lengths and 32 for distances.
+   The last two of each have no meaning, and read_codes rejects them. */
 static void fixed_trees(struct reader *reader)
 {
 	memset(reader->widths, 8, 144);
@@ -187,8 +190,9 @@ static void emit(struct s_block_state *block, struct s_inflate_stream *stream,
 	advance_output(block, stream, reader, 1);
 }
 
-/* Discard any padding bits after the last block. Between blocks, keep
-   the remaining bits for the next header. */
+/* Sets the step that follows a block: the next block's header, or done after
+   the last block. Discard any padding bits after the last block. Between
+   blocks, keep the remaining bits for the next header. */
 static void end_block(struct reader *reader, struct s_block_state *block)
 {
 	reader->step = block->last ? done : header;
@@ -444,6 +448,8 @@ static int read_blocks(struct reader *reader, struct s_block_state *block, struc
 }
 
 /* Decode until the last block, an error, or a pause for input or output space.
+   Return stream_end after the last block, invalid_block for damaged data and
+   invalid_stream if the tables, the window or a needed buffer is missing.
    On a pause, return 0 if any bytes were read or written, otherwise result.
    The caller supplies result to account for work it did before this call. */
 long __stdcall zlib_block_decoder_run(struct s_block_state *, struct s_inflate_stream *, long)

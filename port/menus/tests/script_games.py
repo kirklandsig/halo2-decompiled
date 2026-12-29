@@ -257,7 +257,7 @@ def scripts_start_a_lobby_game_only_when_allowed():
 def native_network_stays_on_loopback():
     """A script that turns the native network on keeps it on the loopback address, with a port base of its own: through
     port/play's --online-loopback (which puts the game on 127.0.0.1 and refuses a base whose ports another process
-    holds), on a base that none of port/play's files uses (its pairs take 47300 to 47600, 48720 and 48820)."""
+    holds), on a base that port/play's own pairs do not use (they take 47300 to 47600, 48720 and 48820)."""
     its_bases = read_file(os.path.join(ROOT, "port", "play", "docs", "running.md"))
     its_bases += read_file(PLAY_RUN)
     taken = set(int(x) for x in re.findall(r"\b(4[5-9]\d\d\d)\b", its_bases))
@@ -288,10 +288,12 @@ def later_lobby_press(mine):
     """Return None if a game-start script may make the last press in MINE, or a reason to refuse it.
     MINE contains the first pad's presses through an A on the games list or lobby after the level mark.
 
-    On the games list, a move down must come just before A to join another copy's game.
-    B on the post-game statistics or A on sign-in opens the lobby with the start entry focused.
-    One move right after that B selects the second entry. Picking a map or variant leaves that
-    entry focused. After a variant, one move left selects the start entry again.
+    On the games list, a move down must come just before A to join another copy's game. A copy that has left its own
+    session may do that.
+    B on the post-game statistics or A on sign-in opens the lobby with the start entry focused, so A starts another
+    game. One move right after that B selects the second entry, where A opens the squad settings to change the game
+    type. Picking a map or variant there closes them and leaves that entry focused. After a variant, one move left
+    selects the start entry again.
     Right followed by left on the lobby returns to the entry that had the focus.
 
     After up and A on the sign-out dialog, a press marked "(not signed in)" asks for a profile
@@ -328,18 +330,13 @@ def starts_here(steps, lines):
 def game_start_scripts():
     """A script that starts a game says so with --game-start on its settings line, and only such a script takes a
     lobby's start entry. It has a 'level mark', and every step after the mark counts from it in seconds
-    ('+SECONDS', so the menus' pace before the level does not move the steps in the game). An A on a lobby after the
-    mark may start another game as the first pad's next press after its B on the post-game
-    statistics, which opens the lobby afresh. It keeps the game's map copies with --cache (a name of its own for each
-    link tag), and the runner's guard watches only the campaign screens unless --campaign turns it off. Only a script
-    with --campaign takes the main menu's campaign entry, sometimes with no lobby. An A on a lobby after
-    the mark may also change the game type between two games: right after that B, one d-pad right and A open the squad
-    settings, whose game types' variant (A on 0xd0) closes them back to the lobby with its second entry focused, and one
-    d-pad left then makes the next A the start entry's. A copy that has left its own session may join another after the
-    mark (its A on the games list)."""
+    ('+SECONDS', so the menus' pace before the level does not move the steps in the game). later_lobby_press says which
+    A on a lobby or a games list may come after the mark. The script keeps the game's map copies with --cache (a name of
+    its own for each link tag), and the runner's guard watches only the campaign screens unless --campaign turns it off.
+    Only a script with --campaign takes the main menu's campaign entry, sometimes with no lobby.
+    The settings line and the level's clock are checked on made-up scripts at the end."""
     caches = {}
     starts = 0
-    # (a guest's start comes from its host, game-link-guest.txt)
     for path in scripts():
         name = os.path.basename(path)
         own, _ = script_settings(path)
@@ -363,8 +360,8 @@ def game_start_scripts():
             if line >= mark:
                 problem = later_lobby_press([s for s in presses(steps) if s.get("pad", 1) == 1 and s["line"] <= line])
                 assert not problem, (name, line, problem)
-        # the lobby rules see a script take the start entry. Another copy may start the game, or a campaign may
-        # start without a lobby
+        # the lobby rules see a script take the start entry. Another copy may start the game (game-link-guest.txt
+        # gets its start from its host), or a campaign may start without a lobby
         assert starts_here(steps, lobby_a) == bool(lobby_problems(steps)), name
         later = [s for s in steps if s["line"] > mark]
         assert later and all(s["line"] in offsets for s in later), (name, [s["line"] for s in later
@@ -375,7 +372,8 @@ def game_start_scripts():
         assert cache, "%s keeps no map copies (--cache)" % name
         assert caches.setdefault(cache, tag) == tag, (name, cache, tag, caches)
     assert starts, "no game-start script"
-    # the settings line: --game-start takes no value
+    # The settings line: --game-start takes no value.
+    # The level's clock: a wait in game reads (+4r) ends it, so that step and the one after it have no offset.
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         p = written(os.path.join(d, "g.txt"),
                     "# g\n# menus: --game-start --cache c --seconds 9\n60 press start-button 8 # title [0x9]: s\n")

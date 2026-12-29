@@ -19,7 +19,8 @@ static unsigned char *memory_before_a_wall(unsigned long size)
 	return (unsigned char *)limit_memory_before_a_wall(size);
 }
 
-/* port_check, and the line is out before the next check may stop the program. */
+/* Reports a check with port_check (console_results/check.h) and flushes the line, so that it is out before the next check
+   may stop the program. */
 static void limit_check(bool right, char const *what)
 {
 	port_check(right, what);

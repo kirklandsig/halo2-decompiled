@@ -1,6 +1,9 @@
-"""Check the optional film-directory reader with a revision k film and one stereo track.
+"""Check that real_films in movie_test.py finds the frame index of a revision k film.
 
-Run after building the film fixture, or pass its executable as the first argument.
+real_films plays the films in the bink folder of a copy of the game and compares them with their headers.
+Here it gets a made-up folder with one film of that revision, which has four pictures and a stereo track.
+
+Run after port/library/test.py, which builds movie_film_test, or pass that program as the first argument.
 """
 from pathlib import Path
 import sys

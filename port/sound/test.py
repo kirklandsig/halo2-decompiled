@@ -37,7 +37,7 @@ from test_witness import Witness  # noqa: E402  (port/test_witness.py)
 CALLERS = ("sound_driver_initialization", "sound_driver_channels", "sound_driver_voices_and_fades", "sound_effects_image",
            "sound_driver_channel_properties", "sound_playback", "sound_stream_codecs", "sound_stream_flush")
 # the programs that check the calls (NAME_test.cpp), each with the device alone or with the game's own driver
-FAMILIES = ("startup", "frame", "buffer", "stream", "decoder", "effects", "game", "sources", "mixer", "processing")
+FAMILIES = ("startup", "frame", "buffer", "stream", "decoder", "effects", "game", "samples", "mixer", "processing")
 LINUX, WINDOWS = "", " (Windows, under Wine)"
 # The parts in the order of the report. The mixer's is first: it leaves the captures the Windows output plays
 # and the Linux outputs check against.
@@ -63,6 +63,7 @@ class Device:
     def __init__(self, args, log):
         self.log, self.nm = log, llvm_nm()
         header = prepare_header(args.platform)
+        # The last two words of RUNTIME_CC are its include folders. The two folders given here take their place.
         self.host = RUNTIME_CC[:-2] + [f"-I{OUT / 'include'}", f"-I{args.platform}", "-Wall", "-Wextra", "-Werror",
                                        "-Wno-unused-parameter"]
         self.game = GAME_CXX + ["-include", args.compat / "msvc.h", f"-I{args.compat}", f"-I{args.platform}",
@@ -99,6 +100,8 @@ class Device:
         self.objects = {obj.stem: linked[obj] for obj in everything}
         self.programs = {}
         for family, test in tests.items():
+            # game_test.cpp stands in front of the game's sound_effects_reload_image and stops the program if it is called.
+            # This is its compiled name after link_objects, which turns each @ into ~.
             wrap = OBSERVED + (("?sound_effects_reload_image~~YIXXZ",) if family == "game" else ())
             program = self.programs[family + "_test"] = OUT / (family + "_test")
             objects = [linked[test], *self.objects.values()]
@@ -121,7 +124,7 @@ def call_checks(device, bench):
     """Run the call tests and return each program's Checks and the expected calls that pass at least once and never fail."""
     checks, passed, failed = [], set(), set()
     for family in FAMILIES:
-        check = Checks(family)
+        check = Checks("sources" if family == "samples" else family)  # keep the report label
         checks.append(check)
         p = subprocess.run([bench.programs[family + "_test"]], cwd=OUT, env=bench.settings(), capture_output=True, text=True,
                            timeout=600)
@@ -202,7 +205,8 @@ def chosen_parts(words):
 
 
 def measure(args, log):
-    """The report's lines, and whether everything checked passed. Skipped parts do not count against it."""
+    """Build the device, run the checks and return the report's lines and whether everything checked passed.
+    Skipped parts do not count against it. With --baseline only count the game's calls."""
     device = Device(args, log)
     if args.baseline:
         return [device.census], True

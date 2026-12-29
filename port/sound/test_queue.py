@@ -14,6 +14,9 @@ from test_runs import (
 HOST_WRITE_FRAMES = 480
 MINUTE_FRAMES = 60 * 48000
 
+# The queue's lead is how far the host plays behind the mixer: half of what the queue can hold (host_output.c). The host's
+# reserve is the sound that it keeps ready itself. It is dry when it has nothing left to play.
+#
 # A host held up in one write for longer than its reserve lasts, while the mixer goes on. The queue's lead, 1.5 s, is
 # longer: every frame reaches the host in order, and the stand-in is dry once, with most of its reserve in hand before it.
 HELD_HOST_MS = 1000
@@ -362,7 +365,10 @@ def shortest_queue(run, kind, ppm):
 
 
 def queue_setting(run, kind, text, ms):
-    """What a setting gives: from the lead to the whole of the queue is kept, and the one write that is held"""
+    """Check how long a queue the setting TEXT gives, and that a setting out of its limits is said once.
+    A second of frames comes at once. At least the lead of a queue of MS is kept, and at most the whole queue and the one
+    write that is held.
+    """
     problems = newest_kept(run, kind, SETTING_FRAMES)
     told = [f"sound: HALO2_PORT_SOUND_QUEUE_MS={text} is not a whole number of milliseconds from {QUEUE_LIMITS_MS[0]} to "
             f"{QUEUE_LIMITS_MS[1]}, using {ms}"] if text != str(ms) else []
@@ -395,11 +401,14 @@ def minute_runs(kind, calls):
     return runs
 
 
-# The following counted in samples (follow_test.c), on a clock that moves on only when the queue's thread has nothing to
-# do: an hour passes in seconds and gives the same counts on any machine. All of the drift is made up but for what the
-# level moves by before it is held, less than the lead. (parts in a million, seconds, "on" or "off", a change of devices as
-# "from:how many ms later it plays:until", "asleep:from": the PC sleeps for an hour in the middle of a write, or
-# "stands:from:how many ms[:how many more]": the device stands still, and then says for so long that it holds nothing)
+# The cases of follow_test.c, which counts in samples how the queue follows a device's clock. Its own clock moves on only
+# when the queue's thread has nothing to do: an hour passes in seconds and gives the same counts on any machine. All of the
+# drift is made up but for what the level moves by before it is held, less than the lead.
+# A case gives the parts in a million that the device is fast (slow below 0), the seconds, whether the queue follows ("on" or
+# "off"), and what happens meanwhile, or None:
+#   "from:ms:until"          between these two seconds another device plays, MS later
+#   "asleep:from"            the PC sleeps for an hour in the middle of a write
+#   "stands:from:ms[:more]"  the device stands still for MS, and says for MORE ms after that that it holds nothing
 FOLLOW_SECONDS = 3600
 FOLLOW_CASES = tuple((ppm, FOLLOW_SECONDS, mode, None) for ppm, mode in (
     (DRIFT_PPM, "on"), (-DRIFT_PPM, "on"), (0, "on"), (DRIFT_PPM, "off"), (-DRIFT_PPM, "off"))) + (

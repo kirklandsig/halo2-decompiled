@@ -7,7 +7,7 @@ from runner.saves_folders import saves_at
 from runner.screens import describe, focus_on_screen, state_at, top_screen
 from runner.scripts import expected_row, expected_screen
 
-# the presses of a run that set its clock (own_times)
+# own_times needs at least so many presses that have a time on both clocks
 OWN_LEAST = 3
 # A change can appear in the screen readings just before the runner sees the button count.
 READ_LOOKBACK_SECONDS = 0.015
@@ -40,9 +40,10 @@ def own_times(report, rows, made):
 
 
 def presses_without_report(steps, watch, reads, made, moves):
-    """The presses of a run that left no report, as the guard's stop leaves none: at the seconds MADE at which the
-    runner made the steps, with its own MOVES among them, or else at the script's times (which count from the game's
-    input start-up, a tenth of a second or so after its start), as far as the run was read."""
+    """Return the presses of a run that left no report, in time order. A run that the guard stops leaves none.
+    MADE maps script lines to the seconds when the runner made the steps. MOVES lists the runner's own taps, each
+    in the form [second, button, ...]. If MADE is empty, use the script's times up to the last reading of the run.
+    Those count from the game's input start-up, a tenth of a second or so after its start."""
     last = max([watch[-1][0] if watch else 0.0] + [read["second"] for read in reads])
     seconds = made or {s["line"]: s["time"] for s in steps if s["time"] is not None and s["time"] <= last}
     presses = [{"line": s["line"], "run second": seconds[s["line"]], "what": "%s%s %s (%s time)" % (
@@ -72,7 +73,9 @@ def released_read(press, releases, made):
 
 
 def screen_verdict(expected, screen):
-    """Whether a press that names the screen EXPECTED came on it; SCREEN is the one it came on."""
+    """Return "yes" or "no" for whether a press came on the screen EXPECTED that its step names.
+    SCREEN is the one it came on. Return "-" if the step names no screen or allows any, and "no screen read"
+    if SCREEN is None."""
     if expected is None or expected == "any":
         return "-"
     return "no screen read" if screen is None else "yes" if screen == expected else "no"

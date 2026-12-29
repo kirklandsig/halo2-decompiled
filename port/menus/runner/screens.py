@@ -21,7 +21,7 @@ DIALOG_SCREENS = (7, 8, 0xf0)
 # Several variant pages share a screen ID. Read the category or setting to distinguish them.
 # variant_category_screen_open and variant_setting_screen_open write these fields in src/profile_and_variant_screens.cpp.
 SCREEN_DETAILS = {0xdd: (0xc9c, "category"), 0xde: (0xc9c, "category"), 0xdf: (0x9b4, "setting")}
-# Stop an unintended visit to the campaign before level selection.
+# The campaign's screens. The guard ends a run that strays onto one of them.
 # Choosing Campaign on the main menu opens the options dialog (0xda).
 GUARD_SCREENS = {0xda: "campaign options", 0xd1: "campaign loading", 0xb: "level select", 0xc: "difficulty"}
 
@@ -74,7 +74,8 @@ def state_at(rows, second):
 
 
 def focus_on_screen(reading, screen):
-    """Return [row, row count] only if the timestamped focus reading belongs to this screen."""
+    """Return [row, row count] if the focus reading belongs to this screen, else None.
+    READING is [second, window, screen ID, row, row count]: a time and what read_focus gave."""
     if not reading or screen is None or reading[2] != screen:
         return None
     return list(reading[3:5])

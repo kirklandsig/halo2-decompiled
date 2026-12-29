@@ -169,7 +169,9 @@ static void present_pass(DWORD const sums[SCENES])
 		shown_checksum() == sums[(drawn - 1) % SCENES]);
 }
 
-/* Check that only the texture in use has to wait and that the queued draw saw its original colour. */
+/* Check that only the texture in use has to wait and that the queued draw saw its original color.
+   Try up to eight times, until a wait is long enough to count or a pixel is wrong.
+   Each try reads four pixels of the textured quad, in column 150. */
 static void lock_pass(D3DSurface *back)
 {
 	D3DTexture *read = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);

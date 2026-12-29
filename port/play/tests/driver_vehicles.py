@@ -24,7 +24,8 @@ N = nearest(ROAD, FOUND)                # the road's place beside it
 
 
 def at(q):
-    """Return a world position that ToyRide can update in place as the unit or vehicle moves."""
+    """Return the world position of q, a place in the start's frame. It is a list, so that ToyRide can update it in place
+    as the unit or vehicle moves."""
     return list(at4(*q))
 
 
@@ -54,7 +55,8 @@ def boards(w, seconds=40.0):
 
 
 def one_enemy(w, place, sight=lambda: 3):
-    """One enemy on the vehicle's level. PLACE and SIGHT give its place and how well it sees the unit at each reading."""
+    """Let the driver read one enemy and nobody else. place() and sight() give its place and how well it sees the unit at
+    each reading."""
     w.driver.actors = lambda *_: w.driver.s.update(actors=[Actor(0, 60, 3, place(), sight(), 1.0)], team=1)
 
 
@@ -231,6 +233,26 @@ def gun_turned_aside():
     w.fired = 0
     w.run(4.0)
     assert not w.fired
+
+
+@check
+def vehicle_keeps_off_a_group():
+    """The fifth level's vehicle backs off from three enemies close ahead that see the unit, and stands where its gun
+    reaches them. It drives on past two, past three that see nothing, and once the three are gone."""
+    w = boards(fifth_level_ride(), 30.0)
+    w.run(5.0)
+    x, y, z = w.at
+    group = [Actor(i, 60, 3, (x + 8.0, y + i - 1.0, z), 3, 1.0) for i in range(3)]
+    w.driver.actors = lambda *_: w.driver.s.update(actors=group, team=1)
+    w.fired = 0
+    w.run(20.0)
+    assert "3 that see the unit ahead" in said(w), w.logs[-6:]
+    assert -6.0 < w.at[0] - x < -1.0 and w.fired and not w.driver.s["ride"]["held"], (x, w.at, w.fired)
+    for left in (group[:2], [a._replace(sight=0) for a in group], []):
+        w.driver.actors = lambda *_, left=left: w.driver.s.update(actors=left, team=1)
+        was = w.at[0]
+        w.run(2.0)
+        assert w.at[0] > was + 2.0, (left, was, w.at)
 
 
 @check
@@ -455,7 +477,8 @@ def vehicle_slows_before_a_lip():
 
 @check
 def vehicle_approach_limits():
-    """A return to the road stops at its ends. A step toward a parked vehicle takes 3 to 12 ticks."""
+    """Check the limits of two helpers. point_on_segment stops at the ends of its stretch of road. A step toward a parked
+    vehicle takes 3 to 12 ticks."""
     a, b = (1, 2, 3), (5, 4, 9)
     assert [boarding.point_on_segment(a, b, k) for k in (-1, 0.5, 2)] == [a, (3, 3, 6), b]
     assert [later_rides.approach_ticks(d) for d in (0.0, 0.29, 10.0)] == [3, 5, 12]

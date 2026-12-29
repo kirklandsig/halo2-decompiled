@@ -3,7 +3,11 @@
 #ifndef PORT_WINDOWS_START_IMAGE_H
 #define PORT_WINDOWS_START_IMAGE_H
 
-/* ---- the C++ initializers: the two markers ---- */
+/* ---- the C++ initializers: the two markers. The compiler puts a pointer to
+   each initializer in a section whose name begins with .CRT$XC, and the
+   linker sorts those sections by the text after the $. So the two null
+   pointers below stand before and after all of them, and start.c calls what
+   lies between ---- */
 
 typedef void (__cdecl *port_initializer)(void);
 #pragma section(".CRT$XCA", read)
@@ -60,7 +64,8 @@ __asm__(".globl __tls_array\n.set __tls_array, 0x2c\n");
 
 /* ---- the program's manifest: a resource of type 24 with the
    name 1, which is a program's own. The resource tree has three levels
-   (type, name, language 1033), each a directory of 16 bytes with entries
+   (type, name, language 1033), each a directory of 16 bytes, whose last
+   number (.short) is the count of its entries, with entries
    of 8 (a number, and the next level's place from the tree's start with
    the top bit set, or the data's); then the data's own entry: its address
    from the image's base, its bytes, its code page and a zero. The linker

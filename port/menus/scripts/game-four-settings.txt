@@ -1,18 +1,18 @@
-# port/menus/scripts/game-four-settings.txt: a scripted gamepad (port/runtime's
-# format) for four players at one screen, each with a new profile and settings
-# of its own: in the game each sets another stick layout, button layout, look
-# speed or inversion from its own pause screen, and the four are measured one
-# after another. Then the third gamepad comes out in the game and goes back in,
-# the second one comes out while its own pause screen is open, the third and
-# fourth come out together, and the fourth player leaves while the others go
-# on, with the third measured again. The first ends the game; in the lobby the
-# fourth signs in again with the profile it made. The saves stay for game-four-
-# kept.txt. Each step's comment names the screen the press is meant for and, in
-# brackets, the screen id the game source gives it, with the row in focus;
-# {probe NAME} is a measurement the runner makes before the step, on that
-# step's gamepad, while the others' views, walks and buttons must stay still
-# (measures/; port/menus/README.md). Needs the player's executable for the
-# physics library's start-up values.
+# Check that four players on one screen can change their controls independently.
+# Each starts with a new profile. Player 2 first opens and closes the pause menu
+# without changing a setting or running a probe. Then each uses their own menu.
+#   Player 1 sets look speed to 1.
+#   Player 2 swaps the sticks and sets look speed to 10.
+#   Player 3 puts melee on the left trigger and turns on inverted look.
+#   Player 4 picks the fourth stick layout (turn and move forward on the right
+#   stick), puts melee on the right stick button and sets look speed to 6.
+# With --ready each {probe NAME} tests one gamepad before the press. The other players'
+# views, movement and buttons must stay still. After all four probes, unplug and reconnect
+# pad 3 in play, pad 2 in its pause menu, then pads 3 and 4 together. Player 4 quits.
+# Probe pad 3 again while the others play on. Player 1 ends the game and player 4
+# signs back in at the lobby with the same profile. Keep the saves for game-four-kept.txt.
+# Brackets give the expected screen id and focused row.
+# This gamepad script needs the player's executable for the physics library (port/menus/README.md).
 # menus: --seconds 3000 --game-start --cache menus-game --saves-new four
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

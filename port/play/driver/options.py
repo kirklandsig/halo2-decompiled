@@ -11,7 +11,9 @@ DEFAULTS = {
     "players": 2,           # how many go the way "shared", each on a gamepad of its own: 2, 3 or 4
     "resume": -1,           # a run that begins from a kept save: the goal that it stands before (-1: none)
     "skip": 1,              # the closing scenes and, with menus, the first scenes skipped by the A button (0: watched)
-    "level2": 1,            # the second level's hand-overs taken (0: its held lines go back to the script at once)
+    # the driver does the second level's tests, lift and volume 3 itself. It holds the script's lines that come after
+    # each of these parts until the part is done (0: it sends them all at once and does none of the parts)
+    "level2": 1,
     # ---- saves
     # at each of these goals or soon after, once: pause, quit, save the last checkpoint and go on from it
     "save_at": "",

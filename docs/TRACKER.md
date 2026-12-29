@@ -13,9 +13,9 @@ port play well. Each batch of work that changes a number updates it here.
 | Havok, the physics library | 1,436 of 1,436 | the same |
 | The console's library code, by [@andrewnakas](https://github.com/andrewnakas) in [halo2-xbox-libs](https://github.com/andrewnakas/halo2-xbox-libs) | 5,687 of 5,687 | the same, checked there |
 | Source files with full marks from the first reader | 3,374 of 3,751 (90%) | [reading them](#how-a-file-is-marked) |
-| Source files with full marks from both readers | 1,333 of 3,751 (36%) | the same |
+| Source files with full marks from both readers | 1,332 of 3,751 (36%) | the same |
 | Source files that are [finished](#when-a-file-is-finished): two different readers, every reason that holds mended | 3,751 of 3,762 (99.7%) | the same, and each reason checked against the code |
-| Port files with full marks from the first reader | 521 of 1,736 (30%) | the same |
+| Port files with full marks from the first reader | 517 of 1,730 (30%) | the same |
 | The port | the campaign, split screen and system link are playable | [testers](#the-port) |
 
 ## What the percentage means, and what it does not
@@ -32,9 +32,9 @@ stop for a moment is enough to miss it.
 
 | Mark | The game's source | The port |
 | --- | ---: | ---: |
-| 5, nothing to change | 3,374 (90%) | 521 (30%) |
-| 4, one obstacle | 31 (1%) | 761 (44%) |
-| 3, some work to understand | 346 (9%) | 454 (26%) |
+| 5, nothing to change | 3,374 (90%) | 517 (30%) |
+| 4, one obstacle | 31 (1%) | 760 (44%) |
+| 3, some work to understand | 346 (9%) | 453 (26%) |
 | 2 or 1 | 0 | 0 |
 | **Average** | **4.81 of 5** | **4.04 of 5** |
 
@@ -129,6 +129,7 @@ The port's own code is marked by the same rule. It began later:
 | 2026-12-27, 01:00 | 1,647 | 243 (15%) | 3.73 |
 | 2026-12-27, 12:30 | 1,720 | 342 (20%) | 3.87 |
 | 2026-12-27, 17:30 | 1,738 | 522 (30%) | 4.04 |
+| 2026-12-29, 11:18 | 1,730 | 517 (30%) | 4.04 |
 
 What a player gets on each system:
 

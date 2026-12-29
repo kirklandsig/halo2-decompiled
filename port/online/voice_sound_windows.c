@@ -48,7 +48,8 @@ static int wave_library(void)
    the system, which fills them in turn and marks each as done. A read waits for
    the next one's mark, takes its samples and hands the block back. To play, a
    write copies its samples into the next block and hands it over; with three
-   blocks out it waits for the oldest one's mark. The marks are looked at every
+   blocks out it waits until the oldest one has left the system's queue. The
+   flags that tell both are looked at every
    2 ms: the system would call a function instead, but from a thread of its own in
    which little is allowed, and a wait object needs calls whose names the game has
    too.
@@ -294,7 +295,8 @@ int port_voice_device_write(struct port_voice_device *device, const short *sampl
 		return 0;
 	stream = device->stream;
 	block = &stream->blocks[stream->next];
-	/* a block that was handed over comes back with the mark */
+	/* A block that was handed over is free once it has left the system's
+	   queue. One that was never handed over is free at once. */
 	if (!wave_wait(block, PORT_WAVE_IN_QUEUE, 0))
 	{
 		memcpy(stream->samples[stream->next], samples, sizeof(stream->samples[0]));

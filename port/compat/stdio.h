@@ -1,6 +1,7 @@
 /* Declare the game's file and print calls with the C calling convention.
-   The port maps console paths and formats both narrow and 16-bit text.
-   On 64-bit ARM it also unpacks arguments at the game's four-byte addresses. */
+   The port's fopen maps console paths. Its _vsnprintf and _vsnwprintf format
+   narrow and 16-bit text. On x86 the other calls go to the host's library.
+   On 64-bit ARM the port also unpacks arguments at the game's four-byte addresses. */
 
 #ifndef PORT_STDIO_H
 #define PORT_STDIO_H

@@ -39,13 +39,15 @@
 
 /* a function that aligns the stack when it is entered */
 #define PORT_GAME __attribute__((force_align_arg_pointer, noinline, used))
-/* behind a call: it stays a call. As the last thing a function does it could
-   become a jump, which leaves the PC's function on the game's stack */
+/* Put this after a call of the PC's library. It keeps the compiler from turning
+   a call at the end of a function into a jump, which would leave the PC's
+   function on the game's stack. */
 #define PORT_GAME_CALLED() __asm__ __volatile__("" : : : "memory")
 /* NAME_read: the argument NAME, read by a load of its own, which the compiler
    cannot join with the next one. Even after stack realignment, clang assumes
    16-byte alignment for incoming arguments. On a misaligned stack each
-   combined load costs the runtime a signal and two system calls to fix. */
+   combined load faults. port/runtime/sse_fixup.c carries it out instead, which
+   costs a signal and two system calls. */
 #define PORT_GAME_READ(type, name) type volatile name##_read = name
 
 /* ---------------------------------------------------------------- memory
@@ -321,9 +323,9 @@ PORT_GAME int port_game_fscanf(FILE *file, const char *format, ...)
    printf: the physics library's debug text (src/havok_debug_writer.cpp). sprintf: a
    player identity in hex digits (src/player_configuration_checks.cpp). vsprintf: a
    number in hex digits (src/havok_string_format_and_compare.cpp). The two libraries
-   differ in how they print floating-point numbers, and none of these does.
-   What does goes to the compiler layer's _vsnprintf. An argument list is a plain
-   pointer to the arguments on both sides. */
+   print floating-point numbers differently, but none of these calls prints one.
+   A call that prints one uses _vsnprintf (port/compat/runtime/print.h). An
+   argument list is a plain pointer to the arguments on both sides. */
 
 PORT_GAME int port_game_printf(const char *format, ...)
 {

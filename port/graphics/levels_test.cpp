@@ -40,7 +40,21 @@
      trails  Draw trails with small and full bitmaps. Report both picture
              hashes and how many pipelines the draws need to build.
      damage  Change one to three words per trial. Check that the table walk
-             ends and preserves the device's render and texture states. */
+             ends and preserves the device's render and texture states.
+
+   Some parts take arguments. The value in brackets applies without one.
+
+     levels  levels to visit (12), "whole" or any other word, the first level (0)
+     late    milliseconds to pause (0)
+     left    levels to leave (2)
+     part    materials to draw (all)
+     back    the level kind (0), materials to draw (all)
+     menus   levels after the first visit to the menus (2), materials to draw (all)
+     kept    materials to draw (10), pipelines that may remain (20), frames in the other level (1)
+     away    milliseconds until the exit (300)
+     damage  trials (3000)
+
+   docs/words.md says what a shape is. */
 #include "levels_test.h"
 #include "graphics_pixel.h"
 
@@ -185,7 +199,9 @@ static void quiet_part(void)
 	TEST_CHECK("quiet", "the level drawn again with pipelines made again has the picture it had", frame(0, 0) == hash);
 }
 
-/* Load the level between two clears, the first with no materials and the second with its tables in place. */
+/* Load a level so that the backend sees it as new. The first clear has no materials, so the previous level is gone.
+   The second has the new tables in place, and the backend prepares the level's pipelines there.
+   The frame that the second clear begins is not presented yet. */
 static void arrive(int level)
 {
 	level_there(0);
@@ -307,6 +323,9 @@ static void order_part(void)
 	printf("order %lu %lu\n", counts.in_time > own[1] ? counts.in_time - own[1] : 0, own[1]);
 }
 
+/* Run "refused" with again set and "place" without it. Load level 0 while the driver refuses some pipelines.
+   Then load level 0 again, or level 1 for "place". Report how many draws of a frame the card draws before and after.
+   Only the return to level 0 has a picture to compare. */
 static void refused_part(int again)
 {
 	unsigned long before, after;
@@ -505,6 +524,9 @@ static void menus_part(int levels, int many)
 	printf("\n");
 }
 
+/* Draw the first materials of level 0, as many as many says. Spend stay frames in level 1 and come back.
+   Wait until at most room pipelines remain or the wait runs out. Then draw the same materials again.
+   Report how many pipelines remain and how many the draws have to build. */
 static void kept_part(int many, int room, int stay)
 {
 	level_counts counts;
@@ -560,6 +582,7 @@ static void away_part(int milliseconds)
 /* ---- damage ---- */
 
 static unsigned told, previous_chance, out_of_order, previous_far;
+/* Count a pass in told, and in out_of_order if it comes too late. Always returns 1, so that the walk goes on. */
 static int __cdecl count_pass(level_pass const *pass, void *)
 {
 	/* (the likeliest first; and after all of them the ways that
@@ -576,7 +599,7 @@ static void damage_part(int tries)
 {
 	static BYTE whole[ROOM];
 	static DWORD render[sizeof(D3D__RenderState) / 4], stages[4][32];
-	DWORD const tags = build(3), used = at - base;
+	DWORD const tags = build(3), used = next_free - base;
 	unsigned sound, most = 0, least = ~0u;
 	int changed = 0;
 	seed = 377;
@@ -643,7 +666,8 @@ static int trail_blend(int t) { return t % 10; }
 static bool trail_has_bright_core(int t) { return t >= 10; }
 static int trail_reads(int t) { return t * 3 % 8; }
 
-/* the level's own trails after its other tags */
+/* Build level 0 with the trails' tags after its other tags. Returns the address of the new tag table.
+   The first enum in graphics_level_trails.c names the offsets in a trail's definition. */
 static DWORD trails_build(void)
 {
 	DWORD const old = build(0), tags = take((TAG_MATERIALS + 3 * MATERIALS + TRAILS + 1) * 16);
@@ -780,7 +804,8 @@ static void trails_part(void)
 	level_there(0);
 }
 
-/* Default to all materials and cap only the upper end of the requested count. */
+/* Read the number of materials to draw from the program's argument at index. Without that argument, return all of them.
+   Cap only the upper end of the requested count. */
 static int material_count_at(int count, char **words, int index)
 {
 	int const requested = index < count ? atoi(words[index]) : MATERIALS;

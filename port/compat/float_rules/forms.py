@@ -1,5 +1,21 @@
 """port/compat/float_rules/forms.py: part of a compiler pass over LLVM's text form (__init__.py): patterns for the
-instructions that the rules ask about, and the names and numbers in them."""
+instructions that the rules ask about, the names and numbers in them, and which calls leave a waiting value on the float
+unit (written_in_place).
+
+The other files take the parts of an instruction by the number of the group. Group 1 is the name of the result. Only RETURN
+has no result: its groups are the value and the rest of the line. The groups from 2 on:
+
+BINARY, IN_DOUBLE  operation, flags, left side, right side (None for IN_DOUBLE's fneg), rest of the line
+NEGATE             operation, flags, value, rest
+INTRINSIC          word of the call, flags, function, arguments, rest
+COMPARE            flags, relation, left side, right side, rest
+NARROW, WIDEN      flags, value, rest
+FROM_INTEGER       operation, "nneg " or nothing, type of the integer, value, rest
+TO_INTEGER         operation, value, type of the integer, rest
+CALL               word of the call, words ahead of the type, function with its arguments and the rest
+PHI                flags, pairs of value and label, rest
+CHOICE             flags, condition, value if true, value if false, rest
+DIVISION           flags, type, numerator, divisor, rest"""
 
 import os
 import re
@@ -31,10 +47,15 @@ ONE_ARM = {"mul": ("fmul", "1.000000e+00"), "div": ("fdiv", "1.000000e+00"), "ad
            "sub": ("fsub", "0.000000e+00")}
 STEP_OF_TWO = re.compile(r'^  (%s) = (fadd|fsub|fmul|fdiv) (%s)float (%s), (%s)$' % (NAME, FLAG, VALUE, VALUE))
 CHOICE = re.compile(r'^  (%s) = select (%s)i1 (%s), float (%s), float (%s)(.*)$' % (NAME, FLAG, VALUE, VALUE, VALUE))
+# the end of the name that clang gives a variable of the source where branches meet (x.0), or a name for a choice (cond)
 VARIABLE = re.compile(r"(?:\.\d+|^cond\d*)(?:\.i\d*)*$")
+# the name of a phi for what the arms of a branch store, where clang has made one store of theirs (Function.merged)
 MERGED = re.compile(r'(?:^|\.)(?:storemerge|sink)\d*(?:\.|$)')
+# One pair of a phi: the value and the label it comes from. EDGES takes any text without square brackets as the value, EDGE
+# only a name, a number or a word.
 EDGES = re.compile(r'\[ ([^\[\]]*?), (%s) \]' % NAME)
 EDGE = re.compile(r'\[ (%s), (%s) \]' % (VALUE, NAME))
+# a branch without a condition, and the label it goes to
 LEADS = re.compile(r'^  br label %("[^"]*"|[-\w$.]+)')
 FLOAT_RESULT = re.compile(r'^((?:define|declare) [^@]*?)\bfloat (@(?:"[^"]*"|[-\w$.]+)\()')
 ANY_CALL = re.compile(r'^  (?:%s = )?(?:tail |notail |musttail )?(?:call|invoke) ' % NAME)
@@ -47,6 +68,7 @@ with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 MATHEMATICAL = ("sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "fabs", "exp", "log", "log10", "pow", "fmod")
 # Include the names from compat/math.h both with and without the underscore that clang can add.
 IN_PLACE = {before + name for name in MATHEMATICAL for before in ("", "port_x87_", "\\01port_x87_", "\\01_port_x87_")}
+# A comparison of a whole number with 1 to 8. Function.loops() takes it as the sign of a loop with a few turns.
 TURNS = re.compile(r"^  %s = icmp (?:eq|ne|ult|slt|ule|sle) i\d+ %s, [1-8]$" % (NAME, NAME))
 BITS_READ = re.compile(r"^  (%s) = load i32, (ptr [^!]*?)(?:, !.*)?$" % NAME)
 BITS_TAKEN = re.compile(r"^  (%s) = bitcast i32 (%s) to float$" % (NAME, NAME))
@@ -74,6 +96,7 @@ MATHS = re.compile(r'^  %s = (?:tail |notail )?call [^@]*\bdouble @"?(?:llvm\.|(
     NAME, "|".join(MATHEMATICAL)))
 # the ones that are functions on the console as well, called at their place; the others are instructions of the float unit
 LIBRARY = re.compile(r'^  %s = (?:tail |notail )?call [^@]*\bdouble @"?(?:(?:\\01_?)?port_x87_)?(?:acos|asin|fmod|pow)"?\(' % NAME)
+# a step, a change of width or a fabs whose result source_form.equal_results() can use again
 PLAIN = re.compile(r"^  %s = (?:fpext|fptrunc|fadd|fsub|fmul|fdiv|fneg|"
                    r"(?:tail )?call [^@]*(?:float|double) @llvm\.fabs\.) ?" % NAME)
 IN_DOUBLE = re.compile(r"^  (%s) = (fadd|fsub|fmul|fdiv|fneg) (%s)double (%s)(?:, (%s))?(.*)$" % (NAME, FLAG, VALUE, VALUE))
@@ -81,6 +104,7 @@ DIVISION = re.compile(r"^  (%s) = fdiv (%s)(float|double) (%s), (%s)(.*)$" % (NA
 
 
 def plain(name):
+    """Return a local name without its % and its quotes."""
     return name[1:].strip('"')
 
 

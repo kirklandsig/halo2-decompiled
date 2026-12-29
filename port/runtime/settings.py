@@ -23,6 +23,10 @@ CALL = re.compile(r"^(GROUP|GROUP_VARIABLES|GROUP_OUTSIDE|ROW|SETTING)\((.*)\)$"
 
 
 class Setting:
+    """One SETTING line of settings_table.h, which explains takes (the values
+    allowed) and usual (the value the game uses by itself). in_file is true
+    if the player's settings file may set it.
+    """
     def __init__(self, name, takes, usual, in_file):
         self.name, self.takes, self.usual, self.in_file = name, takes, usual, in_file
 
@@ -56,8 +60,8 @@ def known(groups=None):
 
 
 def lookup(name, names):
-    """Return the named Setting or None. An unlisted drive letter uses
-    the first drive setting in the table.
+    """Return the named Setting or None. names is a result of known().
+    An unlisted drive letter uses the first drive setting in the table.
     """
     if name not in names and DRIVE.fullmatch(name):
         return next((setting for key, setting in names.items() if DRIVE.fullmatch(key)), None)
@@ -100,7 +104,7 @@ def takes(forms, value):
         else:
             # A form with two ranges allows an optional second number after a comma.
             first, comma, second = value.partition(",")
-            ranges = [re.match(r"[0-9.]*?\.\.[0-9.]*", part).group() for part in form.split(",")]
+            ranges = form.split(",")
             good = in_range(ranges[0], first) and (
                 not comma or (len(ranges) > 1 and in_range(ranges[1], second)))
         if good:
@@ -109,8 +113,8 @@ def takes(forms, value):
 
 
 def text_of(data):
-    """a file's bytes as the game takes them: UTF-8 with or without its mark, or UTF-16 with one. A byte that is no
-    UTF-8 stays one, as in the names of Linux's files"""
+    """Decode a file's bytes as the game does: UTF-8 with or without a byte order mark, or UTF-16 with one. A byte that
+    is not UTF-8 becomes a lone surrogate, as Python has it in the names of Linux's files."""
     if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
         return data[: len(data) & ~1].decode("utf-16", "surrogatepass")
     return data[3 if data[:3] == b"\xef\xbb\xbf" else 0:].decode("utf-8", "surrogateescape")
@@ -119,7 +123,8 @@ def text_of(data):
 def parse(data, path, names=None, home=None):
     """Parse the bytes of the settings file at path. Resolve relative paths
     beside that file. Outside Windows, expand ~ and ~/ using home if supplied
-    or the current user's home folder otherwise.
+    or the current user's home folder otherwise. Pass the result of known()
+    as names to reuse a settings table.
 
     Return (values, errors), where values maps names to strings and errors
     contains (line number, message) pairs. An empty or invalid assignment
@@ -164,7 +169,7 @@ def own_root(env):
         env.get("HOME") or os.path.expanduser("~"), ".local", "share"), "halo2-port")
 
 
-def file_name(env=None, root=None):
+def settings_path(env=None, root=None):
     """the settings file of a game started with this environment, or None where it is told to read none"""
     env = os.environ if env is None else env
     named = env.get(FILE_SETTING)
@@ -173,9 +178,11 @@ def file_name(env=None, root=None):
 
 
 def read(env=None, root=None):
-    """{name: value}: what that game's file sets"""
+    """Return {name: value} from the settings file of a game started with this environment.
+    The result is empty if the file is turned off, missing, longer than MOST or unreadable.
+    """
     env = os.environ if env is None else env
-    path = file_name(env, root)
+    path = settings_path(env, root)
     if not path or not os.path.isfile(path) or os.path.getsize(path) > MOST:
         return {}
     try:
@@ -199,7 +206,7 @@ def get(name, env=None, root=None):
 
 
 def main():
-    path = sys.argv[1] if len(sys.argv) > 1 else file_name()
+    path = sys.argv[1] if len(sys.argv) > 1 else settings_path()
     if not path or not os.path.isfile(path):
         print("there is no settings file %s" % (path or "(%s=0)" % FILE_SETTING))
         return 1

@@ -307,8 +307,9 @@ struct draw_numbers
 {
 	DWORD kind;
 	DWORD mapping;                       /* dot-product mapping, or blend operation by its low bit */
-	DWORD turned, flip;                  /* FLAT chooses the fixed axis and whether to fix both */
-	                                     /* CUBE chooses the face axis and its sign */
+	DWORD turned, flip;                  /* turned exchanges two axes. flip puts one more coordinate
+	                                        on a texel boundary (FLAT, VOLUME, SHADOW) */
+	                                     /* CUBE, CUBE_LEVEL, MIRROR_LEVEL: the face axis and its sign */
 	float wide, high, x0, y0;            /* rectangle size and top left */
 	float lines[3];                      /* texel boundaries as fractions of the side length */
 	float w, depth, rate;                /* base w, shadow reference and texture coordinate scale */

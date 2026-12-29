@@ -9,8 +9,8 @@
 #include <stdio.h>
 #include <string.h>
 
-/* A game that did not read for longer than this was loading or stood still, and did not draw one slow picture:
-   the turn from then would make the view jump. */
+/* The longest time between two reads that still counts as one slow picture. After a longer one the game was loading or
+   stood still, and the turn from that time is dropped: it would make the view jump. */
 #define LONGEST_PICTURE_NS 250000000u
 
 static enum { TILT_OFF, TILT_ALWAYS, TILT_ZOOMED } mode;

@@ -25,8 +25,8 @@
 #define TEST_NAME "stream"
 #include "host_test.h"
 
-/* blocks of random attributes, and random programs (a fixed seed: every
-   run the same) */
+/* blocks of random attributes, random programs, and the blocks of vertices
+   that each program runs on (a fixed seed: every run the same) */
 #define TEST_BLOCKS 100000
 #define TEST_PROGRAMS 3000
 #define TEST_ROUNDS 6
@@ -36,7 +36,7 @@
 #define TEST_GUARD_BYTES 4096u
 
 /* a value for a register: whole numbers, fractions, zeros of both signs,
-   infinities, numbers that are not, and any bits */
+   infinities, NaNs of both signs, and any bits */
 static float test_value(void)
 {
 	DWORD w = test_next();
@@ -52,7 +52,8 @@ static float test_value(void)
 	}
 }
 
-/* the inputs of a block as registers, and the fill of the same into rows */
+/* The input registers of a block's vertices. test_fill, the callback of port_program_run_filled, copies them into rows.
+   It counts its calls in filled and the registers they request in asked. */
 struct test_inputs
 {
 	float registers[PORT_PROGRAM_BLOCK][PORT_VERTEX_REGISTERS][4];
@@ -78,7 +79,8 @@ static void test_fill(void const *what, int lanes, DWORD wanted, float *rows)
 	inputs->asked += (unsigned long)__builtin_popcount(wanted);
 }
 
-/* A colour or packed attribute occupies one word regardless of its component count. */
+/* The size of each attribute type: fixed_bytes plus component_bytes for each component.
+   A color or packed attribute occupies one word regardless of its component count. */
 static struct
 {
 	DWORD type, component_bytes, fixed_bytes;
@@ -174,7 +176,8 @@ static void test_block(BYTE const *bytes)
 	counts.lanes_read += (unsigned long)lanes;
 }
 
-/* The largest encoded count must read only four shorts, even at the end of readable memory. */
+/* Check the component counts that no real attribute has. The largest encoded count, 15, must read only four shorts,
+   even at the end of readable memory. The other registers have a count of zero and no address, so nothing may read them. */
 static void test_short_limit(BYTE const *bytes)
 {
 	BYTE const *last = bytes + TEST_BYTES - 4 * sizeof(int16_t);
@@ -187,6 +190,8 @@ static void test_short_limit(BYTE const *bytes)
 }
 
 /* Select up to 24 random instructions and random constants. Return true if the program can run in blocks.
+   Bits 21 to 24 of w[1] hold the vector operation. In w[3], bits 12 to 15 hold the output mask, bit 11 sends the
+   output to a register instead of a constant, and bit 0 marks the last instruction.
    This test draws operand bits before the vector operation. program_test.c draws
    them in the opposite order, so the same seed gives different instructions. */
 static int test_program(void)

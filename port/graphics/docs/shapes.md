@@ -9,7 +9,8 @@ ahead of time from three sources.
    newest run first, from `shapes.bin` in [the saves folder](../../docs/saves.md).
    `HALO2_PORT_SHAPES` can name another file. The backend makes as many as fit
    at the start and keeps the rest on the list for a level that may use them.
-   The file holds only the backend's keys. The reader skips damaged records
+   The file holds keys and no shaders. A shape's keys are the draw states
+   that determine its shader and its pipeline, written as numbers. The reader skips damaged records
    and keeps complete ones from a short file.
 2. **the game's own passes** (`graphics_own.c`): the menus' and films' pictures,
    the glow, the fog, the sprites, the motion sensor, the marks shots leave, the weather.

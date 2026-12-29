@@ -1,9 +1,9 @@
 """port/runtime/unset_values_test.py: finds a variable of the runtime's that is read before anything set it.
 
 Such a variable holds what other code left on the stack, so a test program can pass by luck where the game crashes.
-clang's static analyzer follows the ways through each C file of this folder without running it. This test reads its
-answers for the Linux and the Windows program and fails at each place that KNOWN does not explain. It takes about
-half a minute.
+clang's static analyzer follows the ways through each C file of this folder, and through the headers that are its parts,
+without running them. This test reads its answers for the Linux and the Windows program and fails at each place that
+KNOWN does not explain. It takes a minute or two, and longer on a busy PC.
 
     python3 port/runtime/unset_values_test.py
 """
@@ -19,22 +19,23 @@ import test_tools as tools
 # how the names of the analyzer's checkers for such values begin; it has other checkers too, which are not this test's
 CHECKERS = ("core.CallAndMessage", "core.UndefinedBinaryOperatorResult", "core.uninitialized")
 JOBS = 6
-WARNING = re.compile(r"^\S+?:(\d+):\d+: warning: (.*) \[(\S+)\]$", re.M)
+WARNING = re.compile(r"^(\S+?):(\d+):\d+: warning: (.*) \[(\S+)\]$", re.M)
 FUNCTION = re.compile(r"^\w[^;={}]*?\b(\w+)\([^;{}]*\)\s*\{", re.M)
 
 # the places where the analyzer is wrong, by file and function: what it cannot know. Every answer there is passed over
 KNOWN = {
-    ("sse_fixup.c", "port_fault_hex"): "reads a line that ends with a zero, and stops there",
     ("host_windows_threads.c", "port_time_left_ms"): "the clocks that the callers wait by always give a time",
 }
 
 
 def analyze(source, compiler):
-    """The analyzer's answers for one file as (line, text), and the compiler's errors."""
+    """The analyzer's answers for one C file and its parts as (file, line, text), and the compiler's errors."""
     options = [word for word in compiler if not word.startswith(("-W", "-O", "-g"))]
-    done = subprocess.run([*options, "--analyze", "--analyzer-output", "text", "-w", str(source)],
-                          cwd=tools.ROOT, capture_output=True, text=True, errors="replace")
-    answers = [(int(line), what) for line, what, checker in WARNING.findall(done.stderr) if checker.startswith(CHECKERS)]
+    # (without the word on headers it begins at no function of theirs)
+    options += ["--analyze", "-Xclang", "-analyzer-opt-analyze-headers", "--analyzer-output", "text", "-w"]
+    done = subprocess.run([*options, str(source)], cwd=tools.ROOT, capture_output=True, text=True, errors="replace")
+    answers = [(tools.ROOT / file, int(line), what) for file, line, what, checker in WARNING.findall(done.stderr)
+               if checker.startswith(CHECKERS)]
     return answers, [line for line in done.stderr.splitlines() if "error: " in line]
 
 
@@ -52,10 +53,9 @@ def main():
     wrong = []
     with concurrent.futures.ThreadPoolExecutor(JOBS) as pool:
         for (source, _), (answers, errors) in zip(jobs, pool.map(lambda job: analyze(*job), jobs)):
-            text = source.read_text()
             wrong += ["%s: %s" % (source.name, error) for error in errors]
-            wrong += ["%s:%d: %s" % (source.name, line, what) for line, what in answers
-                      if (source.name, function_at(text, line)) not in KNOWN]
+            wrong += ["%s:%d: %s" % (file.name, line, what) for file, line, what in answers
+                      if (file.name, function_at(file.read_text(), line)) not in KNOWN]
     wrong = list(dict.fromkeys(wrong))      # (a file of both systems has a fault once)
     for line in wrong:
         print("FAIL " + line)

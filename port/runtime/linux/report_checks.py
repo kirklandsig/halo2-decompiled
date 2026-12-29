@@ -20,15 +20,28 @@ cat >&2 <<'END'
 port runtime: settings: HALO2_PORT_DRIVE_D = (a folder), from the environment
 port runtime: settings: HALO2_PORT_LOG_MB = 20, from the settings file
 port runtime: settings: HALO2_PORT_DATA_CHECK = settings, from the environment
+port runtime: settings: HALO2_PORT_COPY_IMAGE = 0, from the environment
 port runtime: settings: HALO2_PORT_WINDOW = 1, from the start file
 END
 exit %d
 """
-SETTINGS_FILE = "HALO2_PORT_DRIVE_D = COPY\r\n# HALO2_PORT_WINDOW = 0\r\nHALO2_PORT_LOG_MB = 20\r\nHALO2_PORT_GRAPHICS=vulkan\r\n" \
-                "HALO2_PORT_SOUND_ALSA_DEVICE = desk of zyxolina\r\nPORT_ONLINE_ADDRESS = 192.0.2.7\r\n"
+SETTINGS_FILE = "HALO2_PORT_DRIVE_D = %s\r\n# HALO2_PORT_WINDOW = 0\r\nHALO2_PORT_LOG_MB = 20\r\nHALO2_PORT_GRAPHICS=vulkan\r\n" \
+                "HALO2_PORT_SOUND_ALSA_DEVICE = desk of zyxolina\r\nPORT_ONLINE_ADDRESS = 192.0.2.7\r\n" \
+                "HALO2_PORT_COPY_IMAGE = 1\r\n"
 CURRENT_BUILD = "test build 5"
 OLDER_BUILD = "test build 4"
 VERSION = "Halo 2 (native port)\nSource: 0123456789 of 2026-01-02\n"
+# The cases, by what differs in each:
+# - as it is: nothing, and the log names a share as the player's copy
+# - another build: the program is of an older build than play.sh
+# - a build with no name: neither the program nor play.sh names one
+# - another awk: an awk other than the system's usual one
+# - read only: the port's folder takes no file, so the report goes to the saves
+# - no start: the program ends with status 127
+# - a double click: no terminal, so a message window shows the report
+# - a long log: a log and a version.txt that the report has to cut
+# - no copy yet: the player has not chosen a copy of the game
+# - saves beside it: the saves are in the folder drives beside the program
 # In "no copy yet", starting the program without a data folder runs play.sh,
 # whose stand-in records the question. Making a report must never prompt.
 RUNS = ("as it is", "another build", "a build with no name", "another awk",
@@ -125,7 +138,7 @@ class ReportRun:
         (self.saves / "log-before.txt").write_text(
             "written by %s\nport link: stack 0x00401000 0x7a797821\n" % report_cases.PERSON)
 
-        settings = SETTINGS_FILE.replace("COPY", str(self.copy))
+        settings = SETTINGS_FILE % self.copy
         if self.how == "no copy yet":
             settings = settings.split("\r\n", 1)[1]
             script(self.own / "play.sh", "echo asked > \"$PORT_TEST_SHOWN\"\nexit 1\n")
@@ -158,11 +171,13 @@ class ReportRun:
         builds = {"another build": "NOT OF ONE BUILD: the program is %s, play.sh is %s\n" % (OLDER_BUILD, CURRENT_BUILD),
                   "a build with no name": "The build's name: none\n"}
         # The stand-in prints settings even when it exits with 127. In that case the report
-        # must use settings.txt and omit private values.
+        # must use settings.txt and omit private values. The program says the answer on images that
+        # check-pc.sh gave it, and the report the player's own.
         settings = "HALO2_PORT_LOG_MB = 20 (settings.txt)\nHALO2_PORT_WINDOW = 1 (a start file)\n" \
+            "HALO2_PORT_COPY_IMAGE = 1 (settings.txt)\n" \
             if self.how != "no start" else \
             "HALO2_PORT_LOG_MB = 20\nHALO2_PORT_GRAPHICS = vulkan\nHALO2_PORT_SOUND_ALSA_DEVICE = (a text, left out here)\n" \
-            "PORT_ONLINE_ADDRESS = (an address)\n"
+            "PORT_ONLINE_ADDRESS = (an address)\nHALO2_PORT_COPY_IMAGE = 1\n"
         wants = [("The build",
                   "Source: 0123456789 of 2026-01-02\nThe game's program: halo2-port, %d bytes, checksum %s (cksum)\n" % (
                       program.stat().st_size, total)),

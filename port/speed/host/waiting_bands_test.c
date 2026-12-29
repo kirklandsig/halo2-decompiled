@@ -34,7 +34,10 @@
    Prints "waiting_bands: <scenes> scenes, <draws> draws, <met> of them behind
    an earlier one they meet, <passes> behind some rows, <opened> bands opened,
    <slept> sleeps, <called> called, <waited> waits by a second thread, <wrong>
-   wrong". */
+   wrong". <met> draws had to wait for the whole of an earlier one, <passes>
+   for certain rows of one. <opened> is how often a waiting band was opened
+   again. <slept> and <called> are how often a thread went to sleep and was
+   called back to work. */
 
 #define _GNU_SOURCE   /* the clocks, for the settings that need one */
 #include <math.h>
@@ -95,7 +98,9 @@ unsigned long port_visibility_serial(void)
 }
 
 /* a picture's place: whole blocks, half a block on now and then, and one
-   place in four with rows twice as long (half as many) */
+   place in four with rows twice as long (half as many). AT is the number of
+   its first word in the memory, PITCH a row's bytes, WIDTH and HEIGHT are in
+   pixels */
 struct test_place
 {
 	unsigned at, pitch, width, height;
@@ -421,6 +426,7 @@ int main(int argc, char **argv)
 				;
 			fprintf(stderr, "waiting_bands: scene %u differs through the queue, first at word %u\n", s, (unsigned)(k / sizeof(DWORD)));
 		}
+		/* (the next scene starts seven random numbers after this one's start) */
 		test_state = state;
 		for (k = 0; k < 7; k++)
 			test_next(2);

@@ -1,5 +1,6 @@
 """Test the Vulkan backend on simulated cards and a real driver without its card.
-Start with run_least_test and run_made_test for picture comparisons.
+Start with run_least_test and run_made_test for picture comparisons. Their reference is
+the headless device: the software path, which draws on the processor without Vulkan.
 run_cardless_test checks that the real driver builds enough pipelines without
 drawing. It records how long the slowest pipeline takes to build.
 run_light_test draws the lighter way, on simulated phones too, and checks
@@ -53,6 +54,8 @@ LAYER_AT_ONCE = 3
 CARD_PICTURE_TESTS = ("draw_test.cpp", "pixel_test.cpp", "twosided_test.cpp", "water_test.cpp")
 
 # The least card the specification allows, alone and with its queues in separate families.
+# LEAST_TOLD has the line that pixel_test.cpp must print on each. "counts 1" means that the card
+# gives exact pixel counts, and "computes 1" that the backend can run compute shaders there.
 LEAST_TOLD = {"least": "card counts 0 computes 1", "families": "card counts 0 computes 1", "draws": "card counts 0 computes 0"}
 LEAST_CARDS = {"least": {"WATCH_LEAST": "1"}, "families": {"WATCH_LEAST": "1", "WATCH_FAMILIES": "draws,both"},
                "draws": {"WATCH_LEAST": "1", "WATCH_FAMILIES": "draws"}}
@@ -168,6 +171,8 @@ TOLD_RUNS = (
       "Vulkan backend on (watch integrated)"), 1))
 # Each entry gives a case in host/rules_test.c, the card's settings and the expected result.
 # A string must occur in a report. None means no reports. An integer is the test's printed result.
+# A negative integer is a Vulkan result: -3 for a call the stand-in refuses, -7 for a missing extension,
+# -8 for a missing feature, -11 for a missing format and -1000069000 for a pool with no room.
 # Two entries for the same case and card can check both the report and the return value.
 RULES_TEST = "host/rules_test.c"
 RULES = (
@@ -286,7 +291,7 @@ def vulkan_line(output):
 def check_results(result, reports=(), missing=""):
     """Count passes and list failed checks, loader reports and an incomplete run, in that order.
     A missing requirement such as lighter shading also makes the run incomplete."""
-    checks = [check for calls in result["calls"].values() for check in calls]
+    checks = [check for group in result["checks"].values() for check in group]
     failures = [what for state, what in checks if state != "PASS"]
     passed = len(checks) - len(failures)
     failures.extend(reports)
@@ -532,7 +537,7 @@ def run_layer_test(objs, log, report):
     status, checks_pass, told = 0, 0, []
     for (name, test, _, _), result in zip(LAYER_RUNS, results):
         messages = LAYER_MESSAGE.findall(result["output"])
-        states = [state for checks in result["calls"].values() for state, _ in checks]
+        states = [state for checks in result["checks"].values() for state, _ in checks]
         checks_pass += states.count("PASS")
         backend = vulkan_line(result["output"])
         if messages or "FAIL" in states or not states or result["status"] != 0 or not result["done"] or not backend:

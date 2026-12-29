@@ -31,7 +31,8 @@ def advance_steps(steps, wait):
     return next(steps, None) if wait() else wait
 
 
-# Flags shared by the simulated films before adding the two bits that control skipping.
+# The opening film's flags (k_intro_movie_flags, include/movie_player.h) without the two bits that control skipping:
+# SKIPPABLE and ALLOW_DURING_MAP_COPY of films.py.
 BASE_FILM_FLAGS = 0xc4
 
 
@@ -63,8 +64,9 @@ class PlayedLevel(object):
     """Simulate a level with four players on one screen so a Probe can test gamepad and profile settings.
     The simulation keeps game memory at fixed addresses and measures time in ticks.
     PAD selects the player's gamepad, starting at zero. The player follows the gamepad commands
-    and profile except for the named FAULTS. A saved setting can have no effect, or one
-    player's sticks can turn another player's view."""
+    and profile except for the named FAULTS. With "speed", "inversion", "sticks", "auto level",
+    "vibration" or "looks", that saved setting has no effect. With "others", the player's sticks
+    turn the other players' views too."""
 
     def __init__(self, faults=(), pad=0, **settings):
         self.pad = pad
@@ -207,8 +209,9 @@ HILL_SECONDS = 0x28         # how long a hill stays before it moves, 0 for the w
 
 class PlayedGame(object):
     """A made-up lobby game for GamesSeen: the options, the engine's globals and the players' records in one block of
-    memory, and a clock of ticks. VARIANT gives settings; WRONG the ones the game does not keep to. GUEST: the copy of a
-    guest, where the host's own fields stay as they were."""
+    memory, and a clock of ticks. VARIANT gives the settings that the memory shows. WRONG gives the settings that the
+    game does not keep to, each with the value it follows instead. TEAMS gives each player's side, by default a side
+    for each. GUEST: the copy of a guest, where the host's own fields stay as they were."""
 
     OPTIONS, ENGINE, POOL, DATA, SIZE = 0x1000, 0x3000, 0x4000, 0x5000, 0x8000
     FIRST_UNIT = 0x10       # Object number of the first player's unit at the start of a round.
@@ -311,6 +314,9 @@ class PlayedGame(object):
         self.put(self.player(i) + PLAYER_LIVES, "<h", self.lives[i])
 
     def run(self, seconds):
+        """Advance the game by SECONDS, one tick at a time.
+        Count down the waits of dead players, and give a unit to those whose wait is over if they have a life left.
+        GamesSeen looks at every third tick, which is ten times a second."""
         for _ in range(int(seconds * TICKS)):
             self.tick += 1
             gone = (self.tick - self.began) // int(TICKS)
@@ -373,6 +379,7 @@ class PlayedGame(object):
         self.run(0.2)
 
     def wrongs(self, why):
+        """Return the names of the failed verdicts when {game ends WHY} judges the last game seen."""
         return [v[0] for v in judge_end(self.seen.games[-1], why) if not v[3]]
 
 

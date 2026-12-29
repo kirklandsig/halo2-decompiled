@@ -157,11 +157,7 @@ static void offset_on(float steps)
 	D3DDevice_SetRenderState(D3DRS_POLYGONOFFSETZSLOPESCALE, 0);
 }
 
-/* Compare the depth words with and without the offset. Count drawn pixels
-   that move by the requested steps, stay put or move by another amount.
-   At 2^23 the float spacing reaches one step. Rounding with d + 0.5f
-   favours even words there, so crossing below 2^23 can change the result
-   by one step. An untouched background pixel counts only if it changes. */
+/* How many drawn pixels moved by the requested steps, stayed put or moved by another amount. */
 struct moves
 {
 	unsigned long moved, still, other;
@@ -169,6 +165,11 @@ struct moves
 
 static DWORD plain[HEIGHT][WIDTH];
 
+/* Compares the depth words drawn without the offset (plain) and with it (words)
+   and counts the drawn pixels by how far they moved.
+   At 2^23 the float spacing reaches one step. Rounding with d + 0.5f
+   favors even words there, so crossing below 2^23 can change the result
+   by one step. An untouched background pixel counts only if it changes. */
 static moves count_moves(long steps)
 {
 	moves m = { 0, 0, 0 };
@@ -282,7 +283,8 @@ static void check_cell_colors(D3DSurface *back, char const *source, char const *
 	TEST_CHECK("depth", check, c.red == RED_PIXELS && c.blue == 0);
 }
 
-/* cleared, then equal */
+/* Clears each cell to a depth of its own. Red drawn at that depth must appear
+   in every cell, and blue drawn two steps away in none. */
 static void cleared_then_equal(void)
 {
 	D3DSurface *back = begin_frame(g_depth);
@@ -297,7 +299,8 @@ static void cleared_then_equal(void)
 	check_cell_colors(back, "cleared", "cleared, then equal: every cell's own word drawn, none two steps away");
 }
 
-/* from the memory, then equal */
+/* Writes each cell's depth through a lock, then makes the same check as
+   cleared_then_equal. The low byte of each word, 0x5a, is the stencil. */
 static void written_then_equal(void)
 {
 	D3DSurface *back = begin_frame(g_depth);

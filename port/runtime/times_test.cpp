@@ -70,7 +70,9 @@ static void known_date()
 		parts.wHour == 13 && parts.wMinute == 7 && parts.wSecond == 10);
 }
 
-/* local time: now, through both routes, agrees */
+/* Checks that GetLocalTime agrees with the system time converted by
+   FileTimeToLocalFileTime and FileTimeToSystemTime. Also checks that the
+   conversion moves the time by whole quarter hours, at most 14 hours. */
 static void local_time()
 {
 	SYSTEMTIME local, converted, universal;
@@ -100,6 +102,11 @@ static void local_time()
 }
 
 #ifndef __ELF__
+/* Stands in for the runtime's call that turns a time into a local date.
+   In the Windows build the linker's /WRAP (windows_tests.py) sends the
+   runtime's calls of port_host_localtime_r to the __wrap_ function here.
+   While g_out_of_range is true it returns NULL, as for a date the host
+   cannot give. Otherwise it passes the call on to the real function. */
 static bool g_out_of_range;
 extern "C" void *__cdecl __real_port_host_localtime_r(const __int64 *when, void *parts);
 extern "C" void *__cdecl __wrap_port_host_localtime_r(const __int64 *when, void *parts)

@@ -24,7 +24,8 @@ long __stdcall texture_cache_borrow_memory(long size, long, long, long)
 {
 	return (long)memory_before_a_wall(size);
 }
-/* the time that the unpacking takes, which nobody asks for here: on a PC's processor and on ARM */
+/* Stand in for the clock by which the game limits its wait for that block. The first try succeeds here, so the time does
+   not matter. On x86 the game calls port_time_stamp_in_place, on ARM port_time_stamp. */
 extern "C" void __cdecl port_time_stamp_in_place(void) {}
 extern "C" unsigned __int64 __cdecl port_time_stamp(void) PORT_C_LABEL("port_time_stamp");
 extern "C" unsigned __int64 __cdecl port_time_stamp(void) { return 0; }
@@ -37,7 +38,7 @@ void __stdcall loop_allocator_zfree(void *, void *) {}
 static unsigned char *packed;
 static long packed_bits;
 
-/* Write ordinary fields low bit first. */
+/* Appends the low count bits of value to the packed data, lowest bit first. */
 static void pack_bits(unsigned long value, long count)
 {
 	for (long i = 0; i < count; i++, packed_bits++)
@@ -60,8 +61,8 @@ static void pack_big_endian_32(unsigned long value)
 }
 
 /* Builds a block of packed zeros and returns its packed size in bytes.
-   The block starts with the requested number of unpacked bytes. It gives 1 to 258 zeros
-   directly, then repeats the last zero in groups of 258. */
+   The block starts with a header that holds size, the number of bytes it unpacks to.
+   It gives 1 to 258 zeros directly, then repeats the last zero in groups of 258. */
 static long pack_zeros(long size)
 {
 	enum { REPEAT_LENGTH = 258 };
@@ -113,6 +114,7 @@ static bool joins_with(long size)
 
 static void port_test(void)
 {
+	/* The game asks the cache for a block only if it has pages. */
 	texture_cache.page_count = 1;
 	packed = memory_before_a_wall(k_join_buffer_size);
 	g_game_state_globals.base_address = memory_before_a_wall(k_game_state_size);

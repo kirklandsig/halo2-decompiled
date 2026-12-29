@@ -48,10 +48,10 @@
    presses at the console's usual times during a long frame.
 
    Checking an empty slot or sending motor speeds can delay a read long
-   enough to miss a press. A separate thread handles both jobs. It checks
-   unused library slots once a second and empty slots that previously had
-   a port four times a second. If the reader thread cannot start, the search
-   thread also polls the pads.
+   enough to miss a press. A separate thread handles both jobs. It looks
+   for new pads once a second. While one that had a port is away, it looks
+   for that one four times a second. If the reader thread cannot start, the
+   search thread also polls the pads.
 
    Ports. A gamepad found gets the port its number had when it was last
    plugged in, when that is free, and otherwise the lowest free one, so two
@@ -155,7 +155,9 @@ struct port_winpad
 };
 
 static struct port_winpad port_winpads[PORT_WINPAD_ALL];
-/* The table's lock. Neither the frame nor the window thread needs it. */
+/* Guards port_winpads, but for the speeds sent. The game's frames and the
+   window's thread never wait for it. The motor stop at exit takes it
+   (port_winpad_finish). */
 static pthread_mutex_t port_winpad_lock = PTHREAD_MUTEX_INITIALIZER;
 /* one sender of motor speeds at a time, so the last speeds asked for are
    the last sent */
@@ -227,9 +229,12 @@ static void port_winpad_tell_joypad(unsigned long model, int port)
 			PORT_MAP_DIGITS " in its first word.\n", PORT_MAP_DIGITS_OF(model >> 16, model & 0xffff));
 }
 
-/* a gamepad into a port: its own when that is free, so two gamepads that
-   went together do not change places when they come back one by one; lock
-   held */
+/* Puts a gamepad into a port: the one it had last when that is free, and
+   otherwise the lowest free one. So two gamepads that went together do not
+   change places when they come back one by one. The press that brought a
+   waiting gamepad in goes to the game before its present state. With no free
+   port a waiting gamepad goes on waiting, and any other is tried again by the
+   next search. The caller holds the table lock. */
 static void port_winpad_claim(int number)
 {
 	const char *swap = port_setting("HALO2_PORT_GAMEPAD_SWAP_XY");
@@ -260,9 +265,10 @@ static void port_winpad_claim(int number)
 		port_winpad_tell_joypad(pad->joypad.model, port);
 }
 
-/* a gamepad found, with its state: into a port, or one that waits for a
-   press of its own, when it may be one that plays already, seen a second time;
-   lock held */
+/* Takes in a gamepad that a search has found, with its first state, and puts it
+   into a port. One that never had a port waits instead while a gamepad of the
+   other kind plays, since it may be that one, shown a second time. A press of
+   its own brings it in ("Two kinds" above). The caller holds the table lock. */
 static void port_winpad_found(int number, const struct port_winpad_state *state)
 {
 	struct port_winpad *pad = &port_winpads[number];
@@ -279,9 +285,11 @@ static void port_winpad_found(int number, const struct port_winpad_state *state)
 
 /* ---- reading ---- */
 
-/* reads a plugged-in gamepad: its state goes to its port when it changed,
-   and the gamepad comes out of its port when the library or the joystick
-   calls can no longer read it; called with the table's lock */
+/* Reads a plugged-in gamepad once. Its state goes to its port when it changed.
+   The gamepad comes out of its port when the library or the joystick calls can
+   no longer read it. A waiting gamepad gets its port here, after a press of its
+   own or when no gamepad of the other kind plays any more. The caller holds the
+   table lock. */
 static void port_winpad_read(int number)
 {
 	struct port_winpad *pad = &port_winpads[number];
@@ -464,8 +472,9 @@ static int port_winpad_place(const struct port_joypad *joypad)
 	return free_one;
 }
 
-/* The search for the pads of another kind: MODELS are those Windows has and
-   the library does not present */
+/* Finds new pads for the joystick reader and gives each a slot of the table.
+   MODELS are the pads that Windows has, that the library does not present and
+   that are not left to gamepad_reports.c (port_winpad_others). */
 static void port_winpad_search_others(const unsigned long *models, int count)
 {
 	static unsigned long before[PORT_HOST_PADS];
@@ -481,7 +490,9 @@ static void port_winpad_search_others(const unsigned long *models, int count)
 	}
 	for (i = 0; i < count; i++)
 		wanted += port_joypad_mapped(models[i]);
-	/* Count and skip the same pads, even if one goes in mid-search. */
+	/* One look at the table says which pads are in use. They are both taken off
+	   the count and skipped below, so one that leaves during the search is not
+	   counted twice. */
 	pthread_mutex_lock(&port_winpad_lock);
 	for (number = PORT_WINPAD_COUNT; number < PORT_WINPAD_ALL; number++)
 		if (port_winpads[number].port >= 0 || port_winpads[number].waits)
@@ -533,8 +544,11 @@ static int port_winpad_find_press(const short stick[4], long long since)
 	return -1;
 }
 
-/* Read the last press time and total count of a matching pad. A caller
-   that already knows its number can skip the search by passing NULL for STICK. */
+/* Finds a library pad in a port with similar sticks and a press at or after
+   SINCE_OR_NUMBER, in milliseconds on the steady clock. Gives the time of its
+   last press and its count of presses. With STICK NULL there is no search:
+   SINCE_OR_NUMBER is then the number of a pad found before. Returns the pad's
+   number, or -1 with *WHEN and *PRESSES unchanged. */
 int port_windows_gamepad_like(const short stick[4], long long since_or_number, long long *when, unsigned *presses)
 {
 	int found;
@@ -626,12 +640,28 @@ static void port_winpad_others(void)
 	port_winpad_tell_others(models, count);
 }
 
+/* whether a pad that the library does not present had a port and is away */
+static int port_winpad_other_is_away(void)
+{
+	int number, away = port_report_pads_away();
+	pthread_mutex_lock(&port_winpad_lock);
+	for (number = PORT_WINPAD_COUNT; number < PORT_WINPAD_ALL; number++)
+	{
+		const struct port_winpad *pad = &port_winpads[number];
+		away |= pad->last_port >= 0 && pad->port < 0 && !pad->waits;
+	}
+	pthread_mutex_unlock(&port_winpad_lock);
+	return away;
+}
+
 static void port_winpad_step(void)
 {
 	struct timespec step = {0, PORT_WINPAD_TICK_MS * 1000000L};
 	nanosleep(&step, NULL);
 }
 
+/* Reads every gamepad that has a port or waits for one, once. It is not static
+   because gamepad_windows_test.cpp calls it to step the reader. */
 void port_winpad_read_all(void)
 {
 	int number;
@@ -668,7 +698,8 @@ static int port_winpad_start_detached(void *(*routine)(void *))
 	return started;
 }
 
-/* the thread for the rest: the search and the motors */
+/* the thread that searches for gamepads and sends the motor speeds. It also
+   reads the gamepads if the reader thread could not start */
 static void *port_winpad_thread(void *unused)
 {
 	long long searched = -PORT_WINPAD_SEARCH_MS, returned = 0;
@@ -686,12 +717,11 @@ static void *port_winpad_thread(void *unused)
 		{
 			const int all = now - searched >= PORT_WINPAD_SEARCH_MS;
 			port_winpad_search(!all);
+			if (all || port_winpad_other_is_away())
+				port_winpad_others();
 			returned = now;
 			if (all)
-			{
-				port_winpad_others();
 				searched = now;
-			}
 		}
 		if (!reader_started)
 			port_winpad_read_all();

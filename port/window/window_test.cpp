@@ -12,8 +12,9 @@
    own size call, as the window system's would be, and the full-screen
    switch through its keys in the event queue; the picture and its bars
    are checked against the rule docs/picture.md gives for them, worked out here
-   again. One mode a run, the first argument (README.md, "Tests", has a table of
-   them); each check prints "PASS <part> <what>" or "FAIL <part> <what>".
+   again. One mode a run, the first argument: g_modes, run_mode and main
+   have them all, and README.md, "Tests", says what most of them check.
+   Each check prints "PASS <part> <what>" or "FAIL <part> <what>".
 
    Start at main. It handles the library checks and the tests that need
    no working window. It passes the other modes to run_mode, which finds
@@ -53,7 +54,9 @@ extern "C" host_handler __cdecl host_signal(int number, host_handler handler) __
    the calls wrapped by the linker: test.py) */
 extern "C" void __cdecl window_test_calls(unsigned long *clock_reads, unsigned long *lock_takings);
 
-/* a notch as a backend hands it on, and the library backend's 2-D renderer, for tests (window_backend.h) */
+/* Calls of window_backend.h that the tests use: a notch of the wheel as a backend hands it on, the name of the
+   library backend's 2-D renderer, and the read-back of the frames it drew. They are written out here with __cdecl
+   because that header names no calling convention, and this file's default is fast call (test.py). */
 extern "C" void __cdecl port_window_on_wheel(int steps);
 extern "C" const char *__cdecl port_window_library_renderer(void);
 extern "C" void __cdecl port_window_library_keep_drawn(int on);

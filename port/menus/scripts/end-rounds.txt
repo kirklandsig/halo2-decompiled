@@ -1,13 +1,13 @@
-# port/menus/scripts/end-rounds.txt: a scripted gamepad (port/runtime's format)
-# for the ways a game of several rounds ends: two players; the first variant
-# goes on until one has won two rounds: the first round's time runs out with no
-# point, a tie, which nobody wins; the first player wins each round after it by
-# one kill, and with the second win the game is over; the second variant has
-# four rounds, each over by its time; each time every page of the results. Each
-# step's comment names the screen the press is meant for and, in brackets, the
-# screen id the game source gives it, with the row in focus; what stands in
-# braces is a reading the runner makes before the step (port/menus/README.md).
-# Needs the player's executable for the physics library's start-up values.
+# Compare two ways to count rounds in a two-player game. Both leave ties intact (c-0).
+# On Score and Rounds, "setting 1" means the first row (rounds, setting id 0).
+# Before B saves, {variant puts} writes hexadecimal setting-value pairs.
+# Game one takes two wins (0-4). Each round ends at 50 s (a-32) or one point (2-1).
+# Shields are off (13-1) and the map resets between rounds (b-1). Neither player wins
+# the 0-0 first round. Player 1 wins the next two rounds with one kill each.
+# Game two has four rounds (0-2) of 20 s (a-14) to 25 points (2-19), with no map reset (b-0).
+# All time out. Without teams the results open on page 2 and wrap from 6 back to 2.
+# With --ready the runner checks [screen id row/count] and handles braces before the press.
+# This gamepad script needs the player's executable for the physics library (port/menus/README.md).
 # menus: --seconds 2400 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

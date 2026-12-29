@@ -1,6 +1,6 @@
-// Check that the water reaches both sides of every player's window and that the port preserves the console's
-// width where the 4:3 test requires it. Test water_update_transform in src/render_queue.cpp with one to four
-// players in both 4:3 and widescreen.
+// Check that the sheet of water reaches both sides of every player's window, for one to four players in both 4:3 and
+// widescreen. In 4:3 also check that the sheet is as wide as the console's: always for one player, and in a split window
+// where the console's sheet already reaches both sides. This tests water_update_transform in src/render_queue.cpp.
 // The console widens the sheet to fit the window without the margins a television hides. A PC shows those
 // margins, so the console's width can leave gaps at the edges of a wide, short window.
 // @with src/render_queue.cpp src/shader_pass_parameters.cpp
@@ -55,7 +55,7 @@ static void look_through(long window, long windows, double degrees)
 
 /* Returns the sheet's sideways reach after the game adjusts its width. own_reach is the starting reach.
    Both measure the half-width at the far edge divided by the distance from the camera to that edge's midpoint.
-   The camera sits one unit above the water. */
+   The camera sits one unit above the water. Corner 2 of the mesh is one end of the far edge. */
 static real sheet_reach(real own_reach)
 {
 	s_water_plane_view sheet = {};

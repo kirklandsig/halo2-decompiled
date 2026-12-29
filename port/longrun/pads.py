@@ -8,10 +8,9 @@ do() schedules a subset of the runtime's gamepad commands (port/runtime/docs/gam
 Each line begins with a delay in seconds from the previous line, or from now for the first line.
 The leading "+" is optional. Examples include "+0 pad 2 tap a-button", "+1 press start-button 0.5"
 and "+0 stick left 0 1". It also accepts down, up, release, unplug and plug.
-A tap lasts STEP seconds on the direction pad and TAP seconds elsewhere. A press lasts for the
-given duration or half a second by default. If Pads.read can tell that the game has yet to read
-the button, the player waits up to LONGEST more seconds before releasing it. Otherwise it releases
-the button on time.
+A tap lasts DIRECTION_TAP_SECONDS on the direction pad and TAP_SECONDS elsewhere. A press lasts for the
+given duration or half a second by default. A button that the game has not read by then (Pads.was_read)
+stays down for up to UNREAD_SECONDS more.
 A press reaches the game through the port's own threads, with their delays.
 """
 
@@ -26,19 +25,20 @@ import tty
 from typing import NamedTuple, Optional
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# How many seconds a tap is held. The game reads a gamepad once a frame, and the runtime forgets a press that began and
-# ended in a frame of more than a second, which a busy machine has.
-TAP = 0.9
-STEP = 0.2              # on the direction pad: the game takes a longer one for two steps in a list
-LONGEST = 5             # and no longer than this past its time for a game that does not read it
+# The game reads a gamepad once a frame, and the runtime forgets a press that began and ended in a frame of more than a
+# second. A busy machine has such frames.
+TAP_SECONDS = 0.9
+DIRECTION_TAP_SECONDS = 0.2     # the game takes a longer one for two steps in a list
+UNREAD_SECONDS = 5              # how much longer a button stays down that the game does not read
 DEFAULT_PRESS_SECONDS = 0.5
 RELEASE_RETRY_SECONDS = 0.02
 FULL_STICK = 32767
 
 
 class ScheduledAction(NamedTuple):
-    """Run at WHEN. Of those due at one time, the one that was queued first comes first (ORDER). Only a tap or press can delay
-    its release until RELEASE_DEADLINE. Each delay queues the release anew, for a later time."""
+    """One command of a script, WORDS, for gamepad PAD, to be run at WHEN. Of those due at one time, the one that was queued
+    first comes first (ORDER). Only a tap or press can delay its release until RELEASE_DEADLINE. Each delay queues the release
+    anew, for a later time."""
     when: float
     order: int
     pad: int
@@ -47,11 +47,12 @@ class ScheduledAction(NamedTuple):
 
 
 class Pads:
-    """The lines of a gamepad script, each step made when its time has come."""
+    """The lines of a gamepad script, each step made when its time has come. This is the base of LinuxPads and WindowsPads,
+    which make the steps."""
 
     def __init__(self):
         self.queue, self.order, self.wake = [], 0, threading.Condition()
-        self.read = lambda pad, button: True    # whether the game has BUTTON of PAD down, for who can look into the game
+        self.was_read = lambda pad, button: True    # whether the game has BUTTON of PAD down (Hands gives one that looks)
         threading.Thread(target=self.run, daemon=True).start()
 
     # ---- what each system's gamepads are asked for (PAD: 1 to 4)
@@ -98,12 +99,12 @@ class Pads:
                     continue
                 button = words[1]
                 if words[0] == "tap":
-                    hold = STEP if button.startswith("dpad") else TAP
+                    hold = DIRECTION_TAP_SECONDS if button.startswith("dpad") else TAP_SECONDS
                 else:
                     hold = float(words[2]) if len(words) > 2 else DEFAULT_PRESS_SECONDS
                 release = at + hold
                 self.queue_action(at, pad, ["down", button])
-                self.queue_action(release, pad, ["up", button], release_deadline=release + LONGEST)
+                self.queue_action(release, pad, ["up", button], release_deadline=release + UNREAD_SECONDS)
             self.wake.notify()
 
     def queue_action(self, when, pad, words, release_deadline=None):
@@ -112,6 +113,8 @@ class Pads:
         heapq.heappush(self.queue, ScheduledAction(when, self.order, pad, words, release_deadline))
 
     def run(self):
+        """The thread that makes each step when its time has come. A release waits a while for a game that has not
+        read the press."""
         while True:
             with self.wake:
                 while not self.queue or self.queue[0].when > time.monotonic():
@@ -119,7 +122,7 @@ class Pads:
                 action = heapq.heappop(self.queue)
             now = time.monotonic()
             deadline = action.release_deadline
-            if deadline is not None and now < deadline and not self.read(action.pad, action.words[1]):
+            if deadline is not None and now < deadline and not self.was_read(action.pad, action.words[1]):
                 with self.wake:
                     self.queue_action(now + RELEASE_RETRY_SECONDS, action.pad, action.words, deadline)
             else:
@@ -135,18 +138,22 @@ def build(folder):
 
 
 class LinuxPads(Pads):
-    """Devices for the runtime's Linux code (host/stand_in_pads.c says how).
-    HALO2_PORT_INPUT_DIR must name FOLDER, and LD_PRELOAD build()'s library."""
+    """Devices for the runtime's Linux code (host/stand_in_pads.c says how): terminal pairs, whose far ends the game opens.
+    HALO2_PORT_INPUT_DIR must name FOLDER, and LD_PRELOAD build()'s library.
+    KEYS, AXES and STICKS have the kernel's numbers for buttons and axes (linux/input-event-codes.h). AXES also has the value
+    of an axis that is pressed. KEY, AXIS and REPORT are the kernel's kinds of events: EV_KEY, EV_ABS and EV_SYN."""
     KEYS = {"a-button": 0x130, "b-button": 0x131, "x-button": 0x133, "y-button": 0x134, "white-button": 0x136,
             "black-button": 0x137, "back-button": 0x13a, "start-button": 0x13b, "left-thumb": 0x13d, "right-thumb": 0x13e}
     AXES = {"dpad-left": (0x10, -1), "dpad-right": (0x10, 1), "dpad-up": (0x11, -1), "dpad-down": (0x11, 1),
             "left-trigger": (2, 255), "right-trigger": (5, 255)}
     STICKS = {"left": (0, 1), "right": (3, 4)}
     AXIS_CODES = sorted({code for pair in STICKS.values() for code in pair} | {code for code, _ in AXES.values()})
-    KEY, AXIS, REPORT = 1, 3, 0
+    KEY, AXIS, REPORT = 1, 3, 0             # the kinds of event; a report ends the ones that belong together
+    FIRST_DEVICE = 101                      # the first gamepad's eventN, above the PC's own
 
     def __init__(self, folder):
-        self.folder, self.near, self.links, self.count = folder, {}, {}, 0
+        self.folder, self.plugged = folder, 0
+        self.near, self.links = {}, {}      # {pad: its near end}, {pad: the far one's name in FOLDER}
         os.makedirs(folder, exist_ok=True)
         super().__init__()
 
@@ -158,10 +165,10 @@ class LinuxPads(Pads):
         os.set_blocking(near, False)
         name, made = os.ttyname(far), os.fstat(far).st_ctime_ns
         os.close(far)
-        self.count += 1             # a pad put back is another device to the host, with its old address
         with open(os.path.join(self.folder, "who-%s" % os.path.basename(name)), "w") as f:
             f.write("stand-in:%d\n%d %d\n" % (pad, made // 10**9, made % 10**9))
-        link = os.path.join(self.folder, "event%d" % (100 + self.count))
+        link = os.path.join(self.folder, "event%d" % (self.FIRST_DEVICE + self.plugged))
+        self.plugged += 1           # a pad put back is another device to the host, with its old address
         os.symlink(name, link)
         self.near[pad], self.links[pad] = near, link
 
@@ -199,7 +206,8 @@ class LinuxPads(Pads):
 
 class WindowsPads(Pads):
     """A gamepad library for the runtime's Windows code (host/stand_in_pads_windows.c, built by starts/stand_ins.py), which
-    reads the gamepads' states in FILE. HALO2_PORT_GAMEPAD_LIBRARY must name the library, and STAND_IN_PADS the file."""
+    reads the gamepads' states in FILE. HALO2_PORT_GAMEPAD_LIBRARY must name the library, and STAND_IN_PADS the file.
+    BITS has the bit of each button in the state that Windows's XInputGetState gives."""
     BITS = {"dpad-up": 0x1, "dpad-down": 0x2, "dpad-left": 0x4, "dpad-right": 0x8, "start-button": 0x10, "back-button": 0x20,
             "left-thumb": 0x40, "right-thumb": 0x80, "white-button": 0x100, "black-button": 0x200, "a-button": 0x1000,
             "b-button": 0x2000, "x-button": 0x4000, "y-button": 0x8000}

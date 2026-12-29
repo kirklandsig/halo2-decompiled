@@ -9,6 +9,11 @@
    In "deep" mode, port_test_scripts sets up a script thread and three scripts.
    The sampler reads them, the call chain and the globals set up for --watch.
 
+   faults.py sets two macros. PORT_TEST_SAME_STATUS is the exit status for two classes'
+   functions linked as one. PORT_TEST_FLOAT_RESULT is 1 if the objects have Microsoft
+   names. Only those say that port_test_cpp_float returns a float, so only then must its
+   stand-in give 0.0.
+
    Build without optimization. Otherwise the compiler can reuse the space for one
    call's arguments for the next call. */
 struct port_test_class
@@ -62,7 +67,7 @@ static void __attribute__((noinline)) port_test_refuse(void *block)
 	abort();
 }
 
-/* the runtime's last line of a crash (port/runtime/sse_fixup.c), which the report of a fault asks for at its end */
+/* the runtime's last line of a crash (port/runtime/fault_report_linux.h), which the report of a fault asks for at its end */
 extern "C" void __cdecl port_fault_last_words(void) __asm__("port_fault_last_words");
 extern "C" void __cdecl port_fault_last_words(void)
 {
@@ -122,7 +127,8 @@ double port_test_double = 2.25;
 /* Flags of s_hs_expression_node. A global reference is also a value. */
 enum { node_function_call = 0, node_value = 1, node_script_call = 2, node_global = 4 };
 
-/* writes one node */
+/* Write one node. Its salt is 0x70 plus its index. A script's root node has the salt in
+   its high half and the index in its low half, so node 2 is 0x00720002 there. */
 static void port_test_node(int index, short index_or_type, unsigned char flags, long next, long value)
 {
 	unsigned char *n = port_test_nodes + index * 0x14;
@@ -161,7 +167,8 @@ static void port_test_scripts(void)
 		port_test_node(1 + 2 * level, 3, node_value, level < 5 ? 4 + 2 * level : 13, 0); /* the name; the argument */
 	}
 	port_test_node(13, 0, node_value, -1, 7);     /* a value, the last argument */
-	/* the three scripts: 0 is the calls from node 2; 1 is a call of function 3
+	/* the three scripts, each of which returns void (type 4, include/hs.h):
+	   0 is the calls from node 2; 1 is a call of function 3
 	   (its name node 15) with a real 0.5 (type 6), a boolean true (5), a short -2
 	   (7), the global 0x8003 and a call of script 0 (its name node 21); 2 has no
 	   root node */
@@ -347,6 +354,9 @@ static int __attribute__((noinline)) port_test_calls(int what)
 
 /* Select a test by the first letter of the first argument. faults.py and samples.py
    pass the whole word. For any other word, the argument count selects the test.
+   faults.py passes "fault" to read the missing globals, "fault spin" to go on until the
+   time limit, "fault null write" to write past a null pointer and "fault wait in a call"
+   to wait in a system call until the time limit.
    First return PORT_TEST_SAME_STATUS if the two classes' same methods do not give
    their separate results. With no arguments, then return the number of the first
    call that fails the stack or float check, or 0 if all pass. */

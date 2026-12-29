@@ -95,7 +95,13 @@ int __cdecl main(int count, char **words)
    list of input devices. Words of PORT_PC_CHECK_PC change them: "pad-none"
    (there is no gamepad), "pad-still" (its motors take no speed), "pad-low"
    (its battery is low), and the words of listed_pads, each of which puts a pad
-   into the list that the library does not know. */
+   into the list that the library does not know.
+   pc_check_test.py gives the functions Windows's names: stand_in_state is
+   XInputGetState, stand_in_motors XInputSetState, stand_in_battery
+   XInputGetBatteryInformation, stand_in_devices GetRawInputDeviceList and
+   stand_in_device GetRawInputDeviceInfoA. */
+
+/* whether PORT_PC_CHECK_PC has this word in it */
 static int pad_has(const char *word)
 {
 	const char *settings = port_setting("PORT_PC_CHECK_PC");
@@ -190,6 +196,8 @@ unsigned int __stdcall stand_in_device(void *device, unsigned int what, void *da
 	return length;
 }
 
+/* Takes a speed of zero for both motors and refuses any other: the check must
+   leave the motors still (pc_check_devices.c) */
 unsigned long __stdcall stand_in_motors(unsigned long port, void *speeds)
 {
 	const unsigned short *two = speeds;
@@ -210,7 +218,8 @@ unsigned long __stdcall stand_in_battery(unsigned long port, unsigned char kind,
    linked into the test's own check-pc.exe, and runs before the program's first instruction
    (a thread-local callback): it maps the file that PORT_PC_CHECK_SITS names into
    the graphics memory's second place. It is a file and no library, since Wine
-   loads no library above 2 GB. A sign after the name changes that:
+   loads no library above 2 GB. A program that has started itself again is left
+   alone, so its new start gets the place. A sign after the name changes that:
      *  no new start helps: the program is told that it has made them all
      +  nothing is mapped, and the program is told that a library of that name
         made it start again */
@@ -262,7 +271,10 @@ __declspec(allocate(".CRT$XLC")) __attribute__((used)) void (__stdcall *const st
 
 /* the test's graphics loader: PORT_PC_CHECK_CARD is "crash" or "hang" (in
    the first call), "software" (the processor alone), or a graphics card's
-   name to give */
+   name to give. pc_check_test.py gives the functions Vulkan's names:
+   stand_in_create is vkCreateInstance, stand_in_list
+   vkEnumeratePhysicalDevices and stand_in_properties
+   vkGetPhysicalDeviceProperties. The handles they give, 8 and 16, are made up */
 PORT_VKAPI VkResult stand_in_create(const VkInstanceCreateInfo *info, const void *unused, VkInstance *instance)
 {
 	const char *card = port_setting("PORT_PC_CHECK_CARD");
@@ -296,7 +308,8 @@ PORT_VKAPI void stand_in_properties(VkPhysicalDevice device, port_vk_physical_de
 	properties->deviceName[i] = 0;
 }
 
-/* the test's decoder of the films, both of its files */
+/* The test's decoder of the films, for both of its files. This is its
+   avcodec_find_decoder_by_name, which knows every name that begins with bink */
 const void *__cdecl stand_in_decoder(const char *name) { return strncmp(name, "bink", 4) == 0 ? name : NULL; }
 
 #endif

@@ -1,7 +1,8 @@
 /* port/runtime/memory.c: the memory the game asks the console for (its virtual
    memory, its physical memory at a fixed address, the default heap, how much is
    free), and one block seen at two addresses for the graphics memory
-   (host_memory.h). The game's code has some of these addresses in it, so the
+   (host_memory.h), called the twin block here. The game's code has some of
+   these addresses in it, so the
    program holds them from its start, before a driver can take them.
 
    Start with port_places_hold and port_places_start. They reserve the
@@ -47,16 +48,18 @@
    Each of the two files has these over its own system's calls:
    port_protection            the host's word for the game's PAGE_ word, -1
                               for one that the game does not use
-   port_pages_new             pages at a free address, or anywhere for NULL
-   port_pages_free            those given back
+   port_pages_new             pages at a free address, or anywhere for NULL:
+                              their address, or NULL
+   port_pages_free            those given back: 0, or -1 with errno set
    port_pages_reserve         holds a range with nothing behind it; whether
                               it could
-   port_pages_in_reservation  pages inside a held range, in place
+   port_pages_in_reservation  pages inside a held range, in place: their
+                              address, or NULL
    port_pages_to_reservation  those given back to it; whether it worked
    port_pages_protect         another protection: 0, or -1
    port_twin_map_views        one block seen at two addresses: 0,
                               PORT_HOST_TWIN_TAKEN or -1
-   port_twin_unmap_view       one of its views taken away
+   port_twin_unmap_view       one of its views taken away: 0, or -1
    port_free_memory           the free memory in bytes
    port_heap_alloc, _free     a block with an alignment
    PORT_HOST_UNIT             where a mapping may begin: at its multiples
@@ -195,7 +198,8 @@ BOOL WINAPI port_VirtualFree(LPVOID address, SIZE_T size, DWORD free_type)
    Every range the port needs at an address of its own, held from the
    program's start until its user asks for it: a reservation, with no
    access and nothing behind it. A place starts and ends on a unit
-   boundary (64 KB on Windows, 16 KB with PORT_LOW_IMAGE, otherwise 4 KB). The game's memory ends
+   boundary: 64 KB on Windows, 16 KB in a build whose image another program
+   puts at a low address (PORT_LOW_IMAGE), otherwise 4 KB. The game's memory ends
    inside a 64 KB unit (0x83145000), whose rest the graphics memory's
    first view takes, and Windows gives a unit to one allocation only: so
    there the first place ends at the last boundary (0x83140000) and the
@@ -338,7 +342,8 @@ static size_t port_reserved_length;
    the boundary at which the game's range is split (0x83140000 on Windows), 0
    where it is whole. The part above it is the second place's beginning, or, once
    port_host_map_twin has taken that place, the first bytes of the twin
-   block (port_tail_in_twin). Under port_twin_lock. */
+   block (port_tail_in_twin). After the start-up both change only under
+   port_twin_lock. port_tail_split reads port_tail without the lock. */
 static uintptr_t port_tail;
 static int port_tail_in_twin;
 static pthread_mutex_t port_twin_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -571,9 +576,10 @@ void WINAPI port_XPhysicalAlloc(SIZE_T size, DWORD address, DWORD alignment, DWO
 		port_physical_refused((uintptr_t)wanted, length); /* ends the program */
 }
 
-/* the host code's call for memory with a new user (host_memory.h), or
-   NULL; set and read whole, so a change from another thread is seen
-   either before or after */
+/* The function that host code wants called after XPhysicalProtect has changed
+   pages, since the memory may have a new user then (host_memory.h), or NULL.
+   It is set and read whole, so a change from another thread is seen either
+   before or after. */
 static port_host_physical_protected port_physical_protected_call;
 
 void PORT_HOST_CALL port_host_physical_protect_call(port_host_physical_protected call)
@@ -594,8 +600,9 @@ void WINAPI port_XPhysicalProtect(LPVOID address, SIZE_T size, DWORD protection)
 		return;
 	}
 	uintptr_t low = start, high = end;
-	/* A larger host page may also hold a writable neighbor.
-	   The callback still gets the whole range rounded out. */
+	/* Where host pages are larger than the console's, only the pages that lie
+	   whole inside the range become read-only. The others may also hold a
+	   writable neighbor. The callback still gets the whole range rounded out. */
 	if (page > PORT_CONSOLE_PAGE_SIZE && (protection & 0xff) == PAGE_READONLY)
 	{
 		low = ((uintptr_t)address + page - 1) & ~(uintptr_t)(page - 1);
@@ -626,8 +633,9 @@ void WINAPI port_MmFreeContiguousMemory(PVOID address)
 
 /* ---- one block seen at two addresses (host_memory.h) ---- */
 
-/* the held place a view takes: its number, or -1 for a view elsewhere. On
-   Windows a reservation goes whole, so the view starts where it does */
+/* Returns the number of the held place that a new view takes, or -1 for a view
+   elsewhere. On Windows a reservation goes whole, so the view has to start
+   where it does. The same is asked where the unit is 16 KB. */
 static int port_twin_place(uintptr_t base, size_t size)
 {
 	int i;
@@ -641,9 +649,9 @@ static int port_twin_place(uintptr_t base, size_t size)
 	return -1;
 }
 
-/* a place's reservation let go for a view (Windows; on Linux the view
-   replaces it in one step), and taken back when the view is gone or did
-   not come */
+/* port_twin_place_open lets a place's reservation go for a view (Windows; on
+   Linux the view replaces it in one step). port_twin_place_close takes it back
+   when the view is gone or did not come. Both do nothing for place -1. */
 static void port_twin_place_open(int place)
 {
 #ifdef _WIN32

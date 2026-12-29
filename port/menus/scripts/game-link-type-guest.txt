@@ -1,18 +1,18 @@
 # port/menus/scripts/game-link-type-guest.txt: a scripted gamepad in
 # port/runtime's format for the guest of a system link pair whose host changes
-# the game type between two games (run with game-link-type-host.txt, which
-# hosts, at the same time: python3 port/menus/run.py game-link-type-host
-# game-link-type-guest --parallel; base 51900, naming the host's 51800). One
-# down and A join the host's lobby at 440 s, and the host starts the game. In
-# the first game (steps counted from this copy's own level start, each a tap)
-# it presses nothing; the host ends it, its B brings this copy back to the
-# lobby, and the host picks another game type there and starts again: this
-# copy's session takes the new type with no press here. In the second game
-# start, and three downs to change teams (the new type has teams), A opens it
-# (0xc6), B and B. The host ends the second game: B on the post-game statistics
-# gives this copy the leave choice (0x98), up and A leave the session; B out to
-# the main menu and its dialog. Needs the player's executable
-# (port/menus/README.md, "Running it").
+# the game type between two games (run with game-link-type-host.txt).
+# python3 port/menus/run.py game-link-type-host game-link-type-guest --parallel
+# This copy's network port base is 51900. The host uses 51800.
+# Select the host's lobby at 440 s and join at 441 s. The host starts and
+# ends the first game, presses B on the statistics to bring both copies
+# back to the lobby, then starts Capture the Flag. This copy takes the
+# new game type without a press.
+# The first +SECONDS counts from this copy's first level start, even though
+# the tap is in game two. Later taps count from the previous step.
+# Open Change Teams (0xc6), now fourth on the pause screen, then back out
+# twice. When the host ends the game, B on the statistics opens the leave
+# dialog (0x98). Confirm it and back out to the main menu and its dialog.
+# Needs the player's executable (port/menus/README.md, "Running it").
 # menus: --seconds 1540 --tag menus-g --online-loopback 51900,51800 --game-start --cache menus-game-g
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

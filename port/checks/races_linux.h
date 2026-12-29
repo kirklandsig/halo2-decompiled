@@ -1,5 +1,6 @@
 /* port/checks/races_linux.h: what races.c has of Linux: memory, the log, a value for each thread, and the C library's calls
-   where threads meet.
+   where threads meet. What each function that races.c asks for has to do is said in races.c, under "what the system's own file
+   has for this one".
 
    A library that a program loads, such as a test's stand-in for one of the host's, may have the race detector in it as well.
    It uses the program's: run.py has the linker offer these functions to libraries, and the system takes the first of a
@@ -7,6 +8,8 @@
 
 #include <dlfcn.h>
 #include <fcntl.h>
+#include <limits.h>
+#include <malloc.h>
 #include <pthread.h>
 #include <sched.h>
 #include <stdio.h>
@@ -133,18 +136,51 @@ static RACES_OWN __attribute__((noinline)) void races_keep_program(void)
 typedef int (*races_create)(pthread_t *, const pthread_attr_t *, void *(*)(void *), void *);
 struct races_start { void *(*routine)(void *); void *argument; uint32_t clock[RACES_THREADS]; };
 
-static RACES_OWN void *races_thread_begin(void *data)
+/* The calling thread is over: who waits for its end hears of all that it did, and its number is free. */
+static RACES_OWN void races_thread_over(void)
 {
-	struct races_start start = *(struct races_start *)data;
-	void *result;
-	free(data);
-	races_parent_clock = start.clock;
-	result = start.routine(start.argument);
 	if (races_self())
 	{
 		RACES_GIVE(pthread_self());
 		races_leave();
 	}
+}
+
+static pthread_key_t races_rounds_key;
+
+/* The C library calls this as a thread ends, once in each round.
+
+   After a thread's own function the library calls one for each value that the thread has kept (pthread_setspecific), and the
+   port's runtime has such a function. Until those are through the thread keeps its number: another that began meanwhile would
+   get the same one, and what the two know would be mixed up. The library makes several rounds as long as there are values,
+   so this function puts its own back, counted down, and frees the number in the last round. */
+static RACES_OWN void races_round(void *left)
+{
+	if ((uintptr_t)left <= 1 || pthread_setspecific(races_rounds_key, (void *)((uintptr_t)left - 1)))
+		races_thread_over();
+}
+
+/* Has races_round called at the calling thread's end. Returns 0 where the system does not do that. */
+static RACES_OWN int races_counts_rounds(void)
+{
+	static int state;	/* 1: the key is there, -1: the system gave none */
+	races_lock();
+	if (!state)
+		state = pthread_key_create(&races_rounds_key, races_round) ? -1 : 1;
+	races_unlock();
+	return state > 0 && !pthread_setspecific(races_rounds_key, (void *)PTHREAD_DESTRUCTOR_ITERATIONS);
+}
+
+static RACES_OWN void *races_thread_begin(void *data)
+{
+	struct races_start start = *(struct races_start *)data;
+	const int counts_rounds = races_counts_rounds();
+	void *result;
+	free(data);
+	races_parent_clock = start.clock;
+	result = start.routine(start.argument);
+	if (!counts_rounds)
+		races_thread_over();
 	return result;
 }
 
@@ -208,7 +244,7 @@ RACES_OVER(pthread_cond_wait, (pthread_cond_t *condition, pthread_mutex_t *mutex
 	RACES_WAITED((condition, mutex), mutex))
 
 /* A wait with an end has two names in the C library: the one that ends in 64 is for a program with times of 64 bits, as the
-   port is, and the other for one with times of 32, as some of its tests are. (_TIME_BITS is out above: it would make one name
+   port is, and the other for one with times of 32, as some of its tests are. (races.c takes _TIME_BITS out, which would make one name
    of the two.) */
 #define RACES_OVER_BOTH(name, parameters, arguments, followed) \
 	RACES_OVER(name, parameters, arguments, followed) \
@@ -242,9 +278,11 @@ RACES_OVER(pthread_once, (pthread_once_t *once, void (*function)(void)), (once, 
 		return result;
 	})
 
-/* ---- memory (the linker puts these in front of the host's calls: run.py has their names) ---- */
+/* ---- memory (the linker puts these in front of the host's calls: run.py reads their names from the lines of this file that
+   begin with RACES_HOST) ---- */
 
-/* memory that the host hands out has no story yet; what it reads from a file is written by the thread that asks */
+/* Memory that the host hands out has no story yet, and what it takes back has none any more: a library that the program
+   loads, whose own calls do not come here, may get it next and hand it to the program. */
 #define RACES_FRESH(call, size) \
 	{ \
 		void *result = call; \
@@ -252,6 +290,8 @@ RACES_OVER(pthread_once, (pthread_once_t *once, void (*function)(void)), (once, 
 			races_forget((uintptr_t)result, size); \
 		return result; \
 	}
+#define RACES_OVER_AND_DONE(block) races_forget((uintptr_t)(block), malloc_usable_size(block))
+/* what is read from a file is written by the thread that asks */
 #define RACES_READ(call, to) \
 	{ \
 		ssize_t result = call; \
@@ -264,7 +304,15 @@ RACES_HOST(void *, malloc, (size_t size))
 RACES_HOST(void *, calloc, (size_t count, size_t size))
 	RACES_FRESH(__real_calloc(count, size), count * size)
 RACES_HOST(void *, realloc, (void *block, size_t size))
+{
+	RACES_OVER_AND_DONE(block);
 	RACES_FRESH(__real_realloc(block, size), size)
+}
+RACES_HOST(void, free, (void *block))
+{
+	RACES_OVER_AND_DONE(block);
+	__real_free(block);
+}
 RACES_HOST(void *, mmap, (void *at, size_t size, int protection, int flags, int file, off_t offset))
 	RACES_FRESH(__real_mmap(at, size, protection, flags, file, offset), size)
 RACES_HOST(void *, mmap64, (void *at, size_t size, int protection, int flags, int file, off64_t offset))

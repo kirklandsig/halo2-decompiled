@@ -12,7 +12,7 @@ datagrams, but the key alone cannot tell it who sent one.
 | What could be sent | What stops it |
 | --- | --- |
 | Datagrams under the session's key with made-up senders, to fill the peers' table | a sender the game never asked for gives its place to the next one |
-| A datagram with a member's address or name, from another machine | dropped, unless it came from the member's own address, this copy has been sending to the member for 2 seconds without an answer, or the datagram has only the name of a member that has left |
+| A datagram with a member's address or name, from another machine | dropped, unless it came from the member's own address, or the member is no longer there: the game has dropped it, this copy has been sending to it for 2 seconds without an answer, or not even its [hello](how_it_works.md#machines-and-datagrams) has come from its address for 12 seconds |
 | A request that does not come from the machine it names, or a vote from one that is no member | refused |
 | A search or a hello in a member's name | the sender is one more way to that member, beside its own, and none at all while the member is heard |
 | A datagram with the number of one that a member is about to send, so that the member's own is dropped as a double | the numbers are random |
@@ -90,3 +90,10 @@ returns to zero after 49.7 days. The game can go on across that change.
 stopped and its network taken away. After a short pause it could play on.
 After a longer one the others played on without it. On waking, its player
 could leave the old game and join again.
+
+**A PC that gets another address.** It can happen in the game, when a cable
+comes out and the PC goes on by wireless. The others drop what comes from the
+new address until the PC has not answered from the old one for 2 seconds. Then
+the game goes on, also when two PCs change at once or one changes twice. A
+player can also leave, change the network and join again: a member's name
+belongs to its address only while the member is in the session.

@@ -1,5 +1,6 @@
 /* port/graphics/test.h: what the graphics device's test programs share: the
-   checks, a clock, and the C library's calls. The usual 32-bit tests are compiled
+   checks, a clock, the C library's calls, the D3D names the game declares itself
+   and the window's state (test_window_line). The usual 32-bit tests are compiled
    the way the game's objects are (Microsoft ABI, the platform layer's <xtl.h>),
    so the game's calls use its own declarations and symbols. TEST_CHECK
    prints "PASS <call> <what>" or "FAIL <call> <what> (line <number>)".
@@ -139,7 +140,7 @@ static inline int test_window_library_loaded(void)
 	return loaded;
 }
 
-/* The window's state at the end of a frame test, before its "done" line:
+/* Prints the window's state at the end of a frame test, before its "done" line, in two lines:
    "window <state> <frames shown> <width> <height> <scale> <library loaded>"
    (state 0 off, 1 open, 2 failed, 3 closed), then "window answers <made>
    <left out>" (port_target_window_answer_counts). With the window off,

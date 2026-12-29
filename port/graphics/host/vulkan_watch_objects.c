@@ -58,7 +58,7 @@ struct object *object_make(int kind, uint64_t handle)
 	if (kind == IMAGE || kind == BUFFER)
 	{
 		if ((o->next_followed = objects_followed))
-			objects_followed->last_followed = o;
+			objects_followed->previous_followed = o;
 		objects_followed = o;
 	}
 	if (kind == QUERIES)
@@ -68,7 +68,6 @@ struct object *object_make(int kind, uint64_t handle)
 }
 
 unsigned long submission_recorded = 1, submission_finished;
-int held_back_count;
 
 void object_use(struct object *o) { if (o) o->used = submission_recorded; }
 
@@ -94,12 +93,12 @@ void object_drop(int kind, uint64_t handle)
 	*at = o->next;
 	if (kind == IMAGE || kind == BUFFER)
 	{
-		if (o->last_followed)
-			o->last_followed->next_followed = o->next_followed;
+		if (o->previous_followed)
+			o->previous_followed->next_followed = o->next_followed;
 		else
 			objects_followed = o->next_followed;
 		if (o->next_followed)
-			o->next_followed->last_followed = o->last_followed;
+			o->next_followed->previous_followed = o->previous_followed;
 	}
 	pthread_mutex_unlock(&watch_lock);
 	free(o->list);
@@ -109,9 +108,9 @@ void object_drop(int kind, uint64_t handle)
 
 VkDevice open_device;
 
-/* a call names an object: 1 when it is there (or no object is named); else
-   reported, and the caller does not pass the call on: the host's driver
-   would read memory it has given back */
+/* Return 1 if the object that a call names is there, or if the call names none (handle 0).
+   Otherwise report it and return 0. The caller must then not pass the call on, because the
+   host's driver would read memory it has freed. */
 int check_there(int kind, uint64_t handle, char const *what)
 {
 	if (!handle || object_find(kind, handle))
@@ -127,8 +126,8 @@ struct object *object_still(int kind, uint64_t handle, unsigned long serial)
 	return o && o->serial == serial ? o : NULL;
 }
 
-/* an image or a buffer is used by a command: it lies in a piece of memory,
-   and that piece is the one it was put in */
+/* Report an image or a buffer that is used without memory, or after the memory it was bound to is gone.
+   NULL and objects of other kinds pass without a report. */
 void check_in_memory(struct object *o)
 {
 	if (!o || (o->kind != IMAGE && o->kind != BUFFER))
@@ -193,7 +192,8 @@ static uint32_t const graphics_stages[] = { STAGE_DRAW_INDIRECT, VK_PIPELINE_STA
 	VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT };
 enum { GRAPHICS_STAGES = sizeof(graphics_stages) / sizeof(graphics_stages[0]) };
 
-/* a barrier's source stages and all that come before them, except TOP_OF_PIPE on its own */
+/* Return a barrier's source stages and all that come before them. TOP_OF_PIPE adds no stage,
+   so a source of TOP_OF_PIPE alone gives 0 and waits for no access. */
 static uint32_t stages_before(uint32_t s)
 {
 	int i, seen = 0;
@@ -211,7 +211,8 @@ static uint32_t stages_before(uint32_t s)
 	return m;
 }
 
-/* a barrier's destination stages and all that come after them, except BOTTOM_OF_PIPE on its own */
+/* Return a barrier's destination stages and all that come after them. BOTTOM_OF_PIPE adds no stage,
+   so a destination of BOTTOM_OF_PIPE alone gives 0 and no later access waits. */
 static uint32_t stages_after(uint32_t s)
 {
 	int i, seen = 0;
@@ -237,7 +238,7 @@ static uint32_t stages_whole(uint32_t s)
 
 int pass_number, in_pass;
 VkCommandBuffer frame_commands;
-int into_buffer_ahead, pass_of_frame;
+int into_buffer_ahead;
 
 /* Record which images the frame's command buffer uses in this submission.
    Report an image if the second command buffer touches it after the watch records
@@ -319,16 +320,19 @@ void access_check(struct object *o, uint32_t stage, uint32_t access, int write, 
 		object_use(object_find(MEMORY, o->memory));
 	if (write)
 		o->written = 1;
-	/* memory that the processor sees and that is not coherent has its own two rules (check_ranges) */
+	/* Two more rules hold for a buffer in memory that the processor sees and that is not coherent.
+	   Mapped memory must be flushed for this submission before the card reads it. This is checked here.
+	   What the card wrote must be invalidated before the memory is freed. vkFreeMemory checks that.
+	   check_ranges in vulkan_watch_memory.c records both calls. */
 	if (memory_kind_count && o->kind == BUFFER && o->memory && stage != VK_PIPELINE_STAGE_HOST_BIT)
 	{
-		struct object *k = object_find(MEMORY, o->memory);
-		if (k && (kind_flags(k->memory_kind) & (VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+		struct object *memory = object_find(MEMORY, o->memory);
+		if (memory && (kind_flags(memory->memory_kind) & (VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
 			VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)) == VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT)
 		{
 			if (write)
-				k->card_wrote = 1;
-			else if (k->mapped && k->flushed != submission_recorded)
+				memory->card_wrote = 1;
+			else if (memory->mapped && memory->flushed != submission_recorded)
 				report("the card reads memory that is not coherent, and what the processor wrote there was not flushed");
 		}
 	}

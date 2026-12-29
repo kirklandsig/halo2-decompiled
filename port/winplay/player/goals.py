@@ -3,6 +3,8 @@ requests for routes from outside the run.
 
 Start with ways_here to see how the player selects a file. goal_waits filters the script waits
 and goal_change chooses a change of structure. service_plan_file handles requests in the run's folder.
+note_frame finds the player's start frame. held and too_early apply the file's "hold" and "after" lines.
+The last part tells how near the unit is to the file's ways.
 
 The file gives positions relative to the player's starting position and facing. This lets the same ways
 work wherever the level lies in the world. See way_files.py for the file format."""
@@ -61,7 +63,7 @@ class Goals:
         return self.ways[name] if self.ways and not self.ways_off else {}
 
     def turn_ways(self, count):
-        """The way file for a level of COUNT trigger volumes is taken up, if there is one."""
+        """Switch to the way file for a level of COUNT trigger volumes. Return False if no other file is for it."""
         ways = next((w for w in self.ways_all if w.get("level") == count and w is not self.ways), None)
         if ways is None:
             return False
@@ -73,7 +75,9 @@ class Goals:
         return True
 
     def ways_here(self, count):
-        """The way file's lines when they are for this level, whose count of trigger volumes is COUNT; else None."""
+        """Return the way file's lines for this level, which has COUNT trigger volumes, or None if no file is for it.
+        When the file in use is for another level, switch to the right one, or turn the ways off if there is none.
+        A file with no "level" line is used in every level, and so is any file while COUNT is None."""
         if not self.ways or self.ways_off:
             return None
         level = self.ways.get("level")
@@ -280,6 +284,7 @@ class Goals:
         For "sN", take a step toward a higher structure index without passing N.
         For "sN/V", require the change to N through V. This can lead back to an earlier structure.
         Try it when its turn comes or the unit is near V's way, unless a later goal has passed.
+        When no row leads on to an "sN" that is still to be reached, return None and try no later goal.
         The script number is -1 if no thread tests the structure index."""
         now_at = self.structure_now()
         if now_at is None:
@@ -377,7 +382,8 @@ class Goals:
         return [frame_to_world(self.frame, q) for q in self.ways["ways"].get(vol) or ()]
 
     def way_distance(self, vol, u):
-        """Return the horizontal distance to the nearest point on VOL's way within WAY_HIGH, or infinity."""
+        """Return the horizontal distance from U to the nearest place of VOL's way within WAY_HIGH of its height.
+        Return infinity if there is none. Only the listed places count, not the legs between them."""
         return min((flat(u, w) for w in self.way_places(vol) if abs(u[2] - w[2]) <= WAY_HIGH), default=math.inf)
 
     def past_by_way(self, vol):
@@ -412,8 +418,9 @@ class Goals:
         return near if near <= WAY_JOIN else None
 
     def way_through(self, vol, through, u):
-        """On the linked way to VOL, is the point nearest U at a suitable height still on or before
-        the way to THROUGH?"""
+        """Return True if the unit at U, on its way to VOL, still has the way to THROUGH before it or is on it.
+        The place of the linked way nearest U within WAY_HIGH of its height decides. Return False if there is no such
+        place, or if the way to THROUGH does not lead into VOL's."""
         if not self.ways or self.ways_off or self.frame is None or vol not in self.ways["ways"]:
             return False
         places, linked = self.linked_way(vol, self.ways)

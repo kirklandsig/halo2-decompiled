@@ -90,7 +90,9 @@ def settings_words(settings):
 
 
 def preferences_words(how):
-    """What was done with the game's preferences file on a kept z:."""
+    """Return the report's words for what the run did with the game's preferences file on a kept z:.
+    They stand in brackets after a space. The result is empty if the file was kept as it is.
+    how is settings["cache_preferences"], the words that ready_cache in run.py returns."""
     if how in (None, "kept"):
         return ""
     if how.startswith(("put back", "saved", "not there to save")):
@@ -162,8 +164,8 @@ def gamepad_lines(steps):
 
 
 def held_text(held):
-    """The frames presented while each press was held (outcome.held_frames)."""
-    around = held[0].get("around", PACE_WINDOW) if held else PACE_WINDOW
+    """Format a nonempty list of presses from outcome.held_frames using their common pace window."""
+    around = held[0].get("around", PACE_WINDOW)
     lines = ["presses and the frames presented while each was held (about the game's reads that saw it: a d-pad move "
              "needs one or two, a stick push one; the pace %g s around it: the median and longest time between two "
              "frames and the shortest two frames in a row, in seconds):" % around]

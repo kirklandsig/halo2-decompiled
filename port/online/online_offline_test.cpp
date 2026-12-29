@@ -113,7 +113,9 @@ static void secure_layer(void)
 	check(XNetQosRelease(NULL) == 0, "QoS release");
 }
 
-/* sockets never start: start-up fails, clean-up succeeds and socket calls fail with -1 */
+/* Checks that sockets never start: start-up fails, clean-up succeeds and the
+   socket calls below fail with -1. They pass 5 as any socket number. The
+   stand-ins ignore it. */
 static void socket_calls(void)
 {
 	WSADATA data;
@@ -163,8 +165,11 @@ static void byte_order_and_sets(void)
 #endif
 }
 
-/* the secure network layer: keys, addresses and connections fail and
-   clear what they hand back; QoS hands back no result */
+/* Checks the rest of the secure network layer. Clean-up succeeds. Key
+   registration and release fail. The address calls fail and clear what they
+   hand back. The QoS lookup fails with no result, and QoS listening fails.
+   secure_layer() checks XNetCreateKey and the connection calls. A native
+   build checks only XNetTsAddrToInAddr here. */
 static void secure_layer_clears(void)
 {
 	XNKID kid;
@@ -200,8 +205,9 @@ static void secure_layer_clears(void)
 #endif
 }
 
-/* Each task-starting call must fail and clear the handle.
-   A non-null starting value catches calls that leave the handle untouched. */
+/* Checks that a task-starting call fails and clears the task handle.
+   The call must pass &task_, the handle that the macro declares. It starts
+   as -1, so a call that leaves it untouched fails the check. */
 #define CHECK_NO_TASK(call, what) \
 	do { XONLINETASK_HANDLE task_ = (XONLINETASK_HANDLE)-1; HRESULT result_ = (call); \
 		check(FAILED(result_) && task_ == NULL, what); } while (0)
@@ -233,8 +239,9 @@ static void sign_in(void)
 	}
 }
 
-/* Checks the first calls to the other services in the order they enter
-   the record. The remaining checks follow in groups by service. */
+/* Checks some calls of several services: each fails or answers "none".
+   The order of these calls is not checked. The functions below check the
+   remaining calls, grouped by service. */
 static void first_service_calls(void)
 {
 	CHECK_NO_TASK(XOnlineFriendsStartup(NULL, &task_), "friends start-up fails, no task");
@@ -446,8 +453,10 @@ static void server_list(void)
 
 #undef CHECK_NO_TASK
 
-/* every online service stand-in has been called once at least (the
-   start-up and clean-up are not recorded), each under its own name */
+/* Checks that every online service stand-in is called at least once (the
+   start-up and clean-up are not recorded), each under its own name. The 91
+   is the number of rows in the table of online_service_calls.h. Change it
+   when a recorded stand-in is added or removed. */
 static void whole_record(void)
 {
 	const void *functions[RECORD_CAPACITY];
@@ -506,7 +515,7 @@ static void voice(void)
 static void voice_does_nothing(void)
 {
 	XHVEngine *engine;
-	create_offline_engine(&engine);  /* voice counts the creation check once. */
+	create_offline_engine(&engine);  /* voice() checks that this succeeds */
 	if (engine)
 	{
 		XUID talker;

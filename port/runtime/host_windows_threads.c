@@ -49,7 +49,9 @@ int64_t __cdecl _mkgmtime64(struct tm *parts);
 
 /* ---- time ---- */
 
-/* A thread clock uses the low two bits of its aligned record address.
+/* The clock ID for one thread's processor time is the address of its
+   port_thread_record with PORT_THREAD_CLOCK_TAG in the low two bits. Those
+   bits of the address are zero because the record is aligned.
    The tag differs from all three fixed clock IDs in host_windows.h. */
 #define PORT_CLOCK_TAG_MASK 3
 #define PORT_THREAD_CLOCK_TAG 2
@@ -242,6 +244,12 @@ int pthread_mutex_destroy(pthread_mutex_t *mutex)
 	return 0;
 }
 
+/* Takes the mutex for the calling thread, which may have it already.
+   Returns 0, or ETIMEDOUT if the deadline on the clock passes first. With a
+   NULL deadline it waits without a limit.
+   The slim lock guards only the owner and the count. It is not held for as
+   long as the mutex is. A thread that has to wait sleeps on released, which
+   lets go of the slim lock meanwhile. */
 static int port_mutex_take(pthread_mutex_t *mutex, int clock, const struct timespec *deadline)
 {
 	unsigned long self = port_host_thread_id();
@@ -478,10 +486,13 @@ static void port_thread_forget(struct port_thread_record *record)
 	free(record);
 }
 
-/* the start-up's room at the bottom of a thread's stack for a stack
-   overflow's report (windows/start_crash.h, "room for a stack overflow's report"),
-   requested before the routine runs on stacks large enough; a weak name, null in a library built
-   with the host layer and no start-up, whose threads keep none */
+/* Asks Windows to keep room at the bottom of the calling thread's stack, so
+   that a stack overflow can still be reported. port_thread_run calls it
+   before the thread's routine. It leaves stacks that are too small as they
+   are. It is part of the start-up (windows/start_crash.h, "room for a stack
+   overflow's report").
+   The name is weak. It is null in a library built with the host layer and no
+   start-up, whose threads keep no such room. */
 void __cdecl port_windows_stack_room(void) __attribute__((weak));
 
 /* Reports whether the program has the Windows start-up that asks for room

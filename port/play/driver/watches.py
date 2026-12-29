@@ -3,8 +3,10 @@
 Start with WATCHES at the end of the file for the regular reads. LaterPlay.later_watch adds reads for the
 current level's waits.
 
-In link.py's notation, NAME= names a value for later reads. ->OFF follows a pointer. :floatN reads N floats
-and :N reads an N-byte integer. `reads` is the dictionary {place: value} that link.py returns for one sample.
+In link.py's notation, NAME= names a value for later reads. ->OFF follows a pointer. +[NAME&MASK]*SIZE adds
+SIZE times that value under the mask, to select one record of a list. :floatN reads N floats and :N reads an
+N-byte integer. Without such an ending the read is a 4-byte integer.
+`reads` is the dictionary {place: value} that link.py returns for one sample.
 It gives float values as bytes."""
 import collections
 import math
@@ -78,6 +80,7 @@ TEAM = UNIT + "0x138:2"
 HELD, GRENADES = UNIT + "0x212:2", UNIT + "0x23e:2"
 CHARGE_SPENT_LIMIT = 0.98   # at this fraction spent, count an energy weapon as empty
 RIGHT, LEFT = 0, 8          # where in HELD each hand's number begins
+WEAPON_SLOTS = 4
 # The pool reader in objects.py uses these fields for weapons on the ground.
 CHARGE_SPENT, ROUNDS = 0x184, 0x22a
 PARTS = 0x2c0               # magazine, trigger and barrel lists in the definition, each a count and a pointer
@@ -108,8 +111,8 @@ def magazine_specs(i):
 
 
 def charged(reads, i):
-    """Whether that weapon fires from a charge: its definition has no magazine, or a first one that holds no rounds (the
-    rule of weapon_has_ammunition). None when the magazine count is not read."""
+    """Whether the weapon in slot i fires from a charge: its definition has no magazine, or a first one that holds no
+    rounds (the rule of weapon_has_ammunition). None when the magazine count is not read."""
     count, most = (reads.get(w) for w in magazine_specs(i)[1:])
     return None if not isinstance(count, int) else count <= 0 or most is not None and most & 0xffff == 0
 
@@ -122,7 +125,7 @@ def rounds(reads, blade=None):
     if not isinstance(held, int):
         return None, None
     hands = held >> RIGHT & 0xff, held >> LEFT & 0xff
-    for i in range(4):
+    for i in range(WEAPON_SLOTS):
         handle, both, spent = (reads.get(w) for w in weapon_specs(i))
         if not isinstance(handle, int) or handle & 0xffff == 0xffff or not isinstance(both, int):
             continue
@@ -142,8 +145,8 @@ def rounds(reads, blade=None):
 def weapon_held(reads, hand=RIGHT):
     """The handle of the weapon in the unit's right hand, or in its LEFT one; None for none."""
     held = reads.get(HELD)
-    number = held >> hand & 0xff if isinstance(held, int) else None
-    return reads.get(weapon_specs(number).handle) if number is not None and number < 4 else None
+    slot = held >> hand & 0xff if isinstance(held, int) else None
+    return reads.get(weapon_specs(slot).handle) if slot is not None and slot < WEAPON_SLOTS else None
 
 
 # what the unit sits in: an object's parent (include/slot_handler.h), the unit's seat there (src/units.cpp), and the
@@ -164,6 +167,8 @@ SEAT_SIZE, SEAT_CLOSED = 0xb0, 1 << 11 | 1 << 16
 VOLUMES, VOLUME_RECORDS, VOLUME_SIZE = "g_scenario->0x108", "g_scenario->0x10c", 0x44
 BOX_FIELDS, KILL_NUMBER = (0xc, 0x18, 0x24, 0x30), 0x40
 STRUCTURE = "g_scenario_loaded_structure:2"
+GLOBAL_VALUE_OFFSET = 0x20ec    # byte offset of script global 0's value
+GLOBAL_SLOT_SIZE = 8            # bytes between successive values
 # Script globals read on every sample, in watch order.
 GLOBALS = (3, 6, 7, 9, 10, 13, 14, 15, 17, 18, 19, 20, 21, 22, 23, 24, 26, 27, 28, 29,
            30, 32, 33, 35, 36, 37, 43, 44, 54)
@@ -182,16 +187,18 @@ KILL_BITS = ("g_kill_volume_globals->0x0", "g_kill_volume_globals->0x4")
 
 
 def box_spec(n, field):
+    """Return the watch for one three-float field of trigger volume n's box."""
     return VOLUME_RECORDS + "->0x%x:float3" % (VOLUME_SIZE * n + field)
 
 
 def kill_spec(n):
+    """Return the watch for trigger volume n's kill number."""
     return VOLUME_RECORDS + "->0x%x:2" % (VOLUME_SIZE * n + KILL_NUMBER)
 
 
 def global_spec(n):
     """Return the watch for script global n, including those read only during a level's waits."""
-    return "g_hs_global_values->0x44->0x%x:2" % (0x20ec + 8 * n)
+    return "g_hs_global_values->0x44->0x%x:2" % (GLOBAL_VALUE_OFFSET + GLOBAL_SLOT_SIZE * n)
 
 
 def switch_spec(i):
@@ -208,8 +215,8 @@ OTHER_PADS = 2, 3, 4                                    # their gamepads
 
 
 def other_specs(pad):
-    """The places of the player with that gamepad. A player's record has 0x21c bytes, and its part of the players'
-    controls 0x94."""
+    """Return the watches for the player with that gamepad, as an OtherReads. A player's record has 0x21c bytes, and
+    its part of the players' controls 0x94."""
     unit, ride = (object_spec("%s%d" % (name, pad)) for name in ("unit", "ride"))
     return OtherReads(index="unit%d=g_player_records->0x44->0x%x" % (pad, 0x2c + 0x21c * (pad - 1)),
                       place=unit + "0x64:float3", facing=unit + "0x18c:float3", ride="ride%d=%s0x14" % (pad, unit),
@@ -322,8 +329,8 @@ WATCHES = ([UNIT_INDEX, PLACE, FACING, UNIT + "0x30:float3", VOLUMES,
             "d467=g_object_indices_by_name->0x74c", DEVICE_VALUE, DEVICE + "0x64:float3",
             "g_device_groups->0x44->0x718", "g_player_look_test_pitch"]
            + [VOLUME_RECORDS] + list(KILL_BITS)
-           + [HELD, GRENADES] + [w for i in range(4) for w in (*weapon_specs(i), *magazine_specs(i))] + RIDE_READS +
-           RIDE_ROOM + [POOL, VEHICLE_TYPES, MACHINE_TYPES, DEFINITIONS]
+           + [HELD, GRENADES] + [w for i in range(WEAPON_SLOTS) for w in (*weapon_specs(i), *magazine_specs(i))]
+           + RIDE_READS + RIDE_ROOM + [POOL, VEHICLE_TYPES, MACHINE_TYPES, DEFINITIONS]
            + [VITALITY, STRUCTURE] + [global_spec(n) for n in GLOBALS]
            + [FLAGS[k] for k in sorted(FLAGS)] + [FLAG_COUNT, SWITCHES]
            + [switch_spec(i) for i in range(SWITCH_RECORDS)] + [DIFFICULTY, CHECKPOINT] + look.READS +

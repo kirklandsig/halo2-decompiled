@@ -93,10 +93,11 @@ static inline __attribute__((always_inline)) void test_set_filters(struct port_s
 	s->lod_bias = test_next(3) ? 0.0f : 3.0f * test_part() - 0.5f;
 }
 
-/* Build one of four color programs. Way 0 combines the four texels,
-   the first color and constants for both color and alpha. Way 1 uses
-   no texel alpha. Way 2 returns the first texel's color with alpha 1.
-   Way 3 uses the second color and the texels' alphas.
+/* Build one of four color programs. WAY is its number, 0 to 3. Program 0
+   combines the four texels, the first color and constants for both color
+   and alpha. Program 1 uses no texel alpha. Program 2 returns the first
+   texel's color with alpha 1. Program 3 uses the second color and the
+   texels' alphas.
 
    Each stage's RGB and alpha input words hold A, B, C and D from the
    high byte to the low byte. The final step's second word holds E, F,

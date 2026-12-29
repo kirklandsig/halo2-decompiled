@@ -6,8 +6,9 @@
    port_rows_positions, their other results with port_rows_results.
 
    Each part of a register occupies one row (graphics_program_internal.h). Each group of four vertices uses
-   one host register in that row, with one vertex per lane. The loops fetch the operands, test the step
-   and choose the operation once per block.
+   one host register in that row, with one vertex per lane. The loops run a step on every group before they
+   go on to the next step. They choose a vector operation once per step and block, a scalar operation once
+   per group.
 
    port_program_plan_rows records which rows each operand reads, its sign, which parts of each result
    are used and where they go. It also records which rows need initial values. The loops reuse this plan
@@ -19,11 +20,13 @@
 
    A plan can be of a part of the program: where a vertex lies, or all its other results (port_row_cut_plan).
 
-   Each vertex comes out the same, bit for bit, as alone and from the words' interpreter (graphics_program.c): the
-   operations are port_program_run_steps's, in the same order on each lane. The loops write the vector result, the
-   scalar result, the output, then the parts of the position the output leaves alone, each operand read first. A
-   part that nothing takes, which is left out, has no part in the others. host/program_test.c compares them on random
-   programs with NaNs of both signs, and HALO2_PORT_VERTEX_PLAN=check every vertex whose program writes no constants.
+   Each vertex gets the same result, bit for bit, as when it runs alone through port_program_run_steps or
+   port_program_run_words in graphics_program.c. Each lane does the same operations in the same order. A step reads
+   its operands before it writes a result to a register. It writes the vector result, the scalar result, then the
+   output. If it wrote the position's temporary, it last copies that to output 0, except for the parts its own output
+   wrote there. The loops can leave out a part that nothing takes, since no other part depends on it.
+   host/program_test.c compares the results on random programs with NaNs of both signs.
+   HALO2_PORT_VERTEX_PLAN=check compares every vertex whose program writes no constants.
 
    A block can come with its inputs already in the rows (port_program_run_part): the drawing reads the vertex streams
    straight into them. */
@@ -40,7 +43,8 @@ struct port_row_step port_row_steps[PORT_PROGRAM_SLOTS];
 struct port_row_shape port_row_shape;
 /* whether port_row_steps is the plan of port_rows_part of the selected program */
 static int port_row_planned;
-/* how the blocks of the program at a start run (port_rows_ready) */
+/* How the blocks of the program that starts at port_rows_start run: by the loops, by its machine code, or by both to
+   compare them. port_rows_ready sets the two variables. */
 static enum { PORT_ROWS_UNKNOWN, PORT_ROWS_LOOPS, PORT_ROWS_CODE, PORT_ROWS_BOTH } port_rows_way;
 static DWORD port_rows_start;
 static enum port_program_part port_rows_part;
@@ -49,9 +53,12 @@ static enum port_program_part port_rows_part;
    exponents alone, port_row_exponent) and lane by lane (the others), a count for each group */
 static unsigned long port_row_plans, port_row_wide_steps, port_row_lane_steps;
 
-/* Outputs read by the plan and its check, in register parts. The four-part
-   results go straight to PLACE, with colours clamped to [0, 1]. The last
-   two colours are for two-sided lighting. Fog and point size use one part each. */
+/* The fields of a vertex's result. Each entry gives the output register, the number of parts read from it, whether the
+   parts are a color to clamp to [0, 1], and the field's byte offset in struct port_vertex_out. The plan and
+   port_rows_check read the table too.
+   Keep the order. port_rows_results stops at back[0] when two-sided lighting is off, and at the first entry of one
+   part. port_rc_look in vertex_code_x86.h follows the same order.
+   The last two colors are for two-sided lighting. Fog and point size use one part each. */
 static struct { int output, parts, colour; size_t place; } const port_row_results[] =
 {
 	{ 0, 4, 0, offsetof(struct port_vertex_out, x) },
@@ -93,7 +100,8 @@ static inline int port_row_takes(int k)
 /* the parts of the temporaries and the outputs that have a value by now: written, or given one to start with */
 static unsigned char port_row_seen[PORT_ROW_INPUT];
 
-/* these parts are read: those with no value yet start with one (an output's fourth part 1, every other part 0) */
+/* Notes for the plan that the given number of rows, from first on, is read. A row that has no value yet needs an
+   initial value when a block begins: 1 for an output's fourth part, 0 for any other part. */
 static void port_row_read(int first, int parts)
 {
 	int row;
@@ -171,6 +179,7 @@ static void port_row_plan_writes(struct port_row_step *row, struct port_program_
 		row->scalar_mask = step->scalar_mask;
 	if (step->output_is_register && port_program_step_outputs(step))
 		row->output_mask = step->output_mask;
+	/* If the step has a vector operation, the scalar result goes to temporary 1. */
 	row->vector_row = (unsigned char)(4 * step->result_temporary);
 	row->scalar_row = (unsigned char)(4 * (step->vector_op ? 1 : step->result_temporary));
 	row->output_row = (unsigned char)(PORT_ROW_OUTPUT + 4 * output);
@@ -402,7 +411,9 @@ static inline __m128 port_row_add(__m128 a, __m128 b)
 	return a;
 }
 
-/* each group of the block, each part a mask names, and part i of the step's operands for group g */
+/* Loops over the groups of the block and over the parts a mask names, and part i of the step's operands for group g.
+   The macros use the caller's variables by name: g, groups, i, rows, the step s, and sa, sb and sc for the signs of
+   its operands A, B and C. */
 #define PORT_ROW_GROUPS for (g = 0; g < groups; g++)
 #define PORT_ROW_PARTS(mask) for (i = 0; i < 4; i++) if ((mask) & (8u >> i))
 #define PORT_ROW_AT(place) (*(__m128 const *)((char const *)rows + (place) + (int)sizeof(__m128) * g))

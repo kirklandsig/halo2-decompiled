@@ -1,14 +1,16 @@
 /* port/runtime/windows/log_words.h: the lines of the game's log by which the
    port's other Windows programs know what a game went through: a player's start
    (launch_windows.c), which says it as the game ends, and the check of the PC
-   (pc_check.c) with its report (report.c). Each is a part of a line that the
+   (pc_check_game.c) with its report (report.c). Each is a part of a line that the
    game's program writes. Who rewords such a line changes it here too: test.py
    looks for each in the sources. */
 #ifndef PORT_LOG_WORDS_H
 #define PORT_LOG_WORDS_H
 
-/* the start and the end. The first one is in the log when the game
-   begins with settings to tell, not during a look at the player's files */
+/* The start and the end. LOG_BEGAN is in the log when the game begins with
+   settings to tell, not during a look at the player's files. LOG_NO_PLACE
+   says that the graphics memory's range of addresses was taken, after every
+   new start was tried. */
 #define LOG_BEGAN "port runtime: this game's settings: "
 #define LOG_STARTED_AGAIN "port runtime: a fixed place of the program was taken as it started"
 #define LOG_NO_PLACE "'s fixed place ("
@@ -35,16 +37,22 @@
 #define LOG_FOLDER_GONE " is no longer there: its drive was unplugged"
 #define LOG_DISK_FAILS "The drive was unplugged, its network is down, or it is failing."
 
-/* the picture: what drew it, by a graphics card, by the processor instead, or
-   by a driver of Vulkan's that is a program on the processor */
+/* The picture and what drew it. LOG_DRAWN stops at the letter that "on" and
+   "off" share, so it finds both lines. LOG_VULKAN_ON: a driver of Vulkan's
+   drew it. LOG_BY_SOFTWARE: that driver is itself a program on the processor.
+   LOG_BY_PROCESSOR: the port drew it on the processor instead. LOG_FRAMES has
+   the number of pictures before it and how many a second behind it. */
 #define LOG_DRAWN "graphics: Vulkan backend o"
 #define LOG_VULKAN_ON "graphics: Vulkan backend on"
 #define LOG_BY_PROCESSOR "graphics: Vulkan backend off"
 #define LOG_BY_SOFTWARE LOG_VULKAN_ON " (llvmpipe"
 #define LOG_FRAMES " frames shown ("
 
-/* the sound: no way to the speakers, asked for by name and with none named;
-   its device gone, and one there again; the music */
+/* The sound. LOG_SILENT: the output asked for by name cannot be used, the
+   sound host did not answer, or the output stopped. LOG_SILENT_BY_ITSELF: no
+   output was asked for by name, and none opened. LOG_LOST_SOUND and
+   LOG_SOUND_BACK: there is no sound device now, and one opened.
+   LOG_NO_MUSIC: the music cannot be played. */
 #define LOG_SILENT ", using silence"
 #define LOG_SILENT_BY_ITSELF "silence, as no way to the speakers opened"
 #define LOG_LOST_SOUND "output: no sound device now"

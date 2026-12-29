@@ -1,4 +1,6 @@
 /* Tests how graphics_shapes.c saves shapes for the next run. test.py runs this host test.
+   A shape is the set of draw states that determines a draw's shaders and pipeline. The list saves
+   each one as a record of a fixed size and compares records only as bytes. The records here are made up.
    Start with run to see how one game reads and adds shapes. See main for the order of the tests.
 
    The newest run's shapes come first. Within each run they keep their order of use.
@@ -96,7 +98,7 @@ static long size_of(void)
 	return size;
 }
 
-/* the model: each record's last run and its place in that run */
+/* the model: each record's last run and its place in that run. Run 0 means the record is not in the list */
 enum { TEST_RECORD_COUNT = 64 };
 static int model_run[TEST_RECORD_COUNT], model_place[TEST_RECORD_COUNT];
 
@@ -206,31 +208,31 @@ static void repeated_headers(void)
 		good && same(got, count, first, 3) && size_of() == TEST_HEAD + 3 * TEST_ENTRY);
 }
 
+/* Replace the shapes file with unrelated text. */
+static void write_file(char const *text)
+{
+	FILE *f = fopen(test_file, "wb");
+	if (f)
+	{
+		fputs(text, f);
+		fclose(f);
+	}
+}
+
 /* Checks that a list with a different record size starts over.
    For unrelated files, checks that the reader returns no records and the file
    keeps its original length. The first list comes from repeated_headers. */
 static void other_files(void)
 {
 	int count, n;
-	FILE *f;
 	count = port_shapes_open(TEST_BYTES + 4, 100);
 	port_shapes_close();
 	test_check("a file of another record size is begun again", count == 0 && size_of() == TEST_HEAD);
-	f = fopen(test_file, "wb");
-	if (f)
-	{
-		fputs("a file of the user's own, longer than the list's head", f);
-		fclose(f);
-	}
+	write_file("a file of the user's own, longer than the list's head");
 	n = (int)size_of();
 	count = run(first, 3, got, 100);
 	test_check("a file that is something else is left as it was", count == 0 && n > TEST_HEAD && size_of() == n);
-	f = fopen(test_file, "wb");
-	if (f)
-	{
-		fputs("short", f);
-		fclose(f);
-	}
+	write_file("short");
 	count = run(first, 3, got, 100);
 	test_check("a short file that is something else is left as it was", count == 0 && size_of() == 5);
 	remove(test_file);
@@ -245,7 +247,8 @@ static void incomplete_or_zero_header(void)
 		int const lengths[] = { 10, 25, 4096 };
 		remove(test_file);
 		run(first, 3, got, 100);
-		/* Extending an empty file fills it with zeros. Keep the original bytes for partial headers. */
+		/* 10 bytes end within the head's name, 25 within the record size, its last field. Both keep the
+		   original bytes. The third file is emptied first, so extending it fills it with zeros. */
 		good = i < 2 || truncate(test_file, 0) == 0;
 		good = good && truncate(test_file, lengths[i]) == 0;
 		count = run(second, 2, got, 100);

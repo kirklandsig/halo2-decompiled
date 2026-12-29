@@ -30,7 +30,7 @@ static LPDIRECTSOUNDBUFFER voice[voices];
 static void play(unsigned from, unsigned to)
 {
     for (unsigned i = from; i < to; ++i)
-        IDirectSoundBuffer_Play(voice[i], 0, 0, 1); /* looped */
+        IDirectSoundBuffer_Play(voice[i], 0, 0, play_looping);
 }
 
 static unsigned work(unsigned ms)
@@ -45,7 +45,7 @@ static unsigned work(unsigned ms)
 int main(void)
 {
     static WAVEFORMATEX format = {WAVE_FORMAT_PCM, 1, rate, 2 * rate, 2, 16, 0};
-    DSMIXBINVOLUMEPAIR pairs[] = {{0, 0}, {1, -600}};
+    DSMIXBINVOLUMEPAIR pairs[] = {{bin_direct_front_left, 0}, {bin_direct_front_right, -600}};
     DSMIXBINS bins = {2, pairs};
     DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), 0, 0, &format, &bins, 0};
     LPDIRECTSOUND device = NULL;

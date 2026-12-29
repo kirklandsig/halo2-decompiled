@@ -1,6 +1,7 @@
 // Tests that the direction reader and the direction and length reader give the same unit vector.
-// The 17 bits name a face of a solid and a point on that face. The solid has 20 faces, but the bits
-// can name 32. Both readers must use the last point on face 19 for faces 20 through 31.
+// A message packs a direction into an index of 17 bits. It names a face of a solid and a point on that
+// face. The solid has 20 faces, but the bits can name 32. Both readers must use the last point on
+// face 19 for faces 20 through 31.
 // @with src/bitstream_reading_and_writing.cpp
 
 #include "../../../src/direction_dequantization.cpp"
@@ -28,7 +29,9 @@ static bool agree(vector3f const *first, vector3f const *second)
 	return product > 0.9999f && product < 1.0001f;
 }
 
-/* Decode both vectors and return true if both have unit length and point the same way. */
+/* Decodes one index with both readers and returns true if both vectors have unit length and point the same way.
+   direction gets the result of the direction reader. velocity gets that of the direction and length reader, for
+   a length of 1. */
 static bool decode_and_compare(dword index, vector3f *direction, vector3f *velocity)
 {
 	enum { LENGTH_BITS = 8, MAX_LENGTH_CODE = (1 << LENGTH_BITS) - 1 };

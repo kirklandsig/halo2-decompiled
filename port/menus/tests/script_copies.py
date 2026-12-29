@@ -57,8 +57,9 @@ def dry_run_commands():
 
 @check
 def copies_of_a_game_share_one_clock():
-    """A host and a guest that joins between its two games: the guest's own steps lie on the host's clock where its
-    level begins, which is the second game's. Scripts are grouped by the bases they name, and one with none is alone."""
+    """Check that the steps of all copies of a game lie on one clock.
+    The guest here joins between the host's two games, so its level begins with the second game. A level begins 12 s
+    after the A that starts it. Scripts are grouped by the port bases they name, and one with none is alone."""
     host = """\
 # menus: --online-loopback 51800,51900 --game-start
 60    press start-button 8    # title screen [0x9]: start
@@ -92,7 +93,9 @@ level mark                    # [any]: this copy's first level (at 412 s)
 
 @check
 def only_the_last_loopback_setting_supplies_port_bases():
-    """An absent or empty list supplies no ports. Keep the script's own base first."""
+    """Check that the last --online-loopback of a script gives its port bases, the script's own first.
+    An absent or empty list gives none. Scripts are grouped by the spelling of their bases, so 050200 and 50200 do not
+    go together."""
     assert bases_of({}) == bases_of({"--online-loopback": []}) == []
     assert bases_of({"--online-loopback": ["50000", "50200,50100"]}) == [50200, 50100]
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
@@ -266,9 +269,9 @@ def every_path_plays_what_a_player_gets():
 
 @check
 def a_call_moves_its_copies_to_free_ports():
-    """The bases of a call's copies stay as the scripts give them while their ports are free. Where another program uses
-    one of the ports, or another runner plays there, all of them move up together; a call that ends gives its own back,
-    and one that finds none is told so."""
+    """Check that the copies started by one run of run.py keep the port bases of their scripts while the ports are free.
+    Where another program uses one of the ports, or another runner plays there, all the bases move up together. A run
+    that ends frees its ports for others, and one that finds no free ports is told so."""
     # (two bases that are free with every move, looked for from another place in each run)
     base = next(base for base in range(10000 + os.getpid() % 150 * 100, 60000, 100) if not any(
         PLAY.network.ports_in_use(base + more + shift) for more in (0, 100) for shift in SHIFTS))

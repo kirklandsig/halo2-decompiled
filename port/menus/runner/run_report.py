@@ -1,4 +1,5 @@
-"""What a run's report says of the script: the runtime's steps, its levels, and how the run stopped."""
+"""What a run's report says of the script: the runtime's steps, its levels, and how the run stopped.
+Also what the program's log says: a request for the dashboard, and why no films were shown (said_in_run)."""
 import json
 import os
 import re
@@ -200,8 +201,9 @@ NO_FILMS_RE = re.compile(re.escape(NO_FILMS) + r"(?P<why>.+)")
 
 
 def said_in_run(run_dir, line, since=None):
-    """The first LINE (a pattern) in what the run's program wrote to its standard error, or None without it or without a
-    log written since SINCE: link.py's run.log, which port/play copies beside its report, or port/winplay's stderr.txt."""
+    """Return the first match of the pattern LINE in what the run's program wrote to its standard error, or None.
+    Read link.py's run.log, which port/play copies beside its report, or else port/winplay's stderr.txt.
+    A log that was not written since SINCE does not count."""
     path = next((p for p in (os.path.join(run_dir, n) for n in ("run.log", "stderr.txt")) if written_since(p, since)),
                 None)
     if path is None:

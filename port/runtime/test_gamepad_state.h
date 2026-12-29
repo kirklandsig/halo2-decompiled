@@ -1,4 +1,5 @@
-/* Read and check the game's view of a Linux gamepad in the stream and map tests. */
+/* port/runtime/test_gamepad_state.h: read and check the game's view of a Linux gamepad, for gamepad_test.cpp and
+   gamepad_map_test.cpp. */
 #ifndef PORT_TEST_GAMEPAD_STATE_H
 #define PORT_TEST_GAMEPAD_STATE_H
 
@@ -6,8 +7,10 @@
 
 static XINPUT_STATE g_state;
 
-/* Returns true when the change counter advances, saving the new state and
-   counter. Try up to 2,000 times, a millisecond apart. */
+/* Wait for a state other than the one *COUNTER stands for, the change count
+   the caller saw last. Return true with the new state in g_state and its
+   count in *COUNTER. Try up to 2,000 times, a millisecond apart, then
+   return false. */
 static bool next_state(HANDLE pad, DWORD *counter)
 {
 	for (long i = 0; i < 2000; i++)

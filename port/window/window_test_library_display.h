@@ -411,7 +411,9 @@ static void part_refresh_unknown(void)
 	refresh(0, "waiting for the display's refresh;", "and none is named where the library knows none");
 }
 
-/* Whether the renderer waits for the refresh once the focus is this. */
+/* Give the window the focus (1) or take it away (0) under this driver, and
+   present a frame. Return whether the renderer then waits for the display's
+   refresh. */
 static int waits_with_focus(const char *driver, int focus)
 {
 	driver_name = driver;
@@ -472,7 +474,8 @@ static void unseen(const char *driver, const char *setting, int expected_reports
 	if (setting)
 		setenv(setting, driver, 1);
 	driver_name = driver;
-	/* a script reads the state from a file: a window nobody sees is none there too */
+	/* The state file tells a script whether the window opened. For a window
+   that nobody can see it must say "none" and the reason. */
 	{
 		char name[] = "/tmp/port-window-state-XXXXXX", state[400] = "";
 		int shown, file = mkstemp(name);

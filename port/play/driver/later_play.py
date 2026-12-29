@@ -17,6 +17,7 @@ INSIDE = 45
 VOLUME_STEP_TICKS = 12      # of a push toward a volume's center, down from what stands under its top
 SHIP, SHIP_GOAL = 86, 6031  # the ninth level's first ship, and the goal behind its ride
 BEGINS_ANEW = ("again", "lost", "dropped")              # conditions after which a wait goes back to its first step
+# the steps that name a target after their action: a place, a route, objects or squads ("wait" and "hold" name none)
 WITH_PLACE = ("use", "stand", "keep", "fall", "leap", "spring", "board", "aboard", "take", "fly", "land")
 EXACT = ("use", "fall", "leap", "spring")               # steps that lead to one place exactly
 
@@ -245,6 +246,7 @@ class LaterPlay:
         if self.step_ends(seconds, tick, pos, goal, conditions, At(tick, reads, pos, since)):
             return
         if what == "use":
+            # (a control with a known front, right after a fall or another use, rides on the lift plate under the unit)
             on_plate = bool(front and n and steps[n - 1][0] in ("fall", "use"))
             self.use_control(seconds, tick, reads, pos, fw, StepKey(goal, n), about, front, on_plate)
         elif what == "fall":
@@ -293,6 +295,7 @@ class LaterPlay:
             s["later_step"][goal] = (n + 1, tick)
         else:
             s["later_step"].pop(goal)
+            # (the last step of a later.plug: its piston can bring the unit up again, see carried_up)
             if steps[n][0] == "fall" and name == "below" and conditions[-1][0] == "again":
                 s["later_shaft"] = (goal, steps[n][1], tick)
             self.passed(seconds, tick, pos, why)
@@ -329,7 +332,8 @@ class LaterPlay:
         return str(self.goal).startswith("over") or self.step_name() == "board"
 
     def step_name(self):
-        """What the step that the goal's wait is at does, or None where the goal is none."""
+        """Return the action of the step that the goal's wait is at ("use", "board" and so on), or None where the goal
+        has no wait."""
         goal, level = self.goal, self.later_level()
         steps = level["waits"].get(goal) if level and isinstance(goal, str) else None
         n, _ = self.s.get("later_step", {}).get(goal, (0, 0))

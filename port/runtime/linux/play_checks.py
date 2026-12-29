@@ -30,7 +30,11 @@ NO_WINDOW = 4
 
 class Play:
     """a player's folder made by folder.py, their copy of the game and their
-    home, all under names that a careless script trips over"""
+    home, all under names that a careless script trips over
+
+    number names the folder that holds all of it. Each Play of a shell needs
+    a number of its own, since the situations run at the same time.
+    """
 
     def __init__(self, shell, number, build=None):
         self.build = build
@@ -74,6 +78,14 @@ class Play:
         return dict(row.split("=", 1) for row in self.started.read_text().splitlines())
 
     def start(self, *words, errors=subprocess.PIPE, command=None, **settings):
+        """Start play.sh with words as its arguments and return self, which then holds the result.
+        settings are added to the environment. command replaces the shell and play.sh.
+        errors is where the standard error goes. said is empty unless it is a pipe.
+        status, output and said are the exit status, the standard output and the standard error.
+        settings are those the game recorded, or None. given are those passed here.
+        window_text is what the message window was given. shown_at_exit tells whether
+        the window had appeared when play.sh ended.
+        """
         for file in (self.started, self.shown):
             if file.exists():
                 file.unlink()
@@ -293,14 +305,24 @@ def after_checks(shell):
           play.start(errors=subprocess.DEVNULL).status == 130 and not play.shown_at_exit and
           play.window_text.endswith(message([said for _, _, said in AFTER[1:]])), play)
     play.window("exit 1")
+
+    def fits(larger=1):
+        """whether the message shown has every heading and room for its button on a small display with letters so much larger"""
+        # the lines are counted with a log where a player's lies: this test's own path is long, and as long as its folder's name
+        shown = play.window_text.rpartition("--text=")[2].replace(str(log), "/srv/player/.local/share/halo2-port/log.txt")
+        lines = [row for line in shown.splitlines() for row in textwrap.wrap(line, int(SMALL_DISPLAY_LETTERS / larger)) or [""]]
+        return all(said[0] in shown for _, _, said in AFTER) and len(lines) <= SMALL_DISPLAY_LINES / larger
+
     much = everything + ["port runtime: map packs: fault: pack %d: %s The folder: /a b/%s" % (n, "It is not whole. " * 6, n) for n in range(4, 40)]
     play.game(130, log=GOOD_GAME + much)
     play.start(errors=subprocess.DEVNULL)
-    # the lines are counted with a log where a player's lies: this test's own path is long, and as long as its folder's name
-    shown = play.window_text.rpartition("--text=")[2].replace(str(log), "/srv/player/.local/share/halo2-port/log.txt")
     check("a message with much of everything has a part of each thing, says how much more there is, and fits a small display",
-          all(said[0] in shown for _, _, said in AFTER) and re.search(r"^and 3\d more in the game's log$", shown, re.M) and
-          sum(len(textwrap.wrap(line, SMALL_DISPLAY_LETTERS)) or 1 for line in shown.splitlines()) <= SMALL_DISPLAY_LINES, play)
+          fits() and re.search(r"^and 3\d more in the game's log$", play.window_text, re.M), play)
+    script(play.tools / "gsettings", "[ \"$*\" = \"get org.gnome.desktop.interface text-scaling-factor\" ] && echo 1.25\n")
+    play.start(errors=subprocess.DEVNULL)
+    check("it fits with GNOME's large letters too, and says at the least how much of each thing the log has",
+          fits(1.25) and re.search(r"^\d+ lines in the game's log$", play.window_text, re.M), play)
+    (play.tools / "gsettings").unlink()
     quiet("where a program said that the game has a window", 130, HALO2_PORT_WINDOW="1")
     quiet("in a terminal's place", 130, errors=subprocess.PIPE)
     play.game()

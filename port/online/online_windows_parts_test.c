@@ -11,14 +11,19 @@
 #include "online_host_windows.c"
 #include <assert.h>
 
-/* A successful read clears the setting through the Windows C library. */
+/* Stand in for the Windows C library's _putenv. After a successful read,
+   port_test_is_second passes it the setting's name and "=", which removes
+   the setting. Returns 0 on success. */
 int _putenv(const char *text)
 {
 	assert(!strcmp(text, PORT_TEST_SECOND "="));
 	return unsetenv(PORT_TEST_SECOND);
 }
 
-/* A failed read leaves the setting and any digits already decoded. */
+/* Check that port_test_is_second refuses two bytes of text with a bad digit
+   in the second byte. The first byte of text must be ab. A failed read leaves
+   the setting and any digits already decoded, so the second byte of the state
+   must then equal second. */
 static void check_invalid(const char *text, unsigned char second)
 {
 	unsigned char state[2] = { 0, 0xff };
@@ -103,7 +108,10 @@ static void install_route_calls(void)
 	ws_up = 1;
 }
 
-/* Only a successful IPv4 lookup may change the caller's address. */
+/* Look up the way to destination with this address family and this failure,
+   and check that the lookup returns expected. Only a successful IPv4 lookup
+   may change the caller's address. A socket that was opened must be closed
+   once. */
 static void check_route(unsigned short family, enum route_failure fail, int expected)
 {
 	unsigned char from[sizeof(destination)];

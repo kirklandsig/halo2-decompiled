@@ -17,7 +17,8 @@ Once all required services pass, both paths refresh mute lists for signed-in use
 are not guests. They then report an empty state for these users. The service takes that as hidden, so friends
 see them as offline until the game reports what they really do.
 Next the game calls `voice_start_engine`, finds the first eligible non-guest controller
-and requests user settings. Guests get the default access level.
+and requests user settings. All controllers share one request, so this call starts at most one
+download. Guests get the default access level.
 
 Only type 0 uses the controller lookup for three file requests, in order. It asks for the
 network configuration, matchmaking playlists and message of the day. It then tries to
@@ -31,6 +32,7 @@ start the friends service and a check for new content.
 | 10 | No user list or a required service is unavailable |
 
 For results 2, 5 and 10 both callers mark the task as finished and failed. The update for
-a new sign-in still returns true on that call. The update for a change of users returns false.
+a new sign-in still returns true on that call. The update for a change of users returns false,
+but its caller ignores that.
 
 [online_tasks.cpp](../../src/online_tasks.cpp) · [online_logon_finish.cpp](../../src/online_logon_finish.cpp) · [online_logon.cpp](../../src/online_logon.cpp)

@@ -1,14 +1,14 @@
-# port/menus/scripts/rules-extra-time.txt: a scripted gamepad (port/runtime's
-# format) for a round that goes on past its time: one player and two variants
-# each of two types with one thing that is nobody's. In each game the player
-# takes the flag or the bomb and keeps it until the round's time is over; with
-# extra time the round goes on until some seconds after it let the thing fall
-# and walked off, without it the round is over at once. The time ends each
-# game. Each step's comment names the screen the press is meant for and, in
-# brackets, the screen id the game source gives it, with the row in focus; what
-# stands in braces is a reading the runner makes before the step
-# (port/menus/README.md). Needs the player's executable for the physics
-# library's start-up values.
+# port/menus/scripts/rules-extra-time.txt checks when a round ends if a player
+# holds the neutral flag or bomb as time runs out. The time limit is 120 s (a-78).
+# The other 120 s timers (36-78 and 3d-78) return a dropped flag or bomb.
+#
+# With extra time on (33-1 for flags, 3c-1 for bombs), the sole player holds on
+# for 10 s more, drops the flag or bomb and walks out of reach. The round ends
+# 5 s later. With extra time off (33-0 or 3c-0), it ends at the time limit.
+# Brackets give the screen ID and focused row. With --ready the runner follows
+# the commands in braces before each press. {variant puts} writes settings.
+# {game takes} and {game extends} use the gamepad (port/menus/docs/measuring.md).
+# Needs the player's executable for the physics library's start-up values.
 # menus: --seconds 2400 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

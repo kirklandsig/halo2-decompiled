@@ -14,7 +14,7 @@ and summary.txt beside them; those of --threads in build/checks/menus-threads/. 
 undefined-behavior checker alone; build/checks/menus-windows/, or menus-threads-windows/, has a folder for each path, whose
 stderr.txt holds its reports.
 
-The exit status is 1 when a finding is new and the set's own otherwise. A path that goes wrong here and right without the
+The exit status is 1 when a finding is new and the suite's own otherwise. A path that goes wrong here and right without the
 checkers went wrong by their slowness."""
 
 import os

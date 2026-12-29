@@ -37,6 +37,7 @@ include the headers alike. Each header's comments have the details.
 | --- | --- | --- |
 | `host_paths.h` | `port_host_path(console_path, host_path, size)` | a console path as a host path: 0, or -1 with `errno`. The compiler layer's `fopen` uses it, so a C stream and CreateFileA find the same file |
 | | `port_host_saves_rest()` | milliseconds since the last write to a save's file or folder finished. Returns 0 during a write and -1 before the first |
+| `disc_files.h` | `port_disc_open`, `_read`, `_close`; `port_disc_look`; `port_disc_folder_open`, `_next`, `_close`; `port_disc_in_image` | the files of drive `d:` by their host paths, in a folder or in [the image of the disc](files.md#the-disc-drive-as-a-folder-or-an-image). For host code alone: these calls have no calling convention marked |
 | `host_input.h` | `port_gamepad_connect`, `_disconnect`, `_claim`, `_set_state`, `_rumble` | an input backend: a gamepad in one of the game's four ports, its state in the game's terms, the rumble the game asked for. A claim never gives a port that a script owns |
 | | `port_gamepad_backend_calls(before_read, send_rumble)` | a call before each read of a port, so the game reads the device as it is then, and one that sends the motor speeds |
 | | `port_gamepad_port_calls(port, before_read)` | a call before the reads of one port alone, for a source that lives beside a backend, such as the window's keyboard |
@@ -44,6 +45,10 @@ include the headers alike. Each header's comments have the details.
 | | `port_gamepad_away(ports)` | the ports whose gamepad the player is away from, as another program is in front of the window: the game reads those as plugged in with nothing held, and their motors stand still |
 | | `port_gamepad_device(port)` | the port's gamepad is a real one, read as the console reads its own ([A quick tap between two reads](gamepads.md#a-quick-tap-between-two-reads)) |
 | | `port_gamepad_lend(...)` | the state of a keyboard with a port of its own, which a fourth gamepad comes into |
+| | `port_gamepad_beside_there(port)` | whether a keyboard plays beside the port's gamepad now |
+| | `port_gamepad_film(shown)`, `port_gamepad_forgotten()` | a film starts or ends, and its start clears the waiting presses; how often the runtime has cleared them |
+| | `port_gamepad_down(text, size)`, `port_gamepad_seat(port)` | the buttons that the game sees as held, in words; the game's port for a claimed port |
+| | `port_gamepad_touch(port, touch)`, `port_gamepad_tilt(...)` | a phone: whether the next stick positions come from touch controls; how far the view turns as the player tilts it |
 | | `port_gamepad_stop_rumble()` | all motors off. The runtime calls it as the program ends through `exit`, and from then on they stay off |
 | | `port_evdev_attach(fd)` | Linux: hands the backend an open stream of input events |
 | | `port_windows_gamepad_library()`, `port_windows_gamepads_motors_off()` | Windows: the library that was loaded; the motors off for a crash, which waits only briefly for a lock that the crashed thread may hold |
@@ -57,10 +62,12 @@ include the headers alike. Each header's comments have the details.
 | | `port_host_player_unread()` | 1 where nobody reads the standard error, on Windows always 0 |
 | | `port_host_player_no_window(why)` | the window could not be opened ([No window to open](linux.md#no-window-to-open)) |
 | `host_waits.h` | `port_host_game_waits(out)` | call from the game's thread. The first call starts counting waits in `SwitchToThread` loops. Each call gives the totals in nanoseconds, by kind of file work, and the processor time spent waiting |
+| `host_waits.h` | `port_host_disk_away()`, `port_host_disc_wait(wait, error)`, `port_host_disc_wait_left(wait)` | whether a call of the game's waits for a disk that is away; what host code does after it could not read a file of drive `d:` (the film player): try again, ask once more or give up ([When a drive fails](files.md#when-a-drive-fails)) |
 | `host_faults.h` | `port_sse_fixup_install()`, `port_sse_fixup_count(places)` | the fix-up in front of whatever handles faults; its counts. Code that sets a SIGSEGV action of its own calls the first again after it |
 | | `port_host_fault_stack()` | Linux: a signal stack for the calling thread. **Host code calls it first in each thread it starts with `pthread_create`** |
 | | `port_host_interrupt()`; `port_host_end_limit(status)` | ends the run as Ctrl+C does; x86 Linux: an end by `exit` that is about to begin gets its 15 seconds |
 | | `port_fault_thread_place(context)`; `port_windows_threads_places()` | [A game that shows no new picture](crashes.md#a-game-that-shows-no-new-picture): the calling thread's place, from a signal handler on Linux; every thread's on Windows |
+| | `port_fault_last_words()` | x86 Linux: a crash's last line, for a handler that has written a long report of its own |
 | `host_settings.h` | `port_setting(name)`, `port_setting_off(name)`, `port_setting_on(name)`, `port_setting_number(name, usual)` | the value after `settings.c` has read the settings file, or null for an empty or missing value. `_off` tests for `0`, `_on` for `1`. `_number` reads a whole number or returns `usual` |
 | `host_wave.h` | `port_host_wave_calls(library)` | Windows: the system's calls for sound in and out, loaded once for the sound output and the voice headset |
 

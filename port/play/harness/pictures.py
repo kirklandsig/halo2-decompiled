@@ -28,7 +28,7 @@ def bmp_pixels(path):
     return width, abs(height), rows[::-1] if height > 0 else rows
 
 
-def frame_numbers(path):
+def picture_counts(path):
     """Return the frame size, pixel and nonblack pixel counts, distinct colours up to 65536, and CRC.
     The colour counts use three bytes per pixel. The CRC covers all four."""
     width, height, rows = bmp_pixels(path)

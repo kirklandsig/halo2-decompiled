@@ -119,15 +119,9 @@ void sound_sum_add(struct sound_pair *sum, const struct sound_pair *in, unsigned
 void sound_sum_add_middle(struct sound_pair *sum, const struct sound_pair *in, unsigned frames,
                           const struct path_gain *gain, int low_frequency)
 {
-    double unit = gain->done < gain->total ? 1.0 / gain->total : 0;
+    const struct path_gain own = *gain;
     for (unsigned i = 0; i < frames; ++i) {
-        struct sound_pair scale = gain->to;
-        unsigned frame = gain->done + i;
-        if (frame < gain->total) {
-            double back = glide_back(frame, gain->total, unit);
-            scale.left = glide_gain(gain->from.left, scale.left, back);
-            scale.right = glide_gain(gain->from.right, scale.right, back);
-        }
+        struct sound_pair scale = gain_at(&own, i);
         double mean = (in[i].left * scale.left + in[i].right * scale.right) * 0.5;
         if (low_frequency)
             sum[i].right += mean;

@@ -5,12 +5,7 @@
 #include <string.h>
 #include "check.h"
 
-/* Each row holds 15 inputs and 13 console results in the field order below.
-   The console takes the square root of the sum of the two squares before rounding that sum to float.
-   Some lengths use an unrounded y difference in one factor of the square. The corner choice also
-   depends on comparing unrounded path lengths. The port rounds some of these lengths and differences where
-   the source stores them, and all of them without optimization. Its results may be off by the steps in
-   port_paths_off, where U marks those of the unoptimized port alone. */
+/* The inputs at the start of each row of port_paths, in the order of its numbers. */
 struct s_port_path_inputs
 {
 	point2f corners[2], center, previous;
@@ -34,6 +29,10 @@ enum { k_path_inputs = 15, k_path_results = 13 };
 static_assert(sizeof(s_port_path_inputs) == k_path_inputs * sizeof(real), "path inputs must be consecutive");
 static_assert(sizeof(s_port_path_results) == k_path_results * sizeof(real), "path results must be consecutive");
 
+/* Each row holds 15 inputs and 13 console results, as the bits of floats, in the field order of the two structs above.
+   The console takes the square root of the sum of the two squares before rounding that sum to float.
+   Some lengths use an unrounded y difference in one factor of the square. The corner choice also
+   depends on comparing unrounded path lengths. */
 static unsigned long const port_paths[][k_path_inputs + k_path_results] =
 {
 	{ 0xc0af67e9, 0xbe5bb4c1, 0xbf4beeb2, 0x3e1e756e, 0xc0dfe279, 0xbf892c4b, 0xbee45671, 0xc0d036ab,
@@ -58,7 +57,9 @@ static unsigned long const port_paths[][k_path_inputs + k_path_results] =
 	  0x3f7ff944, 0xbc6ae57a, 0x3f7f9270, 0x3d6cbf7e, 0x401666b5 }
 };
 
-/* How many steps of its last digit each result may be off. The fifth of the fourth row, 0.023, is the difference of two
+/* How many steps of its last digit each result may be off. The port rounds some of the lengths and differences that
+   the console keeps unrounded where the source stores them, and all of them without optimization. U marks the steps
+   of the unoptimized port alone. The fifth of the fourth row, 0.023, is the difference of two
    numbers near 1.5: one step of theirs is 64 of its own. */
 #define U PORT_UNOPTIMIZED
 static int const port_paths_off[][k_path_results] =
@@ -83,9 +84,9 @@ real vector2f_signed_angle_between(vector2f const *a, vector2f const *b) { retur
 
 static s_obstacle_list port_obstacles;
 
-/* The choice between the two mirrored paths, which are equally long, given the console's. The console and the optimized port
-   keep the right one's differences unrounded. An unoptimized port rounds both alike, so there the right one is never the
-   shorter. */
+/* Returns the corner to expect for the two mirrored paths, which are equally long. The argument is the console's corner.
+   The console and the optimized port keep the right path's differences unrounded, so either path can come out shorter.
+   An unoptimized port rounds both alike, so there the right one is never the shorter, and a tie goes to the left. */
 static real port_expected_mirrored(real console)
 {
 #ifdef __OPTIMIZE__

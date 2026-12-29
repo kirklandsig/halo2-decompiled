@@ -45,7 +45,8 @@ static const struct pulse_call calls[] = {
 };
 
 static void *library;
-static int kept; /* the question loaded the library, or could not: the open takes that (output_linux.h) */
+static int kept; /* 1 after sound_pulse_speakers has tried to load the library. The next load
+                    then takes that result, even a failed one (output_linux.h). */
 static struct pulse_server server;
 /* When the last frame written will have been played, on the steady clock in
    microseconds; 0 until the server has told it. */
@@ -137,11 +138,12 @@ unsigned sound_pulse_speakers(void)
    (sound_host_reserve), so the queue's own idle time tells when the
    server ran dry. */
 
-/* Updates the estimated time when the last frame plays if the timing
-   query succeeds. Clears the outstanding request even if the query fails.
-   Add the reported delay to the time of the request. The delay applies
-   then or shortly afterward, but the answer may wait until a write or
-   the final drain runs the loop. The library's estimate between answers
+/* Takes the server's answer to ask_timing. If the query succeeded, sets
+   PLAYED_AT, the time at which the last frame will have been played.
+   Clears ASKED_AT either way, so the next query can go out.
+   PLAYED_AT is the time of the request plus the reported delay. The delay
+   applies then or shortly afterward, but the answer may wait until a write
+   or the final drain runs the loop. The library's estimate between answers
    can drift by tens of milliseconds when the server takes large groups
    of frames, as PipeWire does. */
 static void timing_told(struct pa_stream *playing, int good, void *unused)
@@ -207,8 +209,7 @@ static void pulse_finish(int played)
     unload();
 }
 
-const struct sound_host sound_pulse_host = {"pulse", pulse_play, pulse_finish, sound_host_reserve, sound_host_reserve,
-                                            pulse_holding};
+const struct sound_host sound_pulse_host = {"pulse", pulse_play, pulse_finish, 1, sound_host_reserve, pulse_holding};
 
 /* Makes the stream on a server that has answered, and waits until it can
    play. Six speakers name their positions in output.h's order; the pair

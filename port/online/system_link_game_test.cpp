@@ -80,6 +80,7 @@
    joined                  a client's join ends, whether it succeeds or fails
    CLIENT-voice-ready      a client's game has every member's player
    voice-lobby             the host tells everyone to talk
+   mute-from               the host says when the mute test in the lobby begins
    host-loaded, CLIENT-loaded   a copy has the map loaded
    host-samples, CLIENT-samples   a copy's player positions in each frame
    host-fire               what the host sees of the vehicle fire
@@ -120,9 +121,10 @@ static void menu(void)
 		frames(3000, NULL);
 }
 
-/* the last client of a game with the radio and two or more clients: its player goes to the second team
-   once the session has teams, as by the lobby's screen (set_team_choice_open
-   0x250cda) */
+/* Puts this copy's player on the second team, once, as the lobby's screen does
+   (set_team_choice_open 0x250cda). Does nothing until the session has teams, and
+   nothing at all unless this is the last client of a game with the radio and two
+   or more clients (radio_alone). to_the_map calls it in every frame. */
 static void radio_other_team(void)
 {
 	static bool done;
@@ -135,9 +137,11 @@ static void radio_other_team(void)
 	step("radio: this copy's player takes the second team (player_slot_send_session_record 0x18fe9e)");
 }
 
-/* the host and the clients, from the start of the countdown: to the map, the
-   frames in it, and the game's end, as far as the game goes. limit: how many
-   milliseconds the map may take to load */
+/* Plays one game on the host or on a client, from the start of the countdown to
+   the game's end. Waits for the map, runs the frames in it (in_the_map), checks
+   how far the session came, and then lets the late client in, a machine vanish
+   and the game end, as the settings ask. limit: how many milliseconds the map
+   may take to load */
 static void to_the_map(const char *directory, unsigned int limit)
 {
 	unsigned int start = port_link_test_milliseconds(), shown = 0;
@@ -233,7 +237,10 @@ static bool host_a_session(const char *directory)
 	return hosted->member_count >= members_expected;
 }
 
-/* the voice in the lobby, once the game sends it to everybody */
+/* The host's part of the talk in the lobby. Waits ten seconds at most until its
+   game counts every member as connected. Then it runs the voice test, the voice
+   mail, the mute test and the spoken file. Each of these returns at once when
+   its setting is off. */
 static void talk_in_the_lobby(const char *directory)
 {
 	/* a second for the others to hear of every member's headset. Then the talk
@@ -299,7 +306,9 @@ static void take_the_variant(void)
 	check(network_session_interface_set_variant(&variant), "the session takes the variant");
 }
 
-/* Starts the host's five-second countdown and allows 30 seconds to load the map. */
+/* Starts the host's five-second countdown and plays the game through to its end
+   (to_the_map). The map has 30 seconds to load. announcement is the step that is
+   printed, and expected says what the check of the countdown's start wants. */
 static void start_host_countdown(const char *directory, const char *announcement, const char *expected)
 {
 	step(announcement);

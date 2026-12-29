@@ -1,16 +1,16 @@
 # port/menus/scripts/end-link-three-results-guest.txt: a scripted gamepad
-# (port/runtime's format) for the second copy of a system link game of three
-# copies: the host's machine goes without a word while the results are up, and
-# the two others play again (run with end-link-three-results-host.txt and
-# end-link-three-results-third.txt at the same time: python3 port/menus/run.py
-# end-link-three-results-host end-link-three-results-guest
-# end-link-three-results-third --parallel). Its results stay up; the third
-# copy, which hosts and leads now, takes it back to the lobby, and it plays the
-# second game and leaves the lobby. Each step's comment names the screen the
-# press is meant for and, in brackets, the screen id the game source gives it,
-# with the row in focus; what stands in braces is a reading the runner makes
-# before the step (port/menus/README.md). Needs the player's executable for the
-# physics library's start-up values.
+# (port/runtime's format) for the second copy of a three-copy system link game. The host
+# disappears at the results (run with end-link-three-results-host.txt and end-link-three-results-third.txt).
+# python3 port/menus/run.py end-link-three-results-host end-link-three-results-guest end-link-three-results-third \
+#     --parallel --ready 90 --pace 0.15 --draw-frames 1s
+# The results stay up while the third copy takes over as host and leader.
+# The new leader takes both copies back to the lobby. This guest plays the second game
+# and then leaves the lobby.
+# Brackets give the screen ID and row in focus before the press. Without teams the results
+# open on page 2. {game ends WHY} checks the opening page. Right goes to page 3 and wraps
+# from page 6 to page 2. {page N} checks the page before the next press.
+# See port/menus/docs/measuring.md for the checks in braces.
+# Needs the player's executable for the physics library's start-up values.
 # menus: --seconds 2400 --tag menus-d --online-loopback 51600,51500,51700 --game-start --cache menus-game-d
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

@@ -1,6 +1,10 @@
-/* Replace reciprocal instructions in x86 assembly blocks. With
-   HALO2_PORT_RECIPROCAL=table patch the saved result register from
-   the table. Otherwise execute the instruction directly. */
+/* Routines that replace the approximate reciprocal instructions in the
+   game's x86 assembly blocks. The macros in msvc.h that begin with PORT_RSQRT
+   and PORT_RCP call them. With HALO2_PORT_RECIPROCAL=table a routine takes the
+   result from the tables in reciprocal.h, which is the same on every PC.
+   Otherwise it executes the instruction directly. The vector calls in
+   xmmintrin.h read the same setting. Start at PORT_RECIPROCAL_ROUTINE.
+   Part of msvc_runtime.c. */
 int port_reciprocal_by_table;
 
 __attribute__((constructor)) static void port_reciprocal_start(void)
@@ -10,8 +14,7 @@ __attribute__((constructor)) static void port_reciprocal_start(void)
 	port_reciprocal_by_table = wanted && !strcmp(wanted, "table");
 }
 
-/* The replacement must preserve all other registers and flags.
-   jecxz tests the setting without changing flags. */
+/* The x86 routines, and the C function that gives them the tables' results. */
 #if defined(__i386__)
 #include "../reciprocal.h"
 
@@ -61,6 +64,8 @@ void port_reciprocal_block(unsigned char *state, int instruction, unsigned opera
 #define PORT_TEXT(x) PORT_TEXT_(x)
 #define PORT_NAME(name) PORT_TEXT(__USER_LABEL_PREFIX__) #name
 /* Define a replacement routine for one x86 instruction.
+   The routine must preserve the flags and all registers except the result.
+   jecxz tests the setting without changing flags.
    The direct path runs the instruction in the second argument.
    The table path passes the third argument to port_reciprocal_block
    to select the operation. It calls C with an empty x87 stack and

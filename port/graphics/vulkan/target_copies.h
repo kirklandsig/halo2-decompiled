@@ -8,6 +8,8 @@
 
 static void port_vk_texture_layout(VkCommandBuffer commands, struct port_vulkan_texture *texture, uint32_t layout);
 
+enum { PORT_VK_LINEAR_ARGB8888 = 0x12, PORT_VK_LINEAR_XRGB8888 = 0x1e };
+
 /* what the copy holds: a colour target as it was before the draw; the targets that are a texture's levels; a depth
    buffer's words as colours; its depths as floats */
 enum { PORT_VK_COPY_TARGET, PORT_VK_COPY_LEVELS, PORT_VK_COPY_DEPTH, PORT_VK_COPY_RAW };
@@ -47,46 +49,27 @@ static struct port_vulkan_texture *port_vk_copy_make(struct port_sampler const *
 	if (!texture)
 		return NULL;
 	memset(texture, 0, sizeof(*texture));
-	memset(&image_info, 0, sizeof(image_info));
-	image_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-	image_info.imageType = VK_IMAGE_TYPE_2D;
-	image_info.format = kind == PORT_VK_COPY_RAW ? VK_FORMAT_R32_SFLOAT : VK_FORMAT_B8G8R8A8_UNORM;
-	image_info.extent.width = held->width;
-	image_info.extent.height = held->height;
-	image_info.extent.depth = 1;
+	image_info = port_vk_describe_image(kind == PORT_VK_COPY_RAW ? VK_FORMAT_R32_SFLOAT : VK_FORMAT_B8G8R8A8_UNORM,
+		held->width, held->height, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
 	image_info.mipLevels = levels;
-	image_info.arrayLayers = 1;
-	image_info.samples = VK_SAMPLE_COUNT_1_BIT;
-	image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
-	image_info.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-	image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-	image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-	memset(&view_info, 0, sizeof(view_info));
-	view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-	view_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
-	view_info.format = image_info.format;
-	if (kind == PORT_VK_COPY_RAW)
-		view_info.components.r = view_info.components.g = view_info.components.b = view_info.components.a =
-			VK_COMPONENT_SWIZZLE_R;
-	else if (format == 0x1e)
-		view_info.components.a = VK_COMPONENT_SWIZZLE_ONE;
-	view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-	view_info.subresourceRange.levelCount = levels;
-	view_info.subresourceRange.layerCount = 1;
 	if (!port_vk_image_make(&image_info, &texture->image))
 	{
 		memset(texture, 0, sizeof(*texture));
 		return NULL;
 	}
 	vkGetImageMemoryRequirements(port_vk_device, texture->image, &requirements);
-	view_info.image = texture->image;
-	if (!port_vk_allocate(&requirements, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &texture->memory) ||
-		vkBindImageMemory(port_vk_device, texture->image, texture->memory, 0) != VK_SUCCESS ||
+	view_info = port_vk_describe_view(texture->image, image_info.format, VK_IMAGE_ASPECT_COLOR_BIT);
+	view_info.subresourceRange.levelCount = levels;
+	if (kind == PORT_VK_COPY_RAW)
+		view_info.components.r = view_info.components.g = view_info.components.b = view_info.components.a =
+			VK_COMPONENT_SWIZZLE_R;
+	else if (format == PORT_VK_LINEAR_XRGB8888)
+		view_info.components.a = VK_COMPONENT_SWIZZLE_ONE;
+	if (!port_vk_allocate_and_bind_image(texture->image, &requirements, &texture->memory) ||
 		port_vk_create_view(&view_info, &texture->view) != VK_SUCCESS)
 	{
 		vkDestroyImage(port_vk_device, texture->image, NULL);
-		if (texture->memory)
-			vkFreeMemory(port_vk_device, texture->memory, NULL);
+		PORT_VK_DESTROY_AND_CLEAR(vkFreeMemory, texture->memory);
 		memset(texture, 0, sizeof(*texture));
 		return NULL;
 	}
@@ -102,12 +85,12 @@ static struct port_vulkan_texture *port_vk_copy_make(struct port_sampler const *
 	texture->layers = 1;
 	texture->layout = VK_IMAGE_LAYOUT_UNDEFINED;
 	texture->bytes = (size_t)requirements.size;
-	port_vk_texture_held(texture);
+	port_vk_texture_bytes_add(texture);
 	return texture;
 }
 
 /* Reuse a matching copy or make room for one. Return NULL if allocation fails. */
-static inline __attribute__((always_inline)) struct port_vulkan_texture *port_vk_copy_texture(
+PORT_VK_INLINE struct port_vulkan_texture *port_vk_copy_texture(
 	struct port_sampler const *s, struct port_vulkan_image const *held, uint64_t draw, DWORD format, int kind)
 {
 	struct port_vulkan_texture *texture = port_vk_copy_kept(s, held, kind);
@@ -123,7 +106,7 @@ PORT_VK_INLINE void port_vk_copy_read(struct port_vulkan_texture *texture, uint6
 
 /* Returns 1 if another stage of this draw already checked or made this copy of the image.
    An unchanged depth image can use a copy from an earlier draw. */
-static inline __attribute__((always_inline)) int port_vk_copy_used_by_draw(struct port_vulkan_texture const *texture,
+PORT_VK_INLINE int port_vk_copy_used_by_draw(struct port_vulkan_texture const *texture,
 	struct port_vulkan_image const *held, uint64_t draw)
 {
 	return texture && texture->snapshot_of == held && texture->snapshot_at == draw && texture->used_at == draw;
@@ -151,10 +134,10 @@ static void port_vk_copy_level(struct port_vulkan_image *image, struct port_vulk
 		VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
 }
 
-/* a render target read as a texture by a draw into that same target, as once a frame in the menus: the
-   game draws over the back buffer with the back buffer's own pixels on a stage. The card copies the
-   image, as it is before the draw, into one kept for each size and format, and the draw reads that.
-   NULL when it could not be made (the caller then goes through the memory) */
+/* Returns a copy of the draw's own target as it is before the draw, for the draw to read as a texture.
+   NULL when it could not be made (the caller then goes through the memory).
+   The card copies the image into one kept for each size and format. The menus need this once a frame: the
+   game draws over the back buffer with the back buffer's own pixels on a stage */
 static struct port_vulkan_texture *port_vk_target_snapshot(struct port_sampler const *s,
 	struct port_vulkan_image *held, uint64_t draw, DWORD format)
 {
@@ -218,27 +201,32 @@ static struct port_vulkan_texture *port_vk_target_levels(struct port_sampler con
 	return texture;
 }
 
-/* reads of a depth buffer's words, and of a shadow map's raw depths, for the notes
-   (port_vulkan_depth_colour_counts, port_vulkan_shadow_raw_counts) */
+/* How the reads of depth images were served, counted for the notes (port_vulkan_depth_colour_counts,
+   port_vulkan_shadow_raw_counts). */
+enum { PORT_VK_READ_WORDS, PORT_VK_READ_RAW, PORT_VK_READ_KINDS };
 static struct
 {
 	unsigned long made, left, again;   /* made on the card, left to the way through the memory, made at an earlier draw */
-} port_vk_depth_reads_of[2];
+} port_vk_depth_read_counts[PORT_VK_READ_KINDS];
 
-/* A depth buffer read as a 32-bit colour texture, as a draw of the menus does once a frame. Each texel
-   is the depth buffer's word there (PORT_DEPTH_WORD): the stencil is its blue, the depth's three bytes
-   are its green, red and alpha. The card makes the words itself (card_words.h) and copies them into an
-   image kept for each depth buffer and format. A shadow map's raw depths are made the same way. NULL
-   when it cannot be done here (the caller then takes the way through the memory) */
+/* Returns a texture that the card makes from a depth image: the depth buffer's words as 32-bit colors, or a
+   shadow map's raw depths as floats where format is PORT_SHADOW_FORMAT. NULL when it cannot be done here
+   (the caller then takes the way through the memory).
+   A color texel is the depth buffer's word there (PORT_DEPTH_WORD): the stencil is its blue, the depth's
+   three bytes are its green, red and alpha. A draw of the menus reads such a texture once a frame. The card
+   makes the words or depths itself (card_words.h) and copies them into an image kept for each depth buffer
+   and format, which serves again until the depth image changes */
 static struct port_vulkan_texture *port_vk_depth_colour(struct port_sampler const *s,
 	struct port_vulkan_image *held, uint64_t draw, DWORD format)
 {
-	int const raw = format == PORT_SHADOW_FORMAT, kind = raw ? PORT_VK_COPY_RAW : PORT_VK_COPY_DEPTH;
+	int const raw = format == PORT_SHADOW_FORMAT;
+	int const kind = raw ? PORT_VK_COPY_RAW : PORT_VK_COPY_DEPTH;
+	int const read_kind = raw ? PORT_VK_READ_RAW : PORT_VK_READ_WORDS;
 	struct port_vulkan_texture *texture;
 	VkBufferImageCopy region;
 	if (!port_vk_depth_words_ready(held))
 	{
-		port_vk_depth_reads_of[raw].left++;
+		port_vk_depth_read_counts[read_kind].left++;
 		return NULL;
 	}
 	texture = port_vk_copy_texture(s, held, draw, format, kind);
@@ -253,7 +241,7 @@ static struct port_vulkan_texture *port_vk_depth_colour(struct port_sampler cons
 	if (texture->snapshot_of == held && texture->snapshot_changes == held->changes)
 	{
 		port_vk_copy_read(texture, draw);
-		port_vk_depth_reads_of[raw].again++;
+		port_vk_depth_read_counts[read_kind].again++;
 		return texture;
 	}
 	port_vk_copy_region(held, &region);
@@ -270,7 +258,7 @@ static struct port_vulkan_texture *port_vk_depth_colour(struct port_sampler cons
 	texture->snapshot_changes = held->changes;
 	port_vk_copy_read(texture, draw);
 	port_vk_pixel_count[PORT_VKP_TARGET_READS]++;
-	port_vk_depth_reads_of[raw].made++;
+	port_vk_depth_read_counts[read_kind].made++;
 	return texture;
 }
 

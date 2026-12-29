@@ -129,8 +129,9 @@ static void stand_in_listed(void *stream, stand_in_waits *waits)
 	pthread_mutex_unlock(&stand_in_clock_lock);
 }
 
-/* 1: the clock stands still from now on, for stand_in_go_on to move. 0: it goes on
-   from there with the PC's, so that a stream which is to end does not wait for ever */
+/* Gives the streams' clock to the test (1) or back to the PC (0). With 1 it stands
+   still from now on, for stand_in_go_on to move. With 0 it goes on from there with
+   the PC's, so that a stream which is to end does not wait for ever. */
 void stand_in_clock(int tests)
 {
 	long long now = stand_in_time();

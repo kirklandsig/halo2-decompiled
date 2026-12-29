@@ -50,8 +50,8 @@ def host_symbols(libraries, *options):
 
 
 class Host:
-    """Names the host's 32-bit runtime (shared libraries) and the compiler's support files (static libraries, start-up
-    objects) define."""
+    """The names that the PC's 32-bit files define. runtime holds those of the shared libraries. helper holds those of
+    the compiler's support files, which are static libraries and start-up objects."""
 
     SHARED = HOST_SHARED
     STATIC = ("libgcc.a", "libgcc_eh.a", "libc_nonshared.a", "crt1.o", "crti.o",

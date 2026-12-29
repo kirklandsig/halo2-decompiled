@@ -7,14 +7,17 @@
    data, and reads the push buffer (graphics_push.c there).
 
    Every value below was read from the game's own compiled code (the
-   matched function named beside it). Where the game's build folds a value
+   game function that shows it is named beside it). Where the game's build folds a value
    away, the value is the port's own choice and says so. */
 #ifndef PORT_GRAPHICS_PUSH_H
 #define PORT_GRAPHICS_PUSH_H
 
 /* ---- push buffer words ---- */
 
-/* a method word: the count from bit 18 up, added to the method's address
+/* Builds a method word, which starts a command in the push buffer. A method
+   is the address in the graphics unit that takes the words after it.
+   The count says how many words follow.
+   The word is the count from bit 18 up, added to the method's address
    (effect_sprite_draw_quad builds 0x1a00 + slot * 16 with a count of 4 as
    (slot + 0x101a0) << 4, an add; immediate_draw_line_strip writes 0x41964 for one
    word at 0x1964) */
@@ -23,7 +26,9 @@
 /* the begin/end method: immediate_primitive_end writes 0x417fc, one word */
 #define D3DPUSH_SET_BEGIN_END 0x17fc
 
-/* the inline vertex array method and its no-increment flag: effect_sprite_draw_quad
+/* The inline vertex array method takes the words of vertices one after
+   another. With the no-increment flag every word goes to the same address.
+   Without it each word goes 4 bytes further on. effect_sprite_draw_quad
    writes 0x40201818 for eight words; the method sits below the count
    (bit 18), and bit 30 is the flag */
 #define D3DPUSH_INLINE_ARRAY 0x1818
@@ -63,7 +68,8 @@ extern DWORD D3D__TextureState[PORT_TEXTURE_STAGES][32];
 extern DWORD D3D__DirtyFlags;
 #define D3DDIRTYFLAG_TEXTURE_STATE_0 0x1
 
-/* the simple render states' method words, indexed by the render state:
+/* The method words that D3DDevice_SetRenderState_Simple takes to name a
+   render state, indexed by the render state:
    a constant table the game's build folds (sprite_set_default_states passes 0x40300
    for D3DRS_ALPHATESTENABLE's entry) */
 extern DWORD const D3DSIMPLERENDERSTATEENCODE[PORT_RENDER_STATE_COUNT];
@@ -124,9 +130,13 @@ typedef struct port_d3dstream_input D3DSTREAM_INPUT;
 extern "C" {
 #endif
 
-/* MakeSpace returns room for at least one segment of push buffer words.
-   BeginPush returns room for count words. Write the words there and
+/* MakeSpace returns room for at least one segment of push buffer words
+   (Direct3D_SetPushBufferSize sets the segment's size).
+   BeginPush returns room for count words. Both return NULL if there is no
+   device or no memory. Write the words there and
    pass EndPush the pointer just past the last word written.
+   SelectVertexShaderDirect and SetVertexShaderInputDirect keep the address
+   of the attribute table. It must stay valid while draws read it.
    The game compiles these four calls out of line with the argument
    counts shown here. */
 DWORD *WINAPI D3DDevice_MakeSpace(void);

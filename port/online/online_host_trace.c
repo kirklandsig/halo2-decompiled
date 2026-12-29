@@ -1,5 +1,8 @@
-/* port: the two traces for tests (PORT_ONLINE_TRACE and
-   PORT_ONLINE_TRACE_PACKETS; online_host.h has the form of their lines).
+/* port: writes the two traces for tests to the standard error.
+   PORT_ONLINE_TRACE turns on the online service trace: the game's online
+   service calls, each with the return addresses that led to it.
+   PORT_ONLINE_TRACE_PACKETS turns on the datagram trace: the datagrams the
+   port sends, reads or drops. online_host.h has the form of their lines.
    Host code, shared by every host (online_host.c). */
 
 #ifdef PORT_ONLINE_NATIVE
@@ -16,7 +19,7 @@
 /* ---- the online service trace ---- */
 
 static pthread_once_t port_net_trace_once = PTHREAD_ONCE_INIT;
-static int port_net_trace_state, port_net_packets_state;
+static int port_net_trace_state, port_net_packets_state;   /* 1 while the trace of calls, of datagrams is on */
 static unsigned int port_net_trace_start;
 
 static void port_net_trace_setup(void)
@@ -66,6 +69,8 @@ void PORT_NET_CALL port_net_trace(const char *name, const void *frame, unsigned 
 void PORT_NET_CALL port_net_trace_packet(int what, int s, const struct port_net_frame *frame,
 	const void *buffer, int length, const struct port_net_address *peer, int result)
 {
+	/* kinds is in the order of PORT_NET_FRAME_*, whats in the order of
+	   PORT_NET_TRACE_* (online_host.h) */
 	static const char *const kinds[] = { "?", "plain", "secure", "qos-probe", "qos-reply", "hello" };
 	static const char *const whats[] = { "send", "recv", "drop (no port header)", "drop (key not registered)",
 		"drop (no room for the sender)", "drop (unknown kind)", "drop (nothing after the header)",

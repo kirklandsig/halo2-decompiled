@@ -127,6 +127,10 @@ void port_save_say(const char *folder, const char *what);
 /* ---- what files.c asks the files about the saves ---- */
 
 int port_file_of_save(const char *host_path);
+/* For a file on u: that the game is about to write, or that could not take its
+   place. If it belongs to a save that the game has, and the save's name or own
+   file is gone, makes these anew: 1. Else 0 (save_known.c) */
+int port_save_bring_back(const char *host_path);
 /* Return a side file descriptor for a write, or -1 for the caller to
    open the file directly. Provide PORT_SAVE_PATH_SIZE bytes in newest.
    For a read-only open without truncation use newest, which may name a waiting

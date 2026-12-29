@@ -1,4 +1,4 @@
-// A key of a controller or of the phone, with Android's codes for those that the app looks at.
+// A key of a controller or of the phone, with Android's codes for those that the app or its tests look at.
 package android.view;
 
 public class KeyEvent {

@@ -80,7 +80,7 @@ static struct port_vk_drawn
 static int port_vk_drawn_count, port_vk_drawn_room;
 static int port_vk_level_seen = -1;      /* the level that is there: its place in port_vk_levels_seen */
 
-/* a shape's place there, a new one's too; -1 without the memory for it */
+/* Returns a shape's place in port_vk_drawn, and adds a new shape first. Returns -1 without the room or the memory for it */
 static int port_vk_drawn_of(struct port_vk_shape_record const *record)
 {
 	uint32_t const hash = port_vk_key_hash(record, sizeof(*record));
@@ -118,8 +118,10 @@ static int port_vk_drawn_before(uint32_t open_shape_hash)
 	return 0;
 }
 
-/* a draw's end: its pipeline is used by the submission now recorded (a
-   long draw may lie in several: the last) */
+/* Notes that the table's entry at index is used now: by the submission being
+   recorded, in this second and at this present, and by the level that is there.
+   Called for a new entry, for one that draws with its open shape's pipeline, and
+   at a draw's end (a long draw may lie in several submissions: the last) */
 static void port_vk_pipeline_used(int index)
 {
 	struct port_vulkan_pipeline *entry = &port_vk_pipeline_table[index];
@@ -176,8 +178,8 @@ static void port_vk_refusals_forget(void)
 	}
 }
 
-/* one made ahead that no draw took goes: its place on the list. 1 when it was
-   there */
+/* Destroys the pipeline made ahead at index on the list of shapes, which no draw
+   took. Returns 1 when it was there, else 0 */
 static int port_vk_shapes_give(int index)
 {
 	VkPipeline pipeline = VK_NULL_HANDLE;
@@ -206,8 +208,9 @@ static void port_vk_memory_back(void)
 #endif
 }
 
-/* the seconds' and the presents' numbers of draws, which the kept textures'
-   ages are counted by (port_vk_texture_over) */
+/* Counts a present, which came in this second of the clock. It also notes the
+   number of draws so far, for the last seconds and for the last two presents that
+   had any. The kept textures' ages are counted by these (port_vk_texture_over) */
 static void port_vk_present_counted(uint64_t second)
 {
 	if (second != port_vk_second)
@@ -313,8 +316,8 @@ static void port_vk_pipeline_give(int index)
 	port_vk_pipeline_remove(index);
 }
 
-/* those that are too many or too old go, at every sixteenth present (the
-   backend's lock held) */
+/* Counts a present and, at every sixteenth, gives back the pipelines that are too
+   many or too old, as the head of this file says (the backend's lock held) */
 static void port_vk_pipelines_give_back(void)
 {
 	int held, given = 0;

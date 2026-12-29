@@ -1,6 +1,8 @@
 // Compare five expressions that use square roots with the console's results.
 // The console keeps intermediate results unrounded unless the source asks for a store.
 // Also check that PORT_ROUNDED gives the same vector length as storing each product and sum as a float.
+// port/compat/game_tests.py requires a game file in each test, so that the rounding rules are found.
+// sound_speaker_gains.cpp is that file here. The test calls none of its functions.
 
 #include "../../../src/sound_speaker_gains.cpp"
 #include <string.h>
@@ -37,7 +39,8 @@ static unsigned long const port_roots[][19] =
 
 /* Returns whether PORT_ROUNDED gives a different vector length from rounding each product and sum
    with volatile stores, as sound_get_position_gain requires.
-   A separate function keeps the compiler from reusing products from the unrounded calculation. */
+   A separate function keeps the compiler from reusing products from the unrounded calculation.
+   The parentheses in (sqrt) skip the macro of port/compat/math.h, which works out its argument in double. */
 static __declspec(noinline) bool port_stored_sum_differs(real const *in)
 {
 	real volatile first = in[0] * in[0], second = in[1] * in[1], third = in[2] * in[2];

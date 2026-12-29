@@ -26,7 +26,8 @@ KEY_FRAME = 0x80       # high bit of the stream number
 PAYLOAD_LENGTH_16 = 0x80  # high two bits of the payload count
 # Where music_packets puts things in a packet of several payloads, and the bytes before each payload's data.
 PADDING_AT, FIRST_PAYLOAD, PAYLOAD_HEAD = 5, 14, 17
-OFFSET_AT = 2                   # the place of a payload's data in its block, behind the stream's and the block's number
+# In a payload's head the offset of its data in the block begins here, behind the stream's and the block's number.
+OFFSET_AT = 2
 FIRST_CUT, SECOND_CUT = 300, 500        # where "parts" cuts a block in three
 INTERLEAVED_S16, INTERLEAVED_FLOAT, PLANAR_S16 = "1", "3", "6"
 SETTINGS = bytes.fromhex("00880000170000000000")
@@ -91,6 +92,9 @@ def music_file(blocks, layout="whole", channels=2, rate=44100, span=1, kind=0x16
                settings=SETTINGS):
     """Return an ASF file as bytes. LAYOUT controls packet contents. SPAN sets the header's spread field.
     LASTS gives the playback duration in ms after subtracting LEAD_MS. Zero leaves the duration unspecified.
+    KIND is the format's tag. 0x161 is the game's music and the only one the port takes (music_kind in music.h).
+    The body of the "file" object holds the duration in 100 ns ticks at byte 40, LEAD_MS at 56, and the least and the
+    most bytes of a packet at 68 and 72. read_header in music.c looks for them there.
     """
     size = PACKET_BYTES[layout]
     packets = music_packets(blocks, layout, size)
@@ -148,6 +152,7 @@ def music_with_wrong_ends(blocks):
 def music_pairs(numbers, channels=2, lead_in=0):
     """Return the expected stereo samples as bytes. The decoder holds each block until the next one or the end.
     None inserts silence for a refused block without releasing the held block. The first LEAD_IN blocks are not heard.
+    The samples are those that known_sample in music_test_decoder.h gives.
     """
     out, held = array.array("h"), None
     for number in list(numbers) + ["end"]:
@@ -242,7 +247,7 @@ def music_cases(bench):
 
 
 def library_cases(folder, whole, sound, opened, silent):
-    """Test the search for libavcodec by version. Put a stand-in under each library name on the search path.
+    """Return the cases for the search for libavcodec by version. Put a stand-in under each library name on the search path.
     Each case makes just one version, or none, provide the decoder.
     """
     every = ("63", "62", "61", "60", "59", "58", "58.134")

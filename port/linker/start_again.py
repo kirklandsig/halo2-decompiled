@@ -27,7 +27,7 @@ START_OPTIONS = ("tag", "jobs", "compiler", "target", "game_opt", "port_opt", "o
                  "run", "port_root", "keep_run_files", "relink")
 START_SHAPE = ("compiler", "target", "game_opt", "port_opt", "online_native")      # of those, what the image depends on
 START_TOOLS = ("clang", "clang++", "g++", "objcopy", "nm", "readelf", "c++filt")   # and gnu_ld, llvm-undname
-START_TEXTS = (".md", ".txt", ".pyc")                              # words for people, and Python's own copies
+KEY_LEAVES_OUT = (".md", ".txt", ".pyc")      # endings start_key leaves out: words for people, and Python's own copies
 
 
 def start_key(asked, defaults, compile_cmd, root=None):
@@ -48,7 +48,7 @@ def start_key(asked, defaults, compile_cmd, root=None):
         for folder, folders, names in os.walk(root / top):
             folders[:] = sorted(f for f in folders if f != "__pycache__")
             for name in sorted(names):
-                if os.path.splitext(name)[1] not in START_TEXTS:
+                if os.path.splitext(name)[1] not in KEY_LEAVES_OUT:
                     path = os.path.join(folder, name)
                     entries.append("%s\t%s" % (os.path.relpath(path, root), file_mark(path)))
     return hashlib.sha256("\n".join(entries).encode("utf-8", "surrogateescape")).hexdigest()
@@ -56,7 +56,7 @@ def start_key(asked, defaults, compile_cmd, root=None):
 
 def write_start_record(out, key, image, **notes):
     """Writes the start's record after the program. Flush both to disk before replacing the old record in one step."""
-    tools_state()                                 # the tools' marks from before the first compile (READ)
+    tools_state()                                 # fills READ for tool_files; marks from before the first compile stay
     with open(image, "rb") as f:
         os.fsync(f.fileno())
     part = out / (START_RECORD + ".part")
@@ -69,17 +69,21 @@ def write_start_record(out, key, image, **notes):
 
 
 class EarlyRun(object):
-    """A program started before link.py's own steps: its process, its start, its folder, its drives (run_root's answer), its
-    interrupt notes, the readers of its streams, and the record of the link that made it."""
+    """A program started before link.py's own steps.
+    proc is its process and t0 its start by time.monotonic. drives is run_root's answer: the drives'
+    folder, the names it held before and what the report calls it. notes is its InterruptNotes. streams holds the readers
+    of its two streams. kept is the start record of the link that made it."""
 
     def __init__(self, args, out, image, kept):
         self.kept = kept
-        self.rdir = out / "run"
-        fresh_folder(self.rdir)
-        self.root = run_root(args.port_root, self.rdir)
+        folder = out / "run"
+        fresh_folder(folder)
+        self.drives = run_root(args.port_root, folder)
         self.notes = InterruptNotes()
         try:
-            self.proc = started_image([str(image)], self.rdir, dict(off_the_network(os.environ), HALO2_PORT_ROOT=str(self.root[0])))
+            root, _, _ = self.drives
+            env = dict(off_the_network(os.environ), HALO2_PORT_ROOT=str(root))
+            self.proc = started_image([str(image)], folder, env)
         except BaseException:
             self.notes.close()
             raise
@@ -102,7 +106,7 @@ class EarlyRun(object):
 EARLY = []                      # this link's EarlyRun, for the end of link.py
 
 
-def early_start(args, out, key):
+def run_from_record(args, out, key):
     """The EarlyRun of the program the tag's last link left, or None if the checks or start fail.
     Starting it deletes the previous run folder."""
     image = out / "image-run.elf"
@@ -123,16 +127,16 @@ def start_early(link):
     Delete the record if the program does not start early."""
     args = link.args
     link.start_key = start_key(args.asked, args.defaults, link.compile_cmd)
-    link.early = early_start(args, link.out, link.start_key) if not args.relink else None
+    link.early = run_from_record(args, link.out, link.start_key) if not args.relink else None
     if link.early is not None:
         link.start_attempted = True
-        SAID_MOST[0] = 0            # its player has no use for the link's steps
+        SAID_MOST[0] = 0            # 0 silences say(): the program's player has no use for the link's steps
     else:
         (link.out / START_RECORD).unlink(missing_ok=True)
 
 
 def check_early(link):
-    """If any object needs rebuilding after an early start, warn the player and discard the start record.
+    """If any object was rebuilt after an early start, warn the player and discard the start record.
     The running game keeps the previous program until the next start."""
     other = [r["file"] for r in link.everything if not r.get("reused")]
     if link.early is not None and other:

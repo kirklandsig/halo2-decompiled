@@ -87,7 +87,7 @@ def quit_dialogs(path, pad=1):
 
 
 def dialogs_end(dialogs):
-    """The second of the last quit dialog's closing or taking press."""
+    """Return when the last of DIALOGS (from quit_dialogs) is closed or taken, in seconds from the level's start."""
     return max(at for _, _, at in dialogs)
 
 
@@ -114,7 +114,8 @@ def third_joins_first(second, third):
 
 
 def second_pad_signs_in(path, before):
-    """The second gamepad of PATH's copy signs in, with a new profile, before that second."""
+    """Check that the second gamepad of PATH's copy signs in with a new profile before BEFORE, a time in seconds from
+    the script's start."""
     signs = [step["time"] for step in presses(steps_of(path))
              if step.get("pad", 1) == 2
              and expected_screen(step["note"]) in (CHOOSE_PROFILE, PROFILE_NAME_KEYBOARD)]
@@ -335,7 +336,8 @@ def lead_and_two_player_games_keep_their_order():
 def lead_goes_there_and_back(host, second, third):
     """In the lobby: the host makes the second copy the leader; that one, 25 s later at least, asks for the host to lead
     again (the second entry of its list: the host's player); the host gives the lead to the second copy once more, which
-    then asks for the third; each time 25 s after the step before at least. The third copy starts the game."""
+    then asks for the third; each time 25 s after the step before at least. The third copy starts the game.
+    The A on the second entry follows the move down within 4 s, since a list can change under the focus."""
     joined, _ = third_joins_first(second, third)
     host_opens = menu_seconds(host, LOBBY, "b-button", "squad leader")
     host_hands = menu_seconds(host, SQUAD_LEADER, "a-button", "leader")
@@ -701,9 +703,10 @@ def link_games_keep_their_order():
     (game-link-three-host, -guest, -third): both guests pick the next team (A on change teams, 0xc6) before the second
     copy quits, the second copy quits 60 s before the third at least (the game goes on between: team 1 keeps the third
     copy's player), the host never quits, and its B on the post-game statistics comes 60 s after the third copy's quit
-    at least (the finish countdown takes some 14 s). The host's quit with one guest (game-link-host-quits,
-    game-link-guest-takes-over): the guest's B on the post-game statistics comes 60 s after the host's A on its quit
-    dialog at least (the take-over, then the finish countdown, 16.2 s, then the statistics). The host's quit with two
+    at least (the finish countdown takes 7 s on the game's clock and can take longer on the run's). The host's quit with
+    one guest (game-link-host-quits, game-link-guest-takes-over): the guest's B on the post-game statistics comes 60 s
+    after the host's A on its quit dialog at least (the take-over, then the finish countdown, then the statistics).
+    The host's quit with two
     guests (game-link-three-quit-host, -guest, -third: the third copy, the first to join, takes the session over and
     keeps the lead, the host's part may go on to the second copy): each guest closes its first pause screen 5 s before
     the quit at least (the take-over's joining screen takes an open one down first), and its start after the quit comes
@@ -720,6 +723,7 @@ def link_games_keep_their_order():
         joined, joins = third_joins_first(second, third)
         start = menu_seconds(host, LOBBY, "a-button", "start entry")
         assert start and start[-1] >= joined + 60, (host, start, joins)
+    # The team game: both guests pick a team, then the second copy quits, then the third. The host stays.
     host, second, third = team
     leave = {}
     for path in (second, third):
@@ -732,10 +736,12 @@ def link_games_keep_their_order():
     back = in_game_seconds(host, POST_GAME_STATS, "b-button")
     assert back and back[0] >= leave[third][1] + 60, (back, leave)
     assert not in_game_seconds(host, CHOICE_DIALOG, "a-button"), "the hosting copy never quits the three-copy team game"
+    # The host quits with one guest, which takes the session over.
     host_q, guest_q = pair
     quit_time = host_quit_time(host_q)
     back = in_game_seconds(guest_q, POST_GAME_STATS, "b-button")
     assert len(back) == 1 and back[0] >= quit_time + 60, (back, quit_time)
+    # The host quits with two guests. The third copy takes the session over and ends the game.
     host_q, second, third = takeover
     quit_time = host_quit_time(host_q)
     for path in (second, third):

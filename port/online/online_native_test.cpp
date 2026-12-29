@@ -1,24 +1,35 @@
-/* port: This file tests the native network and voice calls in online_native.h
-   on the loopback interface. Start with main for the order of the checks.
-   Some checks are in the online_native_test_*.h files included below.
-   The test makes the calls as the game does. It checks start-up as
-   transport_start_network_libraries 0x8d840 makes it, the transport's datagram
-   endpoints (UDP and the voice-and-data kind), a TCP connection made without
-   blocking and watched with select as transport_endpoint_test_connection
-   0xb52b0 watches it, the reasons WSAGetLastError gives, the key, address and
-   connection calls, a peer's datagrams between two processes (a session's host
-   and a client joining it, each with its own port base) with the host finding
-   the client's console address and key identifier as transport_security_resolve_address
-   0x7ab60 does, quality-of-service probes (in one process and between the two)
-   read as network_qos.cpp reads them, what a stranger on the network can send
-   (made-up senders, answers to probes nobody asked it, more than the game can
-   read: outsiders), probes on a network that loses datagrams, the link going
-   down, and the voice engine driven as network_voice.cpp drives it, with the
-   scripted headset at both ends of one process. Built as a game file is built,
-   so every call goes through the decorated name a game object uses;
-   online_native_test_host.c plays the far end of the TCP connection and sets
-   the port's settings. build_test.py --native builds, links and runs it; it
-   prints one line per failed check and exits nonzero on any. */
+/* port: This file tests the native network, account and voice calls on the
+   loopback interface. online_native.h names the files that answer them.
+   Start with main for the order of the checks. Some checks are in the
+   online_native_test_*.h files included below.
+
+   The test makes the calls as the game does. It checks:
+   - start-up, as transport_start_network_libraries 0x8d840 makes it;
+   - the accounts, and a sign-in that finds no service;
+   - the transport's datagram endpoints (UDP and the voice-and-data kind);
+   - a TCP connection made without blocking and watched with select, as
+     transport_endpoint_test_connection 0xb52b0 watches it;
+   - the reasons WSAGetLastError gives;
+   - the key, address and connection calls;
+   - quality-of-service probes, in one process and between two, read as
+     network_qos.cpp reads them;
+   - a peer's datagrams between two processes: a session's host and a client
+     joining it, each with its own port base. The host finds the client's
+     console address and key identifier as transport_security_resolve_address
+     0x7ab60 does;
+   - what a stranger on the network can send: made-up senders, answers to
+     probes nobody asked it, more than the game can read (outsiders);
+   - probes on a network that loses datagrams;
+   - broadcasts, and which port bases they reach;
+   - the voice engine, driven as network_voice.cpp drives it, with the scripted
+     headset and then the sound headset at both ends of one process;
+   - a link with delay and loss (PORT_ONLINE_LAG), and the link going down.
+
+   It is built as a game file is built, so every call goes through the
+   decorated name a game object uses. online_native_test_host.c plays the far
+   end of the TCP connection and sets the port's settings. build_test.py
+   --native builds, links and runs the test. It prints one line per failed
+   check and exits nonzero on any. */
 
 #ifdef PORT_ONLINE_NATIVE
 
@@ -325,7 +336,9 @@ static void accounts(void)
 	four[1].xuid.qwUserID ^= 1;
 	check(FAILED(XOnlineLogon(four, NULL, 0, NULL, &task)) && task == NULL, "sign-in with a user not on the machine: a failure, no task");
 
-	/* an account at controller 1's place, the others cleared, as online_logon_add_user passes them */
+	/* an account at controller 1's place, the others cleared, as online_logon_add_user passes them.
+	   The services are two of the identifiers that online_get_service_ids 0x6c7a0 lists;
+	   XOnlineLogon does not read them */
 	memset(four, 0, sizeof(four));
 	memcpy(&four[1], &users[1], sizeof(four[1]));
 	DWORD services[2] = { 6, 0x14 };
@@ -440,15 +453,21 @@ static void addresses(void)
 	unknown_addresses();
 
 	/* 40 peers (cfgSecRegMax), not 41. The one above is asked for again: dropped, it would give its place away */
-	int made = XNetConnect(in) == 0;
+	int made = XNetXnAddrToInAddr(&peer, &kid, &kept) == 0;
+	IN_ADDR last = kept, result;
 	for (int i = 0; i < 64; i++)
 	{
 		XNADDR other = test_console_address(0x0a010000UL + (DWORD)i, 1234);
-		IN_ADDR result;
 		if (XNetXnAddrToInAddr(&other, &kid, &result) == 0)
+		{
 			made++;
+			last = result;
+		}
 	}
 	check(made == 40, "40 peers (transport_start_network_libraries's cfgSecRegMax), not 41");
+	const XNADDR late = test_console_address(0x0a020000UL, 1234);
+	check(XNetUnregisterInAddr(last) == 0 && XNetXnAddrToInAddr(&late, &kid, &result) == 0 && XNetGetConnectStatus(last) != 2,
+		"one whose connection the game has closed gives its place to a new one");
 
 	/* releasing the key drops its peers */
 	check(XNetUnregisterKey(&kid) == 0, "the key released");
@@ -641,7 +660,8 @@ static void client_joins(long s, const XNKID *kid, unsigned client_base)
 
 /* The host answers probes each frame until the client exits. Return the
    client's exit status, or -1 on failure. After about 60 seconds, stop
-   the client and return -1. */
+   the client and return -1. A status of -2 means that the client still
+   runs (port_test_wait_child). */
 static int serve_until_done(int child)
 {
 	int status = child > 0 ? -2 : -1;
@@ -881,8 +901,10 @@ static void voice_overflow(void)
 	printf("the stack overflow did not end the run%s\n", engine ? "" : " (no voice engine)");
 }
 
-/* A part that has one process and waits by port_test_sleep alone. Its seconds are the
-   test's: none of them passes while a busy PC holds the process up */
+/* Runs one part of the test with the clock that only port_test_sleep moves, and
+   then lets the clock go on with the PC's. So no time passes for the part while a
+   busy PC holds the process up. The part must have one process and wait by
+   port_test_sleep alone. */
 static void by_the_tests_clock(void (*part)(void))
 {
 	port_test_clock(1);

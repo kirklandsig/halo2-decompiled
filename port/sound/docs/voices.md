@@ -16,7 +16,9 @@ Talkers 0 to 15 are players. They start disabled and ignore samples until
 controller port. They start enabled. Each talker is mixed like a mono game
 sound through [its bins](mixing.md#levels-and-the-way-to-the-speakers).
 
-**Keeping a talk whole.** The game sends speech 12 times a second, several pieces of
+**Keeping a talk whole.** A *talk* is one stretch of a player's speech. It ends when the
+queue runs dry in a quiet moment, or stays dry for half a second after a break in a word.
+The game sends speech 12 times a second, several pieces of
 20 ms at a time, and it comes later than that when the network or one of the two
 programs was held up. So each talker has a queue:
 
@@ -41,7 +43,7 @@ but the one-second queue limit still applies.
 The numbers were tried on talks of 57 s with hardly a pause, sent as the game sends
 them over made-up networks:
 
-| Network | Breaks inside words | Sound that waits, on average |
+| Network | Breaks inside words, in one talk | Sound that waits, on average |
 | --- | --- | --- |
 | each send up to 5, 30 or 60 ms late | none, none, 0.2 in a talk | 0.09 s |
 | up to 100 ms late | 1.5 | 0.12 s |

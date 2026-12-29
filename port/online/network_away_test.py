@@ -86,6 +86,9 @@ def play(args, program, work):
 
 
 def play_on(args, program, work, holders):
+    """Starts both copies, waits until they have the map loaded, takes their
+    networks away in turn, then waits for their ends and judges what they
+    wrote. HOLDERS: each copy's network, by its name. Returns what play returns."""
     exchange = os.path.join(work, "exchange")
     os.makedirs(exchange)
     copies = []

@@ -61,9 +61,10 @@ class Ways:
 
 @check
 def plan_process():
-    """plan.py as a process, against a stand-in for port/online's classes: a way round a gap into a box, to a place, as near
-    as can be to one that cannot be reached, round a place that held the unit, and no way with no level loaded; and what can
-    be seen."""
+    """Run plan.py as a process, with PLAN_STAND_IN in place of port/online's classes, and check its answers.
+    The routes asked for lead round a gap into a box, to a place, to one that cannot be reached, round a place that
+    held the unit, and onto a saved route ("via"). With "near", the route ends as near as can be to the place that
+    cannot be reached. With no level loaded there is no route. The last requests ask what can be seen."""
     with scratch_folder(prefix="winplay-plan-") as folder:
         source = os.path.join(folder, "stand_in.py")
         with open(source, "w") as f:
@@ -77,7 +78,7 @@ def plan_process():
                   "via": [[2.75, 2.25, 0.5], [3.75, 4.25, 0.5], [4.25, 4.25, 3.0], [30.0, 4.0, 0.5]]}]
 
         def plans(loaded, requests):
-            # a file as the run's memory: the word at 8 says whether a level is loaded
+            # A file as the run's memory. The word at 8 (the symbol's address 4 plus "moved") says whether a level is loaded.
             with open(os.path.join(folder, "memory"), "wb+") as held_memory:
                 held_memory.write(struct.pack("<3I", 0, 0, loaded))
                 held_memory.flush()
@@ -98,6 +99,7 @@ def plan_process():
         # (the way's third place has no floor at its height, its fourth none at all)
         assert via["whole"] and via["via"] == 1 and geometry.flat(via["way"][-1], [3.75, 4.25]) < 0.3, via
         # Retry the destination that has no floor. With "near", the planner returns a route to the nearest reachable place.
+        # The start is 37.75 from the destination, so the route has to end nearer than that.
         nearest = plans(1, [dict(asked[2], near=True)])[0]
         assert nearest["way"] and not nearest["whole"] and nearest["why"] == "no floor at the place" and nearest["left"] == round(
             geometry.flat(nearest["way"][-1], asked[2]["to"]), 2) and nearest["left"] < 37.75, nearest
@@ -231,9 +233,12 @@ def plan_carried_floor():
 
 @check
 def way_file_check():
-    """The way file's check against a level with no game running (plan.py --check): the legs a planner finds no way for, or
-    only one much longer, by their numbers; the weapons lying within NEAR_WAY of a way, each at the leg that passes nearest,
-    and whether near enough for its rounds; a file's own frame turned to the world's. No level is read here."""
+    """Check the parts of plan.py --check, which tests a way file with no game running. No level is read here.
+    failed_legs() gives the numbers of the legs a planner finds no way for, or only one much longer.
+    world_ways() turns the places from the file's own frame to the world's.
+    passed_by() gives the weapons lying within NEAR_WAY of a way, each at the leg that passes nearest. One within
+    TAKEN_WITHIN is near enough for its rounds.
+    off_floor() gives the places at a floor's edge (True) and those with no floor under them (False)."""
     asked = []
 
     def answer(req):

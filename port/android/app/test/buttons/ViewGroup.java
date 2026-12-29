@@ -1,4 +1,4 @@
-// The parts that the page has added, in their order.
+// Stand in for a part of the page that holds others. children has them in the order in which the page added them.
 package android.view;
 
 import java.util.ArrayList;

@@ -16,7 +16,7 @@ def off_the_network(env):
     return {ONLINE_ADDRESS_SETTING: "off"}
 
 
-def pad_script(presses):
+def joined_presses(presses):
     """--press's values, each BUTTON@SECONDS[/HOLD] or a comma list, as one comma list."""
     return ",".join(p.strip() for v in presses for p in v.split(",") if p.strip())
 

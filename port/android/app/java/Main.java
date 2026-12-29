@@ -37,7 +37,7 @@ public final class Main extends Activity {
     private TextView status;
     private Button choose, chooseImage;
     private ProgressBar progress;
-    private File parent;
+    private File parent;        // the app's folder on the phone's storage, or null if there is none
     private Copy copy;
     private Uri playFrom;       // the disc image that the game plays from, or null for the copied files
     private boolean installed, busy;
@@ -87,6 +87,7 @@ public final class Main extends Activity {
         }
     }
 
+    // Reads the texts of the film decoder's licenses. Returns an empty text if this build has no decoder.
     private String decoderTexts() {
         StringBuilder text = new StringBuilder();
         char[] buffer = new char[4096];
@@ -156,6 +157,8 @@ public final class Main extends Activity {
         String installationStatus;
     }
 
+    // Looks on the worker for what the game can play from, then shows the result and the buttons.
+    // A pending message is shown once in place of the result.
     private void check() {
         parent = getExternalFilesDir(null);
         copy = null;
@@ -215,7 +218,8 @@ public final class Main extends Activity {
         }
     }
 
-    // What the game plays from this image: its name, its size and whether it has films.
+    // Opens the image and returns the page's words about it: its name, its size and whether it has films.
+    // Throws DiscImage.Unusable if the game cannot play from it.
     // copied: the files of an earlier copy are still on the phone.
     private String describe(Uri document, boolean copied) throws IOException {
         Bridge.load();
@@ -272,6 +276,8 @@ public final class Main extends Activity {
             release(previous);
     }
 
+    // Puts the unfinished copy into an edit of the preferences, or takes it out if tree is null.
+    // The caller saves the edit.
     private SharedPreferences.Editor saveUnfinished(String tree, Kind kind) {
         SharedPreferences.Editor edit = preferences.edit();
         if (tree == null)
@@ -315,6 +321,7 @@ public final class Main extends Activity {
 
     // Copies the game's files out of a folder or a disc image, or adds map packs to those that are there.
     // Checks the selection before replacing the saved request to resume a copy.
+    // picked: the player has just chosen the folder, so the app still has to keep the right to read it.
     private void copy(Uri tree, boolean picked, Kind kind) {
         copy = new Copy(parent);
         checking();
@@ -415,7 +422,8 @@ public final class Main extends Activity {
         playing = true;
         lastLog = "";
         File game = Copy.gameFolder(parent);
-        List<String> choices = new ArrayList<>(Arrays.asList(settings.forGame()));
+        String language = getResources().getConfiguration().getLocales().get(0).getLanguage();
+        List<String> choices = new ArrayList<>(Arrays.asList(settings.forGame(language)));
         if (playFrom != null)
             choices.addAll(Arrays.asList("HALO2_PORT_CONTENT", new File(game, GameFiles.content).getPath()));
         startActivityForResult(new Intent(this, Play.class).putExtra("game", game.getPath()).putExtra("image", playFrom)

@@ -1,7 +1,8 @@
 /* Stands in for the host's Vulkan loader and a graphics card that takes no
    time and draws nothing. Start at vkGetPhysicalDeviceProperties for the
    card the game sees. MAKES and DROPS handle objects that need only a
-   number. See answer for the visibility results the game reads back.
+   number. The function answer writes the visibility results that the game
+   reads back.
 
    Without a graphics card the Vulkan path is drawn by a driver that works on
    the processor. It takes the processors, the caches and the memory from the
@@ -23,8 +24,10 @@
      QUIET_LOG      a file with counts for the calls in PORT_VULKAN_CALLS
                     and the bytes that copies to images and between buffers
                     would move. The file is rewritten every 256 submissions.
-                    A normal exit writes it once more. The game exits at once
-                    without running its libraries' final functions.
+                    A normal exit writes it once more. The game ends by _exit
+                    (port/link/start.cpp), which does not run its
+                    libraries' final functions, so its log ends with
+                    the last rewrite.
 
    run.py --graphics quiet builds this file into the run's folder, which it puts
    first in the program's library path; small_pc.py does the same for Windows.
@@ -156,7 +159,7 @@ static uint64_t handle(void)
 
 struct memory { size_t size; void *at; };
 struct buffer { uint64_t size; struct memory *memory; uint64_t offset; };
-struct image { uint64_t size; uint32_t texel; };         /* its bytes, and those of one texel */
+struct image { uint64_t size; uint32_t texel; };         /* its bytes, and those of one texel: 4 for every format that vkCreateImage does not name */
 
 static int instance_place, physical_place, device_place, queue_place;
 

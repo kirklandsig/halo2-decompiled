@@ -15,7 +15,8 @@ makes the one file to send to a helper, version.txt and a text to read first.
 Nothing of the game's own files goes in: the player names the folder
 of their own copy. A program whose build has a name gives it to play.sh, which
 starts no program of another build.
-Hand the folder on as a .tar.gz, which keeps the marks of programs.
+If you hand the folder on, pack it as a .tar.gz, which keeps the files'
+permission to run as programs.
 """
 
 import pathlib

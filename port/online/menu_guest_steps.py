@@ -1,16 +1,26 @@
-"""port/online/menu_guest_steps.py: the steps of a plan (menu_plans.py) in which more
-gamepads sign in on a copy. menu_planner.py's Planner has them, and all that they
-keep is in it."""
+"""Sign extra gamepads into one copy for a plan from menu_plans.py.
+
+Start at guests_step for both guest sign-in and profile creation.
+Planner in menu_planner.py inherits these steps and keeps each guest's
+progress between calls."""
 from menu_plans import (CHANGE_WAIT, EDIT_SCREEN, END_SETTLE, GUESTS_MARK, GUEST_WAIT, PRESSES, PROFILE_DIALOGS,
                         PROFILE_NAME, SIGN_IN_SCREEN)
 from menu_screens import LOBBY_SCREEN, PROFILE_LIST, ProfileList, create_profile_position
 
 
 class GuestSteps:
-    """How a copy's guests come in, one after another."""
+    """How a copy's guests come in, one after another.
+
+    self.guest is the turn under way: [the guest, counted from 0, its phase,
+    when the phase began or last pressed, how many presses]. The phases are
+    "next" (the guest's turn starts), "asked" (it asked for the list of
+    profiles), "taken" (it pressed A on a profile), "named" (it accepted a
+    new profile's name) and "closing" (B closes the list or the edit menu)."""
 
     def guests_step(self, t, screens, history, settled, make):
         """Signs guests in or creates profiles for them, one guest at a time.
+        With MAKE each guest tries to create a profile from the sign-in screen.
+        Without it each takes the profile in focus from the lobby.
         Opening the list, accepting a name and closing a menu take at most
         PRESSES tries, CHANGE_WAIT apart. Closing still waits after the last try."""
         home = SIGN_IN_SCREEN if make else LOBBY_SCREEN
@@ -36,9 +46,8 @@ class GuestSteps:
 
     def guest_fails(self, t, how, words):
         guest = self.guest[0]
-        self.note(t, "guest %d: %s: the plan stops at step %d" % (guest + 1, words, self.index + 1))
+        self.give_up(t, "guest %d: %s" % (guest + 1, words))
         self.guest_outcomes.append((t, guest + 1, how))
-        self.halt()
 
     def guest_starts(self, t, screens, history, settled, make, home):
         """A guest picks up a gamepad and asks for the list of profiles."""

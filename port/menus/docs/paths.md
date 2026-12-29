@@ -46,6 +46,7 @@ all of this is true:
 - Where a picture was kept, at least one pixel in 300 is lit in the last picture before the
   next press. If the last menu screen went away, the runner also accepts a black picture
   followed by a lit one after the next press.
+- The game found its fonts. Without them it shows its screens with no text.
 - The last screen agrees with `--ends`, by default the main menu (0x6). `--ends any`,
   `--ends dashboard:REASON` and `{program stops}` skip this check.
 - Every measurement finished and passed.
@@ -142,6 +143,7 @@ ends with status 0 and the table names the reason.
 | `campaign-one` | a new campaign, its difficulty, the pause screen's five entries, save and quit, the saved game, the list of levels |
 | `campaign-two` | two players: the cooperative game's sign-in, its lobby with level and difficulty, each player's pause screen, quit |
 | `campaign-four` | the same with four players, which `HALO2_PORT_CAMPAIGN_PLAYERS=4` allows, up to the fourth player's way back to the last save |
+| `campaign-language` | a new campaign with the game in German and its speech in English: a player who has set nothing gets the spoken lines as text; the pause screen and its settings, save and quit |
 | `campaign-two-saves` | what is kept of one player's campaign and of one with two players |
 | `campaign-later` | a profile that has come to the tenth level (the runner puts it there): the list of ten levels, the tenth from its start and its saved game, the ninth from its start and the save its own script makes |
 
@@ -247,7 +249,8 @@ FOLDER that is not there. Without a decoder the game skips its films: the table 
 `--pictures` holds each press until a picture is there that was begun after its screen had settled, and
 keeps that one as `PATH-LINE-SCREEN.bmp`. `pictures.py` matches pictures by path, script line and screen.
 It compares the writing line by line, since the backdrop moves. It checks up to three pairs
-per screen. A missing, cut or moved line can give a high score.
+per screen. A press in a level with no menu open keeps a picture of the level as screen 0x0. Such pairs
+are on the sheets only. A missing, cut or moved line can give a high score.
 
 The status is 1 if **any** pair is DIFFERENT. A screen with pictures on one side alone is
 reported separately and does not fail the check. Check that there were pairs to compare even on status 0.

@@ -5,6 +5,10 @@ test program, the modes to run and the expected counts. The tests cover
 rectangles, stipple, depth, water, slanted texture reads, color programs,
 division and joined draws. run_sides_test checks both sides of a triangle
 and the gamma ramp in the frame file and the window.
+
+A mode named headless draws on the software path, and one named vulkan on the
+Vulkan backend. A vulkan mode with check in its name also compares each
+presented frame with the software path's.
 """
 
 import concurrent.futures
@@ -81,9 +85,11 @@ COMBINE_TEST = "combine_test.cpp"
 COMBINE_MODES = ("headless", "vulkan", "vulkan-check")
 COMBINE_FRAMES = 8
 
-# what hangs on a quotient of the pixel stage (division_test.cpp): places on the lines between texels, levels half-way
-# between two, a shadow at its own depth. The backend as it is, with the exact quotients a card gets, and as a card that
-# multiplies by the reciprocal; settled shapes, open ones, and the numbers from the uniform buffer
+# Pictures that a small error in a division of the pixel stage can change (division_test.cpp): places on the lines
+# between texels, levels half-way between two, a shadow at its own depth, blends and combiner programs. Each of the
+# DIVISION_KINDS is one frame. The backend runs as it is, with the exact quotients a card gets, and as a card that
+# multiplies by the reciprocal. That last way also runs with settled shapes (one pipeline for each state), with the
+# numbers from the uniform buffer, and with the check.
 DIVISION_TEST = "division_test.cpp"
 DIVISION_KINDS = 14
 DIVISION_MODES = {"headless": None, "vulkan": {}, "vulkan-card": {"HALO2_PORT_VULKAN_DIVISION": "card"},
@@ -125,7 +131,8 @@ def backend_name(lines):
 
 
 def frames_checked(lines, missing=2):
-    """Read the frame counts and any draw counts. Supply zeros only if the line is missing."""
+    """Return the numbers of the "frames checked" line: frames compared, frames different and any draw counts.
+    Return `missing` zeros if the program printed no such line."""
     for line in lines:
         if line.startswith("frames checked "):
             return [int(n) for n in re.findall(r"\d+", line)]
@@ -144,7 +151,7 @@ def picture_checks(result, test):
     Depth prints that reason in its summary. The other tests print it after the individual failures.
     """
     name = test.removesuffix("_test.cpp")
-    checks = result["calls"].get(name, [])
+    checks = result["checks"].get(name, [])
     failures = ["  FAIL %s: %s" % (name, what) for state, what in checks if state != "PASS"]
     stopped = None
     if result["status"] != 0 or not result["done"]:
@@ -166,7 +173,8 @@ def picture_check_results(result, test, expected):
 def run_scene_test(objs, log, report, test, modes, expected, subject, summary):
     """Run a scene in each mode and return 0 if every run passes, or 1. A mode of the drawing backend is left out where there is
     no Vulkan. A run passes if it goes to its end with exit status 0, has exactly the expected number of checks, all of them
-    good, and no frame that differs. In the mode vulkan-check it also has to compare at least min_frames frames."""
+    good, and no frame that differs. In the mode vulkan-check it also has to compare at least min_frames frames.
+    expected is the pair (checks, min_frames). summary(lines, mode, good, failed) returns the run's line for the report."""
     checks, min_frames = expected
     status = 0
     for mode in modes:
@@ -346,7 +354,7 @@ def run_sides_test(objs, log, report):
     for mode, result in got.items():
         if mode.startswith("vulkan") and not vulkan:
             continue
-        checks = result["calls"].get("twosided", [])
+        checks = result["checks"].get("twosided", [])
         passed = sum(1 for state, _ in checks if state == "PASS")
         good += passed
         if passed != SIDES_CHECKS or result["status"] != 0:
@@ -361,8 +369,11 @@ def run_sides_test(objs, log, report):
 
 
 def run_spread_test(objs, log, report):
-    """spread_test.cpp in each of SPREAD_MODES; returns 0 when no frame of a run with the check differed and every run
-    makes the headless device's pictures, or those of one read where it asks for one"""
+    """Run spread_test.cpp in each of SPREAD_MODES and SPREAD_MEAN. Return 0 if all runs pass, or 1.
+    Vulkan modes are left out where there is no Vulkan. Each run must finish with all its frames, pass its own
+    checks and make the headless run's pictures, or the one-read run's where it takes one read. A Vulkan run must
+    leave no draw to the software path. A run with the check must compare every frame and find no difference.
+    The default and one-read runs must differ on every frame or on none."""
     status, pictures = 0, {}
     exe = build_test(SPREAD_TEST, objs, log)
     if exe is None:
@@ -407,7 +418,7 @@ def run_spread_test(objs, log, report):
         if pictures[mode] != pictures["one-read" if "one-read" in mode else "headless"][:frames]:
             status = 1
             report.append("  FAIL spread (%s): not the software path's pictures" % mode)
-        for state, what in [check for calls in result["calls"].values() for check in calls]:
+        for state, what in [check for group in result["checks"].values() for check in group]:
             if state != "PASS":
                 status = 1
                 report.append("  FAIL spread (%s): %s" % (mode, what))
@@ -466,7 +477,7 @@ def run_combine_test(objs, log, report):
 
 
 def run_division_test(objs, log, report):
-    """Run division_test.cpp and compare each kind of texture read with the headless run.
+    """Run division_test.cpp and compare the picture of each of its kinds with the headless run's.
     Skip unavailable Vulkan modes. Return 0 if all remaining runs finish successfully
     and match the reference pictures. Each Vulkan run must draw on the backend and
     leave no draws to the software path. The checked run must compare at least

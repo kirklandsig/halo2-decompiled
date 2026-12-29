@@ -1,5 +1,6 @@
-/* The tree tests write the same slot with each of the three command widths.
-   A walk carries four such slots down each branch. */
+/* Supplies the start of a made-up search tree, and the commands that set its first value, for the tree tests.
+   A search tree is a stream of commands. A walk through it carries four values, in slots 0 to 3, down each branch.
+   first_value writes slot 0 with each of the three command widths. */
 
 #include "../../../include/havok_tree_commands.h"
 #include "../network_limits/limits.h"

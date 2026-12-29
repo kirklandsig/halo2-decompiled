@@ -59,7 +59,9 @@ class Retreat:
         return None
 
     def retreat_wanted(self, second, u):
-        """Whether the unit is to go back now."""
+        """Whether the unit is to go back now: its shield is low by a fresh read, and no rule below keeps it here.
+        A unit on a run goes on, unless it is in the box of a cover line or the walk allows it the one retreat before
+        the run ("gives way")."""
         v = self.vital
         if self.running() and self.cover_near(u) is None and not self.kept.get("gives way") or v is None or \
                 v["max shield"] <= 0.0 or v["shield"] >= LEVEL_SHIELD_LOW or second - v["second"] > FRESH:
@@ -246,6 +248,8 @@ class Retreat:
         #   stand, body                 since when it stands at the end, and the body left as it began
         #   shown, rose                 the shield at the last read of the stand, and when it last rose
         #   cover, note                 the volume of the cover line it goes by, None along the track; its note in the report
+        #   most, held, left, told      kept by pushes_most() for the place gone to: the pushes allowed, those in a row that
+        #                               gained too little, and the distance left and the pushes made at its last look
         self.retreat = {"places": path, "at": 0, "tries": 0, "stand": None, "from": end, "body": v.get("body", 1.0),
                         "note": note, "walked": self.retreat["walked"] if self.retreat is not None else [],
                         "cover": None if cover is None else cover["volume"]}
@@ -297,5 +301,6 @@ class Retreat:
     def join_nearest(k, u):
         """Rejoin route K at the point nearest U in horizontal distance among points within WAY_HIGH in height.
         Leave the route unchanged if no such point is within WAY_JOIN."""
-        # Check reach after selection. A first distance of NaN leaves the retreat's route unchanged.
+        # Do not use nearby_places() here. A place that cannot be read has the distance NaN. When it comes first, it stays
+        # the nearest and the route is left as it is. nearby_places() would drop it and join another place.
         rejoin_way(k, places_at_height(u, k["places"]))

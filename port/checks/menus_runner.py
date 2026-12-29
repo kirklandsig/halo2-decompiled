@@ -30,7 +30,6 @@ WINDOWS_THREADS = checks.OUT / "menus-threads-windows"
 
 sys.path.append(str(RUNNER.parent))
 from runner import PLAYERS_GAME, windows_program as menus_windows  # noqa: E402
-from linker.common import DIFFER_STATUS  # noqa: E402
 from winplay import image  # noqa: E402
 
 
@@ -40,8 +39,7 @@ def build_windows(folder, threads):
     tag = "checks-" + folder.name
     status = subprocess.run([sys.executable, str(checks.LINK), *image.AS_PLAYERS_GET_IT, "--tag", tag, "--jobs", "6",
                              "--port-opt", image.DEFAULT_PORT_OPT, *options, "--windows"], cwd=checks.ROOT, env=env).returncode
-    # (port/link.py finds the detector's calls in the Windows form of some functions alone)
-    if status and not (threads and status == DIFFER_STATUS):
+    if status:
         return status
     lay_windows(folder, image.image_files(str(checks.ROOT / "build" / "port"), tag, menus_windows.WINDOWS_LIBRARY))
     return 0
@@ -64,7 +62,8 @@ def lay_windows(folder, made):
 
 
 def linux_words(group):
-    """port/menus/run.py's options for a group on a game with both checkers, or with the race detector."""
+    """port/menus/run.py's options for a group on a game with both checkers, or with the race detector. Also makes the folder
+    for the group's reports, and puts the compiler driver's setting into this process's environment, which the runner keeps."""
     threads = THREADS_SETTING in os.environ
     found = checks.settings(threads=True) if threads else checks.settings(address=True, undefined=checks.UNDEFINED_DEFAULT)
     folder = (THREADS if threads else FOLDER) / group

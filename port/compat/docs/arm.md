@@ -16,7 +16,8 @@ For build commands see [not_x86/README.md](../not_x86/README.md) and
 It replaces the block with a call to the corresponding C++ function in `x86_in_c.h`. For ARM targets the probe
 passes clang `-ivfsoverlay` so that it reads the changed copies. `--as-written` skips this step.
 
-An unknown block stops the build with its file and line. Add its replacement to `CALLS`. The build also stops
+`source.py` holds three lists: `CALLS`, `VOLATILE` and `KINDS`. An unknown block stops the build with its
+file and line. Add its replacement to `CALLS`. The build also stops
 if a pattern in `VOLATILE` or `KINDS` no longer matches exactly once. `VOLATILE` covers access to shared
 memory. `KINDS` corrects [calls that pass arguments or results differently on ARM](../not_x86/docs/finding_faults.md).
 Update the pattern if the source has changed.

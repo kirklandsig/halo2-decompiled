@@ -1,7 +1,8 @@
 /* port/runtime/host_faults.h
 
-   Host calls for handling faults, reporting stack overflows and ending
-   a run. On x86 the runtime also handles SSE instructions that fault
+   Host calls for handling faults, for reporting crashes, stack overflows
+   and a game that shows no new picture, and for ending a run.
+   On x86 the runtime also handles SSE instructions that fault
    because their memory operands are unaligned.
 
    On x86 Linux and Windows, sse_fixup.c installs the fix-up at startup.
@@ -27,7 +28,9 @@ extern "C" {
 /* Install the x86 fix-up ahead of other fault handlers. Each call checks
    HALO2_PORT_SSE_FIXUP. A value of "0" removes the fix-up.
 
-   On Linux, save the previous signal actions for faults the fix-up leaves
+   On Linux the same handler writes the runtime's crash report. So this call
+   installs or removes it for SIGSEGV, SIGBUS, SIGILL, SIGFPE and SIGABRT.
+   Save the previous signal actions for faults the fix-up leaves
    unhandled. Repeated calls preserve those actions. On Windows, install
    the fix-up as the first vectored exception handler.
 
@@ -50,8 +53,8 @@ unsigned long PORT_HOST_CALL port_sse_fixup_count(unsigned long *places);
    Return 1 on success. Return 0 on failure or when HALO2_PORT_FAULT_STACK
    is "0". Each call checks the setting. Repeated calls are safe.
 
-   On x86 Linux, sse_fixup.c also protects a page below each new alternate
-   stack and records the normal stack bounds to identify overflows.
+   On x86 Linux, fault_stack_linux.h also protects a page below each new
+   alternate stack and records the normal stack bounds to identify overflows.
    On ARM Linux, arm_faults.c supplies the alternate stack.
 
    On Windows, the startup code in windows/start_crash.h requests room
@@ -74,7 +77,7 @@ int PORT_HOST_CALL port_host_fault_stack(void);
    first if SIGINT is ignored. With the default action, port_files_finish
    waits up to three seconds for writes before the signal ends the process
    without running exit handlers. With a SIGINT handler, the call can
-   return. On x86, port_host_end_limit bounds that shutdown.
+   return, and port_host_end_limit bounds that shutdown.
 
    On Windows, windows/start_exit.h starts a thread that calls exit with
    status 0xc000013a. The caller continues while exit handlers run.
@@ -85,7 +88,7 @@ int PORT_HOST_CALL port_host_fault_stack(void);
    Any thread may call this. Do not call from a signal or exit handler. */
 void PORT_HOST_CALL port_host_interrupt(void);
 
-/* On x86 Linux, call this before exit to limit shutdown to 15 seconds.
+/* On Linux, call this before exit to limit shutdown to 15 seconds.
    A stalled exit handler would otherwise keep the game's folders locked.
    Only the first call starts the timer and sets the status.
 
@@ -93,29 +96,32 @@ void PORT_HOST_CALL port_host_interrupt(void);
    the supplied status. A status of -1 requests termination by SIGINT.
    Do not call from a signal handler.
 
-   sse_fixup.c supplies this call. On Windows, exit enforces the same
-   limit itself (windows/start_exit.h). */
+   program_end_linux.h supplies this call and the one above. On Windows,
+   exit enforces the same limit itself (windows/start_exit.h). */
 #ifdef __ELF__ /* Linux: a test for the game's msvc-elf target has no __linux__ */
 void PORT_HOST_CALL port_host_end_limit(int status);
 
-/* On x86 Linux, write a crash's last line. A signal handler that reports
-   a fault in many lines of its own calls this after them, since a player
-   in a terminal and a reader of the log see the end first. The line says
-   where the crash stands in words and names the file to send for help.
-   Nothing is written if the runtime has reported no crash.
+/* On x86 Linux, write one closing line after the report of a crash. It tells
+   the reader which line further up describes the crash in words. If
+   make-report.sh is beside the program, it also names the file to send for
+   help. A signal handler that reports a fault in many lines of its own calls
+   this after them, since a player in a terminal and a reader of the log see
+   the end first. Nothing is written if the runtime has reported no crash.
 
-   sse_fixup.c supplies this call. port/linker/missing_code.s makes it. */
+   fault_report_linux.h supplies this call. port/linker/missing_code.s makes it. */
 void PORT_HOST_CALL port_fault_last_words(void);
 
 /* On x86 Linux, write the calling thread's place and its callers for a
    game that shows no new picture (port/link/standstill.c). Call it from a
    signal handler with the interrupted context, the handler's third
-   argument. sse_fixup.c supplies it. */
+   argument. fault_report_linux.h supplies it. */
 void PORT_HOST_CALL port_fault_thread_place(const void *context);
 #else
-/* On Windows, write the same for every thread that is in a function of the
-   program. Each is held still while its registers and stack are read, and
-   then goes on. windows/start_watch.h supplies this call. */
+/* On Windows, write where each thread is and its callers, for a game that
+   shows no new picture (port/link/standstill.c). A thread that is in no
+   function of the program gets no line, unless it is the main thread. Each
+   thread is held still while its registers and stack are read, and then goes
+   on. windows/start_watch.h supplies this call. */
 void PORT_HOST_CALL port_windows_threads_places(void);
 #endif
 

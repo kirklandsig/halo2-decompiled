@@ -43,7 +43,7 @@
 
 #include "graphics_triangles_internal.h"
 
-/* a vertex's marks: bits 0 to 3, the sides of the rectangle it lies past; and */
+/* a vertex's marks: bits 0 to 3, the sides of the rectangle it lies past (left, top, right, bottom); and */
 #define PORT_CORNER_SIDES 15u
 #define PORT_CORNER_CUT 16u      /* a cut may touch it */
 #define PORT_CORNER_BEFORE 32u   /* it lies before the near plane that cuts the draw */
@@ -74,7 +74,7 @@ struct port_corner_draw
 	float near;
 	__m128 low, high;              /* the rectangle's sides, a pixel out */
 	unsigned stages[PORT_TEXTURE_STAGES], stage_count;   /* the texture stages the draw reads */
-	__m128 sum;                    /* the coordinates read, each less itself: NaN where one is */
+	__m128 sum;                    /* the coordinates read, each less itself: NaN where one is not finite */
 	unsigned kept;                 /* the triangles in port_corner_left so far */
 	unsigned to_cut;               /* of them, those that a cut may touch */
 	unsigned left;                 /* those the cull left, before the guard lines cut them */
@@ -162,8 +162,8 @@ static inline __attribute__((always_inline)) int port_corner_in_range(float z, f
 static unsigned port_corner_look(struct port_corner_draw *draw)
 {
 	int const whole = !port_vertices_unfinished();
-	/* the bounds of x, y, z and w in two compares of four: a number that is
-	   none fails both */
+	/* Two compares of four hold x, y, z and w against their bounds.
+	   NaN fails both */
 	float const w_least = draw->depth == D3DZB_USEW && draw->near > PORT_EYE_NEAR ? draw->near : PORT_EYE_NEAR;
 	__m128 const from = _mm_setr_ps(-PORT_GUARD, -PORT_GUARD, -FLT_MAX, w_least);
 	__m128 const to = _mm_setr_ps(PORT_GUARD, PORT_GUARD, FLT_MAX, FLT_MAX);
@@ -194,7 +194,8 @@ static unsigned port_corner_look(struct port_corner_draw *draw)
 	return any;
 }
 
-/* the vertices as they were given */
+/* Puts back x and y of the draw's own vertices, the first `own` in the array, as
+   port_corner_look saved them. Nothing else of a vertex was changed. */
 static void port_corner_put_back(struct port_corner_draw const *draw, unsigned own)
 {
 	unsigned i;
@@ -357,7 +358,8 @@ static int port_corner_cut_marked(struct port_corner_draw *draw)
 
 /* ---- the triangles, one or four at a time ---- */
 
-/* the next kept triangle's corners: vertices A, B and C of the draw's order */
+/* Writes a triangle into the next free place of the list. a, b and c are positions in the draw's order.
+   The caller adds 1 to draw->kept to keep it. Otherwise the next triangle is written over it. */
 static inline __attribute__((always_inline)) void port_corner_put(struct port_corner_draw *draw, unsigned a, unsigned b,
 	unsigned c)
 {
@@ -401,7 +403,7 @@ static inline __attribute__((always_inline)) void port_corner_one(struct port_co
 	}
 }
 
-/* how many of four's bits are set */
+/* the number of bits set in each mask of four bits */
 static unsigned char const port_corner_bits[16] = { 0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4 };
 
 /* four corners' marks as one word */
@@ -572,8 +574,9 @@ static inline __attribute__((always_inline)) void port_corner_list(struct port_c
 		port_corner_one(draw, i, i + 1, i + 2);
 }
 
-/* a list that names its vertices by number, with nothing to cut and nothing past
-   a side: the cull alone, without the places in the order the draw names them */
+/* Culls a triangle list and keeps what survives. Call it only for a draw that has an order and
+   no marked vertex: nothing to cut and nothing past a side. It reads each place by the vertex's
+   number, so port_corner_in_order need not run first. */
 static void port_corner_inside_list(struct port_corner_draw *draw)
 {
 	unsigned const *order = draw->order;

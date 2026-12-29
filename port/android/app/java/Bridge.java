@@ -1,5 +1,5 @@
 // Expose the native game calls to the two Android activities.
-// The launcher asks for driver details. The game activity owns the running game.
+// The launcher asks about the graphics driver and about disc images. The game activity owns the running game.
 package io.github.kirklandsig.halo2port;
 
 import java.nio.charset.StandardCharsets;
@@ -12,8 +12,9 @@ final class Bridge {
     static String openFile(int descriptor) { return "descriptor:" + descriptor; }
 
     // Asks the native library to start the game and returns zero if it accepts the request.
-    // The player's settings are names and values by turns. All go as null-terminated UTF-8 in one
-    // array because JNI strings use modified UTF-8.
+    // The player's settings are names and values by turns. Three pairs go before them: where the game's files are,
+    // the folder for the saves, and no network. With more than 16 pairs in all (MOST_SETTINGS, bridge.c) it returns -1.
+    // All go as null-terminated UTF-8 in one array because JNI strings use modified UTF-8.
     static int start(String game, String saves, String... settings) {
         StringBuilder text = new StringBuilder();
         text.append("HALO2_PORT_DRIVE_D\0").append(game).append("\0HALO2_PORT_ROOT\0").append(saves)
@@ -29,6 +30,9 @@ final class Bridge {
     // on the next read of slot zero if the film is still showing.
     static native boolean film(boolean tap);
 
+    // Pause the game, let it go on, or stop it. Each returns 0 on success and -1 on failure.
+    // Each can wait for a frame, so make these calls one after another on a thread that may wait.
+    // After a failed stop, threads of the game may still run.
     static native int pause();
     static native int resume();
     static native int stop();
@@ -71,7 +75,10 @@ final class Bridge {
     static native boolean mayLook();
     // The game's exit status once it has finished. The control calls above return their own status.
     static native int result();
+    // Return the end of the game's log with the counts of its pictures and times, as UTF-8 text.
+    // It can be read during a run and after it. Save it before the next start.
     static native byte[] last();
+    // Give the game the Surface to draw on, or take it away with null. The call waits until the old one is out of use.
     static native void window(Object surface);
     // Copy a Pad.snapshot() into the slot, or disconnect it if state is null.
     static native void pad(int slot, int[] state);

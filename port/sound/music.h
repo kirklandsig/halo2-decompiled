@@ -26,7 +26,8 @@ void sound_music_prepare(void);
 
 /* The music's form, as its container gives it: the channels, the samples
    a second, the bytes a second, the bytes of one block, and the ten bytes
-   of settings that the decoder needs with it. */
+   of settings that the decoder needs with it. music_kind is the format tag
+   of WMA version 2, the only kind that music.c reads. */
 enum { music_settings_bytes = 10, music_kind = 0x161, music_rate = 44100 };
 struct sound_music_form {
     unsigned channels, rate, bytes_a_second, block;

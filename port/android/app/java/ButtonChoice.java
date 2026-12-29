@@ -8,6 +8,7 @@ import java.util.stream.Collectors;
 
 final class ButtonChoice {
     // Android's codes for the buttons of a controller, by the names that KeyEvent gives them.
+    // They are repeated here because app/test/run.sh compiles this file without the Android SDK.
     static final int BUTTON_A = 96, BUTTON_B = 97, BUTTON_X = 99, BUTTON_Y = 100;
     static final int BUTTON_L1 = 102, BUTTON_R1 = 103, BUTTON_L2 = 104, BUTTON_R2 = 105;
     static final int BUTTON_THUMBL = 106, BUTTON_THUMBR = 107, BUTTON_START = 108, BUTTON_SELECT = 109, BUTTON_MODE = 110;
@@ -60,18 +61,18 @@ final class ButtonChoice {
             buttons[one.ordinal()] = one.usual;
     }
 
-    // Joins the texts that formatButton gives for those of the console's buttons that differ from the start.
+    // Joins the texts that formatButton gives for those of the console's buttons that do not have their usual button.
     private String changed(Function<ConsoleButton, String> formatButton, String between) {
         return Arrays.stream(ConsoleButton.values()).filter(one -> button(one) != one.usual).map(formatButton)
                 .collect(Collectors.joining(between));
     }
 
-    // The choice as the app saves it: each button that differs from the start, such as "A=97 B=96". Else empty.
+    // The choice as the app saves it: each button that is not the usual one, such as "A=97 B=96". Empty if all are usual.
     String text() {
         return changed(one -> one + "=" + button(one), " ");
     }
 
-    // Reads what text() gave. Any other text, or none, gives the buttons of the start and never a part of a choice.
+    // Reads what text() gave. Any other text, or none, gives the usual buttons and never a part of a choice.
     static ButtonChoice read(String text) {
         ButtonChoice choice = new ButtonChoice();
         if (text == null || text.isEmpty())
@@ -88,7 +89,7 @@ final class ButtonChoice {
         return whole && choice.text().equals(text) ? choice : new ButtonChoice();
     }
 
-    // The choice in words, for the report that a player shares. Empty as long as nothing differs from the start.
+    // The choice in words, for the report that a player shares. Empty as long as every button is the usual one.
     String words() {
         String changed = changed(one -> one.word() + " is " + word(button(one)), ", ");
         return changed.isEmpty() ? "" : "controller buttons: " + changed;

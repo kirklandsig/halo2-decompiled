@@ -78,7 +78,7 @@ put your value behind the `=` and start the game again:
 | `HALO2_PORT_TILT_AIM_SPEED` | its speed, 0.1 to 10: at `1` the view turns as far as the phone, at `2` twice as far. Zoomed in, that is as much smaller as the picture is magnified | `1` |
 | `HALO2_PORT_TILT_AIM_INVERT_HORIZONTAL`, `HALO2_PORT_TILT_AIM_INVERT_VERTICAL` | `1`: left and right are swapped; the same for up and down. The look inversion in the game's menu does not count here | `0` |
 | **The campaign on one screen (`runtime/`)** | | |
-| `HALO2_PORT_CAMPAIGN_PLAYERS` | Experimental: `3` or `4` players in a campaign on one screen; `2`: the original game. The levels are made for two. All begin together and come along where a script moves the first two, and the computer's friends know all of them. Where a level has machines for two alone, as in the seventh level's flight, three and four wait until one of the two gets out. No later level was played to its end by more than two | `2` |
+| `HALO2_PORT_CAMPAIGN_PLAYERS` | Experimental: `3` or `4` players in a campaign on one screen; `2`: the original game. The levels are made for two. All begin together and come along where a script moves the first two, and the computer's friends know all of them. Where a level has machines for two alone, as in the seventh level's flight, three and four wait until one of the two gets out. In tests that kept some or all of them from harm, four have played the seventh to the tenth level, each to its end | `2` |
 | **The log (`runtime/`)** | | |
 | `HALO2_PORT_LOG` | `0`: no log on Linux, and no message windows on either system | `1` |
 | `HALO2_PORT_LOG_MB` | how long the log may get, 1 to 2000 MB (`0`: no limit); past it the middle is left out | `8` |
@@ -167,7 +167,7 @@ set.
 | `HALO2_PORT_RASTER_LATE`, `HALO2_PORT_RASTER_SETUP`, `HALO2_PORT_RASTER_BAND` | a triangle set up only when a pixel of it is seen; the cheaper set-up (`check`); the cheaper walk through a band (`check`) | `1` |
 | `HALO2_PORT_RASTER_COARSE` | hidden blocks of eight by eight pixels passed over: unset, where nobody reads the counts of hidden pixels; `1` always; `check` |  |
 | `HALO2_PORT_RASTER_STILL` | a triangle of one colour worked out once | `1` |
-| `HALO2_PORT_RASTER_COUNTS` | the counts of hidden triangles: unset, with a frame file; `1` always; `0` never |  |
+| `HALO2_PORT_RASTER_COUNTS` | the counts of hidden triangles and of texels not read for pixels that stay as they are: unset, with a frame file; `1` always; `0` never |  |
 | `HALO2_PORT_RASTER_FOLLOW`, `HALO2_PORT_RASTER_FLIGHT` | the number of threads follows how busy the PC is and whether the game's thread sleeps (`shake`: a test); draws under way at once, 8 to 128 | `1`, `64` |
 | `HALO2_PORT_RASTER_PIPE_TAKE`, `HALO2_PORT_RASTER_PIPE_SPIN`, `HALO2_PORT_RASTER_DELAY` | for measuring: the draws a thread takes from a band; how many times it looks before it sleeps; each band made late by so many microseconds | `0`, `1000`, `0` |
 | `HALO2_PORT_PIXEL_PLAN`, `HALO2_PORT_PIXEL_CODE`, `HALO2_PORT_PIXEL_SPAN`, `HALO2_PORT_PIXEL_WIDE` | a pixel program compiled once (`check`); its combiners as machine code, as a list of steps where the processor is no x86 or at `0` (`check`); four pixels at once; eight at once where the processor can (`4`: four; `halves`: in two registers of four; `check`, `check4`, `checkhalves`; not together with `HALO2_PORT_RASTER_BAND` at `check`) | `1` |
@@ -264,7 +264,7 @@ source alone, and its one lock keeps the threads that make shapes from working s
 | Setting | In full |
 | --- | --- |
 | `PORT_ONLINE_ADDRESS` | The host's IPv4 address to use, and no other card's, or `off` for none. Without it: all of the PC's cards, and first in the machine's address one that is up and running and not the loopback one, by preference one that can broadcast, then the one the system sends to far hosts from, then one whose address was given rather than its own choice. In the Android app, which has no network play, `off` is the default. |
-| `PORT_ONLINE_PORT_BASE` | A number from 0 to 64529, added to the game's datagram ports, 1000 to 1006, and to the port's own, 1002. Without it, or with one that is none, 30000, or the first of 30100, 30200 and 30300 whose ports are free. |
+| `PORT_ONLINE_PORT_BASE` | A number from 0 to 64529, added to the datagram ports 1000 to 1006. Of these, 1002 is the port's own, and the game does not use it. Without it, or with one that is none, 30000, or the first of 30100, 30200 and 30300 whose ports are free. |
 | `PORT_ONLINE_LINK_BASES` | The bases of other copies on the same network, a comma list of up to 16. Each broadcast goes to them too. Needed only for a base that was set and is not 30000. |
 | `PORT_ONLINE_BROADCAST` | Where a broadcast goes, a comma list of up to 16 addresses: other PCs', where a router lets no broadcast through. Without it: each card's own broadcast address, 127.255.255.255 for a 127 address, or 255.255.255.255. |
 | `PORT_ONLINE_ACCOUNTS` | The machine's accounts: up to 16 gamertags with commas between them, each of 1 to 15 letters, digits and spaces. One that does not read so is left out. |
@@ -325,7 +325,8 @@ has it too), `settings.py`, and the lines `play.sh` and `check-pc.sh` share.
 
 With no language set the game takes the system's: on Linux and in a Mac's terminal `LANGUAGE`, then `LC_ALL`,
 `LC_MESSAGES`, `LANG`; on Windows the language of its own windows; started from a Mac's Finder the first of the
-system's preferred languages that the game has; else English.
+system's preferred languages that the game has; on a phone the phone's own, unless the player [chose
+English](../android/docs/playing.md#the-games-language); else English.
 
 ## Adding one
 

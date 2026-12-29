@@ -18,7 +18,8 @@ struct port_vertex_out
 	float point_size;            /* a point's size in pixels; 1 where the program wrote none */
 	float back[2][4];            /* the two colours of a triangle's back: written only while port_two_sided */
 };
-/* the game turns it on for the small plants alone (placement_draw_models), whose
+/* 1 while two-sided lighting is on: a triangle's back then has colors of its own (back, above).
+   The game turns it on for the small plants alone (placement_draw_models), whose
    program writes output 7 */
 #define port_two_sided() (D3D__RenderState[D3DRS_TWOSIDEDLIGHTING] != 0)
 /* the bytes of a vertex a check compares: the back's colours only while
@@ -28,8 +29,9 @@ struct port_vertex_out
 
 /* ---- the program ---- */
 
-/* D3DDevice_LoadVertexShaderProgram's words: the program goes into the
-   program memory at that address and is the one selected */
+/* Copies a program into program memory and selects it. address is the instruction slot it
+   starts at. program holds D3DDevice_LoadVertexShaderProgram's words: a header word, then
+   four words per instruction. What does not fit in program memory is cut. */
 void port_program_load(DWORD const *program, DWORD address);
 /* Return the bytes to copy for a queued load, including the header and four words per instruction.
    Bits 16 through 23 give the full count. port_program_load clips it to the slots left at the destination. */
@@ -49,7 +51,7 @@ int port_program_writes_constants(void);
 
 /* ---- vertices run through it ---- */
 
-/* one vertex, the vertex registers as its inputs; 1 when it ran */
+/* Runs one vertex with the vertex registers as its inputs and fills out. Always returns 1. */
 int port_program_run(float const inputs[PORT_VERTEX_REGISTERS][4], struct port_vertex_out *out);
 
 /* whether the selected program can run four vertices at once: it writes no
@@ -58,10 +60,12 @@ int port_program_run(float const inputs[PORT_VERTEX_REGISTERS][4], struct port_v
 int port_program_four_ready(void);
 /* Runs n vertices at once, from 1 to 4. Lane l reads inputs[l] and
    fills outs[l]. Supply all four lanes. For each unused lane, supply
-   lane 0's inputs and a writable output whose result you ignore. */
+   lane 0's inputs and a writable output whose result you ignore.
+   Always returns 1. */
 int port_program_run_four(float const (*const inputs[4])[4], struct port_vertex_out *const outs[4], int n);
 
-/* n vertices, up to PORT_PROGRAM_BLOCK, in groups of four: each comes out bit for
+/* port_program_run_block runs n vertices, from 1 to PORT_PROGRAM_BLOCK, in groups of four.
+   It always returns 1. Each vertex comes out bit for
    bit as by itself. The lanes from n up to the next multiple of four are the
    caller's to fill, as for port_program_run_four. (Blocks of 32 and 64 are slower
    than 16) */

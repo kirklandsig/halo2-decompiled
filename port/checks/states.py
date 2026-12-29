@@ -76,8 +76,13 @@ and their states taken there. The copies of the state are deleted: they hold
 what the game made of the player's data.
 
 What it leaves, in build/checks/TAG/ (states): first.tsv, again.tsv and
-other.tsv, and summary.txt; and in TAG-checked/ or TAG-checked-windows/ the
-reports, findings.tsv and summary.txt.
+other.tsv, and summary.txt; and in TAG-checked/, or TAG-threads/ with
+--threads, the reports, findings.tsv and summary.txt. For the Windows program
+that folder's name ends in -windows.
+
+Start reading at compared(), which makes the three runs and compares them, or
+at checked(), which makes the one run of --checked. play() makes a single run
+of the comparison.
 """
 
 import argparse
@@ -112,9 +117,9 @@ MENUS = CHECKS / "host" / "menus.txt"
 DIFFICULTIES = ("easy", "normal", "heroic", "legendary")
 # --split-screen: for each of the seven types of game the row of the map it is played on, across the list
 MAPS = (1, 2, 4, 6, 8, 10, 11)
-SECONDS = 300
-WHOLE = 5700
-RUNS = (("first", False), ("again", False), ("other", True))
+SECONDS = 300       # how long a run may last, unless --seconds behind the -- says otherwise
+WHOLE = 5700        # the tick after which a run writes its whole state, unless --whole says otherwise
+RUNS = (("first", False), ("again", False), ("other", True))    # each run's name, and whether it is on the other build
 PLAYERS = "2"                       # the level of a player's program (port/link/player_folder.py)
 PLAIN_FLOATS = "-DPORT_PLAIN_FLOATS"    # port/compat/float_unit.py leaves a file with this word to clang
 
@@ -175,7 +180,8 @@ def play_words(args, name, rest):
 
 
 def environment(override="# +-Wno-unused-command-line-argument"):
-    """The environment of a build whose linker puts the functions of host/states.cpp in front of the game's."""
+    """The environment of a build whose linker puts the functions of host/states.cpp in front of the game's. override: the
+    other words for the compiler's driver, in the form that run.py's settings() gives them."""
     wraps = ["+-Wl,--wrap=" + checks.link_name(n) for n in NAMES]
     return dict(os.environ, **{checks.OVERRIDE_SETTING: " ".join([override] + wraps)})
 
@@ -205,11 +211,12 @@ def windows_image(args, tag):
 
 
 def checked_windows_image(args):
-    """The same with the undefined-behaviour checker in its smallest form, or with the race detector."""
+    """A Windows program with host/states.cpp and a checker in it: the undefined-behavior checker in its smallest form, or
+    the race detector with --threads."""
     options, env = checks.windows_link(args.threads)
     # (the source has one function in two files, once marked inline; with nothing put into its callers both are there)
     return states_windows.program(checked_folder(args).name, SOURCE, NAMES, ["--jobs", args.jobs] + options, env,
-                                  ["/FORCE:MULTIPLE"], may_differ=args.threads)
+                                  ["/FORCE:MULTIPLE"])
 
 
 def windows_settings(args, name, rest, drives, whole=None):

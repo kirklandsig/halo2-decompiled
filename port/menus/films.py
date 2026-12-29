@@ -19,6 +19,8 @@ import time
 from runner.memory import read_word
 
 FILM = "g_movie_player_state"                   # the film's record (s_bink_globals)
+# Byte offsets in that record: the loader's permission to skip, the flags, and the open movie (0 when there is none).
+# The line after them has two bits of the flags (include/movie_player.h).
 FILM_CAN_SKIP, FILM_FLAGS, FILM_PLAYS = 0x3, 0x8, 0xc
 SKIPPABLE, ALLOW_DURING_MAP_COPY = 0x2, 0x100
 BUTTON = "x-button"                 # one that no screen behind a film has a use for

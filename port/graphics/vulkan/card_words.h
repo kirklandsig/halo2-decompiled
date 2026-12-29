@@ -6,6 +6,7 @@
    game's words or extract depth as floats. pixel_order.h uses the same buffer
    to convert between rows and swizzled order.
 
+   The carry buffer holds the pixels of targets that share console memory (carried_ranges.h).
    Copy the input from an image or the carry buffer to the start of the shared buffer.
    The shader writes its result after the input for a copy to an image or the carry buffer.
    If the drawing queue cannot run compute shaders, the conversion goes through host memory.
@@ -14,6 +15,9 @@
 /* the groups of the shader that a number of pixels takes */
 #define PORT_VK_WORDS_GROUPS(pixels) (((pixels) + PORT_SHADER_WORDS_GROUP - 1) / PORT_SHADER_WORDS_GROUP)
 #define PORT_VK_WORDS_GROUPS_MOST 65535u   /* what every card runs at once: an image of more goes through the memory */
+
+/* Both conversion shaders take three 32-bit push constants (graphics_shader_fixed.c). */
+enum { PORT_VK_WORDS_PUSH_COUNT = 3 };
 
 /* Buffer space per workgroup, in 32-bit words. The input has one depth word and one stencil
    byte per pixel. The output needs one more word per pixel. Round up to whole workgroups. */
@@ -65,7 +69,6 @@ static int port_vk_words_ready(void)
 	words = port_shader_depth_words(&count);
 	if (!port_vk_shader(words, count, &port_vk_words_module))
 		return 0;
-	/* it takes one buffer and three numbers */
 	memset(&binding, 0, sizeof(binding));
 	binding.binding = 0;
 	binding.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
@@ -79,7 +82,7 @@ static int port_vk_words_ready(void)
 		return 0;
 	memset(&range, 0, sizeof(range));
 	range.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
-	range.size = 3 * sizeof(uint32_t);
+	range.size = PORT_VK_WORDS_PUSH_COUNT * sizeof(uint32_t);
 	memset(&layout_info, 0, sizeof(layout_info));
 	layout_info.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
 	layout_info.setLayoutCount = 1;
@@ -112,8 +115,9 @@ static int port_vk_words_ready(void)
 	return 1;
 }
 
-/* a buffer of this size in the card's own memory; 0 where there is none to be had */
-static int port_vk_words_make(VkDeviceSize bytes, VkBuffer *buffer, VkDeviceMemory *memory)
+/* Returns 1 with a buffer bound to memory, preferring the card's own memory.
+   On failure, clears both handles and returns 0. */
+static int port_vk_words_buffer_make(VkDeviceSize bytes, VkBuffer *buffer, VkDeviceMemory *memory)
 {
 	VkFlags const usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
 		VK_BUFFER_USAGE_TRANSFER_DST_BIT;
@@ -147,7 +151,7 @@ static int port_vk_words_room(VkDeviceSize bytes)
 	VkDeviceMemory memory;
 	if (port_vk_words_buffer && port_vk_words_size >= bytes)
 		return 1;
-	if (!port_vk_words_make(bytes, &buffer, &memory))
+	if (!port_vk_words_buffer_make(bytes, &buffer, &memory))
 		return 0;
 	/* (commands that are still out may use the smaller one, and the set) */
 	if (port_vk_words_buffer && !port_vk_flush(PORT_DRAIN_BUFFER))
@@ -199,8 +203,10 @@ static void port_vk_words_of_image(struct port_vulkan_image *image, VkBufferImag
 }
 
 /* Records a dispatch of the conversion shader on the pixels copied into the shared buffer.
+   numbers holds the shader's three push constants. The comments above port_shader_depth_words and
+   port_shader_pixel_order (graphics_shader_fixed.c) give their order.
    The shader waits for the input copy. The caller supplies the barrier before copying the output. */
-static void port_vk_words_run(VkPipeline pipeline, uint32_t const numbers[3], uint32_t groups)
+static void port_vk_words_run(VkPipeline pipeline, uint32_t const numbers[PORT_VK_WORDS_PUSH_COUNT], uint32_t groups)
 {
 	port_vk_memory_barrier(VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
 		VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
@@ -208,12 +214,12 @@ static void port_vk_words_run(VkPipeline pipeline, uint32_t const numbers[3], ui
 	port_vk_state_forget();
 	vkCmdBindDescriptorSets(port_vk_commands, VK_PIPELINE_BIND_POINT_COMPUTE, port_vk_words_layout, 0, 1,
 		&port_vk_words_set, 0, NULL);
-	vkCmdPushConstants(port_vk_commands, port_vk_words_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, 3 * sizeof(uint32_t),
-		numbers);
+	vkCmdPushConstants(port_vk_commands, port_vk_words_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0,
+		PORT_VK_WORDS_PUSH_COUNT * sizeof(uint32_t), numbers);
 	vkCmdDispatch(port_vk_commands, groups, 1, 1);
 }
 
-/* Records a copy of the image's words from byte offset `from` in the compute buffer
+/* Records a copy of the image's words from byte offset `from` in the shared buffer
    to the image's physical address in the carry buffer. */
 static void port_vk_words_carry(struct port_vulkan_image const *image, VkDeviceSize from)
 {
@@ -233,7 +239,7 @@ static void port_vk_words_carry(struct port_vulkan_image const *image, VkDeviceS
 	port_vk_memory_barrier(VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
 		VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_HOST_BIT,
 		VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_HOST_READ_BIT);
-	port_vk_carry_busy_add(image->physical, image->physical + image->pitch * image->height);
+	port_vk_carry_busy_add(image->physical, port_vk_image_end(image));
 }
 
 /* the stencils of a depth image that has them in an image of their own, to where the shader looks for them */
@@ -248,12 +254,15 @@ static void port_vk_words_of_stencils(struct port_vulkan_image *stencils, VkDevi
 
 /* Records the conversion of a depth image to packed depth and stencil words,
    or to depths alone as floats when raw is set. Returns the output offset in
-   bytes for the next copy, though the shader takes the offset in words. */
+   bytes for the next copy, though the shader takes the offset in words.
+   Call port_vk_depth_words_ready and port_vk_begin first. Both must succeed. */
 static VkDeviceSize port_vk_depth_words(struct port_vulkan_image *held, int raw)
 {
 	uint32_t const pixels = held->width * held->height, groups = PORT_VK_WORDS_GROUPS(pixels);
-	uint32_t const numbers[3] = { groups * PORT_VK_WORDS_OF_PARTS, (port_vk_depth_float ? PORT_WORDS_FLOAT : 0u) |
-		(raw ? PORT_WORDS_RAW : 0u) | (held->over_w ? PORT_WORDS_OVER : 0u), pixels };
+	uint32_t const numbers[PORT_VK_WORDS_PUSH_COUNT] = {
+		groups * PORT_VK_WORDS_OF_PARTS,
+		(port_vk_depth_float ? PORT_WORDS_FLOAT : 0u) | (raw ? PORT_WORDS_RAW : 0u) | (held->over_w ? PORT_WORDS_OVER : 0u),
+		pixels };
 	VkBufferImageCopy regions[2];
 	port_vk_words_begin();
 	port_vk_layout(held, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);

@@ -4,7 +4,7 @@
 
    Start at main for the list of checks in the headers included just
    above it. With no argument, run_part runs each part in its own process
-   because the window opens once per program. Then every tests missing
+   because the window opens once per program. Then every() tests missing
    and failing library calls. Checks print "PASS <part> <what>" or
    "FAIL <part> <what>". Only the threads test runs separately.
 
@@ -15,7 +15,7 @@
    This file also answers the window's runtime calls and keeps the
    gamepad state in memory.
 
-   With the argument threads, threads runs the window on three threads.
+   With the argument threads, main calls threads(), which uses three threads.
    One opens the window and presents frames, one reads the gamepad and
    one calls port_window_answer and queries the window. The compiler's
    race detector reports what it finds. For this run test.py builds the
@@ -49,8 +49,8 @@ static void check(const char *part, const char *what, int passed)
 	failures += !passed;
 }
 
-/* ---- the clock: a microsecond passes at each reading, and what a check
-   says at once ---- */
+/* ---- the simulated clock, in nanoseconds: each reading moves it on by a
+   microsecond, and pass() by the seconds a check gives ---- */
 
 static long long clock_now = 1000000000000ll;
 
@@ -161,7 +161,8 @@ void PORT_HOST_CALL port_player_say_end(const char *prefix, const char *text)
 	fprintf(stderr, "message: %s%s\n", prefix, text);
 }
 
-/* the ports whose gamepad the window says the player is away from */
+/* The ports whose gamepads the window last told the runtime to ignore, as a
+   bit mask. Bit 0 is port 0. */
 static unsigned pads_away;
 void PORT_HOST_CALL port_gamepad_away(unsigned ports)
 {
@@ -194,6 +195,8 @@ static int nothing_held(void)
 
 /* ---- events and frames ---- */
 
+/* Queue an event of this kind and return its record. All other fields are
+   zero, for the caller to fill in. */
 static uint32_t *event_of(uint32_t kind)
 {
 	uint32_t *event = library.events[library.next_event++ % EVENT_CAPACITY];
@@ -323,7 +326,7 @@ static void run_part(void (*part)(void))
 		failures += WEXITSTATUS(status);
 }
 
-/* ---- a player's first hour ---- */
+/* ---- frames for a length of time, and a trip into full screen and back ---- */
 
 static void frames(double seconds)
 {
@@ -339,7 +342,7 @@ static void full_screen_and_back(void)
 	frames(1);
 	tap(KEY_F11);
 	frames(3);
-	my_get_size(NULL, &width, &height); /* the desktop's change made by now, looked at or not */
+	my_get_size(NULL, &width, &height); /* this call makes the simulated desktop restore the old size, if still due */
 }
 
 /* ---- the parts ---- */

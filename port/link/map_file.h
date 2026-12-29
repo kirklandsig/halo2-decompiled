@@ -1,7 +1,9 @@
-/* port/link/map_file.h: what a map file says of itself, for the looks at the
-   player's copy (data_folder.c), at an image of a disc and for its copy
-   (disc_copy.c). Host code on both sides: no platform type appears, and the
-   Android app's bridge has it too. */
+/* port/link/map_file.h: tells whether this program loads a map file, and
+   checks a map's contents against the checksum in its header. A map file has
+   a level, the menu or what the levels share. data_maps.c and data_given_up.c
+   use this for the player's copy of the game, disc_copy.c for a disc image and
+   the copy of its files. Host code on both sides: no platform type appears,
+   and the Android app's bridge has it too. */
 #ifndef PORT_LINK_MAP_FILE_H
 #define PORT_LINK_MAP_FILE_H
 
@@ -10,21 +12,25 @@
 enum
 {
 	PORT_MAP_HEADER = 0x800,      /* a map file's header, in bytes */
-	PORT_MAP_BUILD = 0x20,        /* the name of the build it is of */
+	PORT_MAP_BUILD = 0x20,        /* the bytes of the build's name in the header, with its ending 0 */
 	PORT_MAP_CHECKSUM = 0x2d0,    /* where the header has the contents' checksum (include/cache_copy_globals.h) */
-	/* the end of a map file that is looked at: in a whole one the tags are
-	   there, and no more than a few bytes at its very end are 0 */
+	/* the number of bytes looked at from the end of a map file. If all are 0,
+	   a copy broke off. In a whole file the tags are there, and no more than
+	   a few bytes at its very end are 0 */
 	PORT_MAP_END = 0x1000,
-	PORT_MAP_BLOCK = 0x100000     /* the bytes read at once for a checksum: a multiple of 16, as its blocks are even */
+	PORT_MAP_BLOCK = 0x100000     /* the bytes read at once for a checksum: a multiple of 16, as port_map_checksum needs */
 };
 
 /* the build of the game these sources are: the game loads a map of no other */
 extern const char port_map_game_build[];
 
-/* What a header says: the map is one that this program loads, and its file
-   has *length bytes; it is of another build of the game, whose name goes to
-   build (PORT_MAP_BUILD bytes); it has the marks of a header and does not
-   read; it is no map of this game. */
+/* Tells what a map file is by its header of PORT_MAP_HEADER bytes.
+   PORT_MAP_LOADS: this program loads it, and its file has *length bytes.
+   PORT_MAP_OF_OTHER_BUILD: it is of another build of the game, whose name
+   goes to build (PORT_MAP_BUILD bytes). *length is not set.
+   PORT_MAP_DAMAGED: it has the marks of a header, but another field is wrong.
+   *length is what the header says, right or wrong.
+   PORT_MAP_NONE: it is no map of this game. *length is not set. */
 enum port_map_kind
 {
 	PORT_MAP_LOADS,
@@ -34,9 +40,12 @@ enum port_map_kind
 };
 enum port_map_kind port_map_file_kind(const unsigned char *header, unsigned long *length, char *build);
 
+/* Reads 4 bytes as a number, the lowest byte first. */
 unsigned long port_map_word(const unsigned char *bytes);
-/* Adds a block of a map's contents, what stands behind its header, to the
-   checksum of those before it. The first has 0 before it. */
+/* Adds a block of a map's contents to the checksum of the blocks before it
+   and returns the new checksum. sum is 0 for the first block. The contents
+   begin behind the header. Every block but the last must have a multiple of
+   16 bytes. */
 unsigned long port_map_checksum(unsigned long sum, const unsigned char *bytes, size_t size);
 
 /* Checks a map against the checksum in its header, as the game does after

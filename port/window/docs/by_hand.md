@@ -18,14 +18,14 @@ If a check fails, write down its number and what happened. Run `make-report.cmd`
 | 5 | Hold the title bar with the mouse for ten seconds. Have W down as you begin and release it during the hold | Picture and sound go on. Afterwards the player has stopped moving |
 | 6 | With the game in front, press Shift five times, then Ctrl+Escape. Return to the game and resume play. Try Alt alone, then F10 | With Sticky Keys off, Windows does not ask to turn it on. Ctrl+Escape opens the Start menu and the game pauses behind it. Alt and F10 leave the picture moving |
 | 7 | Alt+Tab to another program, then click back into the game | The pointer is free there and the sound goes on. The click fires nothing, and the mouse turns the view again |
-| 8 | Minimise the window for half a minute, bring it back | The sound went on, and the picture is whole at once |
+| 8 | Minimise the window for half a minute, bring it back. Then F11, the Windows key with M, and a click on the game in the task bar | The sound went on, and the picture is whole at once. From full screen the window goes too, and comes back over the whole display |
 | 9 | Put the PC to sleep in the level, wake it | The level goes on where it was, at its own pace, with picture, sound and mouse |
-| 10 | With two displays: drag the window to the other one, F11 there, pull that display's cable, F11 | The size to the eye stays and the picture is sharp. The window comes back on the display that is left, in reach |
+| 10 | With two displays: drag the window to the other one, F11 there, pull that display's cable, F11 | The window looks as big on the second display as on the first, and the picture is sharp. The window comes back on the display that is left, in reach |
 | 11 | After a checkpoint, click the game window's cross once. Wait for the game to end. Start again with the same profile and choose the saved campaign | The title says that it saves. After some seconds the window and the game in Task Manager are gone. The campaign resumes at the last checkpoint |
 | 12 | Sign out of Windows with the game open, sign in again and press Shift five times | Windows reports no unresponsive program. The Sticky Keys shortcut works as it did before the game |
 
 On Linux [start with `demo.py`](demo.md) and read the log on the terminal.
-Skip 6 and 12. On X11 a line across the picture in 3 can depend on
+Skip 6, 12 and the second half of 8. On X11 a line across the picture in 3 can depend on
 [the wait for the display's refresh](picture.md#waiting-for-the-displays-refresh).
 
 For a slow or uneven picture keep the [window's counts](scripts_and_counts.md#the-windows-own-cost).

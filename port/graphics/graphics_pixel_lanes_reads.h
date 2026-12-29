@@ -8,7 +8,11 @@
    and, for a volume, between slices.
 
    The eight-lane helpers at the top read compressed blocks, cached
-   levels, swizzled memory and rows of texels. */
+   levels, swizzled memory and rows of texels when all lanes share one
+   level. They mostly serve PORT_W(flat) in graphics_pixel_lanes_flat.h.
+   Two of them also serve the general reader below. PORT_W(level) reaches
+   PORT_W(beside) directly and PORT_W(fetch_swizzled) through the readers
+   that PORT_W(fetch_of) returns. */
 
 #if PORT_WIDE_LANES == 8
 struct PORT_W(block_bounds)
@@ -36,7 +40,9 @@ PORT_W_INLINE struct PORT_W(block_bounds) PORT_W(find_blocks)(__m256i const span
 	return (struct PORT_W(block_bounds)){ bounds[0], ~bounds[1], bounds[2], ~bounds[3] };
 }
 
-/* Centre the window on a new level or move just the axes that no longer fit.
+/* Move the tile's window (left and top in struct port_wide_tile) so that
+   it covers the blocks of BOX.
+   Center the window on a new level or move just the axes that no longer fit.
    Only blocks in the overlap on the same level remain valid. */
 PORT_W_INLINE void PORT_W(shift_read_area)(struct port_wide_tile *p, struct port_plan_level const *l,
 	struct PORT_W(block_bounds) box)
@@ -200,8 +206,10 @@ static inline __attribute__((always_inline)) int PORT_W(blocks_beside)(struct po
 	   columns (the permute reads its row's two low bits) */
 #ifdef PORT_WIDE_HALVES
 	{
-		/* (no shift by a number a lane here: the columns' bits made, and
-		   none of them missing) */
+		/* This form cannot shift each lane by its own count. Make the bits
+		   of the two columns instead and keep those that the rows' words
+		   lack. VALID then holds the missing bits. It is 0 if the tile has
+		   every block. */
 		__m128i const held = _mm_load_si128((__m128i const *)(void const *)p->valid);
 		__m128i const both[2] = { port_halves_lowi(columns), port_halves_highi(columns) };
 		__m128i lost[2];
@@ -262,8 +270,11 @@ static inline __attribute__((always_inline)) __m256i PORT_W(spread_places)(__m25
 	return PORT_M(or_si256)(spread, PORT_M(sll_epi32)(PORT_M(andnot_si256)(mask, v), common));
 }
 
-/* port_wide_fetch_swizzled for eight pixels of one level: their places at
-   once, then the texels as they are, made words four at a time */
+/* Read four texels for each of eight pixels from one swizzled level into T
+   as 32-bit color words. The result is that of port_wide_fetch_swizzled.
+   Find all the offsets at once. Then read each pixel's four texels and
+   expand them to words together. P8 and ARGB4444 texels go through
+   port_wide_word one by one. */
 static inline __attribute__((always_inline)) void PORT_W(fetch_swizzled)(
 	struct port_plan_level const *l, struct port_wide_places const *at, uint32_t t[][4], int kind)
 {
@@ -319,9 +330,10 @@ static inline __attribute__((always_inline)) void PORT_W(fetch_swizzled)(
 	}
 }
 
-/* the texels eight pixels weigh, of a kept level (as
-   PORT_W(blocks_beside)'s WORDS): columns X0 and the ones after them,
-   rows Y0 and Y1, inside the level */
+/* Read four texels per pixel from a cached level, one vector per corner in
+   WORDS as in PORT_W(blocks_beside). The columns are X0 and the ones after
+   them. The rows are Y0 and Y1. X0, Y0 and Y1 must lie inside the level.
+   Each cached row repeats its first texel after the last. */
 static inline __attribute__((always_inline)) void PORT_W(kept_beside)(struct port_kept_level const *k,
 	__m256i x0, __m256i y0, __m256i y1, __m256 words[4])
 {
@@ -822,7 +834,8 @@ struct PORT_W(level_filter)
 };
 
 /* Choose the filter, first level and weight of the next level for each lane.
-   Return 0 when every lane magnifies and the caller can use level 0 directly. */
+   Return 0 when every lane magnifies and the caller can use level 0 directly.
+   F then holds the filter alone. Its first levels and weights are not set. */
 PORT_W_INLINE int PORT_W(choose_filter)(struct port_sampler const *s, wide_vec lod, struct PORT_W(level_filter) *f)
 {
 	wide_ivec minified = lod > port_w_splat(0.0f), none = port_w_splati(0), last;

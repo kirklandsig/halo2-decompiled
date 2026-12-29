@@ -1,26 +1,26 @@
-# port/menus/scripts/lobby-hand-over.txt: a scripted gamepad (port/runtime's
-# format) for a split screen lobby the first player leaves while the second
-# stays: the slow presses to the main menu (those of port/play's
-# campaign-slow.txt, at 60, 105 and 150 s, once the title screen is up), a
-# second gamepad plugged into port 2, the split screen entry and A on the
-# sign-in with one player: the lobby. There the second gamepad's A (a
-# controller not signed in) opens its own profile choice and its A signs it in
-# with the profile the list opens on (as lobby-join-in.txt). With two signed
-# in, the first player's B signs only that player out (session_lobby_back_pressed: no
-# guest, more than one signed in, no other controller with the same online
-# user, player_slot_count_guests, so session_lobby_remove_controller), and the second player stays in
-# the lobby alone. Its B there leaves (session_lobby_remove_controller: one signed in,
-# session_lobby_begin_leave), its B on the sign-in goes back to the main menu, and its B
-# there asks whether to sign out: the dialog for its own controller
-# (s_player_slot_profile's confirm_sign_out takes the controller of the slot's
-# profile object, also for a player signed in from a lobby). Its B keeps the
-# profile signed in, and the main menu answers the second gamepad (focus up,
-# then down). A step for the second gamepad has "pad 2" (port/menus/docs/writing_a_path.md,
-# "Writing a path"). Times are seconds after the game's input start-up; each
-# step's comment names the screen the press is meant for and, in brackets, the
-# screen id the game source gives it (port/menus/README.md). A d-pad move is a
-# tap: down for exactly one of the game's reads, so it moves the focus once at
-# any frame rate.
+# Check that the second player can use the menus alone after the first
+# player signs out of a split screen lobby.
+#
+# "pad 2" names the second gamepad. [any] accepts any screen. A screen
+# ID alone, as in [0xa], leaves the row unchecked. Enter the lobby alone.
+# The second player joins from there as in lobby-join-in.txt.
+#
+# Both players are offline. Neither shares an online account with the
+# other, so player_slot_count_guests returns zero. With two players
+# signed in, B calls session_lobby_remove_controller through
+# session_lobby_back_pressed and signs out just the first player.
+#
+# With one player left, session_lobby_remove_controller calls
+# session_lobby_begin_leave. The second player's B now leaves the lobby.
+# On the main menu, B should open the sign-out dialog for that same
+# controller. s_player_slot_profile::confirm_sign_out uses the controller
+# stored at sign-in. Cancel with B and move up and down to check that
+# the main menu still answers the second gamepad.
+#
+# Times count seconds from the start of gamepad input. A d-pad tap lasts
+# one read, so the focus moves once at any frame rate.
+# [0x6 1/5] means screen 0x6 with row 1 of 5 in focus before the press.
+# See port/menus/docs/screens.md and port/menus/docs/writing_a_path.md.
 # menus: --seconds 540
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)

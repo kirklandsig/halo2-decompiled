@@ -4,7 +4,14 @@
    the window before the game starts input.
    See mode_script and mode_keys for scripts, mode_walk for the walk key,
    mode_map and the next two modes for custom maps, and mode_beside and
-   the following modes for gamepads alongside the keyboard. */
+   the following modes for gamepads alongside the keyboard.
+
+   The checks give the pad's digital buttons (wButtons) as bits: 0x01 up,
+   0x02 down, 0x04 left, 0x08 right, 0x10 Start, 0x20 Back, 0x40 the left
+   stick's press and 0x80 the right stick's press. bAnalogButtons and
+   analog_is have the order A, B, X, Y, black, white, left trigger, right
+   trigger. push_button takes 1 for the left mouse button, 2 for the middle
+   one and 3 for the right one. */
 
 enum { STICK_DEAD_ZONE = 9000 }; /* input_gamepads.cpp, on each axis */
 
@@ -382,12 +389,10 @@ static void mode_script(bool input_first)
 	present_test_frame();
 }
 
-/* test.py supplies a gamepad script on port 0 and a keyboard and mouse
-   script (HALO2_PORT_WINDOW_KEY_SCRIPT) on port 1. The first mirrored steps
-   match under the default map. Compare every read, allowing -32767 from
-   the gamepad script to match -32768 from a key.
-   Check the remaining key script steps in order by grouping consecutive
-   reads with the same nonzero signature into runs. */
+/* A run is a group of consecutive reads with the same nonzero signature
+   (keys_signature). length counts its reads. The other fields give the
+   right stick's two axes: the value at the middle read, and the lowest and
+   highest values over the run. */
 struct keys_run
 {
 	unsigned int signature;
@@ -413,6 +418,8 @@ static unsigned int keys_signature(const XINPUT_STATE &state)
 	return signature;
 }
 
+/* Return true if both ports give the game the same state. A stick axis at
+   -32767 from the gamepad script matches -32768 from a key. */
 static bool keys_same(const XINPUT_STATE &pad, const XINPUT_STATE &keys)
 {
 	if (pad.Gamepad.wButtons != keys.Gamepad.wButtons)
@@ -428,7 +435,10 @@ static bool keys_same(const XINPUT_STATE &pad, const XINPUT_STATE &keys)
 	return true;
 }
 
-/* Print the same fields for the script comparison and its mismatch reports. */
+/* Print a gamepad state without a line break: the digital buttons and the
+   eight analog buttons in hexadecimal, then the left stick's x and y and the
+   right stick's x and y in decimal. STATE_RE in test_tools.py reads this
+   format. The mismatch reports use it too. */
 static void print_pad_state(const XINPUT_STATE &state)
 {
 	printf("%04x %02x%02x%02x%02x%02x%02x%02x%02x %d %d %d %d", state.Gamepad.wButtons,
@@ -558,7 +568,11 @@ static void keys_with_twins(HANDLE script_pad, unsigned long mirrored, int &read
 	TEST_CHECK("keys", "and two at once: both triggers, and A with the left stick up", together == 3);
 }
 
-/* the steps with no twin, on the window's port alone */
+/* Play and check the key script's steps that have no matching step in the
+   gamepad script (KEYS_ALONE in test_tools.py). Read only the window's port,
+   group the reads into runs and check each run in order. reads goes on from
+   the count of keys_with_twins. Stop when every step is made and 40 reads in
+   a row have nothing held, at 1400 reads, or after 60 seconds. */
 static void keys_without_twins(int &reads)
 {
 	bool in_run = false, all_steps_made = false;
@@ -633,6 +647,11 @@ static void keys_without_twins(int &reads)
 		g_key_runs[9].length <= 40);
 }
 
+/* Check that scripted keys and mouse buttons give the game the same state as
+   a scripted gamepad, then check the key script's remaining steps alone.
+   test.py supplies a gamepad script for port 0 and a keyboard and mouse
+   script (HALO2_PORT_WINDOW_KEY_SCRIPT) for port 1. Their first steps match
+   under the default map. mirrored_text gives the number of these steps. */
 static void mode_keys(const char *mirrored_text)
 {
 	struct port_window_status status;
@@ -660,8 +679,9 @@ static void mode_keys(const char *mirrored_text)
 		read_pad(script_pad) && nothing_held());
 }
 
-/* the game's own dead zone on one axis (input_gamepads.cpp), for what the
-   game makes of a value */
+/* Return what the game makes of a stick axis value with its own dead zone
+   (input_gamepads.cpp). A value inside the dead zone gives 0. The travel
+   past it is stretched to the full range. Only the printed notes use this. */
 static int walk_game_sees(int value)
 {
 	if (value > STICK_DEAD_ZONE)
@@ -797,6 +817,9 @@ static void mode_script_missing()
 		"gamepad comes", status.port == 0 && status.script_port == -1 && insertions == 1 && removals == 0);
 }
 
+/* Check the custom map that test.py gives in HALO2_PORT_WINDOW_MAP
+   (MAP_LINES in test.py). The last keyboard line for Linux replaces the
+   earlier one and the default map. */
 static void mode_map()
 {
 	start_input();
@@ -861,6 +884,8 @@ static void mode_changes()
 		analog_is(255, 0, 0, 0, 0, 0, 0, 255) && sticks_are(0, 32767, 0, 0));
 }
 
+/* Check a custom map from the file that HALO2_PORT_WINDOW_MAP_FILE names
+   (MAP_FILE_LINES in test.py). */
 static void mode_map_file()
 {
 	start_input();

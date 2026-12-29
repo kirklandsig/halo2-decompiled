@@ -360,7 +360,11 @@ static void *find_test_window(void)
    +own modes run it as a player has it, and once the window is found wait at each frame and read
    until that thread has handled all that the queue holds, so that no check
    hangs on which of the two threads was quicker. PORT_WINDOW_TEST_SETTLE=1
-   asks for it (wine_test.py). */
+   asks for it (wine_test.py).
+
+   settle posts MESSAGE_SETTLE, a message of the test's own, behind the others.
+   settling_wait stands in for GetMessageA. It takes that message off the queue
+   and answers settle once the queue is empty. */
 #define MESSAGE_TIMER 0x113
 #define MESSAGE_SETTLE 0x7ffd
 static int settles;
@@ -453,7 +457,9 @@ static int same_rect(const struct test_rect *a, const struct test_rect *b)
 	return a->left == b->left && a->top == b->top && a->right == b->right && a->bottom == b->bottom;
 }
 
-/* the messages the backend reads (window_system.h names them the same way) */
+/* The messages the test sends to the window, by their numbers. window_system.h has all
+   but MESSAGE_CANCEL_MODE and MESSAGE_APPLICATION too, under names that begin with
+   PORT_SYSTEM_. */
 enum
 {
 	MESSAGE_CLOSE = 0x10, MESSAGE_CANCEL_MODE = 0x1f, MESSAGE_DISPLAY_CHANGE = 0x7e, MESSAGE_RAW_INPUT = 0xff,
@@ -463,7 +469,8 @@ enum
 	MESSAGE_MIDDLE_UP = 0x208, MESSAGE_WHEEL = 0x20a, MESSAGE_ALT_KEY_DOWN = 0x104, MESSAGE_ALT_KEY_UP = 0x105
 };
 
-/* For mouse commands the low four bits give the click location. */
+/* Keeps the command in the first parameter of MESSAGE_COMMAND and drops the low
+   four bits. For mouse commands the low four bits give the click location. */
 #define TEST_COMMAND_MASK 0xfff0u
 
 /* Windows identifies a key by its virtual key and its physical position
@@ -555,12 +562,13 @@ static void post_wheel(int amount)
 #include "window_test_windows_held.h"
 #include "window_test_windows_counts.h"
 
-/* the moments the display reads no size: every 5 ms the desktop window's
-   rectangle and the screen's metrics are read, and a line is written when
-   one of them stops giving a size, gives none at the first reading (a
-   program that began in such a moment, and may end in it; Wine's ordinary
-   desktop without a display, the no-display mode, says so too), or gives
-   its first size after starting without one. At most 50 lines */
+/* Write a MOMENT line each time the display stops giving a size. This runs on
+   a thread of its own. Every 5 ms it reads the desktop window's rectangle and
+   the screen's metrics. The display has a size while all of them give one.
+   No size at the first reading has a line too: the program began in such a
+   moment, and may end in it. Wine's ordinary desktop without a display, the
+   no-display mode, says so too. The first size after such a start also has
+   a line. At most 50 lines. */
 static void *test_moments(void *unused)
 {
 	uint32_t began = system_ticks();
@@ -608,7 +616,11 @@ static const struct
 
 /* Run the named test with its optional argument, or NULL if absent.
    Return 1 if the name is recognized, even if a check fails.
-   Return 0 if no test has that name. */
+   Return 0 if no test has that name.
+   With any word, close closes the window while its title bar is held, and held
+   uses a stand-in for a PC's move loop instead of Wine's own loop. For
+   text-window the word says how the text window comes to the front. For walk it
+   is the stick's value while the walk key is down. */
 static int run_mode(const char *mode, const char *word)
 {
 	size_t i;

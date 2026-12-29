@@ -58,7 +58,9 @@ static bool nothing_there(long s)
 		recv(s, buffer, sizeof(buffer), 0) == -1 && WSAGetLastError() == WSAEWOULDBLOCK;
 }
 
-/* the options that the game sets and reads, and those it does not */
+/* Check the socket options that the port takes and those it refuses. The game
+   does set 0x4001. It has no host counterpart, and its one caller,
+   transport_endpoint_begin_connection 0xb51b0, ignores the result. */
 static void datagram_options(long s)
 {
 	LONG one = 1, value = 0;
@@ -74,9 +76,11 @@ static void datagram_options(long s)
 	check(setsockopt(s, 0, SO_BROADCAST, (const char *)&one, sizeof(one)) == -1 && other_reason(), "only SOL_SOCKET");
 }
 
-/* From socket b, bound to the loopback address and port_b, to a: read into a
-   room of so many bytes, with the sender as the console writes it. What is
-   longer than the room is cut off, on every host (online_host.h) */
+/* Send test_words from socket b to socket a and read them into a room of so
+   many bytes. Check the bytes, the sender as the console writes it, and that
+   nothing more comes. b is bound to the loopback address and port_b. What is
+   longer than the room is cut off, on every host (online_host.h). what names
+   the check of the bytes. */
 static void datagram_read(long a, long b, unsigned short port_b, const test_socket_address *to_a, int room, const char *what)
 {
 	char buffer[64];

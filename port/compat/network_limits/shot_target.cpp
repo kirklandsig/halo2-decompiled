@@ -11,7 +11,8 @@ enum { TARGET_OBJECT_INDEX = 0x10000, MODEL_TARGET_COUNT = 2, FIRST_NAME = 100 }
 s_record_pool *g_object_headers;
 s_tag_instance *g_tag_instances;
 
-/* The game looks for the part by its name. */
+/* Stands in for the game's search for a marker, a named point on the model. It keeps the name that the game asks for,
+   which tells the test the part that the game chose. */
 static long requested_marker_name;
 short object_find_markers(long, long name, s_object_marker *marker, short, bool)
 {

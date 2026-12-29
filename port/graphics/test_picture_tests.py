@@ -1,4 +1,6 @@
-"""Check picture test settings, diagnostics and gamma samples without a graphics device."""
+"""Check picture test settings, diagnostics and gamma samples without a graphics device.
+Some tests set HALO2_PORT_ROOT because test_settings.fresh fails without it. No program starts,
+so nothing is written to the folder it names."""
 
 import os
 from pathlib import Path
@@ -19,7 +21,7 @@ class PictureTests(unittest.TestCase):
         self.assertEqual(pictures.numbered_checksums(lines, "spread"), [])
 
     def test_named_checks(self):
-        result = dict(status=0, done=True, calls={"merge": [("PASS", "a"), ("FAIL", "b"), ("FAIL", "c")]})
+        result = dict(status=0, done=True, checks={"merge": [("PASS", "a"), ("FAIL", "b"), ("FAIL", "c")]})
         failures = ["  FAIL merge: b", "  FAIL merge: c"]
         self.assertEqual(pictures.picture_check_results(result, pictures.MERGE_TEST, 3), (1, 2, failures))
         self.assertEqual(pictures.picture_check_results(result, pictures.MERGE_TEST, 4),
@@ -30,7 +32,7 @@ class PictureTests(unittest.TestCase):
                              (1, 2, failures + ["merge_test.cpp: stopped early or failed (exit %s)" % status]))
 
     def test_missing_checks(self):
-        result = dict(status=0, done=True, calls={"other": [("PASS", "a")]})
+        result = dict(status=0, done=True, checks={"other": [("PASS", "a")]})
         self.assertEqual(pictures.picture_check_results(result, pictures.OUTSIDE_TEST, 6),
                          (0, 0, ["outside_test.cpp: 0 checks, not the 6 it has"]))
 
@@ -48,7 +50,7 @@ class PictureTests(unittest.TestCase):
                 def run(test, objs, log, env, tag):
                     backend = "vulkan" if tag == "vulkan-check" else "headless"
                     output = "backend %s\n%s\nframes checked %d, different 0" % (backend, scene, compared)
-                    return dict(status=0, done=True, calls={name: [("PASS", "draw")] * checks}, output=output)
+                    return dict(status=0, done=True, checks={name: [("PASS", "draw")] * checks}, output=output)
 
                 report = []
                 with patch.object(pictures, "run_test", run):
@@ -64,7 +66,7 @@ class PictureTests(unittest.TestCase):
 
     @patch.dict(os.environ, HALO2_PORT_ROOT="build")
     def test_incomplete_depth_and_water_reports(self):
-        result = dict(status=1, done=False, calls={"depth": [("FAIL", "surface")], "water": [("FAIL", "texel")]},
+        result = dict(status=1, done=False, checks={"depth": [("FAIL", "surface")], "water": [("FAIL", "texel")]},
                       output="backend headless\ndepth row 7\nwater 0 12345678\nbrought back 0")
         report = []
         with patch.object(pictures, "run_test", return_value=result), \
@@ -88,7 +90,7 @@ class PictureTests(unittest.TestCase):
 
         def run(test, objs, log, env, tag):
             environments[tag] = env
-            return dict(status=0, done=True, calls={"depth": [("PASS", "surface")] * pictures.DEPTH_CHECKS},
+            return dict(status=0, done=True, checks={"depth": [("PASS", "surface")] * pictures.DEPTH_CHECKS},
                         output="backend headless\n")
 
         asked = {"HALO2_PORT_PIXEL_PLAN": "check", "HALO2_PORT_RASTER_BAND": "check"}
@@ -105,7 +107,7 @@ class PictureTests(unittest.TestCase):
 
         def run(test, log, env, tag, words=()):
             environments[tag] = env
-            return dict(status="timeout", done=False, output="", calls={})
+            return dict(status="timeout", done=False, output="", checks={})
 
         with patch.object(pictures, "build_test", return_value="test"), patch.object(pictures, "run_built", run):
             pictures.run_spread_test([], [], [])
@@ -140,7 +142,7 @@ class PictureTests(unittest.TestCase):
 
         def run(test, log, env, tag):
             if test == pictures.SIDES_TEST:
-                return dict(status=0, output=backend, calls={"twosided": [("PASS", "side")] * pictures.SIDES_CHECKS})
+                return dict(status=0, output=backend, checks={"twosided": [("PASS", "side")] * pictures.SIDES_CHECKS})
             frames.append(tag)
             return dict(status=0, output="shown " + env["HALO2_PORT_FRAME_NUMBER"] + " 000000" * 4)
 

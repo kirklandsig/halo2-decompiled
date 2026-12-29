@@ -1,21 +1,21 @@
-# port/menus/scripts/game-link-leader-quits-third.txt: a scripted gamepad in
-# port/runtime's format for the third copy of a three-copy system link game
-# whose leader, the second copy, quits the game (run with
-# game-link-leader-quits-host.txt, which hosts, and
-# game-link-leader-quits-guest.txt at the same time: python3 port/menus/run.py
-# game-link-leader-quits-host game-link-leader-quits-guest
-# game-link-leader-quits-third --parallel; base 51700, naming 51500 and 51600).
-# As game-link-lead-third.txt: one down and A join the host's lobby at 420 s,
-# before the second copy, which gets the lead and starts the game. In the game
-# (steps counted from this copy's own level start, each a tap): start and A on
-# the pause screen's first entry (quit): the dialog of a copy that does not
-# lead (0x37), B closes it. The second copy quits and the lead goes to the host
-# (member 0), not here: start, the pause list's last entry is still the
-# handicap, A, up and A (handicap 3, back to the pause screen), B. The host
-# ends the game: B on the post-game statistics gives this copy the leave choice
-# (0x98), up and A leave the session; B out of the games list, the sign-in and
-# the sign-out dialog. Needs the player's executable (port/menus/README.md,
-# "Running it").
+# This third copy stays in a system link game when the leader quits and the
+# host takes the lead (run with game-link-leader-quits-host.txt, which hosts,
+# and game-link-leader-quits-guest.txt).
+# python3 port/menus/run.py game-link-leader-quits-host game-link-leader-quits-guest game-link-leader-quits-third --parallel
+# --online-loopback lists this copy's port base first, then the others.
+# The host runs the network session. Only the leader can start or end the game.
+# Join before the second copy as in game-link-lead-third.txt. The host gives
+# the lead to the second copy, which starts the game.
+# The first +N counts seconds from this copy's level start (level mark).
+# Each later +N counts seconds from the previous tap.
+# Quit opens the member's dialog (ID 0x37 on choice screen 0x7). Cancel with B.
+# When the second copy quits, the first remaining member (index 0, the host)
+# takes the lead. Only the leader has End Game, so the last pause entry here
+# should still be Handicap. Set it to 3 and close the pause screen.
+# The host ends the game. B on the statistics screen opens the leave dialog (ID
+# 0x98 on the same choice screen). Leave before the host returns to the lobby.
+# Back out to the main menu and cancel sign-out.
+# Needs the player's executable (port/menus/README.md, "Running it").
 # menus: --seconds 1100 --tag menus-e --online-loopback 51700,51500,51600 --game-start --cache menus-game-e
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

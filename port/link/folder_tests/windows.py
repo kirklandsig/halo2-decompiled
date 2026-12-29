@@ -11,7 +11,8 @@ from test_discs import SECTOR, game_files, make_folder, make_image, taken
 
 from .common import GIVEN_NONE, ROOT, first, maker
 
-# what a start chooses for the player, and which of it is named for their settings file
+# CHOSEN has the settings that a start makes for the player. NAMED are those of them that HALO2_PORT_FILE_FIRST has to list,
+# so that the player's settings file goes before them. check_chosen_settings fills in the two that are empty here.
 CHOSEN = {"HALO2_PORT_FILE_FIRST": "", "HALO2_PORT_GRAPHICS": "vulkan", "HALO2_PORT_SOUND_OUTPUT": "auto", "HALO2_PORT_WINDOW_COUNTS": "100",
           "HALO2_PORT_WINDOW_SCALE": "3", "HALO2_PORT_WINDOW_TITLE_RATE": "1", "HALO2_PORT_VULKAN_DEVICE": "50% Card (2)",
           "HALO2_PORT_WINDOW": "1", "HALO2_PORT_WINDOW_STATE_FILE": "", "HALO2_PORT_WINDOW_NEEDED": "1", "HALO2_PORT_DATA_SAID": "1"}
@@ -36,6 +37,9 @@ WINDOWS_BUILD = "test build 7"
 # PORT_TEST_ENDS gives the stand-in an exit status and a message that simulates a copy check.
 # The stand-in prints the message before first_start runs. A dash in place of the status
 # makes it print the message and continue.
+# The statuses, as port/runtime/launch_windows.c reads them: 1 is the check's own end when something is wrong, 2 a place that
+# is taken, 3 a fault. -1073741510 is 0xc000013a, an end by Ctrl+C or by the window's close. -1073741790 is 0xc0000022:
+# Windows or a virus scanner did not let the program run.
 LOOKS_ENDED = {"broken off": "1 port link: disc image: half is copied",
                "broken off by hand": "-1073741510 port link: disc image: half is copied",
                "taken": "2 port runtime: a place is taken: the game cannot run without it", "blocked": "-1073741790 nothing",
@@ -44,8 +48,9 @@ LOOKS_ENDED = {"broken off": "1 port link: disc image: half is copied",
 
 
 class WindowsPlayer:
-    """A Windows player's starts of the folder, under Wine: the copies of the game they have (whole, signs, faulty, iso, cut) and
-    left, {a start's name: a WindowsLeft}."""
+    """A Windows player's copies of the game and starts of the folder. The constructor makes them all and runs every start
+    under Wine. whole, signs and faulty are folders: signs has the command interpreter's signs in its name, faulty has no
+    fonts. iso is a disc image, and cut is one that is cut short. left is {a start's name: a WindowsLeft}."""
 
     def __init__(self, exe, wine):
         self.wine, self.base, self.files = wine, first.OUT / "cases" / "windows", game_files()

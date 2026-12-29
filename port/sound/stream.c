@@ -2,7 +2,10 @@
    voice settings. Follow a packet from submit through sound_stream_mix to
    finish_first. The device writes the completed size and status at once.
    It delivers pending callbacks at the game's work call or when a stream
-   is flushed or released. */
+   is flushed or released.
+   The comments also name the game's own functions that make these calls,
+   such as sound_stream_update and sound_driver_channel_update. Those are in
+   src, although some begin with sound_stream_ like the functions here. */
 #include "state.h"
 #include <stdlib.h>
 
@@ -106,7 +109,9 @@ static void restart_voice(LPDIRECTSOUNDSTREAM s)
     s->glide.known = 0;
 }
 
-/* Gives every packet back as failed, each with the bytes that were played. */
+/* Ends what the stream plays now. Gives every packet back as failed, each with
+   the bytes that were played, starts the voice afresh and ends a flush that is
+   under way. The queue may be empty already. */
 static void discard_remaining(LPDIRECTSOUNDSTREAM s)
 {
     while (s->first) {
@@ -314,7 +319,10 @@ static HRESULT METHOD status(LPDIRECTSOUNDSTREAM s, DWORD *out)
 
 /* Takes a packet into the queue (sound_stream_update). The description is a
    local of the caller's and is copied. The samples and the words for the
-   packet's state stay the game's, and are touched only if it is taken. */
+   packet's state stay the game's, and are touched only if it is taken.
+   Returns S_OK if the packet is taken. Returns E_FAIL if the queue is full, a
+   flush is under way, the packet holds no whole frame, OUT is not NULL or
+   there is no memory. */
 static HRESULT METHOD submit(LPDIRECTSOUNDSTREAM s, XMEDIAPACKET *in, XMEDIAPACKET *out)
 {
     if (!in || out || !PORT_LOAD(LPVOID, in->pvBuffer) || !in->dwMaxSize)
@@ -357,7 +365,8 @@ static HRESULT METHOD submit(LPDIRECTSOUNDSTREAM s, XMEDIAPACKET *in, XMEDIAPACK
     s->last = p;
     ++s->count;
     s->end_of_segment = 0;
-    /* shorter than what was left over: over already */
+    /* A fast voice steps over several source frames at a time, so it can be past the end of a very short
+       packet already. That packet is given back now. */
     if (s->player.phase >= samples.frames * frame_unit && s->first == p)
         sound_stream_mix(s, NULL, 0);
     sound_unlock();
@@ -458,12 +467,19 @@ HRESULT WINAPI IDirectSound_CreateSoundStream(LPDIRECTSOUND sound, const DSSTREA
     return S_OK;
 }
 
-/* sound_driver_reset_channel pauses a stream, and sound_driver_synchronize_controller_streams
-   has some wait for a common start (sound_stream_sync). */
+/* Pauses the stream, resumes it or has it wait for a common start (sound_stream_sync).
+   PAUSE is one of the DSSTREAMPAUSE_ values. sound_driver_reset_channel pauses a stream, and
+   sound_driver_synchronize_controller_streams has some wait for the common start. */
 ENTRY(IDirectSoundStream_Pause, 8);
 void WINAPI IDirectSoundStream_Pause(LPDIRECTSOUNDSTREAM s, DWORD pause)
 {
-    STORE(s->pause, pause);
+    /* not a STORE: the sound stops or goes on at this very frame */
+    sound_lock_without_mixing();
+    if (s->pause != pause) {
+        sound_mix_update(0);
+        s->pause = pause;
+    }
+    sound_unlock();
 }
 
 /* Schedules a flush that lets the envelope fall while queued packets play.
@@ -493,7 +509,8 @@ void WINAPI IDirectSoundStream_FlushEx(LPDIRECTSOUNDSTREAM s, __int64 time, DWOR
     sound_unlock();
 }
 
-/* sound_driver_channel_update looks at the present list of bins before it changes the levels. */
+/* Writes the number of bins and each bin with its level into OUT. The rest of the record is zero.
+   sound_driver_channel_update looks at the present list of bins before it changes the levels. */
 ENTRY(IDirectSoundStream_GetVoiceProperties, 8);
 void WINAPI IDirectSoundStream_GetVoiceProperties(LPDIRECTSOUNDSTREAM s, DSVOICEPROPS *out)
 {
@@ -542,7 +559,9 @@ void WINAPI IDirectSoundStream_SetMixBinVolumes(LPDIRECTSOUNDSTREAM s, const DSM
     sound_set_levels(&s->voice, bins);
 }
 
-/* The kind of filter with its four numbers, or none (sound_driver_apply_channel_effects). */
+/* Sets the voice's filter, or none: its mode, its Q and its four coefficients
+   (sound_driver_apply_channel_effects). A change of mode clears what the filter
+   keeps of the samples before. */
 ENTRY(IDirectSoundStream_SetFilter, 8);
 void WINAPI IDirectSoundStream_SetFilter(LPDIRECTSOUNDSTREAM s, const DSFILTERDESC *filter)
 {

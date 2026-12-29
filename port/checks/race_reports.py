@@ -1,9 +1,10 @@
 """port/checks/race_reports.py: the reports of races.c as findings, for reports.py.
 
 A report is one line: where the memory is, what a thread did to it and by which calls it had come there, and what another
-thread had done before, with nothing in between that puts the two in an order. All places are numbers. Their names are the
-program's own. Each log's first line names the program; "kept as" the copy of it that is still there when a test has built
-its next program at the same place. A Windows program has its names in the linker's map beside it.
+thread had done before, with nothing in between that puts the two in an order. All places are numbers, and their names are
+looked up in the program itself. Each log's first line names that program. A line "kept as" gives a second name of it, which
+is still there when a test has built its next program at the same place. A Windows program has its names in the linker's map
+beside it.
 
 A finding is a pair of functions, whichever of the two came first in this run, with the variables they met at."""
 
@@ -17,6 +18,8 @@ from pathlib import Path, PureWindowsPath
 PROGRAM_LINE = re.compile(r"^races of (.+)\n", re.M)
 KEPT_LINE = re.compile(r"^kept as (.+)$", re.M)
 FULL_LINE = re.compile(r"^race: (?!0x)(.+)$", re.M)
+# race: ADDRESS KIND HOW thread NUMBER FIRST... at PLACE CALLER... after KIND HOW thread NUMBER FIRST... at PLACE
+# (KIND is read or write, HOW is plain or atomic, FIRST are places in the functions that the thread began in)
 RACE_LINE = re.compile(r"^race: 0x(\w+) (\w+) (\w+) thread((?: 0x\w+)+) at((?: 0x\w+)+) "
                        r"after (\w+) (\w+) thread((?: 0x\w+)+) at 0x(\w+)$", re.M)
 # a line of the map: where a name lies in its part of the program, the name, its address

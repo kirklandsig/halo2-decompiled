@@ -1,6 +1,9 @@
 /* The build includes this header before every game file. It adapts
    Microsoft's keywords, calling conventions and intrinsics to clang
-   and GCC, and keeps the game's layout and rounding rules. */
+   and GCC, and keeps the game's layout and rounding rules. It also has
+   the runtime report each __assume(0) that the game reaches and puts the
+   count of the console's clock behind rdtsc. The switches at the end say
+   which headers in include/ get their answers from the port. */
 
 #ifndef PORT_MSVC_H
 #define PORT_MSVC_H
@@ -81,7 +84,10 @@ extern "C" void __cdecl port_assume_reached(const char *file, int line, const ch
 #define __assume(e) \
 	(__builtin_constant_p(e) && !(e) ? port_assume_reached(__FILE__, __LINE__, __FUNCTION__) : (void)0)
 #else
-/* The promises check evaluates nonconstant arguments too. */
+/* A program that port/checks/run.py builds with --undefined=promises has
+   PORT_CHECKS_PROMISES. There __assume evaluates nonconstant arguments too,
+   and a false one goes to port_checks_promise, which reports the place
+   (port/checks/promises.c). */
 extern "C" void __cdecl port_checks_promise(const char *file, int line, const char *function, const char *text)
 	PORT_C_LABEL("port_checks_promise");
 #define __assume(e) \
@@ -90,10 +96,11 @@ extern "C" void __cdecl port_checks_promise(const char *file, int line, const ch
 #endif
 #endif
 
-/* The game has its assembly blocks where _M_IX86 is defined, and calls
-   of x86_in_c.h's portable functions elsewhere. Define it for clang on
-   x86, where an ELF target may lack it. PORT_X86_IN_C selects the
-   portable functions on an x86 too, to compare them. */
+/* Include x86_in_c.h, the portable functions that replace the game's
+   assembly blocks. not_x86/source.py puts the calls of them into copies
+   of the source. Clang on an x86 reads the blocks themselves, so it gets
+   _M_IX86 instead, which an ELF target may lack. PORT_X86_IN_C selects
+   the portable functions on an x86 too, to compare them. */
 #if defined(PORT_X86_IN_C) && defined(__cplusplus)
 #undef _M_IX86
 #include "x86_in_c.h"

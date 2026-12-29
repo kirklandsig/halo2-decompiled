@@ -8,8 +8,8 @@
 
 static bool g_power, g_power_names;
 enum { MOST_PATHS = 16, PATH_SIZE = 1200 };
-static char g_open_path[MOST_PATHS][PATH_SIZE];   /* of the files being written, by g_open_file */
-static int g_open_file[MOST_PATHS], g_folder_file; /* handles, plus 1 */
+static char g_open_path[MOST_PATHS][PATH_SIZE];   /* the path of each file in g_open_file, at the same index */
+static int g_open_file[MOST_PATHS], g_folder_file; /* descriptors plus 1, 0 for none: the save files open for writing, and the save folder opened last */
 static char g_behind[MOST_PATHS][PATH_SIZE];      /* files with bytes that are not on the disk */
 /* An empty from means creation, an empty to means deletion, and both names mean a rename.
    kept names the backup of any file the change removes or replaces. */
@@ -26,7 +26,8 @@ static char *path_of(int file)
 	return NULL;
 }
 
-static void behind(const char *path, bool unflushed)
+/* Mark a path as having unflushed bytes, or clear that mark. */
+static void set_behind(const char *path, bool unflushed)
 {
 	int place = -1;
 	for (int i = 0; i < MOST_PATHS; i++)

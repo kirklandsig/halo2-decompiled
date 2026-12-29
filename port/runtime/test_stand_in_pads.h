@@ -1,5 +1,6 @@
 /* port/runtime/test_stand_in_pads.h: simulate Linux gamepads and check what
-   the game sees in gamepad_kinds_test.cpp and gamepad_halves_test.cpp.
+   the game sees in gamepad_kinds_test.cpp, gamepad_halves_test.cpp and
+   gamepad_ports_test.cpp.
    Include this after test.h.
 
    Start with kind, which describes a pad as the kernel would. Each act pairs
@@ -21,6 +22,7 @@
 extern "C" int __cdecl close(int fd);
 extern "C" int __cdecl mkdir(const char *path, unsigned int mode);
 extern "C" int __cdecl symlink(const char *target, const char *path);
+extern "C" int __cdecl unlink(const char *path);
 extern "C" long __cdecl readlink(const char *path, char *buffer, unsigned long size);
 extern "C" char *__cdecl getenv(const char *name);
 extern "C" int __cdecl snprintf(char *buffer, unsigned long size, const char *format, ...);
@@ -47,21 +49,25 @@ struct axis
 	long fuzz, resolution;
 };
 
-/* what the player does, and what the game is to have of it alone */
+/* The game's controls. is_act relies on their order: A to RIGHT_TRIGGER are
+   the places in bAnalogButtons, UP to RIGHT_THUMB the bits of wButtons from
+   the lowest, and LEFT_X to RIGHT_Y the stick axes from sThumbLX on.
+   NOTHING is for input that must leave every control at rest. */
 enum
 {
 	A, B, X, Y, BLACK, WHITE, LEFT_TRIGGER, RIGHT_TRIGGER, UP, DOWN, LEFT, RIGHT, START, BACK, LEFT_THUMB, RIGHT_THUMB,
 	STICKS, LEFT_X = STICKS, LEFT_Y, RIGHT_X, RIGHT_Y, NOTHING = 99
 };
+/* One input event and what the game should see of it. */
 struct act
 {
-	short what;       /* one of the above; a stick's all the way to WAY */
+	short what;       /* the only control that should be active; a stick axis is at its highest number if WAY > 0, else at its lowest */
 	short way;
 	short type, code;
 	long value;
 };
 
-enum { MAX_PAD_KEYS = 24, MAX_PAD_AXES = 9, MAX_ACTS = 32, MAX_STAND_INS = 8, ABS_COUNT = 0x40 };
+enum { MAX_PAD_KEYS = 24, MAX_PAD_AXES = 9, MAX_ACTS = 32, MAX_STAND_INS = 80, ABS_COUNT = 0x40 };
 
 struct kind
 {
@@ -71,6 +77,8 @@ struct kind
 	bool run;                 /* keys[0] to keys[1], and the rest one by one */
 	axis axes[MAX_PAD_AXES];
 	act acts[MAX_ACTS];
+	const char *serial;       /* its own number, or NULL */
+	const char *place;        /* the socket it is plugged into, or NULL */
 };
 
 /* one that is plugged in */
@@ -81,10 +89,13 @@ struct stand_in
 	char file[64];            /* or the pty that stands in the searched folder */
 	long axis_values[ABS_COUNT];
 	unsigned short speeds[2]; /* its motors', the strong one's first */
+	int asked;                /* how often the backend has asked who it is */
+	int turn;                 /* its place in the order in which the backend asked them first */
 };
 
 static stand_in g_stand_ins[MAX_STAND_INS];
-/* whether each of them has a number of its own, as gamepads by radio have */
+static int g_turns; /* how many of them the backend has asked */
+/* whether each of them whose kind has no serial gets a number of its own, as gamepads by radio have */
 static bool g_numbered;
 
 static const axis *axis_of(const kind *k, int code)
@@ -134,19 +145,6 @@ static int answer_axes(const kind *k, unsigned char *bits, unsigned long size)
 	return (int)size;
 }
 
-/* Linux input requests with the direction and buffer size stripped off.
-   Each axis has its own request, starting at HOST_IOCTL_GET_ABS. */
-enum
-{
-	HOST_IOCTL_GET_ID = 0x4502, HOST_IOCTL_GET_NAME = 0x4506, HOST_IOCTL_GET_UNIQUE_ID = 0x4508,
-	HOST_IOCTL_GET_KEYS_DOWN = 0x4518,
-	HOST_IOCTL_GET_BITS = 0x4520,
-	HOST_IOCTL_GET_KEY_BITS = HOST_IOCTL_GET_BITS + EV_KEY,
-	HOST_IOCTL_GET_ABS_BITS = HOST_IOCTL_GET_BITS + EV_ABS,
-	HOST_IOCTL_GET_FF_BITS = HOST_IOCTL_GET_BITS + EV_FF,
-	HOST_IOCTL_GET_ABS = 0x4540, HOST_IOCTL_SET_FF = 0x4580
-};
-
 /* Give the current position and range of an axis, or zeros for an absent axis. */
 static int answer_axis(const stand_in *pad, int code, host_absinfo *info)
 {
@@ -163,6 +161,12 @@ static int answer_axis(const stand_in *pad, int code, host_absinfo *info)
 	return 0;
 }
 
+/* A device that has no such text gives an error, as the kernel does. */
+static int answer_text(const char *text, char *buffer, unsigned long size)
+{
+	return text ? snprintf(buffer, size, "%s", text) + 1 : -1;
+}
+
 #define DEVICE_NAME "A Pad"
 
 static int answer(stand_in *pad, unsigned long number, void *argument, unsigned long size)
@@ -175,12 +179,18 @@ static int answer(stand_in *pad, unsigned long number, void *argument, unsigned 
 	{
 		const host_input_id id = {HOST_BUS_USB, pad->model->vendor, pad->model->product, pad->model->version};
 		*(host_input_id *)argument = id;
+		if (!pad->asked++)
+			pad->turn = ++g_turns;
 		return 0;
 	}
 	case HOST_IOCTL_GET_NAME:
 		snprintf((char *)argument, size, DEVICE_NAME);
 		return sizeof(DEVICE_NAME);
+	case HOST_IOCTL_GET_PLACE:
+		return answer_text(pad->model->place, (char *)argument, size);
 	case HOST_IOCTL_GET_UNIQUE_ID:
+		if (pad->model->serial)
+			return answer_text(pad->model->serial, (char *)argument, size);
 		return g_numbered ? snprintf((char *)argument, size, "pad %d", (int)(pad - g_stand_ins)) + 1 : -1;
 	case HOST_IOCTL_SET_FF:
 	{
@@ -209,13 +219,10 @@ static int answer(stand_in *pad, unsigned long number, void *argument, unsigned 
 }
 
 #ifdef HOST_IOCTL
-#define TEST_PASTE2(a, b) a##b
-#define TEST_PASTE(a, b) TEST_PASTE2(a, b)
-extern "C" int __cdecl TEST_PASTE(__real_, HOST_IOCTL)(int fd, unsigned long request, void *argument);
-extern "C" int __cdecl TEST_PASTE(__wrap_, HOST_IOCTL)(int fd, unsigned long request, void *argument)
+extern "C" int __cdecl HOST_IOCTL_ANSWER(int fd, unsigned long request, void *argument)
 {
 	stand_in *pad = stand_in_of(fd);
-	return pad ? answer(pad, request & 0xffff, argument, (request >> 16) & 0x3fff) : TEST_PASTE(__real_, HOST_IOCTL)(fd, request, argument);
+	return pad ? answer(pad, request & 0xffff, argument, (request >> 16) & 0x3fff) : HOST_IOCTL_REAL(fd, request, argument);
 }
 #endif
 
@@ -261,16 +268,67 @@ static void pull_out(stand_in *pad)
 	pad->model = 0;
 }
 
-/* Open a pseudoterminal for the pad and link it into the folder the
-   backend searches. The link's name is event followed by INDEX. */
-static void lay_down(stand_in *pad, const kind *k, const char *folder, int index)
+/* Put a link to the pad into the folder the backend searches, or take it out
+   again. The link's name is event followed by INDEX. */
+static void link_in_folder(const stand_in *pad, const char *folder, int index)
 {
 	char path[300];
+	snprintf(path, sizeof(path), "%s/event%d", folder, index);
+	symlink(pad->file, path);
+}
+
+static void unlink_from_folder(const char *folder, int index)
+{
+	char path[300];
+	snprintf(path, sizeof(path), "%s/event%d", folder, index);
+	unlink(path);
+}
+
+/* Open a pseudoterminal that stands for the pad until it is linked into the folder. */
+static void open_terminal(stand_in *pad, const kind *k)
+{
 	test_fill(pad, 0, sizeof(*pad));
 	pad->model = k;
 	pad->other = open_test_terminal(pad->file, sizeof(pad->file));
-	snprintf(path, sizeof(path), "%s/event%d", folder, index);
-	symlink(pad->file, path);
+}
+
+static void lay_down(stand_in *pad, const kind *k, const char *folder, int index)
+{
+	open_terminal(pad, k);
+	link_in_folder(pad, folder, index);
+}
+
+/* ---- the game's ports ---- */
+
+#define WAITS (-2) /* port_evdev_attach: taken, with no port yet */
+
+/* Returns the mask of occupied ports after up to LONGEST / 2 polls, with
+   at least one poll, stopping when it matches WANTED. Each poll waits two
+   milliseconds. Each occupied port sets one bit, so ~0u makes it use all the polls. */
+static DWORD ports(DWORD wanted, long longest = 3000)
+{
+	static DWORD there;
+	for (long i = 0; i == 0 || (i < longest / 2 && there != wanted); i++)
+	{
+		DWORD in = 0, out = 0;
+		Sleep(2);
+		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &in, &out);
+		there = (there & ~out) | in;
+	}
+	return there;
+}
+
+/* Does the mask reach WANTED and still match 300 ms later? */
+static bool ports_stay(DWORD wanted)
+{
+	return ports(wanted) == wanted && ports(~0u, 300) == wanted;
+}
+
+/* Unplugs PAD and waits for the remaining ports to match WANTED. */
+static void unplug_and_wait_for_ports(stand_in *pad, DWORD wanted)
+{
+	pull_out(pad);
+	ports(wanted);
 }
 
 /* ---- what the game has ---- */
@@ -319,8 +377,10 @@ static bool stays(HANDLE pad, const act *one)
 	return right;
 }
 
-/* every act of a kind done on its stand-in, and what the game has of each:
-   how many are wrong */
+/* Send each act of the pad's kind and put its control back to rest after it.
+   Return how many acts the game does not see as expected. *COUNT receives
+   the number of acts tried. A NOTE line tells of each wrong act, and a last
+   one counts the right ones. */
 static int wrong_acts(stand_in *pad, HANDLE game, int *count)
 {
 	int wrong = 0;

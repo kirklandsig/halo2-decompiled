@@ -1,4 +1,5 @@
-// Test which bit a hit clears and that a hit past the end of the table changes nothing.
+// Test which breakable surface, such as a pane of glass, a hit breaks. The game keeps a bit for each surface, set while
+// the surface is whole. A hit clears the bit, and a hit past the end of the table changes nothing.
 // The level has 256 bits of its own and eight for each of 1,024 pieces. A surface that cannot
 // break has number 255. On a piece, that number selects the last bit of the piece 31 places
 // farther along. The game still clears that bit if it exists. A blast gets its numbers from
@@ -35,7 +36,8 @@ static struct { byte before[64]; s_breakable_surface_state state; byte behind[64
 
 enum { NOTHING = -1, MULTIPLE_OR_OUTSIDE_ROW = -2 };
 
-/* Hit a piece or the level itself (NONE) and return the index of the cleared bit in its row.
+/* Hit a surface of a piece, or of the level itself if piece is NONE, while structure number part is loaded.
+   Return the index of the cleared bit in its row, the bits that this structure has for its pieces or for itself.
    Return NOTHING if no bit changed, or MULTIPLE_OR_OUTSIDE_ROW if several changed or one was outside the row. */
 static long broken_by(long part, long piece, long surface)
 {

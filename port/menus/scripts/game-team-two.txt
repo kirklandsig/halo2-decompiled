@@ -1,21 +1,21 @@
 # port/menus/scripts/game-team-two.txt: a scripted gamepad (port/runtime's
 # format) that starts a split screen team game with two players, changes the
-# first player's team in the game and ends the game by the second player's
-# leave: the slow presses to the main menu, the second gamepad in, split
-# screen, the second player's sign-in with a new profile (as
-# game-split-screen-two.txt); in the lobby the squad settings, the game types,
-# three ups to the fifth type (engine 1: teams always on; its built-in variants
-# allow team changes), A, A on its first variant (back to the lobby, the second
-# entry focused), one left to the start entry and A: the countdown. In the game
-# (steps counted from the level's start, each a tap): the first player's start,
-# three downs to change teams (0xc6) and A, one down and A on the next team
-# (the runner reads each slot's team); B. The second player's start (its pause
-# screen in channel 5's window 1), three downs and A: its own change teams
-# page, B back and B. Then the second player quits through its pause screen's
-# first entry and dialog: one player left, the game ends by itself after the
-# finish countdown (7 s of ticks, game_engine_check_round_survivors); the post-game statistics' B
-# back to the lobby and B out to the main menu. Needs the player's executable
-# (port/menus/README.md, "Running it").
+# first player's team and ends the game when the second player quits.
+# As in game-split-screen-two.txt, sign in the second player with a new
+# profile. In the lobby's squad settings, move up three times in the game
+# types list to the fifth type, Capture the Flag (engine 1). Teams are
+# always on and the built-in variants allow team changes. Pick the first
+# variant, move left in the lobby and press A to start.
+# The first +SECONDS counts from the level's start. Each later tap counts
+# from the preceding step. Player one picks the next team on Change Teams
+# (0xc6). B now means melee by default. Even with [any], the runner checks
+# that the game reads B. It also records each slot's team.
+# Player two pauses in their own window (5.1 in the run's table, channel 5,
+# window 1), opens Change Teams and backs out twice. Player two then quits.
+# With one team left, game_engine_check_round_survivors ends the round.
+# The finish countdown takes 7 s on the game's clock. Press B on the
+# statistics to return to the lobby and back out to the main menu.
+# Needs the player's executable (port/menus/README.md, "Running it").
 # menus: --seconds 1300 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

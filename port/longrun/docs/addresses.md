@@ -15,8 +15,10 @@ blocks by kind and size. The figures below are for the software Vulkan driver. N
 - **The rest:** libraries and programs, the game's fixed memory and the port's large pieces, some 300 MB each, and the
   threads' stacks.
 
-To measure the same session without the Vulkan driver, use the port's own drawing
-(`HALO2_PORT_GRAPHICS=software`).
+**Games in a row on one map** add some megabytes each after the second one: the driver's code for materials and
+effects that no earlier game showed, up to the limit above. The game and the port keep nothing of a finished game.
+To see that, or to measure any session without the Vulkan driver, give `evening.py` the option
+`--graphics software`: the port then draws by itself, and its memory goes up and down but does not climb.
 
 A software Vulkan driver can report success yet return an address with all bits set. Writing there ends
 the program. In a window, `window_room.c` tests whether another 48 MB will fit in one piece and holds

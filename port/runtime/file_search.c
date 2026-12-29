@@ -72,8 +72,11 @@ static int port_find_matches(const char *pattern, const char *name)
 	return *pattern == 0;
 }
 
-/* the next name that matches, without regard to case ("*.*" is every
-   name, with a dot or not); 0 at the end */
+/* Puts the next name that matches the pattern in data, with its attributes
+   and the time of its last write. Returns 1, or 0 at the end. Case does not
+   matter, and "*.*" is every name, with a dot or not. A name too long for
+   data is passed over. An entry that is there but whose status cannot be
+   read is given as a normal file with no time. */
 static int port_find_next(struct port_find *find, WIN32_FIND_DATA *data)
 {
 	const char *name;

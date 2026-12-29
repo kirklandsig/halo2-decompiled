@@ -37,10 +37,13 @@ static void query_and_release(s_allocator_globals *g, void *block, long expected
 	allocator_globals_release(g, block);
 }
 
+/* Room for a holder, the game's s_allocator_holder. It has the allocator, its count of live blocks and the count of
+   pages in use. The struct is private to the game's file. test_holder returns null if this room is too small for it. */
 typedef long holder_storage[4];
 
-/* Return the game's holder, or null if it does not fit or lacks a page counter.
-   Install the holder in g_network_heap only if it has an allocator. */
+/* Builds the game's holder in storage and its page heap in memory. Installs the holder in g_network_heap only if it has
+   an allocator. Points *counter at the holder's count of pages in use.
+   Returns the holder, or null if it does not fit or lacks a page counter. */
 static s_allocator_globals *install_holder(holder_storage &storage, byte *memory, long size, long **counter)
 {
 	s_allocator_globals *g = test_holder(storage, sizeof(storage), memory, size, counter);

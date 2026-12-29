@@ -10,8 +10,8 @@
    and the card's thread, which feeds the card, before those too.
 
    On Linux only an administrator can raise a thread. The scheduler mostly
-   lets one that slept go first; docs/output.md, "The device's clock", has how
-   late these were on a busy PC. */
+   lets one that slept go first. host_output.h, at sound_host_period, has how
+   long the card's thread can be held up on a busy PC. */
 #ifndef PORT_SOUND_URGENT_H
 #define PORT_SOUND_URGENT_H
 

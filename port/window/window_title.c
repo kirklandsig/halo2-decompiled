@@ -95,7 +95,7 @@ static unsigned long port_window_title_handed(int source)
 /* Return 1 while a close is pending so no other title replaces the
    closing message. Try once to show what the game still has to do,
    even if the backend rejects the title. An answer during a long
-   frame can make this attempt too, when the picture gives no news.
+   frame can make this attempt too, as no new frame comes then.
    Return 0 when no close is pending. */
 static int port_window_title_closing(void)
 {

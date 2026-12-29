@@ -75,7 +75,7 @@ def kept_table(path):
 
 # the runner's own readings in a table, which --table-only writes again
 READINGS = ("guard", "reads", "reads known", "saves", "sessions", "slots", "taps", "dashboard",
-            "runtime levels", "mark", "focus", "facts", "builtins", "ended", "ready", "pictures")
+            "runtime levels", "mark", "focus", "facts", "builtins", "fonts", "ended", "ready", "pictures")
 
 
 def kept_readings(table):
@@ -145,6 +145,7 @@ def table_data(name, run_dir, out_dir, steps, settings, names, since, watched):
             "ended": watched.get("ended"), "saves": watched.get("saves") or [],
             "sessions": watched.get("sessions") or [], "slots": watched.get("slots") or [],
             "focus": watched.get("focus"), "facts": watched.get("facts"), "builtins": watched.get("builtins"),
+            "fonts": watched.get("fonts"),
             "frame rate": frame_rate(progress, 100.0), "no films": None if guard else why_no_films(run_dir, since),
             # (what a press's time to its picture is counted by, which only a run that draws every frame has)
             "pictures": None if settings.get("draw frames") else watched.get("pictures"),
@@ -169,9 +170,10 @@ def script_mark(report, taps):
 
 
 def write_table(name, run_dir, out_dir, steps, settings, names, since=None, watched=None):
-    """Writes the path's table from the harness's files in RUN_DIR, when written after SINCE, and from the runner's own
-    readings, WATCHED (Watch.readings); without the harness's report where the guard stopped the run. Returns (its data, its
-    text)."""
+    """Writes the path's three table files and returns (the table's data, its text).
+    It takes the harness's files in RUN_DIR that were written after SINCE, and the runner's own readings, WATCHED
+    (Watch.readings). SINCE is None for --table-only: then the files count however old they are. Where the guard
+    stopped the run, the table does without the harness's report."""
     os.makedirs(out_dir, exist_ok=True)
     data = table_data(name, run_dir, out_dir, steps, settings, names, since, watched or {})
     mark = next((s["line"] for s in steps if s["action"] == "mark"), None)

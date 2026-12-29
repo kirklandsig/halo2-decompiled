@@ -1,6 +1,7 @@
-/* port: how this folder's C++ tests count: each check that fails is one line
-   on the output, "FAIL: " and what should have been, and the test ends with a
-   line that says how many of them pass. */
+/* port: counts the checks of this folder's C++ tests. check prints one line for
+   each that fails, "FAIL: " and what should have been. The rest is the test's
+   own to do: it prints the last line, which says how many of them pass, and ends
+   with a status other than 0 when failures is not 0. */
 #ifndef PORT_ONLINE_TEST_CHECKS_H
 #define PORT_ONLINE_TEST_CHECKS_H
 

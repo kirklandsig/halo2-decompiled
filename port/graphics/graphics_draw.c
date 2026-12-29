@@ -64,7 +64,8 @@ int port_draw_room_for(unsigned count)
    change (its constants, the program itself). The results are the ones a
    vertex by itself gives, bit for bit; a program that writes constants or
    has an operation the blocks do not know runs each vertex as it ends.
-   HALO2_PORT_VERTEX_HELD: unset or 1, so; 0, each vertex as it ends */
+   HALO2_PORT_VERTEX_HELD=0 runs each vertex as it ends. Unset or any other
+   value leaves the blocks on. */
 static float port_draw_held[PORT_PROGRAM_BLOCK][PORT_VERTEX_REGISTERS][4];
 static unsigned port_draw_held_count;          /* the last of the primitive's vertices, not run yet */
 static int port_draw_held_mode = -1;
@@ -108,7 +109,7 @@ void port_draw_begin(D3DPRIMITIVETYPE primitive)
 	port_graphics.in_begin = 1;
 	port_graphics.primitive = primitive;
 	port_graphics.primitives_begun++;
-	port_visibility_drawing();
+	port_visibility_mark_water();
 	if (port_frames_fewer && port_target_passed(0))
 		port_draw_mode = port_program_writes_constants() ? PORT_DRAW_VERTICES_ONLY : PORT_DRAW_SKIP;
 	else
@@ -224,7 +225,9 @@ void WINAPI port_D3DDevice_SetVertexData4f(int index, float a, float b, float c,
 	port_vertex_data(index, a, b, c, d);
 }
 
-/* Divide under the draw's current rounding mode. The texel table uses the mode at startup. */
+/* Sets a register from four bytes, each as a fraction of 255. It divides here, under the draw's
+   current rounding mode. The texel table (port_over_255 in graphics_texel_reads.c) holds the same
+   fractions, but under the rounding mode at startup. */
 static inline __attribute__((always_inline)) void port_vertex_bytes(int index, BYTE a, BYTE b, BYTE c, BYTE d)
 {
 	port_vertex_data(index, (float)a / 255.0f, (float)b / 255.0f, (float)c / 255.0f, (float)d / 255.0f);

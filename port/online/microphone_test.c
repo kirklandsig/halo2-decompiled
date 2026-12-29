@@ -61,7 +61,8 @@ static int earpiece_drops_oldest(void)
 	return samples[0] == 1 && ear->count == kept && ear->first == EAR_ROOM - kept;
 }
 
-/* A missing frame can extend speech only after the first frame starts the decoder. */
+/* Return 1 if the speakers get nothing for a frame lost before any speech, and one block each for the first frame
+   and for the loss after it. A missing frame can extend speech only after the first frame starts the decoder. */
 static int speakers_handle_loss(void)
 {
 	unsigned char speech[PORT_VOICE_HEADSET_SIZE] = {0};
@@ -73,7 +74,8 @@ static int speakers_handle_loss(void)
 	return port_voice_speakers_fed(0) == 2;
 }
 
-/* A final partial block keeps its samples and fills the rest with silence. */
+/* Return 1 if a microphone file that ends within a block keeps its last samples there and the rest of the block is
+   silence. */
 static int file_ends_mid_block(void)
 {
 	static const unsigned char input[] = { 0x00, 0x80, 0xff, 0x7f };
@@ -100,6 +102,8 @@ int main(void)
 		puts("FAIL: the last microphone block should end in silence");
 		bad = 1;
 	}
+	/* Feed the noise of a room, then the mute switch, then the room again, which is no speech. A word 12 decibels
+	   louder than the room is speech. */
 	for (level = 38; level <= 50; level += 4)
 	{
 		int room, word, failed;
@@ -113,6 +117,7 @@ int main(void)
 			"and %d of 50 of a word\n", failed ? "FAIL" : "ok  ", level, room, word);
 		bad |= failed;
 	}
+	/* No device is opened. port_voice_sound_left answers for a talker only while the earpiece has a kind. */
 	port_voice_out_kind = port_voice_sound_device;
 	if (!earpiece_runs_dry())
 	{

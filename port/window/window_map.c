@@ -41,9 +41,10 @@ static const char port_window_default_map[] =
 
 /* ---- the names ---- */
 
-/* what a map drives, in the names of a gamepad's line, and in plain words
-   where those say little: the console's pad has a black and a white button,
-   and in such a line up is minus */
+/* The names of what a map drives, one row for each number from PORT_WINDOW_A on, in
+   the order of that enum (window_parts.h). name is the one in a gamepad's line. plain
+   is in plain words where the first says little: the console's pad has a black and a
+   white button, and in such a line up is minus */
 static const struct
 {
 	const char *name, *plain;
@@ -143,7 +144,7 @@ int port_window_input_named(const char *text, size_t length, struct port_window_
 {
 	const int key = port_window_key_numbered(text, length);
 	size_t i;
-	input->reversed = length > 1 && text[length - 1] == '~';
+	input->reversed = length > 1 && text[length - 1] == '~'; /* mousex~: the motion turned round */
 	input->kind = PORT_WINDOW_KEY;
 	input->code = (unsigned short)key;
 	if (key >= 0)
@@ -191,7 +192,8 @@ static struct port_window_piece port_window_trimmed(const char *at, size_t lengt
 	return piece;
 }
 
-/* the next field of a line, which commas part; 0 behind the last one */
+/* Takes the next field off the front of LINE, without the blanks at its two ends.
+   Commas separate the fields. Returns 1, or 0 when no field is left */
 static int port_window_field(struct port_window_piece *line, struct port_window_piece *field)
 {
 	const size_t length = port_window_until(*line, ',');
@@ -233,9 +235,9 @@ static int port_window_is_platform(struct port_window_piece field, int *here)
 	return 1;
 }
 
-/* a gamepad's line begins with the pad's number of 32 digits, or with the
-   word xinput. A file of a player's may hold both kinds, and each side reads
-   its own */
+/* Whether a line is a gamepad's, by its first field: the pad's number of 32
+   hexadecimal digits, or the word xinput. A file of a player's may hold both
+   kinds, and each side reads its own */
 static int port_window_is_gamepads(struct port_window_piece first)
 {
 	size_t i;
@@ -374,7 +376,8 @@ static int port_window_map_add(struct port_window_map *map, const struct port_wi
 	return 1;
 }
 
-/* the pairs of a line, behind its first two words when it is a whole map */
+/* Adds the pairs of a line to MAP. LINE starts behind the first two words when it is
+   a whole map. A pair that cannot be used is left out, and a line of the log says why */
 static void port_window_map_pairs(struct port_window_map *map, struct port_window_piece line, unsigned own_key)
 {
 	struct port_window_piece pair;
@@ -503,8 +506,9 @@ static int port_window_map_lines(struct port_window_map *map, const char *text, 
 	return found;
 }
 
-/* a file's text, with marked UTF-16 turned into plain letters, by length
-   alone. The caller frees it. NULL on failure to open, seek or allocate */
+/* Returns a file's text and puts its length in *LENGTH. No zero byte ends the text.
+   A byte order mark is taken off, and UTF-16 with one becomes plain letters. The
+   caller frees the text. NULL on failure to open, seek or allocate */
 static char *port_window_file_text(const char *path, size_t *length)
 {
 	FILE *file = fopen(path, "rb");

@@ -90,12 +90,39 @@ LOG_KEYS_FILE = "port window: map: the file C:\\Users\\@USER@\\keys.txt cannot b
 LOG_FAULT = "port windows: crash: exception 0xc0000005 at 0x00401000 in C:\\Users\\@USER@\n"
 
 NO_LOOK = "not checked:The game's own look at these files did not come to its end"
+DEFAULT_PORT_HELD = "to know:1 of the 7 ports the game takes first (31000 to 31006) are held by another program"
 CARD_NAME_OMITTED = "to know:Vulkan offers a graphics card: (its name is left out)."
 
 # Each case gives a name, changes to the test setup, expected messages and
 # the keys of GOOD whose passing messages must be absent.
-# The setup includes settings, changes to the test folders ("folder") and
-# the folder given to the check ("data").
+# MadeFolders and CaseRun in pc_check_test.py read the keys of the setup:
+#   "folder"      a change to the made folders, by its name in FOLDER_CHANGES,
+#                 or "read only"
+#   "data"        what the check is given as the game's files. None gives
+#                 nothing. Without this key it is the whole made copy
+#   "layout"      "player": the saves lie in the user's folder for programs'
+#                 data, not in a folder drives beside the program
+#   "temp"        "own": TEMP is a folder of its own, and the report must come
+#                 there. "around": TEMP is the folder around the program's
+#   "desktop"     the check runs on a desktop of Wine's that no display shows
+#   "build"       the build's name in the game's program and in play.cmd
+#   "log", "window"  the text of log.txt and of window.txt
+#   "file"        the text of settings.txt among the saves
+#   "file beside" the text of a settings.txt beside the program
+#   "settings"    Windows's settings, in place of the PC's (see above)
+#   "copies"      how many of the game's copies of its maps are there
+#   "last copy"   the folder the last start wrote down: "whole" is the made
+#                 copy, any other word a folder that is not there
+#   "decoder"     which files of the films' decoder are there (default: both)
+#   "sits"        the file in the graphics memory's place (see above)
+#   "synced"      the variable that names the folder around the program's
+#   "synced elsewhere"  a variable that names another folder
+#   "hold port"   a port that the test holds during the run
+#   "aloud"       words on the copy that must stand at the window's end
+# A key in capitals is an environment variable. Words such as @USER@ and
+# @DATA@ stand for the names of the run.
+# The game's seven ports begin 1000 above PORT_ONLINE_PORT_BASE. The highest
+# base is 64529, so 64530 names none.
 # Each expected message is part of a "DID NOT PASS" line unless a label
 # before a colon says otherwise. "spared" gives the exact list of by-hand.txt
 # item numbers the report says to skip. The runner adds item 17 on a PC
@@ -171,7 +198,7 @@ CASES = [
      ["The last game showed no new picture for 10 seconds or more, and none came until it ended."], []),
     ("a last game whose pictures stopped for a while", {
         "window": "open: 640 x 480\n", "log": LOG_START + LOG_CARD + STOPPED + GOES_ON},
-     ["passed:The last game opened its window."], ["no new picture"]),
+     ["passed:The last game opened its window."], []),
     ("a last game that the processor drew", {
         "window": "open: 640 x 480\n", "log": LOG_START + LOG_KEYS + LOG_KEYS_FILE +
         LOG_CARD.replace("a card of @USER@", "llvmpipe (LLVM 20.1.2, 256 bits)") +
@@ -338,11 +365,11 @@ CASES = [
      ["to know:System link is switched off"], []),
     ("no sockets", {"PORT_PC_CHECK_NETWORK": "refused"}, ["Windows gives the game no network"], ["ports", "packets", "free"]),
     ("one of the game's ports held by another program", {"hold port": 31003},
-     ["to know:1 of the 7 ports the game takes first (31000 to 31006) are held by another program", ], ["free"]),
+     [DEFAULT_PORT_HELD], ["free"]),
     ("one of the ports held that a setting names", {"hold port": 20003, "PORT_ONLINE_PORT_BASE": "19000"},
      ["1 of the 7 ports the game uses (20000 to 20006) are held by another program"], ["free"]),
     ("one of them held, and a setting that names none", {"hold port": 31003, "PORT_ONLINE_PORT_BASE": "64530"},
-     ["to know:1 of the 7 ports the game takes first (31000 to 31006) are held by another program"], ["free"]),
+     [DEFAULT_PORT_HELD], ["free"]),
     ("no graphics loader", {"PORT_PC_CHECK_GRAPHICS": "port_no_such_library.dll"},
      ["This PC has no Vulkan loader for 32-bit programs"], ["card"]),
     ("the processor alone draws", {"PORT_PC_CHECK_CARD": "software"},

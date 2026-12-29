@@ -49,7 +49,7 @@ What the clock would decide is held still in every run (`host/states.cpp` says h
 | --- | --- |
 | a frame is one tick long, and in a level no frame waits for the screen | how many ticks a second there are does not matter to the play, and a run takes less time |
 | the random seeds are set until a map's first tick has ended, and with them the number by which several players get their starting places | the game takes them from the clock |
-| the second seed, for what is only seen and heard, is set again before each tick, for each object and before a tick's shots; and a seed of its own has whatever draws for the play, or as often as there is room for it: a hit on a player, the shaking of a player's camera, the effects, their particles, a sound, a unit's next idle movement, the choice of an animation and of a sound's recording | pictures, particles and sounds draw from it too, as often as the clock lets them, and one draw more moves every draw behind it. But an actor waits for as long as its line of speech lasts, a shot starts where the drawn movement of its weapon has the muzzle, a hit turns the player's view by a drawn angle, the help with the aim measures from the place of the camera, and an actor sees another by a line to its head |
+| the second seed, for what is only seen and heard, is set again before each tick, for each object and before a tick's shots; and each of the following has a seed of its own while it draws, because the play depends on it or because it draws as often as there is room: a hit on a player, the shaking of a player's camera, the effects, their particles, a sound, a unit's next idle movement, the choice of an animation and of a sound's recording | pictures, particles and sounds draw from it too, as often as the clock lets them, and one draw more moves every draw behind it. But an actor waits for as long as its line of speech lasts, a shot starts where the drawn movement of its weapon has the muzzle, a hit turns the player's view by a drawn angle, the help with the aim measures from the place of the camera, and an actor sees another by a line to its head |
 | a voice moves nobody's face or hands | how far it has played is the sound device's time, and its data comes from the disk when it comes. The head goes with the face, and what an actor sees of another is a line to its head |
 | while a frame's gamepads are read the clock says one tick after the last reading | a button held for so many milliseconds takes a weapon or a seat |
 | with `--play`, what each gamepad holds on a tick is worked out from the tick alone (`host/states_play.h`: walks, turns, fire, grenades, blows, jumps, seats, a new choice every 24 ticks) | a person's or a script's press is read a frame earlier or later |
@@ -97,8 +97,8 @@ machine's doing. In another order that hides what the rewriting changed. Where t
 change at a time and play again. The rounding step (`port/compat/float_unit.py`) is part of each build: a new rule there
 moves objects with no change in the source.
 
-The last but one command compares the usual build with one in which every variable that a function makes and does not
-set is cleared: what differs then was made from whatever the stack held.
+The command with `--flag=-ftrivial-auto-var-init=zero` compares the usual build with one in which every variable that a
+function makes and does not set is cleared: what differs then was made from whatever the stack held.
 
 No two runs agree in the tables of what is only seen and heard (lights, decals, particles, effects, trails, cloth,
 looping sounds, lines of speech): the summary names them in one line, and they never count as a difference between the

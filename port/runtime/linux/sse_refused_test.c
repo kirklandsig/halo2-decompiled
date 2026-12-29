@@ -1,11 +1,17 @@
-/* port/runtime/linux/sse_refused_test.c: the fix-up of aligned moves
-   (sse_fixup.c) where Linux refuses the two calls it reads and writes the
-   process's memory with, as a sandbox's rule does (Firejail's usual one names
-   the reading call) or a kernel built without them. A move that is not
-   aligned must still be made; a store whose end lies on a page that may not
+/* port/runtime/linux/sse_refused_test.c tests the fix-up in sse_fixup.c where
+   Linux refuses process_vm_readv and process_vm_writev, the two calls with
+   which it reads and writes the process's memory. The fix-up completes SSE
+   moves such as movaps, which fault when their address is not on a 16-byte
+   boundary.
+
+   A sandbox's rule can refuse the calls (Firejail's usual one names the
+   reading call), or the kernel can be built without them. A move that is not
+   aligned must still be made. A store whose end lies on a page that may not
    be written must change nothing and end the program as it would without the
-   fix-up. Host C, linked with the runtime's objects: the rule is put on a
-   child of the test, by the kernel's own filter of system calls. */
+   fix-up. The same checks run with the calls allowed.
+
+   This is host C, linked with the runtime's objects. The rule is put on a
+   child of the test by seccomp, the kernel's own filter of system calls. */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <signal.h>
@@ -27,7 +33,8 @@
 
 enum { FILTER_INSTALL_FAILED = 77, PAGE_BYTES = 0x1000, MOVE_BYTES = 16, HALF_STORE_BYTES = MOVE_BYTES / 2 };
 
-/* Return true if both memory calls will fail with the requested error. */
+/* Install a filter in this process that makes both memory calls fail with the
+   given error. Return true on success. */
 static int refuse(int error)
 {
 	struct sock_filter rules[] = {

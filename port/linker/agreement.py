@@ -247,7 +247,7 @@ def list_bodies(link):
         "an optimised file's copy depends on what else the file holds; the unoptimised link lists them" if link.args.game_opt \
         else ""
     if why:
-        link.list("bodies.tsv", columns, ())
+        link.write_list("bodies.tsv", columns, ())
         link.tell("bodies", "one name, two bodies: not looked for (%s)" % why)
         return []
     objects = [(key, ROOT / key) for key in link.keys() if key in link.tables]
@@ -263,7 +263,7 @@ def list_bodies(link):
             files += " (+%d)" % (len(keys) - 4)
         return "%d bytes in %d: %s" % (size, len(keys), files)
 
-    link.list("bodies.tsv", columns, (
+    link.write_list("bodies.tsv", columns, (
         (plain.get(name, name), name, kind, len(forms), "; ".join(format_form(size, keys) for size, keys in forms),
          link.file_of(keeps), words.get(("body", name), "")) for name, kind, forms, keeps in rows))
     link.tell("bodies", "one name, two bodies: of %d names two or more objects define for the linker to keep one, %d whose "
@@ -285,9 +285,9 @@ def list_signatures(link):
     # reach.py writes one row per differing form. Add the reference form against which it compares them.
     words, new, gone = names_against_known(dict((key, n + 1) for key, n in found.items()), known, link.whole_game)
     plain = demangle_all(sorted(set(r[1] for r in rows) | set(n for _, n in gone)))
-    link.list("signatures.tsv", ("kind", "symbol", "mangled", "held to", "it says", "others say", "those files",
-                                 "in the known list"),
-              ([r[0], plain.get(r[1], r[1])] + r[1:] + [words.get((r[0], r[1]), "")] for r in rows))
+    link.write_list("signatures.tsv", ("kind", "symbol", "mangled", "held to", "it says", "others say", "those files",
+                                       "in the known list"),
+                    ([r[0], plain.get(r[1], r[1])] + r[1:] + [words.get((r[0], r[1]), "")] for r in rows))
     kinds = collections.Counter(r[0] for r in rows)
     link.tell("loops", "one name, two signatures: %s; %d passed another way by a caller than by the definition, %d globals "
               "declared larger than defined (signatures.tsv); %s" % (

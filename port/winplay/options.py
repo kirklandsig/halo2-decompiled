@@ -1,7 +1,10 @@
 """port/winplay/options.py: run.py's options, what they are when a run asks for nothing else, and which of them go together.
 
 parser() makes them, in groups; check() puts a run's options right (whole paths, lists taken apart, the way files read, what
-the answers read joined to the watched values) or refuses them with the reason."""
+the answers read joined to the watched values) or refuses them with the reason.
+
+An answer is a part of the player (player/) that does what a level asks for: the look tests, the control, the way into the
+trigger volume, and one answer for every later level."""
 
 import argparse
 import os
@@ -330,7 +333,7 @@ def needs(args):
 
 
 def check_ranges(args):
-    """The numbers of the answers' options."""
+    """Refuse --level-cell, --level-fine or --scripts when its number is out of range."""
     for good, words in (
             (args.level_cell == 0 or 0.25 <= args.level_cell <= 8,
              "--level-cell is 0 (no search) or a cell's width from 0.25 to 8"),
@@ -408,7 +411,8 @@ def check_watch(args):
 
 
 def check(args, play):
-    """The options put right for a run, or refused with the reason; the first script's (path or None, steps)."""
+    """Put the options in ARGS right for a run, or refuse them with the reason. Return the first script's (path or None, steps).
+    PLAY is port/play/run.py as a module (paths.load_play)."""
     check_files(args)
     check_numbers(args)
     script = check_scripts(args, play)

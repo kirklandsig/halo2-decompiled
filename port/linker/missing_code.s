@@ -178,7 +178,7 @@ port_link_fault_report:
 # the report's end: at the time limit's signal port_link_time_end (port/link/time_limit.c; a weak name, zero in a program
 # without that file) has a thread of its own end the run through exit. When it says so (nonzero) the handler returns, and the
 # program goes on until then. Every other signal ends it here, after the runtime's last line in words
-# (port/runtime/sse_fixup.c; a weak name too)
+# (port/runtime/fault_report_linux.h; a weak name too)
 port_link_report_end:
 	cmpl	$@TIMESIG@, 4(%esp)
 	jne	port_link_crash_end

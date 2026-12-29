@@ -7,7 +7,7 @@
    save signatures (saved_preferences.cpp, saved_game_file_tasks.cpp). The last check leaves through the dashboard, which
    ends the program, with launch data for the online menu as
    xbox_open_system_menu fills it; the runtime's line about it on the standard
-   error is test.py's to check.
+   error is output_checks.py's to check.
 
    Start at main for the order of the tests. The tests on u: create, list,
    delete and order saves. Those on w: run out of open files or have two
@@ -292,6 +292,9 @@ extern "C" long __cdecl read(int file, void *data, unsigned long size)
 }
 #endif
 
+/* Holds the file NAME in a folder of v: as another program would, until let_go.
+   With FROM_READING the file cannot be read. Without it the file can be read,
+   but not deleted or renamed. Returns true if the hold is in place. */
 static bool hold_file(const char *folder, const char *name, bool from_reading)
 {
 	test_copy(held_path, getenv("HALO2_PORT_ROOT"));
@@ -470,10 +473,13 @@ static void saves_of_two_copies()
 #ifdef __ELF__
 	saves = count_names("v:\\*");
 	read_error = 5; /* EIO */
+	start = GetTickCount();
 	TEST_CHECK("XCreateSaveGame", "makes no second save of a name when the disk does not give the first's",
 		XCreateSaveGame("v:\\", second_name, OPEN_ALWAYS, 0, again, sizeof(again)) != ERROR_SUCCESS &&
 		XCreateSaveGame("v:\\", second_name, CREATE_NEW, 0, again, sizeof(again)) != ERROR_SUCCESS &&
 		count_names("v:\\*") == saves);
+	TEST_CHECK("XCreateSaveGame", "nor waits then for the drives of the maps' copies, which this program has not used",
+		GetTickCount() - start < minimum_timeout_ms);
 	read_error = 0;
 #endif
 	count_saves(&beside_data); /* Starting a search clears the record of the failed creation.
@@ -501,13 +507,15 @@ static void saves_met_half_made()
 #ifdef __ELF__
 	flushes = 0;
 #endif
-	TEST_CHECK("XCreateSaveGame", "makes a save beside half-made ones",
-		XCreateSaveGame("v:\\", first_name, CREATE_NEW, 0, path, sizeof(path)) == ERROR_SUCCESS &&
-		test_same(path, "v:\\00000003\\") && count_saves(&found_save) == 1 && same_wide(found_save.szSaveGameName, first_name));
+	const bool made = XCreateSaveGame("v:\\", first_name, CREATE_NEW, 0, path, sizeof(path)) == ERROR_SUCCESS;
 #ifdef __ELF__
-	char again[64];
 	/* the file, the save's folder and the folder of all saves */
 	TEST_CHECK("XCreateSaveGame", "has the save's name and its folder on the disk when it returns", flushes == 3);
+#endif
+	TEST_CHECK("XCreateSaveGame", "makes a save beside half-made ones", made && test_same(path, "v:\\00000003\\") &&
+		count_saves(&found_save) == 1 && same_wide(found_save.szSaveGameName, first_name));
+#ifdef __ELF__
+	char again[64];
 	/* a full disk that shows only as the name is flushed; and a file system
 	   that has no flush */
 	flush_error = 28; /* ENOSPC */
@@ -520,7 +528,9 @@ static void saves_met_half_made()
 #endif
 }
 
-/* a delete is seen whole or not at all */
+/* Checks two deletes while another program holds a file of the save. If the
+   name file is held, the whole save stays. If another file is held, the save
+   is gone and its name is free. A delete is seen whole or not at all. */
 static void deletes_beside_a_hold()
 {
 	char path[64], again[64];
@@ -543,7 +553,9 @@ static void deletes_beside_a_hold()
 	let_go();
 }
 
-/* a name that cannot be read just now may be the one asked for */
+/* Checks that no second save of a name is made while the first save's name
+   cannot be read, since that name may be the one asked for. Other saves still
+   open. An unreadable folder that is none of the saves stops no new save. */
 static void names_beside_a_hold()
 {
 	char path[64], again[64];

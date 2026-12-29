@@ -17,7 +17,7 @@
    and the mark once more at its end. A folder is a tree of entries: the
    places of two more entries in units of 4 bytes, the file's sector and
    size, a byte whose bit 0x10 means a folder, the length of the name and the
-   name. An entry whose first word is 0xffff is filling.
+   name. An entry whose first two bytes are both 0xff is filling.
 
    Nothing in the image is believed: a place outside the folder's table, a
    table outside the file, a name that is none on a PC or leads elsewhere, a
@@ -140,7 +140,7 @@ static int is_plain_name(const unsigned char *name, size_t length)
 
 /* ---- the folders ---- */
 
-/* whether a name at the disc's top is one of the above */
+/* Whether the game takes this name at the disc's top: a folder in taken_folders or a file in taken_files. */
 static int is_taken(const char *name, int is_folder)
 {
 	const char *const *names = is_folder ? taken_folders : taken_files;

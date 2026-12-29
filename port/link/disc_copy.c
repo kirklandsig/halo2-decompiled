@@ -4,7 +4,9 @@
    The list of the files comes from port/runtime/disc_image.c. This file asks
    and says nothing itself: first_start.c does that, and on a phone the app.
 
-   port_disc_image_check comes before an image is used in any way. It checks
+   port_disc_image_check comes before the first use of an image. For the image
+   of last time first_start.c only compares its length and the sum of its lists
+   of files. port_disc_image_check checks
    that every listed file fits in the image. It requires the executable, the
    font table, the menu map, both shared maps and at least one more map. Each
    map must have a header this program accepts. Its length must match the

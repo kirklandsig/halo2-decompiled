@@ -7,6 +7,7 @@ import re
 import struct
 
 import inside
+import object_files
 import whole
 
 from .case import ROOT, failed, fresh, options_with, passed, rel, source, verdict
@@ -102,6 +103,9 @@ int __cdecl main()
 }
 """
 
+# {a name: (verdict, record, byte offset in the record)}. joined: the name gets the record's storage. apart: each keeps its
+# own, as the object is declared too long or is not used as one record. constant: one of the two is read only, and each
+# keeps its own.
 INSIDE_WANTED = {
     "g_600004": ("joined", "g_600000", 0x4), "g_600008": ("joined", "g_600000", 0x8),
     "g_600018": ("joined", "g_600000", 0x18), "g_600103": ("joined", "g_600100", 0x3),
@@ -197,7 +201,7 @@ PE32_IMAGE_BASE_OFFSET = 52    # relative to the PE signature
 
 def section_alignment(obj, section):
     """Return the byte alignment of an ELF or COFF section. COFF numbers sections from one."""
-    if isinstance(obj, inside.Elf):
+    if isinstance(obj, object_files.Elf):
         return whole.ElfSection(*obj.heads[section]).alignment
     flags = whole.CoffSection(*obj.heads[section - 1]).flags
     # COFF stores one plus the base-two logarithm of the alignment.
@@ -279,6 +283,8 @@ class InsideCase:
     # ---- what is looked at
 
     def verdicts(self):
+        """Check each name's verdict, record and offset against INSIDE_WANTED.
+        Skip a joined row with no record_home. Another row already joins that name."""
         got = dict((r.ident, (r.verdict, r.record, r.at)) for r in self.rows
                    if not (r.verdict == "joined" and r.record_home is None))
         self.expect(got == INSIDE_WANTED, "the verdicts: %s" % sorted(set(got.items()) ^ set(INSIDE_WANTED.items())))
@@ -317,6 +323,7 @@ class InsideCase:
                 ("the first time", (), False, True), ("again", (), False, False),
                 ("another command", ["-DPORT_TEST_WRONG_FIELD"], False, True),
                 ("the first command", (), False, True), ("another header", (), True, True)):
+            # STATES keeps the digests of the files read so far. Clear it so that a changed header is read again.
             self.link.STATES.clear()
             if touched:
                 self.header.write_text(self.header.read_text() + "/* another text */\n")
@@ -337,7 +344,8 @@ class InsideCase:
                     "a joined name is not defined once in the lists: %s" % dict(defined))
 
     def name_gone(self):
-        """A name gone from the objects: no row and no fault, the rest as before."""
+        """A name gone from the objects: no row and no fault, the rest as before.
+        The second macro turns the file's remaining use of g_600308 into g_600520[1], so that nothing names it."""
         rows = self.rows_with("PORT_TEST_NO_LAST", "g_600308=g_600520[1]")
         self.expect(set(r.ident for r in rows) == set(INSIDE_WANTED) - {"g_600308"} and not self.link.inside_failing(rows),
                     "with one name gone: %s" % sorted(r.ident for r in rows))
@@ -382,7 +390,7 @@ class InsideCase:
         known = inside.read_known("verdict\trecord\tbytes\tname\tat\twhy\n"
                                   "apart\tg_600000\t36\tg_600004\t0x4\twhy\njoined\tg_600100\t99\tg_600103\t0x3\twhy\n"
                                   "apart\tg_600400\t64\t*\t-\twhy\napart\tg_600f00\t64\t*\t-\twhy\n")
-        elfs = dict((key, inside.Elf(path.read_bytes())) for key, path in self.objects.items())
+        elfs = dict((key, object_files.Elf(path.read_bytes())) for key, path in self.objects.items())
         rows = dict((r.ident, r) for r in inside.plan(
             self.read(self.objects), elfs.get, lambda keys, names: self.link.data_offsets([ROOT / k for k in keys], names),
             lambda n: any("[" in d[2] for d in self.index.var_decls.get(n, ())), known, self.fields()[0]))
@@ -414,7 +422,7 @@ class InsideCase:
                                                                   "%s" % (kind.__name__, seen))
 
     def asked_alignment_here(self):
-        self.asked_alignment(inside.Elf, inside.to_join(self.rows), self.objects, str)
+        self.asked_alignment(object_files.Elf, inside.to_join(self.rows), self.objects, str)
 
     def weak_definition(self):
         """A name with a weak definition in a file of the port's, and no other: the record's place takes it, for that file's own
@@ -442,7 +450,7 @@ class InsideCase:
     def windows_image(self, rows, coff, name):
         """The Windows program linked with the rows joined: (its file, {a name: its address}, the linker's words)."""
         link, image = self.link, self.folder / name
-        paths = link.inside_join(rows, list(coff), list(coff.values()), self.folder / "windows", link.windows_coff_name, inside.Coff)
+        paths = link.inside_join(rows, list(coff), list(coff.values()), self.folder / "windows", link.windows_coff_name, object_files.Coff)
         p = link.run([self.case.probe.windows_tools()["lld"], "/NOLOGO", "/NODEFAULTLIB", "/SUBSYSTEM:CONSOLE", "/ENTRY:main",
                       "/FORCE:UNRESOLVED", "/SAFESEH:NO", "/OUT:%s" % image, "/MAP:%s" % image.with_suffix(".map")] +
                      [str(path) for path in paths])
@@ -460,7 +468,7 @@ class InsideCase:
     def windows_places(self):
         """The names are off their places in the program linked apart, and at them, with their start values, in the joined one."""
         coff, rows = self.windows_build(self.rows, self.objects, suffix=".obj")
-        self.asked_alignment(inside.Coff, rows, coff, self.link.windows_coff_name)
+        self.asked_alignment(object_files.Coff, rows, coff, self.link.windows_coff_name)
         for what, joined, off_place in (("apart", [], len(rows)), ("joined", rows, 0)):
             image, at, words = self.windows_image(joined, coff, "inside.exe")
             off = inside.misplaced(rows, at)
@@ -484,7 +492,9 @@ class InsideCase:
 def check_inside(case):
     """The names inside another object (port/link/inside.py), by a made-up program: linked with the names apart it reads zeros
     for fields written only through the records, but still sees the globals' own initial values.
-    Joined names see the records' writes. For Windows, check the link map and the bytes in the executable."""
+    Joined names see the records' writes. For Windows, check the link map and the bytes in the executable.
+    Keep the order of the parts. weak_definition needs the output that apart_and_joined keeps in after, and
+    windows_weak_definition needs the objects and rows of weak_definition."""
     test = InsideCase(case)
     parts = [test.verdicts, test.apart_and_joined, test.record_without_address, test.fields_kept, test.lists_after, test.name_gone,
              test.cannot_be_joined, test.needed_alignment, test.other_constant, test.known_list, test.asked_alignment_here,

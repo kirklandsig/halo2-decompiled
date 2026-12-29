@@ -70,6 +70,8 @@ final class TouchTest {
         touch.down(id, p.x, p.y, 0);
     }
 
+    // Check on every screen that each button lies in the free part, is at least 7 mm wide and overlaps no other.
+    // A finger on the middle of any control must hit that control.
     private static void screens() {
         for (Screen screen : SCREENS) {
             Touch touch = screen.touch();
@@ -221,6 +223,8 @@ final class TouchTest {
 
     private static void fingers() {
         Touch touch = phone();
+        // Finger 21 moves, finger 0 looks, finger 7 holds X and finger 8 fires.
+        // Android cancels finger 8, so Fire lets go at once, without the minimum time of a tap.
         touch.down(21, 600, 900, 0);
         touch.down(0, 1900, 900, 0);
         press(touch, 7, X);
@@ -229,6 +233,7 @@ final class TouchTest {
         assert touch.snapshot(10)[X_PRESSURE] == 255 && touch.snapshot(10)[RIGHT_TRIGGER] == 0;
         assert touch.places[MOVE].owner == 21 && touch.places[LOOK].owner == 0;
         touch.move(21, 600, 600);
+        // A finger that slides from X onto A still holds X.
         touch.move(7, touch.places[A].x, touch.places[A].y);
         touch.move(0, 1920, 895);
         touch.sample(1f / READS_PER_SECOND);
@@ -242,6 +247,7 @@ final class TouchTest {
         touch.move(21, 2000, 900);
         state = touch.snapshot(102);
         assert state[LEFT_X] == 32767 && state[LEFT_Y] == 0;
+        // missing() takes the fingers that are on the screen, one bit for each. Fingers 21 and 0 are still down.
         assert !touch.missing((1 << 21) | 1);
         assert touch.missing(1);
         touch.cancel();
@@ -270,6 +276,8 @@ final class TouchTest {
         System.out.println("PASS two thumbs and X, slide, lost finger, excess fingers and cancel");
     }
 
+    // Check that a controller takes over from touch in the middle of a drag, and that touch comes back when it leaves.
+    // The second player's controller keeps its slot meanwhile.
     private static void handoff() {
         Touch touch = phone();
         Slots slots = new Slots(touch::cancel);
@@ -496,6 +504,8 @@ final class TouchTest {
         menus();
         fingers();
         handoff();
+        // From 80 mm/s on the view turns at its full 160 degrees/s. So half a second at 40, 2 and 120 mm/s turns it
+        // by 40, 2 and 80 degrees.
         for (int hz : new int[]{30, 60}) {
             double turn = yaw(hz, hz / 2, 40);
             assert Math.abs(turn - 40) < .01;

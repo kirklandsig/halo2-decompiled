@@ -10,7 +10,11 @@ when the game returns to a checkpoint and when another level begins.
 
 Each class in PARTS supplies behavior and state from a neighboring module. Its fresh() method
 sets up all its state. Where the class defines begin_again(), fresh() calls it to set up the state
-that resets when the game goes back to a checkpoint."""
+that resets when the game goes back to a checkpoint.
+
+The parts share their fields. self.target is the wait gone for now. self.kept is the way that is walked, and walking.py
+lists its fields. self.hop is the note of the walk to the newest wait, and choosing.py lists its fields. self.stand_for is
+the script that is given time to go on after its wait has passed (waits.py)."""
 
 import collections
 import math
@@ -63,7 +67,7 @@ PLAY_FROM, WALKED = 150, 0.05
 # After a set back the unit stands longer after each one in a row to the same checkpoint, with extra time for its shield.
 # A hit ends the stand.
 BACK_REST, BACK_REST_MOST = 6.0, 45.0
-SETTLE = 0.3                    # seconds after a push's end before it is judged; two pictures at least
+SETTLE = 0.3                    # seconds after a push's end before it is judged, fewer than in pushes.py; two pictures at least
 QUICK_SETTLE = 0.1              # after a quick push, as in a fight or a dash, before the look's shorter wait applies
 LOOK_WALK_SETTLE = 0.12         # after a walk or a turn judged by the look's own record, which needs no picture
 
@@ -74,7 +78,10 @@ Scripts = collections.namedtuple("Scripts", "threads tests fresh")
 
 class LevelAnswer(*PARTS, VolumeAnswer):
     """Driven by ViewAnswer once the volume answer has seen another level. COLS: the camera's columns, and "unit centre", the
-    first player's unit's; SCRIPTS: the run's ScriptReader; WATCHER: the run's Watcher, by which all else is read."""
+    first player's unit's; SCRIPTS: the run's ScriptReader; WATCHER: the run's Watcher, by which all else is read.
+    TESTS: the numbers of the script functions that test a trigger volume, not the waits that Scripts.tests holds.
+    CELL and FINE: the widths of the cells in the search's two grids, 0 for no such search.
+    WAYS: the way files, as a list, one or None."""
 
     name = "level"
     by_look = False             # whether the newest read gave the player's look by its own record
@@ -278,7 +285,8 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         return False
 
     def no_frame_yet(self, second, r):
-        """Whether the player's start is still to be read, by which the way file's places are found: FRAME_WAIT seconds."""
+        """Whether to wait on for a settled read of the player's start, by which the way file's places are found.
+        After FRAME_WAIT seconds the wait is given up, and a row says what that means for the way file."""
         if not self.ways or self.frame_read is not None or self.frame_over:
             return False
         if self.frame_first is None:
@@ -483,6 +491,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
             self.walk_rate = pace
         if p.get("dodge") is not None and self.vital is not None:
             p["dodge"]["after"] = [self.vital["body"], self.vital["shield"]]
+        # ("retreat" is not only set by a retreat: a step aside, a walk to a near weapon and one on a deck set it too)
         if p.get("retreat") is not None:
             self.blocked = 0
         elif p.get("kept") is not None:

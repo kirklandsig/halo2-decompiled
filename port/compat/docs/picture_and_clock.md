@@ -31,7 +31,7 @@ alone.
 |---|---|---|---|---|
 | `player_control_apply_look_delta` | player_control_view.cpp | the player's view levels itself while walking, by a share of the *update's* length; the up and down limits of a seat move by 0.0123 (0.7 degrees) | levels twice as fast; limits close twice as fast | counted |
 | `player_control_build_action` | player_control_action_builder.cpp | counts pictures: how long the zoom button is held (over 15 goes back to the old zoom when let go), and how long the stick is forward before the view levels itself | half as long to hold, half as long to wait | counted |
-| `simulation_controller_set_action` | simulation_event_queue.cpp | keeps a player's action for the update; the next picture's replaces it | a button let go before the next update is **lost**, and so is the one action that `player_control_read_gamepad` gives for a single picture (bit 8 of the third word), whenever that picture has no update. Actions must add up until an update has taken them | counted |
+| `simulation_controller_set_action` | simulation_event_queue.cpp | keeps a player's action for the update; the next picture's replaces it | a button let go before the next update is **lost**, and so is the one action that `player_control_read_gamepad` gives for a single picture (the first picture of the accept button), whenever that picture has no update. Actions must add up until an update has taken them | counted |
 | `simulation_world_submit_local_actions` | simulation_world_and_updates.cpp | hands the players' actions on; a guest in a system link or online game sends them | sent twice as often | counted, a guest's part read |
 | `fade_list_rank_and_fade`, from `light_gather_visible` and `shadow_gather_casters` | render_lights_shadows_sky.cpp | the lights (3) and shadows (4) that a window draws fade in and out in 14 and 20 pictures (steps of 0.01 and 0.005 that add up) | twice as fast | counted |
 | `object_render_state_update_lighting`, `packed_color_approach`, `vector3d_approach_direction_and_length` | object_lighting_update.cpp, render_lights_shadows_sky.cpp | the light on an object: asked for again after 3 to 60 pictures, then blended by a share a picture | light follows twice as fast, and twice the work | counted |
@@ -44,7 +44,7 @@ alone.
 | `screen_transition_smooth_progress` | render_lights_shadows_sky.cpp | the menus' change of screen, smoothed by 0.92 a picture | smooths half as long | read |
 | `liquid_draw` | liquid_draw.cpp | electric arcs that belong to no object: 1/30 of a second at each drawing | run twice as fast (four times with two windows) | read |
 | `hud_draw_player_messages` | hud_message_display.cpp | while the score list is open, messages are kept by adding one update a picture to their time | they get younger, and stay longer afterwards | counted |
-| `window_manager_update` | window_manager.cpp | the menus' clock adds the picture's time in *whole* milliseconds | loses 0.67 of each 16.67: menus 4 percent slow (1 percent now) | counted |
+| `window_manager_update` | window_manager.cpp | the menus' clock adds the picture's time in *whole* milliseconds | loses 0.67 of each 16.67: 4 percent slow. The screens behind the main menu lose that already when they are drawn at 60. At 30 pictures the loss is 1 percent | counted |
 
 ## No harm: counts of pictures that only wait or remember
 

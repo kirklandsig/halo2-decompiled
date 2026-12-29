@@ -39,7 +39,8 @@ public:
 	virtual bool session_client_player_may_join(const XUID *) { return true; }
 };
 
-/* Give each machine a distinct identity by repeating one byte. */
+/* Returns the identity of a machine, which is one byte repeated. Each machine has a byte of its own: the member at place i
+   of the session has i + 1, and a stranger has the first byte after the members'. */
 static s_session_member_identity machine_of(byte identity_byte)
 {
 	s_session_member_identity identity;

@@ -54,7 +54,8 @@ static void faulted(int number, siginfo_t *about, void *state)
 	siglongjmp(out_of_the_call, number);
 }
 
-/* Stops a call that is still running at its second tick of the user CPU timer. */
+/* Stops a call that is still running at its second tick of the user CPU timer.
+   test_one in test.c starts the timer, with a tick every 10 ms. */
 static void looked_at_the_clock(int number)
 {
 	if (call_state == ONE_TICK)

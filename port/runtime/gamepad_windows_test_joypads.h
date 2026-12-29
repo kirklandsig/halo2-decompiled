@@ -44,6 +44,9 @@ struct joypad_button
 	int analog;
 };
 
+/* Presses each of the pad's buttons alone, and then each of the eight
+   directions. Returns true if the game reads every one as expected and
+   nothing once all are let go. Prints a NOTE for each wrong one. */
 static bool joypad_buttons(HANDLE pad, int id, const joypad_button *buttons, int count)
 {
 	bool right = true;
@@ -302,7 +305,9 @@ static int run_with_forms(const char *, void *library)
 	g_joypads[6].axis[4] = 65535;
 	for (int i = 1; i < 6; i++)
 		g_joypads[9].axis[i] = 65535; /* the wheel's pedals */
-	/* The report reader sees a Switch before the joystick calls are loaded. */
+	/* Also list a Switch pad, which the port reads by its reports. The search
+	   asks about its map before the joystick calls are loaded. That must not
+	   load the system's calls in place of the stand-in's. */
 	if (!reports_can_be_read(library))
 		return 1;
 	*g_listed = FAKE_LIST_OTHER_MAKERS | FAKE_LIST_SWITCH_1;
@@ -390,8 +395,9 @@ static int run_with_two_sticks(const char *, void *library)
 	return test_done();
 }
 
-/* a press on both, the second a little later, as a program that shows a pad
-   twice hands it on */
+/* Presses and lets go JOYPAD_BUTTON on joystick 3 and BUTTON on the library's
+   gamepad 1. The library's follows a little later each time, as when a
+   program shows one pad twice. */
 static void press_twins(unsigned short button, unsigned long joypad_button)
 {
 	g_joypads[3].buttons = joypad_button;
@@ -452,7 +458,9 @@ static int run_with_twins(const char *, void *library)
 	return test_done();
 }
 
-/* a pad that nobody knows, at joystick 0, by the player's line for it:
+/* Checks a pad that nobody knows, at joystick 0. The other lines for it in
+   JOYPAD_MAPS (windows_tests.py) put A and B on button 2. They must not
+   apply, so button 2 does nothing. This is the line that counts:
    a:b6,b:b1,lefttrigger:+a2,righttrigger:-a2,leftx:a0,lefty:a1~,dpup:-a3,dpdown:+a3,back:h0.1 */
 static void check_own_line(HANDLE pad)
 {
@@ -536,6 +544,20 @@ static void check_sides_of_a_stick(HANDLE pad)
 	TEST_CHECK("XInputGetState", "half an axis pushes it to one side, the other half to none", right && sample_and_read(pad) && sticks_are(0, 0, 0, 0));
 }
 
+/* the same pad: its line has two buttons for one trigger, lefttrigger:b5,lefttrigger:b6 */
+static void check_two_buttons_for_a_trigger(HANDLE pad)
+{
+	fake_joypad &one = g_joypads[3];
+	bool right = pad != NULL;
+	for (int number = 5; number <= 6; number++)
+	{
+		one.buttons = 1 << number;
+		right = right && sample_and_read(pad) && buttons_are(0, 6, 0xff);
+	}
+	one.buttons = 0;
+	TEST_CHECK("XInputGetState", "each of two buttons for one trigger pulls it", right && sample_and_read(pad) && buttons_are(0, -1, 0));
+}
+
 /* "joypads-map": pads by the player's lines (JOYPAD_MAPS in windows_tests.py).
    SDL_GAMECONTROLLER_IGNORE_DEVICES keeps the Switch pad from the game. */
 static int run_with_maps(const char *, void *library)
@@ -561,6 +583,7 @@ static int run_with_maps(const char *, void *library)
 	TEST_CHECK("XGetDeviceChanges", "a pad with buttons for a stick is in the next port", just_these_come(4, 3000));
 	pad = open_port(2);
 	check_sides_of_a_stick(pad);
+	check_two_buttons_for_a_trigger(pad);
 	XInputClose(pad);
 	port_gamepad_stop_rumble();
 	return test_done();

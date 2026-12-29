@@ -1,5 +1,9 @@
-"""port/winplay/tests/stage.py: stand-ins for port/link.py and for Wine that write what a build and a run write, and one
-whole run of the harness against them."""
+"""port/winplay/tests/stage.py: stand-ins for port/link.py and for Wine that write what a build and a run write, and the
+folder that a check runs the harness in against them.
+
+Start with Stage. A check calls support.capture(stage.argv(...), stage.env(MODE)) and looks at what came of it with
+report(), text(), link_calls() and seen_runs(). FAKE_LINK and FAKE_WINE are the two programs that Stage writes into its
+folder. The comment above FAKE_WINE lists the modes."""
 
 import json
 import os
@@ -94,8 +98,21 @@ for library in ("msvcrt", "ucrtbase"):
 # a stand-in for wine: it makes a prefix when asked for a command that
 # does nothing, and for an image it plays a run: the start-up's line, the
 # scripted gamepad's lines, three frames with their notes, files on the
-# writable drives, and an end by FAKE_MODE (the time limit, a crash, a
-# missing function, or no end at all)
+# writable drives, and an end. FAKE_MODE says how the run goes. It ends
+# by the time limit where nothing else is said:
+#   limit      nothing more
+#   no-values  the loader's line that it found no start-up values
+#   no-start   a crash before the start-up's line
+#   title      quick frames, a pause, then the title screen's frames, and
+#              each press of the script at its time
+#   steps      every step of the script noted at once
+#   watch      the camera in the image's memory moves by the script's sticks
+#   follow     the script's file is read on as it grows, and a level of
+#              four look tests is played from it
+#   traced     Wine's lines of the files opened, if WINEDEBUG asks for them
+#   crash      a crash after the frames
+#   missing    a missing function after the frames
+#   hang       no end at all
 FAKE_WINE = r'''#!/usr/bin/env python3
 import json, os, struct, sys, time
 args = sys.argv[1:]
@@ -418,6 +435,8 @@ class Stage:
         self.source = sorted(n for n in os.listdir(os.path.join(ROOT, "src")) if n.endswith(".cpp"))[0][:-4]
 
     def env(self, mode="limit", pad_line="1"):
+        """The environment for a run of the harness: the stand-ins' settings, and a display, a window and a sound output that
+        the harness has to keep from the program. PAD_LINE: the script's line that the gamepad's notes name."""
         env = dict(os.environ, FAKE_PORT_OUT=self.port_out, FAKE_LINK_CALLS=self.calls, FAKE_SEEN=self.seen,
                    FAKE_MODE=mode, FAKE_PAD_LINE=str(pad_line), FAKE_SOURCE=self.source,
                    DISPLAY=":99", WAYLAND_DISPLAY="wayland-99", HALO2_PORT_WINDOW="1",

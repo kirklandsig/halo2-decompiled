@@ -1,4 +1,7 @@
-# Exercise the native loader with independent section layouts and one optional game run.
+# Tests startup.c, which loads the physics library's start-up values from the player's executable.
+# measure(binary, out) makes up executables, good and damaged, and starts the program of startup_test.cpp for each case.
+# It returns the count of checks passed and a line on the last case, or raises RuntimeError at the first failure.
+# The last case reads the player's own executable and runs only if HALO2_PORT_XBE names one.
 import os
 from pathlib import Path
 import resource
@@ -20,6 +23,8 @@ POINTER = 0x46fbf0
 MESSAGE = b"Physics library start-up values were not found. Set HALO2_PORT_XBE.\n"
 # what port_startup_values_missing() answers: no such file; it does not open; not one the loader can read
 MISSING, CLOSED, UNREADABLE = "1", "2", "3"
+# A row for each section: its address, its size in memory, its place in the file and its size there.
+# They hold the pointer to the text, the text, the value at 0x445470 and the five values from 0x415440 on.
 # Virtual and file order deliberately differ. The text ends at the stored boundary.
 SECTIONS = (
     (POINTER - 4, 16, 0x800, 16),

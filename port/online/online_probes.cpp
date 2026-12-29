@@ -20,7 +20,8 @@
 
    The game looks a machine up by its address and a session's key, and reads the result
    itself while it grows. The port sends the probes and answers them over one socket, on the
-   game port 1002 plus the base, whenever the game polls the link. docs/how_it_works.md, "The
+   game port 1002 plus the base, whenever the game polls the link, starts a lookup or
+   sets up a listener. docs/how_it_works.md, "The
    probes, call by call", has what the game's callers rely on and what the port does. */
 
 const unsigned port_qos_game_port = 1002;
@@ -119,7 +120,7 @@ static bool port_qos_open(void)
 			port_qos_socket = s;
 			return true;
 		}
-		port_net_report_bind(port_qos_game_port, &any);        /* the next probe or listen tries the port again */
+		port_net_report_bind(port_qos_game_port, &any);        /* the next hello, listen or lookup tries the port again */
 	}
 	port_net_close(s);
 	return false;
@@ -456,7 +457,9 @@ void port_probes_start(DWORD data_limit)
 	port_qos_open();                       /* what other copies say is heard from now on */
 }
 
-/* every pending target completes now, uncontacted if unanswered */
+/* Stops every listener, completes every pending target and closes the QoS
+   socket. A target without an answer completes as not contacted. The results
+   stay valid until the game releases them with XNetQosRelease. */
 void port_probes_end(void)
 {
 	memset(port_listeners, 0, sizeof(port_listeners));

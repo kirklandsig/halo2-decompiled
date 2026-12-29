@@ -368,7 +368,9 @@ static void port_evdev_sync_axes(struct port_evdev_pad *pad)
 void port_evdev_sync(struct port_evdev_pad *pad)
 {
 	unsigned char keys[KEY_MAX / 8 + 1];
-	static const int codes[] = {BTN_A, BTN_B, BTN_X, BTN_Y, BTN_C, BTN_Z, BTN_TL, BTN_TR, BTN_TL2, BTN_TR2,
+	/* BTN_C and BTN_Z come after the bumpers: on a pad without bumpers they are black and white, and a bumper that the pad
+	   lacks reads as up, which would let them go */
+	static const int codes[] = {BTN_A, BTN_B, BTN_X, BTN_Y, BTN_TL, BTN_TR, BTN_C, BTN_Z, BTN_TL2, BTN_TR2,
 		BTN_DPAD_UP, BTN_DPAD_DOWN, BTN_DPAD_LEFT, BTN_DPAD_RIGHT, BTN_START, BTN_THUMBL, BTN_THUMBR};
 	size_t i;
 	int j;

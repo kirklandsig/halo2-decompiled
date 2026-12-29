@@ -34,7 +34,7 @@ level itself. They stop as soon as a level hit produces polygons.
 A separate test limits how many decals of the same kind can lie close together.
 It keeps up to 24 recent attempts. A zero `nearby_limit` skips both the test and
 recording. Supplying four corner points in `quad_points` skips both on the initial
-hit only.
+hit only. The points do not shape the decal.
 
 The test counts live entries with the same tag and a positive radius. It multiplies
 `maximum_radius` by `nearby_scale`, treating a zero scale as one. It adds the stored
@@ -46,8 +46,7 @@ At the exact expiry time the entry stops counting, but its slot becomes availabl
 for reuse as an expired slot only after that time.
 
 The game fills the first empty or expired slot. If there is none, it selects the
-lowest frame number, taking the last slot in a tie. A selected frame number of zero
-lets the next slot replace it regardless of age. The game records the attempt before
+lowest frame number, taking the last slot in a tie. The game records the attempt before
 texture checks and clipping, so even a failed placement can count.
 
 [decal_placement.cpp](../../src/decal_placement.cpp) · [decal_quad_creation.cpp](../../src/decal_quad_creation.cpp) · [decal_records.h](../../include/decal_records.h)

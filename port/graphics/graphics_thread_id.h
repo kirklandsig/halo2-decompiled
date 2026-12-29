@@ -1,5 +1,5 @@
-/* port/graphics/graphics_thread_id.h: which host thread this is, kept in a plain static by those who
-   ask (no thread-local variable, which the port's Windows build cannot provide). */
+/* port/graphics/graphics_thread_id.h says which host thread is running. port_this_thread gives an id
+   that the caller keeps in a plain static, and port_same_thread compares two of them. */
 #ifndef PORT_GRAPHICS_THREAD_ID_H
 #define PORT_GRAPHICS_THREAD_ID_H
 

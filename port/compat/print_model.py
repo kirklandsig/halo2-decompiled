@@ -21,7 +21,9 @@ def bits_of(value):
 
 
 def first_digits(bits):
-    """Return the unsigned digits and the decimal point's offset from their start.
+    """Round a double to at most 17 significant digits, the first of the two roundings.
+    Return the unsigned digits without trailing zeros and the decimal point's offset from their start.
+    Infinity and NaN give Microsoft's texts, such as 1#INF, with the offset 1.
     A negative offset counts zeros between the point and the first significant digit."""
     exponent, mantissa = (bits >> 52) & 0x7ff, bits & MANTISSA
     if exponent == 0x7ff:

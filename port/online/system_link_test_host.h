@@ -30,8 +30,10 @@ int PORT_LINK_TEST_CALL port_link_test_setting_number(const char *name, int fall
 
 /* ends the process without the game's exit-time destructors */
 void PORT_LINK_TEST_CALL port_link_test_exit(int status);
-/* faults are reported with code addresses from the stack.
-   On Windows, exit also skips the game's destructors */
+/* Installs the report of a fault. A fault then prints the registers and the
+   code addresses found on the stack to the standard error and ends the process.
+   The status is 99, or 3 on Windows where the start-up has a crash report of
+   its own. On Windows, exit also skips the game's destructors from then on. */
 void PORT_LINK_TEST_CALL port_link_test_report_faults(void);
 
 #ifdef __cplusplus

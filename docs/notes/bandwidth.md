@@ -18,35 +18,41 @@ is established and has that stream. Multiply the combined time in milliseconds b
 channel's share in bits per second and divide by 8000 to get bytes. The configured minimum
 still applies.
 
-Once the observer starts measuring a connection, the channel uses its own limits.
-The observer can try higher limits in a trial called a probe or cut the limits.
+Once the observer starts measuring a connection, the channel uses its own limits. With
+bandwidth control enabled, that happens in the same update, right after the budgets are shared
+out. The observer can try higher limits in a trial called a probe or cut the limits.
 
 ## Trying a higher limit
 
 At the end of a cycle, a channel with a positive send rate records which limits held it
 back. A recorded limit counts in subsequent cycles until a trial starts. By default, three
 constrained cycles make an idle channel ready, provided at least eight seconds have passed
-since its last reset. A channel with no previous reset skips the wait.
+since its last reset or backoff, a temporary reduction in limits after packet loss. A channel
+that has had neither skips the wait.
 
 The observer tries higher priorities first. A ready channel gets the maximum wait bonus
 until its first chance to probe. After that the bonus grows with time since the last chance,
 up to the maximum. The growth rate defaults to zero. A larger budget lowers priority.
 
-A ready channel waits for backoff and any loss penalty to end. Backoff is a temporary
-reduction in limits after packet loss. Excessive delay counts as a failure before a trial
-can start.
+A ready channel waits for backoff and any loss penalty to end. Excessive delay counts as a
+failure before a trial can start.
 
 `network_observer_channel_start_probe` needs a free trial slot and a measurement cycle
 at least `probe_readiness_time` old. It picks the first limit that can rise and is holding
-traffic back, in order of burst, budget and packet rate. A faster packet rate can also
-require a larger budget, and a larger budget can raise the burst. A false return can mean
-the channel must wait. Only `exhausted_out` says none of the three limits can rise.
+traffic back, in order of burst, budget and packet rate. The burst and the budget must have
+held traffic back in the current cycle. What earlier cycles recorded does not count. A faster
+packet rate can also require a larger budget, and a larger budget can raise the burst. A false
+return can mean that the channel must wait or that no limit holds it back now. Only
+`exhausted_out` says none of the three limits can rise.
 
 | Result of `network_observer_channel_judge_probe` | Action |
 | --- | --- |
 | 0 | Keep the higher limits if delivery improves at acceptable delay |
 | 1 | Undo the trial, even if the measurement cycle was too short |
 | 2 | Undo the trial and cut the budget, possibly on the busiest channel too |
+
+A success is not final. A budget cut in the same round undoes it, and so does too much delay
+later on.
 
 Before the measurement cycle reaches `probe_readiness_time`, the judge returns 1 without
 counting a failure. After that it first compares the smoothed round trip time with the

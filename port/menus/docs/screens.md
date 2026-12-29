@@ -32,7 +32,8 @@ The screens, their rows and their order are the same in every language, so a pat
   offered name. Its editing screen (0xb2) opens six categories (0xdd), each a list of settings, each
   setting a list of values (0xdf). A lobby's game options (0xde) are a shorter list for the
   session's own variant.
-- The game types appear in engine order 2, 4, 3, 7, 1, 9, 8. In each cell below the number
+- The game types appear in engine order 2 (slayer), 4 (king of the hill), 3 (oddball), 7 (juggernaut),
+  1 (capture the flag), 9 (assault, with a bomb), 8 (territories). In each cell below the number
   before the colon is the page's category id. The numbers after it are setting ids in menu
   order (`src/game_variant_fields.cpp`).
 

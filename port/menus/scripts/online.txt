@@ -1,16 +1,16 @@
-# port/menus/scripts/online.txt: a scripted gamepad (port/runtime's format) for
-# the online entry with the port's offline network answers (no network
-# service): the slow presses to the main menu (those of port/play's
-# campaign-slow.txt, at 60, 105 and 150 s, once the title screen is up), then
-# the online entry, which must fail politely with the game's own dialog; B
-# declines it (A would leave for the console's network settings, which ends the
-# port). Then the same once more. Times are seconds after the game's input
-# start-up; each step's comment names the screen the press is meant for and, in
-# brackets, the screen id the game source gives it (port/menus/README.md). A
-# d-pad move is a tap: down for exactly one of the game's reads, so it moves
-# the focus once at any frame rate (the runner appends the taps to the followed
-# script once the game runs; port/menus/README.md). The next press comes 12 s
-# after it.
+# Try the online entry twice with the network down. Both attempts
+# should offer the console's network settings. Decline with B each time
+# and check that the menu still responds between attempts.
+#
+# The dialog opens on the second choice. To request network settings,
+# move up and press A as in online-settings.txt. That ends the port.
+#
+# Times count seconds from the start of gamepad input. A d-pad tap lasts
+# one read, so the focus moves once at any frame rate.
+# [0x7 2/2] means screen 0x7 with row 2 of 2 in focus before the press.
+# With --ready the runner appends each step to a script copy the game reads.
+# It sends each press as a tap when the screen and row match or time runs out.
+# See port/menus/docs/screens.md and port/menus/docs/writing_a_path.md.
 # menus: --seconds 385
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

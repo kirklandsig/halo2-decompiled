@@ -25,6 +25,9 @@ MODE_AT, GUEST = 0xc, 4
 GLOBALS_READ_SIZE, ROUND_STATE, ROUND_NUMBER, ROUND_BEGAN, CLOCK = 0xcb0, 0x6c, 0x6e, 0x70, 0xe0
 REQUESTED_ROUND_STATE = 0xc04
 SCORES, SCORE_SIZE, TEAM_SCORES, TEAM_SCORE_SIZE, WINS, TEAMS_MOST = 0x308, 0x1c, 0x4c8, 0x12, 0xe, 8
+# In a player's record (s_player_datum). LEFT_FLAG marks a player who has left. PLAYER_WAIT has the ticks until the next
+# life, PLAYER_OWES the penalty in ticks for the next wait, and PLAYER_DIED the tick of the last death, counted from the
+# beginning of the round.
 LEFT_FLAG, PLAYER_LOCAL, PLAYER_TEAM, PLAYER_HANDICAP = 2, 0x28, 0xc0, 0xc1
 PLAYER_WAIT, PLAYER_OWES, PLAYER_LIVES, PLAYER_DIED = 0x164, 0x168, 0x1ac, 0x1b4
 UNIT_PLACE, UNIT_CAMOUFLAGE = 0x30, 0x2b0
@@ -51,7 +54,8 @@ CARRIERS = {CTF: (0x37, 0x6b, 0x38, 0x6a), ASSAULT: (0x40, 0x6e, 0x41, 0x6d), OD
 OWN_AT, HILL_AT, TERRITORIES_AT = 0xfc, 0x1a0, 0x110
 # the hill that is on (s_hill_polygon): its middle and how far it reaches; and a player's ticks inside it (0: outside)
 HILL_MIDDLE, PLAYER_INSIDE = 0x164, 0x1b8
-# In s_ctf_assault_state, FLAG_SECONDS counts down to a flag's return or a bomb's detonation (-1 for an idle timer).
+# In s_ctf_assault_state, FLAG_SECONDS counts down to the return of a dropped flag or bomb or to a planted bomb's
+# detonation (-1 for an idle timer).
 # FLAG_AWAY is the bit in FLAG_STATE that says the item is away from home.
 FLAG_SECONDS, FLAG_STATE, FLAG_AWAY = 0x114, 0x170, 1
 # more of the same table: a base's two goals (markers of the scenario, -1 for none), each goal's radius and how far it
@@ -76,7 +80,18 @@ def read_flag_state(raw, table, side):
 
 
 def read_game(mem, address):
-    """One look at a lobby's game, or None: its variant, clock, scores and players."""
+    """Read a lobby's game once. Return a dictionary, or None if no such game runs or a read fails.
+    "variant" has the variant's bytes. "guest" is true on a copy that is not the host. "finish" is the finish flag.
+    "state" is the round's state, and "going" the state to go by: 1 while the round is played. "round" is its number
+    from 0, "began" its first tick, "clock" its clock in seconds.
+    "players" maps a player's number to its fields. "local" is its gamepad on this copy, "unit" is -1 without a life,
+    "wait", "owes" and "died" are PLAYER_WAIT, PLAYER_OWES and PLAYER_DIED, "inside" is its ticks in the hill, and
+    "table" its row of scores.
+    "teams" maps a team to [score, rounds won]. "flags" has (whether it is away from home, seconds) for each side.
+    "hill" is (the hill that is on, the ticks until it moves), and "middle" (x, y, z, how far it reaches).
+    "juggernauts" has a bit for each player. "territories" has the two times in ticks and the count.
+    "objectives" lists (object, side or ball number, the player who carries it or -1), and "things" the sides alone.
+    "stands" has the object at each of the map's places."""
     options = read_word(mem, address(GAME_OPTIONS))
     if not options or read_word(mem, options + STATE_AT) != SHARED:
         return None

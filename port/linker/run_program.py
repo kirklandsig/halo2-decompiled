@@ -10,7 +10,7 @@ from .run_endings import INTERRUPT_STATUS
 from .run_files import fresh_folder, run_root
 from .run_image import InterruptNotes, Run
 from .run_report import Report
-from .run_settings import off_the_network, pad_script, runtime_pad_script
+from .run_settings import joined_presses, off_the_network, runtime_pad_script
 from .run_threads import thread_table
 from .samples import SAMPLE_MODULE_LOG, WATCH_ADDED_FILE, Sampler
 from .scripts import script_bodies
@@ -22,7 +22,7 @@ def gamepad_script(args, folder):
     file, or one made of --press."""
     if args.pad_script:
         return Path(args.pad_script).resolve(), Path(args.pad_script).name
-    presses = pad_script(args.press)
+    presses = joined_presses(args.press)
     if not presses:
         return None, None
     file = folder / "gamepad-script.txt"
@@ -30,7 +30,7 @@ def gamepad_script(args, folder):
     return file, presses
 
 
-def run_settings(args, root, script, picture):
+def run_environment(args, root, script, picture):
     """Return the environment changes for this run.
     A scripted run disables the PC's gamepads unless HALO2_PORT_GAMEPADS says otherwise."""
     env = dict(off_the_network(os.environ), HALO2_PORT_ROOT=str(root))
@@ -88,14 +88,14 @@ def run_program(link):
     folder = link.out / "run"
     if early is None:
         fresh_folder(folder)
-    drives = early.root if early is not None else run_root(args.port_root, folder)
+    drives = early.drives if early is not None else run_root(args.port_root, folder)
     script, script_name = gamepad_script(args, folder)
     picture = folder / "frame.bmp" if args.frame is not None else None
     fields, unread = progress_fields(link.program_file, link.out)
     sources = sources_of_names(link)
     notes = early.notes if early is not None else InterruptNotes()
     run = Run(link.program_file, folder, args.run,
-              env=run_settings(args, drives[0], script, picture), trace=trace_file(link),
+              env=run_environment(args, drives.root, script, picture), trace=trace_file(link),
               fields=fields, sampler=sampler_of(link, sources, picture),
               stack_limit=args.stack_limit * 1024 if args.stack_limit else None, table=thread_table(link.program_file),
               notes=notes, early=early)
@@ -103,7 +103,7 @@ def run_program(link):
         say("  the program is linked and starts now, %.0f s" % link.seconds())
         link.start_attempted = True
     else:
-        SAID_MOST[0] = SHORT_LINE if args.short else None
+        SAID_MOST[0] = SHORT_LINE if args.short else None       # start_early silenced say() for the link's steps
     run.go()
     late = notes.take()
     report = Report(link, run, folder, drives)

@@ -1,12 +1,12 @@
 # port/menus/scripts/end-four.txt: a scripted gamepad (port/runtime's format)
-# for the ways a team game with four players on one screen ends: by the teams'
-# score (two players change teams first, then the first player walks to one of
-# the others), by the time of the second of two rounds, by the pause screen;
-# each time every page of the results, the teams' own page first. Each step's
-# comment names the screen the press is meant for and, in brackets, the screen
-# id the game source gives it, with the row in focus; what stands in braces is
-# a reading the runner makes before the step (port/menus/README.md). Needs the
-# player's executable for the physics library's start-up values.
+# for four players on one screen. Players 2 and 4 switch teams before player 1 walks to an opponent
+# for the winning kill. Game 2 ends when round 2 times out. Game 3 ends from the pause screen.
+# {variant puts} writes hexadecimal SETTING-VALUE pairs before saving. Both variants enable teams
+# (5b-1) and team changes (16-1). Brackets show screen ID and focus. Row 1 edits rounds (setting 0).
+# Variant list row 1 (games 2 and 3) sets two 40 s rounds, a map reset between rounds (b-1) and
+# 25 points to win a round. Row 2 (game 1) sets one 300 s round, one point to win, no shields (13-1)
+# and no friendly fire (18-0). Each team's top score counts (17-2). Check all six pages, teams first.
+# Needs the player's executable for the physics library's start-up values.
 # menus: --seconds 2400 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

@@ -1,7 +1,8 @@
 /* The tests in msvc_runtime_test.cpp for formatting and comparing 8-bit and 16-bit text.
    They call the runtime through the same declarations as the game. */
 
-/* the game's own wrappers have this shape (unicode_strings.cpp) */
+/* These two print through _vsnprintf and _vsnwprintf and return the result. The game's own wrappers
+   for 16-bit text pass on their arguments in the same way (unicode_strings.cpp). */
 static int __cdecl narrow_print(char *buffer, size_t count, const char *format, ...)
 {
 	va_list arguments;

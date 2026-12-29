@@ -25,7 +25,8 @@ def with_hands(*weapons, **state):
 
 @check
 def second_weapon_taken():
-    """Unhurt, with rounds and the left hand free: to one that lies within 3 and fits, and the button held there."""
+    """Unhurt, with rounds and with the left hand free, the unit goes to a weapon within 3 that fits that hand, and holds
+    the button there."""
     d, sent, log = with_hands(FITS)
     assert d.take(1000, ORIGIN, AHEAD) and d.s["pending"]["target"] == (1.5, 0.0), d.s["pending"]
     assert "into the left hand" in "".join(log), log
@@ -88,8 +89,8 @@ def left_hand_is_read():
 
 @check
 def both_triggers():
-    """The left trigger does what the right one does while that hand holds a weapon, and is let go of with it, also
-    where the lines that let go are taken back or the weapon has left the hand."""
+    """While the left hand holds a weapon, the left trigger does what the right one does and is let go with it. It is let
+    go too where a new batch drops the lines that would have done so, and where the weapon has left the hand."""
     for make, first in ((HOLDS, [(0, "down right-trigger"), (15, "up right-trigger")]), (PULLS, None)):
         d, sent, _ = fighter([])
         d.s.update(in_hand=make, left=make, rounds=(60, 0))
@@ -125,7 +126,7 @@ def hands_that_are_full():
     for left, rounds, presses in ((None, 60, "b-button"), (HOLDS, 60, "left-trigger"), (HOLDS, 0, "b-button")):
         d, _, _ = fighter([ENEMY])
         d.s.update(in_hand=HOLDS, left=left, rounds=(rounds, 0), grenades=(2, 0))
-        lines = d.hands({"at_it": 0, "blows": 0, "bursts": 0}, 1000, ORIGIN, 1.0, ENEMY, True, True, 0)
+        lines = d.hands({"at_it": 0, "blows": 0, "bursts": 0}, 1000, ORIGIN, 1.0, ENEMY, on=True, clear=True, soon=0)
         assert any(presses in line for _, line in lines), (left, rounds, lines)
         d.s.update(rounds=(60, 40))
         d.s["actors"] = [ENEMY._replace(record=n, place=(5.0, 0.0, 0.0)) for n in (3, 4)]

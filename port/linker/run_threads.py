@@ -13,7 +13,7 @@ import subprocess
 import time
 
 from .common import find_tool, plural
-from .objects import STRONG_TYPES
+from .objects import STRONG_TYPES, data_symbols
 
 
 # At the time limit the threads are read from /proc: what each waits in, and this much of its stack from the stack pointer up,
@@ -35,7 +35,8 @@ WAIT_WORDS = {number: words for number, _, words in WAIT_CALLS}
 
 
 def linux_thread_state(call, stopped):
-    """Describe a thread by its system call, using the report's wording for a thread stopped while running."""
+    """Describe a thread by its system call. call is None for a thread that was running when it was read,
+    and -1 for one that was stopped while it ran its own code. stopped gives the report's words for the second."""
     if call is None:
         return "running"
     if call == -1:
@@ -44,7 +45,8 @@ def linux_thread_state(call, stopped):
 
 
 def read_thread_ids(pid):
-    """Read thread IDs in directory order, letting a failed scan end stand_still immediately."""
+    """Read the process's thread IDs in directory order. Raises OSError when /proc cannot list them,
+    which ends stand_still at once."""
     return (int(t) for t in os.listdir("/proc/%d/task" % pid))
 
 
@@ -96,7 +98,7 @@ def thread_snapshot(pid, nbytes=THREAD_STACK_BYTES):
 
 
 # The memory map identifies addresses outside the program. Keep the last successful read
-# because /proc loses the map when the process exits.
+# because /proc loses the map when the process exits. MAPS_INTERVAL is in seconds.
 MAPS_INTERVAL = 0.5
 MAPS_RE = re.compile(r"^([0-9a-f]+)-([0-9a-f]+) (\S{4}) ([0-9a-f]+) \S+ \d+\s*(.*)$")
 
@@ -144,7 +146,8 @@ def thread_library_on(tables):
 
 
 def image_exports(image, name):
-    """Whether a program's dynamic symbol table defines a name."""
+    """Whether a program's dynamic symbol table defines a name.
+    Check every kind of export afresh. dynamic_symbols caches function names by path across relinks."""
     p = subprocess.run([find_tool("nm") or "nm", "-D", "--defined-only", str(image)], capture_output=True,
                        text=True, errors="replace")
     for line in p.stdout.splitlines():
@@ -157,6 +160,9 @@ def image_exports(image, name):
 # port/link/thread_start.c records the kernel thread id and the flags below. port/link/start.cpp
 # calls it for the main thread. THREAD_TABLE_TAKEN counts attempts even after the table fills.
 # Threads started internally by the C library can bypass this table.
+# The flags say who started the thread (THREAD_PORT, THREAD_LIBRARY) or that it is the main one (THREAD_MAIN).
+# THREAD_GIVEN: it has the runtime's alternate signal stack. THREAD_OPENED: it started with a fault signal blocked,
+# and port/link/thread_start.c let the signal in before the thread's own work began.
 THREAD_TABLE, THREAD_TABLE_TAKEN = "port_link_thread_rows", "port_link_thread_rows_taken"
 THREAD_ROW = struct.Struct("<iI")
 THREAD_PORT, THREAD_LIBRARY, THREAD_MAIN, THREAD_GIVEN, THREAD_OPENED = 1, 2, 4, 8, 16
@@ -165,7 +171,8 @@ THREAD_PORT, THREAD_LIBRARY, THREAD_MAIN, THREAD_GIVEN, THREAD_OPENED = 1, 2, 4,
 THREAD_BLOCKED = 32
 
 # A blocked fault signal can end the process without a handler. A handler can also block its
-# signal briefly. Read the mask again to distinguish a lasting block from a temporary one.
+# signal briefly. Read the mask again to distinguish a lasting block from a temporary one:
+# at most CENSUS_MASK_READS times in all, CENSUS_MASK_GAP seconds apart.
 CENSUS_MASK_READS, CENSUS_MASK_GAP = 5, 0.01
 CENSUS_FAULT_SIGNALS = ((int(signal.SIGSEGV), "a bad address"), (int(signal.SIGBUS), "a bus error"),
                  (int(signal.SIGILL), "an illegal instruction"), (int(signal.SIGFPE), "an arithmetic fault"))
@@ -174,17 +181,13 @@ CENSUS_FAULT_SIGNALS = ((int(signal.SIGSEGV), "a bad address"), (int(signal.SIGB
 def thread_table(image):
     """Where a program's threads' table lies: {address, rows (how many it has room for), taken (its counter's address)}, or
     None."""
-    p = subprocess.run([find_tool("nm") or "nm", "-S", str(image)], capture_output=True, text=True,
-                       errors="replace")
-    got = {}
-    for line in p.stdout.splitlines():
-        parts = line.split()
-        if len(parts) == 4 and parts[3] in (THREAD_TABLE, THREAD_TABLE_TAKEN):
-            got[parts[3]] = (int(parts[0], 16), int(parts[1], 16))
+    got = {name: (address, size) for address, size, name in data_symbols(image)
+           if name in (THREAD_TABLE, THREAD_TABLE_TAKEN)}
     if THREAD_TABLE not in got or THREAD_TABLE_TAKEN not in got:
         return None
-    return {"address": got[THREAD_TABLE][0], "rows": got[THREAD_TABLE][1] // THREAD_ROW.size,
-            "taken": got[THREAD_TABLE_TAKEN][0]}
+    address, size = got[THREAD_TABLE]
+    taken, _ = got[THREAD_TABLE_TAKEN]
+    return {"address": address, "rows": size // THREAD_ROW.size, "taken": taken}
 
 
 def thread_census(pid, table=None):

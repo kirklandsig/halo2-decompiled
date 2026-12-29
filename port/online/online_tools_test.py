@@ -1,8 +1,9 @@
-"""Check the menu runner, the home network relay and the host test program.
+"""Check the Python parts of other tests: the menu runner (menu_*.py), the relay
+of home_network_test.py, and online_host_test.py.
 
 Start with OnlineTools for the relay, menu choices and fighting tests.
 These tests use made-up screens, memory and packets. HostChecks tests
-how the host program restarts in a private network and checks warnings.
+how online_host_test.py restarts in a private network and checks warnings.
 
 Run python3 port/online/online_tools_test.py without a game or network.
 """
@@ -16,6 +17,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
 import home_network_test
+import menu_copies
 import menu_fight
 import menu_plans
 import menu_report
@@ -35,6 +37,34 @@ class OnlineTools(unittest.TestCase):
         self.copy = Copy("client", None, folder.name)
         self.pad = self.folder / "pad"
         self.plan = Planner(self.copy, [("profile",)], self.pad)
+
+    def test_shared_pc_layouts(self):
+        layouts = home_network_test.LAYOUTS
+        shared = {"two-copies", "two-copies-virtual"}
+        self.assertEqual({name for name, layout in layouts.items() if layout.one_pc}, shared)
+        self.assertEqual({name for name, layout in layouts.items() if layout.cards["client"] is None}, shared)
+        self.assertFalse(home_network_test.Layout("client without cards", [], []).one_pc)
+
+    def test_shared_wine_prefix_and_log(self):
+        args = SimpleNamespace(on_windows=["host", "client"], trace=False, wine_folder=self.folder)
+        game = Mock()
+        game.wine_command.return_value = ("wine", None, None)
+        game.copy_environment.return_value = {}
+        game.wait_windows.return_value = 0
+        game.output_of.side_effect = [
+            "port online:  call ignored\nport online: +12\nport online:  ready\n1 of 1 checks pass",
+            "port online:  43\nport online: joined\n1 of 1 checks pass"]
+        with patch.object(home_network_test, "whole_game", game), \
+                patch.object(home_network_test, "make_network", return_value=dict(host=1, client=1)), \
+                patch.object(home_network_test, "private_network") as network, \
+                patch.object(home_network_test.subprocess, "run") as wait, contextlib.redirect_stdout(io.StringIO()) as output:
+            network.enter.return_value = []
+            self.assertTrue(home_network_test.play(args, {"windows": "game"}, "two-copies", self.folder))
+        prefix = str(self.folder / "host")
+        self.assertEqual([c.args[2]["WINEPREFIX"] for c in game.start_copy.call_args_list], [prefix, prefix])
+        wait.assert_called_once()
+        self.assertEqual(wait.call_args.kwargs["env"]["WINEPREFIX"], prefix)
+        self.assertEqual(output.getvalue(), "  not found\n  host says:  ready\n  client says: joined\n")
 
     def test_relay_both_directions(self):
         host, client = 11, 18
@@ -74,6 +104,56 @@ class OnlineTools(unittest.TestCase):
         expected = (width, height, depth, rgb, compression, filtering, interlace)
         self.assertEqual(struct.unpack_from(">IIBBBBB", png_of_bmp(bmp), 16), expected)
         self.assertIsNone(png_of_bmp(bmp[:-1]))
+
+    def test_frame_times(self):
+        symbols = [(0, "b", "menu_pad_reads"), (4, "R", "menu_pad_reads")]
+        with patch.object(menu_copies, "image_symbols", return_value=(symbols, 0)):
+            times = menu_copies.FrameTimes("game")
+        self.copy.memory = lambda: (1, 4)
+        for t, data in [(0, b""), (1, b"abc"), (2, struct.pack("<I", 10)), (4, struct.pack("<I", 18))]:
+            with patch("menu_copies.open", return_value=io.BytesIO(b"skip" + data)):
+                times.look(self.copy, t)
+        self.assertEqual(times.samples, {"client": [(2, 10), (4, 18)]})
+        self.assertEqual(times.lines("client", [(2, 4, "joined", ["host"])]), [
+            "  frame times (the game's reads of its gamepad, one a frame): 8 frames from 2 to 4 s, 0.25 s a frame",
+            "    each minute from 2 s: 0.25",
+            "    join from 2.0 to 4.0 s (joined): 8 frames here, 0.25 s a frame; host 0 frames, - s a frame"])
+        times.samples["client"] = [(2, 10), (2, 11)]
+        self.assertTrue(times.lines("client")[0].endswith("- s a frame"))
+
+    def test_watch_bytes_and_pointers(self):
+        symbols = [(0, "R", "value"), (4, "D", "next")]
+        with patch.object(menu_copies, "image_symbols", return_value=(symbols, 0)):
+            watch = menu_copies.Watch("game", ["value:4", "next->0:5", "next->4:4"])
+        self.copy.memory = lambda: (1, 4)
+        data = bytearray(menu_screens.MIN_POINTER + 8)
+        struct.pack_into("<II", data, menu_screens.MIN_POINTER, 22, 33)
+
+        def open_file(path, mode, **options):
+            return io.BytesIO(data) if mode == "rb" else open(path, mode, **options)
+
+        # Relocate symbols only. A change in the fifth byte counts even though only the first word prints.
+        for t, pointer in enumerate([menu_screens.MIN_POINTER - 1, menu_screens.MIN_POINTER, menu_screens.MIN_POINTER]):
+            struct.pack_into("<II", data, 4, 11, pointer)
+            if t == 2:
+                data[-4] += 1
+            with patch("menu_copies.open", open_file):
+                watch.look(self.copy, t)
+        self.assertEqual((self.folder / "watch.txt").read_text().splitlines(), [
+            "     0.0 value:4 0000000b", "     0.0 next->0:5 (null)", "     0.0 next->4:4 (null)",
+            "     1.0 next->0:5 00000016", "     1.0 next->4:4 00000021",
+            "     2.0 next->0:5 00000016", "     2.0 next->4:4 00000022"])
+
+    def test_watch_stops_at_read_error(self):
+        with patch.object(menu_copies, "image_symbols", return_value=([(0, "B", "value")], 0)):
+            watch = menu_copies.Watch("game", ["value:4", "value+4:4", "value+8:4"])
+        self.copy.memory = lambda: (1, 0)
+        memory = Mock()
+        memory.read.side_effect = [b"abcd", OSError]
+        with patch("menu_copies.open", side_effect=[contextlib.nullcontext(memory), io.StringIO()]):
+            watch.look(self.copy, 0)
+        self.assertEqual(watch.last, {("client", "value:4"): b"abcd"})
+        self.assertEqual(memory.seek.call_args_list, [call(0), call(4)])
 
     def test_title_steps(self):
         prefix = [("press", "c_press_start_screen", "start-button", 3), ("profile",)]
@@ -147,6 +227,23 @@ class OnlineTools(unittest.TestCase):
         self.plan.guest_picks(20, [PROFILE_LIST], {}, True, True, None)
         self.assertEqual(self.pad.read_text(), "pad 2 tap dpad-up\npad 2 tap a-button\n")
 
+    def test_guest_failure(self):
+        plan = Planner(self.copy, [("profile",), ("guests",), ("stay", 1)], self.pad)
+        plan.index = 1
+        plan.guest = [0, "taken", 2, 1]
+        plan.guests_step(4, ["c_dialog_ok_screen"], {}, True, False)
+        self.assertEqual(plan.guest_outcomes, [(4, 1, "a dialog")])
+        self.assertEqual(plan.notes, [(4, "guest 1: a dialog follows its A: the plan stops at step 2")])
+        self.assertEqual(plan.stopped, 2)
+        self.assertTrue(plan.done())
+
+    def test_guest_note_failure(self):
+        self.plan.guest = [0, "taken", 2, 1]
+        with patch.object(self.plan, "note", side_effect=OSError), self.assertRaises(OSError):
+            self.plan.guest_fails(4, "a dialog", "a dialog follows its A")
+        self.assertEqual(self.plan.guest_outcomes, [])
+        self.assertIsNone(self.plan.stopped)
+
     def test_cached_profile(self):
         cached = dict(index=(1 << 21) | 3, name="Default", account="")
         saved = dict(cached, index=3)
@@ -205,17 +302,20 @@ class OnlineTools(unittest.TestCase):
         self.assertEqual(self.pad.read_text(), "press a-button 2\n")
 
     def test_list_move_limits(self):
-        # Two moves for each item, and two more. Profiles can scroll through the pool. Accounts count only visible rows.
+        # Each limit is two moves for each item, and two more. The list of profiles scrolls, so all of its
+        # items count (data, 4). Of the accounts only the visible rows count (items, 2).
         limit_for_four_profiles, limit_for_two_accounts = 10, 6
         items = [dict(index=i, name=str(i), account="", kind="account") for i in range(2)]
         view = dict(items=items, focus=0, data=4)
         self.plan.read_list = lambda: view
         self.plan.profile_name = "1"
         self.plan.profile_moves = limit_for_four_profiles - 1
-        self.plan.profile_read(1, [PROFILE_LIST])
+        self.plan.take_listed_profile(1, [PROFILE_LIST])
         self.assertEqual(self.plan.profile_moves, limit_for_four_profiles)
-        self.plan.profile_read(2, [PROFILE_LIST])
+        self.plan.take_listed_profile(2, [PROFILE_LIST])
         self.assertEqual(self.plan.stopped, 1)
+        self.assertEqual(self.plan.notes[-1], (
+            2, "the list of profiles: 10 moves and the focus not on the item wanted: the plan stops at step 1"))
         plan = Planner(self.copy, [("accounts", 2, "a-button", 2)], self.pad)
         plan.read_accounts = lambda: view
         plan.account_moves = limit_for_two_accounts
@@ -241,6 +341,51 @@ class OnlineTools(unittest.TestCase):
         self.assertEqual(self.plan.pause_target(3, view, target, False, False), (None, None))
         self.assertEqual(self.plan.stopped, 1)
 
+    def test_end_game_without_history(self):
+        plan = Planner(self.copy, [("end-game",)], self.pad)
+        plan.step(1, [RESULTS_SCREEN], {})
+        self.assertEqual(plan.index, 1)
+        self.assertIsNone(plan.ending)
+        self.assertFalse(self.pad.exists())
+
+    def test_end_owner_state(self):
+        self.plan.end_game_step(1, [], {}, if_leader=True)
+        self.assertEqual(self.plan.notes, [(1, "the game has ended (the session's owner state: not read): nothing to end")])
+        self.plan.leaving = ["confirmed", 2, 1]
+        history = {"client": {SESSION_MARK % 0: 1}}
+        self.plan.leave_results_step(3, [], history, 0)
+        self.assertEqual(self.plan.notes[-1], (3, "left: the session's owner state is 0 none; screens: none"))
+        self.assertEqual(history["client"]["=left"], 3)
+
+    def test_pause_look_ends_once(self):
+        playing = {"client": {SESSION_MARK % SESSION_IN_GAME: 0}}
+        for phase, history in [("shown", playing), ("opening", playing), ("wait", {})]:
+            self.plan.look = [phase, 0, 3]
+            previous = self.plan.index
+            self.plan.pause_look_step(menu_plans.END_WAIT, [], history, 0)
+            self.assertIsNone(self.plan.look)
+            self.assertEqual(self.plan.index, previous + 1)
+        self.assertFalse(self.pad.exists())
+
+    def test_review_checks_before_each_press(self):
+        self.plan.review = ["opening", 0, 1]
+        self.plan.read_review = Mock(side_effect=[True, True, None])
+        for t in [1, 2, 2 + menu_plans.CHANGE_WAIT]:
+            self.plan.review_step(t, [RESULTS_SCREEN], {}, 1, True)
+        self.assertEqual(self.plan.read_review.call_count, 3)
+        self.assertEqual(self.pad.read_text(), "tap b-button\n")
+        self.assertEqual(self.plan.stopped, 1)
+
+    def test_unconfirmed_review(self):
+        for flag in [None, False]:
+            plan = Planner(self.copy, [("review", 1)], self.pad)
+            plan.review = ["opening", 0, 1]
+            if flag is False:
+                plan.read_review = lambda: False
+            plan.review_step(1, [RESULTS_SCREEN], {}, 1, True)
+            self.assertIn("(%s): the plan stops at step 1, B not pressed" % flag, plan.notes[-1][1])
+            self.assertFalse(self.pad.exists())
+
     def test_results_taps(self):
         history = {"client": {SESSION_MARK % SESSION_POST_GAME: 0, RESULTS_SCREEN: 0}}
         for i in range(4):
@@ -249,6 +394,10 @@ class OnlineTools(unittest.TestCase):
         self.assertEqual(self.plan.stopped, 1)
 
     def test_play_times_and_early_results(self):
+        # Play begins at 2 s, when the last screen closes. The pause screen from 4 to 6 s starts the time of
+        # "in-game" again, but not that of the fight. The results at 7 s do not count, because the session
+        # is still in the game. The game ends at 9 s, and the plan sees it at 10 s.
+        # ADVANCED is how many steps are then done: an "end-game" step that comes next is skipped.
         playing = {"client": {SESSION_MARK % SESSION_IN_GAME: 0}}
         ended = {"client": {SESSION_MARK % SESSION_POST_GAME: 9}}
         for step, following, advanced in [(("in-game", 60), [], 1), (("in-game", 60), [("end-game",)], 2),
@@ -258,19 +407,23 @@ class OnlineTools(unittest.TestCase):
             plan.step(0, [RESULTS_SCREEN], ended)
             plan.step(1, ["loading"], playing)
             self.assertIsNone(plan.game_since)
+            fighter.begin.assert_not_called()
             plan.step(2, [], playing)
             self.assertEqual(plan.game_since, 2)
+            if step == ("fight",):
+                fighter.begin.assert_called_once_with()
             plan.step(4, ["pause"], playing)
             plan.step(6, [], playing)
             self.assertEqual(plan.game_since, 2 if step == ("fight",) else 6)
             plan.step(7, [RESULTS_SCREEN], playing)
             self.assertEqual(plan.index, 0)
+            fighter.stop.assert_not_called()
             plan.step(10, [RESULTS_SCREEN], ended)
             self.assertEqual(plan.index, advanced)
             self.assertIsNone(plan.game_since)
             if step == ("fight",):
-                fighter.begin.assert_called_once_with(2)
-                fighter.stop.assert_called_once_with(10)
+                self.assertEqual(fighter.method_calls, [call.begin(), call.stop()])
+                self.assertEqual(plan.notes[-1][0], 10)
                 self.assertIn("after 7 s", plan.notes[-1][1])
             else:
                 self.assertIn("after 3 s", plan.notes[-1][1])
@@ -341,6 +494,25 @@ class OnlineTools(unittest.TestCase):
                          "browser not shown, the menu's failure number %d: the plan stops at step 2" % failures)
         self.assertFalse(self.pad.exists())
 
+    def test_accounts_skipped_at_main_menu(self):
+        main = "c_main_menu_screen"
+        history = {self.copy.name: {main: 0}}
+        self.plan.accounts_step(menu_plans.MENU_SETTLE - 1, [main], True, None, history)
+        self.assertEqual(self.plan.index, 0)
+        self.plan.accounts_step(menu_plans.MENU_SETTLE, [main], True, None, history)
+        self.assertEqual(self.plan.index, 1)
+        self.assertFalse(self.pad.exists())
+
+    def test_menu_message(self):
+        main = "c_main_menu_screen"
+        screens = [main, "c_dialog_ok_screen"]
+        plan = self.browser_plan()
+        plan.menu = ["chosen", [main], 0]
+        plan.menu_step(1, screens, {}, 3, True)
+        self.assertEqual(plan.menu, ["back", screens, 1])
+        plan.menu_step(1 + menu_plans.CHANGE_WAIT, screens, {}, 3, True)
+        self.assertEqual(self.pad.read_text(), "press a-button 2\n" * 2)
+
     def test_retry_last_menu(self):
         plan = Planner(self.copy, [("menu", 0), ("menu", 3), ("expect", "browser", 2), ("join", "browser")], self.pad)
         main = ["c_main_menu_screen"]
@@ -371,7 +543,29 @@ class OnlineTools(unittest.TestCase):
         self.assertIsNone(menu_screens.session_state({"=leads": 0}))
         self.assertEqual(menu_screens.session_state({"=leads": 0, SESSION_MARK % SESSION_IN_GAME: 5}), SESSION_IN_GAME)
 
+    def test_game_transitions(self):
+        self.copy.state_log = [(0, SESSION_IN_GAME), (2, SESSION_POST_GAME), (3, menu_screens.SESSION_PRE_GAME),
+                               (4, SESSION_IN_GAME), (6, None), (7, SESSION_IN_GAME), (8, SESSION_POST_GAME),
+                               (9, SESSION_IN_GAME)]
+        self.assertEqual(menu_report.summarise_session(self.copy)[-4:], [
+            "  game 1: in the game from 0.0 s; post-game (the results) from 2.0 s, 2.0 s in the game; "
+            "the lobby again from 3.0 s",
+            "  game 2: in the game from 4.0 s; out of it at 6.0 s with no post-game state "
+            "(the owner state then: no session manager), 2.0 s in the game",
+            "  game 3: in the game from 7.0 s; post-game (the results) from 8.0 s, 1.0 s in the game; "
+            "not back in the lobby in this run",
+            "  game 4: in the game from 9.0 s; not ended in this run"])
+
+    def test_online_errors(self):
+        self.copy.lines = [(0, "  prefix port online: ERROR: one  \r"), (1, "port online: other"),
+                           (2, "port online: two port online: ERROR: ")]
+        self.assertEqual(menu_report.summarise(self.copy, None, 3)[-3:], [
+            "  the port's error lines: 2", "        0.0 s  port online: ERROR: one",
+            "        2.0 s  port online: two port online: ERROR:"])
+
     def test_linux_stack_and_steps(self):
+        # The report looks up the byte before each return address, so 17 and 18 are both in "one" and 33 is
+        # in "two". It leaves out the frame before the signal and shows neighbors with the same name once.
         frame = "port link: frame 0x%08x"
         self.copy.lines = [(1, frame % 1), (2, "port link: signal 0x0000000b at 0x00000040, address 0x00000000"),
                            (2, frame % 17), (2, frame % 18), (3, "unrelated"), (3, frame % 33), (3, frame % 17),
@@ -381,6 +575,31 @@ class OnlineTools(unittest.TestCase):
         self.assertIn("  frame chain: one <- two <- one", lines)
         self.assertIn("  gamepad script steps: 1", lines)
         self.assertIn("        4.0 s  start", lines)
+
+    def test_fight_reset(self):
+        fighter = menu_fight.Fighter(self.copy, {}, self.pad, fires=False)
+        self.assertFalse(fighter.active)
+        fighter.begin()
+        fighter.note(1, 2, "first game")
+        fighter.ticks_a_read, fighter.reads_a_line = 3.0, 2.0
+        fighter.reads = 12
+        fighter.scores[0] = 1
+        fighter.track.append((2, (0, 0, 0)))
+        fighter.way = [(0, None)]
+        fighter.target = (1, (0, 0, 0))
+        fighter.alive = True
+        fighter.stuck = fighter.lines = 1
+        fighter.jump_until = 10
+        fighter.stop()
+        self.assertFalse(fighter.active)
+        fighter.begin()
+        self.assertTrue(fighter.active)
+        self.assertEqual(fighter.games[0]["events"], [(1, 2, "first game")])
+        self.assertEqual(fighter.games[1]["events"], [])
+        self.assertEqual((fighter.ticks_a_read, fighter.reads_a_line), (3.0, 2.0))
+        self.assertEqual((fighter.reads, fighter.way, fighter.target), (None, None, None))
+        self.assertEqual((fighter.scores, fighter.track, fighter.alive), ({}, [], False))
+        self.assertEqual((fighter.stuck, fighter.lines, fighter.jump_until), (0, 0, -1))
 
     def test_route_over_a_step(self):
         mesh = menu_fight.Mesh()

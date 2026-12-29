@@ -59,7 +59,8 @@ static int report_count;
 
 /* ---- the report ---- */
 
-/* the whole report, written anew each time: what the program came to at the last write */
+/* Write the whole report to the file that WATCH_LOG names, or do nothing without that setting. Each call replaces the
+   file, so it holds what the program came to at the last write. */
 void write_log(void)
 {
 	char const *path = getenv("WATCH_LOG");
@@ -90,7 +91,8 @@ void write_log(void)
 	pthread_mutex_unlock(&lists_lock);
 }
 
-/* a broken rule: a line of the report for each text, and how many times it came */
+/* Record a broken rule. The report has one line for each different text, with how many times it came.
+   A new text also writes the report out. After REPORTS_MOST different texts, new ones are dropped. */
 void report(char const *format, ...)
 {
 	char text[sizeof(reports[0].text)];
@@ -135,7 +137,8 @@ void device_lose(void)
 	device_is_lost = 1;
 }
 
-/* one more call of this name: 1 when it is one of those to fail, and with which result */
+/* Count one more call of this name. Return 1 and set *result if it is one of those to fail, else return 0.
+   A result of VK_ERROR_DEVICE_LOST also loses the open device. */
 int call_fails(char const *name, int *result)
 {
 	int i, hit = 0;
@@ -236,8 +239,8 @@ static VkResult own_handle(VkDevice d, const void *i, const void *a, uint64_t *h
 	return 0;
 }
 
-/* the commands, the submissions, the images and the memory are this library's own; the shaders and pipelines stay the
-   driver's */
+/* Replace the driver's vkCmd calls and the calls listed here for WATCH_NODRAW. The commands, the submissions, the images
+   and the memory are then this library's own. The shaders and pipelines stay the driver's. */
 static void driver_ask_less(void)
 {
 #define X(name, result, arguments) \
@@ -357,8 +360,9 @@ static void driver_data_goes(void)
 	__atomic_store_n(&driver_data_gone, 1, __ATOMIC_SEQ_CST);
 }
 
-/* the driver's data, made at the first graphics pipeline asked for. What destroys it is registered then, as a layer or a
-   driver does, so it runs before every exit-time function registered earlier; those must leave the driver alone */
+/* Stand in for the data that a layer or a driver makes at the first graphics pipeline asked for. There is no real data:
+   the first call registers driver_data_goes, which marks it as gone at exit. That runs before every exit-time function
+   registered earlier, so those must leave the driver alone. */
 void driver_data_make(void)
 {
 	if (!__atomic_exchange_n(&driver_data_made, 1, __ATOMIC_SEQ_CST))
@@ -371,7 +375,8 @@ void check_driver_data(char const *call)
 		report("%s in an exit-time function, after the library's own data is gone", call);
 }
 
-/* what is still open or under way once the exit-time functions have run (a device that hangs is left so on purpose) */
+/* Report what is still open or under way once the exit-time functions have run, and write the report for the last time.
+   A device that hangs is left open on purpose, so neither it nor its commands are reported. */
 __attribute__((destructor)) static void watch_finish(void)
 {
 	if (open_device && !device_hangs)
@@ -387,7 +392,8 @@ __attribute__((destructor)) static void watch_finish(void)
 
 int backend_ended, instances_making;
 
-/* the backend's end is over */
+/* A test program calls this when the backend's end is over. It reports a thread that is still in vkCreateInstance.
+   From then on, every call of vkCreateInstance is reported. */
 EXPORT void watch_ended(void)
 {
 	__atomic_store_n(&backend_ended, 1, __ATOMIC_SEQ_CST);

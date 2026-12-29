@@ -19,6 +19,9 @@ along them are certain. The other Windows threads follow, those in the same plac
 A game that showed no new picture for 10 seconds has its threads in the log too. They come behind the crashes in
 the same form, the main thread first.
 
+To read the code, start at report_lines. windows_crashes, linux_crashes and standstills read the report.
+Program names the addresses, and crash_lines makes the lines for one crash.
+
 Exit status is 0 for a crash or such a standstill, 1 for neither and 2 for unreadable input or an unsuitable program.
 """
 
@@ -38,7 +41,7 @@ from linker.objects import text_symbols  # noqa: E402
 from linker.windows_objects import WINDOWS_BASE, WindowsCode, windows_map  # noqa: E402
 from linker.windows_places import WINDOWS_CRASH_RE, WINDOWS_FRAMES_RE, WINDOWS_PLACE_RE, fuller_stack  # noqa: E402
 
-# port/runtime/sse_fixup.c writes the crash and callers on one line.
+# port/runtime/fault_report_linux.h writes the crash and callers on one line.
 # port/linker/missing_code.s writes a signal line and a separate line for each frame.
 LINUX_LINE_RE = re.compile(
     r"^(?P<crash>port runtime: (?:the game crashed: |stack overflow on thread ).*?"
@@ -50,7 +53,7 @@ LEFT_OUT_RE = re.compile(r"(?:; stack words:)? \(\d+ that are no place in the pr
 # the crash in words, behind the threads (port/runtime/windows/start_crash.h): it names the library that a place lies in
 WINDOWS_WORDS_RE = re.compile(r"^port windows: the program crashed: .*?, exception 0x[0-9a-f]{8} at 0x([0-9a-f]{8})", re.M)
 # a game that shows no new picture any more, and one that does again (port/link/standstill.c); between them a line a thread
-# (port/runtime/sse_fixup.c, port/runtime/windows/start_watch.h)
+# (port/runtime/fault_report_linux.h, port/runtime/windows/start_watch.h)
 STANDSTILL_RE = re.compile(r"^port link: (no new picture for \d+ s)\b.*$|^port link: (a new picture again, after \d+ s)$", re.M)
 STANDSTILL_THREAD_RE = re.compile(
     r"^port (?P<system>runtime|windows): at the standstill (?P<thread>thread \w+)(?P<main> \(the main thread\))? was at "
@@ -66,8 +69,9 @@ class Unusable(Exception):
 
 # A thread's description (said), instruction address (at, possibly None),
 # caller addresses on Linux or candidate stack words on Windows (stack),
-# the Windows image base (base, None on Linux), and the callers that Windows
-# found along the frame pointers of the thread that crashed (frames).
+# the Windows image base (base, None on Linux), and the callers that the
+# Windows program found itself (frames): those along the frame pointers of
+# the thread that crashed, or those of any thread at a standstill.
 Place = collections.namedtuple("Place", "said at stack base frames", defaults=[()])
 # One crash, or a standstill with the main thread's place. known: the return addresses that the player's program itself
 # found; others: the other threads' Places.
@@ -104,6 +108,8 @@ def linux_crashes(text):
     """Read crashes from either the runtime or the link's signal handler.
     Merge a signal line with the preceding crash at the same address.
     Keep the longer of the two caller lists, behind the runtime's word on who called the library that a crash is in."""
+    # Each crash has its line, its address, the runtime's callers, the signal handler's frames and the caller of the
+    # library it is in. All but the line are lists, empty where the report has nothing.
     crashes = []
     for line in LINUX_LINE_RE.finditer(text):
         fault, frame = FAULT_RE.match(line.group()), FRAME_RE.match(line.group())
@@ -121,7 +127,8 @@ def linux_crashes(text):
 
 def standstills(text, system):
     """A Crash for each time that the game's pictures stopped, with the threads that SYSTEM's program wrote, up to the next
-    such line: the main thread's place, and the others'."""
+    such line: the main thread's place, and the others'. system is the word behind "port" in a thread's line: "windows",
+    or "runtime" for Linux."""
     found, heads = [], list(STANDSTILL_RE.finditer(text))
     for head, following in zip(heads, heads[1:] + [None]):
         if not head.group(1):

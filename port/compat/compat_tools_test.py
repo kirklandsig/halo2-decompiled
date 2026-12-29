@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Check the compiler layer's test drivers without running a 32-bit program. Start at main for the list.
+Two checks are of the layer itself: printing_headers of stdio.h and wchar.h, and heap_wraparound of the runtime's
+table of C++ allocations.
 
     python3 port/compat/compat_tools_test.py
 

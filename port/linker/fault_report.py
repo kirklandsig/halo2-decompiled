@@ -1,4 +1,5 @@
 """Explain what the program touched when it failed, where it failed and who called it.
+The program's fault handler in missing_code.s writes the signal, register and frame lines read here.
 Start with fault_description for a signal report and frame_chain for the callers.
 runtime_overflows reads the separate stack overflow reports from the port's runtime."""
 
@@ -37,8 +38,8 @@ REGISTERS_RE = re.compile(r"port link: registers " +
 # a release the port's runtime refuses (port/compat/runtime/operators.h): the address, and the call's return address
 RUNTIME_STOP_RE = re.compile(r"port runtime: ([\w ]+?) of 0x([0-9A-Fa-f]{8}), called from 0x([0-9A-Fa-f]{8})")
 
-# The runtime's line for a stack overflow (port/runtime/sse_fixup.c), which it writes before the program's own report: the
-# thread, the instruction, the address, the stack pointer, the ends of the thread's stack and the callers.
+# The runtime's line for a stack overflow (port/runtime/fault_report_linux.h), which it writes before the program's own
+# report: the thread, the instruction, the address, the stack pointer, the ends of the thread's stack and the callers.
 RUNTIME_OVERFLOW_RE = re.compile(
     r"port runtime: stack overflow on thread (\d+) \((the main thread|not the main thread)\): at 0x([0-9a-f]{8}), "
     r"address 0x([0-9a-f]{8}), stack pointer 0x([0-9a-f]{8}); (?:the thread's stack 0x([0-9a-f]{8}) to "
@@ -115,7 +116,8 @@ def instruction_at(image, addr):
 
 
 def has_memory_operand(insn):
-    """Return true if an operand starts with neither % nor $ in AT&T syntax.
+    """Return true if the instruction seems to have an operand in memory.
+    In AT&T syntax that is an operand that starts with neither % nor $.
     This test misses memory operands that start with a segment register such as %fs:."""
     parts = insn.split(None, 1)
     if len(parts) < 2:
@@ -124,8 +126,10 @@ def has_memory_operand(insn):
 
 
 def stack_overflow_at(sig, addr, err, trap, esp):
-    """Does the missing page fit the rule for a stack overflow, allowing for a push below the handler's range?
-    A push or call writes at esp - 4 before esp moves. Accept that page and pages up to FRAME_SPAN bytes above it."""
+    """Return true if a page fault looks like a stack overflow: the page is missing and lies at or just above the
+    stack pointer's. A push or call writes at esp - 4 before esp moves, so the range starts at that page and ends
+    FRAME_SPAN bytes above it. The handler in missing_code.s starts at esp's own page and misses such a push when
+    it crosses into the page below."""
     if sig not in MEMORY_FAULTS or trap != PAGE_FAULT_TRAP or err is None or err & PAGE_PRESENT:
         return False
     if addr is None or esp is None:
@@ -172,8 +176,10 @@ def protection_words(insn):
 
 
 def overflow_words(touch, addr, overflow, runtime):
-    """A stack overflow, by stack_overflow_at (overflow) or by the runtime's rule, which can use the ends of the thread's
-    stack to recognize a large frame's probe too, far below the stack pointer."""
+    """Describe a stack overflow at addr in words. touch says what the access was.
+    overflow is the stack pointer if stack_overflow_at accepts the fault, else None. runtime is the runtime's own line
+    as a dict from runtime_overflows, or None. At least one of them must be given. The runtime can use the ends of the
+    thread's stack to recognize a large frame's probe too, far below the stack pointer."""
     said = "" if runtime is None else "; the port runtime's line: stack overflow on %s; %s" % (
         "the main thread" if runtime["main"] else "thread %d, not the main thread" % runtime["thread"],
         "the runtime kept no ends of the thread's stack" if runtime["low"] is None else

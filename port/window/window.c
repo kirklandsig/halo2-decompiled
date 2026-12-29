@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <time.h>
 
 #include "window_parts.h"
@@ -157,6 +158,22 @@ double port_window_clock(void)
 	struct timespec now;
 	clock_gettime(CLOCK_MONOTONIC, &now);
 	return (double)now.tv_sec + (double)now.tv_nsec * 1e-9;
+}
+
+int port_window_devices_changed(const char *folder)
+{
+#ifdef __APPLE__
+	return 0; /* a Mac has no such folder, and names a file's time otherwise */
+#else
+	static struct timespec seen;
+	struct stat now;
+	int changed;
+	if (stat(folder, &now) != 0)
+		return 0;
+	changed = now.st_mtim.tv_sec != seen.tv_sec || now.st_mtim.tv_nsec != seen.tv_nsec;
+	seen = now.st_mtim;
+	return changed;
+#endif
 }
 
 const struct port_window_backend *port_window_backend_used(void)

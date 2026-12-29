@@ -1,0 +1,239 @@
+/* port/runtime/sse_instructions.h: part of sse_fixup.c: which SSE instruction
+   stands at an address, where its memory operand is, and what the packed ones
+   compute. Start at port_sse_decode. Nothing here reads the operand. */
+#ifndef PORT_SSE_INSTRUCTIONS_H
+#define PORT_SSE_INSTRUCTIONS_H
+
+/* an instruction to be done: a move, or a packed one that computes */
+struct port_sse_move
+{
+	uint32_t address;      /* the memory operand */
+	unsigned int length;   /* the instruction's bytes */
+	unsigned int xmm;      /* the XMM register, 0 to 7 */
+	int store;             /* 1: register to memory; 0: memory to register */
+	unsigned int packed;   /* 0: a move; else the PORT_SSE_KEY of one that computes */
+	unsigned int number;   /* the byte behind the operand, where it has one */
+	const char *name;      /* the instruction, for the report */
+};
+
+/* an instruction by its prefix (0, or the byte 0x66, 0xf3 or 0xf2) and the
+   byte behind its 0f */
+#define PORT_SSE_KEY(prefix, code) ((prefix) << 8 | (code))
+
+/* the packed instructions with two registers and no byte behind them. The
+   ones that read half of a register's bytes, which need no boundary, are not
+   among them (cvtps2pd, cvtdq2pd) */
+#define PORT_SSE_PACKED(EACH) \
+	EACH(0, 0x14, "unpcklps") EACH(0, 0x15, "unpckhps") EACH(0, 0x51, "sqrtps") EACH(0, 0x52, "rsqrtps") EACH(0, 0x53, "rcpps") \
+	EACH(0, 0x54, "andps") EACH(0, 0x55, "andnps") EACH(0, 0x56, "orps") EACH(0, 0x57, "xorps") EACH(0, 0x58, "addps") \
+	EACH(0, 0x59, "mulps") EACH(0, 0x5b, "cvtdq2ps") EACH(0, 0x5c, "subps") EACH(0, 0x5d, "minps") EACH(0, 0x5e, "divps") \
+	EACH(0, 0x5f, "maxps") \
+	EACH(0x66, 0x14, "unpcklpd") EACH(0x66, 0x15, "unpckhpd") EACH(0x66, 0x51, "sqrtpd") EACH(0x66, 0x54, "andpd") \
+	EACH(0x66, 0x55, "andnpd") EACH(0x66, 0x56, "orpd") EACH(0x66, 0x57, "xorpd") EACH(0x66, 0x58, "addpd") EACH(0x66, 0x59, "mulpd") \
+	EACH(0x66, 0x5a, "cvtpd2ps") EACH(0x66, 0x5b, "cvtps2dq") EACH(0x66, 0x5c, "subpd") EACH(0x66, 0x5d, "minpd") \
+	EACH(0x66, 0x5e, "divpd") EACH(0x66, 0x5f, "maxpd") EACH(0xf3, 0x5b, "cvttps2dq") EACH(0x66, 0xe6, "cvttpd2dq") \
+	EACH(0xf2, 0xe6, "cvtpd2dq") \
+	EACH(0x66, 0x60, "punpcklbw") EACH(0x66, 0x61, "punpcklwd") EACH(0x66, 0x62, "punpckldq") EACH(0x66, 0x63, "packsswb") \
+	EACH(0x66, 0x64, "pcmpgtb") EACH(0x66, 0x65, "pcmpgtw") EACH(0x66, 0x66, "pcmpgtd") EACH(0x66, 0x67, "packuswb") \
+	EACH(0x66, 0x68, "punpckhbw") EACH(0x66, 0x69, "punpckhwd") EACH(0x66, 0x6a, "punpckhdq") EACH(0x66, 0x6b, "packssdw") \
+	EACH(0x66, 0x6c, "punpcklqdq") EACH(0x66, 0x6d, "punpckhqdq") EACH(0x66, 0x74, "pcmpeqb") EACH(0x66, 0x75, "pcmpeqw") \
+	EACH(0x66, 0x76, "pcmpeqd") EACH(0x66, 0xd1, "psrlw") EACH(0x66, 0xd2, "psrld") EACH(0x66, 0xd3, "psrlq") EACH(0x66, 0xd4, "paddq") \
+	EACH(0x66, 0xd5, "pmullw") EACH(0x66, 0xd8, "psubusb") EACH(0x66, 0xd9, "psubusw") EACH(0x66, 0xda, "pminub") EACH(0x66, 0xdb, "pand") \
+	EACH(0x66, 0xdc, "paddusb") EACH(0x66, 0xdd, "paddusw") EACH(0x66, 0xde, "pmaxub") EACH(0x66, 0xdf, "pandn") EACH(0x66, 0xe0, "pavgb") \
+	EACH(0x66, 0xe1, "psraw") EACH(0x66, 0xe2, "psrad") EACH(0x66, 0xe3, "pavgw") EACH(0x66, 0xe4, "pmulhuw") EACH(0x66, 0xe5, "pmulhw") \
+	EACH(0x66, 0xe8, "psubsb") EACH(0x66, 0xe9, "psubsw") EACH(0x66, 0xea, "pminsw") EACH(0x66, 0xeb, "por") EACH(0x66, 0xec, "paddsb") \
+	EACH(0x66, 0xed, "paddsw") EACH(0x66, 0xee, "pmaxsw") EACH(0x66, 0xef, "pxor") EACH(0x66, 0xf1, "psllw") EACH(0x66, 0xf2, "pslld") \
+	EACH(0x66, 0xf3, "psllq") EACH(0x66, 0xf4, "pmuludq") EACH(0x66, 0xf5, "pmaddwd") EACH(0x66, 0xf6, "psadbw") EACH(0x66, 0xf8, "psubb") \
+	EACH(0x66, 0xf9, "psubw") EACH(0x66, 0xfa, "psubd") EACH(0x66, 0xfb, "psubq") EACH(0x66, 0xfc, "paddb") EACH(0x66, 0xfd, "paddw") \
+	EACH(0x66, 0xfe, "paddd")
+
+/* the ones with a byte behind the operand: which compare, which parts */
+#define PORT_SSE_NUMBERED(EACH) \
+	EACH(0, 0xc2, "cmpps") EACH(0x66, 0xc2, "cmppd") EACH(0, 0xc6, "shufps") EACH(0x66, 0xc6, "shufpd") \
+	EACH(0x66, 0x70, "pshufd") EACH(0xf3, 0x70, "pshufhw") EACH(0xf2, 0x70, "pshuflw")
+
+/* the packed instruction's name, or NULL for any other */
+static const char *port_sse_packed_name(unsigned int key)
+{
+	switch (key)
+	{
+#define PORT_SSE_NAME(prefix, code, name) case PORT_SSE_KEY(prefix, code): return name;
+	PORT_SSE_PACKED(PORT_SSE_NAME)
+	PORT_SSE_NUMBERED(PORT_SSE_NAME)
+	default:
+		return NULL;
+	}
+}
+
+/* two registers' bytes through an instruction written in the text: TO op= FROM */
+#define PORT_SSE_RUN(text, to, from) \
+	__asm__ __volatile__("movups (%0), %%xmm0\n\tmovups (%1), %%xmm1\n\t" text " %%xmm1, %%xmm0\n\tmovups %%xmm0, (%0)" \
+		: : "r"(to), "r"(from) : "xmm0", "xmm1", "memory")
+
+/* Run the packed instruction KEY (a PORT_SSE_KEY) and store the result in
+   the thread's saved register TO. FROM holds the 16 bytes read from memory.
+   NUMBER is the byte behind the operand. It selects the compare, or the
+   parts that a shuffle takes. Other instructions ignore it. Use the thread's
+   rounding mode in *MXCSR and add any new exception flags to those already
+   set there. Restore the handler's own MXCSR before returning. */
+static void port_sse_compute(unsigned int key, unsigned int number, unsigned char *to, const unsigned char *from, uint32_t *mxcsr)
+{
+	uint32_t own, word = (*mxcsr & ~0x3fu) | 0x1f80; /* the six exception flags (0x3f) cleared, all six exceptions masked (0x1f80) */
+	uint32_t a[4], b[4], r[4];
+	unsigned int i;
+	memcpy(a, to, 16);
+	memcpy(b, from, 16);
+	__asm__ __volatile__("stmxcsr %0" : "=m"(own));
+	__asm__ __volatile__("ldmxcsr %0" : : "m"(word));
+	switch (key)
+	{
+#define PORT_SSE_CASE(prefix, code, name) case PORT_SSE_KEY(prefix, code): PORT_SSE_RUN(name, to, from); break;
+	PORT_SSE_PACKED(PORT_SSE_CASE)
+	case PORT_SSE_KEY(0, 0xc2):
+	case PORT_SSE_KEY(0x66, 0xc2):
+		switch (key >> 8 << 3 | (number & 7))
+		{
+#define PORT_SSE_COMPARE(n) \
+		case n: PORT_SSE_RUN("cmpps $" #n ",", to, from); break; \
+		case 0x66 << 3 | n: PORT_SSE_RUN("cmppd $" #n ",", to, from); break;
+		PORT_SSE_COMPARE(0) PORT_SSE_COMPARE(1) PORT_SSE_COMPARE(2) PORT_SSE_COMPARE(3)
+		PORT_SSE_COMPARE(4) PORT_SSE_COMPARE(5) PORT_SSE_COMPARE(6) PORT_SSE_COMPARE(7)
+		}
+		break;
+	case PORT_SSE_KEY(0, 0xc6): /* two parts of the register, two of the operand */
+		for (i = 0; i < 4; i++)
+			r[i] = (i < 2 ? a : b)[number >> (2 * i) & 3];
+		memcpy(to, r, 16);
+		break;
+	case PORT_SSE_KEY(0x66, 0xc6):
+		for (i = 0; i < 4; i++)
+			r[i] = (i < 2 ? a : b)[(number >> (i / 2) & 1) * 2 + i % 2];
+		memcpy(to, r, 16);
+		break;
+	case PORT_SSE_KEY(0x66, 0x70):
+		for (i = 0; i < 4; i++)
+			r[i] = b[number >> (2 * i) & 3];
+		memcpy(to, r, 16);
+		break;
+	case PORT_SSE_KEY(0xf3, 0x70): /* the operand, four of its 16-bit parts in another order */
+	case PORT_SSE_KEY(0xf2, 0x70):
+	{
+		memcpy(to, from, 16);
+		const unsigned int offset = (key >> 8) == 0xf3 ? 8 : 0;
+		for (i = 0; i < 4; i++)
+			memcpy(to + offset + 2 * i, from + offset + 2 * (number >> (2 * i) & 3), 2);
+		break;
+	}
+	}
+	__asm__ __volatile__("stmxcsr %0" : "=m"(word));
+	__asm__ __volatile__("ldmxcsr %0" : : "m"(own));
+	*mxcsr |= word & 0x3f;
+}
+
+/* the four bytes there as a number, the lowest first */
+static uint32_t port_sse_word(const unsigned char *bytes)
+{
+	return (uint32_t)bytes[0] | (uint32_t)bytes[1] << 8 | (uint32_t)bytes[2] << 16 | (uint32_t)bytes[3] << 24;
+}
+
+/* the moves, by their second byte: they have no form with another prefix than
+   66. A name without 66 that is NULL is an MMX move of 8 bytes, which needs no
+   alignment */
+static const struct
+{
+	unsigned char second, store;
+	const char *name, *name_66;
+} port_sse_moves[] = {
+	{0x28, 0, "movaps", "movapd"},
+	{0x29, 1, "movaps", "movapd"},
+	{0x2b, 1, "movntps", "movntpd"},
+	{0x6f, 0, NULL, "movdqa"},
+	{0x7f, 1, NULL, "movdqa"},
+	{0xe7, 1, NULL, "movntdq"},
+};
+
+/* Look up the instruction with this prefix (0 for none) and second byte.
+   Return 1 if it is one of those above, with store, packed and name set in
+   *move. Return 0 if it is not. */
+static int port_sse_kind(unsigned int prefix, unsigned int second, struct port_sse_move *move)
+{
+	size_t i;
+	move->store = move->packed = 0;
+	for (i = 0; (prefix == 0 || prefix == 0x66) && i < sizeof(port_sse_moves) / sizeof(port_sse_moves[0]); i++)
+		if (port_sse_moves[i].second == second)
+		{
+			move->store = port_sse_moves[i].store;
+			move->name = prefix ? port_sse_moves[i].name_66 : port_sse_moves[i].name;
+			return move->name != NULL;
+		}
+	move->packed = PORT_SSE_KEY(prefix, second);
+	move->name = port_sse_packed_name(move->packed);
+	return move->name != NULL;
+}
+
+/* Return the memory operand's 32-bit address and advance *at past its
+   encoding. The first byte (ModRM) selects the addressing mode and the
+   base register or a second byte (SIB). That byte gives the scale, index
+   and base. A displacement follows when the mode or base requires one. */
+static uint32_t port_sse_operand(const unsigned char **at, const uint32_t registers[8])
+{
+	const unsigned char *next = *at;
+	const unsigned int mod = *next >> 6, rm = *next & 7;
+	uint32_t address = 0;
+	int whole = mod == 2; /* a displacement of 4 bytes follows */
+	next++;
+	if (rm == 4)
+	{
+		const unsigned int scale = *next >> 6, index = (*next >> 3) & 7, base = *next & 7;
+		next++;
+		if (base == 5 && mod == 0)
+			whole = 1;
+		else
+			address = registers[base];
+		if (index != 4)
+			address += registers[index] << scale;
+	}
+	else if (rm == 5 && mod == 0)
+		whole = 1;
+	else
+		address = registers[rm];
+	if (whole)
+	{
+		address += port_sse_word(next);
+		next += 4;
+	}
+	else if (mod == 1)
+		address += (uint32_t)(int32_t)(signed char)*next++;
+	*at = next;
+	return address;
+}
+
+/* The instruction at code, with the general registers in the order its
+   encoding numbers them (eax, ecx, edx, ebx, esp, ebp, esi, edi): 1 when
+   it is one of those above and its operand is not on a 16-byte boundary,
+   with *move filled. Reads no byte past the end of such an instruction
+   (the processor has just read them all), and stops at the first byte
+   that is not one. */
+static int port_sse_decode(const unsigned char *code, const uint32_t registers[8], struct port_sse_move *move)
+{
+	const unsigned char *at = code;
+	const unsigned int prefix = *at == 0x66 || *at == 0xf3 || *at == 0xf2 ? *at : 0;
+	unsigned int second;
+	if (prefix)
+		at++;
+	if (*at++ != 0x0f)
+		return 0;
+	second = *at++;
+	if (!port_sse_kind(prefix, second, move))
+		return 0;
+	move->xmm = (*at >> 3) & 7;
+	if (*at >> 6 == 3)
+		return 0; /* its operand is a register, which never faults so */
+	move->address = port_sse_operand(&at, registers);
+	/* (these three have a number behind the operand) */
+	move->number = second == 0xc2 || second == 0xc6 || second == 0x70 ? *at++ : 0;
+	move->length = (unsigned int)(at - code);
+	return (move->address & 15) != 0;
+}
+
+#endif

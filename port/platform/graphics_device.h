@@ -12,7 +12,7 @@
    values and resource layouts that the calls use.
 
    The values and field offsets below come from the game's own compiled
-   code. Many have the matched function named beside them. The device's
+   code. A name beside a value is the game function that shows it. The device's
    state calls are inline in the game's build (they store into the state
    tables and the push buffer directly), so the state numbers are the
    indices the game's code stores at; the port implements them as calls.
@@ -158,17 +158,20 @@ typedef enum port_d3dprimitivetype
 #define D3DFILL_SOLID 0x1b02                    /* water_draw_visibility_quad */
 #define D3DLOCK_NOOVERWRITE 0x20                /* bitmap_lock_pixels */
 
-/* colours: exposure_curve_build packs its three arguments as 0xff in the top
-   byte, the middle one in bits 8-15 and the outer two in bits 16-23 and
-   0-7 (equal there, so which outer one goes high is the port's choice,
-   the first here); the four-argument form puts its first in the top byte */
+/* Packs a color into a word: alpha in the top byte, then red, green and
+   blue. The three-argument form sets alpha to 0xff.
+   exposure_curve_build shows that form: 0xff in the top byte, the middle
+   argument in bits 8-15 and the outer two in bits 16-23 and 0-7. Those two
+   are equal there, so the port chooses that the first goes high. */
 #define D3DCOLOR_ARGB(a, r, g, b) \
 	((D3DCOLOR)((((DWORD)(a) & 0xff) << 24) | (((DWORD)(r) & 0xff) << 16) | (((DWORD)(g) & 0xff) << 8) | ((DWORD)(b) & 0xff)))
 #define D3DCOLOR_XRGB(r, g, b) D3DCOLOR_ARGB(0xff, r, g, b)
 
-/* vertex data registers: the position is register 0 (shadow_draw_ground_quad writes
+/* Two values for the index of the SetVertexData calls, which names a vertex
+   data register. The position is register 0 (shadow_draw_ground_quad writes
    its data at the same place as register 9's, 9 * 16 lower), and the
-   vertex itself is -1 (screen_grid_draw tests for -1) */
+   vertex itself is -1 (screen_grid_draw tests for -1). Both write the
+   position, and that ends the vertex. */
 #define D3DVSDE_POSITION 0
 #define D3DVSDE_VERTEX (-1)
 
@@ -299,7 +302,15 @@ typedef struct port_d3dpixelshaderdef
 extern "C" {
 #endif
 
-/* out of line in the game's build (argument counts as there) */
+/* The calls that the game's build has out of line (argument counts as there).
+   - The SetVertexData calls write one vertex data register between Begin and
+     End. The two-value forms set the other two values to 0 and 1.
+   - DrawVertices and DrawIndexedVertices count vertices, not primitives.
+     The indices are 16-bit numbers.
+   - SetTexture, SetPalette and SetStipple keep the address they are given.
+     They add no reference. A stipple pattern must stay valid.
+   - EndVisibilityTest and GetVisibilityTestResult return S_OK, or E_FAIL
+     for an index past the device's table. */
 void WINAPI D3DDevice_Begin(D3DPRIMITIVETYPE primitive);
 void WINAPI D3DDevice_End(void);
 void WINAPI D3DDevice_Clear(DWORD count, void const *rectangles, DWORD flags, D3DCOLOR color, float z, DWORD stencil);
@@ -330,7 +341,12 @@ BOOL WINAPI D3DResource_IsBusy(struct D3DResource *resource);
 HRESULT WINAPI D3DDevice_EndVisibilityTest(DWORD index);
 HRESULT WINAPI D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels, ULONGLONG *timestamp);
 
-/* inline in the game's build except for D3DDevice_SetRenderStateNotInline */
+/* The calls that are inline in the game's build, except for
+   D3DDevice_SetRenderStateNotInline.
+   - The two SetVertexShaderConstant calls copy count vectors of four floats
+     to the constants from address on. Addresses run from -96 to 95.
+   - D3DDevice_IsBusy waits for the queued draws. It gives no answer.
+   - The LockRect calls write a null pBits if the level is missing. */
 void WINAPI D3DDevice_SetRenderState(D3DRENDERSTATETYPE state, DWORD value);
 void WINAPI D3DDevice_SetRenderStateNotInline(D3DRENDERSTATETYPE state, DWORD value);
 void WINAPI D3DDevice_GetRenderState(D3DRENDERSTATETYPE state, DWORD *value);

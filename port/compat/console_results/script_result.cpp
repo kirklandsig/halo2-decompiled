@@ -9,7 +9,9 @@
 
 /* Greater than, equality and AND each pass a word to hs_thread_return_value.
    On the console these operators set only the low byte. The port clears the other three bytes.
-   hs_thread_return_value looks up the result width in the script type table. */
+   hs_thread_return_value looks up the result width in the script type table.
+   The two numbers are indices into g_hs_functions_table. k_equal is the equality test, which the game's own list of
+   indices leaves out. k_test_function is the entry that port_check_result_widths replaces with a function of its own. */
 enum { k_equal = 13, k_test_function = 900 };
 static s_record_pool port_threads, port_nodes;
 s_record_pool *g_hs_expression_nodes = &port_nodes;

@@ -1,7 +1,11 @@
-/* port/graphics/pixel_test_stages.h: pixel_test.cpp's frame of the texture stages: textures and colours across a quad
-   that goes into the depth, the stencil test, cube maps, the dot-product modes, volumes, the levels of each, shadow
-   maps (pixel_test_shadow.h), targets read as textures (pixel_test_memory.h) and fog. draw_stage_frame, at the end, has
-   them in order and says where in the window each draws. */
+/* port/graphics/pixel_test_stages.h tests the texture stages for pixel_test.cpp, all in one frame.
+   Start with draw_stage_frame at the end. It calls the tests in order and says where in the window each draws.
+   They cover textures and colors across a quad that goes into the depth, the stencil test, cube maps, the dot-product
+   modes, volumes, the mip levels of each, border colors, shadow maps (pixel_test_shadow.h), targets read as textures
+   (pixel_test_memory.h), triangles far outside the window and fog.
+   Two phrases recur. A quad that goes into the depth has one w at its left edge and another at its right. A value
+   weighed through 1/w is interpolated with perspective: value / w and 1 / w change evenly across the screen, and each
+   pixel divides the first by the second. */
 #ifndef PORT_GRAPHICS_PIXEL_TEST_STAGES_H
 #define PORT_GRAPHICS_PIXEL_TEST_STAGES_H
 
@@ -78,16 +82,17 @@ static D3DTexture *make_texture_of_levels(void)
 	return levels;
 }
 
-/* fullscreen_passes.cpp's modes (0x2621, mappings 0x11): a flat texture on stage 0 whose texel is a
-   vector, a dot product on stage 1, and stage 2's flat texture read at stage 1's and stage 2's products, shown */
+/* Selects the program that reads stage 2's flat texture at two dot products and shows the texel.
+   Stage 0's texel is a vector. Its dot product with stage 1's coordinates gives the first coordinate of the read, the
+   one with stage 2's coordinates the second. These are fullscreen_passes.cpp's modes (0x2621, mappings 0x11). */
 static void dot_product_program(void)
 {
 	show_register(&g_program, pack_texture_modes(MODE_FLAT, MODE_DOT, MODE_DOT_FLAT), T2, TWO_SIGNED_DOTS);
 }
 
-/* The reflection modes: the dot products of stages 1, 2 and 3 make a vector; stage 2 (mode 11) reads its cube map at
-   it, stage 3 (mode 12) at the eye's reflection about it, the eye being the three stages' fourth coordinates. Output 0
-   shows stage 2's texel, 1 stage 3's */
+/* Selects the program of the two cube map reads by dot products. Output 0 shows stage 2's texel, output 1 stage 3's.
+   The dot products of stages 1, 2 and 3 make a vector. Stage 2 (mode 11) reads its cube map at that vector. Stage 3
+   (mode 12) reads its own at the eye's reflection about it. The eye is the three stages' fourth coordinates. */
 static void reflection_program(int output)
 {
 	DWORD const modes = pack_texture_modes(MODE_FLAT, MODE_DOT, MODE_DOT_CUBE, MODE_REFLECTION);
@@ -123,9 +128,21 @@ static void set_stage_states(void)
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
 }
 
-/* A texture of four texels across a quad from w 1000 at its left edge to 9000 at its right: a place a fraction t
-   across the screen is t / (9 - 8 t) along the quad, so the texels change at 3/4, 9/10 and 27/28 of the 280 pixels (at
-   1/4, 1/2 and 3/4 if the coordinate were weighed on the screen) */
+/* Return true for an opaque pixel within one step of the gradient in each color channel.
+   Keep the actual pixel for later frame checks so they do not report the same difference again. */
+static inline __attribute__((always_inline)) bool check_gradient_pixel(long x, long y, DWORD wanted)
+{
+	DWORD const got = read_pixel(x, y);
+	g_expected[y * g_width + x] = got;
+	return (got >> 24) == 0xff && words_near(got, wanted);
+}
+
+/* Checks that texture coordinates and vertex colors are weighed through 1/w.
+   First a texture of four texels lies across a quad from w 1000 at its left edge to 9000 at its right, then across a
+   quad at one w. Then the vertex color goes from black to white across the first slant, through a pixel program and
+   with none.
+   A place a fraction t across the screen is t / (9 - 8 t) along the quad, so the texels change at 3/4, 9/10 and 27/28
+   of the 280 pixels (at 1/4, 1/2 and 3/4 if the coordinate were weighed on the screen). */
 static void test_weighing_through_w(void)
 {
 	unsigned bytes = g_width * g_height * 4;
@@ -169,17 +186,10 @@ static void test_weighing_through_w(void)
 			for (long x = 40; x < 320; x++)
 			{
 				float t = ((float)(x - 40) + 0.5f) / 280.0f;
-				long want = (long)(255.0f * t / (9.0f - 8.0f * t) + 0.5f);
-				DWORD got = read_pixel(x, y);
-				for (int c = 0; c < 3; c++)
-				{
-					long have = (long)((got >> (8 * c)) & 0xff);
-					if (have < want - 1 || have > want + 1)
-						weighed = false;
-				}
-				if ((got >> 24) != 0xff)
+				DWORD const shade = (DWORD)(255.0f * t / (9.0f - 8.0f * t) + 0.5f);
+				DWORD const wanted = 0xff000000u | shade * 0x010101u;
+				if (!check_gradient_pixel(x, y, wanted))
 					weighed = false;
-				g_expected[y * g_width + x] = got;
 			}
 	}
 	/* three quarters of the way across: a quarter of white, not three quarters */
@@ -339,8 +349,9 @@ static void test_dot_product_modes(D3DCubeTexture *cube)
 	D3DDevice_SetTexture(0, (D3DBaseTexture *)vectors[2]);
 	D3DDevice_SetTexture(2, (D3DBaseTexture *)grid);
 	dot_product_program();
-	/* the vector is 0, 0, 1: the products are the third coordinates, 0.375 and 0.625: the texel in column 1, row
-	   2 */
+	/* The vector is 0, 0, 1, so the products are the third coordinates, 0.375 and 0.625: the texel in column 1, row 2.
+	   Here and in the other tests of dot products, 9 fills the coordinates that the vector multiplies by 0. It must not
+	   count. */
 	float const sets[4][4] = { { 0.5f, 0.5f, 0, 1 }, { 9, 9, 0.375f, 0 }, { 9, 9, 0.625f, 0 }, { 0, 0, 0, 0 } };
 	coordinate_quad(40, 280, 50, 290, sets);
 	expect_rectangle(40, 280, 50, 290, 0xffffffffu, cube_texel(6, 1, 2));
@@ -465,8 +476,10 @@ static void test_level_filters(void)
 		"to level 2 give those mixtures of their colours", drawn_as_expected("mip levels, weighed"));
 }
 
-/* No mip filter (render_filter_depth_of_field's 0): level 0 however small; the largest level at 2: level 2 even where
-   magnified; the level bias, a float's bits: one level further, one level nearer */
+/* Checks the three stage states that change which mip level is read.
+   No mip filter (render_filter_depth_of_field's 0) gives level 0 however small the texture is drawn. The largest level
+   (D3DTSS_MAXMIPLEVEL) at 2 gives level 2 even where the texture is magnified. A level bias (D3DTSS_MIPMAPLODBIAS, a
+   float's bits) of 1 reads one level further, and of -1 one level nearer. */
 static void test_level_choices(void)
 {
 	sampler_states(0, D3DTEXF_POINT, D3DTADDRESS_WRAP);
@@ -569,10 +582,11 @@ static void test_border_colours(void)
 	D3DResource_Release(flat);
 }
 
-/* The mip levels. An 8 x 8 texture of four levels, each level in one colour, across quads 32 pixels wide at one w: the
-   texture coordinate's change gives half a texel a pixel (magnified: level 0), 2 (one level down), 4 (two), 16 (past
-   the last: the last). texture_stage_set_sampler_flags's filters: 1, 1, 1 (the nearest level) or 2, 2, 2 (two levels
-   weighed) */
+/* Checks the mip levels of flat textures and, with its last call, the border colors.
+   Most tests draw an 8 x 8 texture of four levels, each level in one color, across quads 32 pixels wide at one w. The
+   texture coordinate's change gives half a texel a pixel (magnified: level 0), 2 (one level down), 4 (two) or 16 (past
+   the last: the last). texture_stage_set_sampler_flags's filters are 1, 1, 1 (the nearest level) or 2, 2, 2 (two levels
+   weighed). */
 static void test_mip_levels(void)
 {
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
@@ -650,9 +664,10 @@ static inline __attribute__((always_inline)) void draw_sample(int i, float const
 	expect_rectangle(left, 110, left + 8, 118, 0xffffffffu, color);
 }
 
-/* The linear filter between two slices: at texel centres across and down and half-way between slices 1 and 2 the eight
-   texels weighed give the two slices' mean. And the third address mode: 1.5 clamped (3) is slice 3, 1.375 wrapped (1)
-   slice 1, 1.125 mirrored (2) slice 3, and 1.5 on the border (4) the stage's border colour */
+/* Checks a volume read between two slices by the linear filter, then the address mode of the third coordinate.
+   At texel centers across and down and halfway between slices 1 and 2, the eight texels weighed give the two slices'
+   mean. The address modes come in sample_address_modes' order: 1.5 clamped reads slice 3, 1.375 wrapped slice 1, 1.125
+   mirrored slice 3, and 1.5 in the border mode gives the stage's border color. */
 static void test_volume_between_texels(void)
 {
 	sampler_states(0, D3DTEXF_LINEAR);
@@ -728,7 +743,9 @@ static void test_odd_sides_below_nought(void)
 		drawn_as_expected("odd places below 0"));
 }
 
-/* A coordinate as a colour (texture mode 4, no texture set): one that is NaN, of either sign */
+/* Checks that a texture coordinate that is NaN, of either sign, counts as 0 where the program shows it as a color.
+   This is texture mode 4 with no texture set. The first two draws have the NaN in the first coordinate, the other two in
+   the second. */
 static void test_coordinate_of_no_number(void)
 {
 	static DWORD const none[2] = { 0x7fc00000, 0xffc00000 };
@@ -785,7 +802,8 @@ static void test_volume_on_a_cube_stage(D3DVolumeTexture *volume)
 			kinds_after[FLAT_AS_CUBE] == kinds[FLAT_AS_CUBE]);
 }
 
-/* For a change of r texels per pixel, the point mip filter takes the nearest available level to log2(r).
+/* Checks which mip level of a volume is read at half a texel, 2 texels and 4 texels per pixel.
+   For a change of r texels per pixel, the point mip filter takes the nearest available level to log2(r).
    Half a texel per pixel therefore selects level 0. Each level halves the volume's depth as well as its sides. */
 static void test_volume_levels(D3DVolumeTexture *levels)
 {
@@ -804,9 +822,10 @@ static void test_volume_levels(D3DVolumeTexture *levels)
 	D3DDevice_SetTexture(0, NULL);
 }
 
-/* Volumes, mode 2 (the stage's three coordinates over q). A 4 x 4 x 4 volume as placeholder_textures_create makes its
-   own (texture_build_volume's creation, one level), swizzled, the test's texels in the public order; an 8 x 8 x 8 one
-   with four levels, each level in one colour */
+/* Makes two volumes and runs the tests that read them, most of them under mode 2 (the stage's three coordinates over q).
+   The 4 x 4 x 4 volume has one level and is created as placeholder_textures_create makes its own (texture_build_volume).
+   It holds the test's texels in swizzled order. The 8 x 8 x 8 volume has four levels, each level in one color.
+   Two of the tests use no volume: test_odd_sides_below_nought and test_coordinate_of_no_number. */
 static void test_volumes(void)
 {
 	D3DVolumeTexture *volume = (D3DVolumeTexture *)D3DDevice_CreateTexture2(4, 4, 4, 1, 0, D3DFMT_A8R8G8B8,
@@ -842,10 +861,11 @@ static void test_volumes(void)
 	D3DResource_Release(levels);
 }
 
-/* The cube map for the tests of the level where a read's place is worked out at the pixel: at a direction (mode 3), and
-   at three dot products (mode 11) and the eye's reflection (mode 12), as the game's map programs read theirs. 64 x 64
-   and seven levels, each level of each face in one colour; the place on a face is a part of the direction over its
-   largest, from -1 to 1 across 64 texels, so a change of r / 32 a pixel is r texels a pixel */
+/* Makes a 64 x 64 cube map of seven levels, each level of each face in one color. Returns NULL where the device gave
+   none.
+   The tests of a cube map's mip levels read it at a direction (mode 3), at three dot products (mode 11) and at the eye's
+   reflection (mode 12), as the game's map programs read theirs. The place on a face is a part of the direction over its
+   largest, from -1 to 1 across 64 texels, so a change of r / 32 a pixel is r texels a pixel. */
 static D3DCubeTexture *make_cube_map_of_levels(void)
 {
 	D3DCubeTexture *faces = (D3DCubeTexture *)D3DDevice_CreateTexture2(64, 64, 1, 7, 0, D3DFMT_A8R8G8B8,
@@ -1085,10 +1105,7 @@ static void test_triangles_far_outside(void)
 	   added to the target (the blend factors one and one): each pixel is drawn once, by one triangle or the other,
 	   none on the shared edge left out or drawn twice */
 	set_viewport(330, 285, 290, 35);
-	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
-	D3DDevice_SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
-	D3DDevice_SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
-	D3DDevice_SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
+	enable_additive_blend();
 	D3DDevice_Begin(D3DPT_QUADLIST);
 	corner(-5000, -2000, 1000, 0x00404040);
 	corner(6000, -4000, 2000, 0x00404040);
@@ -1171,15 +1188,12 @@ static void test_fog_through_w(void)
 		for (long x = 280; x < 600; x++)
 		{
 			float t = ((float)(x - 280) + 0.5f) / 320.0f, factor = t / (9.0f - 8.0f * t);
-			DWORD got = read_pixel(x, y);
-			long red = (long)((got >> 16) & 0xff), green = (long)((got >> 8) & 0xff), blue = (long)(got & 0xff);
-			long want_red = (long)(factor * 255.0f + (1.0f - factor) * 32.0f + 0.5f);
-			long want_green = (long)(factor * 255.0f + (1.0f - factor) * 64.0f + 0.5f);
-			long want_blue = (long)(factor * 255.0f + (1.0f - factor) * 192.0f + 0.5f);
-			if (red < want_red - 1 || red > want_red + 1 || green < want_green - 1 || green > want_green + 1 ||
-				blue < want_blue - 1 || blue > want_blue + 1 || (got >> 24) != 0xff)
+			DWORD const red = (DWORD)(factor * 255.0f + (1.0f - factor) * 32.0f + 0.5f);
+			DWORD const green = (DWORD)(factor * 255.0f + (1.0f - factor) * 64.0f + 0.5f);
+			DWORD const blue = (DWORD)(factor * 255.0f + (1.0f - factor) * 192.0f + 0.5f);
+			DWORD const wanted = 0xff000000u | (red << 16) | (green << 8) | blue;
+			if (!check_gradient_pixel(x, y, wanted))
 				weighed = false;
-			g_expected[y * g_width + x] = got;
 		}
 	TEST_CHECK("pixel", "the fog factor across a quad that goes into the depth is weighed through 1/w, as "
 		"the colours are: a quarter of the way to the pixel's own colour three quarters of the way across",

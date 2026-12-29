@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""port/online/system_link_game_parts_test.py: what the parts of the system
-link game test do without the game. Two things:
+"""port/online/system_link_game_parts_test.py: checks the parts of the system
+link game test, its headers system_link_game_test_*.h, without the game. Two things:
 
-- compare the names of calls in the tests' frame (frame in system_link_game_test_run.h)
-  with those in the game's main loop (main_loop_run_frame in src/main_loop_frame.cpp).
-  They must appear in the same order in the source. Skip the game's drawing call
-  and the tests' call to look_at_streams.
-- when something goes wrong round a test, it says so and does not pass, in a
-  made-up world (system_link_game_parts_test.cpp).
+- frame_is_the_games compares the names of calls in the tests' frame (frame in
+  system_link_game_test_run.h) with those in the game's main loop
+  (main_loop_run_frame in src/main_loop_frame.cpp). They must appear in the same
+  order in the source. It skips the game's drawing call and the tests' call to
+  look_at_streams.
+- failure_tests_pass builds and runs system_link_game_parts_test.cpp, which calls
+  the headers in a made-up world. When something goes wrong round a test, the test
+  must say so and not pass. The program also checks how the tests measure walks,
+  places, seats, aim and voice.
 
     python3 port/online/system_link_game_parts_test.py                # needs no game data, some seconds
     python3 port/online/system_link_game_parts_test.py --online DIR   # the game test's files from DIR

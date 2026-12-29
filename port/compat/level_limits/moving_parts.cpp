@@ -15,7 +15,7 @@ extern "C" void __cdecl port_game_note(char const *) { told++; }
 static s_path_object_node node;
 static s_path_object_sector_table table;
 
-/* Returns the object index in the last slot after the game tries to bind the lift's floor to slot number.
+/* Asks the game to bind the lift's floor to the slot that number gives. Returns the object index in the last slot.
    The last slot starts empty, with index NONE. */
 static long last_has(short number)
 {

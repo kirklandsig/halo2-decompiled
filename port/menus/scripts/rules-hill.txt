@@ -1,15 +1,15 @@
-# port/menus/scripts/rules-hill.txt: a scripted gamepad (port/runtime's format)
-# for the settings of who stands in the hill: two players and four variants of
-# the type. In each game the first player walks into the hill and stands there
-# alone, and then the second one comes to it. In the first nobody has points
-# while both are in it, and who is in it is hidden and hard to harm; in the
-# second both have points, and a shot from it does more harm; in the last two
-# both are on one team, of which one player at a time has the points, and then
-# each. The pause screen ends each game. Each step's comment names the screen
-# the press is meant for and, in brackets, the screen id the game source gives
-# it, with the row in focus; what stands in braces is a reading the runner
-# makes before the step (port/menus/README.md). Needs the player's executable
-# for the physics library's start-up values.
+# port/menus/scripts/rules-hill.txt checks scoring and player bonuses in the hill.
+# In each game player one enters the hill alone, then player two joins in.
+# The first two games have no teams (5b-0). In the first, scoring stops when
+# both players are inside (26-1). The hill gives camouflage (65-1) and halves
+# damage taken (2a-1). In the second, both score (26-0) and shots from inside
+# deal 50% more damage (29-1).
+# In the last two games the players are teammates (5b-1). First they earn
+# one point per second between them (27-0), then one each (27-1).
+# The pause screen ends each game. Brackets give the screen ID and focused row.
+# With --ready, {variant puts} writes settings before B saves. {game stands}
+# and {game hits} use the gamepads before the tap (port/menus/docs/measuring.md).
+# Needs the player's executable for the physics library's start-up values.
 # menus: --seconds 2400 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

@@ -219,7 +219,9 @@ class Checkpoint(Rule):
         return request == self.s["request"].since and at <= tick
 
     def go_back(self, k, tick, pos, left):
-        """The one way back for a request: away from everybody, not only from those in the way."""
+        """Choose the one way back for this request and put it into s["retreat_path"], which retreat_step() walks.
+        It leads away from everybody, not only from those in the way.
+        K is s["keeping"], LEFT the ticks left for the stop. K counts as gone back even if no better place is found."""
         s = self.s
         path = way_back(s.get("trail") or [], pos, [a.place for a in s.get("actors") or () if self.enemy(a.team)],
                         BACK_SPEED * max(0, left - THREE_LOOKS))

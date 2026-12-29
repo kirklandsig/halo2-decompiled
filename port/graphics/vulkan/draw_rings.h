@@ -28,7 +28,8 @@
    goes to the software path, counted by its reason. */
 
 #define PORT_VULKAN_TEXTURES 1024                /* the most kept (port_vk_texture_rooms) */
-#define PORT_VK_TEXTURE_MB_MASK ((1u << 12) - 1)  /* low twelve bits of the requested megabytes */
+#define PORT_VK_TEXTURE_MB_MASK ((1u << 12) - 1)  /* the requested megabytes keep twelve bits, so that their
+                                                    number of bytes fits in 32 (port_vk_texture_over) */
 #define PORT_VULKAN_TEXTURE_BYTES (768u << 20)   /* the limit used to make room for texture images */
 /* the same where the processor draws, whose memory is the program's own addresses: past this many
    bytes those textures go that no draw has read for ten seconds. What a view reads stays, up to the
@@ -72,7 +73,9 @@ struct port_vulkan_texture
 	                                        next draw in a new epoch compares with the memory, or sooner if marked, */
 	size_t kept_size;                    /* and their count */
 	unsigned long compared_epoch;        /* the memory's epoch at which the kept copy was last found the
-	                                        memory's bytes (compared, or filled); 0 none */
+	                                        memory's bytes (compared, or filled); 0 none. The epoch is a
+	                                        count that moves on whenever the game may have written
+	                                        textures (port_memory_epoch) */
 	BYTE const *kept_low, *kept_high;    /* the memory the kept copy was taken from, from the first byte
 	                                        of level 0 to past the last level of the last face (palette apart):
 	                                        port_vulkan_memory_marked */
@@ -107,21 +110,20 @@ struct port_vulkan_texture
 };
 static struct port_vulkan_texture port_vk_textures[PORT_VULKAN_TEXTURES];
 static size_t port_vk_texture_total;
-/* the textures kept. The fourth level reads more than 512; with room for
-   fewer than a view reads, some are let go and made again at every frame.
-   HALO2_PORT_VULKAN_TEXTURE_ROOM: how many the backend keeps (8 to 1,024;
-   unset, 1,024) and, after a comma, the megabytes of images past which
-   those go that no draw has read lately (port_vk_texture_over). On a
-   software host device their images lie in the game's own address space
-   (about 1 MB each: a texel of an image of fours is 16 bytes); where that
-   runs out the textures no draw needs are let go and the memory asked for
-   again (port_vk_allocate). Most searches go to port_vk_texture_top,
-   past the last entry used so far. The counts for the notes: the most
-   bytes of their images, those let go to make room for another */
+/* port_vk_texture_top is one past the last entry used so far. Most searches stop there.
+   port_vk_room_counts is for the notes: the most bytes of the textures' images, and the
+   textures let go to make room for another */
 static int port_vk_texture_top;
 static unsigned long long port_vk_room_counts[2];
 
 static size_t port_vk_texture_megabytes;         /* HALO2_PORT_VULKAN_TEXTURE_ROOM's, after its comma */
+/* Returns how many textures the backend keeps. The first call reads HALO2_PORT_VULKAN_TEXTURE_ROOM:
+   that number (8 to 1,024; unset, 1,024) and, after a comma, the megabytes of images past which
+   those go that no draw has read lately (port_vk_texture_over).
+   The fourth level reads more than 512. With room for fewer than a view reads, some are let go and
+   made again at every frame. On a software host device their images lie in the game's own address
+   space (about 1 MB each: a texel of an image of fours is 16 bytes). Where that runs out the
+   textures no draw needs are let go and the memory asked for again (port_vk_allocate). */
 static int port_vk_texture_rooms(void)
 {
 	static int rooms = 0;

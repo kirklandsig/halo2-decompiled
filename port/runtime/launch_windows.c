@@ -224,8 +224,9 @@ static int log_open(void)
 static int log_refused(void)
 {
 	if (RtlGetLastWin32Error() == ERROR_HELD_BY_ANOTHER)
-		say("A game started from this folder still runs. Close that one first.\n"
-			"(Two games at once need a folder each: READ ME FIRST.txt says how.)\n");
+		say("A game started from this folder still runs, on this PC or on another one that\n"
+			"uses the same folder. Close that one first. (Two games at once need a folder\n"
+			"each: READ ME FIRST.txt says how.)\n");
 	else
 		say("The game cannot write into its own folder, where it keeps its log. Copy the\n"
 			"folder to a place of your own, such as Documents, and start the game there.\n");

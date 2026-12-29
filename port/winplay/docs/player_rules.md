@@ -2,6 +2,7 @@
 
 How [run.py](../README.md#running-it) chooses the next gamepad press. An *answer* is the part of the harness
 that plays through one of the game's tests or waits. The *unit* is the character it moves.
+A *deck* is a floor on a moving object that the unit fights aboard.
 Distances are in the game's own units. The harness counts a shield of 0.95 or more as full.
 
 ## Presses
@@ -52,7 +53,8 @@ as they run, and with them the volume each one tests.
 
 - The unit enters a volume a script is testing. Three successive readings of the scripts without that test
   tell the harness that the wait has passed.
-- **Order.** A `goals` line lists the volumes and changes of structure to pursue, in order. Without it the
+- **Order.** A `goals` line in the level's [way file](way_files.md) lists the volumes and changes of
+  structure to pursue, in order. Without it the
   harness prefers a volume with a route near the unit. If several qualify, it favours one whose route
   passes through fewer of the others before comparing priority and distance.
 - **Standing.** When the script that waited goes on to something else (a squad's end, a machine), the unit stands where
@@ -110,8 +112,8 @@ opens for nobody (a script lets one of two go, by chance) is not waited at: the 
 quit. After a fall it allows 12 s to find a way back. If the unit is still more than 2.0 below the way
 with no route or plan pending, it goes back to the checkpoint. Progress includes a new place, the next
 place of a way, a wait passed, a script that does something else, a fight, a weapon fetched. The clock stands still at a
-door that a group keeps shut, for 900 s at one door. Three times in a row from one checkpoint at most; then it is let
-be.
+door that a group keeps shut, for 900 s at one door. The harness goes back to one checkpoint at most three times in a
+row. After that this rule no longer sends the unit back.
 
 ## Fights
 

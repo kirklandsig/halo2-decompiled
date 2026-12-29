@@ -4,8 +4,11 @@
    file_search.cpp, async_file_tasks.cpp, saved_game_file_tasks.cpp
    and saved_game_storage_blocks.cpp.
 
-   Start at main for the order of the tests. map_copies_test.cpp tests
-   what is different about the game's copies of the maps.
+   Start at main for the order of the tests. Later tests use the files
+   that earlier ones left: written_file cuts z:\test\a.bin to 100 bytes,
+   attributes looks for that size, and every_name counts the names in
+   z:\test. map_copies_test.cpp tests what is different about the game's
+   copies of the maps.
 
    test.py sets HALO2_PORT_ROOT to a folder that holds its mark and
    three files in y/times whose timestamps it sets. The test writes
@@ -64,7 +67,9 @@ static bool host_same_path(const char *a, const char *b)
 }
 #endif
 
-/* how often the runtime listed a folder */
+/* How often the runtime listed a folder. The linker's wrap option sends the
+   runtime's calls that list a folder to the __wrap_ functions below, and
+   __real_ names the host's own call. On Linux g_list_error makes them fail. */
 static int g_listings;
 #ifdef __ELF__
 enum { HOST_FAILS = 5, HOST_DENIED = 13 }; /* EIO, EACCES */
@@ -169,9 +174,11 @@ static const char *host(const char *relative)
 	return path;
 }
 
-/* a drive that is all of a disk, whose name has to keep its last mark (C: alone
-   is whichever folder of it the program is in), and folders made with their
-   parents, named as the host's own programs name them */
+/* Tests a drive that is a whole disk, and folders made together with their
+   parents. The disk's name has to keep its last slash, since C: alone is
+   whichever folder of that disk the program is in. On Linux a path under /
+   comes out as //etc, which names the same folder. The new folders are named
+   as the host's own programs name them. */
 extern "C" void __cdecl port_make_folders(const char *folder);
 static void disks_and_folders()
 {
@@ -204,7 +211,8 @@ static void make_kept_file(const char *name)
 	CloseHandle(file);
 }
 
-/* a file of four bytes that may only be read, as one from a backup can be, and the game's open of it */
+/* Makes a file of four bytes that may only be read, as one from a backup can be, and opens it for reading and writing.
+   Returns what the game's open gives: a handle or INVALID_HANDLE_VALUE. */
 static HANDLE open_marked(const char *name, const char *host_name)
 {
 	make_kept_file(name);
@@ -226,7 +234,8 @@ static void marked_files()
 }
 
 #ifndef __ELF__
-/* a program that copies the folder reads a new file, and lets nobody write to it meanwhile */
+/* Makes an empty file and opens it as another program would that copies the folder: for reading, with nobody else allowed
+   to write to it. Returns the handle, which the caller closes with NtClose. */
 static void *held_by_another(const char *name, const char *host_name)
 {
 	unsigned short wide[1100];
@@ -675,7 +684,9 @@ static void host_names()
 	CloseHandle(file);
 }
 
-/* every handle, or every file the host gives, held while an open is tried: it fails, empties no file and makes none */
+/* Checks that an open that finds no room fails, empties no file and makes none. With host_files the test first opens
+   z:\full.bin until the host gives no more files. Without it the test takes handles until the runtime's table is full.
+   The caller has made z:\full.bin with four bytes in it. */
 static void check_open_at_limit(bool host_files)
 {
 	enum { attempts = 9000 };

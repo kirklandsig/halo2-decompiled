@@ -13,8 +13,8 @@
    holds a lock needed during shutdown. Writing one byte to the pipe lets
    the handler return and the interrupted thread continue.
 
-   A second signal can end the process immediately. On x86 the runtime
-   gives exit 15 seconds (port_host_end_limit).
+   A second signal can end the process immediately. The runtime gives exit
+   15 seconds (port_host_end_limit).
 
    On Windows the file is empty: the start-up there has all this itself
    (port/runtime/windows/start.c). */
@@ -99,12 +99,15 @@ static const char *port_link_signal_words(int signal_number)
 /* the thread that ends the run: its kernel id, 0 while none does */
 static volatile int port_link_exit_thread;
 
-/* The program's exit, in front of the C library's. Several threads can come here: the
-   one below, a thread of the game's (it launches the dashboard so), and the main thread
-   when the game's main returns. The C library would hand each of them the next function
-   of its one list: the second would get start.cpp's end of the run while the first is
-   still closing the sound, and end the program under it with its own status. So the
-   first thread that comes goes on, and any other waits here for the process to end. */
+/* Ends the program through the C library's exit, on one thread alone: the first thread
+   that comes goes on, and any other waits here for the process to end. The first starts
+   the runtime's limit on the end and ends the graphics backend before it calls the C
+   library's exit.
+   Several threads can come here: the one below, a thread of the game's (it launches the
+   dashboard so), and the main thread when the game's main returns. The C library would
+   hand each of them the next function of its one list: the second would get start.cpp's
+   end of the run while the first is still closing the sound, and end the program under
+   it with its own status. */
 __attribute__((noreturn)) void exit(int status)
 {
 	void (*real)(int);

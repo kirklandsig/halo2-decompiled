@@ -69,6 +69,8 @@ static port_thread_id port_calls_thread;
 
 /* ---- what the device looks at when it draws ---- */
 
+/* port_pieces: where each piece starts in struct port_looked_at and how many bytes it has. The entries stand in
+   the order of enum port_piece (graphics_calls_internal.h), which gives a piece its number here. */
 #define PORT_PIECE(member) { offsetof(struct port_looked_at, member), sizeof(((struct port_looked_at *)0)->member) }
 #define PORT_PIECE_FOUR(member, first) \
 	PORT_PIECE(member[first]), PORT_PIECE(member[first + 1]), PORT_PIECE(member[first + 2]), PORT_PIECE(member[first + 3])
@@ -101,8 +103,9 @@ void const *port_calls_header_of(void const *header)
 	return at < sizeof(port_looked_copy.textures) ? port_looked_textures[at / sizeof(port_looked_copy.textures[0])] : header;
 }
 
-/* a stream's three words: the first names its buffer's header, or nothing the device can read.
-   Replace the header's address with the copy's */
+/* Keeps a stream's three words as the game gave them, and replaces the address of its buffer's header in WORDS
+   with the copy's. The first word is that address. Below PORT_STREAM_HEADER_MIN it names nothing the device
+   can read: the word stays as it is, and the stream has no piece to copy. */
 static void port_calls_stream(unsigned stream, DWORD words[PORT_STREAM_WORDS])
 {
 	DWORD const address = words[PORT_STREAM_BUFFER];
@@ -220,6 +223,7 @@ static void port_calls_give(void)
 	for (i = 0; i < port_graphics.stream_count; i++)
 		port_calls_stream(i, port_graphics.streams[i]);
 	port_calls_away = 1;
+	/* no control words are like this, so port_calls_round sends the real ones */
 	memset(port_rounding_sent, 0xff, sizeof(port_rounding_sent));
 	port_calls_round();
 }
@@ -294,7 +298,8 @@ static void *port_call_room(void (*run)(void const *call), size_t bytes)
 /* Reserves room for a draw after queuing changes to the rounding controls
    and the data the device reads at draw time. Returns NULL if the game's
    thread must make the call itself. In that case it has the device back.
-   For Begin, the game calls port_second_go at End. */
+   The caller fills the room and then calls port_second_go, which lets the
+   second thread run the draw. Begin leaves that to port_game_D3DDevice_End. */
 static void *port_draw_call_room(void (*run)(void const *call), size_t bytes)
 {
 	if (port_calls_queued())
@@ -304,7 +309,13 @@ static void *port_draw_call_room(void (*run)(void const *call), size_t bytes)
 
 /* ---- calls queued with their words alone ----
 
-   PORT_CALL_QUEUED_n(Name, "_Name@N", type, ...): a call of n words */
+   PORT_CALL_QUEUED_n(Name, "_Name@N", type, ...): a call of n words. It makes struct port_call_<Name>, which
+   holds the words, port_run_<Name>, which makes the device's call from them, and port_game_<Name>, which queues
+   them or makes the device's call at once.
+
+   PORT_CALL_QUEUED takes the same written out: PARAMETERS in their parentheses, WORDS as the struct's members,
+   LIST as the parameters' names in parentheses, and ARGUMENTS as the device's call reads them from CALL.
+   PORT_CALL_LIST takes the parentheses off LIST. */
 
 #define PORT_CALL_LIST(...) __VA_ARGS__
 #define PORT_CALL_QUEUED(name, symbol, parameters, words, list, arguments) \
@@ -626,6 +637,10 @@ struct port_call_texture
 	void *header;
 };
 
+/* Sets a stage's texture on the second thread. The device is given the stage's copy, which has one address for
+   every texture, and port_looked_textures keeps the game's own header for port_calls_header_of. When the game
+   has released the old texture, the change does not come here: port_game_stage leaves it to the game's thread,
+   where port_resource_unset can free the texture. */
 static void port_run_texture(void const *at)
 {
 	struct port_call_texture const *call = at;

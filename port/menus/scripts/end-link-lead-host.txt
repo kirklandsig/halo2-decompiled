@@ -1,16 +1,16 @@
 # port/menus/scripts/end-link-lead-host.txt: a scripted gamepad (port/runtime's
-# format) for the hosting copy of a system link game of two copies: the host
+# format) for the hosting copy of a system link game of two copies. The host
 # leaves its own lobby, comes back to it as a guest, and leaves again at the
-# results (run with end-link-lead-guest.txt at the same time: python3
-# port/menus/run.py end-link-lead-host end-link-lead-guest --parallel). It
-# makes a variant first ({variant puts}: values no menu offers). Its B in the
-# lobby asks whether to leave (with two machines in, session_lobby_back_pressed offers no
-# other leader); the guest's machine takes the lobby over, and this copy joins
-# it. At the results its B asks too, since the other copy leads. Each step's
-# comment names the screen the press is meant for and, in brackets, the screen
-# id the game source gives it, with the row in focus; what stands in braces is
-# a reading the runner makes before the step (port/menus/README.md). Needs the
-# player's executable for the physics library's start-up values.
+# results (run with end-link-lead-guest.txt at the same time).
+# python3 port/menus/run.py end-link-lead-host end-link-lead-guest \
+#     --parallel --ready 90 --pace 0.15 --draw-frames 1s
+# With only two machines, session_lobby_back_pressed asks whether to leave when the host
+# presses B. The guest takes over. B at the results asks again because the other copy leads.
+# Brackets give the screen ID and focus before a press. "A on setting 1" opens row 1, the rounds (setting 0).
+# {variant puts} writes hexadecimal SETTING-VALUE pairs before saving. The round lasts
+# up to 40 s (a-28). One round (0-0) and 25 points to win (2-19) are the Slayer defaults.
+# Without teams the results open on page 2. Right from page 6 returns to page 2.
+# Needs the player's executable for the physics library's start-up values.
 # menus: --seconds 2400 --tag menus-f --online-loopback 51800,51900 --game-start --cache menus-game-f
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

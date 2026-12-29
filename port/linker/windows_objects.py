@@ -91,7 +91,8 @@ def windows_coff_name(name):
 
 
 def coff_sections(data, header):
-    """Yield sections in file order. Only a code search needs the flags at the end of each header."""
+    """Yield a WindowsSection for each section, in file order. header is the COFF header's offset in data.
+    flags_at is the offset in data of the section's flags. Only a code search needs to read them."""
     _, count, optional_size = struct.unpack_from("<HH12xH", data, header)
     first = header + COFF_HEADER_SIZE + optional_size
     for i in range(count):
@@ -129,7 +130,9 @@ def pe_reader(path, code_only=False):
 
 
 def windows_map_symbols(map_file):
-    """Yield (address, name, owner, is data) in map order, keeping code symbols for address lookups."""
+    """Yield (address, name, owner, is data) for each symbol row of lld-link's map, in the map's order.
+    owner is the object or library that defines the name. is data is False for a symbol in a code section.
+    Yield nothing if the map cannot be read."""
     try:
         text = Path(map_file).read_text(errors="replace")
     except OSError:
@@ -198,6 +201,9 @@ class WindowsCode(ImageCode):
         return got if len(got) == n else None
 
     def function(self, address):
+        """(start, name, the object that defines it or None) of the last map symbol at or below address.
+        None if address is below the program or too far above the symbol.
+        ImageCode.function gives the source file in the third place."""
         at = address - self.delta
         i = bisect.bisect_right(self.keys, at) - 1
         # The map lists undefined names at zero.

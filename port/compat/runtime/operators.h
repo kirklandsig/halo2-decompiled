@@ -34,7 +34,8 @@ static size_t port_heap_slot(void *const *table, unsigned int bits, const void *
 	return i;
 }
 
-/* Return one only for a new entry. */
+/* Enter block in the table, which must have an empty slot. Return one if
+   the entry is new and zero if the block was there already. */
 static int port_heap_put(void **table, unsigned int bits, void *block)
 {
 	size_t i = port_heap_slot(table, bits, block);
@@ -106,8 +107,9 @@ static int port_heap_forget(const void *block)
 }
 
 #ifdef __APPLE__
-/* On the Mac, restore the window base to a four-byte game address
-   before looking up the full pointer in the table. */
+/* On the Mac the game's four-byte addresses lie in a window of memory that
+   starts at GUEST_BIAS. Add this base to such an address before looking up
+   the full pointer in the table. */
 #include "../../macos/pass/guest_bias.h"
 #define PORT_HEAP_WHOLE(block) \
 	((block) && !((unsigned long long)(size_t)(block) >> 32) \

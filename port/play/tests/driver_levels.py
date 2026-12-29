@@ -1,6 +1,7 @@
 """Test the third level's waits, fights and weapon pickups, then check behavior shared across levels.
-Start with waiting for the door tests. The last tests cover weapon routes, returns to a checkpoint
-when trapped and the state that survives a level change."""
+Start with door_before_volume_2 and the helper waiting(), which the door tests use. The helpers at4 and
+level_reads also serve the tests of other levels. The last tests cover weapon routes, returns to a
+checkpoint when trapped and the state that survives a level change."""
 import math
 import struct
 
@@ -95,6 +96,7 @@ def goals_told_by_scripts():
     """Check when a script shows that the wait for a goal is over, starting at volume 34.
     Each entry gives the goal, the script numbers and their call stacks, and the expected result.
     Frames run from innermost to outermost. f names a function and s names a script.
+    Level3.script_is_past explains the function numbers.
     True means the script has passed the wait. A missing script gives no such evidence."""
     d = fighter([])[0]
     for goal, th, said in ((34, {369: "f6,f21,f0"}, True), (34, {369: "f33,f21,f0"}, False),
@@ -130,6 +132,15 @@ def goals_passed_by_scripts():
 
 
 @check
+def stand_on_the_ramp():
+    """Allow eight ticks after the last push before deciding whether to take another step on the ramp."""
+    d = waiting(12, globals={21: 0}, pending={"t0": 1000, "n": 10})
+    assert d.stand13(1.0, 1017, ORIGIN, AHEAD) and "stand_walks" not in d.s
+    assert d.stand13(1.0, 1018, ORIGIN, AHEAD) and d.s["stand_walks"] == 1
+    assert d.s["pending"]["t0"] == 1018
+
+
+@check
 def stand_at_the_stair_head():
     """Check that the unit holds the top of the stairs before volume 17 while an enemy from
     script 346's squads 61 or 62 is near the doorway. The wait ends after 300 ticks without
@@ -142,6 +153,13 @@ def stand_at_the_stair_head():
         unit = in_world(d, at)
         assert d.head_of_stair(1000, unit, AHEAD, 17) == holds, (squad, at, log)
         assert not holds or d.head_of_stair(1290, unit, AHEAD, 17) and not d.head_of_stair(1320, unit, AHEAD, 17)
+    for team, distance, height, holds in ((3, 9.0, 0.0, True), (3, 9.01, 0.0, False), (3, 1.0, 1.0, True),
+                                           (3, 1.0, -1.01, False), (2, 1.0, 0.0, False)):
+        place = (head[0] + distance, head[1], head[2] + height)
+        d, _, _ = fighter([Actor(0, 61, team, place)])
+        assert d.head_of_stair(1000, head, AHEAD, 17) == holds
+        assert not d.head_of_stair(5000, head, AHEAD, 17)
+        assert d.head_of_stair(5001, head, AHEAD, 17) == holds
 
 
 @check
@@ -195,7 +213,8 @@ def rounds_for_the_last_lift():
 
 @check
 def third_level_route_joins():
-    """The two climbs from the low floor join different stair steps. The moving arm has no fixed height."""
+    """Check that known ways of the third level share the same places where one runs along another.
+    The two climbs from the low floor join different stair steps. The moving arm has no fixed height."""
     ways = level3.WAYS
     low, join = level3.LEADS[17][0]
     assert len(low) == 7 and low[-3:] == ways[42] and join == 1
@@ -212,7 +231,7 @@ def third_level_route_joins():
 def lines_from_the_racks():
     """Check that the routes to goals 41 and 40 come close to every rack in the room at volume 17.
     For goal 40 the nearest route must also pass through the doorway to avoid the wall."""
-    for way in level3.ROWS_17 + level3.ROWS_17S:
+    for way in level3.NORTH_WEST_ROWS_17 + level3.SOUTH_ROWS_17:
         def distance_to_rack(line):
             """Return the shortest horizontal distance from a waypoint to this rack."""
             return min(math.dist(q[:2], way[-1][:2]) for q in line)
@@ -227,12 +246,14 @@ def lines_from_the_racks():
 @check
 def kept_weapons_ways():
     """Check that each weapon route belongs to a known goal and has three coordinates per point.
-    Its last point must lie within the allowed horizontal distance of the weapon box on each axis."""
+    Its last point must lie near the box from which the unit may set out for the weapon, within the allowed
+    distance on each horizontal axis."""
     for goal, known in levels.ARMS.items():
         assert goal in level3.GOALS + level4.GOALS + level5.GOALS + level6.GOALS + level7.GOALS, goal
         for way, (x0, x1, y0, y1) in known:
             assert x0 < x1 and y0 < y1 and all(len(q) == 3 for q in way), (goal, way)
-            far = 20.0 if goal in (17, 41, 40) else 6.5     # (back through the doorway from the two rooms after it)
+            # (back through the doorway from the two rooms after it, and out of the ramp hall's side passages)
+            far = 20.0 if goal in (17, 41, 40) else 10.0 if goal == 3054 else 6.5
             assert x0 - far <= way[-1][0] <= x1 + far and y0 - far <= way[-1][1] <= y1 + far, (goal, way)
 
 
@@ -284,8 +305,8 @@ def driver_shut_in():
 
 @check
 def run_goes_on_over_a_level_change():
-    """What a new level begins without is the last one's state alone: the menus stay done with, or the way back to a
-    save would be pressed twice over, and the runtime's clock stays known."""
+    """A new level drops the last level's state and keeps the run's own. The menus stay done with, or the way back to a
+    save would be pressed twice over. The runtime's clock stays known."""
     run = {"menus_done": True, "clock_offsets": [0.1], "clock_offset": 0.1, "made": {7: 1.0}}
     for begin in (lambda d: d.begin_level(5.0, 40, ORIGIN, level4.GOALS[0], "the test"),
                   lambda d: d.later_begin(5.0, 40, 121, ORIGIN)):

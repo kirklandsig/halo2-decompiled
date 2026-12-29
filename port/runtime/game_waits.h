@@ -16,8 +16,10 @@ void port_wait_turn(const void *place);
    continues in the background (map_copies.c). */
 int port_game_waits_long(void);
 
-/* around a call that does file work (enum port_file_work). Nothing on the
-   game's own thread, which does not wait for itself */
+/* Record that file work of the kind WORK (enum port_file_work) begins, and
+   that it has ended. Put the two around a call that does file work.
+   port_work_end sets PORT_WORK_NONE, whatever was set before. Both do
+   nothing on the game's own thread, which does not wait for itself. */
 void port_work_begin(int work);
 void port_work_end(void);
 

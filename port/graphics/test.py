@@ -116,7 +116,8 @@ RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-g",
               "-fno-pic", "-Iport/platform"]
 
 # the C++ names the device defines (the game declares their scopes itself), with the readable name the checks use and
-# the expression a game object uses to reference each
+# the expression a game object uses to reference each. None marks a member function, which screen_exports references
+# with a call of its own
 CPP_NAMES = {
     "?MakeRequestedSpace@D3D@@YGPCKKK@Z": ("D3D::MakeRequestedSpace", "(void *)&D3D::MakeRequestedSpace"),
     "?SetFence@D3D@@YGKK@Z": ("D3D::SetFence", "(void *)&D3D::SetFence"),
@@ -249,8 +250,8 @@ STOPS_CC = ["-fsanitize=float-cast-overflow,pointer-overflow", "-fsanitize-trap=
 
 
 def run_stops_tests(objs, log, report):
-    """the host C tests on a build of the device that stops at such a number or address. Returns 0 when every
-    one of them passes"""
+    """Run the host C tests on a build of the device made with STOPS_CC. It stops at a number too large for the whole
+    number it is turned into, and at an address past the end of the address space. Return 0 when every test passes."""
     objdir = OUT / "obj-stops"
     objdir.mkdir(parents=True, exist_ok=True)
 
@@ -274,7 +275,7 @@ def run_stops_tests(objs, log, report):
         if result is None:
             wrong.append("%s: did not build" % test)
             continue
-        wrong.extend("%s: %s" % (test, what) for checks in result["calls"].values() for state, what in checks if state != "PASS")
+        wrong.extend("%s: %s" % (test, what) for checks in result["checks"].values() for state, what in checks if state != "PASS")
         if result["status"] != 0 or not result["done"]:
             wrong.append("%s: stopped early or failed (exit %s)" % (test, result["status"]))
     report.append("the host C tests on a build that stops at a number no whole one holds and at an address past the end: %d "
@@ -408,7 +409,10 @@ def check_passed_rules_match_reads(report):
     return 1 if differ or rules < MIN_PASSED_RULES else 0
 
 
-# Set up the count and its files, including the previous list for the full disk test.
+# Return the environment for one run of passed_test.cpp and prepare its files.
+# mode is the backend and word the program's argument. setting is the value of PASSED_SETTING, and every is the number
+# of draws between two writes of the list. None leaves either unset. Remove the files of an earlier run, and write the
+# previous list for the full disk test.
 def prepare_passed_run(mode, word, setting, every):
     env = test_settings.fresh()
     if mode == "vulkan":
@@ -614,7 +618,7 @@ def run_calls_test(objs, log, report):
     if result is None:
         report.append("%s: did not build" % CALLS_TEST)
         return 1
-    calls = result["calls"]
+    calls = result["checks"]
     checks = all_checks(calls)
     fine = judged(CALLS_TEST, result, checks, report)
     failing = sorted(call for call in calls if counted(calls[call])[1])
@@ -638,7 +642,7 @@ def run_record_test(objs, log, report):
     if result is None:
         report.append("%s: did not build" % RECORD_TEST)
         return 1
-    checks = result["calls"].get("record", [])
+    checks = result["checks"].get("record", [])
     report.append("push record (%s): %d checks pass, %d fail" % ((RECORD_TEST,) + counted(checks)))
     report.extend(failures("record", checks))
     return 0 if judged(RECORD_TEST, result, checks, report) else 1
@@ -653,7 +657,7 @@ def run_host_tests(objs, log, report):
             status = 1
             report.append("%s: did not build" % test)
             continue
-        checks = result["calls"].get(kind, [])
+        checks = result["checks"].get(kind, [])
         said = [line for line in result["output"].splitlines() if line.startswith(counts)]
         report.append("%s (%s): %d checks pass, %d fail; %s" % (
             (title, test) + counted(checks) + ("; ".join(said) or "no counts",)))
@@ -678,7 +682,7 @@ def run_game_tests(objs, log, report):
             status = 1
             report.append("%s: did not build" % test)
             continue
-        calls = result["calls"]
+        calls = result["checks"]
         checks = all_checks(calls)
         good, bad = counted(checks)
         report.append("%s (the game's %s on the device): %d checks pass, %d fail; functions: %s" % (
@@ -780,7 +784,8 @@ def main():
         needs = {"require_vulkan": args.require_vulkan} if part is run_frame_tests else {}
         if part(objs, log, report, **needs):
             status = 1
-    # what the stand-in reported in the runs that asked nothing else of it (run_built)
+    # what the stand-in for the Vulkan loader (build_watch) reported in the runs that asked nothing else of it
+    # (run_built)
     report.extend(watch_report)
     report.append("the specification's rules in every other run on the Vulkan backend (%s): %d runs, %d reports" % (
         WATCH_FILE, WATCHED["runs"], len(WATCHED["faults"])))

@@ -1,5 +1,7 @@
 /* port: which kinds of the game's messages went between the copies, in the full
-   house. full_house_test.cpp includes this file and nothing else does.
+   house. Start at messages_are_counted, which installs the counters. Follow
+   estimate_bits for announcements on the host and apply for those received
+   by clients. full_house_test.cpp and full_house_plans_test.cpp include this file.
 
    What a machine tells the others at once, and not as the state of an object, is
    an event: a shot, a hit, a door's switch, a boarded vehicle, a wish to leave a
@@ -31,7 +33,12 @@
 #include "simulation_types.h"
 #include "simulation_world_entities.h"
 
-enum { WORDS = 4000 };		/* the room for lines */
+enum
+{
+	WORDS = 4000,	/* maximum announcements per play */
+	WORDS_BYTES_PER_LINE = 80,
+	MESSAGES_BYTES_PER_LINE = 40
+};
 static struct
 {
 	unsigned int clock;
@@ -46,16 +53,19 @@ static void word_note(const s_event *event, const void *data, long started)
 {
 	if (word_count >= WORDS)
 		return;
-	words[word_count].clock = port_link_test_shared_milliseconds();
-	words[word_count].data = data;
-	words[word_count].started = started;
-	words[word_count++].event = *event;
+	auto &note = words[word_count];
+	note.clock = port_link_test_shared_milliseconds();
+	note.data = data;
+	note.started = started;
+	note.event = *event;
+	word_count++;
 }
 
-/* Records each queued announcement once on the host. The host checks the
-   same message for each client and checks again until all have it.
+/* Records each queued announcement once on the host. The game estimates the
+   size of the same message for each client, and again until all have it, and
+   each estimate calls this.
    The data address and start time together identify the message. */
-static void word_waits(const s_replication_event_node *message)
+static void note_queued_announcement(const s_replication_event_node *message)
 {
 	for (long i = word_count - 1; i >= 0; i--)
 		if (words[i].data == message->data && words[i].started == message->time)
@@ -83,7 +93,7 @@ public:
 	virtual void estimate_bits(s_simulation_event_header *event, s_replication_observer_set *observers, long *estimated_bits)
 	{
 		if (kind == _simulation_event_game_engine)
-			word_waits((const s_replication_event_node *)event);
+			note_queued_announcement((const s_replication_event_node *)event);
 		own->estimate_bits(event, observers, estimated_bits);
 	}
 	virtual real relevance(s_simulation_event_header *event, s_replication_observer_set *observers, long maximum_distance_bits)
@@ -132,7 +142,7 @@ static void words_anew(void)
 
 static void words_end(const char *directory)
 {
-	static char text[(WORDS + 1) * 80];
+	static char text[(WORDS + 1) * WORDS_BYTES_PER_LINE];
 	char file[1024];
 	int at = 0;
 	for (long i = 0; i < word_count; i++)
@@ -151,7 +161,7 @@ static void words_end(const char *directory)
    one's file has them all */
 static void messages_end(const char *directory)
 {
-	char text[number_of_simulation_events * 40], file[1024];
+	char text[number_of_simulation_events * MESSAGES_BYTES_PER_LINE], file[1024];
 	int at = 0;
 	for (long i = 0; i < number_of_simulation_events; i++)
 		at += sprintf(text + at, "%ld %ld %ld\n", i, counted_events[i].sent, counted_events[i].came);

@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Checks the platform layer's record layouts (layout_test.c) in five
-32-bit x86 forms. The checks are made by the compiler,
-so nothing is run and no game data is needed:
+"""Checks the platform layer's record layouts (layout_test.c) in five forms.
+A form is one compiler, language and 32-bit x86 target: the game's C++ with
+clang for three targets and with GCC, and the host's C with clang. The checks
+are made by the compiler, so nothing is run and no game data is needed:
 
     python3 port/platform/test.py
 
-The game's own forms take the probe's flags (port/probe.py), so a flag that
-moves a field there is seen here. Exits 1 when a form fails."""
+The C++ forms take their flags from port/probe.py, which compiles the game's
+own files. So a flag that moves a field there is seen here. Exits 1 when a
+form fails."""
 import importlib.util
 import os
 import re

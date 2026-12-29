@@ -15,7 +15,7 @@ from .progress import progress_summary
 from .run_files import (
     RUN_LOG_KEEP, companion_file, drive_summary, frame_numbers, log_tail, remove_run_files, run_root, write_log
 )
-from .run_program import gamepad_script, run_settings
+from .run_program import gamepad_script, run_environment
 from .run_report import RUNTIME_PAD_RE, data_words
 from .run_threads import THREAD_STACK_BYTES
 from .runtime_calls import WORK_COUNTER, WORK_LABEL
@@ -123,6 +123,7 @@ class WindowsRun:
         self.stopped_at = self.whole_status = self.status = self.desktop = self.wine_errors = None
 
     def row(self, *cells):
+        """Add a row to run.txt. It has five cells, the kind first. Cells that are not given stay empty."""
         self.rows.append(tuple(cells) + ("",) * (5 - len(cells)))
 
     def link_with_stand_ins(self):
@@ -151,7 +152,7 @@ class WindowsRun:
         outside ASCII could not be opened."""
         script, _ = gamepad_script(self.args, self.folder)
         self.picture = self.folder / "frame.bmp" if self.args.frame is not None else None
-        env = dict(os.environ, **run_settings(self.args, self.root, script, self.picture))
+        env = dict(os.environ, **run_environment(self.args, self.root, script, self.picture))
         env.update(WINEDEBUG="-all", LC_ALL="C.UTF-8", HALO2_PORT_ROOT="Z:%s" % self.root,
                    HALO2_PORT_WINDOWS_SECONDS=str(self.seconds))
         env.setdefault(WINDOWS_STACK_WORDS_SETTING, str(THREAD_STACK_BYTES // WINDOWS_STACK_WORD_BYTES))
@@ -290,7 +291,8 @@ class WindowsRun:
         return said + ("; called from (innermost first): " + " <- ".join(callers[:WINDOWS_CRASH_CALLERS]) if callers else "")
 
     def say_end(self):
-        """What ended the run."""
+        """Find out how the run ended and add the rows on it.
+        said gets the words for the summary. started tells whether the start-up came as far as calling main."""
         missing, crash = WINDOWS_MISSING_RE.search(self.both), WINDOWS_CRASH_RE.search(self.both)
         still = "still running after" in self.both
         no_status = self.desktop is not None and self.whole_status is None

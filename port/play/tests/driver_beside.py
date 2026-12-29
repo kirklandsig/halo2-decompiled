@@ -9,13 +9,14 @@ from unittest.mock import patch
 import run
 from driver import beside, watches
 from harness import outcome, script_copy
-from tests.common import HERE, ROOT, capture, check, line, load_drive, refused, scratch
+from tests.common import HERE, ROOT, capture, check, check_rejected, line, load_drive, refused, scratch
 
 
 @check
 def driver_dry_run():
     """link.py gets the driver as its sample module, with the run's own copy of the script, the watches and the
-    options; a dry run writes none of the files."""
+    options; a dry run writes none of the files. The driver replaces the 22 steps that tutorial.txt has between its
+    hand-over marks: 4 for volume 5, 14 for volume 0 and 4 for volume 3."""
     out = os.path.join(scratch(), "drive-dry")
     code, text = capture(["--script", "tutorial", "--name", "drv", "--seconds", "90", "--out", out, "--drive",
                           "--drive-opt", "charge=2", "--dry-run"])
@@ -58,16 +59,6 @@ def driver_refused():
                 ["--script", "tutorial", "--drive", "--drive-opt", "nothing=1"],
                 ["--script", "tutorial", "--drive", "--link-arg=--sample-module=x.py"]):
         refused(["--name", "drv", "--out", out, "--dry-run", *bad])
-
-
-def check_rejected(parse, inputs):
-    """Require the parser to raise ValueError for each invalid input."""
-    for bad in inputs:
-        try:
-            parse(bad)
-        except ValueError:
-            continue
-        raise AssertionError("taken: %r" % bad)
 
 
 @check

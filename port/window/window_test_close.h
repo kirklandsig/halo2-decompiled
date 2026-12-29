@@ -36,13 +36,7 @@ static void mode_close(bool quit)
 	TEST_CHECK("close", "the program ended at the close", false);
 }
 
-/* The program's interrupt handler returns, so the test can inspect the
-   window after a close or quit event. The library must preserve the
-   handler and the close must invoke it once.
-
-   The window hides immediately, releases the mouse and leaves its gamepad
-   connected with nothing held. Input queued behind the close has no effect.
-   Later frames process no events and draw nothing. */
+/* How often count_interrupt, the test's own interrupt handler, has run. */
 static int volatile g_interrupts;
 
 static void __cdecl count_interrupt(int number)
@@ -58,6 +52,13 @@ static void wait_for_interrupt()
 		host_usleep(10000);
 }
 
+/* Check what a close or quit event leaves behind. The program's interrupt
+   handler returns here, so the test can inspect the window afterwards.
+   The library must preserve the handler and the close must invoke it once.
+
+   The window hides immediately, releases the mouse and leaves its gamepad
+   connected with nothing held. Input queued behind the close has no effect.
+   Later frames process no events and draw nothing. */
 static void mode_close_handler(bool quit)
 {
 	struct port_window_status status;
@@ -171,7 +172,8 @@ static bool calls_counted()
 }
 
 /* port_window_answer processes events between frames on the presenting
-   thread, at least 50 ms after the last event poll. The tests below check
+   thread, at least 50 ms after the last event poll. The checks and window.h
+   call such a poll a taking of the events. The tests below check
    input, title updates, gaps between polls and closing during a long frame.
    test.py enables the frame rate in the title for these tests. */
 static int volatile g_answered_elsewhere = -1;
@@ -183,7 +185,9 @@ static DWORD WINAPI answer_elsewhere(LPVOID unused)
 	return 0;
 }
 
-/* Return what an answer takes immediately after a read or frame polls events. */
+/* Call port_window_answer immediately after a poll and return its result:
+   1 if it took the events again, 0 if it left them. The poll is a gamepad
+   read if after_pad_read is true, otherwise a frame. */
 static int answer_immediately_after_poll(bool after_pad_read)
 {
 	/* Try up to 200 times if the host delays the calls long enough

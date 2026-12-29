@@ -6,12 +6,14 @@ import struct
 from driver import watches
 from driver.menus import DIFFICULTIES, KEYBOARD, LEVEL_LIST, LOBBY, MAIN_MENU, NEW_PROFILE, PROFILES, SETTINGS, \
     SIGN_IN, TITLE
+from driver.pace import TICKS_PER_SECOND
 from tests.common import load_drive
 
 FIFTH_SCREEN, FIFTH_FOCUS = watches.MENU_READS[8:10]  # screen and focus of the fifth watched window
 TYPE_WORD, PARENT_WORD, ROW_WORD = 1, 4, 28
 LIST_ROW, BUTTON, TAB_BAR = 2, 3, 5
 ROW_HIGH_BITS = 7 << 16     # the driver must read only the low half of the row word
+FIRST_MENU_TICK = 300       # start past MENU_TITLE (215), the first tick the driver can press Start
 QUESTION = 0x7              # a dialog on the way
 A, B, START = "a-button", "b-button", "start-button"
 
@@ -23,7 +25,8 @@ def widget(words):
 
 class Screens:
     """Simulate menus for one player. Each screen is (screen number, opening row, target row, row count, button).
-    Rows start at zero. A target of None accepts any row. Record early presses and incorrect choices in wrong."""
+    Rows start at zero. A target of None accepts any row. way is the driver's menus option, such as "saved" or
+    "new:easy". Record early presses and incorrect choices in wrong."""
 
     TAB_ADDRESS, ROW_ADDRESS = 0x1000, 0x2000
     TRANSITION = 9.0            # seconds from the right press until the next screen is up
@@ -33,6 +36,7 @@ class Screens:
         self.sent, self.logs, self.wrong, self.screens, self.at = [], [], [], screens, 0
         self.d = drive.Driver(self.take, lambda: "", self.logs.append, opts=drive.parse_opts(["menus=" + way]))
         self.d.memory = self.memory
+        # up is the second from which the screen in front takes presses, 5.0 for the first screen.
         self.row, self.up, self.sec = screens[0][1], 5.0, 0.0
 
     def take(self, lines):
@@ -70,7 +74,7 @@ class Screens:
             reads = {watches.GAME_STATE: watches.CAMPAIGN_STATE if over and self.sec > self.up else watches.MENU_STATE}
             if not over and self.sec >= self.up:
                 reads[FIFTH_SCREEN], reads[FIFTH_FOCUS] = self.screens[self.at][0], self.TAB_ADDRESS
-            self.d.sample(self.sec, int(30 * self.sec), reads)
+            self.d.sample(self.sec, int(TICKS_PER_SECOND * self.sec), reads)
         return self
 
     def presses(self, screen):
@@ -80,6 +84,8 @@ class Screens:
 class SlowScreens(Screens):
     """Simulate slow menus with frame seconds between frames. Each frame acknowledges at most one tap.
     Its effect becomes visible on the next frame."""
+
+    TICKS_PER_FRAME = 12        # simulated game ticks per frame, however many seconds the frame takes
 
     def __init__(self, way, screens, frame):
         Screens.__init__(self, way, screens)
@@ -106,7 +112,7 @@ class SlowScreens(Screens):
                     self.press(l)
                 self.sec = now
                 break
-        self.next, self.tick = self.next + self.frame, self.tick + 12
+        self.next, self.tick = self.next + self.frame, self.tick + self.TICKS_PER_FRAME
 
     def play(self, seconds):
         while self.sec < seconds and not self.done():
@@ -119,7 +125,7 @@ class SlowScreens(Screens):
             live_row = self.row
             if screen is not None:
                 reads[FIFTH_SCREEN], reads[FIFTH_FOCUS], self.row = screen, self.TAB_ADDRESS, row
-            self.d.sample(self.sec, 300 + self.tick, reads)
+            self.d.sample(self.sec, FIRST_MENU_TICK + self.tick, reads)
             self.row = live_row
         return self
 
@@ -127,8 +133,11 @@ class SlowScreens(Screens):
 class SharedScreens:
     """Simulate campaign menus for players with separate gamepads. lose lists the presses to ignore, counting from 1.
     frame is the delay in seconds before a tap takes effect. made enables reports of the last line processed.
-    asks adds a dialog after the first player names a new profile. more supplies extra driver options."""
+    asks adds a dialog after the first player names a new profile. more supplies extra driver options.
+    way is the driver's menus option. With "kept" in it the players' profiles exist already."""
 
+    TRANSITION = 0.4            # seconds until the next screen takes presses
+    CAMPAIGN_DELAY = 11.0       # seconds from pressing A in the lobby to the start of play
     ROW_BASE, BUTTON_BASE = 0x1000, 0x2000
     ROWS = {MAIN_MENU: 6, LEVEL_LIST: 13}       # (every other list has four)
 
@@ -140,9 +149,10 @@ class SharedScreens:
         self.lose, self.frame, self.made, self.asks = lose, frame, made, asks
         self.waits, self.lines, self.made_to = [], 0, 0
         self.screen, self.row, self.who, self.sec, self.up = TITLE, None, 1, 0.0, 0.0
-        # order is the selected row in the level list. difficulty_row is the selected difficulty row.
-        # on is the campaign start time.
-        self.players, self.campaign, self.order, self.difficulty_row, self.on = set(), False, 0, 1, None
+        # waits holds (second it takes effect, line number, line) for each tap. who is the gamepad whose presses
+        # the screen's list takes.
+        self.players, self.campaign, self.starts_at = set(), False, None
+        self.level_row, self.difficulty_row = 0, 1
 
     def take(self, lines):
         for l in lines:
@@ -164,7 +174,7 @@ class SharedScreens:
                 self.wrong.append((l, "row %s" % self.row, self.screen))
             elif to:
                 self.screen, self.row, self.who = (*to, None, None)[:3]
-                self.who, self.up = self.who or 1, self.sec + 0.4
+                self.who, self.up = self.who or 1, self.sec + self.TRANSITION
 
     def moves_focus(self, pad, button):
         """Move the focus up or down a list or between the lobby's two entries, side by side. Return True if it moves."""
@@ -209,8 +219,8 @@ class SharedScreens:
             return None
         if s == LOBBY and pad == 1 and row == 1:
             return SETTINGS, 0
-        if s == LOBBY and pad == 1 and self.campaign and self.on is None:
-            self.on = self.sec + 11.0
+        if s == LOBBY and pad == 1 and self.campaign and self.starts_at is None:
+            self.starts_at = self.sec + self.CAMPAIGN_DELAY
             return ()
         if s == SETTINGS and row == 3 and not self.campaign:
             self.campaign = True
@@ -218,7 +228,7 @@ class SharedScreens:
         if s == SETTINGS and row in (0, 1) and self.campaign:
             return ((LEVEL_LIST, 2), (DIFFICULTIES, 1))[row]
         if s == LEVEL_LIST:
-            self.order = row
+            self.level_row = row
             return LOBBY, 1
         if s == DIFFICULTIES:
             self.difficulty_row = row
@@ -240,13 +250,13 @@ class SharedScreens:
                 self.press(l)
             if self.made:
                 self.d.made_line = self.made_to
-            on = self.on is not None and self.sec >= self.on
+            playing = self.starts_at is not None and self.sec >= self.starts_at
             base = self.BUTTON_BASE if self.screen == LOBBY else self.ROW_BASE
             focus = 0 if self.row is None else base + self.row
-            reads = {watches.GAME_STATE: watches.CAMPAIGN_STATE if on else watches.MENU_STATE}
-            if not on:
+            reads = {watches.GAME_STATE: watches.CAMPAIGN_STATE if playing else watches.MENU_STATE}
+            if not playing:
                 reads.update({FIFTH_SCREEN: self.screen, FIFTH_FOCUS: focus})
-            self.d.press_menus(self.sec, 300 + int(self.sec * 30), reads)
+            self.d.press_menus(self.sec, FIRST_MENU_TICK + int(self.sec * TICKS_PER_SECOND), reads)
         return self
 
     def through(self):

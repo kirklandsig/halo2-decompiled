@@ -1,12 +1,13 @@
 # From the mixer to the sound card
 
 `output.c` sends the mixer's frames to a wave file, to the speakers or nowhere.
+On this page the *host* is the system's sound library with the server or card behind it.
 `HALO2_PORT_SOUND_WAV` names a wave file and takes precedence over
 `HALO2_PORT_SOUND_OUTPUT`. Set the latter to `off` for silence or `auto` to
 let the port choose an output. Look for `sound: auto output:` in the log.
-In an app the report of the run keeps the last line on where the sound goes: which output
-`auto` chose, or that none answers or a device is gone (`sound_tell_where` in
-`host_output.h`). A wave file and a name that no output has are not told of there.
+An app also keeps the last line that says where the sound goes in its report of the run:
+which output `auto` chose, that none answers, or that a device is gone (`sound_tell_where` in
+`host_output.h`). The report does not mention a wave file or an unknown output name.
 
 On Linux `auto` tries PulseAudio (`pulse.c`) and then ALSA (`alsa.c`). A sound server
 that takes the connection and does not answer within a second is passed over: the
@@ -22,8 +23,8 @@ one is, so ten full writes give it 100 ms of sound.
 `HALO2_PORT_SOUND_QUEUE_MS` sets the queue's capacity, 200 ms by default. At the start
 and after the card runs dry, the thread waits until the oldest sound is half that long
 past due. A shorter queue is heard sooner, down to about 50 ms behind the mixer, and
-bridges less of a hold-up. On overflow, as while a sound server stands still, the thread
-keeps the newest half of the queue. Once the card plays again, or another one has
+bridges less of a hold-up. On overflow, as while a sound server stands still, the
+mixer's write drops the oldest frames and leaves the newest half of the queue. Once the card plays again, or another one has
 opened, all that is more than the usual lead goes too, so later sounds are as near their
 pictures as before. The system's library is asked to hold 100 ms of sound itself, since
 nothing in the queue can help while the thread that feeds it is held up.
@@ -76,10 +77,10 @@ count are unchanged. The file stops growing at the format's 4 GB limit.
 One counter of output frames follows the PC's steady clock. A call that starts,
 stops or feeds a sound first renders everything due before it. A call that changes
 one thing about a sound does so only when at least 32 frames (0.7 ms) are due, so
-such a setting can count up to 0.7 ms early. Pausing or resuming a stream is such a
-setting too. A call that sets what is set already, or a place that counts only from
-the game's next commit on, renders nothing. In a fight the game makes thousands of
-these calls a second, in bursts of a few milliseconds, and rendering for each of
+such a setting can count up to 0.7 ms early. Pausing or resuming a stream counts
+from its own frame. A call that sets what is set already, or a place that counts only
+from the game's next commit on, renders nothing. In a fight the game makes thousands
+of these calls a second, in bursts of a few milliseconds, and rendering for each of
 them would take most of the mixer's time ([more](mixing.md#what-the-mix-costs)).
 
 The console's hardware played on between the game's calls. Here, while a host

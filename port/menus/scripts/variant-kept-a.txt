@@ -1,10 +1,10 @@
-# port/menus/scripts/variant-kept-a.txt: a scripted gamepad (port/runtime's
-# format) that starts the program again on the saves variant-every-a.txt left
-# and plays a split screen game on each variant kept there: the running game's
-# variant must be the kept one, setting for setting. Each step's comment names
-# the screen the press is meant for and, in brackets, the screen id the game
-# source gives it, with the row in focus; {variant ...} is a reading of the
-# variant the runner makes before the step (measures/; port/menus/README.md).
+# port/menus/scripts/variant-kept-a.txt (split screen after a restart)
+# Play each variant from variant-every-a.txt. With --ready, "plays" compares the
+# settings in play before Start with that script's "kept" reading for the same
+# engine-N. N is the game's engine ID for the type. All variants take the offered
+# name, so the list reopens on the first type with that name, row 1 (Slayer).
+# +N counts seconds from the step above. The first +70 counts from "level mark",
+# the start of the level. [0xcf 1/7] means screen 0xcf with row 1 of 7 in focus.
 # Needs the player's executable for the physics library's start-up values.
 # menus: --seconds 2400 --game-start --cache menus-game --saves variants-a
 60    press start-button 8    # title screen [0x9 1/1]: start

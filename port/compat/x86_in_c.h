@@ -22,9 +22,10 @@
 X86_BODY unsigned long x86_bits(float value) { return port_reciprocal_bits(value); }
 X86_BODY float x86_float(unsigned int bits) { return port_reciprocal_real(bits); }
 
-/* A block reads a variable from its place in memory, where the console's compiler
-   has stored it, rounded. Naming the place keeps the variable there, so that it
-   does not come from the float unit as what it was before (not_x86/console_floats.py). */
+/* Returns a float variable as it stands in memory, rounded. An assembly block reads its
+   variables there, where the console's compiler has stored them. The empty __asm__ names
+   the variable's place in memory, so the compiler reads it from there and does not use the
+   unrounded value that the float unit had before the store (not_x86/console_floats.py). */
 X86_BODY float x86_read(float const &variable)
 {
 	__asm__("" : : "m"(variable));
@@ -114,8 +115,10 @@ X86_BODY void x86_rsqrtss(float *result, float value) { *result = port_reciproca
 
 /* ---- colours: floats from 0 to 1 packed in four bytes ---- */
 
-/* four rounded numbers, blue lowest, each shifted to its place: the first form
-   keeps what a number above 255 has in the next one's bits, as its block does */
+/* Packs alpha, red, green and blue, in this order in color, into four bytes with blue lowest.
+   Each is multiplied by scale and rounded. A result outside 0 to 255 also sets bits in the
+   bytes above its own, as in the block. x86_pack_color3f takes red, green and blue and keeps
+   the low 8 bits of each. x86_pack_alpha gives the alpha byte alone. */
 X86_BODY unsigned long x86_pack_color4f(float const *color, float scale)
 {
 	const unsigned long alpha = (unsigned long)x87_rounded((double)color[0] * scale);
@@ -136,8 +139,10 @@ X86_BODY unsigned long x86_pack_alpha(float alpha, float scale)
 	return (unsigned long)x87_rounded((double)alpha * scale) << 24;
 }
 
-/* pmulhw and its neighbors: from the first color toward the second by the
-   fraction t, scaled by 16384, with 16-bit steps for each of the four bytes */
+/* Blends two packed colors, byte by byte, from first toward second by the fraction t.
+   whole is 1.0 as the block counts it, 16384. Each byte is worked out in 16 bits. Like pmulhw,
+   the multiplication keeps the high 16 bits of the product. They still hold one bit of
+   fraction, which adding one and shifting right rounds away. */
 X86_BODY unsigned long x86_pixel32_interpolate(float t, unsigned long second, unsigned long first, float whole)
 {
 	const short part = (short)x87_rounded((double)(t * whole));
@@ -264,7 +269,8 @@ X86_BODY void x86_rotation_load(void const *quantized, float *result)
 	x86_normalize4(q, result);
 }
 
-/* t0 of the one and t1 of the other, as a rotation of approximately unit length */
+/* Adds t0 times the rotation a and t1 times the rotation b, each packed as four 16-bit numbers.
+   The result is a rotation of approximately unit length. */
 X86_BODY void x86_rotation_blend(void const *a, void const *b, float t0, float t1, float *result)
 {
 	short part_a[4], part_b[4];
@@ -285,8 +291,9 @@ X86_BODY void x86_rotation_between(float const *a, float const *b, float t, floa
 	x86_normalize4(q, result);
 }
 
-/* the same with the shorter way round chosen: the source's signs are turned
-   where the two point away from each other */
+/* Blends destination toward source by fraction and writes the result back to destination, as a
+   rotation of approximately unit length. It takes the shorter way round: the source's signs are
+   turned where the two point away from each other. */
 X86_BODY void x86_rotation_blend_shorter(float *destination, float const *source, float fraction)
 {
 	const float dot = (destination[0] * source[0] + destination[2] * source[2]) +

@@ -1,0 +1,136 @@
+/* port/link/data_maps.c: the look at one map file of the player's copy, and at
+   the shared files it was made with (data_looks.h). Of a map it reads the header
+   and the last few bytes and nothing else: map_file.c says what a header means. */
+
+#ifdef _WIN32
+#include "../runtime/host_windows.h" /* the same calls on Windows */
+#else
+#define _GNU_SOURCE
+#define _FILE_OFFSET_BITS 64
+#define _TIME_BITS 64 /* a file may have a date after 2038 */
+#include <errno.h>
+#include <string.h>
+#endif
+
+#include "../runtime/disc_files.h"
+#include "data_looks.h"
+#include "map_file.h"
+
+enum
+{
+	/* places in a map's header (map_file.c has the rest of it): which of the
+	   three shared files (port_data_needed) the map goes with, a byte each; the
+	   time it was made; the times those were made */
+	NEEDS_PLACE = 0x174,
+	MADE_PLACE = 0x178,
+	NEEDED_PLACE = 0x180,
+	TIME_BYTES = 8
+};
+
+/* the files the menus and every level take, and the reason said for each, in
+   the order of a header's bytes for them (cache_file_slot_from_type,
+   src/cache_file_slots.cpp) */
+const struct port_data_needed_map port_data_needed[PORT_DATA_NEEDED] = {
+	{"mainmenu.map", "the picture stays black without it"},
+	{"shared.map", "the multiplayer maps need it"},
+	{"single_player_shared.map", "the campaign's levels need it"}
+};
+
+/* the header of a map file: whether it is one of this game. *LENGTH gets the bytes that a whole one has.
+   mend: what to do about one that is not whole */
+static enum port_data_map look_at_header(const unsigned char *header, const char *name, const char *mend, int say,
+	unsigned long *length, char *build)
+{
+	switch (port_map_file_kind(header, length, build))
+	{
+	case PORT_MAP_LOADS:
+		return PORT_DATA_MAP_WHOLE;
+	case PORT_MAP_OF_OTHER_BUILD:
+		return PORT_DATA_MAP_OTHER_BUILD;
+	case PORT_MAP_DAMAGED:
+		SAY_IF(say, "%s is no map file of this game, or a damaged one (its header does not read). %s\n", name, mend);
+		return PORT_DATA_MAP_FAULTY;
+	case PORT_MAP_NONE:
+		break;
+	}
+	SAY_IF(say, "%s is no map file of this game (its header does not read). %s\n", name, mend);
+	return PORT_DATA_MAP_FAULTY;
+}
+
+/* the end of a map file, by the length its header names: a copy that broke
+   off is short, or empty there */
+static enum port_data_map look_at_end(const struct port_disc_file *file, unsigned long length, const char *name, const char *mend,
+	int say)
+{
+	unsigned char end[PORT_MAP_END];
+	unsigned long wanted = length - PORT_MAP_HEADER < PORT_MAP_END ? length - PORT_MAP_HEADER : PORT_MAP_END, i;
+	long got;
+	if (file->size < (long long)length)
+	{
+		SAY_IF(say, "%s is cut short: %lu of its %lu bytes are there. %s\n", name, (unsigned long)file->size, length, mend);
+		return PORT_DATA_MAP_FAULTY;
+	}
+	got = port_disc_read(file, length - wanted, end, wanted);
+	for (i = 0; got > 0 && i < (unsigned long)got && end[i] == 0; i++)
+		;
+	if (got == (long)wanted && (i < wanted || wanted == 0))
+		return PORT_DATA_MAP_WHOLE;
+	if (got < 0)
+		SAY_IF(say, "%s cannot be read to its end: %s. %s\n", name, strerror(errno), mend);
+	else
+		SAY_IF(say, "%s is not whole: it has its length, but its end is empty, as when a copy breaks off. %s\n", name, mend);
+	return PORT_DATA_MAP_FAULTY;
+}
+
+enum port_data_map port_data_look_at_map(const char *folder, const char *name, const char *shown, int say, char *build)
+{
+	unsigned char header[PORT_MAP_HEADER];
+	struct port_disc_status status;
+	struct port_disc_file file = {.descriptor = -1};
+	enum port_data_map state = PORT_DATA_MAP_FAULTY;
+	char *path = port_data_joined(folder, name);
+	unsigned long length;
+	long used = -1;
+	int there;
+	if (!path)
+		return PORT_DATA_MAP_WHOLE;
+	there = port_disc_look(path, &status) == 0;
+	if (there && !status.is_file)
+		SAY_IF(say, "%s is no file. Copy it again.\n", shown);
+	else if (!there || port_disc_open(path, &file) != 0 || (used = port_disc_read(&file, 0, header, sizeof(header))) < 0)
+		SAY_IF(say, "%s cannot be read: %s. Copy it again, or give your account the right to read it.\n", shown, strerror(errno));
+	else if (used < PORT_MAP_HEADER)
+		SAY_IF(say, "%s is cut short: it has only %ld bytes. %s\n", shown, used, port_data_copy_again(path));
+	else if ((state = look_at_header(header, shown, port_data_copy_again(path), say, &length, build)) == PORT_DATA_MAP_WHOLE)
+		state = look_at_end(&file, length, shown, port_data_copy_again(path), say);
+	port_disc_close(&file);
+	free(path);
+	return state;
+}
+
+/* Whether a whole map was made for other shared files than the ones in the maps
+   folder. Returns 1 when it was, with the first such file's name in OTHER_NAME,
+   and the caller has the line. The map's header names the time each shared file
+   was made, and theirs name their own (s_copy_header_view,
+   include/cache_copy_globals.h; cache_copy_advance compares the two). */
+int port_data_shared_map_mismatch(const char *folder, const char *name, const char *maps, const char **other_name)
+{
+	unsigned char header[PORT_MAP_HEADER], other[PORT_MAP_HEADER];
+	unsigned i;
+	for (i = 0; i <= PORT_DATA_NEEDED; i++)
+	{
+		unsigned char *bytes = i ? other : header;
+		const char *file = i ? port_data_needed[i - 1].name : name;
+		char *path = !i || header[NEEDS_PLACE + i - 1] ? port_data_joined(i ? maps : folder, file) : NULL;
+		long got = path ? port_data_read(path, 0, bytes, PORT_MAP_HEADER) : -1;
+		free(path);
+		if (got != PORT_MAP_HEADER && !i)
+			return 0;
+		if (got == PORT_MAP_HEADER && i && memcmp(header + NEEDED_PLACE + (i - 1) * TIME_BYTES, other + MADE_PLACE, TIME_BYTES) != 0)
+		{
+			*other_name = file;
+			return 1;
+		}
+	}
+	return 0;
+}

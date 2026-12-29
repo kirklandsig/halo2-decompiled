@@ -1,7 +1,13 @@
 /* port/graphics/own_test.cpp
    Test whether Vulkan prepares the pipelines for the game's own passes
    before their first draw (graphics_own.c, port_vk_own_begin in
-   vulkan/level_shapes.h).
+   vulkan/level_shapes.h). The game's own code draws these passes, and no
+   material of a level names them. A shape is the set of draw states that
+   determines the shader and pipeline.
+
+   Start at main. keep_pass saves a pass, pass_draw draws one and draw_all
+   draws them all. every_redrawn_pass_keeps_its_picture runs the rounds of
+   draws whose counts are listed below.
 
    Save each pass's states and draw a rectangle with them. shape_tests.py
    compares the pixels with the software path's and checks when Vulkan
@@ -34,8 +40,8 @@ enum { WIDTH = 640, HEIGHT = 480, MOST = 256, SIDE = 60 };
 
 typedef struct port_level_pass level_pass;
 
-/* the game's pointers to a level (graphics_level.c names them weakly):
-   here one without a material */
+/* The game's pointers to a loaded level, which graphics_level.c names weakly.
+   load_empty_level points them at a level without materials. */
 struct s_tag_instance;
 struct s_structure_bsp_tag;
 struct s_loaded_scenario;
@@ -93,7 +99,10 @@ static int __cdecl keep_pass(level_pass const *told, void *)
 
 /* ---- the pictures the stages read ---- */
 
-/* the first three are ones the game draws into; the bitmaps are swizzled */
+/* The kinds of picture. The first three stand for surfaces the game draws into. The WORDS
+   ones are linear textures from the game's memory, WORDS_FOUR with four bits a channel.
+   The bitmaps are swizzled. SURFACE and WORDS have sides of SIDE texels, which is not a
+   power of two. The sides of all the others are powers of two. */
 enum { SURFACE, SURFACE_SQUARE, SURFACE_SWIZZLED, WORDS, WORDS_SQUARE, WORDS_FOUR, BITMAP, BITMAP_565, BITMAP_4444, BITMAP_1555,
 	PICTURES };
 static D3DTexture linear[PICTURES], *swizzled_picture[PICTURES];

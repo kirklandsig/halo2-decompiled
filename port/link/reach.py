@@ -55,11 +55,11 @@ import sys
 # (-O2, not -O1: at -O1 clang marks every loop as one not to unroll)
 IR_FLAGS = ["-O2", "-Xclang", "-disable-llvm-passes", "-fno-discard-value-names", "-gline-tables-only",
             "-S", "-emit-llvm", "-o", "-"]
-FIXPOINT = "instcombine<no-verify-fixpoint>"
+INSTCOMBINE = "instcombine<no-verify-fixpoint>"
 PASSES = (
     "function(mem2reg)",
     "function(sroa,early-cse,%s,simplifycfg,loop-simplify,lcssa,loop(loop-rotate),%s,simplifycfg,"
-    "loop-simplify,lcssa,loop(indvars,loop-unroll-full),sroa,early-cse,%s,simplifycfg)" % ((FIXPOINT,) * 3),
+    "loop-simplify,lcssa,loop(indvars,loop-unroll-full),sroa,early-cse,%s,simplifycfg)" % ((INSTCOMBINE,) * 3),
 )
 MAX_POINTERS = 16       # a pointer that may be more places than this is left alone
 NAME = r'(?:"(?:[^"\\]|\\.)*"|[-\w$.]+)'
@@ -91,7 +91,7 @@ class Types:
             self.align["x86_fp80"] = int(m.group(1)) // 8
 
     @staticmethod
-    def cut(text, at=0):
+    def end_of_type(text, at=0):
         """The end of the type that starts at `at`."""
         depth, i = 0, at
         if text.startswith("%", at):
@@ -116,7 +116,7 @@ class Types:
             if body[i] in " ,":
                 i += 1
                 continue
-            j = self.cut(body, i)
+            j = self.end_of_type(body, i)
             out.append(body[i:j])
             i = j
         return out
@@ -222,6 +222,7 @@ CALL = re.compile(r"(?:tail |musttail |notail )?(?:call|invoke) (.*?)@(%s)\((.*)
 # Use the byte count for LLVM's block operations and port_memcpy_forward
 # in port/compat/string.h. This avoids counting its word and byte loops separately.
 BLOCK = re.compile(r"llvm\.mem(cpy|move|set)\.|\?port_mem(cpy)_forward@@")
+BYVAL_TYPE = re.compile(r"\bbyval\((.*?)\)(?: |$)")
 NAMED = re.compile("@(%s)" % NAME)
 READ_POINTER = re.compile("load (?:volatile )?ptr, ptr @(%s)(?:,|$)" % NAME)
 READ_GLOBAL = re.compile("load [^@]*, ptr @(%s)(?:,|$)" % NAME)
@@ -279,15 +280,23 @@ def read_global(line, types):
     linkage, _, value = kind.groups()
     internal = bool(re.search(r"\b(internal|private)\b", linkage))
     defined = not re.search(r"\b(external|extern_weak)\b", linkage)
-    size = types.size(value[:types.cut(value)])
+    size = types.size(value[:types.end_of_type(value)])
     return Global(match.group(1), internal, defined, value, size)
+
+
+# The base of a pointer identifies the storage to which its offset is relative.
+LOCAL_BASE = "a"       # a local variable or a parameter copied into the function
+PARAMETER_BASE = "p"   # a pointer passed by the caller
+GLOBAL_BASE = "g"      # the address of a global
+LOADED_POINTER = "s"   # the value read from a global pointer
 
 
 class Function:
     """Collect a function's variables, pointer values, accesses and calls.
     variables maps names to (kind, size in bytes). values maps names to possible (base, byte offset) pairs.
-    A base is ("a", local or by-value parameter name), ("p", argument index),
-    ("g", global name) or ("s", name of a global pointer whose value was loaded)."""
+    A base pairs one of the four kinds above with the variable's name, or with the argument index for PARAMETER_BASE.
+    accesses lists (base, first offset, offset past the last byte, "read" or "write", place in the source).
+    calls lists (base, byte offset, called function, argument index, place in the source)."""
 
     def __init__(self, variables, values):
         self.variables, self.values, self.accesses, self.calls = variables, values, [], []
@@ -301,29 +310,29 @@ class File:
         self.source = source
         lines = text.split("\n")
         self.types = read_types(lines)
-        self.lines = {}
+        self.source_lines = {}      # LLVM debug location number -> line in the source
         for line in lines:
             if line.startswith("!"):
                 match = LOCATION.match(line)
                 if match:
-                    self.lines[match.group(1)] = match.group(2)
+                    self.source_lines[match.group(1)] = match.group(2)
         self.globals = {}           # name -> (size, linkage word)
         self.functions = {}         # name -> (internal, variables, accesses, calls)
         self.starts = {}            # a global that is one pointer -> its start value: ((base, offset),)
         self.loose = set()          # globals named in another way than to read them: these may change
         body, head = None, None
-        for l in lines:
+        for line in lines:
             if body is not None:
-                if l == "}":
+                if line == "}":
                     self.function(head, body)
                     body = None
                 else:
-                    body.append(l)
-            elif l.startswith("define "):
-                head = DEFINE.match(re.sub(r" !dbg !\d+", "", l))
+                    body.append(line)
+            elif line.startswith("define "):
+                head = DEFINE.match(re.sub(r" !dbg !\d+", "", line))
                 body = [] if head else None
-            elif l.startswith("@"):
-                self.variable(l)
+            elif line.startswith("@"):
+                self.variable(line)
 
     def variable(self, line):
         variable = read_global(line, self.types)
@@ -338,9 +347,9 @@ class File:
             if held:
                 self.starts[name] = held
 
-    def where(self, l):
-        m = re.search(r"!dbg !(\d+)", l)
-        return "%s:%s" % (self.source, self.lines.get(m.group(1), "?")) if m else self.source
+    def where(self, line):
+        m = re.search(r"!dbg !(\d+)", line)
+        return "%s:%s" % (self.source, self.source_lines.get(m.group(1), "?")) if m else self.source
 
     def pointer(self, text, values):
         """The (base, offset) pairs an operand may be."""
@@ -349,7 +358,7 @@ class File:
             return values.get(text[1:], ())
         if text.startswith("@"):
             m = re.match("@(%s)$" % NAME, text)
-            return ((("g", unquote(m.group(1))), 0),) if m else ()
+            return (((GLOBAL_BASE, unquote(m.group(1))), 0),) if m else ()
         m = re.match(STEP.pattern + r"\((.*)\)$", text)
         return self.step(split_args(m.group(1)), values) if m else ()
 
@@ -371,13 +380,13 @@ class File:
     def function(self, head, body):
         internal = bool(re.search(r"\b(internal|private)\b", head.group(1)))
         function = Function(*self.parameters(split_args(head.group(3))))
-        for l in body:
-            m = RESULT.match(l)
-            result, op = (m.group(1), m.group(2)) if m else (None, l.strip())
+        for line in body:
+            m = RESULT.match(line)
+            result, op = (m.group(1), m.group(2)) if m else (None, line.strip())
             if op.startswith("alloca "):
                 self.local(op[len("alloca "):], result, function)
             else:
-                self.instruction(re.sub(r", !.*$", "", op), result, l, function)
+                self.instruction(re.sub(r", !.*$", "", op), result, line, function)
         self.functions[unquote(head.group(2))] = (internal, function.variables, function.accesses, function.calls)
 
     def parameters(self, args):
@@ -387,38 +396,39 @@ class File:
             m = re.match(r"ptr\b(.*) %%(%s)$" % NAME, a)
             if not m:
                 continue
-            by_value = re.search(r"\bbyval\((.*?)\)(?: |$)", m.group(1))
+            by_value = BYVAL_TYPE.search(m.group(1))
             if not by_value:
-                values[m.group(2)] = ((("p", i), 0),)
+                values[m.group(2)] = (((PARAMETER_BASE, i), 0),)
                 continue
             size = self.types.size(by_value.group(1))
             if size is not None:
                 variables[m.group(2)] = ("parameter", size)
-                values[m.group(2)] = ((("a", m.group(2)), 0),)
+                values[m.group(2)] = (((LOCAL_BASE, m.group(2)), 0),)
         return variables, values
 
     def local(self, text, result, function):
         """An alloca: a variable of the function's own."""
         text = text[len("inalloca "):] if text.startswith("inalloca ") else text
-        end = self.types.cut(text)
+        end = self.types.end_of_type(text)
         size, count = self.types.size(text[:end]), re.match(r", i32 (\S+?)(?:,|$)", text[end:])
         if count and size is not None:
             size = size * int(count.group(1)) if count.group(1).isdigit() else None
         if size is not None:
             function.variables[result] = ("local", size)
-            function.values[result] = ((("a", result), 0),)
+            function.values[result] = (((LOCAL_BASE, result), 0),)
 
     def instruction(self, op, result, line, function):
         read = READ_POINTER.match(op)
         if read:
-            function.values[result] = ((("s", unquote(read.group(1))), 0),)
+            function.values[result] = (((LOADED_POINTER, unquote(read.group(1))), 0),)
         elif "@" in op and not READ_GLOBAL.match(op):
             self.loose.update(unquote(n) for n in NAMED.findall(op))
 
-        def touch(operand, size, kind, l):
+        def touch(operand, size, access):
             if size:
                 for base, off in self.pointer(operand, function.values):
-                    function.accesses.append((base, off, off + size, kind, self.where(l)))
+                    function.accesses.append((base, off, off + size, access, self.where(line)))
+
         if op.startswith("getelementptr "):
             function.values[result] = self.step(split_args(STEP.sub("", op, count=1)), function.values)
         elif op.startswith("phi ptr "):
@@ -429,9 +439,9 @@ class File:
                 function.values[result] = self.any_of([parts[1][4:], parts[2][4:]], function.values)
         elif op.startswith(("load ", "store ")):
             kind, text = re.match(r"(load|store) (?:atomic )?(?:volatile )?(.*)$", op).groups()
-            end = self.types.cut(text)
+            end = self.types.end_of_type(text)
             place = split_args(text[end + 1:])[0] if kind == "load" else split_args(text[end:])[1]
-            touch(place.split(" ", 1)[1], self.bytes_of(text[:end]), "read" if kind == "load" else "write", line)
+            touch(place.split(" ", 1)[1], self.bytes_of(text[:end]), "read" if kind == "load" else "write")
         elif "call " in op or op.startswith("invoke "):
             m = CALL.match(op)
             if m:
@@ -454,27 +464,27 @@ class File:
         at = arg.find("getelementptr")
         return arg[at:] if at >= 0 else arg.rsplit(" ", 1)[1]
 
-    def call(self, callee, args, values, touch, calls, l):
+    def call(self, callee, args, values, touch, calls, line):
         block = BLOCK.match(callee)
         if block:
             n = re.match(r"i\d+ (?:inreg )?(?:noundef )?(\d+)$", args[2])
             if n:
-                touch(self.operand(args[0]), int(n.group(1)), "write", l)
+                touch(self.operand(args[0]), int(n.group(1)), "write")
                 if block.group(1) != "set":
-                    touch(self.operand(args[1]), int(n.group(1)), "read", l)
+                    touch(self.operand(args[1]), int(n.group(1)), "read")
             return
         if callee.startswith("llvm."):
             return
         for i, a in enumerate(args):
             if not a.startswith("ptr"):
                 continue
-            by_value = re.search(r"\bbyval\((.*?)\)(?: |$)", a)
+            by_value = BYVAL_TYPE.search(a)
             operand = self.operand(a)
             if by_value:
-                touch(operand, self.types.size(by_value.group(1)), "read", l)
+                touch(operand, self.types.size(by_value.group(1)), "read")
                 continue
             for base, off in self.pointer(operand, values):
-                calls.append((base, off, callee, i, self.where(l)))
+                calls.append((base, off, callee, i, self.where(line)))
 
 
 # ------------------------------------------------------------ what a name means to each file
@@ -493,7 +503,7 @@ def passed(text, types):
     m = BY_VALUE.search(text)
     if m:
         t = text[m.end():]
-        size = types.size(t[:types.cut(t)] if t[0] in "%[{<" else re.match(r"\w*", t).group(0))
+        size = types.size(t[:types.end_of_type(t)] if t[0] in "%[{<" else re.match(r"\w*", t).group(0))
         return "%s %s" % (m.group(1), size)
     words, depth, start = [], 0, 0
     for i, c in enumerate(text + " "):
@@ -533,8 +543,8 @@ def shared_names(text):
         elif line.startswith("@"):
             globs.append(line)
     functions, variables = {}, {}
-    for l in heads:
-        m = SHARED.match(l)
+    for line in heads:
+        m = SHARED.match(line)
         if not m or re.search(r"\b(internal|private)\b", m.group(2)) or m.group(3).startswith("llvm."):
             continue
         functions[unquote(m.group(3))] = (m.group(1) == "define", (
@@ -643,13 +653,25 @@ def text_form(job):
 
 def keep_farthest(rows, key, row):
     """Keep the first row with the largest absolute offset for this key."""
-    if key not in rows or abs(row[1]) > abs(rows[key][1]):
-        rows[key] = row
+    if key in rows:
+        _, reached, _, _ = row
+        _, previous, _, _ = rows[key]
+        if abs(reached) <= abs(previous):
+            return
+    rows[key] = row
 
 
 class Program:
     """Every file's functions together: how far each parameter's fixed
-    offsets reach, through the calls, one answer each for reads and writes."""
+    offsets reach, through the calls, one answer each for reads and writes.
+    forms lists (source, (globals, functions, starts, loose)) with these four fields of each File.
+
+    shared maps a function's name to (source, accesses, calls) of its first definition.
+    own holds the same for functions private to a file, by (source, name).
+    sizes maps a shared global's name to (size, source) of its largest definition.
+    own_sizes maps (source, name) of a private global to its size.
+    held has the pointers that keep their start value. It maps (source, name), with None as the
+    source of a shared pointer, to (source, the (base, offset) pairs the pointer starts with)."""
 
     def __init__(self, forms):
         self.shared, self.own, self.sizes, self.own_sizes = {}, {}, {}, {}
@@ -674,8 +696,13 @@ class Program:
         self.memo = {}
 
     def find(self, source, name):
-        return ((source, name), self.own[(source, name)]) if (source, name) in self.own else \
-            ((None, name), self.shared[name]) if name in self.shared else (None, None)
+        """Return the function key and definition, preferring a definition private to this file."""
+        key = (source, name)
+        if key in self.own:
+            return key, self.own[key]
+        if name in self.shared:
+            return (None, name), self.shared[name]
+        return None, None
 
     def reach(self, source, name, index):
         """Return the byte ranges reached through one pointer parameter.
@@ -684,34 +711,36 @@ class Program:
         one past the highest byte accessed. Both are relative to the pointer.
         A missing function or a call back to a parameter still being checked
         contributes no ranges."""
-        key, f = self.find(source, name)
-        if not f:
+        key, definition = self.find(source, name)
+        if not definition:
             return {}
         if (key, index) in self.memo:
             return self.memo[(key, index)]
         self.memo[(key, index)] = {}        # a call cycle adds nothing on its way round
-        self.memo[(key, index)] = r = self.gather(f[0], f[1], f[2], ("p", index))
-        return r
+        defined_in, accesses, calls = definition
+        ranges = self.gather(defined_in, accesses, calls, (PARAMETER_BASE, index))
+        self.memo[(key, index)] = ranges
+        return ranges
 
     def gather(self, source, accesses, calls, base):
         """Find the lowest start and highest exclusive end for reads and writes relative to base.
         Add each argument's offset to the callee's bounds and keep the call chain for each bound."""
-        r = {}
+        ranges = {}
 
-        def add(kind, first, last):
-            a, b = r.get(kind, (first, last))
-            r[kind] = (min(a, first, key=lambda x: x[0]), max(b, last, key=lambda x: x[0]))
+        def add(access, first, last):
+            a, b = ranges.get(access, (first, last))
+            ranges[access] = (min(a, first, key=lambda x: x[0]), max(b, last, key=lambda x: x[0]))
 
-        for b, off, end, kind, where in accesses:
+        for b, off, end, access, where in accesses:
             if b == base:
-                add(kind, (off, where, ()), (end, where, ()))
+                add(access, (off, where, ()), (end, where, ()))
         for b, off, callee, index, where in calls:
             if b != base:
                 continue
-            for kind, (first, last) in self.reach(source, callee, index).items():
+            for access, (first, last) in self.reach(source, callee, index).items():
                 step = ((callee, where),)
-                add(kind, (first[0] + off, first[1], step + first[2]), (last[0] + off, last[1], step + last[2]))
-        return r
+                add(access, (first[0] + off, first[1], step + first[2]), (last[0] + off, last[1], step + last[2]))
+        return ranges
 
     def global_size(self, source, name):
         """Return the size and defining file, looking for a private global in source first."""
@@ -720,20 +749,25 @@ class Program:
         return self.sizes.get(name, (None, ""))
 
     def rows(self, forms):
-        """Collect the worst out-of-bounds access of each kind for each variable and function."""
+        """Collect the worst out-of-bounds access of each kind for each variable and function.
+        Return a dictionary. Its keys are (kind of variable, "read" or "write", file that holds the
+        variable, function, variable). Its values are (size, reached, place of the access, calls).
+        reached is a negative offset before the variable or the offset past the last byte accessed.
+        calls lists (called function, place of the call) pairs from the function to the access."""
         out = {}
         for source, (_, functions, _, _) in forms:
-            for n, (internal, variables, accesses, calls) in functions.items():
-                for v, (what, size) in variables.items():
-                    r = self.gather(source, accesses, calls, ("a", v))
-                    self.judge(out, what, source, n, v, size, r)
-                uses = accesses + calls
-                for base in {x[0] for x in uses if x[0][0] == "g"}:
-                    g = base[1]
-                    size, home = self.global_size(source, g)
+            for n, (_, variables, accesses, calls) in functions.items():
+                for variable, (kind, size) in variables.items():
+                    ranges = self.gather(source, accesses, calls, (LOCAL_BASE, variable))
+                    self.judge(out, kind, source, n, variable, size, ranges)
+                bases = [use[0] for use in accesses + calls]
+                for base in {b for b in bases if b[0] == GLOBAL_BASE}:
+                    _, name = base
+                    size, home = self.global_size(source, name)
                     if size is not None:
-                        self.judge(out, "global", home, n, g, size, self.gather(source, accesses, calls, base))
-                for base in {x[0] for x in uses if x[0][0] == "s"}:
+                        ranges = self.gather(source, accesses, calls, base)
+                        self.judge(out, "global", home, n, name, size, ranges)
+                for base in {b for b in bases if b[0] == LOADED_POINTER}:
                     self.through(out, source, n, accesses, calls, base)
         return out
 
@@ -745,13 +779,17 @@ class Program:
             size, home = self.global_size(at, g)
             if size is not None:
                 reached = self.gather(source, accesses, calls, base)
-                moved = dict((k, tuple((e[0] + start,) + e[1:] for e in r)) for k, r in reached.items())
+                moved = {
+                    access: tuple((offset + start, where, steps) for offset, where, steps in bounds)
+                    for access, bounds in reached.items()
+                }
                 self.judge(out, "global", home, n, g, size, moved)
 
     @staticmethod
-    def judge(out, what, home, function, v, size, r):
-        for kind, (first, last) in r.items():
-            key = (what, kind, home, function, v)
+    def judge(out, kind, home, function, variable, size, ranges):
+        """Keep the out-of-bounds offset of greatest magnitude separately for reads and writes."""
+        for access, (first, last) in ranges.items():
+            key = (kind, access, home, function, variable)
             if first[0] < 0:
                 keep_farthest(out, key, (size, *first))
             if last[0] > size:
@@ -765,7 +803,8 @@ def main():
     ap.add_argument("commands")
     args = ap.parse_args()
     sys.setrecursionlimit(20000)
-    work = [json.loads(l) for l in open(args.commands) if l.strip()]
+    with open(args.commands) as commands:
+        work = [json.loads(line) for line in commands if line.strip()]
     opt = {}
     for _, command in work:
         if command[0] not in opt:
@@ -789,23 +828,24 @@ def main():
                 sum(n > 1 for n in global_counts.values()), len(shared)))
             for row in disagreements(shared):
                 f.write("\t".join(row[:5] + (", ".join(row[5]),)) + "\n")
-    rows, variables, named = {}, 0, set()
+    rows, variable_count, named = {}, 0, set()
     for i in range(len(PASSES)):
         form = [(s, parts[i]) for s, parts in forms]
         program = Program(form)
         if i == 0:
             print("%d pointers that keep their start value" % len(program.held), file=sys.stderr)
+            variable_count = sum(len(variables) for _, (_, functions, _, _) in form
+                                 for _, variables, _, _ in functions.values())
+            named = {(source if linkage == "internal" else "", name)
+                     for source, (globs, _, _, _) in form for name, (_, linkage) in globs.items()}
         for key, row in program.rows(form).items():
             keep_farthest(rows, key, row)
-        if i == 0:
-            variables = sum(len(f[1]) for _, (_, fs, _, _) in form for f in fs.values())
-            named = set((s if linkage == "internal" else "", n) for s, (g, _, _, _) in form for n, (_, linkage) in g.items())
     print("kind\taccess\tfile\tfunction\tvariable\tsize\treached\tat\tcalls")
-    for (what, kind, home, function, v), (size, reached_to, where, steps) in sorted(rows.items()):
+    for (kind, access, home, function, variable), (size, reached_to, where, steps) in sorted(rows.items()):
         calls = " <- ".join("%s (called at %s)" % s for s in reversed(steps))
-        print("\t".join((what, kind, home, function, v, str(size), str(reached_to), where, calls or "its own code")))
+        print("\t".join((kind, access, home, function, variable, str(size), str(reached_to), where, calls or "its own code")))
     print("%d files read, %d not; %d locals and by-value parameters, %d globals; %d rows" % (
-        len(forms), len(failed), variables, len(named), len(rows)), file=sys.stderr)
+        len(forms), len(failed), variable_count, len(named), len(rows)), file=sys.stderr)
     for source, error in failed[:20]:
         print("not read: %s: %s" % (source, error), file=sys.stderr)
     return 1 if failed else 0

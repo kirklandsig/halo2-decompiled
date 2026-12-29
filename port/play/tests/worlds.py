@@ -77,7 +77,10 @@ class ToyWorld:
     The second level has 7 trigger volumes, a control by a wall and a lift. After the driver returns
     the last lines it holds, the third level opens. The script counts the start of play after the
     opening scene as `level5 mark`. The third level has 52 volumes and follows level3.GOALS.
-    After the first entry into volume 12, global 21 turns on and global 37 turns off."""
+    Global 21 turns on 200 ticks after the first entry into volume 12, and global 37 turns off 800 ticks after it.
+
+    T counts the ticks of the whole run. level_T and play_T are the T at which the third level opens and at which
+    its play begins. in12 is the T of the first entry into volume 12, or None before it."""
 
     RATE = 27
 
@@ -260,9 +263,10 @@ class ToyWorld:
             self.in12 = self.T
 
     def note_the_giving_back(self, driver):
-        """Note whether the unit is in the volume that the second level waits for as the driver gives back the script's
-        lines. The third level begins with its opening scene at the first sample more than 400 ticks after the last of
-        them."""
+        """Note where the unit is as the driver gives back the script's lines, and later open the third level.
+        Each note says whether the unit is in the volume that the second level waits for: 5, then 0, then 3.
+        The third level begins with its opening scene at the first sample more than 400 ticks after the last lines are
+        given back. Its play begins 5 seconds later."""
         phase = driver.s.get("l2", {}).get("phase")
         if phase == "wait0" and self.inside5_at_give_back is None:
             self.inside5_at_give_back = self.inside(5)
@@ -361,6 +365,10 @@ class ToyAim:
         return geometry.half_turn(geometry.bearing(self.pos, target) - self.yaw)
 
     def on(self, seconds=6.0):
+        """Run one fight of this many seconds and return the two fractions that the class comment describes.
+        Each frame moves the target, makes the script steps that are due, walks the unit, turns the view and scores
+        the aim. The aim is on the target within 0.22 to the side and 0.35 up or down of a point 0.25 below the view's
+        level, at the target's distance. At each sample the driver gets new readings and goes on with the fight."""
         rnd = self.rnd
         rule = look.Look(self.CURVE, self.THRESHOLD, self.RAMPS, self.SPEED)
         far, turned, way, t, tick = rnd.uniform(2.5, 7.0), rnd.uniform(-3, 3), 1, 0.0, 1000.0
@@ -410,9 +418,15 @@ class ToyRide:
     fifth level's goes where the stick points, counted from the view.
 
     wall((x, y)) blocks a move. other is another vehicle's (kind, position).
-    rock is an ((x, y), radius) pair. Driving into it tips the vehicle."""
+    rock is an ((x, y), radius) pair. Driving into it tips the vehicle.
+    goal is the goal the driver begins at. A goal of the fifth level picks that level's vehicle.
+    share is the part of its speed on foot that the view keeps in the seat.
+    taken means that somebody already sits in the vehicle.
+    flags holds two flag words, for a wreck and for a vehicle closed to players. Nobody can board unless both are 0."""
 
-    fps, KIND, TAGS = 30.0, 2, 0x100000                 # the vehicle's kind; a table's place
+    # ToyAim.schedule_lines, which run borrows, reads fps. KIND is the vehicle's number in the table of vehicle types.
+    # TAGS is the address of that table in memory().
+    fps, KIND, TAGS = 30.0, 2, 0x100000
     POOL, UNIT, CAR, OTHER_CAR = 0x1000, 0x200000, 0x201000, 0x202000
     # Each seat gives the marker's (forward, left) offset in the vehicle, its facing angle,
     # the allowed angle of approach and how far the unit may look away from the marker, in degrees.
@@ -570,7 +584,7 @@ class ToyRide:
         stick. The fifth level's turns to where the stick points, counted from the view, or drives there backward if that
         is REVERSES_FROM degrees or more from its front.
         A wall stops it, and so does the rock when it is driven farther onto that, which also tips it a little more each tick.
-        In every other tick it comes back upright by as much as it can. Once on its side it puts the unit out. Else it goes on,
+        Off the rock it rights itself a little each tick until it is upright. Once on its side it puts the unit out. Else it goes on,
         at the height of the road."""
         way, push = self.yaw, self.feet[1]
         if self.fifth and any(self.feet):       # (it goes where the stick points, counted from the view; backward too)
@@ -632,7 +646,7 @@ class MadeUpMap:
         struct.pack_into("<iI", model, map_file.NODES, 2, nodes)
         hlmt = self.put(self.tags, self.BASE, model)
         kind = bytearray(map_file.MACHINE_MODEL_SPAN)
-        struct.pack_into("<f", kind, 4, 2.5)
+        struct.pack_into("<f", kind, 4, 2.5)            # the machine's radius: ways.py --list prints twice as much
         struct.pack_into("<2I", kind, 52, self.MODEL, 2)
         mach = self.put(self.tags, self.BASE, kind)
         # the level: a machine turned a quarter in the start's frame, one type, three volumes, one structure

@@ -5,7 +5,9 @@
    A signature is the SHA-1 digest (20 bytes) of a fixed prefix, the
    non-roamable flag and the data (the port's choice of digest: the game
    needs only the same 20 bytes for the same data, and different ones when
-   the data changes). SHA-1 as published in FIPS 180.
+   the data changes). SHA-1 as published in FIPS 180. The flag is the game's
+   XCALCSIG_FLAG_NON_ROAMABLE, which ties a signature to one console. Here it
+   is only one more byte before the data: no signature is tied to a PC.
 
    What the game's code shows: XCalculateSignatureBegin returns
    INVALID_HANDLE_VALUE on failure (saved_preferences.cpp), Update and End
@@ -223,7 +225,7 @@ DWORD WINAPI port_XCalculateSignatureUpdate(HANDLE handle, const BYTE *data, DWO
 	return result;
 }
 
-/* ends a calculation and frees its handle; NULL abandons it */
+/* Ends a calculation, stores its signature in RESULT and frees the handle. NULL for RESULT gives the calculation up. */
 PORT_EXPORT(XCalculateSignatureEnd, "_XCalculateSignatureEnd@8");
 DWORD WINAPI port_XCalculateSignatureEnd(HANDLE handle, XCALCSIG_SIGNATURE *result)
 {

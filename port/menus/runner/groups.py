@@ -57,7 +57,8 @@ def group_clocks(scripts):
     clocks, ends = [None for _ in scripts], []      # ENDS: where a copy leaves a game's statistics
     joined = [last_join(script, group_start) for script in scripts]
     late = [at is not None and at > -LEVEL_START_AFTER for at in joined]
-    # (first the copies that are in from the first game on, by whose ends the later ones' levels are known)
+    # (On this clock the first A on the start entry is at -LEVEL_START_AFTER, so a copy that joins after it is late. The
+    # copies that are in from the first game on come first: by their ends the later ones' levels are known.)
     for i in sorted(range(len(scripts)), key=lambda i: late[i]):
         steps, offsets, level = scripts[i]["steps"], scripts[i]["offsets"], 0.0
         if late[i]:

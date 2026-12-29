@@ -6,7 +6,7 @@
    recordings. port_test_thread_stacks checks the space that headset
    threads have for reporting faults.
 
-   What differs is in online_native_test_host_posix.h and
+   What differs between the hosts is in online_native_test_host_posix.h and
    online_native_test_host_windows.h: free ports, the far end of a TCP
    connection (the game only ever connects out), datagrams that are not the
    port's or come from another loopback address, the settings in the
@@ -90,8 +90,10 @@ static double port_test_energy(const short *samples, int count)
 	return energy;
 }
 
-/* Check whether a voice decoder recovers after a minute of the frame
-   that adds the most to its own output. Feed the same encoded tone to
+/* Check whether a voice decoder recovers after a minute of frames made to
+   spoil it. Every bit in them is set. That picks the largest share of the
+   sound one pitch period ago, which is more than all of it, so the sound
+   grows and grows (voice_codec.c). Then feed the same encoded tone to
    this decoder and a fresh one. Return 1 if the fresh decoder produces
    sound and the energy of the other decoder's output in the last second
    is more than half and less than twice that of the fresh decoder. */
@@ -219,12 +221,16 @@ void PORT_TEST_CALL port_test_sleep(int milliseconds)
 
 /* words in the made speech: where each begins and ends, in milliseconds */
 static const int port_test_words[2][2] = { { 400, 1300 }, { 2200, 3000 } };
-#define PORT_TEST_SPEECH 3600
+#define PORT_TEST_SPEECH 3600          /* the length of the whole speech, in milliseconds */
 
 /* Write a 16-bit mono WAV file with two spoken words and a pause
    between them. Generate the samples at 8000 samples per second.
    Use rate only in the file header. Pulses and three resonances
    imitate the throat and mouth as the voice moves between vowels.
+   The pitch swings between 90 and 150 hertz. A pulse fills the first 0.6
+   of its period, and the factor 6.75 makes its peak 1. With each sample
+   the resonances go 0.004 of the way to the present vowel's. The loudest
+   sample is written as 12000.
    Return 0 on success or -1 if opening or closing the file fails. */
 int PORT_TEST_CALL port_test_speech(const char *name, int rate)
 {
@@ -304,9 +310,11 @@ static int port_test_sound(const char *name, int skip, short *samples, int room)
 	return count;
 }
 
-/* Return the normalized correlation of two stretches. The first energy
-   is already known. Start the second at one so silence in it gives a
-   zero correlation with a spoken word. Keep it for the loudness test. */
+/* Return the normalized correlation of two stretches of count samples:
+   close to 1 when b is the same wave as a. own is the energy of a, which
+   the caller already knows (port_test_energy). other receives the energy
+   of b for the loudness test, unless it is NULL. That energy starts at
+   one, so silence in b gives a zero correlation with a spoken word. */
 static double port_test_correlation(const short *a, const short *b, int count, double own, double *other)
 {
 	double across = 0, energy = 1;
@@ -361,7 +369,9 @@ int PORT_TEST_CALL port_test_heard(const char *spoken, const char *heard, int sk
 /* Return the median pitch in hertz of the loud 60 ms pieces of speech.
    Skip the first skip bytes of the file. Compare each piece with
    delayed copies of itself. Use the first peak above 85 percent of
-   the best match to estimate the period. Ignore pieces whose best
+   the best match to estimate the period. The delays tried are the periods
+   of 260 down to 38 hertz. A piece is loud when its squared samples are
+   at least 1,000,000 on average. Ignore pieces whose best
    correlation is 0.3 or less. Return 0 if the file cannot be opened
    or no pitch is found. */
 int PORT_TEST_CALL port_test_pitch(const char *name, int skip)
@@ -396,7 +406,8 @@ int PORT_TEST_CALL port_test_pitch(const char *name, int skip)
 	return pieces ? found[pieces / 2] : 0;
 }
 
-/* samples in the first 12 seconds of a heard file, and how many are not 0 */
+/* Return how many samples the first 12 seconds of a heard file have, or -1
+   if the file cannot be opened. Store in *sounding how many are not 0. */
 int PORT_TEST_CALL port_test_sound_size(const char *name, int skip, int *sounding)
 {
 	static short b[PORT_TEST_RATE * 12];

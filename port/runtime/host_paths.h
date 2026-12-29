@@ -2,8 +2,8 @@
    time since a save was written, as plain C calls for the port's host code.
    The game opens some files through the C library (fopen of "d:\launch.txt"
    in game_loop.cpp, the streams of havok_stdio_reader.cpp and
-   havok_stdio_writer.cpp). The compiler layer's fopen maps the name with this
-   call first, so those files are where CreateFileA finds them.
+   havok_stdio_writer.cpp). The compiler layer's fopen maps the name with
+   port_host_path first, so those files are where CreateFileA finds them.
 
    C calling convention on both sides, since a game object has another one by
    default, and no platform type, so host code and a game object can include
@@ -48,8 +48,9 @@ int PORT_HOST_CALL port_host_path(const char *console_path, char *host_path, siz
 
 /* The milliseconds since the last file or folder of a save was done; 0
    while one is being written or made, and -1 where this program has made
-   none. A save is several files, one soon after the other, so the app
-   waits for a quarter second of quiet. The game's map copies, its lists on
+   none. A save is several files, one soon after the other, so the phone app
+   waits for a quarter second of quiet before it pauses the game
+   (port/compat/not_x86/app_clock.h). The game's map copies, its lists on
    z: and n: and the settings beside them are no saves. Any thread may call
    it, but not a signal handler. */
 int PORT_HOST_CALL port_host_saves_rest(void);

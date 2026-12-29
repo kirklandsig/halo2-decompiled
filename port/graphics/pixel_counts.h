@@ -1,8 +1,11 @@
-/* port/graphics/pixel_counts.h: what the Vulkan backend counts of its pixel stage: the places in
-   port_vulkan_pixel_counts's list. The notes beside a frame file (graphics_frame_notes.c) and the tests read them. */
+/* port/graphics/pixel_counts.h: indices for the frame comparisons in port_backend_counts and the Vulkan
+   pixel stage in port_vulkan_pixel_counts. The notes beside a frame file (graphics_frame_notes.c) and the tests read them. */
 
 #ifndef PORT_GRAPHICS_PIXEL_COUNTS_H
 #define PORT_GRAPHICS_PIXEL_COUNTS_H
+
+/* port_backend_counts reports frames compared with memory and those more than one step apart in a byte. */
+enum { PORT_BACKEND_FRAMES_CHECKED = 6, PORT_BACKEND_FRAMES_DIFFERENT = 7 };
 
 enum port_vulkan_pixel_count
 {
@@ -28,7 +31,8 @@ enum port_vulkan_pixel_count
 	PORT_VKP_NEAR, PORT_VKP_SMALL, PORT_VKP_FAR, PORT_VKP_NEAR_BLENDED, PORT_VKP_SMALL_BLENDED,
 	/* Count color frames whose differing pixels are all within one step
 	   per byte and number more than width * height / 10000 + 1, using
-	   integer division. Smaller nonzero counts go to frames_one_step_off.
+	   integer division. Frames with at most that many such pixels, but at least one,
+	   go to port_target_counts.frames_one_step_off (graphics_target.h).
 	   Count depth buffers with at least one difference, all depths
 	   within one step and all stencils equal. */
 	PORT_VKP_FRAMES_ONE_STEP, PORT_VKP_DEPTH_ONE_STEP,
@@ -37,11 +41,12 @@ enum port_vulkan_pixel_count
 	   the alpha within a step of the alpha test's reference, the depth within a
 	   step of the near plane, of the far plane, of the depth it was tested
 	   against, the alpha within four steps of the reference; or no mark */
-	PORT_VKP_FAR_ALPHA, PORT_VKP_FAR_CLIP, PORT_VKP_FAR_CLIP_FAR, PORT_VKP_FAR_TEST, PORT_VKP_FAR_ALPHA_FOUR,
-	PORT_VKP_FAR_OTHER,
+	PORT_VKP_APART_ALPHA, PORT_VKP_APART_NEAR_PLANE, PORT_VKP_APART_FAR_PLANE,
+	PORT_VKP_APART_TEST, PORT_VKP_APART_ALPHA_FOUR, PORT_VKP_APART_OTHER,
 	/* the pixels of the checked depth buffers that carry each mark, in the
 	   same order */
-	PORT_VKP_MARK_ALPHA, PORT_VKP_MARK_CLIP, PORT_VKP_MARK_CLIP_FAR, PORT_VKP_MARK_TEST, PORT_VKP_MARK_ALPHA_FOUR,
+	PORT_VKP_MARK_ALPHA, PORT_VKP_MARK_NEAR_PLANE, PORT_VKP_MARK_FAR_PLANE,
+	PORT_VKP_MARK_TEST, PORT_VKP_MARK_ALPHA_FOUR,
 	PORT_VULKAN_PIXEL_COUNTS             /* how many places */
 };
 

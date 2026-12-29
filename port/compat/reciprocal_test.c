@@ -96,8 +96,8 @@ static void test_special_arguments(void)
 }
 
 /* Check that _mm_rsqrt_ss uses the table with the switch on and the instruction with it off. The other lanes must stay
-   as they are: lanes 1 to 3 are looked at behind the table, which is the port's own code, and lane 1 behind the
-   instruction. */
+   as they are. The table path is the port's own code, so lanes 1 to 3 are all checked after it. After the instruction
+   only lane 1 is checked. */
 static void test_flag(void)
 {
 	int wrong = 0;

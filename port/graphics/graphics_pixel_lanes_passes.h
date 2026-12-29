@@ -5,6 +5,11 @@
    Start with PORT_W(even_begin). It checks whether a triangle can use
    this path and prepares its texture reads. PORT_W(even_shade) uses
    that information for each group of eight pixels.
+   PORT_W(even_unchanged) counts the groups that need no shading because
+   their texels leave the pixels as they are (port_pixel_plan_dark).
+
+   "Even" in these names means that the texture coordinates step evenly.
+   They change by the same amount from each pixel to the next.
 
    At one texel per pixel, the texture column is the screen column plus
    a fixed offset. The same holds for rows. The whole part of each offset
@@ -29,8 +34,8 @@
 
    For effects such as haze, stages 1 and 2 (modes 17 and 9) each take
    a dot product of their coordinates with a vector from an earlier
-   stage. Stage 2 samples at the two results. The other stages still use
-   the rows above. If this read fails, the ordinary path shades the
+   stage. Stage 2 samples at the two results. The other stages are still
+   read in one of the two ways above. If this read fails, the ordinary path shades the
    whole group again. HALO2_PORT_PIXEL_EVEN=0 selects it for every group. */
 
 #if PORT_WIDE_LANES == 8
@@ -79,8 +84,9 @@ static inline int PORT_W(even_start)(float c, float scale, float f, float step, 
 	return 1;
 }
 
-/* the UNITth group of eight columns of a stage at PLACE, in texels: which texels
-   each reads, and the weight between them */
+/* Store which two texel columns each pixel of group UNIT reads and the
+   weight of the second. PLACE holds the eight coordinates in texels.
+   Also store which loads PORT_W(even_fill) can use for the group. */
 static inline __attribute__((always_inline)) void PORT_W(even_columns)(struct port_even_stage *stage,
 	struct port_even_across const *across, long unit, wide_vec place)
 {
@@ -101,7 +107,8 @@ static inline __attribute__((always_inline)) void PORT_W(even_columns)(struct po
 		!port_w_bits(((x0 - x0[0]) | (x1 - x0[0])) < 0) ? 0 : port_w_bits(x1 == x0 + 1) == PORT_W_ALL ? 1 : 2;
 }
 
-/* Reuse the cached columns if ACROSS matches. Reuse the filtered rows
+/* Prepare a stage's cache for the columns in ACROSS and the rows in DOWN.
+   Reuse the cached columns if ACROSS matches. Reuse the filtered rows
    only if DOWN also matches. Return 1 if PORT_W(even_give) still has
    to supply the columns from the rasteriser. */
 static __attribute__((noinline)) int PORT_W(even_stage_of)(struct port_even_stage *stage,
@@ -130,7 +137,8 @@ static __attribute__((noinline)) int PORT_W(even_stage_of)(struct port_even_stag
 	return 0;
 }
 
-/* a coordinate's place in texels, with PORT_W(flat_level)'s steps */
+/* Return a coordinate's place in texels, less half a texel if LINEAR is
+   set. The steps are those of PORT_W(flat_coordinates). */
 static inline __attribute__((always_inline)) wide_vec PORT_W(even_texels)(wide_vec coordinate, float scale, int linear)
 {
 	coordinate *= port_w_splat(scale);
@@ -220,8 +228,11 @@ static int PORT_W(even_scaled)(struct port_pixel_plan const *plan, struct port_p
 	return scaled;
 }
 
-/* whether STAGE may go by rows: a flat texture, its coordinates changing along one
-   side each, read at level 0 under the magnifying filter at every pixel */
+/* Return 1 if the pass can read STAGE, by shared texels or by cached rows.
+   It must be a flat texture without signed channels. Its q must be 1 all
+   over the triangle. Its u may change only across and its v only down.
+   Every pixel must read level 0 under the magnifying filter, unless the
+   texels are the same at any level (any_level). */
 static int PORT_W(even_serves)(struct port_plan_texture const *t, struct port_pixel_state const *state,
 	struct port_lod_planes const *planes, struct port_even_triangle const *of, DWORD stage)
 {
@@ -406,8 +417,11 @@ static inline __attribute__((always_inline)) int PORT_W(even_move)(struct port_p
 }
 
 /* Filter eight columns along the texture row in cache slot WHICH.
-   UNIT selects the group of eight. Store the results in that slot
-   and mark the group ready. */
+   UNIT selects the group of eight. Store the results in that slot.
+   Mark the group PORT_EVEN_DARK if its texels leave the pixels as they
+   are, else PORT_EVEN_LIT. The group's number in stage->how selects the
+   loads: 0 takes all texels from one run of eight, 1 loads adjacent
+   pairs and 2 loads each texel by itself. */
 static __attribute__((noinline)) void PORT_W(even_fill)(struct port_even_stage *stage, int which, long unit)
 {
 	int const *words = (int const *)(void const *)(stage->down.bits + (size_t)stage->source_rows[which] * stage->down.pitch);
@@ -548,7 +562,9 @@ static inline __attribute__((always_inline)) int PORT_W(even_rows_have)(struct p
 	return dark;
 }
 
-/* Filter between the cached rows of each stage. For grey textures the program reads the first channel. */
+/* Filter between the cached rows of each stage into its register in S. First fill any columns that the rows still lack.
+   SMALL is 2^-24 in every lane and takes off the scale of the cached values.
+   For grey textures the program reads the first channel. */
 static inline __attribute__((always_inline)) void PORT_W(even_filter_rows)(struct port_wide_even const *e,
 	long column, wide_vec (*s)[4], __m256 small)
 {
@@ -693,8 +709,9 @@ static inline __attribute__((always_inline)) int PORT_W(even_texels_dark)(struct
 	return dark;
 }
 
-/* Return how many of COUNT groups of eight pixels, one beside another from COLUMN of ROW on, stay
-   as they are by their texels alone. The colors and the fog must be numbers there. */
+/* Return how many groups of eight pixels from COLUMN of ROW on stay as they are by their texels
+   alone. Stop at the first group that does not, or after COUNT groups. The colors and the fog
+   must be numbers there, neither infinite nor NaN. */
 unsigned PORT_W(even_unchanged)(unsigned band, long column, long row, unsigned count)
 {
 	struct port_wide_even *e = &port_wide_evens[band];

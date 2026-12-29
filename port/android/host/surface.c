@@ -165,7 +165,9 @@ static int surface_format(VkSurfaceFormatKHR *chosen)
 	return log_failed_call("no RGBA or BGRA blit destination", 0);
 }
 
-/* window_draw.c relies on this bound for 32-bit pixel offsets. */
+/* The longest side of a window that open_swapchain accepts. Vulkan scales the
+   picture here. Only the test's reference drawing uses port_window_draw, whose
+   32-bit pixel offsets hold up to this width (window_draw.c). */
 enum { max_picture_dimension = 16384 };
 
 static int open_swapchain(ANativeWindow *window)
@@ -205,6 +207,7 @@ static int open_swapchain(ANativeWindow *window)
 		.imageExtent = view.extent, .imageArrayLayers = 1, .imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT,
 		.preTransform = caps.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR ?
 			VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR : caps.currentTransform,
+		/* The lowest bit that is set: opaque where the surface offers it. */
 		.compositeAlpha = caps.supportedCompositeAlpha & -caps.supportedCompositeAlpha,
 		.presentMode = VK_PRESENT_MODE_FIFO_KHR, .clipped = VK_TRUE};
 	VkSwapchainKHR opened;

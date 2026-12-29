@@ -53,9 +53,9 @@ void port_vulkan_memory_range(DWORD physical, DWORD bytes, int why, int written)
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
-/* a clear of some channels is about to be done in the memory (mask: the colour
-   word's bytes it writes): counted by kind where the image's pixels must come to
-   the memory for it (port_vk_back_kinds) */
+/* Counts, by kind, a clear of some channels that is about to be done in the memory
+   (port_vk_back_kinds). It counts only where the image's newer pixels must come to
+   the memory for it. mask: the color word's bytes that the clear writes */
 void port_vulkan_clear_kind(DWORD physical, DWORD mask)
 {
 	struct port_vulkan_image *image;
@@ -66,7 +66,8 @@ void port_vulkan_clear_kind(DWORD physical, DWORD mask)
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
-/* the kinds of such copies back as the notes' text, "; " between them */
+/* Writes the counted kinds of copies back to the memory (port_vk_back_kinds) into text, for the notes, with "; "
+   between them, or "none". What does not fit in room is cut off */
 void port_vulkan_back_kinds_text(char *text, size_t room)
 {
 	size_t used = 0;

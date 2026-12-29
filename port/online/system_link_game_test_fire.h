@@ -42,7 +42,7 @@ enum
    docs/system_link_game.md, "The host's moves of a client's player". */
 static const real FIRE_AHEAD[] = {8.0f, 12.0f, 16.0f};
 enum { FIRE_DISTANCES = sizeof(FIRE_AHEAD) / sizeof(FIRE_AHEAD[0]) };
-static const real FIRE_APART = 2.0f;	/* and how far apart */
+static const real FIRE_APART = 2.0f;	/* how far apart the players of a row stand, side by side */
 /* how far above a vehicle's origin its shots begin, about: 0.26 to 0.43 for a
    turret, 0.03 to 0.6 for a vehicle whose driver fires */
 static const real FIRE_MUZZLE = 0.4f;
@@ -59,12 +59,12 @@ struct s_fire_cycle
 	long gunner;		/* GUNNER_SEAT: the shooter's seat fires the weapon; GUNNER_OF_VEHICLE: the vehicle had it as its gunner */
 	long sat_frames;	/* frames of the fire with the shooter in a seat */
 	long fire_frames;	/* frames of the fire */
-	long objects_start;
-	long objects_most;
+	long objects_start;	/* how many objects the game had when the fire began; -1 until then */
+	long objects_most;	/* the most it had at once from then to a second after the fire */
 	long shot_frames;	/* frames of the fire with a barrel of the vehicle's weapon firing */
 	unsigned int shot;	/* when this copy saw the first of those, by the clock that all copies share; or 0 */
 	unsigned int hurt;	/* and when it saw the first player hurt */
-	long target;		/* the nearest player when the shooter takes aim, chosen anew if lost (or NONE) */
+	long target;		/* on the shooter's own copy: the nearest player when it takes aim, chosen anew if lost. NONE before that, and on the other copies */
 	long placed;		/* how many players the host put in front; -1: no way kept the place rules */
 	long judged;		/* judge_the_fire has seen it */
 	long units[SAMPLED_PLAYERS];	/* each other player's unit when the fire began, or NONE */

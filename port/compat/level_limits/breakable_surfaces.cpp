@@ -85,7 +85,8 @@ static void port_test(void)
 	limit_check(slots_of(38, 5, PER_PIECE) == 38 + 5 * PER_PIECE && highest_group_plus_one == 3,
 		"each surface gets a slot");
 	limit_check(slots_of(SLOTS, 0, 0) == SLOTS && highest_group_plus_one == ALL_GROUPS && told == 0, "256 of them");
-	/* Surface 40 is in the second group of 32. */
+	/* Surface 40 is in the second group of 32. The table of the pieces lies right behind the 256 entries of the
+	   structure, so number 40 - SLOTS of the first piece would read the entry of surface 40. */
 	g_breakable_surface_slot_tables.group_identifiers[1] = 0;
 	limit_check(breakable_surface_get_group_entity(40, NONE) == 0 && breakable_surface_get_group_entity(40 - SLOTS, 0) == NONE,
 		"a surface with a negative number is not taken for one of the level itself");

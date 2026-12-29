@@ -21,19 +21,21 @@ def main():
         sys.stderr.write("".join(log))
         sys.exit(why)
 
-    # The test includes the backend and supplies two calls to exercise failure and count requests.
-    # The texture room check below uses 5 slots and 4099 MB. The backend
-    # raises the slot count to 8 and keeps the low 12 bits of 4099, giving 3 MB.
+    # vulkan_test.c includes graphics_vulkan.c itself, so the backend's own object stays out of the link.
+    # The linker's --wrap sends two calls to the test's versions: port_pixel_push_words counts its calls,
+    # and pthread_create can fail.
     objects = sorted(obj for obj in (folder / "obj").glob("*.o") if obj.name != "graphics_graphics_vulkan.o")
     program = folder / "vulkan_test"
     subprocess.run([*card_tests.LAYER_CC, "-I", folder / "platform", GRAPHICS / "host/vulkan_test.c",
                     *objects, "-Wl,--wrap=port_pixel_push_words,--wrap=pthread_create",
                     "-no-pie", "-lm", "-ldl", "-lpthread", "-o", program], check=True)
-    requested_slots = 5
-    requested_megabytes = 4096 + 3  # Only the low twelve bits survive.
+    requested_slots = 5  # The backend raises this to 8, its minimum.
+    requested_megabytes = 4096 + 3  # The backend keeps the low twelve bits, which give 3 MB.
     env = test_settings.fresh(HALO2_PORT_VULKAN_TEXTURE_ROOM=f"{requested_slots},{requested_megabytes}")
     result = subprocess.run([program], env=env, stderr=subprocess.PIPE, text=True)
-    if result.returncode or "most apart (0 depth steps) at 4, 2: 00123400 against 00123401" not in result.stderr:
+    # The test reports the same stencil difference for the eighth and ninth time.
+    stencil = "most apart (0 depth steps) at 4, 2: 00123400 against 00123401"
+    if result.returncode or result.stderr.count(stencil) != 1:
         sys.stderr.write(result.stderr)
         sys.exit("Vulkan tests failed or the stencil report did not identify the differing pixel")
 

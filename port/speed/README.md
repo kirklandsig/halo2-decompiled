@@ -107,9 +107,9 @@ Every setting of the drawing is in [Settings](../docs/settings.md).
   to the previous pixel's coordinates would change the rounding.
 - *Light through fog and glass.* Draws that read several slanted textures cost
   80 to 170 ns a pixel, and the slowest places of the levels lay many of them
-  over each other. Groups that add exactly nothing are left out, but a mesh
-  still looks up the texels that say so, group by group, where a pass over the
-  screen leaves out whole runs. Groups that are only too faint to change a byte
+  over each other. Groups that add exactly nothing are left out, whole stretches of
+  a row at once. Where a slanted texture's level changes from pixel to pixel they
+  are still asked one by one. Groups that are only too faint to change a byte
   (an eighth of the pass that lights walls, and half of a see-through layer over
   the whole screen in the first level's opening scenes) are still worked out.
   Asking first whether a group's alpha is near 0 costs more than it saves: few

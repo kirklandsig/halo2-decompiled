@@ -173,8 +173,8 @@ class Fight:
 
     CLOSE = False           # whether it is fired from close by only, to keep hills and walls out of the way
     FIRE_TICKS = 4          # ticks credited per firing interval, even when checking hits more often
-    LOOK_TICKS = FIRE_TICKS
-    LAST_TICKS = 5          # and after the last one, until the verdicts are read
+    LOOK_TICKS = FIRE_TICKS     # ticks from one look at the fight to the next
+    LAST_TICKS = 5          # ticks from the end of the fight until the verdicts are read
 
     def __init__(self, probe, times):
         self.probe, self.times, self.walkers = probe, times, {}
@@ -267,7 +267,9 @@ class Fight:
         return False
 
     def close_in(self, got, me, units, far):
-        """Walks the two towards each other; how far the player's view is off its next heading, or None."""
+        """Walk the two players toward each other for one look.
+        Return how many degrees the view of the step's player is off its heading, or None during a detour or
+        without control of a unit."""
         probe, local, mine, there = self.probe, got["players"][self.who]["local"], units[me][4], units[self.who][4]
         for pad in (probe.pad, local):
             if 0 <= pad < PADS and pad not in self.walkers:
@@ -315,8 +317,8 @@ class FightForLives(Fight):
 
 
 class FightForPoints(FightForLives):
-    """Takes the lives with strikes only, and checks what the player has for them. They are the leader's, if another
-    player leads alone. With SPITES they are those of a player who is not a juggernaut."""
+    """Take the lives with strikes only, and check the points the player gets for them.
+    If another player leads alone, attack only that leader. With SPITES, attack only players who are not juggernauts."""
 
     def __init__(self, probe, times, spites=False):
         super().__init__(probe, times)
@@ -330,6 +332,7 @@ class FightForPoints(FightForLives):
         return True
 
     def may_attack(self, got, player):
+        """Whether the fight goes for this PLAYER. Also note in roles who the juggernauts are, each time that changes."""
         juggernauts = juggernauts_of(got)
         if not self.roles or self.roles[-1][1] != juggernauts:
             self.roles.append([self.probe.tick, juggernauts])
@@ -452,7 +455,9 @@ class FightForHits(Fight):
         return self.by_hand and self.probe.tick - self.struck > 45
 
     def factor(self, got):
-        """(how much the settings multiply the harm of a shot or strike, the words that say why)."""
+        """Return (how much the settings multiply the harm of a shot or strike, the words that say why).
+        Setting 0x68 makes the harm 1.5 times as much and 0x69 halves it. The rules for carriers, juggernauts and
+        players in the hill come on top."""
         values, engine = settings_of(got)
         factor, why = (1.5 if values[0x68] else 1.0) * (0.5 if values[0x69] else 1.0), ""
         if self.shields and carries_something(got, self.who) and values[CARRIERS[engine][3]]:

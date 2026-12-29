@@ -14,7 +14,10 @@
    Two smaller caches work the same way and never read a file, so a new entry is opened in its own bytes, to the end of their
    last 8: the letters' pixels, in a block of the page allocator, and the decals' corners, in the game state. No global holds
    the second's address: the first call for one entry's memory tells it. The managers are seven; the last one gives out places
-   in the graphics chip's own program store, which is no memory a program could read past. */
+   in the graphics chip's own program store, which is no memory a program could read past.
+
+   Begin at port_checks_block_new: it finds the manager's cache, calls the game's function, and has port_checks_cache_follow
+   close the blocks that are gone and open the new ones. */
 
 #include "marks.h"
 
@@ -94,7 +97,7 @@ struct port_checks_cache
 	const char *name;      /* the manager's own name */
 	uint32_t *base_place;  /* where its owner keeps the piece's address */
 	uint32_t step;         /* a new entry is open to the end of its last so many bytes */
-	int said;
+	int said;              /* how often it was marked: the log has the first 16 times, then each power of two */
 	struct port_checks_manager *seen;    /* the manager of this name, marked or not */
 	struct port_checks_manager *manager; /* NULL: not marked now */
 	uintptr_t base;
@@ -147,6 +150,7 @@ static int32_t port_checks_block_count(const struct port_checks_manager *manager
 	return count < 0 ? 0 : count > PORT_CHECKS_BLOCKS ? PORT_CHECKS_BLOCKS : count;
 }
 
+/* Opens the whole piece of a cache that is marked. The cache is not marked from then on. */
 static void port_checks_cache_open(struct port_checks_cache *cache)
 {
 	if (cache->manager)
@@ -224,9 +228,10 @@ static void port_checks_cache_mark(struct port_checks_cache *cache, struct port_
 		", and the bytes behind each new entry's last 512" : ", and the bytes behind each new entry");
 }
 
-/* the cache of a manager, marked when it can be; NULL for a manager this
-   file does not mark (the vertex programs': its pages are places in the
-   graphics chip's own store, and no memory of the game's) */
+/* Returns the cache of a manager, or NULL when that cache is not marked now. With mark set, one that is not marked yet is
+   marked first where it can be. A cache whose owner gave it another piece is opened before that. The result is always NULL
+   for a manager this file does not mark (the vertex programs': its pages are places in the graphics chip's own store, and no
+   memory of the game's). */
 static struct port_checks_cache *port_checks_cache_of(struct port_checks_manager *manager, int mark)
 {
 	int i;

@@ -25,7 +25,7 @@ struct port_target_counts port_target_counts;
    A target is known by where its data is, not by its header: the game makes headers of its own over the frame buffers'
    memory (frame_buffers_create has one over the depth buffer's data as a colour target). */
 
-/* the colour formats in rows with 32 bits a pixel: 0x12 and 0x1e, the twins of the game's bitmap formats 11 and 10
+/* Return 1 for a color format in rows with 32 bits a pixel: 0x12 or 0x1e, the twins of the game's bitmap formats 11 and 10
    (g_texture_hardware_format_table). render_device_create_basic asks for the back buffer in 6, whose twin is 0x12, and
    frame_buffers_create's views of the frame buffers carry 0x12.
 
@@ -131,8 +131,8 @@ int port_swizzled_describe(struct D3DPixelContainer const *surface, struct port_
 
 static struct port_step_counts port_step_counts;
 
-/* Every draw the software path has queued is drawn before the device reads or writes memory that one may still write
-   (graphics_queue.c's port_raster_finish) */
+/* Wait until every draw the software path has queued is drawn (graphics_queue.c's port_raster_finish), and count the
+   wait under this step. The device calls it before it reads or writes memory that a queued draw may still write */
 void port_raster_wait(int step)
 {
 	uint64_t began, took;
@@ -322,7 +322,10 @@ void port_swizzled_count(struct port_target const *swizzled, int clear)
      Some targets alternate between two buffers, so we check both frames.
 
    The front and back buffers are always skipped. If the game keeps a picture after the limit, it may see
-   the last drawn frame's version, up to one drawing interval old. */
+   the last drawn frame's version, up to one drawing interval old.
+
+   A late target is one in the list below, port_late_targets: a target that a later frame may read. Its entry
+   holds the last frame that asked for it and the last drawn frame that drew into it. */
 #define PORT_LATE_SWIZZLED_LIMIT 32
 #define PORT_LATE_TARGETS 64
 static struct port_late_target
@@ -332,7 +335,7 @@ static struct port_late_target
 	int swizzled;
 	unsigned long asked;    /* the last frame that asked for it, drawn or left out, by its present; 0 none */
 	unsigned previous_request_frames;  /* in this run, allowing a one-frame gap */
-	int made;               /* whether that frame makes it if it is left out */
+	int made;               /* whether draws and clears into it are kept if that frame is skipped */
 } port_late_targets[PORT_LATE_TARGETS];
 static unsigned port_late_count;
 

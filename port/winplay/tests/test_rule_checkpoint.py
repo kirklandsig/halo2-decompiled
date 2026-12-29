@@ -216,8 +216,8 @@ def driven_checkpoint_lifted():
 
 @check
 def driven_checkpoint_from_whom():
-    """The unit goes back from one in the way that only the game has found, after a look of its own. With no better place
-    behind it the unit goes on at once, and does not wait for another request right away."""
+    """The unit also goes back from an enemy in the way that only the game has found, once the game has had time for another
+    look. With no better place behind it the unit goes on at once, and does not stop again right away."""
     told = WithRule()
     told.s["actors"] = [Actor(5, 58, 7, (20.0, 0.0, 0.0), 0, 1.0)]
     looked = 1000 + checkpoint.NEXT_LOOK

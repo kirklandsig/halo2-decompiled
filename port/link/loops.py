@@ -87,6 +87,9 @@ class GiveUp(Exception):
 
 
 # The walk represents values as tuples so it can compare states.
+# A write to a part of a register gives ("op", depth, "part", part, value, before).
+# part is "low", "high" or "word". before is the whole register that the write changes.
+# A second write to the same part replaces the first.
 NUMBER = "n"      # ("n", number) is a known number.
 INPUT = "in"      # ("in", name) is an unknown input, such as a register at entry.
 OPERATION = "op"  # ("op", depth, operation, ...) is a result built from other values.
@@ -127,7 +130,10 @@ def split_operands(text):
 
 class State:
     """The registers, the memory words written so far, the flags, and
-    which way each unknown test went."""
+    which way each unknown test went.
+    flags is ("cmp" or "test", first operand, second operand, operand mask)
+    where outcome may decide a test. Any other first item leaves it unknown.
+    went maps (flags, test) to the truth value chosen on this path."""
     __slots__ = ("regs", "mem", "flags", "went")
 
     def __init__(self, other=None):
@@ -187,7 +193,8 @@ def address(state, text):
 
 
 def operation_at(operation, place):
-    """Use the address calculation's depth for a load or lea at that address."""
+    """Build the value that a load or lea gives for this address.
+    It keeps the address's depth, so both together count as one step."""
     return (OPERATION, place[1], operation, place[2:])
 
 
@@ -241,6 +248,9 @@ def outcome(flags, test):
 
 
 def operand_mask(mnemonic, operands):
+    """Return the mask for the size of an instruction's operands.
+    The first operand that is a register gives the size. Without one, a b or w at the
+    end of a cmp, test or mov does. Anything else counts as 4 bytes."""
     for o in operands:
         if o.startswith("%") and o[1:] in REG32:
             return PART_MASK[REG32[o[1:]][1]]
@@ -547,8 +557,10 @@ def components(succ):
 
 
 def function_loops(name, code):
-    """[(kind, function, address, instructions, listing)] for one function,
-    and the number of loops it gave up on."""
+    """Return [(kind, function, address, instructions, listing)] for one function,
+    and the number of loops it gave up on.
+    code has (address, mnemonic, operands) for each instruction, in the
+    listing's order. Loops, entries and places are indices into code."""
     index = dict((a, i) for i, (a, m, o) in enumerate(code))
     succ = []
     for i, (a, m, ops) in enumerate(code):

@@ -40,7 +40,7 @@ FAMILIES = {
     "online": ["online_offline", "online_native", "network_cards"],
     "library": ["compression", "pages", "movie"],
     "graphics": ["program", "device", "game_graphics", "frame", "draw", "pixel", "depth", "stipple", "water"],
-    "sound": ["startup", "frame", "buffer", "stream", "decoder", "effects", "sources", "mixer", "game", "processing"],
+    "sound": ["startup", "frame", "buffer", "stream", "decoder", "effects", "samples", "mixer", "game", "processing"],
     "link": ["start"],
 }
 MISSING_MAPS = ("mainmenu", "shared", "single_player_shared")      # the maps the game asks for on an empty drive
@@ -410,6 +410,8 @@ class FamilyTests:
         Return true if the test passes and false if it fails or times out.
         """
         name = folder + "-" + test
+        if name == "sound-samples":
+            name = "sound-sources"  # keep the report label and log name
         try:
             if folder != "link":
                 text = self.test_program(folder, test)

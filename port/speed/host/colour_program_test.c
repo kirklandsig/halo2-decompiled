@@ -16,8 +16,11 @@
 
    Prints "colour_program: <programs> programs, <high> that choose by the
    highest bit, <low> by the lowest, <signed> that read a signed part, <lanes>
-   lanes compared, <wrong> wrong". A second number adds to where the random ones
-   begin. */
+   lanes compared, <wrong> wrong". Each program gives 32 lanes to compare: four
+   parts of eight pixels.
+
+   Argument 1 sets the number of draws. Argument 2 selects another sequence of
+   random numbers. */
 
 #include <math.h>
 
@@ -151,7 +154,9 @@ static int test_program_of_draw(struct port_pixel_plan *plan)
 		if (port_form() == PORT_FORM_HALVES)   /* (it does four) */
 			plan->code_eight((port_vec *)(void *)s + 1, (port_vec *)(void *)got + 1);
 	}
-	/* (the plain steps read the draw's constants from the band's registers) */
+	/* The same registers by the plan's own steps. These read the draw's constants from the band's registers, which
+	   port_pixel_plan_band fills. With plan->code at NULL the combine step runs port_span_combine and not the
+	   machine code for four pixels. */
 	port_pixel_plan_band(plan, 0, &test_pixel);
 	plan->code = NULL;
 	port_wideh_combine(plan, 0, (port_wideh_vec (*)[4])(void *)s, (port_wideh_vec *)(void *)right);

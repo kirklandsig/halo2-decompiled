@@ -16,21 +16,22 @@ FIGHT_HIGH = 1.6                # maximum height difference for an enemy to coun
 # FIGHT_SEEN and at most FIGHT_STEEP times the horizontal distance.
 FIGHT_SEEN, FIGHT_STEEP = 5.0, 1.5
 FIGHT_WIDE = 0.3                # half the width of a unit
-FIGHT_LINE = 8.0                # degrees either side of the line of fire a unit at peace is kept out of
+FIGHT_LINE = 8.0                # a unit at peace within at least this many degrees of the line of fire counts as in it
 RIDER_NEAR = 5.0                # a rider further off is let be: what is fired at it goes into the vehicle
-SIGHT_EVERY = 0.4               # seconds between two questions,
-SIGHT_FAR, SIGHT_MOST = 12.0, 8     # about so many of the enemies this near,
-SIGHT_HEAD = 0.25               # each by its middle, and by a point this much over it
-SIGHT_NEAR, SIGHT_LEVEL = 1.5, 0.6  # one this near, and no more than this higher or lower, counts as seen anyway,
-SIGHT_KEPT = 1.0                # and so does one seen in the last so many seconds;
-SIGHT_OLD = 5.0                 # an older answer than this says nothing
+SIGHT_EVERY = 0.4               # seconds between two questions to the planner
+SIGHT_FAR, SIGHT_MOST = 12.0, 8     # a question names enemies this near, and so many at most
+SIGHT_HEAD = 0.25               # it asks for each enemy's middle and for a point this much over it
+SIGHT_NEAR, SIGHT_LEVEL = 1.5, 0.6  # an enemy this near and no more than this higher or lower counts as seen
+SIGHT_KEPT = 1.0                # an enemy seen in the last so many seconds still counts as seen
+SIGHT_OLD = 5.0                 # seconds after which an answer no longer says that an enemy is hidden
 
 
 class Sight:
     """The enemies, and what the planner says of each one's being in sight."""
 
     def fresh(self):
-        self.sight = {}                             # by an enemy's index: whether it is seen, and when it last was
+        self.sight = {}                             # by an enemy's index: "sees", whether the last answer had it in
+                                                    # sight; "at", when that was asked; "seen", when it last was
         self.sight_ask, self.sight_at = None, 0.0   # the question that is out; when the last was asked
         self.sights = [0, 0, 0]                     # questions asked, enemies seen, and not
 
@@ -56,8 +57,8 @@ class Sight:
 
     def in_sight(self, o):
         """Whether the enemy O counts as seen. One close by at nearly the same height always does.
-        On board with a working planner, others must have been seen recently. Elsewhere a recent sighting or no
-        current report of hiding is enough."""
+        On board a moving object (deck.py) with a working planner, others must have been seen recently. Elsewhere a
+        recent sighting or no current report of hiding is enough."""
         got = self.sight.get(o["index"])
         if o["distance"] <= SIGHT_NEAR and abs(o["height"]) <= SIGHT_LEVEL:
             return True

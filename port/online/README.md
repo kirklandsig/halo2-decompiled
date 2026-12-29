@@ -75,12 +75,13 @@ talker's place.
 | `online_native_test_server.c`, with `_posix.h`, `_windows.h` | A library that stands in for the host's sound, so no test opens a real microphone. |
 | `online_windows_test.c` | What a real Windows PC does to the host's side and Wine does not show. |
 | `network_cards_test.c` | The system takes three seconds over the list of network cards, or never answers, and the game's frames go on; a PC whose first card comes late. |
-| `voice_speakers_test_stand_in.c` | Stands in for the sound device's voice source in these programs, which link no sound device. |
+| `voice_speakers_test.h`, `voice_speakers_test_stand_in.c` | Stand in for the sound device's voice source in these programs, which link no sound device. |
 | `online_host_test.py`, `online_host_test.c` | Several copies on one PC choose their ports. |
 | `changing_network_test.py`, `.cpp`, `changing_network_test_host.c` | A network that changes, and one that a stranger fills, on made-up cards. |
 | `headset_server_test.py`, `.c`, `headset_server_test_stand_in.c`, `microphone_test.c` | A sound server that comes, goes and hangs; what the microphone takes for speech. |
 | `menu_pad_test.c` | The scripted gamepads. |
 | `online_windows_parts_test.c` | The Windows route lookup and the state a second process is given, checked on Linux with stand-in calls. |
+| `voice_codec_test.c`, `online_host_parts_test.c` | The speech codec's arithmetic; the POSIX test host's port limits and the packet trace. The first comment of each says how to build it. |
 
 | Tests of the whole game | |
 | --- | --- |
@@ -93,11 +94,11 @@ talker's place.
 | `home_network_test.py` | The networks people have at home. |
 | `system_link_game_test.py`, `.cpp` | A system link game from the lobby to its end and back. |
 | `system_link_game_test_run.h`, `_map.h`, `_end.h` | Its parts: a copy's start and frames; the frames in the map and what is checked after them; the game's end, and who leaves or comes late. |
-| `system_link_game_test_walk.h`, `_actions.h`, `_places.h`, `_kill_volumes.h`, `_seats.h`, `_seat_entry.h`, `_fire.h`, `_fire_places.h`, `_fire_pad.h`, `_voice.h`, `_mute.h`, `_voice_map.h` | What the players do there, by subject. |
+| `system_link_game_test_walk.h`, `_actions.h`, `_places.h`, `_kill_volumes.h`, `_seats.h`, `_seat_entry.h`, `_fire.h`, `_fire_places.h`, `_fire_pad.h`, `_voice.h`, `_voice_mail.h`, `_mute.h`, `_voice_map.h` | What the players do there, by subject. |
 | `system_link_game_parts_test.py`, `.cpp` | Whether that test says so when something goes wrong round it, and whether its frame is the game's. |
 | `network_away_test.py`, `poor_network_test.py` | The same game on a network that goes away, and on a slow and lossy one. |
 | `full_house_test.py`, `.cpp` | Up to 16 players on up to 16 copies, a game of any kind to its own end. |
-| `full_house_test_pad.h`, `_objective.h`, `_world.h`, `_board.h`, `_drive.h`, `_jumps.h`, `_looks.h`, `_hits.h`, `_mouse.h`, `_messages.h`, `_voice.h`, `_mute.h`, `_voice_map.h`, `_meet.h`, `_boot.h`, `_scenes.h` | Its players and what each copy writes down, by subject. |
+| `full_house_test_pad.h`, `_objective.h`, `_world.h`, `_switch.h`, `_board.h`, `_drive.h`, `_jumps.h`, `_looks.h`, `_hits.h`, `_mouse.h`, `_messages.h`, `_voice.h`, `_mute.h`, `_voice_map.h`, `_meet.h`, `_boot.h`, `_scenes.h` | Its players and what each copy writes down, by subject. |
 | `full_house_compare.py`, `full_house_compare_test.py` | Whether the copies of a full house agree; and whether that finds a fault. |
 | `full_house_plans_test.py`, `.cpp` | Whether its host and its drivers do what they are to, in a made-up world. |
 
@@ -109,6 +110,8 @@ talker's place.
 | `menu_screens.py`, `menu_copies.py`, `menu_report.py` | What is read from a copy's memory; its process and files; the summary. |
 | `menu_fight.py` | A player that fights. |
 | `menu_run_test.py` | A check of the script, with a small stand-in for Wine. |
+| `online_tools_test.py` | Checks of the menu planner, the fighter, the relay of `home_network_test.py` and `online_host_test.py`, on made-up screens, memory and packets. |
+| `system_link_command_test.py` | A check of the commands with which `system_link_test.py` starts its copies. |
 
 The console's calls are declared in `port/platform/xtl_net.h`, `xonline.h` and `xhv.h`, with what an answer must be and
 which of the game's functions decide it: read those before changing an answer. `port/link.py` takes this folder's files
@@ -129,7 +132,7 @@ the machine. Output goes to `build/port/TAG/`.
 
 | Script | What it checks | Needs |
 | --- | --- | --- |
-| `build_test.py` | Every offline answer. `--native`: the native calls on the loopback interface, the name rule, the scripted gamepads, the list of network cards from a system that is slow, and a stack overflow on each of the headset's threads. `--windows` builds them as Windows programs, with a real PC's ways; `--wine` runs them; `--windows-library ucrtbase` takes the other C library. `--cc`, `--std`, `--compiler gcc` and `--host-headers` are other ways to build. | clang; for Windows, `lld-link` and Wine's 32-bit DLLs |
+| `build_test.py` | Every offline answer. `--native`: the native calls on the loopback interface, that no host file refers to a name the game's side defines ([the name rule](docs/how_it_works.md#on-windows-the-host-side)), the scripted gamepads, the list of network cards from a system that is slow, and a stack overflow on each of the headset's threads. `--windows` builds the offline, native and network card tests as Windows programs, and `online_windows_test.c` with them, for what a real PC does and Wine does not show; `--wine` runs them; `--windows-library ucrtbase` takes the other C library. `--cc`, `--std`, `--compiler gcc` and `--host-headers` are other ways to build. | clang; for Windows, `lld-link` and Wine's 32-bit DLLs |
 | `online_host_test.py` | Two, three and four copies on one PC wait until all have chosen their ports, then take them; one that finds no ports says so once; the highest base a setting may name; what a copy says of a headset that lacks an end, and of a list of addresses or bases that it cannot read whole; and the ports that the tests take. | Linux with user namespaces |
 | `fault_report_test.py` | A fault on the main thread, on another one, and where a stack has run out: the whole-game tests report each and end with their own status. | Linux |
 | `changing_network_test.py` | 20 parts, 20 seconds: every set of ports taken, and one port of the copy's own; which card is taken; a system that takes seconds to list its cards; a VPN started after the game; whom the PC's other addresses are told; a cable out, another address, a network away for 1.5 to 13 seconds; a datagram that comes twice or to the wrong machine; a session that names no machine; floods. | Linux with user namespaces |
@@ -140,7 +143,7 @@ the machine. Output goes to `build/port/TAG/`.
 | `menu_run_test.py` | `menu_run.py --windows-desktop`: the program is found and followed on its own desktop, one that never starts ends the copy. | nothing |
 | `online_service_test.py` | The online service past start-up. | the link |
 | `system_link_test.py` | Five copies: find, stay alone, join. `--no-join` finds only. | the link |
-| `stranger_test.py` | Searches without end, noise, damaged datagrams from outside and in the members' names, and whole messages about the session from a machine outside it. 45 seconds. With `--drive-d` all but the searches in a whole match of three copies, 10 minutes, and two parts more: damaged datagrams that the game reads in the place of a member's next one, and a host that stands still for eight seconds. `--windows COPY` makes one copy a Windows program. | the link; a match: the maps; Linux with user namespaces |
+| `stranger_test.py` | Searches without end, noise, damaged datagrams from outside and in the members' names, and whole messages about the session from a machine outside it. 45 seconds. With `--drive-d` the same in a whole match of three copies, 10 minutes, and two parts more: damaged datagrams that the game reads in the place of a member's next one, and a host that stands still for eight seconds. `--windows COPY` makes one copy a Windows program. | the link; a match: the maps; Linux with user namespaces |
 | `home_network_test.py` | 21 layouts of two PCs' networks, 10 seconds each. `--windows host` or `client` makes that copy a Windows program. | the link; Linux with user namespaces and `nft` |
 | `system_link_game_test.py` | [A game](docs/tests.md#the-game-test). | the link, the maps |
 | `network_away_test.py` | A game that loses its network again and again, 90 seconds. `--how`, `--away`, `--every`, `--map-seconds` and `--expect` set how: `--how sleep` has the PC sleep, `--second-card` leaves it another card. | the link, the maps; Linux with user namespaces |

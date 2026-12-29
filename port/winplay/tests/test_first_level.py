@@ -1,6 +1,9 @@
 """port/winplay/tests/test_first_level.py checks how the automated player uses the tutorial control and
 enters trigger volumes in the first two levels. Start with device_answer_world for the control and
-volume_world_run for the walk back, the lift and the choice of the next volume."""
+volume_world_run for the walk back, the lift and the choice of the next volume.
+
+An "answer" is the part of the player that does one thing the level asks for. The view answer runs the others.
+The device answer uses the control. The volume answer walks into a trigger volume."""
 
 import math
 
@@ -119,9 +122,12 @@ def device_not_usable():
 
 @check
 def device_stands():
-    """With no forward read and the flag off the front, the flag's side fails the facing test and the stand points turn about
-    the control until one is in front. An object that is not a control is left alone: the device answer stops and the spiral
-    goes on. near_flag is how near the flag the spiral hands over."""
+    """Check how the player finds a side from which it can use the control.
+    A stand point is a place near the control where the player tries to use it. With no forward vector read, the first
+    ones are on the flag's side. When the flag is off the front, that side fails the facing test, and the stand points
+    turn about the control until one is in front.
+    An object that is not a control is left alone: the device answer stops and the spiral goes on. near_flag is how near
+    the flag the spiral hands over."""
     _, a = device_answer_world(limit=900.0, flag_side=128.0, forward=False)
     assert a.device.state == "done" and a.device.stand >= 3, (a.device.state, a.device.stand)
     w, a = device_answer_world(limit=30.0, kind=5)
@@ -160,7 +166,8 @@ def device_round_step():
 
 @check
 def device_blocked():
-    """Check the two group flags together, the device bit alone and the number of rows after a restart."""
+    """Check which flags make the control unusable: both group flags together, or the one device flag alone.
+    Also check the number of rows before and after a restart."""
     d = device.DeviceAnswer(dict(DEVICE_COLS))
     assert d.summary()["row count"] == 0 and d.usable({}) is None
     d.restart(1.0)
@@ -195,7 +202,9 @@ def volume_world_run(limit=400.0, path=((0.0, 0.0), (5.0, 0.0), (5.0, 5.0)), bef
                      global_index=43, wait_most=600.0, walked=True, next_=False, change_after=None, **world):
     """The view answer with its device answer done, and the volume answer, polled against a VolumeWorld. First the player
     walks PATH (0.3 a second, a read every 0.5 s) after standing at the places BEFORE (read before the walk test, not part of
-    its path); then the device test is answered and the volume answer takes over: (world, answer)."""
+    its path); then the device test is answered and the volume answer takes over: (world, answer).
+    With WALKED false the answer does not know when the walk began. CHANGE_AFTER is about how many seconds after the walk
+    the script global changes. NEXT_ has the answer watch the world's other volumes too, so that it can go on to one."""
     w = VolumeWorld([path[0][0], path[0][1], 1.6], **world)
     samples, t = [], 0.0
     for q in before:
@@ -377,8 +386,9 @@ def volume_carried():
 
 @check
 def volume_next():
-    """After the lift, into the nearest volume on the new floor, a nearer one on the floor left behind and one on an
-    object left out; with no other volume there the player stands."""
+    """Check which volume the player walks into after the lift.
+    It takes the nearest one on the new floor. It leaves out a nearer one on the floor below and one placed on an object.
+    With no other volume on the new floor the player stands. When another level loads, the answer stops."""
     more = [((0.5, 1.6, 0.8), 0.0, (1.0, 1.0, 2.0), VOLUME_NONE),      # 1: the floor left behind, nearer
             ((3.0, 2.0, 4.8), 30.0, (1.0, 1.2, 2.0), VOLUME_NONE),     # 2: the new floor
             ((1.0, -1.0, 4.8), 0.0, (1.0, 1.0, 2.0), 5)]          # 3: on an object
@@ -411,7 +421,7 @@ def volume_next():
 
 @check
 def volume_option():
-    """The option needs --answer-device, adds the volume's watches (the scenario's trigger
+    """--answer-volume needs --answer-device, adds the volume's watches (the scenario's trigger
     volumes, 0x44 bytes each, at +0x10c, their count at +0x108; the unit's centre; the global) and is kept in the settings."""
     from winplay.tests.test_view import read_settings
 

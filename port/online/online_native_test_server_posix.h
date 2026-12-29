@@ -40,7 +40,7 @@ struct stand_in
 	long long start;                   /* by the streams' clock */
 	unsigned long samples;             /* of every channel, read or written so far */
 	unsigned long ahead;               /* of them the ones that a device would hold ahead */
-	volatile int waits;                /* in keep_pace */
+	int waits;                         /* in keep_pace */
 	unsigned long rate, step;          /* samples a second, bytes of one sample of every channel */
 	unsigned long taken;               /* bytes written, for the log */
 	int number;
@@ -107,23 +107,36 @@ static int is_ahead(const struct stand_in *stream)
 	return stream->samples > samples_due(stream) + stream->ahead;
 }
 
+/* of each stream's samples, ahead and waits: its own thread changes them, and a test's asks for them (has_kept_pace) */
+static pthread_mutex_t stand_in_pace_lock = PTHREAD_MUTEX_INITIALIZER;
+
 /* whether the stream waits in keep_pace for a later time */
-static int has_kept_pace(void *stream)
+static int has_kept_pace(void *asked)
 {
-	return ((struct stand_in *)stream)->waits && is_ahead((struct stand_in *)stream);
+	const struct stand_in *stream = (const struct stand_in *)asked;
+	int waits;
+	pthread_mutex_lock(&stand_in_pace_lock);
+	waits = stream->waits && is_ahead(stream);
+	pthread_mutex_unlock(&stand_in_pace_lock);
+	return waits;
 }
 
-/* Waits for the stream's clock to catch up with the samples read or written.
+/* Counts samples that the stream has just read or written, and waits for its clock to catch up with them.
    The device may hold up to ahead samples per channel in advance.
    Recording passes zero because the samples must already be available. */
-static void keep_pace(struct stand_in *stream, unsigned long ahead)
+static void keep_pace(struct stand_in *stream, unsigned long samples, unsigned long ahead)
 {
 	const struct timespec pause = { 0, 2000000 };
+	pthread_mutex_lock(&stand_in_pace_lock);
+	stream->samples += samples;
 	stream->ahead = ahead;
 	stream->waits = 1;
+	pthread_mutex_unlock(&stand_in_pace_lock);
 	while (is_ahead(stream))
 		nanosleep(&pause, NULL);
+	pthread_mutex_lock(&stand_in_pace_lock);
 	stream->waits = 0;
+	pthread_mutex_unlock(&stand_in_pace_lock);
 }
 
 static int stand_in_open(struct stand_in *stream, int recording)
@@ -213,10 +226,9 @@ int pa_stream_write(void *playing, const void *data, size_t bytes, void (*releas
 	if (fwrite(data, 1, bytes, stream->file) != bytes)
 		return -1;
 	fflush(stream->file);
-	stream->samples += bytes / stream->step;
 	stream->taken += bytes;
 	/* a device holds 60 ms ahead */
-	keep_pace(stream, stream->rate * 60 / 1000);
+	keep_pace(stream, bytes / stream->step, stream->rate * 60 / 1000);
 	return 0;
 }
 
@@ -241,8 +253,7 @@ int pa_stream_peek(void *recording, const void **piece, size_t *bytes)
 	{
 		size_t got;
 		stand_in_thread_stack(stream);
-		stream->samples += stream->piece_size / stream->step;
-		keep_pace(stream, 0);
+		keep_pace(stream, stream->piece_size / stream->step, 0);
 		got = fread(stream->piece, 1, stream->piece_size, stream->file);
 		memset(stream->piece + got, 0, stream->piece_size - got);
 		stream->piece_given = 1;
@@ -267,7 +278,9 @@ typedef void stream_told(void *stream, int good, void *data);
 
 void pa_operation_unref(void *question) { (void)question; }
 
-/* its speakers: no answer, so the output plays the pair */
+/* Answers the question which speakers the default device has. The stand-in
+   describes no device and ends the answer at once (last is 1), so the sound
+   output plays in stereo. */
 void *pa_context_get_sink_info_by_name(void *connection, const char *name, sink_told *told, void *data)
 {
 	(void)name;
@@ -292,7 +305,7 @@ int pa_stream_get_latency(void *playing, uint64_t *us, int *negative)
 
 void *pa_stream_drain(void *stream, stream_told *told, void *data)
 {
-	keep_pace((struct stand_in *)stream, 0);
+	keep_pace((struct stand_in *)stream, 0, 0);
 	told(stream, 1, data);
 	return stream;
 }

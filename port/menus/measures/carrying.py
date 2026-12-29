@@ -1,5 +1,7 @@
 """Test who can carry a flag, bomb or ball and how carrying it affects play.
 
+A "thing" is a flag, a bomb or a ball, and THING is its object number. SIDE is the team that a flag or a bomb belongs
+to, NEUTRAL for one that nobody owns, or the number of a ball.
 Start with pick_up and drop_thing for taking and dropping an object.
 outlast_round checks extra time while a flag or bomb stays in play.
 run_ahead checks the speed of ordinary players, carriers and Juggernauts.
@@ -21,6 +23,7 @@ from runner.memory import read_block, read_word
 # c_juggernaut_engine::get_player_speed_multiplier reads setting 0x60
 JUGGERNAUT_SPEEDS = {0: 0.75, 1: 1.0, 2: 1.5}
 CARRIER_SPEEDS = {0: 0.75, 1: 1.0, 2: 1.25}
+# in the engine's globals, the side of each base; in the scenario, the address of its markers; the bytes of one marker
 BASE_SIDES, MARKERS, MARKER_SIZE = 0x10, 0x11c, 0x20
 # in the rules' constants (NEAR_RULES): from how far off a thing is taken
 REACH = 0xd8
@@ -46,15 +49,12 @@ def may_take(engine, side, own):
     return taken_by_team(engine, side, own)
 
 
-def pick_up(probe, seconds):
-    """Guide the player at this step's gamepad to the nearest flag, bomb or ball the player may take.
-    Check that the player picks it up, still carries it after SECONDS and has camouflage
-    only when the game type enables it for carriers.
-    After this step, {game runs N} tests the carrier's speed. Another player's {game hits N}
-    tests how much damage the carrier takes."""
+def walk_and_take(probe):
+    """Guide the player at this step's gamepad to the nearest flag, bomb or ball it may take, and have it take that.
+    Gives (the player, how near it came, whether it has the thing)."""
     most, walker = probe.now + WALK_MOST - 30, Walker(probe, probe.pad)
     take = button_for(probe, INTERACT)
-    began, near, had = probe.tick, math.inf, None
+    me, near, had = None, math.inf, None
     while probe.now < most:
         got, level, me = read_game(probe.mem, probe.at), Level(probe), player_at(probe)
         if not got or me is None or got["finish"]:
@@ -84,9 +84,20 @@ def pick_up(probe, seconds):
             probe.pad_line("up %s" % take)
         yield probe.ticks(4)
     walker.stop()
+    return me, near, bool(had)
+
+
+def pick_up(probe, seconds):
+    """Guide the player at this step's gamepad to the nearest flag, bomb or ball the player may take.
+    Check that the player picks it up, still carries it after SECONDS and has camouflage
+    only when the game type enables it for carriers.
+    After this step, {game runs N} tests the carrier's speed. Another player's {game hits N}
+    tests how much damage the carrier takes."""
+    began = probe.tick
+    me, near, had = yield from walk_and_take(probe)
     took = (probe.tick - began) / TICKS
     out = [("the carrier", "it picks the thing up",
-            "after %.0f s" % took if had else "no: %.1f from it at the nearest" % near, bool(had))]
+            "after %.0f s" % took if had else "no: %.1f from it at the nearest" % near, had)]
     if had:
         yield probe.ticks(int(seconds * TICKS))
         got, level = read_game(probe.mem, probe.at), Level(probe)
@@ -101,8 +112,8 @@ def pick_up(probe, seconds):
 
 
 def goals(probe, got, team, own):
-    """The goals of TEAM's bases (OWN), or of those of the other sides that play: [(place, radius, how far down, how far
-    up)]."""
+    """Return the goals of TEAM's own bases if OWN is true, or those of the other sides that play if it is false.
+    Each goal is (place, radius, how far it reaches down, how far it reaches up)."""
     engine, scenario = read_word(probe.mem, probe.at(ENGINE)), read_word(probe.mem, probe.at(SCENARIO))
     raw = read_block(probe.mem, engine, OWN_AT + CHARGE_AT)
     entries = read_word(probe.mem, scenario and scenario + MARKERS)
@@ -161,7 +172,8 @@ def let_fall(probe, walker, me, thing, side, units, look=lambda: False, back=Non
         if at and mine:
             spare["off"] = math.dist(at, mine[CARRIED_POSITION])
         return not state & FLAG_AWAY or spare["off"] >= units
-    # (its time stands still while somebody who may take it is near it: ctf_has_eligible_player_nearby)
+    # The player has to walk away: the seconds until the thing goes home stand still while somebody who may take it is
+    # near it (ctf_has_eligible_player_nearby).
     end = probe.now + 30
     while fell and back and probe.now < end and not gone():
         mine = level.carried(unit_of(probe, me))
@@ -262,6 +274,7 @@ class HeldRound:
         self.probe, self.level, self.thing, self.side = probe, Level(probe), thing, side
         got = read_game(probe.mem, probe.at)
         self.values, self.engine = settings_of(got)
+        # The round is due to end at the tick in due. Setting 0xa is its time limit in seconds.
         self.number, self.due = got["round"], got["began"] + int(self.values[0xa] * TICKS)
         self.reach = reach_of(probe)
         self.last = self.ended = None

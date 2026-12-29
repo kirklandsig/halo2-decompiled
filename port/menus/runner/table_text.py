@@ -8,6 +8,7 @@ from runner.run_report import level_mark_words
 from runner.screens import row_words
 from runner.session import slots_words
 
+# Each level start gets a label here. In run_report.level_mark_words the same reasons complete a sentence.
 HOW_COUNTED = {"tick back": "its tick count gone back: the last level's end not seen",
                "restored": "its tick count gone back: the state saved at its start restored",
                "seen": "the time globals seen set up"}
@@ -46,6 +47,7 @@ def run_lines(data, after_mark):
     lines = ["reached: %s frames presented (the last at %.1f s of the run), run read until %.1f s" % (
         reached.get("frames", "?"), reached.get("frames_last_changed") or 0, reached.get("seconds") or 0)]
     if speed:
+        # Keep the label in step with the cutoff passed to frame_rate in tables.table_data.
         lines.append("speed from 100 s on: %.1f frames a second (%d in %.0f s), and %.1f s at the longest without a new "
                      "one" % (speed["frames"] / speed["seconds"], speed["frames"], speed["seconds"], speed["longest"]))
     if data.get("no films"):
@@ -98,15 +100,19 @@ def reading_lines(data):
 
 
 def press_lines(row, names, reads):
-    """One press. READS: whether the runner read what the game took."""
+    """Return the table's lines for one press, whose data is ROW. NAMES are the screens' names.
+    READS tells whether the runner saw the game read any button. Without it the line on the game's read is left out."""
     expected, frame = row["expected"], row["frame"]
     lines = ["  line %-3s %7s  %-24s expected %-5s %-3s | before: %s" % (
         row["line"], "%.1f s" % row["run second"] if row["run second"] is not None else "?", row["step"],
         expected if expected in (None, "any") else "0x%x" % expected, row["as expected"], row["screen before"])]
     more = []
-    if row.get("row") or row.get("expected row"):
-        more.append("focus: %s%s" % (row_words(*row["row"]) if row.get("row") else "no row read", "" if not row.get(
-            "expected row") else ", expected %s: %s" % (row_words(*row["expected row"]), row["row as expected"])))
+    focus, wanted = row.get("row"), row.get("expected row")
+    if focus or wanted:
+        words = row_words(*focus) if focus else "no row read"
+        if wanted:
+            words += ", expected %s: %s" % (row_words(*wanted), row["row as expected"])
+        more.append("focus: " + words)
     if reads:
         more.append("game: %s" % read_words(row.get("read"), names))
     more.append("after: %s%s" % (row["screen after"], "" if row.get("saves after") is None else

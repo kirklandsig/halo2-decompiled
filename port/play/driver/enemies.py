@@ -13,8 +13,7 @@ import struct
 from driver import levels, watches
 from driver.geometry import box_at, half_turn, heading
 from driver.levels import later, level3, level4, level6, level7
-from driver.objects import (INDEX_MASK, NONE, PARENT, POOL_HEADER, POSITION_SIZE, WORLD_MIDDLE, has_parent,
-                            strictly_inside_world, valid_place)
+from driver.objects import NONE, PARENT, POSITION_SIZE, WORLD_MIDDLE, has_parent, strictly_inside_world, valid_place
 from driver.watches import triple
 
 Actor = collections.namedtuple("Actor", "record squad team place sight left rides", defaults=(None, None, False))
@@ -26,7 +25,7 @@ UNSEEN = 45                 # ticks an enemy must not have seen the unit before 
 IDLE = 300                  # ticks with nobody to go to before those left alone are enemies again
 AT_ITS_BACK = 5.0           # one so near that hits the unit is never left alone
 KNOWN_MOST = 4096           # more than the actors can know of
-HALF_HIGH = 0.35            # how far over its place the middle of a unit is
+HALF_HIGH = 0.35            # how far under its middle the place of a unit that sits is put (standing: geometry.UNIT_MIDDLE)
 # What is left of a body that a script protects from death (k_vitality_floor_threshold in src/object_vitality_floor.cpp)
 VITALITY_FLOOR = 0.0002
 
@@ -35,8 +34,9 @@ class Enemies:
     """The actors as the driver sees them."""
 
     def actors(self, tick, reads, pos, fw):
-        """The game's actors, in s["actors"], a swarm's creatures one by one, and whether the unit has been hit. Every
-        150 ticks and at a loss of more than 0.02 of the shield the log tells who is near."""
+        """Read the game's actors into s["actors"], a swarm's creatures one by one, and see whether the unit has been hit.
+        This also calls weapon_in_hand, which can change the weapon. Every 150 ticks and at a loss of more than 0.02 of
+        the shield the log tells who is near."""
         s, own, sights = self.s, reads.get(watches.TEAM), self.sights(reads)
         s["actors"] = self.read_actors(reads, sights) + self.swarmers(reads, sights)
         if any(self.sees(a) for a in self.foes(pos, 12.0)):
@@ -65,11 +65,7 @@ class Enemies:
 
     def actor_unit_address(self, reads, a):
         """Where the record of an actor's unit lies in the game's memory, or None."""
-        unit, pool = reads.get(watches.actor_specs(a.record).unit), reads.get(watches.POOL)
-        if not isinstance(unit, int) or not isinstance(pool, int):
-            return None
-        head = self.memory(pool + POOL_HEADER.size * (unit & INDEX_MASK), POOL_HEADER.size)
-        return POOL_HEADER.unpack(head)[-1] if head else None
+        return self.record_address(reads, reads.get(watches.actor_specs(a.record).unit))
 
     def world_middle(self, address):
         """The center of the unit whose record lies at an address, in the world, or None. A unit that sits in something has
@@ -109,8 +105,9 @@ class Enemies:
         return got
 
     def hit(self, tick, pos):
-        """A loss of more than 0.002 of shield or body since the last reading is a hit, taken for the nearest enemy's
-        that sees the unit. One left alone is an enemy again by it, if near. True for a shield loss over 0.02."""
+        """Record a hit on the unit since the last reading, in s["hit_at"] and s["hit_by"]. Return True if it took more
+        than 0.02 of the shield. A loss of more than 0.002 of shield or body is a hit, taken for the nearest enemy's
+        that sees the unit. One left alone is an enemy again by it, if near."""
         s, now = self.s, self.s.get("vitality")
         was = s.get("vitality_before")
         if now is None:

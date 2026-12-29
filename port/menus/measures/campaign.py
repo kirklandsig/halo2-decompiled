@@ -27,7 +27,8 @@ SUBTITLE_TIMEOUT_SECONDS = 120
 SKIP_TIMEOUT_SECONDS = 230
 CHECKPOINT_TIMEOUT_SECONDS = 220
 LEVEL_TIMEOUT_SECONDS = 200
-# (text_set_color darkens a colour that is brighter than 0.68 in all three parts)
+# The color of a subtitle as it is drawn. Where all three parts of a color are above 0.68, text_set_color scales them
+# until the smallest is 0.68.
 LINE_COLOUR = tuple(x * 0.68 / 0.76078433 for x in (0.76078433, 0.92941177, 1.0))
 
 
@@ -52,7 +53,8 @@ def saved_at(state):
 
 
 def remember(kept, state, tick):
-    """Keeps where a level stands, for the steps that go back to it: its save's tick, and the TICK it is at."""
+    """Keep in KEPT where a level stands, for the steps that go back to it. "save" is the tick of its last save or 0,
+    "saved" is whether it has one, and "tick" is the TICK the level is at."""
     kept.update(map=state[0], difficulty=state[1], save=saved_at(state), tick=tick, saved=state[2])
 
 

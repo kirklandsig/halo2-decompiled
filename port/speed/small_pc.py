@@ -57,7 +57,7 @@ def environment(args, folder, windows, base=None):
     env = launch.environment(args.root or os.path.join(folder, "root"), launch.script_path(args.script), args.data, args.xbe,
                              args.graphics, spelled=spelled, base=base)
     if args.root:
-        env["HALO2_PORT_KEEP_COPIES"] = "1"     # (a start else takes the copy of the menu's map away)
+        env["HALO2_PORT_KEEP_COPIES"] = "1"     # Otherwise each start makes the copy of the menu's map invalid.
     if not args.plain:
         env["HALO2_PORT_GRAPHICS_TIMES"] = spelled(os.path.join(folder, TIMES))
     if windows:
@@ -66,8 +66,8 @@ def environment(args, folder, windows, base=None):
                     (";vulkan-1=n" if args.graphics == "quiet" else ""),
                     "HALO2_PORT_WINDOWS_SECONDS": "%d" % args.seconds})
         if args.processors:
-            # Wine tells the program of every processor the host has, held to a few or not; a PC with so many
-            # processors would say so many
+            # Wine reports all of the host's processors, even to a run that is held to a few. Give the drawing the
+            # number that a PC with so few would report.
             env["HALO2_PORT_RASTER_THREADS"] = "%d" % args.processors
     env.update(launch.settings(args.env))
     return env
@@ -75,7 +75,11 @@ def environment(args, folder, windows, base=None):
 
 class Watch:
     """The looks at a run while it goes, one a second into looks.tsv: its frames, its processors, its memory. COUNTER:
-    the address of the program's count of frames, where the device writes no times."""
+    the address of the program's count of frames, where the device writes no times.
+    The columns are the "seconds" into the run and the "frames" so far, then cumulative processor times in seconds:
+    "ran" is the game's threads at work, "waited" the same threads ready without a processor, "busy" all programs on
+    the held processors, "main" the game's main thread. "memory" and "addresses" are the MiB in memory and the MiB of
+    address space. "load" is the host's."""
 
     COLUMNS = ("seconds", "frames", "ran", "waited", "busy", "main", "memory", "addresses", "load")
 

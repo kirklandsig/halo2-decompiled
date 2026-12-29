@@ -4,6 +4,18 @@
    graphics_combiners_eight.c use a plan made once per draw. The plain way
    supplies the reference results for checking them.
 
+   A program has up to eight general stages and a final combiner. A general
+   stage reads four inputs, A, B, C and D, once for color and once for alpha.
+   It makes the products AB and CD and a third result: their sum, or the one of
+   the two that R0's alpha selects (the multiplexer). Each result can go to a
+   register. A general stage's input byte holds the register in bits 0 to 3,
+   the choice of its alpha in bit 4 and the mapping in bits 5 to 7.
+   The final combiner gives A * B + (1 - A) * C + D as the color and its input
+   G as the alpha. Its inputs A to D can also read V1 + R0 and E * F.
+   V0 and V1 are the vertex colors, T0 to T3 the texture stages' results and
+   C0 and C1 the constants. R0 starts with T0's alpha. The PORT_REG_ names in
+   graphics_plan.h give the registers' numbers.
+
    What the game's code shows:
    - interface_quad_set_material's words for the text (two stages:
      the texture times a constant, then times the vertex colour; the final
@@ -65,8 +77,10 @@ static inline __attribute__((always_inline)) int port_r0_selects_cd(float alpha,
 	return mux_msb ? (byte & 0x80) != 0 : (byte & 1) != 0;
 }
 
-/* Both halves read the same registers. Keep the results until both
-   calculations finish, then write colour before alpha. */
+/* A stage's alpha results and the registers they go to (0 for none).
+   The color half and the alpha half read the same registers. So the results
+   are kept until both calculations finish, then color is written before
+   alpha. */
 struct port_alpha_out
 {
 	float ab, cd, sum;
@@ -117,8 +131,8 @@ static inline __attribute__((always_inline)) port_vec port_vmap(port_vec value, 
 	}
 }
 
-/* The register's colour, or its alpha in every
-   part when bit 4 is set */
+/* Map the register's color, or its alpha in every part when bit 4 is set,
+   into a color input. */
 static inline __attribute__((always_inline)) port_vec port_vinput(float const registers[16][4], unsigned byte)
 {
 	unsigned reg = byte & 15;

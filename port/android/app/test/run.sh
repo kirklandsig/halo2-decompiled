@@ -12,8 +12,8 @@ sdk="$platform/android.jar"
 gamepads="java/Pad.java java/Slots.java java/Pushes.java java/PadList.java java/Touch.java java/ButtonChoice.java
     java/ConsoleButton.java"
 # The player's choices on the settings page.
-choices="java/PictureChoice.java java/ShadingChoice.java java/SecondCoreChoice.java java/ControllerChoice.java
-    java/TouchChoice.java java/TiltChoice.java"
+choices="java/PictureChoice.java java/LanguageChoice.java java/ShadingChoice.java java/SecondCoreChoice.java
+    java/ControllerChoice.java java/TouchChoice.java java/TiltChoice.java"
 if test -f "$platform/data/api-versions.xml"; then
     python3 test/api.py "$out"
     # The two pages. The one of the controller's buttons has stand-ins for its window and for the controller.

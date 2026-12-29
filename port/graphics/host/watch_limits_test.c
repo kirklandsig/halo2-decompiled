@@ -1,7 +1,13 @@
-/* Check limits and failure paths of the Vulkan watch without submitting work.
+/* Check limits and failure paths of the Vulkan watch without submitting work to a card.
+   The watch (vulkan_watch.c) stands in for the Vulkan loader. It forwards the backend's calls
+   and reports those that break a rule.
    Start with main for the checks on cards, memory, fences, buffer accesses,
    barriers, copies, submissions and shaders that read the images their own pass draws into.
    The report checks cover deliberately invalid calls.
+
+   Handles are small numbers the tests choose. A number with no live object stands for a missing one.
+   submissions_end(submission_recorded++) finishes the current submission. It discards the
+   accesses recorded so far and starts the next submission.
 
    The test supplies the driver calls it uses, so it can run even if the watch finds no 32-bit loader.
    port/graphics/alone_tests.py builds and runs it. Run it with the WATCH_ settings unset. */
@@ -71,7 +77,9 @@ static void test_requirements(VkDevice device, uint64_t handle, VkMemoryRequirem
 	m->memoryTypeBits = 0xff;
 }
 
-/* Use the same handle for an image and a buffer to catch a lookup by the wrong kind. */
+/* Check that the watch narrows the driver's memory types to the simulated ones and records each resource's requirements.
+   It uses the memory types that test_card_limits leaves set, then turns the simulation off.
+   The image and the buffer have the same handle to catch a lookup by the wrong kind. */
 static void test_recorded_requirements(void)
 {
 	struct object *image = object_make(IMAGE, 1), *buffer = object_make(BUFFER, 1);
@@ -241,7 +249,9 @@ static void test_copy_from_image(VkCommandBuffer c, VkImage i, uint32_t layout, 
 	downloads++;
 }
 
-/* A missing end stops either direction. A stencil byte needs four-byte alignment and a float vector needs sixteen. */
+/* Check copies between a buffer and an image in both directions. A missing end stops the copy.
+   A misaligned offset is only reported, and the copy still reaches the driver.
+   A stencil byte needs four-byte alignment and a float vector needs sixteen. */
 static void test_watch_copies(void)
 {
 	struct object *buffer = object_make(BUFFER, 1), *image = object_make(IMAGE, 1);
@@ -262,7 +272,7 @@ static void test_watch_copies(void)
 	image->layout = VK_IMAGE_LAYOUT_GENERAL;
 	region.imageExtent.width = region.imageExtent.height = region.imageExtent.depth = 1;
 	region.imageSubresource.layerCount = 1;
-	image->depth = 1;
+	image->depth = 1;   /* a flag: the format has depth */
 	image->format = VK_FORMAT_D24_UNORM_S8_UINT;
 	region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_STENCIL_BIT;
 	region.bufferOffset = 1;
@@ -369,7 +379,8 @@ static void test_copy_image(VkCommandBuffer c, VkImage source, uint32_t from, Vk
 {
 }
 
-/* Both kinds of copy must report the same unwritten source. */
+/* Copy from an image that nothing was written to, once into an image and once into a buffer.
+   Both kinds of copy must report the same unwritten source. test_limit_reports checks that report. */
 static void test_unwritten_image(void)
 {
 	struct object *src = object_make(IMAGE, 1), *dest = object_make(IMAGE, 2);
@@ -391,7 +402,10 @@ static void test_unwritten_image(void)
 	object_drop(MEMORY, 1);
 }
 
-/* Reject an overflowing range and an index equal to the pool size before forwarding any command. */
+/* Check that the watch rejects queries outside their pool or of a missing pool before forwarding any command.
+   One range overflows 32 bits and one index equals the pool size.
+   Then ask for a descriptor set when the pool has room for neither its descriptors nor the set.
+   test_limit_reports checks the reports. */
 static void test_pool_bounds(void)
 {
 	VkDescriptorSetLayout layout = 1;
@@ -442,7 +456,8 @@ static void test_submission_limit(void)
 	object_drop(COMMANDS, 2);
 }
 
-/* Read the watch's report after each group of checks. */
+/* Make the watch write its report, then read the file at path into text, at most size - 1 bytes.
+   Leaves text empty if the file cannot be opened. Use it after each group of checks. */
 static void test_read_report(char const *path, char *text, size_t size)
 {
 	FILE *file;
@@ -457,7 +472,8 @@ static void test_read_report(char const *path, char *text, size_t size)
 	}
 }
 
-/* Check the diagnostics from the deliberately invalid operations in this run. */
+/* Check the reports from the deliberately invalid fence operations and copies.
+   The six kinds found here must be all there are, so the tests main runs before this one may cause no others. */
 static void test_watch_reports(char const *path)
 {
 	char text[2048];
@@ -602,8 +618,10 @@ static VkResult test_shader_module(VkDevice device, VkShaderModuleCreateInfo con
 	return VK_SUCCESS;
 }
 
-/* Fill both tables of the watch and offer each one entry more. It keeps 32 read-only members, so the last of block 8's 33
-   counts as writable, and it leaves out block 9. */
+/* Check that the watch's two tables for a shader stop at their limits of 8 buffer blocks and 32 read-only members
+   (struct shader_read in vulkan_watch_shaders.c). The shader has one more of each. So the last of block 8's 33 members
+   counts as writable, and block 9 is left out.
+   The first word of a SPIR-V instruction has its length in words in the high half and its number in the low half. */
 static void test_shader_capacity(char const *path)
 {
 	enum { ENTRY = 15, STRUCTURE = 30, MEMBER_DECORATE = 72, BUFFER_BLOCK = 3, NON_WRITABLE = 24,

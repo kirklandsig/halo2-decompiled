@@ -39,9 +39,10 @@ LOOK_LET_GO = 1.5               # a held trigger is let go for one read after so
 LOOK_TOLD = 1.0                 # seconds between two rows of the report about it
 PULL_QUICK = 8                  # one pull in so many ticks for a weapon that fires at each
 PULLS_AHEAD = 3                 # the pulls written ahead
-ENEMY_FAST = 8.0                # an enemy's step quicker than this is none: it is another place of its
-# a grenade goes at an enemy with much of its shield, or with another by it, no nearer than this (on board: DECK) and with no
-# unit at peace by it; so many a fight, so many seconds apart
+ENEMY_FAST = 8.0                # an enemy's step at this speed or more is no walk: it is left out of the estimate
+# Throw a grenade at an enemy that has much of its shield, or another enemy within THROW_CROWD of it. It has to be at
+# least THROW_NEAR away, on board THROW_DECK, with no unit at peace within THROW_ALLY of it. Throw at most THROWS a
+# fight, THROW_EVERY seconds apart.
 THROWS, THROW_EVERY = 3, 5.0
 THROW_NEAR, THROW_DECK, THROW_CROWD, THROW_ALLY = 2.8, 4.5, 2.0, 3.0
 
@@ -53,7 +54,8 @@ def aim_offsets(eye, target, yaw, pitch):
 
 
 class Aim:
-    """The aim by the look rule, and the trigger that goes with it."""
+    """The aim by the look rule, and the trigger that goes with it.
+    A part of level.LevelAnswer. What self has that this file does not set comes from the rest of that class."""
 
     def fresh(self):
         self.rule, self.rule_at = None, None        # the rule, and when it was read
@@ -127,6 +129,7 @@ class Aim:
         """Replace the pending aim and trigger commands for the shot (fight.py).
         Predict where the enemy moves during the push and subtract the turn still due
         from the previous push. Schedule fire if the aim and weapon allow it.
+        NOW is the host's clock, by which the pad's lines are timed. SECOND is the run's second, by which readings are.
         Return True because this step handles the fight for this reading."""
         fight, enemy, eye, rule = self.fight, shot.enemy, reading["point"], self.rule
         (pitch, yaw), seen = angles(reading["direction"]), now - max(0.0, second - reading["second"])

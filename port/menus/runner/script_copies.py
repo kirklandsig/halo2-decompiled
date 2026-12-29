@@ -22,6 +22,7 @@ def write_if_changed(path, text):
 # pace FACTOR scales waits in seconds by the same factor in every script so the copies of a group keep their order.
 # The presses, screens and rows are the script's own. Scale holds down to PACE_HOLD seconds at most and leave
 # shorter holds at their original duration before rounding. Round times and holds to two decimal places.
+# PACE_LEAST is the smallest FACTOR that --pace takes.
 # PACE_ROOM reserves time at every pace for the game's own waits (a countdown, a level's load, the finish countdown).
 PACE_LEAST, PACE_HOLD, PACE_ROOM = 0.05, 2.0, 45.0
 DEFAULT_HOLD_SECONDS = 0.5  # PORT_SCRIPT_DEFAULT_HOLD in port/runtime/gamepad_script_lines.h
@@ -48,9 +49,10 @@ def pace_line(line, pace):
 
 
 def pace_copy(path, pace, out_dir, reads=False):
-    """A copy of the script in OUT_DIR, line for line, at PACE, its time limit at PACE too with PACE_ROOM more. With
-    READS the runner makes the script's readings: one in a game ({game ...}) walks and fights as long as the game takes
-    for it, whatever the pace, so such a path keeps its limit."""
+    """Write a copy of the script to OUT_DIR, line for line, with its waits at PACE. Return the copy's path.
+    The time limit is scaled by PACE too and gets PACE_ROOM seconds more.
+    READS tells that the runner takes the measurements that the steps ask for. One in a game ({game ...}) walks and
+    fights as long as the game takes for it, whatever the pace, so a script with such a step keeps its limit."""
     os.makedirs(out_dir, exist_ok=True)
     copy = os.path.join(out_dir, os.path.basename(path))
     with open(path) as f:

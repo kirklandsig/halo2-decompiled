@@ -270,7 +270,8 @@ static bool objective_goal(long player, real *place, bool another)
 	return false;
 }
 
-/* the game's (or the round's) last seconds. Where the variant allows overtime,
+/* True in the last five seconds of the game or of its round. It is always false
+   outside scene 0 and without a PORT_TEST_TIME_LIMIT above 0. Where the variant allows overtime,
    a flag or a bomb carried, fought over or armed holds the clock at its last five seconds
    (ctf_update_overtime_eligibility 0x2431a0, get_round_ticks_remaining
    0x241320), and it is fought over while a player who could take it is near, at
@@ -321,7 +322,8 @@ static long objective_fights(long player, const real *at, real margin, real *apa
 	return NONE;
 }
 
-/* what holds the clock, for the output */
+/* Prints the ticks left and what can hold the clock: where each flag or bomb is, who
+   carries it, and which players are near enough to take one. */
 static void objective_says_what_holds(void)
 {
 	s_game_engine_object_entry *things;
@@ -342,20 +344,20 @@ static void objective_says_what_holds(void)
 	printf("\n");
 }
 
-/* how many territories there are, */
+/* Returns how many territories there are, TERRITORIES at most. */
 static long objective_territories(void)
 {
 	long count = *(short *)(objective_state() + TERRITORY_COUNT);
 	return count < 0 ? 0 : count > TERRITORIES ? TERRITORIES : count;
 }
 
-/* the map's marker of one, */
+/* Returns the number of the map's marker for a territory, or NONE. */
 static short objective_territory_marker(long territory)
 {
 	return ((short *)(objective_state() + TERRITORY_MARKERS))[territory];
 }
 
-/* and the player who holds it, or NONE */
+/* Returns the slot of the player who holds a territory, or NONE. */
 static long objective_holder(long territory)
 {
 	return objective_player_of(((long *)(objective_state() + TERRITORY_HOLDERS))[territory]);
@@ -481,8 +483,9 @@ static bool objective_things_pad(long local, long player, const real *at, unsign
 	return true;
 }
 
-/* who stands still does so for OBJECTIVE_STILL at most, and then runs for
-   OBJECTIVE_RUN: whether it still stands */
+/* Returns true while the player is to stand still. still says whether it has a
+   reason to. It stands for OBJECTIVE_STILL at most, and then runs for
+   OBJECTIVE_RUN. */
 static bool objective_still_stands(long local, bool still, unsigned int now)
 {
 	if (still && !objective_still_from[local])
@@ -592,8 +595,10 @@ enum { SEARCH_DIRECTIONS = 16 };
 static const double SEARCH_FULL_TURN = 6.2831856;
 static const double SEARCH_ANGLE = SEARCH_FULL_TURN / SEARCH_DIRECTIONS;
 
-/* a place on the ground so far from another, and not much higher or lower, in
-   sight of it and not in a place that kills */
+/* Looks for a place on the ground at the level distance apart from middle, in sight
+   of it and not in a place that kills. Returns true if it finds one and writes it to
+   place. The place is less than height above or below middle. turn chooses the
+   direction in which the search begins. */
 static bool objective_in_sight(const real *middle, long turn, real apart, real height, real *place)
 {
 	enum { START_STRIDE = 5 };  /* advance the starting direction each turn */
@@ -734,9 +739,9 @@ static void objective_note(long key, long value)
 	objective_notes[objective_note_count++].value = value;
 }
 
-/* whether there is ground no deeper than that below a thing, which is not in
-   its own way. It looks from 0.1 above the thing down, since a ledge that it falls
-   past is above it (ground_at looks from one above) */
+/* Returns true if there is ground at most depth below the place x, y, z. The ray
+   ignores the object thing. It looks from 0.1 above the place down, since a ledge
+   that a thing falls past is above it (ground_at looks from one above) */
 static bool ground_below(long thing, real x, real y, real z, real depth)
 {
 	point3f from;

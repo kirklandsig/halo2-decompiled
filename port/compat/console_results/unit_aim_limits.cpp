@@ -66,7 +66,8 @@ static void port_test(void)
 		    { 0xbf4e9de0, 0x3e708738, 0xbe635a48, 0x3f467fe6 }, { 0x3f5d0100, 0x3effa782, 0x3d966921 } },
 		  { 0x3f5b0d83, 0x3e810f8c, 0x3ee7691d } }
 	};
-	/* In the first two cases one of the two angles is within its limits and stays as it was measured. The port adds the
+	/* How many steps of the last digit each number may differ by, in every build. In the first two cases one of the two
+	   angles is within its limits and stays as it was measured (unit_vector_to_frame). The port adds the
 	   three products of that measurement as the source has them and the console in another order. The other angles come
 	   from the limits, and with them the direction is the console's bit by bit: unit_direction_from_frame_angles rounds
 	   nothing on the way. */

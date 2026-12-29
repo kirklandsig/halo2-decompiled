@@ -1,15 +1,15 @@
-# port/menus/scripts/rules-seats-on.txt: a scripted gamepad (port/runtime's
-# format) for the setting that lets who carries a ball, a flag or a bomb drive,
-# turned on: one player and a variant of each of the three types. In each game
-# the player picks the thing up, goes to the nearest vehicle and tries to get
-# into its driver's seat, with the thing. The pause screen ends each game. The
-# list of types opens on the type of the last variant, which the game finds by
-# its name: each type's first new variant has the same one, so that is always
-# the first of the three types. Each step's comment names the screen the press
-# is meant for and, in brackets, the screen id the game source gives it, with
-# the row in focus; what stands in braces is a reading the runner makes before
-# the step (port/menus/README.md). Needs the player's executable for the
-# physics library's start-up values.
+# Check that a player can drive while carrying a ball, flag or bomb.
+# With --ready, {variant puts ...} writes settings before B saves each variant.
+# The first pair enables driving (1) for the ball carrier (0x2e), flag
+# carrier (0x39) or bomb carrier (0x42). Keep the steps in sync with
+# rules-seats-off.txt, which changes only these three values.
+# The lobby reopens the list of types on Oddball (row 3). All three variants
+# share a name, so the search for the last variant finds Oddball first.
+# Before the taps, {game takes 3} uses the gamepad to pick up the object
+# and {game boards 8} tries up to eight times to drive a nearby vehicle.
+# The carrier must reach the driver's seat with the object still in hand.
+# The pause screen ends each game. Brackets give the screen ID and focused row.
+# Needs the player's executable for the physics library's start-up values.
 # menus: --seconds 2000 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

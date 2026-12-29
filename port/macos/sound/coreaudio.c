@@ -117,7 +117,7 @@ unsigned sound_coreaudio_speakers(void)
     for (UInt32 i = 0; i < streams->mNumberBuffers; ++i)
         channels += streams->mBuffers[i].mNumberChannels;
     free(streams);
-    if (channels < sound_output_most)
+    if (channels < sound_output_most_channels)
         return 2;
     /* six wires are not yet six speakers: the layout has to name a centre and a low frequency */
     AudioChannelLayout *layout = whole_property(device, kAudioDevicePropertyPreferredChannelLayout, &size);
@@ -136,7 +136,7 @@ unsigned sound_coreaudio_speakers(void)
                        tag == kAudioChannelLayoutTag_MPEG_7_1_A || tag == kAudioChannelLayoutTag_MPEG_7_1_C;
     }
     free(layout);
-    return centre && low ? sound_output_most : 2;
+    return centre && low ? sound_output_most_channels : 2;
 }
 
 /* What the device itself holds back, in the output's frames. */
@@ -248,7 +248,7 @@ int sound_coreaudio_open(void)
         queue = NULL;
         return 0;
     }
-    if (width == sound_output_most) {
+    if (width == sound_output_most_channels) {
         /* L R C LFE Ls Rs, which is output.h's order */
         AudioChannelLayout layout = {.mChannelLayoutTag = kAudioChannelLayoutTag_MPEG_5_1_A};
         if (calls.set(queue, kAudioQueueProperty_ChannelLayout, &layout, sizeof(layout)))

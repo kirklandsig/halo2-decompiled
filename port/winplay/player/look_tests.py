@@ -207,7 +207,8 @@ class LookTests:
 
     def judge_look(self, t, after, row):
         """Records whether the tap answered a look test and learns from the camera when available.
-        Returns the delay in seconds before tap_over scales it by the player's pace."""
+        Unless the test passed the normal way, the next tap is one read long and comes after a longer delay, even when
+        the view moved. Returns the delay in seconds before tap_over scales it by the player's pace."""
         row["what"] = "look test %d: the view %s, %d reads" % (t["answers"] + 1, "up" if t["want"] > 0 else "down", t["reads"])
         row["answered"] = self.answers > t["answers"]
         if row["answered"]:

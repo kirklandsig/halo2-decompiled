@@ -362,7 +362,9 @@ INTO_THE_WALL = {"way": [[4.0, 0.5, 0.8, "walk"]]}
 
 
 def pocket_run(answers, begun=None, box=POCKET_BOX, stub=WaysStub, cell=0, **kw):
-    """The pocket with a planner that gives ANSWERS: the ways asked for, the world, the level answer."""
+    """Run the player in the pocket with a planner of the class STUB that gives ANSWERS in turn.
+    BEGUN, if given, receives each level answer just after its planner is set.
+    Return the requests for ways, the world and the level answer."""
     planner = stub(answers)
     w, a = with_planner(planner, lambda: level_world_run(limit=400.0, boxes={9: box}, waits=(9,), kind=WallWorld, walls=POCKET,
                                                          cell=cell, **kw), begun)
@@ -501,8 +503,9 @@ DETOUR_LINE = [[1.0, 0.0], [3.0, 0.0], [5.0, 0.0], [5.6, 2.0], [6.0, 4.0], [9.0,
 
 
 def detour_run(tell, more_walls=(), limit=300.0):
-    """The unit on that way, with a crate read at the first wall and a planner that answers a request by TELL(request, its
-    number), a way or None: the ways asked for, the world, the level answer."""
+    """Run the player on the way DETOUR_LINE to volume 9, with a crate at the first wall.
+    The planner answers a request by TELL(request, its number): a way, or None for no way.
+    MORE_WALLS are added to DETOUR_WALLS. Return the requests for ways, the world and the level answer."""
     class TellStub(WaysStub):
         def answer(self, number):
             way = tell(self.requests[number - 1], number)

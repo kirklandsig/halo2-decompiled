@@ -8,6 +8,8 @@ from runner.screens import state_at
 # --draw-frames: port/graphics' setting for which frames are drawn (port/graphics/docs/measuring.md),
 # and the longest time between two drawn frames the runner takes
 DRAW_FRAMES, DRAW_FRAMES_MOST = "HALO2_PORT_DRAW_FRAMES", 5.0
+# the screen's number in the name of a kept picture that shows the level itself, with no menu open
+NO_SCREEN = 0
 
 
 def frame_counts(data):
@@ -84,7 +86,9 @@ class FrameReader:
 
 
 def frames_presented(path):
-    """port/play's progress.tsv (link.py reads the counters every 0.1 s): [(second, frames presented)]."""
+    """Reads a run's progress.tsv at PATH: [(second, frames presented)] in the file's order, or [] without a file.
+    It is port/play's (link.py reads the counters every 0.1 s) or, for a Windows run, port/winplay's.
+    Leaves out a row whose first two fields are not numbers."""
     rows = []
     if not path or not os.path.exists(path):
         return rows

@@ -101,8 +101,9 @@ static int port_vk_texture_may_still_be_read(struct port_vulkan_texture const *t
    what is let go has to give the program its addresses back at once.
    HALO2_PORT_VULKAN_TEXTURE_BLOCKS: a block's megabytes, 1 to 64; 0, no
    blocks; unset, 32 on a card and 0 where the processor draws */
-#define PORT_VK_BLOCKS 64
-#define PORT_VK_BLOCK_UNIT 16384u
+#define PORT_VK_BLOCK_MAX_MB 64
+#define PORT_VK_BLOCKS 64                /* the most blocks at a time */
+#define PORT_VK_BLOCK_UNIT 16384u        /* the bytes of a unit */
 static struct port_vk_block
 {
 	VkDeviceMemory memory;               /* 0: none here */
@@ -112,8 +113,10 @@ static struct port_vk_block
 } port_vk_blocks[PORT_VK_BLOCKS];
 static int port_vk_block_megabytes = -1;         /* not read yet */
 static uint64_t port_vk_block_refused;           /* failed request's second plus 1, to skip retries in that same second */
-static unsigned long port_vk_block_counts[3];    /* blocks obtained, given back, reservations for images */
-static uint64_t port_vk_second;
+enum { PORT_VK_BLOCKS_OBTAINED, PORT_VK_BLOCKS_FREED, PORT_VK_BLOCK_RESERVATIONS, PORT_VK_BLOCKS_HELD };
+/* The final count, blocks still held, is computed from the table on request. */
+static unsigned long port_vk_block_counts[PORT_VK_BLOCKS_HELD];
+static uint64_t port_vk_second;                  /* the last present's second (pipelines.h) */
 
 /* Return the configured block size in bytes, or zero when blocks are disabled. */
 static VkDeviceSize port_vk_block_bytes(void)
@@ -122,8 +125,8 @@ static VkDeviceSize port_vk_block_bytes(void)
 	{
 		char const *v = getenv("HALO2_PORT_VULKAN_TEXTURE_BLOCKS");
 		port_vk_block_megabytes = v && *v >= '0' && *v <= '9' ? atoi(v) : port_vk_processor ? 0 : 32;
-		if (port_vk_block_megabytes > 64)
-			port_vk_block_megabytes = 64;
+		if (port_vk_block_megabytes > PORT_VK_BLOCK_MAX_MB)
+			port_vk_block_megabytes = PORT_VK_BLOCK_MAX_MB;
 	}
 	return (VkDeviceSize)port_vk_block_megabytes << 20;
 }
@@ -133,11 +136,11 @@ static void port_vk_block_free(struct port_vk_block *block)
 	vkFreeMemory(port_vk_device, block->memory, NULL);
 	free(block->busy);
 	memset(block, 0, sizeof(*block));
-	port_vk_block_counts[1]++;
+	port_vk_block_counts[PORT_VK_BLOCKS_FREED]++;
 }
 
 /* frees the blocks with nothing in them, but for the first `keep` of them; says how many went */
-static int port_vk_blocks_empty(int keep)
+static int port_vk_empty_blocks_free(int keep)
 {
 	int i, gone = 0;
 	for (i = 0; i < PORT_VK_BLOCKS; i++)
@@ -175,7 +178,7 @@ static struct port_vk_block *port_vk_block_more(uint32_t kinds)
 			info.memoryTypeIndex = block->kind = i;
 			if (port_vk_piece(&info, &block->memory))
 			{
-				port_vk_block_counts[0]++;
+				port_vk_block_counts[PORT_VK_BLOCKS_OBTAINED]++;
 				return block;
 			}
 		}
@@ -216,7 +219,7 @@ static int port_vk_block_take(struct port_vulkan_texture *texture, VkMemoryRequi
 				texture->block = (unsigned)(block - port_vk_blocks) + 1;
 				texture->block_at = at;
 				texture->block_units = units;
-				port_vk_block_counts[2]++;
+				port_vk_block_counts[PORT_VK_BLOCK_RESERVATIONS]++;
 				return vkBindImageMemory(port_vk_device, texture->image, block->memory, (VkDeviceSize)at * PORT_VK_BLOCK_UNIT) ==
 					VK_SUCCESS;
 			}
@@ -234,7 +237,7 @@ static void port_vk_block_leave(struct port_vulkan_texture *texture)
 	block->taken -= texture->block_units;
 	texture->block = 0;
 	if (!block->taken)
-		port_vk_blocks_empty(1);
+		port_vk_empty_blocks_free(1);
 }
 
 void port_vulkan_block_counts(unsigned long counts[4])
@@ -242,18 +245,21 @@ void port_vulkan_block_counts(unsigned long counts[4])
 	int i;
 	pthread_mutex_lock(&port_vulkan_lock);
 	memcpy(counts, port_vk_block_counts, sizeof(port_vk_block_counts));
-	counts[3] = 0;
+	counts[PORT_VK_BLOCKS_HELD] = 0;
 	for (i = 0; i < PORT_VK_BLOCKS; i++)
-		counts[3] += port_vk_blocks[i].memory != 0;
+		counts[PORT_VK_BLOCKS_HELD] += port_vk_blocks[i].memory != 0;
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
-/* an image's memory counted with the textures' */
-static void port_vk_texture_held(struct port_vulkan_texture const *texture)
+/* Indices in port_vk_room_counts, reported after the table capacity and the number of slots reached. */
+enum { PORT_VK_PEAK_TEXTURE_BYTES, PORT_VK_TEXTURES_EVICTED };
+
+/* Add the image to the running total and record the peak in bytes. */
+static void port_vk_texture_bytes_add(struct port_vulkan_texture const *texture)
 {
 	port_vk_texture_total += texture->bytes;
-	if (port_vk_texture_total > port_vk_room_counts[0])
-		port_vk_room_counts[0] = port_vk_texture_total;
+	if (port_vk_texture_total > port_vk_room_counts[PORT_VK_PEAK_TEXTURE_BYTES])
+		port_vk_room_counts[PORT_VK_PEAK_TEXTURE_BYTES] = port_vk_texture_total;
 }
 
 static void port_vk_texture_destroy(struct port_vulkan_texture *texture)
@@ -263,12 +269,10 @@ static void port_vk_texture_destroy(struct port_vulkan_texture *texture)
 	/* nothing recorded or not finished may still read it */
 	port_vk_texture_settle(texture);
 	port_vk_texture_lets[PORT_VULKAN_SETTLES] += (unsigned long)port_vk_texture_may_still_be_read(texture);
-	if (texture->view)
-		vkDestroyImageView(port_vk_device, texture->view, NULL);
-	if (texture->image && !texture->target)
-		vkDestroyImage(port_vk_device, texture->image, NULL);
-	if (texture->memory)
-		vkFreeMemory(port_vk_device, texture->memory, NULL);
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroyImageView, texture->view);
+	if (!texture->target)   /* A target owns its image even when a texture uses it. */
+		PORT_VK_DESTROY_AND_CLEAR(vkDestroyImage, texture->image);
+	PORT_VK_DESTROY_AND_CLEAR(vkFreeMemory, texture->memory);
 	if (texture->block)
 		port_vk_block_leave(texture);
 	port_vk_texture_total -= texture->bytes;
@@ -311,7 +315,7 @@ static int port_vk_textures_release(int all)
 			port_vk_texture_destroy(&port_vk_textures[i]);
 			any = 1;
 		}
-	any += port_vk_blocks_empty(0);
+	any += port_vk_empty_blocks_free(0);
 	return any;
 }
 
@@ -355,7 +359,7 @@ static struct port_vulkan_texture *port_vk_texture_room(size_t need, uint64_t dr
 			break;
 		if (!oldest)
 			return NULL;
-		port_vk_room_counts[1]++;
+		port_vk_room_counts[PORT_VK_TEXTURES_EVICTED]++;
 		port_vk_texture_destroy(oldest);
 		if (!slot)
 			slot = oldest;

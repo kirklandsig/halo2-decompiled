@@ -1,5 +1,6 @@
-// An update of an entity's state. The game reads the whole packet before it carries out any of it, so an earlier
-// message of the same packet can remove the entity or put a larger one in its place before the update's turn comes.
+// Tests that the game leaves out an update if its entity is gone or another one has taken its place. The game reads the
+// whole packet before it carries out any of it, so an earlier message of the same packet can remove the entity or put a
+// larger one in its place before the update's turn comes.
 
 #include "../../../src/simulation_entity_table.cpp"
 #include "limits.h"

@@ -1,6 +1,7 @@
 """port/window/demo_test.py: the checks of demo.py, with stand-ins for the link and the game, so that the game is neither
 built nor run: its options and refusals, the way into the first level, which card draws, the sound's settings.
-test.py calls demo_checks."""
+test.py calls demo_checks. A check is (PASS or FAIL, "demo", what was checked). test.py counts them and prints those
+that fail."""
 
 import contextlib
 import io
@@ -44,7 +45,8 @@ def demo_environment():
 
 
 def dry_taken(p):
-    """its line on what it takes out of the run's environment"""
+    """Return the line of a dry run's output that names what demo.py takes out of the run's environment.
+    Return an empty string if there is no such line."""
     return next((line for line in p.stdout.splitlines() if "taken out of the run's environment" in line), "")
 
 
@@ -319,7 +321,8 @@ def demo_card_lists(log, env, data):
                    "game is (%s)" % (why or os.path.relpath(str(program), str(ROOT)))))
     if not program or pl.returncode:
         return checks
-    # (env has no card setting, so that demo.py's own choice shows: the program asked is given the tests' root)
+    # HALO2_PORT_ROOT, which demo_environment leaves out, is put back: the launch check of port/test_settings.py refuses
+    # a program of the build folder that starts without it. env has no card setting, so that demo.py's own choice shows
     here = dict(env, LD_LIBRARY_PATH=str(base), **{demo_drives.ROOT_SETTING: os.environ[demo_drives.ROOT_SETTING]})
     checks += demo_card_list(here) + demo_card_choice() + demo_card_runs(log, here, data, base)
     checks += demo_card_drivers(base) + demo_card_advice() + demo_card_line(base)

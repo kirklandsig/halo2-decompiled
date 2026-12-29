@@ -1,6 +1,9 @@
 /* Game threads copy the app's pad snapshots into input.c and send
    motor speeds back. A read of the first pad also picks up a tap
    during a film or a turn of the phone.
+   Begin at port_android_pads, which input.c calls from XInitDevices to
+   start the pads. XGetDeviceChanges calls port_android_changes, which
+   connects and disconnects them.
    The app can update the snapshots even while the game is loading,
    paused or shutting down. */
 #include "app_internal.h"

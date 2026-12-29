@@ -40,7 +40,7 @@ static DWORD port_write_mask(void)
 static void port_target_drawn(unsigned long pixels, int answer)
 {
 	if (answer)
-		port_visibility_draw(PORT_VISIBILITY_DRAWN, 0);
+		port_visibility_log_draw(PORT_VISIBILITY_DRAWN, 0);
 	port_target_counts.pixels += pixels;
 	port_visibility_software(pixels, answer);
 }
@@ -52,8 +52,9 @@ static void port_target_no_memory(void)
 	port_graphics_note("graphics: no memory for a draw: what it draws is missing from the picture");
 }
 
-/* a draw by the software rasteriser; the pixels drawn, 0 where the count comes later. A swizzled target is drawn
-   in a copy of its pixels in rows, which goes back to the memory in the swizzled order */
+/* Draws the list with the software rasterizer inside the rectangle AT: left, top, right and bottom, the last two
+   exclusive. Returns the pixels drawn, or 0 where the count comes later or there was no memory for the draw.
+   A swizzled target is drawn in a copy of its pixels in rows, which goes back to the memory in the swizzled order */
 static unsigned long port_target_raster(struct port_target const *target, struct port_triangle_list const *list,
 	DWORD const at[4], DWORD mask, struct port_pixel_state *pixel)
 {
@@ -88,9 +89,9 @@ static inline __attribute__((always_inline)) void port_draw_in_memory(struct por
 	port_target_counts.software_draws++;
 }
 
-/* a draw the backend did not take, by the software path in the memory (pixel: NULL for no pixel stage). The backend's
-   newer pixels come to the memory first: those of every texture the draw reads, of its target and of its depth
-   buffer */
+/* Draws in the memory, by the software path, what the backend did not take (pixel: NULL for no pixel stage). First it
+   brings the backend's newer pixels to the memory: those of every texture the draw reads, of its target and of its
+   depth buffer */
 static void port_target_software(struct port_target const *target, struct port_triangle_list const *list, DWORD const at[4],
 	DWORD mask, struct port_pixel_state *pixel)
 {
@@ -153,7 +154,8 @@ static void port_target_swap(struct port_target_list *one, struct port_target_li
 	*other = list;
 }
 
-/* 1 where some corner's w is not at or past near, a w that is NaN among them, as port_clip_w asks. With no such corner port_clip_near would give the same list back */
+/* Returns 1 when some corner's w is short of near or NaN, the same test as port_clip_w's. On 0 port_clip_near would
+   give the same list back */
 static int port_near_cut_needed(struct port_triangle const *triangles, unsigned count, float near)
 {
 	unsigned t;
@@ -164,14 +166,16 @@ static int port_near_cut_needed(struct port_triangle const *triangles, unsigned 
 	return 0;
 }
 
-/* The triangles cut as the draw's depth test asks, for both paths alike (graphics_triangles_cut.c), and how many they are
-   then; 0 in *room where there was no memory for them. By pixel->depth:
+/* Cuts the triangles as the draw's depth test asks, for both paths alike (graphics_triangles_cut.c), and returns how
+   many there are then. Sets *room to 0 where there was no memory for them, else to 1. By pixel->depth:
 
-   - 2, the test on w: at the near plane, where a corner lies short of it;
-   - 1, the test on z: at the depth's range, 0 to the largest, unless D3DRS_DEPTHCLIPCONTROL holds depths at its ends
+   - D3DZB_USEW (2), the test on w: at the near plane, where a corner lies short of it;
+   - PORT_DEPTH_WINDOW_Z (1), the test on z: at the depth's range, 0 to the largest, unless D3DRS_DEPTHCLIPCONTROL
+     holds depths at its ends
      (port_depth_culled). The game's light passes ask for the cut as they draw the casters into the shadow map
      (shadow_map_states_begin). It takes away what lies at or behind the eye too;
-   - 0, no test: at the eye's plane (w at PORT_EYE_NEAR), and a triangle with a corner of no finite place is left out.
+   - PORT_DEPTH_DISABLED (0), no test: at the eye's plane (w at PORT_EYE_NEAR), and a triangle with a corner of no
+     finite place is left out.
      The game gives many with a corner at or behind the eye, which would be drawn through infinity. */
 static unsigned port_target_cut(struct port_target_list *triangles, unsigned made, struct port_pixel_state const *pixel,
 	int *room)
@@ -355,7 +359,7 @@ static void port_target_step_corners(struct port_triangle *triangles, unsigned c
 }
 
 /* the depth bias (D3DRS_ZBIAS), which the game sets to 1 or 8 for what it lays on a surface already drawn
-   (render_device.cpp). Each step of it brings a triangle towards the eye by one step of the depth word and by the
+   (render_device.cpp). Each step of it, 16 at most, brings a triangle towards the eye by one step of the depth word and by the
    change of its depth across one pixel, so that no pixel of it lies behind the surface's, whose triangles are cut
    another way. The console's own step is not known: this one is a choice (docs/picture_rules.md). On z the corners'
    depths move; on w their w does, by a 64th at most and never past the near plane */
@@ -465,7 +469,7 @@ static enum port_draw_result port_target_dispatch(struct port_target const *targ
 		return PORT_DRAW_FALLBACK;
 	}
 	port_target_counts.backend_draws++;
-	port_visibility_draw(PORT_VISIBILITY_DRAWN, 0);
+	port_visibility_log_draw(PORT_VISIBILITY_DRAWN, 0);
 	if (done == 2)
 	{
 		/* the check wants the same draw in the memory */
@@ -713,7 +717,7 @@ static int port_target_draw_places(D3DPRIMITIVETYPE primitive, struct port_targe
 	if (!port_assemble_named(primitive, vertices->at, vertices->used, vertices->room, vertices->order, vertices->count, pixel,
 		*pixel_on, at, &named))
 		return 0;
-	port_visibility_draw(PORT_VISIBILITY_TRIANGLES, named.before_guard);
+	port_visibility_log_draw(PORT_VISIBILITY_TRIANGLES, named.before_guard);
 	port_target_counts.triangles += named.before_guard;
 	left = port_places_inside(&named);
 	if (left)
@@ -782,7 +786,7 @@ static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_target_v
 	}
 	if (port_primitive_culled(primitive))
 		made = port_cull(triangles.at, made, D3D__RenderState[D3DRS_CULLMODE]);
-	port_visibility_draw(PORT_VISIBILITY_TRIANGLES, made);
+	port_visibility_log_draw(PORT_VISIBILITY_TRIANGLES, made);
 	port_target_counts.triangles += made;
 	if (made)
 		made = port_target_cut_guard(&triangles, made);
@@ -818,7 +822,7 @@ static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_target_v
 static void port_target_draw_timed(D3DPRIMITIVETYPE primitive, struct port_target_vertices const *vertices)
 {
 	struct port_target target;
-	port_visibility_draw(PORT_VISIBILITY_GIVEN, 0);
+	port_visibility_log_draw(PORT_VISIBILITY_GIVEN, 0);
 	if (vertices->count && port_target_describe((struct D3DPixelContainer const *)port_graphics.render_target, &target))
 	{
 		port_target_draw_on(primitive, vertices, target);

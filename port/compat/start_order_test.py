@@ -34,6 +34,7 @@ from pathlib import Path
 from same_code import CONSTRUCTOR_PREFIX, elf_sections
 
 ROOT = Path(__file__).resolve().parents[2]
+# Linux's PTRACE_TRACEME, PTRACE_CONT and ADDR_NO_RANDOMIZE
 TRACE_ME, CONTINUE, NO_RANDOM_PLACES = 0, 7, 0x0040000
 BREAKPOINT = b"\xcc"
 COMPARE_BLOCK_BYTES = 4096

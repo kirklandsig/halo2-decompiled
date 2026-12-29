@@ -25,7 +25,9 @@ static bool report_pads_there(void *library)
 }
 
 /* Packs the sticks, triggers, direction pad and buttons into the pad's
-   input report. Hat 8 means no direction. Button 1 is the lowest bit. */
+   input report. A stick axis rests at 128. Hat 8 means no direction.
+   Button 1 is the lowest bit of buttons: 1 is square, 2 cross, 4 circle
+   and 8 triangle. report_buttons below has the rest. */
 static void set_report(int pad, int lx, int ly, int rx, int ry, int lt, int rt, int hat, unsigned buttons)
 {
 	const unsigned char bytes[11] = {1, (unsigned char)lx, (unsigned char)ly, (unsigned char)rx, (unsigned char)ry,
@@ -83,7 +85,9 @@ static void report_is_kept(int pad)
 		Sleep(1);
 }
 
-/* waits until a report pad's motors are at the speeds */
+/* Waits until a pad's two motors run at the given speeds, 0 to 255 each,
+   for TEST_STANDS_STILL milliseconds at most. Returns true if they have
+   those speeds when the wait ends. */
 static bool report_motors_reach(int pad, int strong, int weak)
 {
 	DWORD start = GetTickCount();
@@ -114,8 +118,10 @@ static void press_report(int pad, int copy, int stick)
 	Sleep(400);
 }
 
-/* One entry per report bit, starting at the lowest. The wired test includes the
-   microphone button. The wireless tests cover the first 14 buttons on both models. */
+/* One entry per report bit, starting at the lowest. digital is the game's
+   button bit, or 0 for none. analog is the index of the game's analog
+   button, or -1 for none. The wired test includes the microphone button.
+   The wireless tests cover the first 14 buttons on both models. */
 static const struct { unsigned short digital; int analog; const char *what; } report_buttons[] = {
 	{0, 2, "square is X"}, {0, 0, "cross is A"}, {0, 1, "circle is B"}, {0, 3, "triangle is Y"},
 	{0, 5, "the left bumper is white"}, {0, 4, "the right bumper is black"},
@@ -188,7 +194,8 @@ static void check_report_buttons(HANDLE pad)
 	TEST_CHECK("XInputGetState", "all buttons at once", good);
 }
 
-/* every step of the sticks and the triggers, the two sticks each on a way of its own */
+/* Checks all 256 values of each stick axis and each trigger.
+   read_report_step gives the two sticks different patterns. */
 static void check_report_steps(HANDLE pad)
 {
 	bool sticks = true, triggers = true;
@@ -202,7 +209,9 @@ static void check_report_steps(HANDLE pad)
 	TEST_CHECK("XInputGetState", "each of a trigger's 256 steps", triggers);
 }
 
-/* a second pad, both out, and back the other way round */
+/* Checks that a second pad gets the second port, and that both pads get
+   their own ports back when they return in the other order. Leaves only
+   the first pad plugged in. */
 static void check_report_ports()
 {
 	report_pad_in(1);
@@ -396,7 +405,9 @@ static int run_playstation_kept(const char *, void *library)
 
 /* ---- beside a gamepad of the library ---- */
 
-/* the program that shows a pad twice was there first */
+/* Checks that a pad gets no port if the library has a copy of it from the
+   start that shares its presses. The copy stands for another program that
+   shows the pad to Windows a second time. */
 static void check_twin_from_the_start()
 {
 	g_fake[0].plugged_in = 1;
@@ -476,8 +487,10 @@ static void check_friend()
 	TEST_CHECK("XGetDeviceChanges", "pressed at the same time with the sticks elsewhere, both stay where they are", nothing_changes(300));
 }
 
-/* both press the same button over and over, each at a pace of their own, as two
-   players who want a film to end; both run on besides now and then */
+/* Presses the same button on both pads over and over for nine seconds, each
+   at a pace of its own, as two players do who want a film to end. Now and
+   then both also push their left stick forward. The pauses, 50 to 139 ms,
+   come from a fixed random sequence that is the same in every run. */
 static void press_over_and_over()
 {
 	unsigned long luck = 363;
@@ -527,7 +540,9 @@ static void check_same_button()
 	changes_are(0, 2);
 }
 
-/* the first pad is shown twice from now on */
+/* Checks that a library gamepad that copies the first pad's presses takes
+   over that pad's port after enough of them. The port the copy had is then
+   empty, and the copy's motors run. */
 static void check_twin_that_comes_later()
 {
 	DWORD seen_in, seen_out;
@@ -629,9 +644,10 @@ static void check_sound_reports(HANDLE pad)
 	one.sound_only = 0;
 }
 
-/* a pad without a cable, by its number in the stand-in: read in the form it
-   begins with, then in the maker's own, into which its first motor report puts
-   it */
+/* Checks one wireless pad: its port, its input and its motors. number is its
+   place in the stand-in, and port is the game port it should get. The pad
+   begins with short reports. Its first motor report puts it into the maker's
+   own form, the long wireless reports. It is read in both. */
 static void run_wireless_pad(int number, int port)
 {
 	fake_report_pad &one = g_report_pads[number];
@@ -672,8 +688,11 @@ static void check_wireless_returns()
 	TEST_CHECK("XGetDeviceChanges", "one that is in the maker's own form already plays at once", changes_are(1, 0));
 }
 
-/* The maker's own form comes many times a second. Once it stops, the pad is out
-   of reach. */
+/* Checks a wireless pad that falls silent while its motors run. It leaves its
+   port, is sent nothing meanwhile and comes back with its motors stopped.
+   Also checks that a pending rumble is taken back when the pad leaves.
+   The maker's own form comes many times a second, so once it stops, the pad
+   is out of reach. */
 static void check_wireless_falls_silent()
 {
 	fake_report_pad &one = g_report_pads[0];
@@ -883,7 +902,9 @@ static void __cdecl report_way_out_heard(int number, int strong, int weak)
 	_flushall();
 }
 
-/* "playstation-crash": a pad's motors running as the program crashes */
+/* "playstation-crash" checks that a crash stops a pad's motors. It starts
+   them, then writes to an invalid address to trigger the crash handler.
+   The check itself is in report_way_out_heard. */
 static int run_playstation_crash(const char *, void *library)
 {
 	static XINPUT_FEEDBACK feedback;

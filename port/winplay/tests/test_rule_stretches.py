@@ -100,6 +100,15 @@ def stretches_cleared():
 
 
 @check
+def stretches_out_of_reach():
+    """An enemy that the hunt has given up does not hold the unit for the whole of CLEAR_MOST, unless it sees the unit."""
+    for sight, left, goes_on in ((0, {9: 1000}, True), (3, {9: 1000}, False), (0, {}, False), (0, {9: -900}, False)):
+        d = unit(Stretches, goal=HALL, actors=[Actor(9, 131, 3, (6.0, 0.0, 1.0), sight, 2.0)], later_left=left)
+        got = walked(d, (1001, HERE, 6082), (1001 + stretches.QUIET, HERE, 6082))
+        assert got == ["hunt", "walk" if goes_on else "hunt"], (sight, left, got)
+
+
+@check
 def stretches_awaited():
     """At volume 9075, move back and wait for the enemies, but not for armoured ones, nor where one stands. After AWAIT_MOST
     ticks, hunt until CLEAR_MOST. A unit restored beyond the waiting area continues ahead."""
@@ -120,6 +129,13 @@ def stretches_awaited():
         assert walked(held, (20000, away[1], 9075)) == [did], (stands, held.calls)      # (not back to where an armoured one is)
     held.s["rush"] = 20000
     assert walked(held, (20001, away[1], 9075)) == ["walk"], "a run that stops"
+    fetches = unit(Stretches, goal=HALL, actors=[foe], bomb="a grenade")
+    assert walked(fetches, (20000, (x + 3.0, y, z), 9075)) == ["walk"], "a grenade left lying"
+    for ahead, stands in ((5.0, False), (0.0, True), (stretches.AHEAD - 1.0, False), (stretches.AHEAD + 1.0, True)):
+        back_again = unit(Stretches, goal=HALL, restored=1)
+        back_again.goals = [9075]
+        back_again.s["goal"] = 0
+        assert back_again.restored(0.0, 20000, (x + ahead, y, z)) == stands and ("restored" in back_again.s) == stands, ahead
 
 
 @check
@@ -133,3 +149,9 @@ def stretches_kept_to():
         d.goals = ["kept"]
         assert tried(d, 100, foe, pos=(95.0, 0.0, 0.0)) == (not runs,) * 4, (step, d.calls)
         assert tried(d, 101, foe, pos=place) == (True,) * 4, (step, d.calls)
+    for goal, runs in (("kept", True), (stretches.UNSEEN[0], False)):       # (to a weapon first only where nobody sees it)
+        d = unit(Stretches, loose="a weapon", spent_all=True)
+        d.later_level = lambda goal=goal: {"waits": {goal: (("keep", place, ("ticks", 9000)),)}}
+        d.goals = [goal]
+        d.s["goal"] = 0
+        assert stretches.runs(d, 100, (95.0, 0.0, 0.0)) == runs, goal

@@ -42,8 +42,8 @@ Distances are in the game's own units.
 - **It ends by itself** at its time limit or score to win. The lobby's own game
   has 8 minutes and 25 points. The clock is the game's tick count, so on a slow
   machine the 8 minutes take longer. With flags or bombs its last five seconds
-  wait while one is carried or armed, or somebody who could take it is near, at
-  its home too (0x2431a0).
+  wait while one is carried or armed, or while somebody who could take it is near,
+  even at its home (`ctf_update_overtime_eligibility`, 0x2431a0).
 - **A member leaves** from its pause list, or from the results. The others play
   on, and the results keep its row in the last place. It can join the same game
   again while that runs.
@@ -97,8 +97,9 @@ stand-ins ([how they answer](how_it_works.md#how-the-stand-ins-answer-offline))
 give the answers, and `online_service_test.cpp` checks what the game does with
 them. Signing in without an account fails at once, the lists of
 accounts, users and invitations are empty, and everything else is behind the
-game's own sign-in test. From the title to a lobby the game makes three calls,
-and one more when the main menu's Xbox Live item is chosen:
+game's own sign-in test. From the title to a lobby the game makes the first
+three calls below. The main menu's Xbox Live item asks for the list of accounts
+again, and an account chosen there starts the sign-in:
 
 | When | The call | From | The answer |
 | --- | --- | --- | --- |

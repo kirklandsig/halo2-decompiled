@@ -222,7 +222,9 @@ class Vitals:
                 "way aim": None if self.kept is None else self.kept["note"].get("aim")}
 
     def note_track(self, centre, full, no_shield, second):
-        """The unit's own track, which a retreat goes back by."""
+        """Add the unit's place to its own track, which a retreat goes back by.
+        The track begins anew after a fall of more than TRACK_DROP or a gap of more than LEVEL_TRACK_GAP.
+        FULL says that the shield is full, NO_SHIELD that the unit has none."""
         last = self.track[-1] if self.track else None
         if last and (centre[2] < last["at"][2] - TRACK_DROP or flat(last["at"], centre) > LEVEL_TRACK_GAP):
             self.track, last = [], None
@@ -232,8 +234,9 @@ class Vitals:
             last["full"] = True
 
     def note_vehicles(self, w, second):
-        """For the report, which part of a level has a vehicle that could be driven: each one near the unit once, as it was
-        first read there, whether the game lets anybody in, and whether one sat in it."""
+        """Record each vehicle near the unit once for the report, as it was first read there.
+        The record says where it stood, whether the game lets anybody in and how many bipeds sat in it. It shows which
+        part of a level has a vehicle that could be driven."""
         for o in self.others:
             if o["kind"] != OBJECT_VEHICLE or o["distance"] > VEHICLE_NEAR or o["index"] in self.vehicles or \
                     len(self.vehicles) >= VEHICLES_KEPT:
@@ -289,9 +292,10 @@ class Vitals:
                            "by": by}
 
     def note_death(self, second, gt):
-        """The level was set back after the unit's reads: a death, kept with the latest read near its lowest body.
-        A read made after the level was loaded again is of the checkpoint, though the game time is still the old one
-        until the scripts are read."""
+        """Record a death for the report, with the latest read near the unit's lowest body.
+        GT is the game time the level was set back to. Reads made after fresh_before, the read of the scripts before the
+        newest, are left out. A read made after the level was loaded again is of the checkpoint, though the game time is
+        still the old one until the scripts are read."""
         cut = self.fresh_before
         before = [r for r in self.vital_recent if cut is None or r["second"] <= cut + DEATH_CUTOFF_ALLOWANCE]
         if not before:

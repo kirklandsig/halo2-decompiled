@@ -15,9 +15,10 @@ The function applies any external force first, then gravity, then drag toward th
 velocity. Zero mass skips the force. In that case any nonzero drag coefficient makes the
 point take the wind velocity.
 
-Mover flag 2 tests entry into solid level geometry and geometry instances. Mover flag 4
-tests crossings of fog planes with a material, from either side. Input mask 4 skips both
-tests. With neither test enabled, the point moves directly to the end of its displacement.
+Mover flag 2 tests entry into solid level geometry and geometry instances, and crossings of
+their two-sided surfaces. Mover flag 4 tests crossings of fog planes with a material, from
+either side, up to the first level surface. Input mask 4 skips both tests. With neither test
+enabled, the point moves directly to the end of its displacement.
 
 With collision tests enabled, the function traces the displacement. On a
 hit it splits velocity into a normal part and a tangent. Restitution reverses and scales the

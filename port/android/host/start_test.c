@@ -3,7 +3,10 @@
    chooses them in the app. In the last start the game plays a film with sound.
    Also check that Bionic lets only one writer at a time enter the shared log callback.
    port/android/test.py names PICTURE_FRAME, the frame whose picture the first start writes.
-   Stand-ins supply the log and window calls without Android services. */
+   Stand-ins supply the log and window calls without Android services.
+   Run by port/android/test.py: ROOT DRIVE FRAME FILM_DRIVE WAVE. ROOT is the game's private folder
+   and DRIVE an empty disc folder. FRAME is the picture that the game writes. FILM_DRIVE is a disc
+   folder with the film of film_in_app.py, and WAVE gets the film's sound. */
 #define _GNU_SOURCE
 #include "app.h"
 #include "screen.h"

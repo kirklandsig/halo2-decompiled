@@ -1,4 +1,5 @@
-/* port: what is between the files of the native networking's host side. The
+/* port: declares the calls that the files on the host's side of the native
+   networking make to one another. The
    shared part keeps the port's settings (online_host.c) and what tests ask
    for (online_host_lag.c, online_host_trace.c); one file keeps the list of
    network cards (online_host_cards.c); one part for each kind of
@@ -49,8 +50,10 @@ int port_net_record(int reason, int detail);
 void port_net_know_settings(void);
 void port_voice_read_settings(void);
 
-/* ---- the worse link for tests (online_host_lag.c), whose calls stand in for
-   the host's own two while it is on ---- */
+/* ---- the worse link: a simulated bad connection for tests (online_host_lag.c) ----
+
+   While it is on, port_net_lag_read_frame and port_net_lag_wait stand in for
+   port_net_host_read_frame and port_net_host_wait. */
 
 void port_net_lag_read_settings(void);
 /* Returns 1 if delay, jitter or loss is on or if any datagram is still
@@ -106,7 +109,9 @@ int port_net_host_wait(int count, const int *sockets, const unsigned char *wante
 int port_net_host_is_datagram(int s);
 int port_net_host_is_nonblocking(int s);
 
-/* a number of this process, for the seed of the worse link's dice */
+/* Returns the number of this process. It goes into the seed of the worse
+   link's random numbers. With the clock it also replaces the random number
+   for the machine's name when the random source fails. */
 unsigned int port_net_host_process(void);
 /* a pause of about a millisecond */
 void port_net_host_pause(void);
@@ -154,8 +159,10 @@ static __inline int port_net_host_way_out(unsigned char *from)
 	return port_net_host_way_to(far_host, from);
 }
 
-/* What a card is worth as the first of the machine's addresses; the first of
-   the best is taken. What counts, the weightiest first:
+/* Rates a card as the first of the machine's addresses, from 1 to 8. The
+   card with the highest rating is taken, the first of them if several share
+   it. No card rates 0, so a caller can start from 0 for "none found".
+   broadcasts and way_out are 0 or 1. What counts, the weightiest first:
    - whether it can broadcast: a private network's tunnel cannot, and comes
      last though the system may send everything through it;
    - whether it is the way out, the one the system sends to far hosts from: a
@@ -172,7 +179,8 @@ static __inline int port_net_interface_worth(const unsigned char *own, int broad
 /* the cards as the host gave them at one time */
 struct port_net_card_list
 {
-	unsigned int look;                    /* Starts at 1. Each new list adds one. While a request is pending,
+	unsigned int look;                    /* When this number changes, the game checks its address again.
+	                                       Starts at 1. Each new list adds one. While a request is pending,
 	                                       a check also adds one if at least a second has passed since the
 	                                       last such increase or the last result from the worker. */
 	int count;                            /* how many cards; -1: the host did not say */
@@ -202,9 +210,10 @@ unsigned long long port_net_hardware_sum(void);
 int port_net_best_address(const struct port_net_card_list *list, unsigned char *address);
 const struct port_net_card *port_net_card_of(const struct port_net_card_list *list, const unsigned char *address);
 
-/* An IPv4 address in dotted form: 1 with the 4 bytes (network order) when
-   the text is four numbers of 0 to 255 with dots between them and nothing
-   else, none with a zero in front; 0 when not. Here, and not in
+/* Reads an IPv4 address in dotted form. Returns 1 with the 4 bytes (network
+   order) in address when the text is four numbers from 0 to 255 with dots
+   between them and nothing else. A number with an extra zero in front is
+   refused. Returns 0 for any other text and leaves address alone. Here, and not in
    online_host.c, for the PC check (port/runtime/windows/pc_check_network.c),
    which links the Windows part without the shared one */
 static __inline int port_net_host_ipv4(const char *text, unsigned char *address)
@@ -235,8 +244,10 @@ static __inline int port_net_host_ipv4(const char *text, unsigned char *address)
 
 #ifdef _WIN32
 /* Replaces a socket library function with call for subsequent calls
-   from this host code. online_windows_test.c supplies the library's
-   name for the function. If was is nonnull, it receives the previous
+   from this host code. online_windows_test.c and the PC check
+   (port/runtime/windows/pc_check_network.c) use it to simulate failures.
+   name is the library's own name for the function, such as "WSAIoctl".
+   If was is nonnull, it receives the previous
    function pointer. Returns 1 on replacement or 0 if the library is
    unavailable or this host code has no function by that name. */
 int port_net_host_stand_in(const char *name, void *call, void *was);

@@ -11,8 +11,10 @@
    draws the first frame, and graphics_level.c goes through them: for each
    different pass of a material it sets the device's states as the game would.
    Here the keys of the shape and of the pipeline are made from those states, as at
-   a draw (port_vk_pass_record), but open (port_vk_open_shape), as nobody can tell
-   how many levels a bitmap has at its first draw. The threads make them before
+   a draw (port_vk_pass_record), but open (port_vk_open_shape): an open shape's shader
+   reads the texture level settings from each draw, a settled one has them fixed in its
+   code. Nobody can tell ahead how many texture levels a bitmap has at its first draw.
+   The threads make them before
    what else the file has, the likeliest first, while the game waits behind its
    loading screen, for HALO2_PORT_LEVEL_SHAPES seconds at most (unset, 4; 0: a
    level's shapes are not worked out). What is left then is made beside the game,
@@ -83,7 +85,7 @@ static int port_vk_pass_record(struct port_level_pass const *pass, struct port_v
 		if (s->format == PORT_SHADOW_FORMAT && !record.shape.shadow_functions[stage])
 			return 0;                    /* the software path's */
 		if (s->format != PORT_SHADOW_FORMAT)
-			bytes = pass->surfaces & 1u << stage ? 4 : port_vk_texture_divisors(s, divisors);
+			bytes = pass->surfaces & 1u << stage ? 4 : port_vk_texel_encoding(s, divisors);
 		by_hand = port_vk_light && port_vk_light_by_hand(s, (pass->surfaces & 1u << stage) != 0, stencils);
 		record.shape.fixed[stage] = port_vk_fixed_of(s, mode, record.shape.shadow_functions[stage] != 0, bytes == 4,
 			bytes == PORT_VK_FOURS ? divisors : NULL, by_hand);
@@ -279,7 +281,7 @@ static int port_vk_open_matches(int i, struct port_vk_shape_record const *record
 	return !memcmp(&open, record, sizeof(open));
 }
 
-/* Gives the file's shapes whose open form matches this pass priority on the level's list.
+/* Puts the file's shapes whose open form is this pass on the level's list, as sure to be drawn.
    What this computer has drawn before is the surest to be drawn. Returns how many matches
    it finds before stopping. With exempt_from_limit set, the level's limit does not stop it. */
 static int port_vk_level_known(struct port_vk_shape_record const *record, int exempt_from_limit)
@@ -340,7 +342,10 @@ static struct port_vk_level_told
 	struct port_vk_shape_record record;
 	uint32_t hash;
 	int there, drawn;                    /* the pipeline table has it; some level of this run drew it */
-	int place;                           /* how many before it are not there */
+	int place;                           /* how many before it are not there. From port_vk_level_most
+	                                        on it is past the level's allowance: if it was drawn
+	                                        before, it may still get a place, which does not
+	                                        count towards the most (port_vk_level_extra) */
 } *port_vk_level_told;
 static int port_vk_level_told_count, port_vk_level_told_room;
 
@@ -466,7 +471,8 @@ static int port_vk_level_form_of(int i, struct port_vk_shape_record const *recor
 	return port_vk_shapes[i].record_hash != hash && port_vk_open_matches(i, record, hash);
 }
 
-/* the open form of each pass the file has in another, on the list as sure to be drawn */
+/* Puts the open form of each pass that the file has in a settled form on the list, as sure to be drawn.
+   Leaves out a pass whose pipeline is there already. */
 static void port_vk_level_open_put(void)
 {
 	int i, k;
@@ -517,7 +523,15 @@ static void port_vk_own_less_usual(void)
 		port_own_passes(PORT_OWN_LEVELS, port_vk_own_rank, port_vk_own_again, NULL);
 }
 
-/* the new level's list, the surest to be drawn first (the backend's lock held) */
+/* Makes the new level's list, the surest to be drawn first. The caller holds the backend's lock.
+   The order:
+   - the open forms of passes that the file has settled (with port_vk_open_first);
+   - the file's own forms of the level's passes;
+   - what this level drew before in this run;
+   - its passes that were drawn before in this run, then the rest;
+   - open forms still missing, as far as there is room.
+   The menus' short list begins with the third. With port_vk_open_first the settled forms are made
+   after all the others, except on that short list. */
 static void port_vk_level_list(void)
 {
 	uint64_t const second = port_vk_nanoseconds() / 1000000000u;
@@ -650,7 +664,8 @@ static int port_vk_level_begin(uint64_t from)
 /* Waits for the level's priority pipelines with the backend's lock free.
    The time limit starts at from, before the game builds the list.
    The window keeps showing the last frame and can handle events while
-   the game waits. */
+   the game waits. With any 0 there is nothing to wait for, and the call
+   only takes the counts. */
 static void port_vk_level_wait(uint64_t from, int any)
 {
 	uint64_t const end = from + (uint64_t)(port_vk_level_seconds * 1e9);
@@ -677,7 +692,10 @@ static void port_vk_level_wait(uint64_t from, int any)
 
 /* Starts the game's own passes once and prepares each new level's shapes.
    port_D3DDevice_Clear in graphics_device.c calls this at each clear
-   on the thread that draws. */
+   on the thread that draws.
+   port_level_arrived returns 0 without a level, 2 for a new one and 1 for
+   the one of the call before. That one is prepared only if this has not
+   been done yet on the open device (port_vk_level_done). */
 void port_vulkan_level(void)
 {
 	int there, any;
@@ -701,7 +719,7 @@ void port_vulkan_level(void)
 	there = port_level_arrived();
 	if (!there || (there == 1 && port_vk_level_done))
 		return;
-	/* (this may take some seconds: the blanks of a stop) */
+	/* (this may take some seconds: until port_stop_end the game gets a limited number of vertical blanks) */
 	port_stop_begin();
 	pthread_mutex_lock(&port_vulkan_lock);
 	if (port_vulkan_state <= 0 || !port_vk_pixel_draw_ready())

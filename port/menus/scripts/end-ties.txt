@@ -1,13 +1,13 @@
-# port/menus/scripts/end-ties.txt: a scripted gamepad (port/runtime's format)
-# for the setting that settles ties: two players and two variants of the first
-# type, without it and with it; in each game the second player ends one life of
-# its own, which costs no point, and the time ends the game with no point for
-# anyone: the results give both the same place, and with the setting the one
-# who lost no life the first. Each step's comment names the screen the press is
-# meant for and, in brackets, the screen id the game source gives it, with the
-# row in focus; what stands in braces is a reading the runner makes before the
-# step (port/menus/README.md). Needs the player's executable for the physics
-# library's start-up values.
+# Check how Slayer settles a 0-0 tie. Player 2 loses one life to suicide in each game.
+# With the tiebreaker off (c-0), both players share first place. With it on (c-1),
+# player 1 wins on fewer deaths. Without teams the results open on page 2.
+# On Score and Rounds, "setting 1" means the first row (rounds, setting id 0).
+# Before B saves, {variant puts} writes hexadecimal setting-value pairs.
+# Play one 50 s round (0-0 a-32) to 25 points (2-19). Shields are off (13-1), as are
+# the score penalties for suicide (1d-0) and death (1e-0). In {game places NAME}, c-0 and c-1
+# are labels. The check reads setting c from the game (port/menus/measures/endings.py).
+# With --ready the runner checks [screen id row/count] and handles braces before the press.
+# This gamepad script needs the player's executable for the physics library (port/menus/README.md).
 # menus: --seconds 2000 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

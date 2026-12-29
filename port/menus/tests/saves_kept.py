@@ -2,7 +2,7 @@
 
 Start with kept_saves_go_from_one_path_to_the_next for the folders that scripts share.
 every_step_of_a_save_is_judged checks what happens at each disk operation.
-saves_are_copied_and_damaged_for_a_test checks the copies and their recovery.
+saves_are_copied_and_damaged_for_a_test checks the copies that a test starts on.
 """
 import contextlib
 import io
@@ -23,8 +23,9 @@ from tests.common import Skip, check, scratch_root, scripts, written
 
 @check
 def kept_saves_go_from_one_path_to_the_next():
-    """--saves-new and --saves: both programs' commands put the saves' two drives in the named folder, each program in
-    one of its own; a script with --saves names a folder another script makes."""
+    """Check that a script with --saves uses a folder that another script makes with --saves-new.
+    The Linux and the Windows program each have a folder of their own for it, and a damaged copy has its own too.
+    The settings put the saves' two drives, u and t, in that folder."""
     made, used = set(), set()
     for path in scripts():
         own, _ = script_settings(path)
@@ -41,7 +42,9 @@ def kept_saves_go_from_one_path_to_the_next():
     assert env == ["HALO2_PORT_DRIVE_U=" + os.path.join(folder, "u"), "HALO2_PORT_DRIVE_T=" + os.path.join(folder, "t")]
 
 
-# a 32-bit program that makes the steps it is told, one a line, in a folder
+# A 32-bit program that makes the steps it reads from its input in the folder of its first argument.
+# A line is "STEP PLACE [SOURCE]": the step, the file or folder it works on, and a file in the folder of the second
+# argument whose bytes it writes. "whole" writes them all at once. "wait" takes milliseconds in place of PLACE.
 STEPS_PROGRAM = r"""
 #define _GNU_SOURCE
 #include <errno.h>
@@ -107,10 +110,11 @@ int main(int count, char **words)
 
 @check
 def every_step_of_a_save_is_judged():
-    """saves.py and disk_test_library.c on a small 32-bit program that makes a save, writes over it in place, gives it
-    another name as the game does (a new one made, the old one deleted, and only then the new one's bytes) and deletes
-    it: each step is seen, and those that would leave neither the old nor the new one are named; on a full disk a write
-    fails with its reason, and so does the room for a file's length; a program told to stop is gone before its step."""
+    """Check that saves.py and disk_test_library.c see each step of a save and name those where a stop would leave
+    neither the old nor the new one. A small 32-bit program makes a save, writes over it in place, gives it another name
+    as the game does (a new one made, the old one deleted, and only then the new one's bytes) and deletes it.
+    On a full disk a write fails with its reason, and so does the room for a file's length. A program told to stop is
+    gone before its step."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         def at(*parts):
             return os.path.join(d, *parts)
@@ -156,6 +160,7 @@ def every_step_of_a_save_is_judged():
         assert sum("LOST" in x for x in lines) == lost
 
         # Replay the library's snapshots as successive polls. watch() should keep only changes.
+        # Step 22 closes the renamed save's profile. Steps 23 to 25 delete that save and are left out.
         last_snapshot = 22
         states = [saves_in(at("all.keep", "%04d" % n)) for n in range(1, last_snapshot + 1)]
         looks, times = iter(states), dict((s[0], s[5]) for s in read_log(at("all.log")))
@@ -209,26 +214,30 @@ def the_saves_tool_answers_each_command():
             assert status == 2 and "there is no folder " + none in said and not os.path.exists(new), (words, said)
 
 
+def thirty_saves(d):
+    """Make thirty whole saves in the folder "b" of D with saves.py, from one in "a": (that folder, what saves_in finds)."""
+    first, name = os.path.join(d, "a", "u", "00000001"), "Kind: somebody"
+    os.makedirs(first)
+    for n, data in ((NAME_FILE, name.encode("utf-16le")), (
+            "profile", sign("somebody".encode("utf-16le") + bytes(100) + bytes(20)))):
+        with open(os.path.join(first, n), "wb") as f:
+            f.write(data)
+    many(os.path.join(d, "a"), os.path.join(d, "b"), 30)
+    return os.path.join(d, "b"), saves_in(os.path.join(d, "b"))
+
+
 @check
 def saves_are_copied_and_damaged_for_a_test():
-    """Check that saves.py makes the requested number of whole saves with distinct names.
-    Each damage test changes one save and leaves the others alone. The twin test adds a whole copy instead.
-    Also check which files count during recovery and which folders the next run uses."""
+    """saves.py makes the requested number of whole saves with distinct names.
+    Each damage test changes one save and leaves the others alone. The twin test adds a whole copy instead."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
-        first, name = os.path.join(d, "a", "u", "00000001"), "Kind: somebody"
-        os.makedirs(first)
-        for n, data in ((NAME_FILE, name.encode("utf-16le")), (
-                "profile", sign("somebody".encode("utf-16le") + bytes(100) + bytes(20)))):
-            with open(os.path.join(first, n), "wb") as f:
-                f.write(data)
-        many(os.path.join(d, "a"), os.path.join(d, "b"), 30)
-        found = saves_in(os.path.join(d, "b"))
+        whole, found = thirty_saves(d)
         assert len(found) == 30 and set(s for s, _, _ in found.values()) == {"whole"}, found
         assert len(set(n for _, n, _ in found.values())) == len(set(c for _, _, c in found.values())) == 30
         assert split_name("Kind: M00001") == ("Kind: ", "M00001")
         for kind in HARMS:
             target = os.path.join(d, kind)
-            harm(os.path.join(d, "b"), target, kind)
+            harm(whole, target, kind)
             now = saves_in(target)
             if kind == "twin":
                 assert now == dict(found, **{"%08X" % 31: found["%08X" % 30]}), now
@@ -241,18 +250,27 @@ def saves_are_copied_and_damaged_for_a_test():
             odd = os.path.join(d, "odd " + free)
             os.makedirs(os.path.join(odd, "u"))
             for own in ("00000010", "0000001E", named):
-                shutil.copytree(os.path.join(d, "b", "u", "00000001"), os.path.join(odd, "u", own))
+                shutil.copytree(os.path.join(whole, "u", "00000001"), os.path.join(odd, "u", own))
             harm(odd, odd + " twin", "twin")
             assert set(saves_in(odd + " twin")) - set(saves_in(odd)) == {free}, (named, saves_in(odd + " twin"))
+
+
+@check
+def the_files_beside_a_save_count_by_their_names():
+    """A save that was cut short can leave its data or its name in a second file beside the first. Which of these count
+    goes by their names. At the end a stand-in for the program mends such a save as it starts."""
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        whole, found = thirty_saves(d)
+        harm(whole, os.path.join(d, "cut"), "cut")
+        good = os.path.join(whole, "u", "%08X" % 30, "profile")
         # A valid .new or .port-new copy must leave the damaged profile classified as damaged.
         hurt = os.path.join(d, "cut", "u", "%08X" % 30)
         for side in ("profile.port-new", "profile.port-new-0000abcd", "profile.new"):
-            shutil.copy(os.path.join(d, "b", "u", "%08X" % 30, "profile"), os.path.join(hurt, side))
+            shutil.copy(good, os.path.join(hurt, side))
             assert saves_in(os.path.join(d, "cut"))["%08X" % 30][0] == "damaged", side
         os.remove(os.path.join(hurt, "profile.port-new"))
         os.remove(os.path.join(hurt, "profile.port-new-0000abcd"))
         # Once the copy is named profile.port-whole, it takes precedence over profile.
-        good = os.path.join(d, "b", "u", "%08X" % 30, "profile")
         shutil.copy(good, os.path.join(hurt, "profile.port-whole"))
         assert saves_in(os.path.join(d, "cut")) == found
         os.remove(os.path.join(hurt, "profile.port-whole"))
@@ -262,13 +280,13 @@ def saves_are_copied_and_damaged_for_a_test():
         assert len(saves_in(os.path.join(d, "cut"))) == 30
         os.remove(os.path.join(d, "cut", "u", "port~saves.room"))
         # a name put away for another save counts until that one is whole; one put away for a delete does not
-        old = os.path.join(d, "b", "u", "%08X" % 29)
+        old = os.path.join(whole, "u", "%08X" % 29)
         for other, there in ((30, "no name"), (0x99, "whole"), (0, "no name")):
             away = os.path.join(old, "savename.old-%08x" % other)
             os.rename(os.path.join(old, NAME_FILE), away)
-            assert saves_in(os.path.join(d, "b"))["%08X" % 29][0] == there, (other, there)
+            assert saves_in(whole)["%08X" % 29][0] == there, (other, there)
             os.rename(away, os.path.join(old, NAME_FILE))
-        assert saves_in(os.path.join(d, "b")) == found
+        assert saves_in(whole) == found
         # Simulate startup recovery on a copy. The original snapshot must still contain profile.new.
         program = written(
             os.path.join(d, "begins"),
@@ -276,11 +294,18 @@ def saves_are_copied_and_damaged_for_a_test():
         os.chmod(program, 0o755)
         assert started(os.path.join(d, "cut"), program) == found
         assert os.path.exists(os.path.join(hurt, "profile.new"))
-        # a run finds the folder its script asks for: a damaged copy, made anew each time, the saves themselves left
-        # alone
-        kept = os.path.join(d, "out", SAVES, "x")
-        shutil.copytree(os.path.join(d, "b"), kept)
-        own, out = {"--saves": ["x"], "--saves-harm": ["cut"]}, os.path.join(d, "out")
+
+
+@check
+def a_run_begins_on_the_saves_its_script_asks_for():
+    """--saves-harm gives a run a damaged copy, made anew each time, and leaves the kept saves alone, as --saves does.
+    --saves-new empties them, and then there is nothing to damage."""
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        whole, found = thirty_saves(d)
+        out = os.path.join(d, "out")
+        kept = os.path.join(out, SAVES, "x")
+        shutil.copytree(whole, kept)
+        own = {"--saves": ["x"], "--saves-harm": ["cut"]}
         for _ in range(2):
             hurt = saves_folder(own, out=out)
             ready_saves(own, hurt, out=out)

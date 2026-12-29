@@ -28,8 +28,9 @@ struct port_window_picture
 	unsigned x, y, width, height;
 };
 
-/* Return 1 if the buffer has room for the requested bytes.
-   On failure keep the previous allocation and capacity. */
+/* Grows the buffer if it is smaller than the requested bytes. This can move it and
+   updates PIXELS and CAPACITY. Returns 1 if the buffer now has room, or 0 if there is
+   no memory. On failure the previous allocation and capacity stay. */
 static inline __attribute__((always_inline)) int port_window_reserve_pixels(unsigned char **pixels,
 	size_t *capacity, size_t bytes)
 {
@@ -152,10 +153,13 @@ unsigned long port_window_system_asked_again(void);
 
 /* ---- the events (window_player.c, window.c, window_counts.c) ---- */
 
-/* From the backend's pump, on the presenting thread, or from the window's own thread
-   (port_window_on_thread) at any moment. The message's own time by the system's clock comes
-   before its keys and buttons (milliseconds, 32 bits of it); a backend that knows none never
-   gives one */
+/* The backend reports the player's input and the window's changes through these calls. It
+   makes them from its pump, on the presenting thread, or from the window's own thread
+   (port_window_on_thread) at any moment.
+
+   port_window_on_message_time gives the message's own time by the system's clock
+   (milliseconds, 32 bits of it). It comes before the message's keys and buttons. A backend
+   that knows no such time never calls it. */
 void port_window_on_message_time(unsigned milliseconds);
 void port_window_on_key(unsigned key, int down);
 void port_window_on_button(unsigned button, int down); /* 1 left, 2 middle, 3 right, 4 and 5 the side buttons */
@@ -184,7 +188,8 @@ const char *port_window_closing_words(void);
 /* 1 while the game, on any of its threads, waits for a disk that is away. The runtime has this call
    (port/runtime/host_waits.h); in a program without the runtime window_room.c's own gives 0 */
 int PORT_WINDOW_CALL port_host_disk_away(void);
-/* once a presented frame: a close that waits, and the look at the addresses left */
+/* Carries on a close that waits. With none, checks whether enough address space is left.
+   The presenting thread calls it once per presented frame, with no lock held. */
 void port_window_room_step(double now);
 /* 1 while the game's time runs, in a level or in the menus' own map, with its updates so far
    in *TICKS; 0 with no map, in a pause and without the game */
@@ -231,14 +236,15 @@ void port_window_fit(unsigned frame_width, unsigned frame_height, unsigned area_
 void port_window_draw(unsigned char *area, size_t area_pitch, const unsigned char *pixels, unsigned width,
 	unsigned height, unsigned pitch, const struct port_window_picture *picture);
 
-/* What a picture of the given size needs by its filter (HALO2_PORT_WINDOW_FILTER;
-   docs/picture.md, "Sharp or smooth pixels"):
+/* Returns how to draw a picture of the given size with the player's filter
+   (HALO2_PORT_WINDOW_FILTER; docs/picture.md, "Sharp or smooth pixels"):
 
-   - PORT_WINDOW_NEAREST: each picture pixel is the frame's pixel nearest its centre. So with
-     the filter nearest, with linear at the frame's own size, and with sharp at a whole
-     multiple of the frame both ways.
-   - PORT_WINDOW_LINEAR: each is blended from the four frame pixels round its centre, weighted
-     by distance. So with linear, and with sharp where no whole factor above 1 fits.
+   - PORT_WINDOW_NEAREST: each picture pixel is the frame's pixel nearest its center. The
+     filter nearest always gives this. The filter linear gives it at the frame's own size,
+     and sharp gives it at a whole multiple of the frame both ways.
+   - PORT_WINDOW_LINEAR: each is blended from the four frame pixels round its center, weighted
+     by distance. The filter linear gives this at any other size, and sharp gives it where no
+     whole factor above 1 fits.
    - PORT_WINDOW_SHARP: repeat each frame pixel factor_x times across and
      factor_y times down, then blend the result to the picture's size.
      Repeated copies of the same pixel blend to the same color. Each axis
@@ -266,6 +272,10 @@ void port_window_on_refresh_wait(int waits, int hertz);
 /* the seconds a drawn frame's hand-over took while that wait was on: the wait, and any
    drawing the renderer does at its hand-over (a part of the showing's time) */
 void port_window_on_waited(double seconds);
+
+/* Whether an input device came or went since the last look, and 1 at the first look. FOLDER is where Linux keeps them
+   (/dev/input), which changes then; 0 where there is no such folder. */
+int port_window_devices_changed(const char *folder);
 
 /* ---- what a backend tells of its time (window_counts.c) ---- */
 

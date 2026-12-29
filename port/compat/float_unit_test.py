@@ -3,7 +3,7 @@
 
     python3 port/compat/float_unit_test.py              # all three parts
     python3 port/compat/float_unit_test.py --arm        # and the patterns on both kinds of ARM, in an emulator
-    python3 port/compat/float_unit_test.py --results    # the table EXPECTED as this build gives it
+    python3 port/compat/float_unit_test.py --results    # this build's checksums as rows of EXPECTED, also where that has None
 
 1. The patterns, small functions in float_unit_test.cpp, are compiled in the two forms that the step has for game files.
    One is for a file that the console's compiler built with SSE, where both SSE and the float unit (x87) do arithmetic. The

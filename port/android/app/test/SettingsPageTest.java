@@ -15,12 +15,20 @@ public class SettingsPageTest {
         return new SettingsPage(null, Preferences.in(values));
     }
 
+    // What the game gets of the player's choices at its start, on a phone that is set to English, without the language, which
+    // is always there.
+    private static String[] forGame(Map<String, Object> values) {
+        String[] settings = reopened(values).forGame("en");
+        assert settings[0].equals("LANG") && settings[1].equals("en");
+        return Arrays.copyOfRange(settings, 2, settings.length);
+    }
+
     // Check the default tilt settings, save a choice and return the saved preferences for the next tests.
     // Check that the preference names still match those used by earlier versions of the app.
     private static Map<String, Object> tilting() {
         Map<String, Object> values = new HashMap<>();
         SettingsPage page = reopened(values);
-        assert page.forGame().length == 0 && page.forReport().equals("tilt aiming off");
+        assert forGame(values).length == 0 && page.forReport().equals("tilt aiming off");
         TiltChoice choice = new TiltChoice();
         assert choice.speedText().equals("1.0");
         choice.mode = TiltChoice.ZOOMED;
@@ -30,7 +38,7 @@ public class SettingsPageTest {
         page.keep(choice);
         assert values.equals(Map.of("tilt", 2, "tilt-speed", 25,
                 "tilt-invert-horizontal", false, "tilt-invert-vertical", true));
-        assert Arrays.equals(reopened(values).forGame(), choice.settings());
+        assert Arrays.equals(forGame(values), choice.settings());
         assert reopened(values).forReport().equals(choice.words());
         return values;
     }
@@ -48,7 +56,7 @@ public class SettingsPageTest {
     // Check that all four combinations of wide and stretched survive saving without changing the tilt settings.
     // The default picture is normal and keeps its shape. The last case restores that choice.
     private static void pictures(Map<String, Object> values) {
-        String[] tilt = reopened(values).forGame();
+        String[] tilt = forGame(values);
         String words = reopened(values).forReport();
         for (PictureCase expected : PICTURES) {
             PictureChoice picture = new PictureChoice();
@@ -59,8 +67,28 @@ public class SettingsPageTest {
             List<String> settings = new ArrayList<>(Arrays.asList(
                     "HALO2_PORT_WIDESCREEN", expected.widescreen, "HALO2_PORT_WINDOW_FIT", expected.fit));
             Collections.addAll(settings, tilt);
-            assert Arrays.asList(reopened(values).forGame()).equals(settings);
+            assert Arrays.asList(forGame(values)).equals(settings);
             assert reopened(values).forReport().equals(words + expected.report);
+        }
+    }
+
+    // Check that the game gets the phone's language, whether the game has it or not, and English once the player has asked for
+    // it. The report names that choice, and the other choices stay as they are.
+    private static void language(Map<String, Object> values) {
+        String[] others = forGame(values);
+        String words = reopened(values).forReport();
+        for (boolean english : new boolean[] {false, true, false}) {
+            LanguageChoice choice = new LanguageChoice();
+            assert !choice.english;
+            choice.english = english;
+            reopened(values).keep(choice);
+            assert values.get("english").equals(english);
+            for (String phone : new String[] {"de", "ja", "sv"}) {
+                String[] settings = reopened(values).forGame(phone);
+                assert settings[0].equals("LANG") && settings[1].equals(english ? "en" : phone) : Arrays.toString(settings);
+                assert Arrays.equals(Arrays.copyOfRange(settings, 2, settings.length), others);
+            }
+            assert reopened(values).forReport().equals(words + (english ? "\nchosen: the game in English" : ""));
         }
     }
 
@@ -77,7 +105,7 @@ public class SettingsPageTest {
     // first, and none after a return to the automatic choice. The report names the choice, and the other choices stay as
     // they are.
     private static void shading(Map<String, Object> values) {
-        List<String> others = Arrays.asList(reopened(values).forGame());
+        List<String> others = Arrays.asList(forGame(values));
         String words = reopened(values).forReport();
         assert new ShadingChoice().way == ShadingChoice.AUTOMATIC && !others.contains("HALO2_PORT_VULKAN_LIGHT");
         for (int way : new int[] {ShadingChoice.FASTER, ShadingChoice.EXACT, ShadingChoice.AUTOMATIC}) {
@@ -85,7 +113,7 @@ public class SettingsPageTest {
             choice.way = way;
             reopened(values).keep(choice);
             assert values.get("shading").equals(way);
-            List<String> settings = new ArrayList<>(Arrays.asList(reopened(values).forGame()));
+            List<String> settings = new ArrayList<>(Arrays.asList(forGame(values)));
             String light = takeOut(settings, "HALO2_PORT_VULKAN_LIGHT");
             assert Objects.equals(light, way == ShadingChoice.FASTER ? "1" : way == ShadingChoice.EXACT ? "0" : null);
             assert settings.equals(others);
@@ -113,7 +141,7 @@ public class SettingsPageTest {
     // The game gets the setting for a second core only while the player has ticked it: none at first, and none after the tick is
     // gone. The report says when it is on, and the other choices stay as they are.
     private static void secondCore(Map<String, Object> values) {
-        List<String> others = Arrays.asList(reopened(values).forGame());
+        List<String> others = Arrays.asList(forGame(values));
         String words = reopened(values).forReport();
         assert !others.contains("HALO2_PORT_SECOND_THREAD");
         for (boolean on : new boolean[] {true, false}) {
@@ -122,7 +150,7 @@ public class SettingsPageTest {
             choice.on = on;
             reopened(values).keep(choice);
             assert values.get("second-core").equals(on);
-            List<String> settings = new ArrayList<>(Arrays.asList(reopened(values).forGame()));
+            List<String> settings = new ArrayList<>(Arrays.asList(forGame(values)));
             assert Objects.equals(takeOut(settings, "HALO2_PORT_SECOND_THREAD"), on ? "1" : null);
             assert settings.equals(others);
             assert reopened(values).forReport().equals(words + (on ? "\nchosen: a second processor core for the drawing" : ""));
@@ -132,7 +160,7 @@ public class SettingsPageTest {
     // The game shows the big controller until the player ticks the slim one, and again once the tick is gone.
     // The other choices stay as they are.
     private static void controllerPictures(Map<String, Object> values) {
-        List<String> others = Arrays.asList(reopened(values).forGame());
+        List<String> others = Arrays.asList(forGame(values));
         String words = reopened(values).forReport();
         assert !others.contains("HALO2_PORT_GAMEPAD_KIND");
         for (boolean slim : new boolean[] {true, false}) {
@@ -141,7 +169,7 @@ public class SettingsPageTest {
             choice.slim = slim;
             reopened(values).keep(choice);
             assert values.get("slim-controller").equals(slim);
-            List<String> settings = new ArrayList<>(Arrays.asList(reopened(values).forGame()));
+            List<String> settings = new ArrayList<>(Arrays.asList(forGame(values)));
             String kind = takeOut(settings, "HALO2_PORT_GAMEPAD_KIND");
             assert Objects.equals(kind, slim ? "slim" : "big");
             assert settings.equals(others);
@@ -153,7 +181,7 @@ public class SettingsPageTest {
     // to its right. The speed goes to the touch controls and into the report, and not among the game's settings.
     // The saved speed is taken out again at the end: its line in the report would follow the one that buttons() expects last.
     private static void cameraSpeed(Map<String, Object> values) {
-        String[] settings = reopened(values).forGame();
+        String[] settings = forGame(values);
         String words = reopened(values).forReport();
         TouchChoice choice = new TouchChoice();
         int[] speeds = TouchChoice.SPEEDS;
@@ -166,7 +194,7 @@ public class SettingsPageTest {
             reopened(values).keep(choice);
             assert values.get("touch-speed").equals(speeds[place]);
             assert reopened(values).cameraSpeed() == speeds[place] / 10f;
-            assert Arrays.equals(reopened(values).forGame(), settings);
+            assert Arrays.equals(forGame(values), settings);
             boolean usual = place == speeds.length / 2;
             assert reopened(values).forReport().equals(words + (usual ? "" : "\ncamera speed by touch " + choice.speedText()));
         }
@@ -175,13 +203,14 @@ public class SettingsPageTest {
     }
 
     // The buttons go to the game's process and into the report, and not among the game's settings.
+    // A saved text that gives one controller button to two of the console's is broken and counts as no choice.
     private static void buttons(Map<String, Object> values) {
-        String[] settings = reopened(values).forGame();
+        String[] settings = forGame(values);
         String words = reopened(values).forReport();
         assert reopened(values).buttons().isEmpty();
         values.put("controller-buttons", "A=97 B=96");
         assert reopened(values).buttons().equals("A=97 B=96");
-        assert Arrays.equals(reopened(values).forGame(), settings);
+        assert Arrays.equals(forGame(values), settings);
         assert reopened(values).forReport().equals(words + "\ncontroller buttons: A is B, B is A");
         values.put("controller-buttons", "A=97");
         assert reopened(values).buttons().isEmpty() && reopened(values).forReport().equals(words);
@@ -202,6 +231,7 @@ public class SettingsPageTest {
     public static void main(String[] args) throws Exception {
         Map<String, Object> values = tilting();
         pictures(values);
+        language(values);
         shading(values);
         shadingOnThePage();
         secondCore(values);
@@ -210,6 +240,7 @@ public class SettingsPageTest {
         buttons(values);
         codes();
         System.out.println("PASS tilting, wide and stretched picture and controller buttons: off at first, kept, for the game and in the report");
+        System.out.println("PASS the game's language: the phone's at first, English kept, for the game and in the report");
         System.out.println("PASS the slim controller's pictures: off at first, kept, for the game and in the report");
         System.out.println("PASS the way of drawing: the game's own choice at first, faster or exact kept, for the game and in the report");
         System.out.println("PASS a second processor core for the drawing: off at first, kept, for the game and in the report");

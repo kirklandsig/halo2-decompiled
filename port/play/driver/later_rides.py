@@ -12,8 +12,9 @@ from driver.planned_walk import RUN
 from driver.watches import parked_specs, triple
 
 RUN_UP, IN_AIR = 130, 100   # ticks a run-up and the jump after it may take
-# ticks of the way round it to a side, and of the stand there, before the next side
+# ticks for the way round a parked vehicle to one of its sides, and for the stand there, before the next side is tried
 ROUND_FOR, BESIDE_FOR = 400, 120
+# the read of what the game offers the first player to use, a seat among them (offered_seat)
 OFFER = watches.other_specs(1).offer
 CAR_PREFERENCE = 8.0        # subtract this distance from the car already being pursued
 ON_CAR = 3.4                # how near the middle of a car the action button takes the unit onto it
@@ -29,6 +30,7 @@ class LaterRides:
 
     def later_spring(self, seconds, tick, reads, pos, fw, goal, place, front, edge):
         """Jump across a wide gap. Start at front, run toward place and press the jump button just before edge.
+        The press goes into the script once the edge is 16 ticks of the run away or nearer.
         Restart the approach if someone blocks the run long enough for it to time out."""
         s, r = self.s, self.s.get("later_spring")
         if r and not 0 <= tick - r["t"] <= (IN_AIR if r["up"] else RUN_UP):
@@ -74,7 +76,10 @@ class LaterRides:
     def later_take(self, seconds, tick, reads, pos, fw, goal, objects):
         """Into the seat of the last of these parked vehicles: from one side after the other, the view on it, and the
         action button held once the game offers the seat. With more players the first of them is the wingman's
-        (shared_campaign.py hands it on); a level parks none for any other."""
+        (shared_campaign.py hands it on); a level parks none for any other.
+        s["later_take"] keeps "since", the tick this began; "t", the tick of the last sample; "side", the count of sides
+        tried; "beside", whether the unit is at that side; "at", the tick its way round or its stand there began; and
+        "held", the tick of the last press."""
         s, t = self.s, self.s.get("later_take")
         if not t or t["t"] > tick + 2 or tick - t["t"] > 300:
             t = s["later_take"] = {"since": tick, "side": 0, "at": tick, "held": -1000, "beside": False}
@@ -106,7 +111,9 @@ class LaterRides:
 
     @staticmethod
     def parked(reads, objects):
-        """Those of a script's vehicles that are read, as another player's part takes them."""
+        """Return the vehicles with these script object numbers that can be read, in the same order. Each is a
+        dictionary in the form that OtherPlayer.look takes for a car: "handle", "place", "forward", "seats", and "own"
+        for a vehicle that is not the first player's. "object" is its script object number."""
         got = []
         for n in objects:
             handle, place, ahead = (reads.get(w) for w in parked_specs(n))

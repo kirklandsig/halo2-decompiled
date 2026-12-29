@@ -1,14 +1,14 @@
-# port/menus/scripts/variant-every-a.txt: a scripted gamepad (port/runtime's
-# format) that makes a new variant of each of the first three game types and
-# gives every setting of theirs its next value: the score and rounds, the teams
-# and the type's own; the pages every type shares (the players, the vehicles,
-# the weapons and equipment) on the first type. The runner holds the variant as
-# it is saved to the one the page opened with: each setting must have changed.
-# The saves stay for variant-kept-a.txt, which plays the variants. Each step's
-# comment names the screen the press is meant for and, in brackets, the screen
-# id the game source gives it, with the row in focus; {variant ...} is a
-# reading of the variant the runner makes before the step (measures/;
-# port/menus/README.md).
+# port/menus/scripts/variant-every-a.txt saves three variants for variant-kept-a.txt.
+# Select Slayer at 284 s, King of the Hill at 3595 s and Oddball at 5214 s.
+# Editing begins at 359, 3670 and 5289 s respectively.
+#
+# Advance each setting for score and rounds, teams and the type's own rules.
+# Only Slayer visits the shared pages for players, vehicles, and weapons and equipment.
+# With --ready, the runner sends taps and reads settings before editing ("begins")
+# and before B saves ("kept"). N in engine-N is the game's engine ID for the type.
+# Only the shared settings may stay unchanged, and only as a group.
+# Times count seconds from input start-up. "press a-button 8" holds A for 8 seconds.
+# [0x3c 1/7] means screen 0x3c with row 1 of 7 in focus. A ? leaves a number unchecked.
 # menus: --seconds 7030 --saves-new variants-a
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

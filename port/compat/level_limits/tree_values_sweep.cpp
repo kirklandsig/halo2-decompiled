@@ -1,5 +1,6 @@
 // Tests that a moving box reaches the same surfaces when the level's search tree
-// sets any of the four values carried along the box's path.
+// sets any of the four values that the walk carries down a branch.
+// The sweep never uses them.
 
 #include "../../../src/havok_grid_sweep_traversal.cpp"
 #include "tree_values.h"

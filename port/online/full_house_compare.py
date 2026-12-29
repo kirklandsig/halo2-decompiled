@@ -12,6 +12,10 @@ depends on the network, so it fails only for missing or unfinished jump lists.
 
 Each same_ function takes the folder containing the files and the names of
 the copies. It prints its findings and returns True if its checks pass.
+One copy leads the game. It is called the leader or the host here, and
+leader_of finds it. Most checks compare the lists of the other copies, the
+clients, with the leader's list. messages_that_came only prints which kinds
+of messages arrived and gives no verdict.
 LATER is the filename suffix for a later game. full_house_compare_test.py
 tests these functions with made-up lists."""
 import collections
@@ -52,7 +56,7 @@ BOARD_VEHICLE = 100
 
 BENT_WAYS = ("beside", "scope")            # aimed beside: the game's help with the aim or a round's own spread makes these hit
 UNCOUNTED_WAYS = ("blow", "grenade", "stick", "17")     # a blow, a throw and the sword's stroke are no rounds that another copy could count
-APART = {"beside": 10, "scope": 18, "needles": 10, "charged": 10}   # the two of a meeting are nearer than this, or something came between; else 4
+APART = {"beside": 10, "scope": 18, "needles": 10, "charged": 10}   # a meeting counts only if its two are nearer than this, in world units; 4 for any other way
 
 
 def same_results(exchange, names, players, later=""):
@@ -159,11 +163,11 @@ def wrong_for(host, client, end, late=LATE):
 
 
 def lay_wrong_for(host, client, end):
-    """For how long, in seconds, a vehicle lay on its roof on the host and not
-    within LATE seconds of then on the client, or the other way round. Only what
-    the host's kept for a second before and after counts: a client's own physics
-    can have a vehicle over before the host's is, whose word then puts it back
-    on its roof until it is over there too."""
+    """Return for how many seconds the host had a vehicle on its roof, or on its
+    wheels, and the client did not have it so within LATE seconds of then. The
+    first and the last second of each of the host's states do not count. A
+    client's own physics can turn a vehicle over before the host's does. The
+    host's word then puts it back on its roof until it is over there too."""
     late, wrong = int(LATE * 1000), 0
     for (at, value), (until, _) in zip(host, host[1:] + [(end, None)]):
         for now in range(at + 1000, until - 1000, 250):
@@ -201,9 +205,10 @@ def observation_summary(values):
 
 
 def same_objective(exchange, names, kind, later="", what="-objective"):
-    """Whether the clients' games said of the objective what the host's
-    did; says what happened in it. With what "-rides" the same about who sits
-    in which vehicle (full_house_test_board.h)."""
+    """Return True if every client's game says the same of the objective as the
+    host's, and print what happened in it. KIND is the label to print. WHAT is
+    the filename suffix of the lists. With "-rides" they tell who sits in which
+    vehicle and which vehicles lie on their roofs (full_house_test_board.h)."""
     lists = lists_of(exchange, names, what + later, objective_notes, "  {name} wrote nothing about the objective")
     if lists is None:
         return False
@@ -362,9 +367,11 @@ def had_turned(rows, at, k, wheel):
 
 
 def on_its_way(rows, k, values):
-    """How far the values are from what a machine passes between two looks, the
-    k-th of rows and the next, when it starts or stops between them: nobody
-    saw when. Else None."""
+    """Return how far the values lie outside the way a machine went between two
+    looks, the k-th of rows and the next, or 0 if they lie on it. This is only for
+    a machine that moved between these looks and stood still just before or just
+    after them: it started or stopped, and nobody saw when. Return None for any
+    other."""
     ends = [row[1] for row in rows[max(0, k - 1):k + 3]]
     still = [max(abs(a - b) for a, b in zip(one, two)) < 0.01 for one, two in zip(ends, ends[1:])]
     if len(still) < 2 or still[min(k, 1)] or not any(still):
@@ -415,7 +422,7 @@ class MachineWay:
         """Return the smallest difference between this reading and the leader's machine motion
         from 500 milliseconds before the reading through 100 milliseconds after it.
         The copies can sample a frame or two apart. Append the difference at the reading's
-        own time to TURNED."""
+        own time to the list the caller passes as turned."""
         host, ways = self.host, []
         for before in range(-100, 501, 50):
             then = look[0] - before
@@ -563,7 +570,7 @@ def same_world(exchange, names, later=""):
     return world.report() and good
 
 
-JUMPS = (0, 0.5, 1.0, 1e9)                         # a player's step in world units, or a vehicle's change of motion in world units a tick
+JUMPS = (0, 0.5, 1.0, 1e9)                         # the bounds of the three sizes same_jumps counts: a player's step in world units, or a vehicle's change of motion in world units a tick
 Jump = collections.namedtuple("Jump", "clock player step to drives")
 
 
@@ -754,7 +761,12 @@ def same_words(exchange, names, later=""):
     return good
 
 
-# a line of a copy's NAME-hits after its number (full_house_test_hits.h)
+# The fields of a line of a copy's NAME-hits after its number (full_house_test_hits.h).
+# runs: whether the victim runs. at: the clock when the first shot is due.
+# shot, hurt, dead: the clock when this copy first saw each, or 0.
+# rounds, hurts: how many rounds went, and how many times the victim was hurt.
+# apart: how far apart the two were as it began, or -1 if unknown. sees: whether nothing was between them.
+# mouse, scope: whether this copy's own player was the shooter and used the mouse, or the scope.
 MEETING = ("shooter", "victim", "runs", "at", "shot", "hurt", "dead", "rounds", "hurts", "apart", "sees", "mouse", "scope")
 
 
@@ -852,7 +864,10 @@ def same_hits(exchange, names, far, later="", way="start"):
     show enough rounds. For shots aimed beside the target, also check how often mouse shots hit.
 
     Report how long each copy takes to see the shot, hit or death. FAR names clients to report separately
-    from the other clients. The reported delays do not decide whether the test passes."""
+    from the other clients. The reported delays do not decide whether the test passes.
+
+    WAY says what the meetings are fought with. It is a name from WAYS in full_house_test.py, or a weapon's
+    number as text, such as "17" for the sword. "start" is the weapon that the kind of game gives."""
     lists, own = lists_of(exchange, names, "-hits" + later, meetings_of), own_players(exchange, names, later)
     if not lists:
         return False

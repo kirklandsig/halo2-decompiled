@@ -76,6 +76,9 @@ PORT_CALL_AFTER(void, D3DDevice_SetBackBufferScale, "_D3DDevice_SetBackBufferSca
 PORT_CALL_AFTER(void, D3DDevice_SetGammaRamp, "_D3DDevice_SetGammaRamp@8", (DWORD flags, D3DGAMMARAMP const *ramp),
 	(flags, ramp))
 
+/* Two more calls that wait as those above do, for a resource's memory and for a surface's place in a texture.
+   The game calls them by Microsoft C++ names, so they are written out here under those names. PORT_CC gives
+   the letter of the calling convention (symbol_names.h). */
 void __stdcall port_game_BlockOnResource(struct D3DResource *resource)
 	__asm__("?BlockOnResource@D3D@@Y" PORT_CC("G") "XPAUD3DResource@@@Z");
 void __stdcall port_game_BlockOnResource(struct D3DResource *resource)

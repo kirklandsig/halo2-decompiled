@@ -25,7 +25,7 @@ def test_window_mode_names_the_driver_only_in_the_single_run(reports):
     report = []
     test = reports.FrameTest("frame_test.cpp", report, False)
     run = reports.Run(test.stem, mode)
-    run.look({"output": "backend headless\n", "status": 0, "done": True, "calls": {}})
+    run.look({"output": "backend headless\n", "status": 0, "done": True, "checks": {}})
     test.frame(run)
     assert "the window on (the library's %s driver)" % reports.WINDOW_DRIVER in report[0]
 
@@ -35,7 +35,7 @@ def test_count_checks_follow_report_order_even_when_a_field_is_missing(reports):
     test = reports.FrameTest("draw_test.cpp", report, False)
     run = reports.Run(test.stem, "headless")
     run.look({"output": "stream rows 1 0 0\nvertices four at once 2 8\nscalar steps wide 3\n",
-              "status": 0, "done": True, "calls": {}})
+              "status": 0, "done": True, "checks": {}})
     test.frame(run)
     assert test.counts["vertices four at once"]["headless"] == [2, 8]
     assert test.counts["scalar steps wide"]["headless"] is None
@@ -72,7 +72,7 @@ def test_frame_line_and_saved_picture(reports):
     pixels = b"\x01\x02\x03\x04"
     output = ("frame 4 1 1 00000000\nframe 4 1 1 %08x\nframe 4 1 1 abcd\n"
               "frame 4 1 1 00000000 extra\n" % reports.checksum(pixels))
-    run.look(dict(output=output, status=0, done=True, calls={"frame": [("PASS", "clear")]}))
+    run.look(dict(output=output, status=0, done=True, checks={"frame": [("PASS", "clear")]}))
     assert not run.holds(4)
     run.picture = (1, 2, pixels)
     assert not run.holds(4)

@@ -115,7 +115,7 @@ static void port_vk_pixel_uniforms(struct port_pixel_state const *pixel, struct 
 		port_vk_word_color(sampler->border, texel + 8);
 
 		/* A render target uses 255 as the divisor for every channel. */
-		port_shader_over_parts(k, textures && textures[k] && (textures[k]->texel_bytes == 4 ||
+		port_shader_store_reciprocals(k, textures && textures[k] && (textures[k]->texel_bytes == 4 ||
 			textures[k]->texel_bytes == PORT_VK_FOURS) ? textures[k]->divisors : bytes, uniforms);
 		uniforms[4 * PORT_U_DEPTH + k] = sampler->volume ? (float)(sampler->depth ? sampler->depth : 1) : 1.0f;
 		uniforms[4 * PORT_U_ADDRESS_W + k] = (float)sampler->address_w;
@@ -179,11 +179,15 @@ static void port_vk_set_writes(VkWriteDescriptorSet *write, VkDescriptorSet set,
 	write->pBufferInfo = buffer;
 }
 
-/* The draw's descriptor set, and its uniform slot filled. The set is the one kept
-   for the slot (draw_rings.h): its buffers are written once, as it is made, the
-   draw's images and samplers each time. target: the view of the target's colour
-   image; depth: of the depth buffer's depth part (VK_NULL_HANDLE for none). 0
-   where the driver gave no set */
+/* Takes the next uniform slot for a draw, fills it and gives its descriptor set in *set.
+   The caller has made sure that a slot is free. The constants are those of
+   port_vk_uniforms[port_vk_uniforms_now]. The set is the one kept for the slot
+   (draw_rings.h): its buffers are written once, as it is made, the draw's images and
+   samplers each time. target is the view of the target's color image, depth that of the
+   depth buffer's depth part (VK_NULL_HANDLE for none).
+   The bindings are those of port_vk_pixel_start (shaders.h): the textures, then the uniform
+   slot, the corners' buffer, the target's color and the depth.
+   Returns 1, or 0 where the driver gave no set. The slot is then not taken. */
 static int port_vk_pixel_set(struct port_vulkan_texture *const textures[], VkSampler const samplers[], VkImageView target,
 	VkImageView depth, VkDescriptorSet *set)
 {

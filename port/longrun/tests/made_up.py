@@ -96,7 +96,7 @@ class Lobby(Screens):
     def __init__(self):
         super().__init__()
         self.screens, self.rows = {"5.4": screens.LOBBY}, {"5.4": 0, "3.4": 0}
-        self.side = 0
+        self.side = 0       # which of the lobby's two buttons is chosen: 0 the left one, 1 the right one (the settings)
         self.looks_until_map_list_closes = 0
         self.frozen_looks_left = 0
 

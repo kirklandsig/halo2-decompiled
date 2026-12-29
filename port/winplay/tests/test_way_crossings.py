@@ -12,9 +12,10 @@ from winplay.tests.level_worlds import BackWorld, WallWorld, level_world_run
 
 
 class LedgeWorld(WallWorld):
-    """WallWorld with a landing of height high beyond x = edge.
-    Only a crouched jump starting within close of x = frm clears the ledge. Walking back off it drops
-    the player to floor level."""
+    """WallWorld with a landing HIGH above the floor beyond x = EDGE.
+    Only a crouched jump that starts within CLOSE of x = FRM clears the ledge. Walking back off it drops
+    the player to floor level. LEAPS lists the unit's x at each jump. LANDED is the second the player first
+    came past the edge."""
 
     def __init__(self, start, boxes, waits, scene_end=20.0, also=None, edge=3.1, frm=2.65, close=0.2, high=1.0, **world):
         self.edge, self.frm, self.close, self.high = edge, frm, close, high
@@ -191,7 +192,8 @@ def level_thing():
 def level_holes():
     """A `hole` line diverts the walk around a hole on the current floor. Compare the same walk with
     no hole and with a hole on another floor. Inside the rim, turn an inward push sideways and leave an
-    outward push alone."""
+    outward push alone. Also check blind_jump(), which is about `edges` lines: beside an edge a stalled push is
+    retried with a jump only if its target is high enough above the unit."""
     class HoleWorld(BackWorld):
         """Notes how near the unit came to the hole's middle."""
         nearest = 99.0

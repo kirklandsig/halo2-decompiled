@@ -28,9 +28,8 @@ from test_tools import (asked_for, CHANGES, changes_check, CLEARED, EVENTS_RE, f
 sys.path.append(str(ROOT / "port"))
 import test_wine_folder  # noqa: E402  (port/test_wine_folder.py)
 
-# --wine: the Windows test program, the C library DLL it links against,
-# the system DLLs its objects import from, its modes, and the status of a
-# program the system's Ctrl+C ended (the window's close gives the same)
+# --wine: the Windows test program and the C library DLL it links against.
+# Below them stand the system DLLs its objects import from, and its modes
 WINDOWS_TEST = "window_test_windows.c"
 WINE_C_LIBRARY = "msvcrt"
 # Limit the total runs of a mode when a check fails and the program logs
@@ -43,8 +42,8 @@ WINE_MODES = ("no-display", "frames", "input", "resize", "wide", "stretch", "sca
               "display-none", "cut", "script", "filter-linear", "filter-sharp", "vsync", "title", "close", "answer",
               "events", "keys", "changes", "walk", "walk-quarter", "pc", "pc-old", "pc-refused",
               "session-end", "text-window-front", "text-window-owner", "text-window-key", "text-window-late")
-# Run the modes above twice except for no-display and answer.
-# They post a message and check the response at the next frame or read.
+# Run each mode above twice, except for no-display and answer.
+# A mode posts a message and checks the response at the next frame or read.
 # First the presenting thread handles events (HALO2_PORT_WINDOW_THREAD=0).
 # In the second run, marked OWN, the test waits for the window's own thread
 # (PORT_WINDOW_TEST_SETTLE in window_test_windows.c).
@@ -53,7 +52,8 @@ WINE_MODES = ("no-display", "frames", "input", "resize", "wide", "stretch", "sca
 # See docs/desktops.md, "Held by its title bar".
 OWN = "+own"
 WINE_MODES += tuple(mode + OWN for mode in WINE_MODES if mode not in ("no-display", "answer"))
-# what a held mode is started with (None: nothing set, the thread is there)
+# each held mode and its HALO2_PORT_WINDOW_THREAD (None: not set, so the window has a thread of its own).
+# "yes" is no valid value: wine_held checks that the log says so
 HELD_MODES = {"held": None, "held-old": "0", "held-pc": "yes", "close-held": None, "close-held-old": "0", "close-stuck": None}
 WINE_MODES += tuple(HELD_MODES)
 COMMON_HOLDS = 4  # title bar, menu, loading and a display scale change
@@ -73,6 +73,7 @@ MIN_KEY_READS = 150
 NO_DIGITAL_BUTTONS = "0000"
 NO_ANALOG_BUTTONS = "0000000000000000"
 B_ALONE = "00ff000000000000"
+# the status of a program the system's Ctrl+C ended (the window's close gives the same)
 WINDOWS_CLOSE_STATUS = 0xC000013A
 # seconds after which a mode is held to stand still: its own watchdog ends it before (window_test_windows.c)
 STANDS_STILL = 700
@@ -543,7 +544,10 @@ class WineModes:
         return dict(self.env, **more)
 
     def start(self, given, where):
-        """starts one mode of the Windows test under Wine and returns without waiting.
+        """Starts one mode of the Windows test under Wine and returns without waiting.
+        given is the mode's name, with OWN at its end for the run with the window's own thread.
+        where holds the words of Wine's command that put the program on a desktop, or none.
+        Returns (given, the mode without OWN, the command, the process) for finish.
         The program ends itself (its watchdog at the latest), and finish waits for it"""
         own = given.endswith(OWN)
         mode = given[:-len(OWN)] if own else given
@@ -667,8 +671,10 @@ class WineModes:
 
 
 def wine_checks(probe, win_objs, log, linux_done):
-    """--wine: the Windows backend on the system's own calls, under Wine
-    with no display: (checks, notes, why skipped or None)"""
+    """Builds the Windows test and runs its modes under Wine with no display (--wine).
+    Returns (checks, notes, why skipped or None).
+    probe is the module port/probe.py. win_objs lists the window's objects compiled for Windows.
+    log takes each command and its output. linux_done is an event, set once the Linux runs are over."""
     wine, why_not = probe.wine_ready()
     tools = probe.windows_tools()
     dll_dir = probe.windows_dll_dir(argparse.Namespace(windows_dlls=None))

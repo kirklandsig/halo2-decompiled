@@ -1,16 +1,16 @@
 # port/menus/scripts/end-link-rules-host.txt: a scripted gamepad
-# (port/runtime's format) for the hosting copy of a system link game of two
-# copies: by the score, by its time, and as the guest's machine goes without a
-# word (run with end-link-rules-guest.txt at the same time: python3
-# port/menus/run.py end-link-rules-host end-link-rules-guest --parallel). It
-# makes two variants first ({variant puts}: values no menu offers). In the
-# first game its player walks to the guest's and ends its life; in the third
-# the guest's program stops, which this copy notices after the game's own 22
-# seconds, and the game ends with too few left. Each step's comment names the
-# screen the press is meant for and, in brackets, the screen id the game source
-# gives it, with the row in focus; what stands in braces is a reading the
-# runner makes before the step (port/menus/README.md). Needs the player's
-# executable for the physics library's start-up values.
+# (port/runtime's format) for the host in three system link games with one guest
+# (run with end-link-rules-guest.txt at the same time).
+# python3 port/menus/run.py end-link-rules-host end-link-rules-guest \
+#     --parallel --ready 90 --pace 0.15 --draw-frames 1s
+# Brackets give the screen ID and focus before a press. "A on setting 1" opens row 1, the rounds (setting 0).
+# {variant puts} writes hexadecimal SETTING-VALUE pairs before saving each variant.
+# Variant list row 1 (games 1 and 3) sets one 300 s round, one point to win and no shields (13-1).
+# In game 1 the host walks to the guest and scores the winning kill. In game 3 the guest
+# stops. About 22 s later the host detects the loss and the game ends with too few players.
+# Variant list row 2 (game 2) sets one 40 s round and 25 points to win. Time runs out first.
+# Without teams the results open on page 2. Right from page 6 returns to page 2.
+# Needs the player's executable for the physics library's start-up values.
 # menus: --seconds 2400 --tag menus-f --online-loopback 51800,51900 --game-start --cache menus-game-f
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

@@ -174,39 +174,91 @@ static void in_a_members_name(void)
 	read_out(victim.s);
 }
 
-/* Returns the member's console address with a different host IPv4 address.
+/* Returns a member's console address with a different host IPv4 address.
    Only the first four bytes change. The game identifies the machine by
    abEnet, which stays the same in both addresses. */
-static XNADDR members_name_at(DWORD host)
+static XNADDR name_at(const XNADDR *member, DWORD host)
 {
 	const XNADDR there = test_console_address(host, 60001);
-	XNADDR address = victim.member;
+	XNADDR address = *member;
 	memcpy(&address, &there, 4);
 	return address;
 }
 
+/* Sends the datagram by which a copy tells that it is there, from the member's own machine. */
+static void member_says_hello(const XNADDR *member)
+{
+	const BYTE answers = 1;
+	send_forged(here, victim.probe_port, PORT_NET_FRAME_HELLO, member, &victim.kid, &answers, 1);
+	port_test_sleep(20);
+	XNetGetEthernetLinkStatus();           /* a frame, in which it is read */
+}
+
+/* A second member, which says nothing more after one datagram and one hello. Two
+   clients of one host are like that to each other during a game. */
+static struct
+{
+	XNADDR address;
+	unsigned hello_time;                   /* the host's clock at its hello */
+} quiet;
+
+/* Has that other client join and say its hello. */
+static void a_member_goes_quiet(void)
+{
+	char buffer[64];
+	IN_ADDR in, from;
+	quiet.address = test_console_address(here, 60003);
+	send_forged(here, victim.port, PORT_NET_FRAME_SECURE, &quiet.address, &victim.kid, "mine", 4);
+	check(XNetXnAddrToInAddr(&quiet.address, &victim.kid, &in) == 0 && read_now(victim.s, buffer, sizeof(buffer), &from) == 4,
+		"outsiders: a member that will be quiet");
+	member_says_hello(&quiet.address);
+	quiet.hello_time = port_net_milliseconds();
+}
+
+/* Returns true if the victim reads a datagram in the quiet member's name from another machine. */
+static bool quiet_member_moved(void)
+{
+	char buffer[64];
+	IN_ADDR from;
+	const XNADDR other = name_at(&quiet.address, elsewhere);
+	send_forged(elsewhere, victim.port, PORT_NET_FRAME_SECURE, &other, &victim.kid, "fake", 4);
+	return read_now(victim.s, buffer, sizeof(buffer), &from) == 4;
+}
+
+/* Checks that the quiet member keeps its name for 12 seconds after its hello, and no longer. */
+static void a_quiet_member_is_gone(void)
+{
+	const unsigned hello_counts = 12000;   /* milliseconds (port_association_hello) */
+	check(port_net_milliseconds() - quiet.hello_time > 2000 && !quiet_member_moved(), "outsiders: in the name of a quiet member: dropped");
+	while (port_net_milliseconds() - quiet.hello_time < hello_counts + 100)
+		port_test_sleep(100);
+	check(quiet_member_moved(), "outsiders: a quiet member whose hello has not come for 12 seconds may be at another address");
+	read_out(victim.s);
+}
+
 /* Checks that a member's name is taken only from where the member is, unless it has
-   stopped answering: then its PC may have another address. A member that says
-   nothing because nothing is said to it has not stopped, and one datagram long
-   ago does not count either. */
+   stopped answering: then its PC may have another address. A member that says no
+   more than its hello because nothing is said to it has not stopped, and one
+   datagram long ago does not count either. */
 static void with_a_members_name(void)
 {
 	char buffer[64];
 	IN_ADDR from;
 	const test_socket_address to_member = test_ipv4(byte_swap(victim.member_in.s_addr), 1000);
-	const XNADDR other = members_name_at(elsewhere), moved = members_name_at(0x0a090807UL);
+	const XNADDR other = name_at(&victim.member, elsewhere), moved = name_at(&victim.member, 0x0a090807UL);
 	send_forged(here, victim.port, PORT_NET_FRAME_SECURE, &victim.member, &victim.kid, "mine", 4);
 	send_forged(elsewhere, victim.port, PORT_NET_FRAME_SECURE, &other, &victim.kid, "fake", 4);
 	send_forged(here, victim.port, PORT_NET_FRAME_SECURE, &moved, &victim.kid, "moved", 5);
 	check(read_now(victim.s, buffer, sizeof(buffer), &from) == 4 && memcmp(buffer, "mine", 4) == 0 &&
 		read_now(victim.s, buffer, sizeof(buffer), &from) == 5 && memcmp(buffer, "moved", 5) == 0,
 		"outsiders: the name of a member that is heard, with another machine's address: dropped; from the member's own machine: read");
+	member_says_hello(&victim.member);
 	sendto(victim.s, "hello", 5, 0, (const sockaddr *)&to_member, 0x10);
 	port_test_sleep(2100);
 	sendto(victim.s, "hello", 5, 0, (const sockaddr *)&to_member, 0x10);
 	send_forged(elsewhere, victim.port, PORT_NET_FRAME_SECURE, &other, &victim.kid, "fake", 4);
 	check(read_now(victim.s, buffer, sizeof(buffer), &from) == -1,
-		"outsiders: the same after 2 seconds in which nobody said anything: dropped");
+		"outsiders: the same after 2 seconds in which the member said no more than its hello: dropped");
 	for (int i = 0; i < 5; i++)
 	{
 		port_test_sleep(500);
@@ -219,25 +271,30 @@ static void with_a_members_name(void)
 }
 
 /* Checks that a member that the game has dropped, as when its player goes back to the main menu, is heard at once when it
-   comes back with another network card. Once the game connects to the member again, datagrams in its name from another
-   address are dropped again. */
+   comes back with another network card. Once the game connects to the member again, or looks its address up, datagrams in its
+   name from another address are dropped again. */
 static void after_a_member_left(void)
 {
 	char buffer[64];
-	IN_ADDR from;
-	const XNADDR other = members_name_at(elsewhere);
+	IN_ADDR from, again;
+	const XNADDR returned = name_at(&victim.member, third);
 	send_forged(here, victim.port, PORT_NET_FRAME_SECURE, &victim.member, &victim.kid, "mine", 4);
-	send_forged(elsewhere, victim.port, PORT_NET_FRAME_SECURE, &other, &victim.kid, "fake", 4);
-	check(read_now(victim.s, buffer, sizeof(buffer), &from) == 4 && read_now(victim.s, buffer, sizeof(buffer), &from) == -1,
+	send_forged(third, victim.port, PORT_NET_FRAME_SECURE, &returned, &victim.kid, "fake", 4);
+	check(read_now(victim.s, buffer, sizeof(buffer), &from) == 4 && memcmp(buffer, "mine", 4) == 0 &&
+		read_now(victim.s, buffer, sizeof(buffer), &from) == -1,
 		"outsiders: a member that is there again: its name from another address is dropped");
 	check(XNetUnregisterInAddr(victim.member_in) == 0 && XNetGetConnectStatus(victim.member_in) == 2,
 		"outsiders: the game drops the member's address, and the way to it stays");
-	send_forged(elsewhere, victim.port, PORT_NET_FRAME_SECURE, &other, &victim.kid, "back", 4);
-	check(read_now(victim.s, buffer, sizeof(buffer), &from) == 4 && still_peer(from, &other, &victim.kid),
+	send_forged(third, victim.port, PORT_NET_FRAME_SECURE, &returned, &victim.kid, "back", 4);
+	check(read_now(victim.s, buffer, sizeof(buffer), &from) == 4 && still_peer(from, &returned, &victim.kid),
 		"outsiders: one that left is heard at once when it comes back from another address");
-	send_forged(elsewhere, victim.port, PORT_NET_FRAME_SECURE, &other, &victim.kid, "fake", 4);
+	send_forged(third, victim.port, PORT_NET_FRAME_SECURE, &returned, &victim.kid, "fake", 4);
 	check(XNetConnect(victim.member_in) == 0 && read_now(victim.s, buffer, sizeof(buffer), &from) == -1,
 		"outsiders: and not any more once the game is connected to the member itself");
+	send_forged(third, victim.port, PORT_NET_FRAME_SECURE, &returned, &victim.kid, "fake", 4);
+	check(XNetUnregisterInAddr(victim.member_in) == 0 && XNetXnAddrToInAddr(&victim.member, &victim.kid, &again) == 0 &&
+		again.s_addr == victim.member_in.s_addr && read_now(victim.s, buffer, sizeof(buffer), &from) == -1,
+		"outsiders: nor once the game asks for the member's address again");
 	read_out(victim.s);
 }
 
@@ -325,7 +382,7 @@ static void a_flood(void)
 {
 	char buffer[64];
 	IN_ADDR from;
-	port_test_sleep(300);                  /* the reads up to here are made up for */
+	port_test_sleep(300);                  /* longer than port_read_rest: the socket may be read again (online_sockets.cpp) */
 	int taken = 0;
 	bool held = false;
 	while (taken < 40000 && !held)
@@ -356,8 +413,10 @@ enum
 	reply_header_bytes = 14
 };
 
-/* Echoes the lookup, target and sequence. Status 1 supplies "true",
-   0 means no data and 2 defers the answer. */
+/* Sends a reply to a probe, with machine as its sender. question is the probe's
+   body. The reply repeats its lookup, target and sequence, by which the asker
+   knows the probe. Status 1 supplies the data "true", 0 means no data and 2
+   defers the answer. */
 static void probe_answer(unsigned port, const XNADDR *machine, const XNKID *kid, const BYTE *question, int status)
 {
 	BYTE answer[reply_header_bytes + 4] = {0};
@@ -425,7 +484,8 @@ static long port_of(DWORD host, unsigned base)
 	return s;
 }
 
-/* how many datagrams with the port's header wait on another machine's socket */
+/* Reads every datagram that waits on another machine's socket and returns how
+   many there were. */
 static int came_to(long s)
 {
 	port_net_frame frame;
@@ -437,10 +497,13 @@ static int came_to(long s)
 	return count;
 }
 
-/* A stranger that says hello in a member's name, again and again: what is for
-   the member goes to the member, whether the game has not heard from it yet,
-   hears it now, or has not for a while. The member and the stranger are on a
-   network of this copy's (PORT_ONLINE_BROADCAST names both) */
+/* Checks that the game's datagrams for a member reach it although a stranger
+   says hello in its name again and again. A hello is the datagram by which a
+   copy of the port tells others where it is (online_probes.cpp). The check
+   runs before the game has heard the member, while it hears it and after a
+   silence. While the member is heard, the stranger must get nothing.
+   The member and the stranger are on a network of this copy's
+   (PORT_ONLINE_BROADCAST names both). */
 static void hello_in_a_members_name(void)
 {
 	static const char *const when[3] = { "before it was heard", "while it is heard", "after 3 seconds of silence" };
@@ -494,8 +557,10 @@ static void outsiders(void)
 	set_up_victim();
 	nothing_in_them();
 	in_a_members_name();
+	a_member_goes_quiet();
 	with_a_members_name();
 	after_a_member_left();
+	a_quiet_member_is_gone();
 	from_two_addresses();
 	from_nobody();
 	under_another_key();
@@ -617,7 +682,9 @@ static void the_data_is_lost(void)
 	}
 }
 
-/* With 30% loss each way, about half the probes should get a reply. */
+/* Checks lookups over a link that loses 30% of the datagrams each way: eight
+   for the data alone, then eight with 8 probes each. In each round at least
+   six must get the data. About half the probes should get a reply. */
 static void three_in_ten_lost(void)
 {
 	XNADDR own;

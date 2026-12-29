@@ -2,7 +2,9 @@
    for the host sound library (online_native_test_server.c).
    Start with voice_sound for the test sequence. sound_run feeds microphone
    frames back to the engine as speech from a remote player.
-   Only online_native_test.cpp includes this file. */
+   The engine's callbacks, their record test_voice and the helpers whose names
+   begin with test_ are in online_native_test_voice.h.
+   Only online_native_test.cpp includes this file, after that one. */
 #ifndef PORT_ONLINE_ONLINE_NATIVE_TEST_SOUND_H
 #define PORT_ONLINE_ONLINE_NATIVE_TEST_SOUND_H
 
@@ -20,7 +22,8 @@ struct s_sound_run
 
 static DWORD sound_crowd;  /* extra talkers saying the same thing at once */
 
-/* Skip talker 5, who already speaks at the far end of every run. */
+/* Returns the extra talker with this index, counted from 0. Talker 5 is left
+   out, since it already speaks at the far end of every run. */
 static XUID crowd_talker(DWORD index)
 {
 	return test_talker(index < 5 ? index : index + 1);
@@ -32,7 +35,8 @@ static XUID crowd_talker(DWORD index)
    least 83 ms apart, as the game does.
    Frames are numbered from zero in the order the microphone gives them.
    The remote talker misses frames from lost_from through lost_to - 1.
-   Extra talkers receive every frame.
+   Extra talkers (sound_crowd) receive every frame.
+   port is the controller port whose push-to-talk goes on and off.
    Returns the frame count, the largest batch including lost frames,
    and whether the engine ever reports the remote talker as talking. */
 static s_sound_run sound_run(XHVEngine *engine, XUID talker, unsigned int milliseconds, unsigned int talk_for, DWORD lost_from, DWORD lost_to,
@@ -85,8 +89,12 @@ static void sound_word(const char *spoken, const char *heard, int skip, int word
 		printf("note: word %d: %d ms later, %d of 100 alike, %d of 100 as loud\n", word, later, alike, loud);
 }
 
-/* the sound headset's two settings, read at once with an engine (the port
-   reads them at the next call for settings after the secure layer starts) */
+/* Sets the sound headset's microphone and earpiece, NULL for none, and starts
+   the secure layer anew so that the port reads the settings again. With an
+   engine they are read at once. Without one, they are read at the next call
+   that needs the settings.
+   A change of either setting closes the earpiece's old file. So a test takes
+   the earpiece away before it reads what was heard. */
 static void sound_settings(XHVEngine *engine, const char *microphone, const char *earpiece)
 {
 	port_test_setenv("PORT_ONLINE_HEADSET_MICROPHONE", microphone);
@@ -97,7 +105,11 @@ static void sound_settings(XHVEngine *engine, const char *microphone, const char
 }
 
 /* the test's files, in the folder it runs in: what is spoken, what the earpiece
-   writes, one at another rate, and what the stand-in for the server writes */
+   writes, one at another rate, and what the stand-in for the server writes.
+   The speech lasts 3,600 ms. It has two words, from 400 to 1,300 ms and from
+   2,200 to 3,000 ms (online_native_test_host.c, port_test_words). So a run of
+   4,200 ms has both words. A run of 2,200 ms whose talk ends after 1,700 ms
+   has only the first. */
 static const char spoken[] = "voice-spoken.wav", heard[] = "voice-heard.wav", wrong[] = "voice-wrong.wav", played[] = "voice-played.raw";
 
 /* the far talker registered anew, with the headset's counts kept */
@@ -107,7 +119,8 @@ static void sound_talker_anew(XHVEngine *engine)
 	engine->RegisterRemoteTalker(test_talker(5));
 }
 
-/* files at both ends */
+/* Checks that speech from the microphone's file reaches the earpiece's file.
+   Only the words are sent, not the pauses, and both words are heard. */
 static void sound_from_file_to_file(XHVEngine *engine)
 {
 	XUID five = test_talker(5);
@@ -204,8 +217,10 @@ static void sound_of_a_crowd(XHVEngine *engine)
 	}
 }
 
-/* the headset of who plays with the first gamepad, where the keyboard
-   is player one: controller 1 has both ends, and controller 0 none */
+/* Checks that PORT_ONLINE_HEADSET=1 gives the microphone and the earpiece to
+   controller 1 and none to controller 0. A player with the first gamepad is
+   controller 1 where the keyboard is player one.
+   Leaves the setting for sound_of_a_talker_off_the_headset, which removes it. */
 static void sound_of_the_second_controller(XHVEngine *engine)
 {
 	XUID five = test_talker(5);
@@ -296,7 +311,9 @@ static void sound_of_voice_mail(XHVEngine *engine)
 		printf("note: %d samples of sound for %lu ms of message\n", sounding, (unsigned long)test_voice.mail_duration);
 }
 
-/* that message where the one earpiece, player one's, is not to play it */
+/* Checks that the message from sound_of_voice_mail stays out of the earpiece,
+   which is player one's, when it goes to the speakers or to another player's
+   headset. */
 static void sound_of_mail_elsewhere(XHVEngine *engine)
 {
 	static const struct
@@ -326,7 +343,8 @@ static void sound_of_mail_elsewhere(XHVEngine *engine)
 	port_test_setenv("PORT_ONLINE_HEADSET", NULL);
 }
 
-/* a file that is not such a sound file: a silent microphone */
+/* Checks that a sound file at another rate than 8,000 samples a second gives
+   a silent microphone, and that the headset stays. */
 static void sound_from_a_wrong_file(XHVEngine *engine)
 {
 	sound_settings(engine, wrong, NULL);
@@ -388,7 +406,12 @@ static void sound_with_no_server(XHVEngine *engine)
 	check(!test_headset(engine, 0), "sound: without the settings there is no headset again");
 }
 
-/* the parts above, one after another on one engine */
+/* Makes the sound files, runs the parts above on one engine and removes the
+   files. The order matters: the first part registers the far talker,
+   sound_of_a_talker_off_the_headset uses the setting of the part before it,
+   and sound_of_mail_elsewhere plays the message of the part before it.
+   The caller puts the test on its own clock first (port_test_clock). On
+   return the PC's clock runs again. */
 static void voice_sound(void)
 {
 	check(port_test_speech(spoken, PORT_VOICE_CODEC_RATE) == 0 && port_test_speech(wrong, 11025) == 0, "sound: two sound files to speak");

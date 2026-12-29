@@ -1,14 +1,14 @@
-# port/menus/scripts/rules-types-b.txt: a scripted gamepad (port/runtime's
-# format) for the last three game types: one player plays a variant of each on
-# a time limit no menu offers ({variant puts}), the runner holds the running
-# game to the settings, the time ends it, and every page of the results is
-# opened. The list of types opens on the type of the last variant, which the
-# game finds by its name: each type's first new variant has the same one, so
-# that is always the first of the three types. Each step's comment names the
-# screen the press is meant for and, in brackets, the screen id the game source
-# gives it, with the row in focus; what stands in braces is a reading the
-# runner makes before the step (port/menus/README.md). Needs the player's
-# executable for the physics library's start-up values.
+# Check the rules and time limits for one player in Capture the Flag,
+# Assault and Territories (rows 5 to 7). With --ready, {variant puts ...}
+# writes settings before B saves. The menu offers no 40-second limit,
+# so a-28 sets it directly (setting 0xa, value 0x28 in hexadecimal).
+# The three variants share a name. When the lobby looks up the last variant
+# by name, it finds Capture the Flag first and reopens the list on row 5.
+# Before the marked taps, {game holds ...} checks the settings in play and
+# {game ends time} checks that time ran out. These games use teams, so
+# {page N} checks pages 2 to 6 and the return to the teams' page (1).
+# Brackets give the expected screen ID and row in focus before each press.
+# Needs the player's executable for the physics library's start-up values.
 # menus: --seconds 2400 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

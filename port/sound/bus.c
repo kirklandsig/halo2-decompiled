@@ -1,5 +1,6 @@
-/* The input buffers: the submixes that voices play into and the rooms'
-   returns, each rendered once a block, ahead of those it feeds. */
+/* Mixes the input buffers, which play what other sounds send them: the submixes that voices play into
+   and the rooms' returns. Each is rendered once a block, ahead of those it feeds. Its bus is the sum of
+   what it takes in during the block (struct sound_bus). Start at sound_bus_mix at the end. */
 #include "routing.h"
 
 /* Each room has four returns, the inputs its echo comes back by: front left,
@@ -7,8 +8,9 @@
    18, the second's 19 to 22 (sound_driver_initialize). */
 enum { first_return = 15, returns_per_room = 4, last_return = first_return + sound_rooms * returns_per_room - 1 };
 
-/* Puts each live input before the buses it feeds. Multiple voices and
-   parallel sends then share one evaluation of each input's filter per path. */
+/* Adds B and every live input it feeds to the front of the list HEAD, each one before those it feeds.
+   An input that is already in a list stays where it is. So the filter of an input runs once a block for
+   each path, however many voices and sends play into it. */
 static void order_bus(LPDIRECTSOUNDBUFFER b, LPDIRECTSOUNDBUFFER *head)
 {
     if (b->bus.ordered)
@@ -58,8 +60,9 @@ static struct sound_distortion *effect_before(LPDIRECTSOUNDBUFFER b)
     return b->input_bin == bin_radio && image && image->distortion.on ? &image->distortion : NULL;
 }
 
-/* The inputs from FIRST up to END, in the order their sounds go through them:
-   each one's sum through its filter and on to where it plays. */
+/* Renders the inputs from FIRST up to END, without END, in the order their sounds go through them:
+   each one's sum goes through its filter and on to where it plays. From then on the input is CONSUMED:
+   it takes in nothing more in this block (sound_add_bus). */
 static void render_buses(struct sound_mix *mix, unsigned frames,
                          LPDIRECTSOUNDBUFFER first, LPDIRECTSOUNDBUFFER end)
 {

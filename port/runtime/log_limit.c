@@ -40,7 +40,7 @@
 #define PORT_LOG_COPY "port runtime: your copy of the game: "
 
 static int port_log_file = 2, port_log_reads = 2; /* the log to write, and to read */
-static long long port_log_most;
+static long long port_log_most; /* the log's limit in bytes */
 static int port_log_busy, port_log_settled;
 
 /* Tries to take the lock shared by the log trimmer and the code that moves
@@ -69,9 +69,10 @@ void port_log_give(void)
 	__atomic_store_n(&port_log_busy, 0, __ATOMIC_RELEASE);
 }
 
-/* The lines wait while the middle goes, by the lock the port's texts for the
-   standard error have (the C library's on Linux, host_windows.c's on Windows).
-   0 when it cannot be had */
+/* Takes the lock that the port's texts for the standard error take, so that
+   they wait while the middle is cut out. Returns 1 with the lock held, and the
+   caller gives it back with port_log_lines_free. Returns 0 when it cannot be
+   had. The lock is the C library's on Linux and host_windows.c's on Windows. */
 static int port_log_lines_hold(void)
 {
 #ifdef _WIN32

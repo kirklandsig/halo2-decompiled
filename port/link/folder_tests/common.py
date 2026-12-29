@@ -1,4 +1,4 @@
-"""What the parts of port/link/player_folder_test.py share: made-up programs, folders and systems, the marks of a batch file,
+"""What the parts of port/link/player_folder_test.py share: made-up programs, folders and systems, the marks (labels) of a batch file,
 and a terminal that is read.
 The folder a part works in is first.OUT."""
 
@@ -21,7 +21,7 @@ WINDOWS_FILES = {"halo2-port.exe", "play.cmd", "check-pc.exe", "by-hand.txt", "R
                  "recomplauncher.json", "make-report.cmd", "update.cmd", "version.txt"}
 LINUX_FILES = {"halo2-port", "play.sh", "check-pc.sh", "by-hand.txt", "make-report.sh", "version.txt", "READ ME FIRST.txt", "LICENSE.txt", "built-from.txt"}
 GIVEN_NONE = "The game needs your copy of its files, so it did not start."
-NAME = "a \"b\" $c `d` 100% \\e '\u0418'"                       # a folder's name that a careless script trips over
+AWKWARD_NAME = "a \"b\" $c `d` 100% \\e '\u0418'"                       # a folder's name that a careless script trips over
 SYSTEMS = {
     "Debian": 'ID=debian\nVERSION_ID="13"\nVERSION_CODENAME=trixie\nPRETTY_NAME="Debian GNU/Linux 13 (trixie)"\n',
     "Ubuntu": 'ID=ubuntu\nID_LIKE=debian\nVERSION_ID="24.04"\nUBUNTU_CODENAME=noble\nPRETTY_NAME="Ubuntu 24.04 LTS"\n',
@@ -42,8 +42,10 @@ def refused(call, *words):
 def windows_program(stamp):
     """the head of a Windows program with the linker's time in it"""
     header = 0x80
-    dos = b"MZ".ljust(0x3c, b"\0") + struct.pack("<I", header)
-    return dos.ljust(header, b"\0") + b"PE\0\0" + struct.pack("<HHI", 0x14c, 3, stamp) + bytes(200)
+    dos = b"MZ".ljust(whole.PE_HEADER_OFFSET, b"\0") + whole.PE_HEADER_POINTER.pack(header)
+    # The first three COFF fields give the processor, section count and link time.
+    coff = struct.pack("<HHI", whole.COFF_I386, 3, stamp)
+    return dos.ljust(header, b"\0") + whole.PE_SIGNATURE + coff + bytes(200)
 
 
 def linux_program(turn=1, libraries=("libc.so.6", "libm.so.6"), version=34, code=b"code"):
@@ -60,7 +62,7 @@ def linux_program(turn=1, libraries=("libc.so.6", "libm.so.6"), version=34, code
     head = bytearray(b"\x7fELF\x01\x01\x01".ljust(whole.ELF_HEADER_SIZE, b"\0"))
     body, table = b"", b""
     for i, (name, data) in enumerate(parts):
-        kind, link = (whole.ELF_DYNAMIC, strings) if i == loader else (1, 0)
+        kind, link = (whole.ELF_DYNAMIC, strings) if i == loader else (whole.ELF_PROGBITS, 0)
         table += whole.ELF_SECTION_HEADER.pack(name, kind, 0, 0, len(head) + len(body), len(data), link, 0, 4, 0)
         body += data
     struct.pack_into("<H", head, whole.ELF_MACHINE_OFFSET, whole.ELF_I386)
@@ -70,7 +72,8 @@ def linux_program(turn=1, libraries=("libc.so.6", "libm.so.6"), version=34, code
 
 
 def marks(text):
-    """(the marks that a batch file goes to or calls, the marks that it has), without its remarks and its words"""
+    """Return two sets of a batch file's marks, which are its labels: (those it goes to or calls, those it has).
+    The names are in small letters. Lines that begin with rem or echo are not read."""
     lines = [line for line in text.splitlines() if not line.lstrip().startswith(("rem ", "echo "))]
     return {name.lower() for line in lines for name in re.findall(r"(?:goto :?|call :)(\w+)", line)}, \
         {line[1:].lower() for line in lines if line.startswith(":")}
@@ -81,10 +84,13 @@ def script(path, text):
     first.test_programs.write_program(path, "#!/bin/sh\n" + text)
 
 
-def made(name, program):
-    """a folder with this program"""
-    maker.write(first.OUT / name, maker.linux_files(program, maker.settings_of([]), COMMIT, "a command"), "linux", COMMIT.time)
-    return first.OUT / name
+def make_linux_folder(name, program):
+    """Make a Linux player's folder under first.OUT with this program in it, and its archive beside it.
+    Return the folder's path."""
+    folder = first.OUT / name
+    files = maker.linux_files(program, {}, COMMIT, "a command")
+    maker.write(folder, files, "linux", COMMIT.time)
+    return folder
 
 
 def read_terminal(child, terminal, at=None, typed=b"", seconds=60):

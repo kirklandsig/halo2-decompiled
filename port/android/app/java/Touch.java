@@ -1,4 +1,5 @@
-// Lay out the touch controls and track one finger per control until it lifts. A drag on the right side becomes a push of the
+// Lay out the touch controls, track one finger per control until it lifts, and turn all that into a pad's state.
+// A drag that looks around becomes the place of the right stick. A drag on the right side becomes a push of the
 // right stick (sample). Above the usual camera speed a flick keeps the stick pushed for a moment after it (LookAxis).
 // The first sixteen places follow Pad.key, including the four directions.
 // Start at layout() for the places, at down(), move() and up() for the fingers, and at snapshot() for what the game reads.
@@ -23,9 +24,9 @@ final class Touch {
 
     static final class Place {
         float x, y, radius;
-        int owner = -1;
-        float lastX, lastY;
-        long until;
+        int owner = -1;         // The ID of the finger that holds the control, or -1 for none.
+        float lastX, lastY;     // Where that finger was last.
+        long until;             // A button counts as pressed up to this time in milliseconds, even without a finger.
 
         boolean contains(float px, float py) {
             float dx = px - x, dy = py - y;
@@ -151,6 +152,7 @@ final class Touch {
         circleY = beside ? besideY : belowY;
     }
 
+    // Return the index of the control at a point.
     // Buttons take priority. Anywhere else, the left half moves and the right half looks.
     int hit(float x, float y) {
         for (int i = 0; i < MOVE; i++)
@@ -169,6 +171,8 @@ final class Touch {
         return places[LOOK].owner >= 0 || places[GRENADE].owner >= 0 || places[FIRE].owner >= 0;
     }
 
+    // Give a new finger the control under it. If another finger holds that control, the new one does nothing.
+    // The center of the movement stick goes to where its finger comes down.
     void down(int id, float x, float y, long now) {
         int index = hit(x, y);
         Place p = places[index];
@@ -190,6 +194,8 @@ final class Touch {
         }
     }
 
+    // Return true if a finger that holds a control is not on the screen any more.
+    // present has a bit for each finger that is, by the finger's ID.
     boolean missing(int present) {
         return (fingers & ~present) != 0;
     }
@@ -213,6 +219,7 @@ final class Touch {
     }
 
     // A finger lifts, or Android takes it back (canceled), as it does with a palm.
+    // Let go of the control that a finger holds. A short tap still counts until its deadline, unless it was canceled.
     void up(int id, boolean canceled) {
         fingers &= ~(1 << id);
         for (Place p : places) {

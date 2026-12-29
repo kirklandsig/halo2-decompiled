@@ -1,12 +1,12 @@
-/* This test library makes a sound card disappear on request or ends the
-   game during a save. It uses the sound test's stand-in for the host's
-   sound library (port/sound/outputs_test_host.h). starts/stand_ins.py builds
-   it as the Linux sound server's library and, with STAND_IN_WAVE, as the
-   wave library of the Windows program.
+/* This test library makes a sound card disappear on request, ends the game
+   during a save, or signs the user out of Windows. It uses the sound test's
+   stand-in for the host's sound library (port/sound/outputs_test_host.h).
+   starts/stand_ins.py builds it as the Linux sound server's library and, with
+   STAND_IN_WAVE, as the wave library of the Windows program.
 
    The asking is done by a file, whose name is in STAND_IN_CARD_ASK. It is
    looked for at each write of sound and removed once it is read. It says
-   either of these:
+   one of these:
 
    MS SPEAKERS     the card is gone for so many milliseconds. SPEAKERS, which
                    may be left out, is what it has when it is back
@@ -16,7 +16,13 @@
                    FOLDER the process ends at once, with nothing told to
                    anyone, as when the list of tasks ends it. It does so
                    itself, since a program under Wine is not to be ended
-                   from outside */
+                   from outside
+   sign-out        the user signs out of Windows: each window of the program
+                   is told as Windows tells it, and what is left of the
+                   program then ends at once
+
+   The included library's write gets the name card_write. The write at the end
+   of this file takes its place: it looks for a request, then calls card_write. */
 #ifdef STAND_IN_WAVE
 #define stand_in_write card_write
 #include "../../sound/outputs_test_wave.c"
@@ -34,7 +40,12 @@ CALL(void *) FindFirstFileA(const char *pattern, void *found);
 CALL(int) FindNextFileA(void *search, void *found);
 CALL(int) FindClose(void *search);
 CALL(void *) GetCurrentProcess(void);
+CALL(unsigned long) GetCurrentProcessId(void);
 CALL(int) TerminateProcess(void *process, unsigned status);
+CALL(int) EnumWindows(int (__stdcall *each)(void *window, long message), long message);
+CALL(unsigned long) GetWindowThreadProcessId(void *window, unsigned long *process);
+CALL(long) SendMessageTimeoutA(void *window, unsigned message, unsigned long wparam, long lparam, unsigned flags,
+	unsigned milliseconds, unsigned long *answer);
 #else
 #include <dirent.h>
 #include <signal.h>
@@ -143,8 +154,42 @@ static void *end_in_a_save(void *unused)
 	return NULL;
 }
 
-/* Consume one request and start the save watcher or schedule a sound card outage. */
-static void process_card_or_save_request(void)
+/* ---- the user signs out of Windows ---- */
+
+#ifdef STAND_IN_WAVE
+/* Windows asks each window whether the session may end, then tells each that it ends. */
+enum { QUERY_END_SESSION = 0x11, END_SESSION = 0x16 };
+
+/* Gives the message to a window if it is this program's, and waits for the answer as long as Windows does. */
+static int __stdcall tell_window(void *window, long message)
+{
+	enum { signs_out = -0x7fffffff - 1 /* ENDSESSION_LOGOFF */, answer_ms = 5000 };
+	unsigned long process = 0, answer;
+	GetWindowThreadProcessId(window, &process);
+	if (process == GetCurrentProcessId())
+		SendMessageTimeoutA(window, (unsigned)message, message == END_SESSION, signs_out, 0, answer_ms, &answer);
+	return 1;
+}
+
+static void *sign_out(void *unused)
+{
+	(void)unused;
+	EnumWindows(tell_window, QUERY_END_SESSION);
+	EnumWindows(tell_window, END_SESSION);
+	end_this_process();
+	return NULL;
+}
+#endif
+
+static void start_thread(void *(*work)(void *))
+{
+	pthread_t thread;
+	if (pthread_create(&thread, NULL, work, NULL) == 0)
+		pthread_detach(thread);
+}
+
+/* Read one request, if there is one, and begin what it asks for. */
+static void process_request(void)
 {
 	const char *ask = getenv("STAND_IN_CARD_ASK");
 	FILE *file = ask ? fopen(ask, "r") : NULL;
@@ -161,15 +206,20 @@ static void process_card_or_save_request(void)
 
 	if (strncmp(text, "end ", 4) == 0)
 	{
-		pthread_t thread;
 		char *folder;
 		end_after_ms = strtoul(text + 4, &folder, 10);
 		snprintf(end_folder, sizeof(end_folder), "%s", *folder == ' ' ? folder + 1 : folder);
 		being_written(1);
-		if (pthread_create(&thread, NULL, end_in_a_save, NULL) == 0)
-			pthread_detach(thread);
+		start_thread(end_in_a_save);
 		return;
 	}
+#ifdef STAND_IN_WAVE
+	if (strcmp(text, "sign-out") == 0)
+	{
+		start_thread(sign_out);
+		return;
+	}
+#endif
 
 	/* the card is gone from this write on, as with the test library's
 	   SOUND_STAND_IN_LOSE; one that went before is back */
@@ -185,18 +235,18 @@ static void process_card_or_save_request(void)
 		set_speakers(speakers + 1);
 }
 
-/* ---- the library's write, which looks for it first ---- */
+/* ---- the library's write, which looks for a request first ---- */
 
 #ifdef STAND_IN_WAVE
 unsigned __stdcall stand_in_write(void *device, struct stand_in_block *block, unsigned size)
 {
-	process_card_or_save_request();
+	process_request();
 	return card_write(device, block, size);
 }
 #else
 int pa_stream_write(void *stream, const void *data, size_t bytes, void (*release)(void *), int64_t offset, int seek)
 {
-	process_card_or_save_request();
+	process_request();
 	return card_write(stream, data, bytes, release, offset, seek);
 }
 #endif

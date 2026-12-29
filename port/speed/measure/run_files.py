@@ -77,7 +77,8 @@ Counts = collections.namedtuple("Counts", "seconds frames draws triangles")
 
 
 def read_progress(path):
-    """Read progress.tsv into Counts rows sorted by time. Match column prefixes across the two file formats.
+    """Read progress.tsv into Counts rows sorted by time. Find each column by how its name begins, because
+    port/link.py's file has other columns than write_progress's.
     Missing counts default to zero. Skip rows without a valid time."""
     if not os.path.exists(path):
         return []

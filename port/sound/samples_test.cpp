@@ -1,6 +1,5 @@
-/* The frames that samples.c reads out of a sound, against numbers worked out by
-   hand: whole samples of 8 and 16 bits, and the packed form, for one channel
-   and for two. */
+/* The frames that samples.c reads out of a sound, against numbers worked out by hand:
+   whole samples of 8 and 16 bits, and the packed form, for one channel and for two. */
 #include "checks.h"
 
 /* Three frames of whole samples, each as a left and a right one. */
@@ -13,10 +12,11 @@ static bool pcm(unsigned bits, unsigned channels, const BYTE *data, const short 
 }
 
 /* Checks two packed blocks and a block cut short. The first starts at
-   200 with the smallest step. Its codes raise the sample a little, bring
-   it back to 215 and leave it there. The header supplies the first of
-   64 samples, so only 63 codes count. The high four bits of the last
-   byte of the eighth word hold an extra code that the decoder must ignore.
+   200 with the smallest step. Each byte has two codes, the low half first,
+   and a code with its top bit set lowers the sample. The codes raise the
+   sample a little, bring it back to 215 and leave it there. The header supplies the first of 64 samples,
+   so only 63 codes count. The high four bits of the last byte of the eighth word hold an extra code
+   that the decoder must ignore.
 
    The second block starts anew at 32,000 with the largest step, so its
    first code would go past the largest sample. The right channel does
@@ -46,10 +46,11 @@ static void compressed(unsigned channels)
     }
     short samples[total_frames][2];
     DWORD frames = test_samples(&format.wfx, data, blocks * align, samples[0], total_frames);
-    short rise[] = {0, 1, 4, 8, 15, 16, 17, 17, 17, 16, 15};
+    const short rise[] = {0, 1, 4, 8, 15, 16, 17, 17, 17, 16, 15};
+    enum { last_rise = sizeof(rise) / sizeof(rise[0]) - 1 };
     bool correct = frames == total_frames;
     for (int i = 0; i < adpcm_frames_per_block; ++i) {
-        short offset = rise[i < 11 ? i : 10];
+        short offset = rise[i < last_rise ? i : last_rise];
         correct = correct && samples[i][0] == 200 + offset &&
                   samples[i][1] == (channels == 1 ? 200 + offset : -300 - offset);
     }

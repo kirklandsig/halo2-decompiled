@@ -9,7 +9,11 @@
    blended quads keep the host busy while six skipped frames pass. The file
    must still get drawn frames. Both runs print checksums for the runner.
 
-   With HALO2_PORT_DRAW_FRAMES unset, the tests cover
+   With HALO2_PORT_DRAW_FRAMES unset, the tests cover the list below. main runs
+   them in this order: one_in_four (1), kept_from_frames_left_out (2 and 3),
+   target_in_rows (8), given_at_its_own_present (9), swizzled_in_a_row (10),
+   by_the_clock (4), neither_setting (5), visibility_reads (6), water_test (11)
+   and waits_of_the_reads (7).
 
    1  one frame in N (N even: N + 1 apart): the drawn frames hold their
       own pixels, the others leave the buffers alone, the front buffer
@@ -157,6 +161,7 @@ static void present(void)
 }
 
 /* Runs a visibility test over a rectangle with color writes off and returns whether it ends with S_OK.
+   pixels is the rectangle's area. It must be a multiple of 10, as the rectangle is 10 pixels high.
    With marks set, it replaces the stencil as the water test does. */
 static bool visibility(DWORD index, UINT pixels, bool marks = false)
 {
@@ -183,6 +188,8 @@ static bool visibility(DWORD index, UINT pixels, bool marks = false)
 	return ended;
 }
 
+/* Returns the pixel count that a read of the visibility test gives. Two values stand for a fault:
+   0xfffffffe where the call fails, 0xffffffff where it succeeds but writes no count. */
 static UINT answer(DWORD index)
 {
 	UINT pixels = 0xffffffffu;
@@ -198,6 +205,7 @@ static DWORD visibility_index(DWORD slot, DWORD frame)
 
 /* Returns the common color of two pixels, or 0x00bad000 if they differ.
    Use 0 for the back buffer and -1 for the front buffer.
+   The lock first finishes every draw into that buffer. Some callers need only that.
    A quad that fills the frame gives both pixels the same color. */
 static DWORD shown(int which)
 {
@@ -237,7 +245,7 @@ static DWORD sum_of(DWORD color)
 	return sum;
 }
 
-/* Keep the host busy drawing full-screen quads during the visibility tests. */
+/* Keep the host busy with count full-screen quads. They are translucent where blending is on. */
 static void draw_busy_quads(int count)
 {
 	for (int q = 0; q < count; q++)
@@ -254,7 +262,7 @@ static int heavy_frames(void)
 	for (int i = 0; i < frames; i++)
 	{
 		blended(true);
-		/* Only drawn frames get this load. The visibility tests always send all their quads. */
+		/* Only drawn frames get this load. */
 		if (!port_frame_left_out)
 			draw_busy_quads(200);
 		blended(false);
@@ -301,7 +309,8 @@ static int plain_frames(void)
 	return test_end();
 }
 
-/* the places of the water's test and of a flare's */
+/* Visibility slots of their own: WAIT_SLOT for waits_of_the_reads and finished_count_read_at_once, WATER for the
+   water's test and FLARE for a flare's. */
 enum { WAIT_SLOT = SLOT + 20, WATER = SLOT + 40, FLARE = SLOT + 41 };
 
 enum { NO_ALTERNATIVE = -1 };
@@ -438,7 +447,7 @@ static inline __attribute__((always_inline)) void draw_target_halves(small_targe
 	quad(0, 0, 32, 64, left);
 }
 
-/* a texture drawn into, and a constant written, in frames left out */
+/* Checks that a swizzled texture drawn into and a constant written in a frame left out are there afterwards. */
 static void kept_from_frames_left_out(void)
 {
 	small_target target = create_small_target(D3DFMT_A8R8G8B8);
@@ -466,7 +475,7 @@ static void kept_from_frames_left_out(void)
 	release_small_target(target);
 }
 
-/* a target in rows that is not the frame's own */
+/* Checks which of the frames left out draw into a target in rows that is neither the back nor the front buffer. */
 static void target_in_rows(void)
 {
 	small_target target = create_small_target(LINEAR_ARGB);
@@ -540,7 +549,8 @@ static void given_at_its_own_present(void)
 	release_small_target(target);
 }
 
-/* a swizzled target asked for in 41 frames left out in a row, not in two, and in one more */
+/* Checks that a swizzled target asked for in many frames left out in a row is updated in the first 32 alone, and
+   again after two frames that do not ask. Here 41 frames ask, two do not, and one more does. */
 static void swizzled_in_a_row(void)
 {
 	small_target target = create_small_target(D3DFMT_A8R8G8B8);

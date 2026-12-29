@@ -1,7 +1,9 @@
 /* Infer how a console function receives arguments and returns a float.
    Try register and stack assignments against the port's results. Keep the
    highest-scoring assignment and the score of the runner-up. The search stops
-   once both of these scores are perfect.
+   once both of these scores are perfect. Start at find_way.
+   compare runs both functions on one input and tells how far apart their results are.
+   truths.h and test.c use it too.
    Part of test.c. */
 
 enum { TRIES = 600, FIRST_MISSES = 6, TRIES_PER_MISS = 6 };
@@ -143,7 +145,8 @@ static int leaves_out_the_end(struct way const *way, int count)
 	return 0;
 }
 
-/* The first search must use all allowed registers and may leave out spare arguments.
+/* What stays the same during one search by try_ways.
+   The first search must use all allowed registers and may leave out spare arguments.
    The fallback search may use any registers but must pass every argument. */
 struct search
 {

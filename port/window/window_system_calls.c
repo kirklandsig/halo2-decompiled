@@ -11,7 +11,7 @@
 
 #ifdef _WIN32
 
-#include <dlfcn.h>
+#include <dlfcn.h> /* on Windows the port's own, port/runtime/windows/dlfcn.h */
 #include <string.h>
 #include <time.h>
 
@@ -21,8 +21,11 @@ struct port_system_calls port_system;
 /* the libraries that the four newer calls and Wine's own are looked up in */
 static void *port_system_user, *port_system_ntdll;
 
-/* Each table member and its Windows name. Tests on other systems define
-   PORT_SYSTEM_OWN to supply their own calls.
+/* Each table member and its Windows name, in three lists. The program imports
+   the FIXED and REPLACEABLE calls and looks up the OPTIONAL ones at run time.
+   port_window_system_stand_in can replace the REPLACEABLE and OPTIONAL calls,
+   but not the FIXED ones.
+   Tests on other systems define PORT_SYSTEM_OWN to supply their own calls.
    Use GetTickCount64 because the game's runtime defines GetTickCount. */
 #define PORT_SYSTEM_FIXED_IMPORTS(CALL) \
 	CALL(register_class, RegisterClassExA) CALL(create, CreateWindowExA) \
@@ -79,6 +82,7 @@ static struct
 #define STAND_IN(member, name) {#name, (void **)&port_system.member, NULL, NULL},
 	PORT_SYSTEM_REPLACEABLE_IMPORTS(STAND_IN)
 	PORT_SYSTEM_OPTIONAL_CALLS(STAND_IN)
+	STAND_IN(wine_version, wine_get_version)
 #undef STAND_IN
 };
 #define PORT_SYSTEM_STAND_INS (sizeof(port_system_stand_ins) / sizeof(port_system_stand_ins[0]))
@@ -150,16 +154,19 @@ uint32_t port_system_now(void)
 }
 
 #define PORT_SYSTEM_WAIT_STEP_NS 10000000L /* between two looks at the queue */
+#define PORT_SYSTEM_NOBODYS 0xbfffu        /* a message that nobody sends */
 void port_system_wait(uint32_t milliseconds)
 {
 	const struct timespec step = {0, PORT_SYSTEM_WAIT_STEP_NS};
 	const uint32_t from = port_system_now();
 	struct port_system_message message;
-	while (port_system_now() - from < milliseconds)
+	do
 	{
-		port_system.peek(&message, NULL, 0, 0, PORT_SYSTEM_LEAVE);
+		/* A look for any message would find one that waits in the queue. Wine answers that at once, without a word to
+		   the desktop, and what the window has asked for stays unasked. */
+		port_system.peek(&message, NULL, PORT_SYSTEM_NOBODYS, PORT_SYSTEM_NOBODYS, PORT_SYSTEM_LEAVE);
 		nanosleep(&step, NULL);
-	}
+	} while (port_system_now() - from < milliseconds);
 }
 
 #endif

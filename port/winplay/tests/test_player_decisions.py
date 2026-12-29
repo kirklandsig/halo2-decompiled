@@ -10,7 +10,8 @@ from winplay.tests.support import check
 
 @check
 def player_watch_fields():
-    """Keep the look counts in normal then inverted order and use the same alliance watch for team one."""
+    """The look counts are named in normal then inverted order, and the alliances of team 1 are read by the watch that
+    structure_specs() lists. An unknown team, or a number past the last team, reads nothing."""
     assert look_tests.LOOK_COUNTS == ("g_hs_global_values->0x44->0x2174:i32", "g_hs_global_values->0x44->0x217c:i32")
     read = Mock(return_value=0)
     assert vitals.peace_mask(read, None) is None and vitals.peace_mask(read, common.TEAMS) is None
@@ -53,7 +54,8 @@ def player_hunt_length():
 
 @check
 def player_fetch_return():
-    """Retracing a fetch shifts the file boundary by the return walk and removes legs already walked."""
+    """After a fetch the unit goes back over the detour and on along the old way. The new way drops the legs walked before
+    the fetch, and "file from", the index where the way file's own places begin, moves to match."""
     lv = quiet_answer()
     lv.target = (40, 9)
     places = [[x, 0, 1] for x in range(3)]
@@ -98,7 +100,8 @@ def player_rejoin_order():
 
 @check
 def player_fall_tie():
-    """Count height twice and prefer the later place only for equal scores."""
+    """A fallen unit goes back to the earlier place with the lowest sum of the flat distance and twice the height
+    difference. Of two equal sums the later place wins."""
     lv = quiet_answer()
     for height, expected in ((0.5, 1), (0.51, 0)):
         places = [(1.5, 0, 0), (0.5, 0, height), (0, 0, 2), (1, 0, 2)]

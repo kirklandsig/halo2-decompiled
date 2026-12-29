@@ -27,7 +27,8 @@ void WINAPI D3DTexture_LockRect(D3DTexture *, UINT, D3DLOCKED_RECT *locked, void
 
 static s_font_character *letter;
 
-/* Packs a letter of so many full dots into its cache. */
+/* Packs a letter of the given size, with so many full dots, into the buffer for packed pixels. Also empties the
+   picture and starts its list of letters again, so the letter has no place in it yet. */
 static void letter_of(short width, short height, long dots)
 {
 	byte *packed = g_font_cache_pixel_buffer;

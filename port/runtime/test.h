@@ -2,7 +2,9 @@
    that use this header are compiled the way the game's objects are (Microsoft ABI, the platform
    layer's <xtl.h>), so the game's calls go through its own declarations
    and symbols. Each check prints one line, "PASS <call> <what>" or
-   "FAIL <call> <what> (line <number>)", which port/runtime/test.py uses to report passing and failing calls. */
+   "FAIL <call> <what> (line <number>)", which port/runtime/test.py uses to report passing and failing calls.
+   A test also prints a last line that begins with "done ". Without that line test.py
+   reports that the test stopped early. */
 #ifndef PORT_RUNTIME_TEST_H
 #define PORT_RUNTIME_TEST_H
 
@@ -91,11 +93,12 @@ static inline void test_few_files(bool few)
 static inline void test_few_files(bool few) { (void)few; }
 #endif
 
-/* setting an environment variable: POSIX's setenv on Linux (ELF); a
-   Windows build (port/runtime/test.py --windows) has the C library's
-   _putenv instead (msvcrt.dll has no setenv), which ignores the overwrite
-   argument here. An empty value removes the variable, which the runtime
-   reads as unset either way */
+/* Set an environment variable. Linux (ELF) has POSIX's setenv. A Windows
+   build (port/runtime/test.py --windows) uses the C library's _putenv,
+   because msvcrt.dll has no setenv. There the overwrite argument is
+   ignored, and NAME and VALUE together may have 1198 characters at most.
+   An empty value removes the variable on Windows and leaves it empty on
+   Linux. The runtime reads both as unset. */
 #ifdef __ELF__
 extern "C" int __cdecl setenv(const char *name, const char *value, int overwrite);
 #else

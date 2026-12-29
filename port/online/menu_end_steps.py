@@ -31,8 +31,21 @@ def read_focused_view(read, reader):
     return view, reader.describe(view)
 
 
+def describe_owner_state(state):
+    """Describe the session's owner state for a step note, including an unread state."""
+    return "not read" if state is None else Session.describe(state)
+
+
 class EndSteps:
-    """How a copy ends a game, or sees it end."""
+    """How a copy ends a game, or sees it end.
+
+    Planner.step calls the step under way again and again, about once a
+    second, and each call does what is due then. T is the run's second.
+    SCREENS are the screens the copy shows now. HISTORY says what each copy
+    has shown and since when. Between calls a step keeps its place in a
+    list: [phase, time, count] in ending, look, leaving and review, and
+    [time, taps] in results. It is None until the step begins. A step that
+    is done adds 1 to index. One that cannot go on stops the plan."""
 
     def end_game_step(self, t, screens, history=None, quit=False, if_leader=False):
         """("end-game",): the session's leader ends the game for
@@ -56,7 +69,9 @@ class EndSteps:
         ("end-if-leader",), with IF_LEADER: the first way on a copy that
         may or may not lead the session. A pause list with no end game
         item says it does not: B closes the pause screen, and the step
-        ends. So does it when the game has ended meanwhile."""
+        ends. So does it when the game has ended meanwhile.
+
+        Only quit-game and end-if-leader need the copy's history."""
         item = (PAUSE_QUIT, "quit") if quit else (PAUSE_END_GAME, "end game")
         if if_leader and history is not None and (self.ending is None or self.ending[0] == "start") and \
                 self.game_is_over(t, screens, history):
@@ -86,14 +101,14 @@ class EndSteps:
         self.index += 1
 
     def game_is_over(self, t, screens, history):
-        """("end-if-leader",): without an in-game mark, pause screen or dialog,
-        take the game to be over and finish the step."""
+        """Return True and finish the ("end-if-leader",) step if the game has
+        ended. It is taken to be over without an in-game mark, pause screen
+        or dialog."""
         seen = history.get(self.copy.name, {})
         if (SESSION_MARK % SESSION_IN_GAME) in seen or PAUSE_SCREEN in screens or DIALOG_SCREEN in screens:
             return False
         state = session_state(seen)
-        self.note(t, "the game has ended (the session's owner state: %s): nothing to end" % (
-            "not read" if state is None else Session.describe(state)))
+        self.note(t, "the game has ended (the session's owner state: %s): nothing to end" % describe_owner_state(state))
         self.end_is_done()
         return True
 
@@ -171,7 +186,9 @@ class EndSteps:
         self.note(t, "%s (the copy's memory): %s" % (what, text))
 
     def end_view(self, t, read, reader, what, at):
-        """Return the list or dialog during a focus move and record only changes."""
+        """Return the list or dialog as READ gives it now, or None if it cannot
+        be read. Stop the plan if it is still unreadable CHANGE_WAIT seconds
+        after AT. Record its description only when it has changed."""
         view, text = read_focused_view(read, reader)
         if view is None:
             self.end_view_timeout(t, at, what, " (no press is made in a game on a list not read)")
@@ -251,8 +268,11 @@ class EndSteps:
                 return
             self.end_goes_on(t, "dialog")
 
-    def pause_has_closed(self, t, screens, closing, wait, retry):
-        """Return True when the pause screen is gone. Until then, retry B at the step's interval."""
+    def pause_has_closed(self, t, screens, closing, wait, why):
+        """Return True when the pause screen is gone. Until then, tap B again
+        every WAIT seconds, and stop the plan after END_STEP_TAPS taps.
+        CLOSING is the step's [phase, time, taps], which each tap changes in
+        place. WHY is the text for the tap's note."""
         if PAUSE_SCREEN not in screens:
             return True
         _, at, count = closing
@@ -260,7 +280,7 @@ class EndSteps:
             if count >= END_STEP_TAPS:
                 self.give_up(t, "the pause screen stays after %d taps of B" % count)
             else:
-                self.tap(t, "b-button", "step %d, %s" % (self.index + 1, retry))
+                self.tap(t, "b-button", "step %d, %s" % (self.index + 1, why))
                 closing[1:] = [t, count + 1]
         return False
 
@@ -277,7 +297,7 @@ class EndSteps:
                 t - self.ending[1] >= CHANGE_WAIT * 2:
             self.note(t, "%s: the session's owner state is %s; screens: %s" % (
                 "after the quit" if state != SESSION_IN_GAME else "still in the game %d s after the quit" % (CHANGE_WAIT * 2),
-                "not read" if state is None else Session.describe(state), ", ".join(screens) or "none"))
+                describe_owner_state(state), ", ".join(screens) or "none"))
             seen["=left"] = t
             self.end_is_done()
 
@@ -314,7 +334,7 @@ class EndSteps:
         elif self.results_asked is not None:
             if self.results_asked[1]:
                 self.note(t, "the dialog is gone: this copy waits for the leader's way back to the lobby")
-                self.results_asked = [t, 0]
+                self.results_asked = [t, 0]         # (0 taps: the dialog is answered and gone)
         elif RESULTS_SCREEN in screens and after_game and t - self.results[0] >= CHANGE_WAIT:
             count = self.results[1]
             if count >= END_STEP_TAPS:
@@ -346,8 +366,10 @@ class EndSteps:
         return False
 
     def results_dialog(self, t):
-        """After the B of a machine that does not lead: the dialog that asks whether
-        to leave. B is its second choice."""
+        """Answer the dialog that asks whether to leave with B, its second choice,
+        so that this copy stays. The dialog follows the B of a machine that does
+        not lead. Stop the plan if it is another dialog, cannot be read or stays
+        after END_STEP_TAPS taps."""
         if self.results_asked is None:
             # Record each new question here. While moving to leave, end_view logs only changes.
             view, text = read_focused_view(self.read_choice, ChoiceDialog)
@@ -367,6 +389,11 @@ class EndSteps:
             self.tap(t, "b-button", "step %d, the dialog: B again" % (self.index + 1))
             self.results_asked = [t, self.results_asked[1] + 1]
 
+    def look_is_done(self):
+        """Finish the pause look and advance to the next step."""
+        self.look = None
+        self.index += 1
+
     def pause_look_step(self, t, screens, history, seconds):
         """("pause-look", SECONDS): what the copy's pause list
         holds. In the game (owner state 3, no screen) for SECONDS more: a
@@ -379,8 +406,7 @@ class EndSteps:
         if (SESSION_MARK % SESSION_IN_GAME) not in seen:
             if self.look is not None or (SESSION_MARK % SESSION_POST_GAME) in seen:
                 self.note(t, "the game is over: the pause list's look ends (step %d)" % n)
-                self.look = None
-                self.index += 1
+                self.look_is_done()
             return
         if self.look is None:
             if screens:
@@ -397,16 +423,14 @@ class EndSteps:
             elif t - at >= END_WAIT:
                 if count >= END_STEP_TAPS:
                     self.note(t, "no pause screen after %d taps of START: the look is left out (step %d)" % (count, n))
-                    self.look = None
-                    self.index += 1
+                    self.look_is_done()
                     return
                 self.tap(t, "start-button", "step %d: the pause screen, again" % n)
                 self.look = ["opening", t, count + 1]
         elif phase == "shown":
             if PAUSE_SCREEN not in screens:
                 self.note(t, "the pause screen closed by itself (step %d)" % n)
-                self.look = None
-                self.index += 1
+                self.look_is_done()
                 return
             if t - self.since < END_SETTLE:
                 return
@@ -426,8 +450,7 @@ class EndSteps:
         elif phase == "closing":
             if self.pause_has_closed(t, screens, self.look, END_WAIT, "the pause screen: close, again"):
                 self.note(t, "the pause screen is closed")
-                self.look = None
-                self.index += 1
+                self.look_is_done()
 
     def leave_results_step(self, t, screens, history, seconds):
         """("leave-results", SECONDS): a machine that does not
@@ -461,7 +484,7 @@ class EndSteps:
         elif not post_game and RESULTS_SCREEN not in screens and DIALOG_SCREEN not in screens:
             state = session_state(seen)
             self.note(t, "left: the session's owner state is %s; screens: %s" % (
-                "not read" if state is None else Session.describe(state), ", ".join(screens) or "none"))
+                describe_owner_state(state), ", ".join(screens) or "none"))
             seen["=left"] = t
             self.leaving = None
             self.index += 1
@@ -489,6 +512,10 @@ class EndSteps:
         else:
             self.leave_move = self.move_towards(t, view["focus"], target, "the dialog", "the first choice (leave)")
 
+    def shows_review(self):
+        """Return True for the lobby's review, False for ordinary results, or None if unread."""
+        return self.read_review() if self.read_review else None
+
     def review_step(self, t, screens, history, seconds, settled):
         """("review", SECONDS): the lobby's review of the last
         game's results. In the lobby a signed-in player's white button
@@ -511,10 +538,10 @@ class EndSteps:
         phase, at, count = self.review
         if phase == "opening":
             if RESULTS_SCREEN in screens:
-                kind = self.read_review() if self.read_review else None
-                if kind is not True:
+                is_review = self.shows_review()
+                if is_review is not True:
                     self.note(t, "the results screen after the white button is not read as the lobby's review "
-                              "(%s): the plan stops at step %d, B not pressed" % (kind, n))
+                              "(%s): the plan stops at step %d, B not pressed" % (is_review, n))
                     self.halt()
                     return
                 self.note(t, "the results screen again, as the lobby's review (its flag at +0x%x set)" % RESULTS_REVIEW)
@@ -529,7 +556,7 @@ class EndSteps:
         if phase == "shown":
             if t - at < seconds:
                 return
-            if RESULTS_SCREEN not in screens or (self.read_review() if self.read_review else None) is not True:
+            if RESULTS_SCREEN not in screens or self.shows_review() is not True:
                 self.note(t, "the review left by itself: the plan stops at step %d, B not pressed" % n)
                 self.halt()
                 return
@@ -543,7 +570,7 @@ class EndSteps:
                 self.review = None
                 self.index += 1
             elif t - at >= CHANGE_WAIT:
-                if count >= END_STEP_TAPS or (self.read_review() if self.read_review else None) is not True:
+                if count >= END_STEP_TAPS or self.shows_review() is not True:
                     self.give_up(t, "the review stays after B")
                     return
                 self.tap(t, "b-button", "step %d, the review: close, again" % n)

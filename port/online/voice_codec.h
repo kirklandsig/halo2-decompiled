@@ -30,6 +30,9 @@ struct port_voice_encoder
 
 /* makes it ready for a first block */
 void port_voice_encoder_start(struct port_voice_encoder *encoder);
+/* Encodes the voice's next PORT_VOICE_CODEC_SAMPLES samples into the
+   PORT_VOICE_CODEC_BYTES bytes of frame. Give it the blocks of a voice in their
+   order: each one builds on what the encoder keeps of those before. */
 void port_voice_encode(struct port_voice_encoder *encoder, const short *samples, unsigned char *frame);
 
 /* ---- the decoder: one for each voice that is heard ---- */
@@ -39,11 +42,12 @@ struct port_voice_decoder
 	float angles[PORT_VOICE_CODEC_ORDER];
 	float excitation[PORT_VOICE_CODEC_LAG_MAX + 1];
 	float synthesis[PORT_VOICE_CODEC_ORDER];
+	/* post_: the filter that draws out the sound's peaks after the decoding (sound_of) */
 	float post_in[PORT_VOICE_CODEC_ORDER];
 	float post_out[PORT_VOICE_CODEC_ORDER];
 	float post_tilt;
 	float post_gain;
-	int lag;                                         /* the last frame's, for a lost one */
+	int lag;                                         /* this and the two gains: the last half's; a lost frame goes on from them */
 	float pitch_gain;
 	float shape_gain;
 	unsigned int noise;
@@ -60,6 +64,7 @@ void port_voice_decode(struct port_voice_decoder *decoder, const unsigned char *
 /* ---- the game's voice mask ----
    A player picks it in the profile's settings so that nobody knows the voice. */
 
+/* how many samples of the throat's sound the mask keeps: four blocks */
 #define PORT_VOICE_MASK_LINE 640
 
 /* all zeroes before the first block */

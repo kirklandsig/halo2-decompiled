@@ -6,7 +6,8 @@
    The code is straight-line code for one group of four vertices, run for each group of the block in turn (ebx: the
    group's rows; esi: the groups left). Each product and sum takes its operands in the loops' order
    (graphics_program_rows.c), the first operand the one in the result's register. Where a product with zero
-   may give a NaN instead of zero, port_row_code_run can send the block back through the loops:
+   may give a NaN instead of zero, port_row_code_run can send the block back through the loops.
+   How the code reads, makes and stores the parts:
    - an operand is read where it lies: its row, or the constant's own memory made four-wide (the constants change
      between draws, their places do not), or no memory for a part that is always 0; its sign flipped only where the step
      negates it;
@@ -57,7 +58,9 @@ static inline void port_rc_word(struct port_row_writer *c, DWORD value)
 	c->at += 4;
 }
 
-/* operation xmm, from (two registers) */
+/* operation xmm, from (two registers). The third byte names the operands (x86 calls it ModRM), with xmm in bits
+   3 to 5: 0xc0 is for two registers, 0x83 for ebx plus an offset (port_rc_row), 0x05 for an address alone
+   (port_rc_address) */
 static void port_rc_registers(struct port_row_writer *c, unsigned op, unsigned xmm, unsigned from)
 {
 	port_rc_byte(c, 0x0f);
@@ -65,8 +68,8 @@ static void port_rc_registers(struct port_row_writer *c, unsigned op, unsigned x
 	port_rc_byte(c, 0xc0 | (xmm << 3) | from);
 }
 
-/* operation xmm with a row of the group (from ebx; a store: the row takes
-   xmm), and with a number of its own address */
+/* operation xmm with a row of the group, addressed from ebx. A store writes xmm to the row.
+   port_rc_address does the same with the memory at a fixed address */
 static void port_rc_row(struct port_row_writer *c, unsigned op, unsigned xmm, int row)
 {
 	port_rc_byte(c, 0x0f);

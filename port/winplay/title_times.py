@@ -50,7 +50,8 @@ def read_title_times(path, graphics, trace):
 
 def note_title_time(path, name, library, graphics, trace, title, began, delay):
     """Appends the run's title screen time to the table in a single write so concurrent runs keep their rows separate.
-    title starts with the run second and frame number. began is the first press's run second, or None."""
+    TITLE is a pad_notes.TitleFrame. BEGAN is the first press's run second, or None. DELAY is the script delay in
+    seconds."""
     try:
         load = "%.1f" % os.getloadavg()[0]
     except OSError:
@@ -68,8 +69,10 @@ def note_title_time(path, name, library, graphics, trace, title, began, delay):
 
 def auto_delay(first, measured, margin=TITLE_MARGIN):
     """Return the script delay in seconds and an explanation.
-    Allow at least margin seconds after the slowest measured start before the press at script second first.
-    Round the delay up to whole seconds and never move the script earlier."""
+    FIRST is the script second of the first press, or None if the script has no press. MEASURED lists title times in
+    seconds. The first press comes at least MARGIN seconds after the slowest of them, or after TITLE_FALLBACK if the
+    list is empty. Round the delay up to whole seconds and never move the script earlier.
+    Raise ValueError if the slowest time is not finite."""
     if first is None:
         return 0.0, "auto: the script has no button step"
     latest = max(measured) if measured else TITLE_FALLBACK

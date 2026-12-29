@@ -1,12 +1,12 @@
-/* Sample allocation, lock spans, clocked playback, routing and source
-   readback. */
+/* Tests the game's calls on a sound buffer (buffer.c): making it, locking its samples, playing it on the
+   test's clock, and its bins, filter and source settings. Start at main at the end. */
 #include "checks.h"
 
-/* A buffer of 1,000 bytes with a bin of its own, whose list and format the
-   caller may change afterwards. NULL when there is none. */
+/* Creates a buffer of 1,000 bytes and checks that it keeps its own copy of the list of bins.
+   Returns NULL if the device gives no buffer. */
 static LPDIRECTSOUNDBUFFER make_buffer(LPDIRECTSOUND sound)
 {
-    WAVEFORMATEX wave = {WAVE_FORMAT_PCM, 1, 1000, 2000, 2, 16, 0};
+    static WAVEFORMATEX wave = {WAVE_FORMAT_PCM, 1, 1000, 2000, 2, 16, 0};
     DSBUFFERDESC desc = buffer_desc(&wave, 1000);
     DSMIXBINVOLUMEPAIR pair = {14, -40};
     DSMIXBINS bins = {1, &pair};
@@ -23,7 +23,7 @@ static LPDIRECTSOUNDBUFFER make_buffer(LPDIRECTSOUND sound)
     b->GetVoiceProperties(&properties);
     CHECK(IDirectSound_CreateSoundBuffer, properties.aMixBinVolumePairs[0].dwMixBin == 14 &&
           properties.aMixBinVolumePairs[0].lVolume == -40);
-    wave.nAvgBytesPerSec = 10;  /* the buffer has a copy of its own */
+    wave.nBlockAlign = 4;  /* A buffer that kept this pointer would advance four bytes per ms instead of two. */
     return b;
 }
 
@@ -80,8 +80,9 @@ static void play_on_the_clock(LPDIRECTSOUNDBUFFER b)
     CHECK(IDirectSoundBuffer_StopEx, !buffer_status(b) && test_cursor(b) == 8);
 }
 
-/* The game's memory in the place of the buffer's own, from its second byte
-   on, then no sample memory. */
+/* Gives the buffer 1,000 bytes of the game's memory in place of its own and checks that a lock writes
+   there and nowhere else. GAME_MEMORY has a spare byte at each end to show a write outside. Then takes
+   the memory away and checks that playback stops and a lock gives nothing. */
 static void play_game_memory(LPDIRECTSOUNDBUFFER b, const BYTE *owned, BYTE (&game_memory)[1002])
 {
     void *head;

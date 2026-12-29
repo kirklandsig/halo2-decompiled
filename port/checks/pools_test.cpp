@@ -1,8 +1,15 @@
-/* port/checks/pools_test.cpp: the cases of pools_test.py, built
-   as a game file is, with the port's compiler and the checkers on: they use
-   the game's own pool code (src/record_pool.cpp), a block of the host's
-   allocator and their own variables the way a fault would, and the test
-   reads what the checkers say. No game data is needed. */
+/* port/checks/pools_test.cpp: the cases of pools_test.py. Each uses memory the way a fault would, or the way correct code
+   does, and the test reads what the checkers say. The file is built as a game file is, with the port's compiler and the
+   checkers on. No game data is needed.
+
+   Begin at the end: port_checks_test_case gets a case's name and asks the function that has it.
+
+     record_case, followed_pool_case,
+     whole_state_case                   the records of a pool (src/record_pool.cpp)
+     cache_case, small_cache_case       the page caches (src/physical_memory.cpp)
+     heap_case, object_case             the heaps of blocks (src/loop_allocator.cpp)
+     level_case                         a level's own data (stand-ins in pools_test_state.cpp)
+     host_case                          what the checkers find without this folder's marks */
 
 #include "base_definitions.h"
 #include "data_array.h"
@@ -34,9 +41,9 @@ extern "C" void __cdecl port_checks_test_restore(void);
 extern "C" void *__cdecl port_checks_test_block(long size);
 extern "C" void __cdecl port_checks_test_block_free(void *block);
 extern "C" char *__cdecl port_checks_test_console(long *size);
-/* the game's page manager (src/physical_memory.cpp), the global its owner keeps
-   the cache's address in (pools_test_state.cpp), and the game's own way of
-   giving a pool up (src/record_pool_dispose.cpp) */
+/* the globals that hold the address of the animation cache's memory and of the
+   font's pixels (pools_test_state.cpp); the cases set them, as the caches'
+   owners do in the game */
 extern dword g_animation_cache_memory;
 extern byte *g_font_cache_pixel_buffer;
 /* the game's heap of blocks (src/loop_allocator.cpp), and what the game does
@@ -62,7 +69,7 @@ bool cache_files_load_map(char const *map_name);
 void cache_files_dispose_map(void);
 bool cache_files_load_structure_bsp(s_structure_bsp_reference *bsp);
 void cache_files_unload_structure_bsp(s_structure_bsp_reference *bsp);
-/* port/checks/checks.c: a pass over the whole state begins and ends */
+/* port/checks/pools.c: a pass over the whole state begins and ends */
 extern "C" void __cdecl port_checks_pools_open(void);
 extern "C" void __cdecl port_checks_pools_by_content(void);
 
@@ -98,9 +105,8 @@ public:
 	virtual void deallocate(void *block) { port_checks_test_block_free(block); }
 };
 
-/* the game's own page allocator for its pools (src/virtual_memory.cpp does
-   the same two calls), and the allocator that gives nothing, for a pool
-   built in memory that is there */
+/* the game's own page allocator for its pools: src/virtual_memory.cpp does
+   the same two calls */
 class c_pages_allocator : public c_data_allocator
 {
 public:
@@ -117,7 +123,7 @@ public:
 static c_state_allocator state_allocator;
 static c_host_allocator host_allocator;
 static c_pages_allocator pages_allocator;
-static c_data_allocator no_allocator;
+static c_data_allocator no_allocator; /* gives nothing: for a pool built in memory that is there */
 c_data_allocator *g_memory_noop_allocator = &no_allocator;
 c_data_allocator *g_memory_virtual_allocator = &no_allocator;
 
@@ -227,12 +233,17 @@ __declspec(noinline) long port_checks_test_member(s_test_object *object)
 	return object->get();
 }
 
-/* a name that is none of a function's cases */
+/* What a case function gives back: 0 or more when the case was played, below 0 when it could not be, and then main ends
+   with status 3. -1: the pool or a record was not made. -3: the state's memory was not given. -4: a call of the game's
+   failed or gave another place than it should. -5: the console's memory was not to be had. NO_SUCH_CASE: the name is none
+   of this function's cases */
 enum { NO_SUCH_CASE = -2 };
 
-/* the two page managers over memory that is no cache of the console's: the
-   font's pixels in a block of the page allocator, the decals' vertices in the
-   game state (the second half of the test's) */
+/* The cases of the two small caches, "font" and "decal": an entry of 100 bytes
+   is filled, read past its end, or read after it was thrown out. The font's
+   pixels have pages of 16 bytes (a shift of 4) in a block of the page
+   allocator. The decals' vertices have pages of 64 bytes (a shift of 6) in the
+   second half of the test's game state; 0x700 is in a page that no entry has */
 static long small_cache_case(const char *name, char *state)
 {
 	bool font = strncmp(name, "font", 4) == 0;
@@ -271,8 +282,9 @@ static long small_cache_case(const char *name, char *state)
 	return 0;
 }
 
-/* what heap_case and object_case begin with: a heap of the game's own kind with three blocks, each filled, the middle one
-   of MIDDLE bytes. The menus' heap fills its gaps again and never moves a block, the objects' heap does the opposite */
+/* Makes a heap of the game's own kind with three filled blocks, the middle one of "middle" bytes. True when the heap gave
+   all three. heap_case and object_case begin with it. The menus' heap fills its gaps again and never moves a block, the
+   objects' heap does the opposite */
 static bool heap_with_blocks(s_loop_allocator *heap, bool objects, long middle, void *block[3])
 {
 	loop_allocator_initialize(heap, 0x800, objects ? "objects" : "ui memory pool", NULL);
@@ -289,7 +301,8 @@ static bool heap_with_blocks(s_loop_allocator *heap, bool objects, long middle, 
 	return true;
 }
 
-/* the menus' heap, over a piece of the console's memory */
+/* The menus' heap, over a piece of the console's memory. Its middle block has 112 bytes, which with its header of 16 fill
+   its last step of 16. In the "heap-message" cases it has 0x220, the size by which heaps.c knows a message's block */
 static long heap_case(const char *name)
 {
 	long size, middle = strncmp(name, "heap-message", 12) == 0 ? 0x220 : 112;
@@ -349,7 +362,8 @@ static long heap_case(const char *name)
 	return NO_SUCH_CASE;
 }
 
-/* the objects' heap, in the game state: its middle block is an object's */
+/* The objects' heap, in the game state: its middle block is an object's. A record in the table of objects has 12 bytes,
+   and the last 4 are the address of the object's block (include/object_regions.h, s_object_header) */
 static long object_case(const char *name, char *state)
 {
 	s_loop_allocator *heap = (s_loop_allocator *)(state + 0x1000);
@@ -384,8 +398,10 @@ static long object_case(const char *name, char *state)
 	return NO_SUCH_CASE;
 }
 
-/* a level of three parts: its table, the room of its structures, its tags
-   (sizes in pools_test_state.cpp) */
+/* A level of three parts in the console's memory: its table from 0, the room
+   of its structures from 0x400, its tags from 0x1c00 to 0x2500.
+   pools_test_state.cpp fills the table with 1, a structure with 3 and the tags
+   with 2, and the case "level" adds up what it reads */
 static long level_case(const char *name)
 {
 	long size;
@@ -506,7 +522,9 @@ static long cache_case(const char *name)
 	return NO_SUCH_CASE;
 }
 
-/* a pool of the game state's, but for "off", "other" and "unnamed": its records given back, handed out, read and written */
+/* The cases with single records of a pool: given back, handed out again, read and written. The pool lies in the game state,
+   but for "other". In "off" a setting leaves the pools unmarked, and in "unnamed" the game has not taken the state's
+   memory */
 static long record_case(const char *name)
 {
 	if (strcmp(name, "none") == 0)
@@ -538,7 +556,7 @@ static long record_case(const char *name)
 	}
 	if (strcmp(name, "past") == 0)
 	{
-		/* the last record of all, and the first of the free ones behind
+		/* the last record in use, and the first of the free ones behind
 		   the three in use: a write past a record's end into a free one */
 		port_checks_test_fill(record_at(third), RECORD_SIZE + 16);
 		return 0;
@@ -671,7 +689,9 @@ static long whole_state_case(const char *name, char *state, long whole)
 	return NO_SUCH_CASE;
 }
 
-/* what the checkers know by themselves: the host's blocks, the stack, and one place for each kind of the other checker */
+/* What the checkers find without this folder's marks: a fault in a block of the host's allocator and on the stack, and one
+   place for each kind of the undefined-behavior checker. "& 0" drops what such a place gives, since main takes a result
+   below 0 for a case that could not be played */
 static long host_case(const char *name)
 {
 	if (strcmp(name, "heap") == 0)
@@ -711,6 +731,8 @@ static long host_case(const char *name)
 	return NO_SUCH_CASE;
 }
 
+/* Plays the case of this name for main (pools_test_host.c). The result is below 0 when the case could not be played. The
+   state's memory is taken first, as the game does it, but for "unnamed" */
 extern "C" long __cdecl port_checks_test_case(const char *name)
 {
 	long whole;

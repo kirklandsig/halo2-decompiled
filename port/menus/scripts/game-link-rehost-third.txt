@@ -1,22 +1,22 @@
 # port/menus/scripts/game-link-rehost-third.txt: a scripted gamepad in
 # port/runtime's format for the copy that takes over a three-copy system link
 # game and starts a second one (run with game-link-rehost-host.txt and
-# game-link-rehost-guest.txt at the same time: python3 port/menus/run.py
-# game-link-rehost-host game-link-rehost-guest game-link-rehost-third
-# --parallel; base 51700, naming the others', 51500 and 51600). As game-link-
-# three-quit-third.txt to the host's lobby at 420 s, and the host starts the
-# game. In the first game (steps counted from this copy's own level start, each
-# a tap) the host quits: this copy, with one player where the second copy has
-# two, takes the session over and leads it. Then start, up to end game, A, up
-# and A: the first game ends; B on the post-game statistics takes this copy and
-# the second one back to the lobby, which this copy now hosts. The copy that
-# hosted first joins it there, and A on the start entry (the lobby opened
-# afresh) starts a second game with all three in. In it start and the quit
-# entry (0xa1), B; then end game again. The first host leaves through the post-
-# game statistics; B there takes this copy and the second one back to the
-# lobby, the second one leaves, and B leaves it alone; B out to the main menu
-# and its dialog. Needs the player's executable (port/menus/README.md,
-# "Running it").
+# game-link-rehost-guest.txt).
+# python3 port/menus/run.py game-link-rehost-host game-link-rehost-guest game-link-rehost-third --parallel
+# This copy's network port base is 51700. The others use 51500 and 51600.
+# As in game-link-three-quit-third.txt, select the host's lobby at 420 s
+# and join at 421 s. When the host quits, this copy becomes leader. Both
+# guests can reach each other, so this copy with fewer players hosts.
+# End the game and press B on the statistics to take both copies back to
+# the lobby. It opens with Start in focus. Once the original host rejoins,
+# press A to start game two with all three copies.
+# Quit now opens the leader's dialog (0xa1). Cancel with B and end the
+# game again. The original host leaves from the statistics. B takes the
+# other two copies back to the lobby. Wait for the second copy to leave,
+# then back out to the main menu and its dialog.
+# The first +SECONDS counts from this copy's first level start. Each later
+# tap counts from the preceding step, even in game two. Needs the player's
+# executable (port/menus/README.md, "Running it").
 # menus: --seconds 1700 --tag menus-e --online-loopback 51700,51500,51600 --game-start --cache menus-game-e
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

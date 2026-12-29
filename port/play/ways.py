@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""port/play/ways.py: ways over a level's floors by hand, from the player's own map file, before any run has been there.
+"""port/play/ways.py: a tool to run by hand that prints routes over a level's floors from place to place. It plans them
+from the player's own map file, before any run has been there.
+
+--volumes picks the level by its number of trigger volumes: 52 is the third level. --structure picks one part of the
+level's collision mesh. The exit code is 1 if a route falls short of its goal.
 
 The output identifies objects by number and prints no names from the map.
 The third level uses the player's start, x forward, y left and z up. The fourth and fifth share an origin and use

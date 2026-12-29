@@ -1,7 +1,9 @@
-"""Whether a game that is over ended as its variant says: why, after how many rounds, its clock, scores and places."""
+"""Check that a game that is over ended as its variant says: why, after how many rounds, its clock, scores and places.
+Start with judge_end. same_end_as_others compares the end of a game between the copies that played it."""
 import time
 
 from measures.game import CLOCK_SLACK, KING, WAIT_SLACK, has_teams, limit_of, values_of_game
+from measures.games_seen import LAST_TICK
 from measures.layout import TICKS
 from measures.lives import judge_deaths
 
@@ -10,6 +12,9 @@ ROUNDS = {0: 1, 1: 2, 2: 4, 3: 6}
 WINS_NEEDED = {4: 2, 5: 3, 6: 4}
 TEAM_SCORING = {0: "the sum", 1: "the least", 2: "the most"}        # game_engine_add_team_score, by setting 0x17
 
+# A round's "scores" has a row [player, team, score, rounds won] for each player, and its "team_scores" a row
+# [team, score, rounds won] for each team (GamesSeen.scores).
+# The numbers below are the words of a player's row in a game's "table".
 # read_game starts each score row two words before the player's round score in s_statborg.
 ROUND_POINTS, TOTAL_POINTS, KILLS, DEATHS, ASSISTS, ROUNDS_WON = 2, 3, 4, 5, 8, 9
 END_MATCH_SECONDS = 90
@@ -32,7 +37,8 @@ class EndedGame:
 
 
 def judge_end(game, asked):
-    """The verdicts of {game ends ASKED} for one of GamesSeen's games."""
+    """Return the verdicts of {game ends ASKED} for GAME, one of GamesSeen's games.
+    A verdict is (what is checked, what was asked, what the game showed, whether that is right), as Probe.said takes it."""
     if not game or not game["rounds"]:
         return [("the end", asked, "no game was seen", False)]
     ended = EndedGame(game)
@@ -69,7 +75,7 @@ def judge_reason(ended, asked):
     words = {"score": "the score, %s to win" % (limit_of(values) or "none"),
              "time": "the time, %d s a round" % values[0xa], "left": "too few left", "menu": "the pause screen"}
     return [("the end", words.get(asked, asked), "%s, at tick %s of the game, %d player%s, engine %d" % (
-        words[seen], game["finish"] if game["finish"] is not None else game["over"], game["players"],
+        words[seen], game["finish"] if game["finish"] is not None else game[LAST_TICK], game["players"],
         "" if game["players"] == 1 else "s", ended.engine), seen == asked)]
 
 

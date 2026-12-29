@@ -130,9 +130,10 @@ def write_objects(folder, objects):
 
 def rename_as_the_link(out, obj, renamed, step):
     """Write a copy of the test object with its symbols renamed as in the game.
-    Return True if objcopy succeeds. Read the replacement for '@' from one
-    of link.py's rename maps. It is a character no name uses, so GNU ld
-    keeps Microsoft's names whole."""
+    Return True if objcopy succeeds. Microsoft's names contain '@', which the
+    linker reads as a version mark. link.py puts a character that no name uses
+    in its place, so GNU ld keeps the names whole. Read that character from
+    one of link.py's rename maps."""
     maps = sorted(n for n in os.listdir(os.path.join(out, "link-objects")) if n.endswith(".map"))
     with open(os.path.join(out, "link-objects", maps[0])) as f:
         old, new = f.readline().split()
@@ -169,6 +170,7 @@ def build_program(tag, jobs, reuse, source, work, step, link_args=()):
             compile_host_side("compile %s (host)" % HOST_SOURCE, RUNTIME_CC + [NATIVE_FLAG], host_obj, step)):
         return None
     with open(os.path.join(out, "run-link.log")) as f:
+        # The first line is the command that assembles the stand-ins. The second is the link command.
         f.readline()
         words = f.readline().split()
     rsp_word = next((w for w in words if w.startswith("@")), None)
@@ -310,8 +312,9 @@ OWN_SETTINGS = ("PORT_ONLINE", "PORT_TEST", "HALO2_PORT_")     # what the names 
 
 
 def copy_environment(folder, *kept):
-    """Give the copy its own drives under folder/root and disable host gamepads.
-    Preserve the named settings when filtering the environment."""
+    """Return the environment for a copy of the game: this script's own, with the
+    copy's drives under folder/root and the host's gamepads off. Leave out the
+    display and every setting of the port and its tests, except the names in kept."""
     env = {k: v for k, v in os.environ.items()
            if k in kept or not k.startswith(OWN_SETTINGS) and
            k not in ("DISPLAY", "WAYLAND_DISPLAY")}

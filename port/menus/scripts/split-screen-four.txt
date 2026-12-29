@@ -1,21 +1,21 @@
-# port/menus/scripts/split-screen-four.txt: a scripted gamepad (port/runtime's
-# format) for the split screen path with four players: the slow presses to the
-# main menu (those of port/play's campaign-slow.txt, at 60, 105 and 150 s, once
-# the title screen is up), gamepads plugged into ports 2, 3 and 4, the split
-# screen entry, then on the sign-in screen each other gamepad in turn signs in
-# with a new profile: its A opens its own profile choice, A on the new profile
-# its name keyboard, start makes the profile and the game opens its edit menu
-# (0x26, finish_profile_create), whose B (that player's) closes it, back to the
-# sign-in. The first gamepad's A goes on to the split screen lobby with four
-# players; there the fourth, third and second players' B each sign that player
-# out (more than one signed in: session_lobby_back_pressed, session_lobby_remove_controller), and the
-# first player's B leaves; B back to the main menu, B there (the sign-out
-# dialog) and B again (the profile stays signed in). A step for another gamepad
-# has "pad N" (port/menus/docs/writing_a_path.md). Times are seconds
-# after the game's input start-up; each step's comment names the screen the
-# press is meant for and, in brackets, the screen id the game source gives it
-# (port/menus/README.md). A d-pad move is a tap: down for exactly one of the
-# game's reads, so it moves the focus once at any frame rate.
+# Sign four players into the split screen lobby and check who leaves
+# when each player presses B.
+# The first three presses follow port/play's campaign-slow.txt at 60, 105
+# and 150 s to allow time for the title screen. Plug in gamepads 2 to 4.
+# On the sign-in screen each new player presses A to choose a profile,
+# then A to create one and Start to accept the name. finish_profile_create
+# opens the profile editor (0x26). That same player's B closes it.
+# Player 1 presses A to enter the lobby with all four players.
+# Players 4, 3 and 2 press B in turn. While several players are signed in,
+# session_lobby_back_pressed calls session_lobby_remove_controller to sign
+# out just that player. Player 1 can then leave the lobby with B and press B
+# again to return to the main menu. Two more presses of B open the sign-out
+# dialog and keep player 1 signed in.
+# "pad N" selects gamepad N. Times count seconds from the start of input.
+# [0x9 1/1] means screen 0x9 with row 1 of 1 in focus before the press.
+# "press start-button 8" holds Start for 8 s. A d-pad tap lasts one read
+# so the focus moves once. With --ready, every press becomes a tap.
+# See port/menus/docs/writing_a_path.md for timing and screen checks.
 # menus: --seconds 800
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

@@ -221,19 +221,21 @@ static float port_rcc(float x)
 	return r < 0.0f ? -size : size;
 }
 
-/* a product and a sum of two floats as the one x86 instruction with
-   the first operand in the result register, for the two runners of one
-   vertex below (the words' interpreter and the steps'). Where both
-   operands are NaNs the host keeps the one its result register held; the
-   compiler takes a product and a sum as commutative and picks that
-   register itself, so plain C keeps one NaN at one level of optimisation
-   and the other at another. Written so, the NaN kept is the one named
-   first at every level: a product keeps A's; a sum of A and C keeps A's;
-   a product with C added the product's; a dot product's first sum the
-   first product's over the second's, then the third product's over the
-   sum so far, then the fourth product's over that, or (with B's fourth
-   part added) the sum's over B's fourth part. The values are the same
-   instruction's either way. */
+/* Multiply two floats, and below add two, with the same bits at every
+   level of optimization. The two runners of one vertex below use them (the
+   words' interpreter and the steps'). A product of zero and an infinity or
+   NaN is zero (see port_word_mul). Every other result is that of the one
+   x86 instruction with the first operand in the result register.
+
+   Where both operands are NaNs the host keeps the one its result register
+   held. The compiler takes a product and a sum as commutative and picks
+   that register itself, so plain C keeps one NaN at one level of
+   optimization and the other at another. Written so, the NaN kept is the
+   one named first at every level: a product keeps A's; a sum of A and C
+   keeps A's; a product with C added the product's; a dot product's first
+   sum the first product's over the second's, then the third product's over
+   the sum so far, then the fourth product's over that, or (with B's fourth
+   part added) the sum's over B's fourth part. */
 static inline float port_word_mul(float a, float b)
 {
 	float product = a;
@@ -426,7 +428,8 @@ static void port_registers_result(struct port_program_registers const *r, struct
 		out->texture[i / 4][i % 4] = outputs[9 + i / 4][i % 4];
 	/* the fog factor: output 5's first part (the outputs in the order the
 	   game's programs and the public descriptions of the vertex programs
-	   give: the position 0, the two colours 3 and 4, the fog 5, the
+	   give: the position 0, the two colors 3 and 4, the fog 5, the point
+	   size 6, the two colors of a triangle's back 7 and 8, the
 	   texture coordinates 9 to 12). A program that wrote none leaves the
 	   pixel as it is: a factor of 1 (the port's choice), counted; one that
 	   is no finite number is brought to an end (port_fog_end) */
@@ -620,12 +623,15 @@ static int port_program_blocks_on(void)
 	return on && port_program_mode() != 0;
 }
 
-/* Checks whether the selected vertex program can run in blocks. Programs that write constants or use
-   unknown operations run one vertex at a time. Each lane matches port_program_run_steps bit for bit.
-   port_row_exponent provides a shortcut for powers and logarithms that do not need the z component.
+/* Returns 1 if the selected vertex program can run in blocks. Returns 0 if its vertices must run one at
+   a time: the program writes constants or uses an unknown operation, or a setting turns blocks off.
+   The first call for a program also stores its step count and the input registers it reads in
+   port_program_blocks, so call this before running a block.
 
-   HALO2_PORT_VERTEX_PLAN=check compares each lane with the words' interpreter. The reuse check also
-   runs each reused vertex by itself and compares the results bit for bit. */
+   Each lane of a block matches port_program_run_steps bit for bit. HALO2_PORT_VERTEX_PLAN=check compares
+   each lane with the words' interpreter (port_program_check). The reuse check in graphics_streams.c also
+   runs each reused vertex by itself and compares the results bit for bit. port_row_exponent in
+   graphics_program_internal.h provides a shortcut for powers and logarithms that do not need the z component. */
 int port_program_four_ready(void)
 {
 	struct port_program_blocks *found = &port_program_blocks;

@@ -1,4 +1,4 @@
-/* port/graphics/graphics_shader_fixed.c builds four Vulkan shaders shared by all draws.
+/* port/graphics/graphics_shader_fixed.c builds four Vulkan shaders that do not depend on a draw.
    For a rectangle filled with one color, start at port_shader_fill_vertex and port_shader_fill_fragment.
 
    Both compute shaders start with port_compute_begin. port_shader_depth_words packs depth and
@@ -132,7 +132,7 @@ static void port_compute_begin(struct port_compute *c)
 	for (k = 0; k < 3; k++)
 	{
 		uint32_t pointer = port_new_id(s);
-		PORT_OP(s, &s->code, OP_ACCESS, p_pushed, pointer, push, port_const_index(s, (int)k));
+		PORT_OP(s, &s->code, OP_ACCESS, p_pushed, pointer, push, port_const_int(s, (int)k));
 		c->pushed[k] = port_load(s, s->t_int, pointer);
 	}
 }
@@ -142,7 +142,7 @@ static uint32_t port_compute_at(struct port_compute *c, uint32_t number)
 {
 	struct port_spirv *s = &c->s;
 	uint32_t pointer = port_new_id(s);
-	PORT_OP(s, &s->code, OP_ACCESS, c->p_word, pointer, c->buffer, port_const_index(s, 0), number);
+	PORT_OP(s, &s->code, OP_ACCESS, c->p_word, pointer, c->buffer, port_const_int(s, 0), number);
 	return pointer;
 }
 
@@ -161,23 +161,23 @@ static uint32_t port_compute_bits(struct port_spirv *s, uint32_t word, uint32_t 
    to the nearest depth. A shift above 24 gives zero. */
 static uint32_t port_compute_depth_of_float(struct port_spirv *s, uint32_t bits)
 {
-	uint32_t const zero = port_const_index(s, 0), one = port_const_index(s, 1);
-	uint32_t exponent = port_compute_bits(s, bits, port_const_index(s, 23), port_const_i(s, 0xff));
+	uint32_t const zero = port_const_int(s, 0), one = port_const_int(s, 1);
+	uint32_t exponent = port_compute_bits(s, bits, port_const_int(s, 23), port_const_bits(s, 0xff));
 	uint32_t mantissa = port_binary_int(s, OP_BITWISE_OR,
-		port_binary_int(s, OP_BITWISE_AND, bits, port_const_i(s, 0x7fffff)), port_const_i(s, 0x800000));
-	uint32_t by = port_binary_int(s, OP_ISUB, port_const_i(s, 126), exponent);
-	uint32_t near = port_relation(s, OP_ULESSEQUAL, by, port_const_index(s, 24));
+		port_binary_int(s, OP_BITWISE_AND, bits, port_const_bits(s, 0x7fffff)), port_const_bits(s, 0x800000));
+	uint32_t by = port_binary_int(s, OP_ISUB, port_const_bits(s, 126), exponent);
+	uint32_t near = port_relation(s, OP_ULESSEQUAL, by, port_const_int(s, 24));
 	uint32_t half, depth, nothing;
 	/* (a shift by 32 or more has no result to rely on) */
-	by = port_select_int(s, near, by, port_const_index(s, 31));
+	by = port_select_int(s, near, by, port_const_int(s, 31));
 	half = port_binary_int(s, OP_SHIFT_RIGHT_LOGICAL, port_binary_int(s, OP_SHIFT_LEFT_LOGICAL, one, by), one);
 	depth = port_binary_int(s, OP_SHIFT_RIGHT_LOGICAL, port_binary_int(s, OP_IADD, mantissa, half), by);
 	depth = port_select_int(s, near, depth, zero);
-	depth = port_select_int(s, port_relation(s, OP_UGREATEREQUAL, exponent, port_const_i(s, 127)),
-		port_const_i(s, PORT_DEPTH_MAX), depth);
+	depth = port_select_int(s, port_relation(s, OP_UGREATEREQUAL, exponent, port_const_bits(s, 127)),
+		port_const_bits(s, PORT_DEPTH_MAX), depth);
 	/* (as a number without a sign, one below zero is above infinity's bits) */
 	nothing = port_binary_bool(s, OP_OR, port_relation(s, OP_IEQUAL, bits, zero),
-		port_relation(s, OP_UGREATER, bits, port_const_i(s, 0x7f800000)));
+		port_relation(s, OP_UGREATER, bits, port_const_bits(s, 0x7f800000)));
 	return port_select_int(s, nothing, zero, depth);
 }
 
@@ -185,8 +185,8 @@ static uint32_t port_compute_depth_of_float(struct port_spirv *s, uint32_t bits)
 static inline uint32_t port_compute_has_flag(struct port_compute *c, int flag)
 {
 	struct port_spirv *s = &c->s;
-	uint32_t bit = port_binary_int(s, OP_BITWISE_AND, c->pushed[1], port_const_index(s, flag));
-	return port_relation(s, OP_INOTEQUAL, bit, port_const_index(s, 0));
+	uint32_t bit = port_binary_int(s, OP_BITWISE_AND, c->pushed[1], port_const_int(s, flag));
+	return port_relation(s, OP_INOTEQUAL, bit, port_const_int(s, 0));
 }
 
 /* Combine separate depth and stencil arrays into the game's pixel words.
@@ -195,10 +195,11 @@ static inline uint32_t port_compute_has_flag(struct port_compute *c, int flag)
    The pixel count is also the word offset of the stencil array.
 
    PORT_WORDS_FLOAT selects floating-point depths. With PORT_WORDS_OVER, divide
-   PORT_DEPTH_STEP by the stored reciprocal to recover the depth fraction.
+   PORT_DEPTH_STEP by the stored reciprocal to recover the depth fraction. The
+   result is a float, so PORT_WORDS_FLOAT has to be set too.
    Normally the high 24 bits hold depth and the low 8 hold stencil. PORT_WORDS_RAW
-   writes the depth alone as a float for a shadow map. Extra invocations in the
-   last group use the buffer's padding. */
+   writes the depth alone for a shadow map, as a float from 0 to PORT_DEPTH_MAX.
+   Extra invocations in the last group use the buffer's padding. */
 uint32_t *port_shader_depth_words(size_t *count)
 {
 	struct port_compute c;
@@ -206,22 +207,22 @@ uint32_t *port_shader_depth_words(size_t *count)
 	uint32_t three, bits, over, stencils, stencil, floating, raw, depth, word, number;
 	port_spirv_start(s);
 	port_compute_begin(&c);
-	three = port_const_index(s, 3);
+	three = port_const_int(s, 3);
 	bits = port_load(s, s->t_int, port_compute_at(&c, c.word));
 	over = port_compute_has_flag(&c, PORT_WORDS_OVER);
 	bits = port_select_int(s, over, port_unary(s, OP_BITCAST, s->t_int, port_uncontracted(s, port_binary(s, OP_FDIV,
 		s->t_float, port_const_f(s, PORT_DEPTH_STEP), port_unary(s, OP_BITCAST, s->t_float, bits)))), bits);
 	/* byte i & 3 of the stencils' word i / 4 */
 	stencils = port_load(s, s->t_int, port_compute_at(&c, port_binary_int(s, OP_IADD, c.pushed[2],
-		port_binary_int(s, OP_SHIFT_RIGHT_LOGICAL, c.word, port_const_index(s, 2)))));
+		port_binary_int(s, OP_SHIFT_RIGHT_LOGICAL, c.word, port_const_int(s, 2)))));
 	stencil = port_compute_bits(s, stencils, port_binary_int(s, OP_SHIFT_LEFT_LOGICAL,
-		port_binary_int(s, OP_BITWISE_AND, c.word, three), three), port_const_i(s, 0xff));
+		port_binary_int(s, OP_BITWISE_AND, c.word, three), three), port_const_bits(s, 0xff));
 	floating = port_compute_has_flag(&c, PORT_WORDS_FLOAT);
 	raw = port_compute_has_flag(&c, PORT_WORDS_RAW);
 	depth = port_select_int(s, floating, port_compute_depth_of_float(s, bits),
-		port_binary_int(s, OP_BITWISE_AND, bits, port_const_i(s, PORT_DEPTH_MAX)));
+		port_binary_int(s, OP_BITWISE_AND, bits, port_const_bits(s, PORT_DEPTH_MAX)));
 	word = port_binary_int(s, OP_BITWISE_OR,
-		port_binary_int(s, OP_SHIFT_LEFT_LOGICAL, depth, port_const_index(s, 8)), stencil);
+		port_binary_int(s, OP_SHIFT_LEFT_LOGICAL, depth, port_const_int(s, 8)), stencil);
 	number = port_unary(s, OP_BITCAST, s->t_int, port_unary(s, OP_CONVERT_S_TO_F, s->t_float, depth));
 	PORT_OP(s, &s->code, OP_STORE, port_compute_at(&c, port_binary_int(s, OP_IADD, c.pushed[0], c.word)),
 		port_select_int(s, raw, number, word));
@@ -243,23 +244,23 @@ uint32_t *port_shader_pixel_order(size_t *count)
 	int b;
 	port_spirv_start(s);
 	port_compute_begin(&c);
-	zero = port_const_index(s, 0);
-	one = port_const_index(s, 1);
-	field_mask = port_const_index(s, 31);
+	zero = port_const_int(s, 0);
+	one = port_const_int(s, 1);
+	field_mask = port_const_int(s, 31);
 	wide = port_binary_int(s, OP_BITWISE_AND, c.pushed[2], field_mask);
-	shared = port_compute_bits(s, c.pushed[2], port_const_index(s, 8), field_mask);
+	shared = port_compute_bits(s, c.pushed[2], port_const_int(s, 8), field_mask);
 	back = port_relation(s, OP_INOTEQUAL,
-		port_binary_int(s, OP_SHIFT_RIGHT_LOGICAL, c.pushed[2], port_const_index(s, 16)), zero);
+		port_binary_int(s, OP_SHIFT_RIGHT_LOGICAL, c.pushed[2], port_const_int(s, 16)), zero);
 	column = port_binary_int(s, OP_BITWISE_AND, c.word,
 		port_binary_int(s, OP_ISUB, port_binary_int(s, OP_SHIFT_LEFT_LOGICAL, one, wide), one));
 	row = port_binary_int(s, OP_SHIFT_RIGHT_LOGICAL, c.word, wide);
 	place = zero;
 	for (b = 0; b < PORT_SHADER_SIDE_BITS; b++)
 	{
-		uint32_t const bit = port_const_index(s, b), both = port_relation(s, OP_ULESS, bit, shared);
+		uint32_t const bit = port_const_int(s, b), both = port_relation(s, OP_ULESS, bit, shared);
 		uint32_t const past = port_binary_int(s, OP_IADD, shared, bit);
-		uint32_t const column_to = port_select_int(s, both, port_const_index(s, 2 * b), past);
-		uint32_t const row_to = port_select_int(s, both, port_const_index(s, 2 * b + 1), past);
+		uint32_t const column_to = port_select_int(s, both, port_const_int(s, 2 * b), past);
+		uint32_t const row_to = port_select_int(s, both, port_const_int(s, 2 * b + 1), past);
 		place = port_binary_int(s, OP_BITWISE_OR, place,
 			port_binary_int(s, OP_SHIFT_LEFT_LOGICAL, port_compute_bits(s, column, bit, one), column_to));
 		place = port_binary_int(s, OP_BITWISE_OR, place,

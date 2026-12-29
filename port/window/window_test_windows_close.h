@@ -12,9 +12,17 @@ enum
 	STUCK_EXIT_LIMIT_SECONDS = 10, STUCK_EXIT_FALLBACK_MS = 20000
 };
 
-/* The Windows runtime starts a separate thread for exit while the main
-   thread continues. By then the window must be hidden, the mouse released
-   and the gamepad clear, even with W and the left button pressed before the close.
+/* ---- The checks at the exit that a close starts ----
+
+   close_exit_checks runs at that exit. By then the window must be hidden, the
+   mouse released and the gamepad clear, even with W and the left button pressed
+   before the close. The Windows runtime starts a separate thread for exit while
+   the main thread continues.
+
+   The pointer's room is its clipping rectangle, the part of the desktop it may
+   move in. test_clip_free is the room before the window opens. test_clip_held
+   is the room while the window holds the pointer. test_clip_took says that this
+   hold took effect.
 
    When another program starts in the same Wine prefix, the display can
    briefly report zero size. The cursor's clipping rectangle can then stay
@@ -96,8 +104,14 @@ static void close_exit_checks(void)
 	test_line("NOTE", "close", text);
 }
 
+/* These two are in window_test_windows_held.h: the stand-in for the move loop,
+   and a close halfway through a hold of the title bar. */
 static void held_stand_in(void);
 static void held_close(void);
+/* Open the window, press W and the left button, then close the window.
+   close_exit_checks runs at the exit that follows. With in_hold set, the close
+   comes while the title bar is held. If the program is still there after the
+   wait at the end, that is a failed check. */
 static void mode_close(int in_hold)
 {
 	struct port_window_status status;

@@ -234,7 +234,8 @@ static long compare_fitted(unsigned width, unsigned height, unsigned pitch)
 }
 
 /* Log the window's inside size, outer rectangle and minimized state
-   along with the desktop size. Write the note under the mode's area.
+   along with the desktop size. AREA is the part of the test that the
+   NOTE line names (test_line), WHEN the moment it describes.
    The frames and display-none modes call this after a failed window
    check so the log shows what size a busy Wine actually gave the window.
    See docs/desktops.md, "Full screen and the display's size". */
@@ -296,8 +297,9 @@ static void mode_frames(void)
 		note_window_shape("frames", "after the first frame");
 
 	/* Opening the window should make the process DPI-aware.
-	   Asking again to keep the display on returns the presenting thread's
-	   previous execution state. */
+	   Asking again to keep the display on returns the previous execution
+	   state. The window asks on the thread that opens it, which in the +own
+	   modes is not the presenting thread that asks here. */
 	test_check("port_window_present", "the process is marked aware of the display's density when the window opens "
 		"(not before)", aware_before == 0 && system_density_aware() != 0);
 	kept_state = system_execution_state(TEST_KEEP_DISPLAY_ON);
@@ -333,15 +335,19 @@ static void mode_frames(void)
 	test_line("NOTE", "frames", text);
 }
 
+/* Flags for SetWindowPos (system_place), then the index of the window's style
+   for GetWindowLongA (system_get_long) and two parts of that style. The size,
+   pc and held tests use them too. */
 #define TEST_KEEP_POSITION 0x0002u
 #define TEST_KEEP_ORDER 0x0004u
 #define TEST_NO_ACTIVATE 0x0010u
 #define TEST_STYLE_INDEX (-16)
 #define TEST_STYLE_CAPTION 0x00c00000u
 #define TEST_STYLE_SIZING 0x00040000u
+#define TEST_STYLE_MINIMISES 0x00020000u
 
-/* ---- the picture's filter (docs/picture.md, "Sharp or smooth pixels"), worked
-   out here again from its rule ---- */
+/* ---- the picture's filter (docs/picture.md, "Sharp or smooth pixels"),
+   compared with the rule in window_test_filter.h ---- */
 
 /* Read the filter setting, defaulting to nearest for any other word. */
 static int filter_asked(void)

@@ -2,7 +2,10 @@
 Start with check_command_key and check_made_of for the inputs that determine object reuse.
 See check_symbols for symbol readers, check_source_index for saved source information
 and check_kept_or_built for parallel compilation. Early start checks begin at check_start_key.
-The file also tests Windows process waits and output line limits."""
+check_held_tag covers the lock on a tag's folder.
+Some checks have no part in reuse: check_windows_wait for Windows process waits, check_short_lines for
+output line limits, check_coff_names for the names in Windows objects, and check_declarations and
+check_aggregate_declarations for what the source index finds in one file."""
 
 import argparse
 import concurrent.futures
@@ -27,7 +30,8 @@ def unit_command(tag, *flags):
 
 
 def check_command_key(link, out):
-    """Two commands count as one when only the object's path differs, or the tag's folder a unit lies in."""
+    """Check that command_key ignores the object's path and the tag's folder, but not another flag or source.
+    A unit is a source file the link generates in the tag's folder (unit_command). Its path counts from that folder."""
     words = ["clang++", "-O0", "-c", "-o", "build/port/one/obj/x.o", "src/x.cpp"]
     one, two, key = out / "one", out / "two", link.command_key
     faults = []
@@ -225,13 +229,15 @@ def check_records(link, out):
 
 
 def check_port_objects(link, out):
-    """Two of the port's own files built, kept by a second build, and built again once one's form, the command or the object's
-    record is another. One that no longer compiles leaves no object."""
+    """Check when --reuse keeps the objects of the port's own files.
+    Two files are built, kept by a second build, and built again once the source, the command or the object's record
+    changes. A file that no longer compiles leaves no object."""
     folder, names = fresh(out / "port-objects"), ["port/library/blocks.c", "port/library/checksum.c"]
     form, own = folder / "blocks_form.c", folder / "own"
 
     def write_form(answer):
-        """Another text of the first file, with one old date, as a file put back from a copy has."""
+        """Write the file built in the place of blocks.c. Its function returns answer.
+        It gets the same old date each time, as a file put back from a copy has, so its date never tells of a change."""
         form.write_text("int port_test_reuse_form(void) { return %s; }\n" % answer)
         os.utime(form, (10 ** 9, 10 ** 9))
 
@@ -803,7 +809,7 @@ class EarlyStarts:
         record = self.record if record is None else record
         (self.tag / self.link.START_RECORD).write_text(record if isinstance(record, str) else json.dumps(record))
         with contextlib.redirect_stdout(io.StringIO()) as said:
-            early = self.link.early_start(argparse.Namespace(port_root=None), self.tag, key)
+            early = self.link.run_from_record(argparse.Namespace(port_root=None), self.tag, key)
         return early, said.getvalue()
 
     def run(self, seconds, wait, press=False):
@@ -958,3 +964,42 @@ union { int word; } value;""")
     if got != expected or index.decls["Forward"] != [(src, 1, "type")] or index.decls["Empty"] != [(src, 2, "type")]:
         return failed("aggregate declarations: %s, %s" % (got, index.decls))
     return passed("aggregate declarations: forward declarations, types alone and several names after a body")
+
+
+def check_source_branches(link):
+    """Check branch reversal and declaration order after a saved file joins an index."""
+    header = "port/platform/test.h"
+    text = """#if !GAME_BUILD
+static int shared;
+#else
+extern int shared;
+#endif
+#if 0
+#if GAME_BUILD
+inline void omitted() {}
+#endif
+#else
+static_type *pointer;
+#endif
+namespace example {
+    extern "C" {
+        static void local() { if (true) { int hidden; } }
+        int visible;
+    }
+}
+"""
+    one, index = link.SourceIndex(), link.SourceIndex()
+    one.scan_file(header, text)
+    index.add_facts(header, json.loads(json.dumps(one.facts(header))))
+    index.scan_file("port/compat/test.h", "extern int shared;")
+    if [index.branch_at(header, line) for line in (2, 4, 8, 11)] != [0, 1, "never", None]:
+        return failed("source branches: %s" % index.cond_ranges)
+    if index.declared_port["shared"] != header + ":2" or index.decls["shared"] != [
+            (header, 2, "variable"), (header, 4, "variable"), ("port/compat/test.h", 1, "variable")]:
+        return failed("source branches: first declaration or declaration order changed")
+    if "hidden" in index.decls or "visible" not in index.defs:
+        return failed("source branches: nested braces changed which declarations are visible")
+    if [index.defs[name][0].linkage for name in ("shared", "omitted", "pointer", "local")] != [
+            "internal", "weak", "header", "internal"]:
+        return failed("source branches: wrong linkage for a variable or function")
+    return passed("source branches: build conditions, qualifiers and repeated port declarations")

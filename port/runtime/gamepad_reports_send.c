@@ -21,8 +21,8 @@
 #include "gamepad_reports.h"
 
 #define PORT_REPORT_LATER 0x40000000ul /* opened so that a write does not wait, */
-#define PORT_REPORT_PENDING 997      /* the system's error for a write that goes on, */
-#define PORT_REPORT_GOES_ON 0x103ul  /* and what its record has until the end; then 0, or why not */
+#define PORT_REPORT_PENDING 997      /* the system's error for a write that goes on */
+#define PORT_REPORT_GOES_ON 0x103ul  /* the status in the write's record until it ends; then 0 for success, or an error */
 #define PORT_REPORT_LAST_MS 100      /* how long the last reports are waited for */
 #define PORT_REPORT_LONGEST_MS 2000  /* after this long, ask to take the report back */
 #define PORT_REPORT_LEAVE (-1)       /* in the place of two speeds: the report that leaves the pad */
@@ -180,9 +180,11 @@ static int port_report_settled(struct port_report_pad *pad, int silent, long lon
 	return 1;
 }
 
-/* the motor speeds that the game wants at a port, or none for a pad whose port
-   another has now: sent when they are others than the last ones, and again while
-   they are held. The sending lock held */
+/* Send the pad the motor speeds that the game wants at PORT. With PORT -1 the
+   pad has no port, and both speeds are zero. Speeds are sent when they differ
+   from the last ones. They are sent again every held_ms milliseconds while a
+   motor runs or a stop is still to be repeated.
+   The caller holds the sending lock. */
 static void port_report_send_speeds(struct port_report_pad *pad, int port, long long now)
 {
 	unsigned short strong = 0, weak = 0;

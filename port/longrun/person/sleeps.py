@@ -81,7 +81,8 @@ class Sleeps:
 
     def card_gone(self, seconds, speakers):
         """Remove the card for SECONDS and restore it with the SPEAKERS layout.
-        An empty string keeps the same layout."""
+        An empty string keeps the same layout. For the Linux program SPEAKERS is a channel map ("1,2,3,7,5,6").
+        For the Windows program it is the number of channels and their hexadecimal mask ("6:3f")."""
         usual = yield from self.ticks_a_second(4)
         before = self.game.sounds()[0]
         self.run.ask("%d %s\n" % (seconds * 1000, speakers))

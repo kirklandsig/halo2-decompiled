@@ -40,8 +40,9 @@ def replacement_product(division, left, right):
 
 
 def by_variables(lines):
-    """The divisions by a variable: {(its name, the type): [(line, match)]}. In place of one by a constant its line gets the
-    product with the inverse."""
+    """Return the divisions by a variable: {(its name, the type): [(line, match)]}.
+    Also change lines in place: a division by a constant becomes a product with the inverse. It stays a division if the
+    constant is 0 or the inverse is too large for the type. Only arithmetic of the game's own lines counts."""
     found = {}
     for i, line in enumerate(lines):
         m = DIVISION.match(line) if " = fdiv " in line else None
@@ -65,8 +66,9 @@ def written_out(function, divisor, first):
     The numerator and divisor are both arithmetic results in the same block as the division. The numerator has
     one use and comes first. A divisor saved in a variable comes before the numerator instead. The console
     divides separately each time it sees the written-out expression.
-    A constant numerator is worked out nowhere. Behind one, a divisor worked out right ahead of the division counts
-    as written out. (1 divided by it is the reciprocal itself.)"""
+    If the numerator is a constant other than 1, the divisor counts as written out when the line that computes it
+    stands right before the division. If the numerator is 1, the result is false, because the quotient is the
+    reciprocal itself."""
     f, (line, m) = function, first
     divisor_line = f.defined.get(divisor)
     numerator_line = f.defined.get(m.group(4))
@@ -141,7 +143,9 @@ class Quotients:
         return out + [replacement_product(m, have, order[-1])]
 
     def factors(self, name, user):
-        """(the factors of a product that serves line user alone, the lines that work it out)"""
+        """Return (factors, lines) for a product that only line user reads, in the same basic block: its factors, and the
+        lines that compute it. A factor that is such a product itself is taken apart too. Any other value gives itself
+        as the only factor, and no lines."""
         f, i = self.f, self.f.defined.get(name)
         kind, m = f.steps.get(i, ("", None))
         if kind != "binary" or m.group(2) != "fmul" or "contract" not in m.group(3) or f.uses[name] != [user] or \

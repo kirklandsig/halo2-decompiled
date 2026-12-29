@@ -11,9 +11,16 @@
     python3 port/online/system_link_game_test.py --drive-d DIR --mixed host       # a Windows host, POSIX clients
     python3 port/online/system_link_game_test.py --drive-d DIR --speak FILE --speakers --clients 2 --host-sound
 
-Steps 1 to 3 build the program, the whole game with the test in place of the port's start-up (whole_game.py). Step 4
-starts the copies, 5 plays in the map, 6 ends the game, and 7 plays a second one. docs/tests.md, "The game test", has each
-option, and under it what the steps check, the sound, a leaving machine and the Windows programs.
+Start at run. It builds the program, which is the whole game with the test in place of the port's start-up
+(whole_game.py). Then it starts the copies, waits for each to end and judges it. What a copy does from the lobby to the
+end of the second game is in system_link_game_test.cpp.
+
+The tools above options have two other subjects. speech_levels, output_levels and speech_heard compare the sound a copy
+played with the spoken file, and wave_devices and thread_stacks read what the stand-in for the sound calls wrote.
+symbolize and symbolize_fixups name the code addresses that a copy reports. Other tests use symbolize too.
+
+docs/tests.md, "The game test", has each option, and under it what the test checks, the sound, a leaving machine and the
+Windows programs.
 
 DIR is the user's own copy, read only. HALO2_PORT_XBE names the player's executable, or default.xbe lies beside maps/ in
 DIR: a map's first tick needs the physics library's start-up values, which the port's loader reads there in place.
@@ -46,7 +53,9 @@ MAP_SECONDS = 10
 NO_START_UP_VALUES = "Physics library start-up values were not found"
 
 
+# the samples in 20 ms of speech, at 8,000 a second
 SPEECH_BLOCK = 160
+# the least correlation (speech_heard) at which an earpiece's sound follows the spoken file
 SPEECH_ALIKE = 0.85
 SPEECH_BLOCKS_MOST = 15000              # five minutes of 20 ms blocks
 SPEECH_PART = 500                       # a long file is judged in parts of ten seconds,
@@ -117,11 +126,14 @@ def raw_output_levels(path, rate, channels):
     return levels
 
 
-# --host-sound system: Wine with only the kernel sound library's driver,
-# no sound server, and that library's one device its null device (as
-# port/sound/test.py runs Wine's own wave calls); the lines a copy prints
-# when a device could not open or stopped; Wine's line for each library it
-# loads (WINEDEBUG +loaddll), and the two counted
+# How a copy with --host-sound system runs and is judged.
+# WINE_NULL_DEVICE and NULL_DEVICE_CONFIG give Wine only the kernel sound
+# library's driver, no sound server, and that library's null device as its one
+# device (as port/sound/test.py runs Wine's own wave calls).
+# SYSTEM_WAVE_FAILURES: words in the lines a copy prints when a device could
+# not open or stopped.
+# WINE_LOADED: Wine's line for each library it loads (WINEDEBUG +loaddll).
+# SYSTEM_WAVE_LIBRARIES: the two libraries whose loads are counted.
 WINE_NULL_DEVICE = {"WINEDLLOVERRIDES": "winepulse.drv,wineoss.drv,winecoreaudio.drv=d",
                     "PULSE_SERVER": "unix:/nonexistent/port-online-test"}
 NULL_DEVICE_CONFIG = "pcm.!default {\n    type null\n}\n"
@@ -526,8 +538,10 @@ def build_sound_library(args, step):
 # ---------------------------------------------------------------- a copy
 
 class Copy:
-    """One of the run's programs. BASE: its ports; OTHERS: the other copies' (None
-    for the one that loads the main menu alone); ARGUMENTS: the program's."""
+    """One of the run's programs. BASE: the number its ports are counted from
+    (whole_game.free_base); OTHERS: the bases of the other copies in the game, with
+    commas between them (None for the copy that loads the main menu alone);
+    ARGUMENTS: the program's."""
 
     def __init__(self, args, work, name, base, others, arguments):
         self.name, self.base, self.others, self.arguments = name, base, others, arguments
@@ -557,7 +571,8 @@ def the_copies(args, work, bases):
     return copies
 
 
-# what else a copy never takes over from who runs the test: where its sound goes
+# the variables that say where this machine's sound goes. settings removes them from
+# a copy's environment, beside those that whole_game.copy_environment leaves out
 SOUND_OF_THIS_MACHINE = ("ALSA_CONFIG_PATH", "WINEDLLOVERRIDES", "PULSE_SERVER")
 
 

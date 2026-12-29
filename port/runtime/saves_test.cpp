@@ -8,10 +8,11 @@
      saves_test_game.h     the game's steps for a save
      saves_test_steps.h    the mode steps
      saves_test_scanner.h  the mode scanner
-     saves_test_folder.h   the mode broken
+     saves_test_broken.h   the mode broken
      saves_test_names.h    the modes names and names ended
      saves_test_unread.h   the modes unread and long path
      saves_test_arrival.h  the mode arrival
+     saves_test_taken.h    the mode taken
 
    The test makes the campaign's save and the player's profile with the
    game's own steps (signed_file_write_work and saved_game_file_write,
@@ -29,8 +30,10 @@
      runtime keeps for that), "no room" (nor that) or "in the save" (the
      same, ended in the write into the save itself, whatever its number);
      "first": the campaign has no save yet; "copied": the save lies in a
-     folder that Windows named as a copy; "power" and "power names": the PC's
-     power goes with the program, and "first power" both;
+     folder that Windows named as a copy; "power": the PC's power goes with
+     the program, and a file that was not flushed is full of zeros; "power
+     names": the changes of names that were not flushed are lost too; "first
+     power": "first" and "power" together;
    - rename: looks at the save there is, which must be the only one listed,
      then gives it another name with the game's own steps
      (saved_game_file_copy_update) and ends at the host call
@@ -62,6 +65,7 @@
      folder of the saves has the longest path (HALO2_PORT_DRIVE_U);
    - arrival: a copied save whose files come one by one, as the game searches or
      starts;
+   - taken: a save whose files go while the game uses it;
    - broken: what an end, a disk or a player's own copying can leave in the
      folder of the saves, and that a new profile can still be made there;
    - scanner: a new file that another program holds against reads and renames,
@@ -94,10 +98,11 @@ static const char g_other_suffix[] = ".port-new-00000abc";
 #include "saves_test_game.h"
 #include "saves_test_steps.h"
 #include "saves_test_scanner.h"
-#include "saves_test_folder.h"
+#include "saves_test_broken.h"
 #include "saves_test_names.h"
 #include "saves_test_unread.h"
 #include "saves_test_arrival.h"
+#include "saves_test_taken.h"
 
 /* Write the first campaign and profile in the open folder and record both as complete. */
 static void write_initial_saves()
@@ -119,6 +124,15 @@ static void report_saves()
 }
 
 /* ---- a new name, ended at a call ---- */
+
+/* a file that the player has in the save's folder, which the game does not know: beside the open save's own */
+static const char *players_file()
+{
+	static char path[300];
+	test_copy(path, g_profile);
+	test_copy(path + test_length(path) - test_length("profile"), "auxilary - Copy.bin");
+	return path;
+}
 
 /* Run one step of the rename test. Create the first save if none has been
    started. Otherwise report whether the previous run left one whole save
@@ -142,6 +156,9 @@ static int new_name(const char *host, int step)
 		if (!open_save(CREATE_NEW, from))
 			return 2;
 		write_initial_saves();
+		const HANDLE file = test_open(players_file(), GENERIC_WRITE, CREATE_NEW, 0);
+		put(file, 0, g_data, 1);
+		CloseHandle(file);
 	}
 	else
 	{
@@ -149,7 +166,8 @@ static int new_name(const char *host, int step)
 		if (!open_save(OPEN_EXISTING, from))
 			g_profile[0] = g_campaign[0] = missing_drive; /* no save has either name */
 		report_saves();
-		printf("LISTED %d of %d folders\n", listed, count_matches("u:\\0*"));
+		printf("LISTED %d of %d folders, with %d of the player's own files\n", listed, count_matches("u:\\0*"),
+			count_matches(players_file()));
 	}
 	fflush(NULL);
 	if (!end)
@@ -234,7 +252,7 @@ static void found(const char *what, const char *path, DWORD size)
 static void after(DWORD number)
 {
 	g_body = SMALL_BODY;
-	g_disk_named = true; /* (none to spare: no room is kept, which would be written at each start) */
+	g_disk_named = true; /* The disk reports no free room (g_disk_room is 0). So the runtime keeps none for a full disk, which it would write at each start. */
 	port_saves_start();
 	const int saves = list();
 	const bool there = open_save(OPEN_EXISTING) || open_save(OPEN_EXISTING, g_other_name);
@@ -249,6 +267,8 @@ static void after(DWORD number)
 	const bool good = save_profile(number) && save_campaign(number) && campaign_is(number) && read_back(g_profile, PROFILE) == number;
 	printf("NEXT %s, %d saves, %d files left\n", good ? "whole" : "broken", list(), left_over());
 }
+
+/* ---- the time, and the thread that ends the program in the mode kill ---- */
 
 extern "C" int __stdcall QueryPerformanceCounter(unsigned __int64 *count);
 extern "C" int __stdcall QueryPerformanceFrequency(unsigned __int64 *rate);
@@ -305,7 +325,11 @@ static bool saves_there()
 	return true;
 }
 
-/* one more save, ended at its call number LAST_CALL, or by what HOST says of the PC */
+/* Makes one more save of the campaign and ends the program at its host call
+   number LAST_CALL (0: at none). HOST says what the system does meanwhile, as
+   the first comment of this file lists. If the program is not ended it prints
+   the number of calls. Returns the exit status, 2 where the folder could not
+   get the name of a copy. */
 static int cut_mode(const char *host, int last_call)
 {
 	if (host && test_same(host, "copied") && !copied_by_windows())
@@ -346,7 +370,7 @@ static void save_next_campaign()
 /* saves without an end, until another thread ends the program at a moment that STEP chooses */
 static int kill_mode(int step)
 {
-	/* (a longer time where a save takes longer) */
+	/* One save is timed. The end comes within 2.5 times that, at a moment that the mixed bits of STEP choose. */
 	const double begun = seconds_now();
 	DWORD chosen = (DWORD)step * 2654435761u + 12345u;
 	save_next_campaign();
@@ -364,7 +388,9 @@ static int kill_mode(int step)
 	}
 }
 
-/* one of two programs that save side by side for three seconds */
+/* One of two programs that save side by side for three seconds. Their saves
+   have the numbers from 1000 on. saves_test.py tells them by that from the
+   ones made before. */
 static int pair_mode()
 {
 	const double until = seconds_now() + 3;
@@ -399,7 +425,12 @@ int main()
 	}
 	if (test_same(mode, "arrival"))
 	{
-		arrival();
+		arrival(number);
+		return done(!test_failures);
+	}
+	if (test_same(mode, "taken"))
+	{
+		taken();
 		return done(!test_failures);
 	}
 	if (test_same(mode, "unread") || test_same(mode, "long path"))

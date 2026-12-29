@@ -39,8 +39,9 @@ enum port_vector_operation
 	PORT_VECTOR_NOT_BELOW,           /* 1 where A >= B, else 0 */
 	PORT_VECTOR_ADDRESS              /* A's x, to the address register alone */
 };
-/* The scalar one reads C. Up to PORT_SCALAR_OVER_ROOT four vertices are worked out at once, and so are exponents
-   alone where port_row_exponent succeeds. The others call the C library for each */
+/* The scalar operation, by the number its field gives it. It reads operand C alone. In a block, the operations up to
+   PORT_SCALAR_OVER_ROOT run on four vertices at once. So does a power or logarithm whose z no write takes, where
+   port_row_exponent succeeds. The others call the C library for each vertex. */
 enum port_scalar_operation
 {
 	PORT_SCALAR_NONE,
@@ -72,7 +73,11 @@ struct port_program_step
 	struct port_program_operand operand[3];     /* A, B, C */
 	unsigned char scalar_op, vector_op;         /* an enum port_scalar_operation and port_vector_operation */
 	unsigned char input;
+	/* A mask's bits are x 8, y 4, z 2 and w 1. The vector result goes to result_temporary. The scalar result goes there
+	   too, but to temporary 1 if the step has a vector operation. */
 	unsigned char vector_mask, result_temporary, scalar_mask, output_mask;
+	/* The output is a register or a constant, numbered by output_address. It takes the scalar or the vector result.
+	   indexed adds the address register to constant_index. last marks the program's last step. */
 	unsigned char output_is_register, output_from_scalar, indexed, last;
 	unsigned char reads;             /* the operands its operations read: A 1, B 2, C 4 */
 	unsigned char position;          /* whether it reads PORT_POSITION_TEMPORARY or names it as its result temporary */
@@ -87,7 +92,8 @@ static inline int port_program_step_reads(struct port_program_step const *step, 
 {
 	return (step->reads >> k & 1) && step->operand[k].kind == kind;
 }
-/* whether the step has the result it sends to an output or a constant */
+/* Returns 1 if the step writes an output register or a constant. Its output mask must name a part, and the step must
+   have the operation whose result goes there. */
 static inline int port_program_step_outputs(struct port_program_step const *step)
 {
 	return step->output_mask && (step->output_from_scalar ? step->scalar_op : step->vector_op) != 0;
@@ -235,6 +241,7 @@ static inline int port_row_exponent(int scalar_op, unsigned parts, __m128 x, __m
 		whole = _mm_sub_ps(whole, _mm_and_ps(_mm_cmpgt_ps(whole, x), one));
 		result[0] = _mm_castsi128_ps(_mm_slli_epi32(_mm_add_epi32(_mm_cvttps_epi32(whole), bias), 23));
 		result[0] = _mm_andnot_ps(nothing, result[0]);
+		/* For x = -0 the difference is -0, but port_program_scalar gives 0. Clear the sign. */
 		result[1] = _mm_andnot_ps(sign, _mm_sub_ps(x, whole));
 	}
 	else
@@ -269,7 +276,9 @@ void port_row_code_forget_selected(void);
    (port_program_parts_pay), and 0 if they are not or one of the three has no code. It may leave another part's plan in
    port_row_steps and port_row_shape */
 int port_row_code_parts_pay(void);
-/* a block by that code; 0 where its result may not be the loops', whose result the caller must use */
+/* Runs a block by the code that port_row_code_find selects. Returns 1 if the output rows hold the results.
+   Returns 0 if they may differ from the loops' results. The caller must then use the loops' results. The code has
+   changed the rows by then, so the loops need the initial values again or a copy of the rows from before the run. */
 int port_row_code_run(port_row rows[PORT_ROWS], int groups);
 /* a block run both ways was compared */
 void port_row_code_compared(int different);

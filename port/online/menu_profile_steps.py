@@ -3,7 +3,7 @@
 Start at profile_step for the title's profile list and the name screen.
 Start at accounts_step for the account list. Planner in menu_planner.py
 inherits both methods and keeps the state they use between calls."""
-from menu_plans import (CHANGE_WAIT, MENU_SETTLE, PRESSES, PROFILE_AGAIN, PROFILE_DIALOGS,
+from menu_plans import (CHANGE_WAIT, SCREEN_OF_THE_MAIN_MENU, MENU_SETTLE, PRESSES, PROFILE_AGAIN, PROFILE_DIALOGS,
                         PROFILE_NAME, PROFILE_TASK, PROFILE_TITLE)
 from menu_screens import (AccountList, PROFILE_ACCOUNTS, PROFILE_LIST, ProfileList,
                           create_profile_position, has_focused_item, is_cached_profile_index)
@@ -52,10 +52,11 @@ class ProfileSteps:
             return (saved[0], None) if saved else (None, "the list has no saved profile of the drive")
         return focus, None
 
-    def profile_read(self, t, screens):
+    def take_listed_profile(self, t, screens):
         """Read the profile list from memory and decide the next action.
         Return True after pressing A, moving one item toward the target
-        or stopping the plan. Return False if the list cannot be read.
+        or stopping the plan. Return False if the list or its focused
+        item cannot be read.
         The caller then stops for --profile-name or presses A on the
         item in focus."""
         view = self.read_list() if self.read_list else None
@@ -80,9 +81,7 @@ class ProfileSteps:
             self.profile = ["chosen", screens, t, 1]
             return True
         if self.profile_moves >= limit:
-            self.note(t, "the list of profiles: %d moves and the focus not on the item wanted: the plan stops at "
-                         "step %d" % (self.profile_moves, self.index + 1))
-            self.halt()
+            self.give_up(t, "the list of profiles: %d moves and the focus not on the item wanted" % self.profile_moves)
             return True
         button = "dpad-down" if target is None or target > view["focus"] else "dpad-up"
         self.tap(t, button, "step %d, the list of profiles: from item %d towards %s" % (
@@ -106,14 +105,20 @@ class ProfileSteps:
     def profile_step(self, t, screens, settled):
         """Chooses a saved profile or creates a new one from the title's list.
         The step keeps [the phase, the screens it last acted on, when it last
-        pressed, how many presses]."""
+        pressed, how many presses]. Each phase waits on one press:
+        "chosen", A on an item of the list;
+        "named", START on the name screen, which accepts the name;
+        "cancel", B on the name screen;
+        "title", START on the title after that B;
+        "signin-cancel", A on Cancel in the automatic sign-in's dialog;
+        "retitle", START on the title after that Cancel."""
         if self.profile_move is not None:
             if self.await_profile_move(t, screens):
                 return
             self.profile_move = None
             settled = True
         if self.profile is None:
-            if settled and PROFILE_LIST in screens and not self.profile_read(t, screens):
+            if settled and PROFILE_LIST in screens and not self.take_listed_profile(t, screens):
                 self.take_unread_profile(t, screens)
             return
         phase, before, at, count = self.profile
@@ -161,12 +166,12 @@ class ProfileSteps:
             self.saved_profile_taken(t, sign_in_tried, "--profile new asked for a new profile (a drive seeded without u/ has "
                                      "none saved)")
 
-    def saved_profile_taken(self, t, sign_in_tried, not_new):
+    def saved_profile_taken(self, t, sign_in_tried, why):
         """Record the saved profile and whether the game tries automatic sign-in.
         Stop the plan if it requires a new profile. Otherwise advance one step."""
         self.profile_taken, self.profile_sign_in_tried, self.profile = ("kept", t), sign_in_tried, None
         if self.profile_want == "new":
-            self.give_up(t, not_new)
+            self.give_up(t, why)
         else:
             self.index += 1
 
@@ -296,8 +301,8 @@ class ProfileSteps:
             if self.still_moving(t, self.accounts, self.accounts[2] if view is None or view["focus"] is None else view["focus"], where):
                 return
             self.accounts = None
-        since = history.get(self.copy.name, {}).get("c_main_menu_screen")
-        if want is None and since is not None and t - since >= MENU_SETTLE and "c_main_menu_screen" in screens and \
+        since = history.get(self.copy.name, {}).get(SCREEN_OF_THE_MAIN_MENU)
+        if want is None and since is not None and t - since >= MENU_SETTLE and SCREEN_OF_THE_MAIN_MENU in screens and \
                 PROFILE_ACCOUNTS not in screens:
             self.note(t, "no list of accounts: the main menu came at once, as it does without a network")
             self.index += 1

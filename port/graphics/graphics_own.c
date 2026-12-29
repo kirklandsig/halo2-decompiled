@@ -1,10 +1,12 @@
-/* port/graphics/graphics_own.c: the shapes of the passes that the game's own
-   code draws, which no material of a level names: the pictures of the menus,
-   the blur and the glow, the fog, the sprites, the motion sensor, the weather
-   and the like. Each is a function of the game's that puts a pixel program
-   together, sets the states and draws, so its shapes are
-   known before anything is loaded. The backend makes them while the game
-   still reads its files (vulkan/level_shapes.h, port_vk_own_begin).
+/* port/graphics/graphics_own.c: goes through the passes that the game's own
+   code draws with no material of a level, so that the backend can make their
+   shapes before the first draw. A shape is the set of draw states that
+   determines a shader and a pipeline (graphics_shapes.h). The passes are the
+   pictures of the menus, the blur and the glow, the fog, the sprites, the
+   motion sensor, the weather and the like. Each is a function of the game's
+   that puts a pixel program together, sets the states and draws, so its
+   shapes are known before anything is loaded. The backend makes them while
+   the game still reads its files (vulkan/level_shapes.h, port_vk_own_begin).
 
    port_own_programs holds the pixel programs without their constants.
    The comments name the game's functions they come from. Each row of
@@ -12,7 +14,8 @@
    Several passes can share a program. The depth ramps below build their
    programs from the number of doublings instead.
 
-   port_own_passes sets the device states for each pass so the backend
+   Start at port_own_passes at the end of the file. It sets the device
+   states for each pass so the backend
    can build the same shape key as at a draw. It restores the states
    after the last call.
 
@@ -44,8 +47,9 @@ enum
 	OWN_BITMAP                           /* a bitmap: swizzled, blocks or bytes */
 };
 
-/* filters and address modes of a stage, in one byte: the magnifying and
-   the minifying filter are the same in every pass here */
+/* The byte HOW of a stage holds its address mode (D3DTADDRESS_WRAP and the
+   others) in the low four bits and its filter in OWN_LINEAR. The magnifying
+   and the minifying filter are the same in every pass here. */
 #define OWN_LINEAR 0x20                  /* else the nearest texel */
 /* A flag in the same byte, set together with D3DTADDRESS_BORDER: the border has OWN_PULSE_BORDER_COLOR, which is black
    but not transparent, where every other border here is 0. The motion sensor's pulse and mask have it
@@ -96,7 +100,19 @@ struct port_own_row
    bit of the alpha value for the multiplexer. Bits 0x1000 and 0x10000
    give each stage its own first and second constant, respectively.
    A clear constant bit makes all stages use stage 0's entry for that
-   constant. See port_combine in graphics_pixel_colour.c. */
+   constant.
+
+   modes holds the texture mode of each stage, five bits a stage, stage 0
+   lowest (enum port_texture_mode in graphics_pixel.h). dot holds the
+   mappings for dot products, four bits a stage from stage 1.
+   color_in and alpha_in hold four inputs a word, one byte each. The low
+   four bits name the register (PORT_REG_ZERO and the others in
+   graphics_plan.h). Bit 0x10 takes its alpha. Without that bit an alpha
+   input takes blue. The top three bits choose the mapping of the value.
+   color_out and alpha_out name the registers for the second product, the
+   first product and their sum, four bits each from the lowest.
+   abcd and efg hold the inputs of the final combiner.
+   See port_combine in graphics_pixel_colour.c. */
 
 enum
 {
@@ -390,7 +406,7 @@ static struct port_own_row const port_own_rows[] = {
 
 #define OWN_ROWS (sizeof(port_own_rows) / sizeof(port_own_rows[0]))
 
-/* ---- the fog by a ramp ---- */
+/* ---- the depth ramps ---- */
 
 /* depth_ramp_set_pixel_shader turns the depth into a ramp between two
    distances, by doubling it as often as the ramp is steep: a program for each
@@ -431,20 +447,23 @@ static struct port_own_ramps
 
 #define OWN_RAMP_ROWS (sizeof(port_own_ramps) / sizeof(port_own_ramps[0]))
 
-/* a step's output word: it doubles twice or once where more than FROM doublings are asked for
-   (the game's filter_output_shift) */
+/* Returns the output word of a combiner stage that does part of the ramp's doublings. The stage
+   doubles twice for more than FROM + 1 doublings, once for FROM + 1 and not at all for fewer.
+   FROM counts the doublings that other stages do first (the game's filter_output_shift). */
 static DWORD port_own_shift(int doublings, int from)
 {
 	return (doublings > from + 1 ? 0x20000u : doublings > from ? 0x10000u : 0) | 0xd00u;
 }
 
-/* Add the ramp alpha to itself when the first shift alone cannot double it enough. */
+/* Returns the input word of stage 4, the first stage that doubles the ramp. Above three doublings
+   the word adds the ramp's alpha to itself, because the output shift alone cannot double it enough. */
 static DWORD port_own_first_input(int doublings)
 {
 	return 0x1d201d00 | (doublings > 3 ? 0x20 : 0);
 }
 
-/* Reserve one doubling for the final step of any ramp that needs one. */
+/* Returns the output word of the stage that ends the ramp. One doubling is reserved for that stage
+   in any ramp that needs one. */
 static DWORD port_own_final_output(int doublings)
 {
 	return doublings > 0 ? 0x10d00 : 0xd00;
@@ -589,10 +608,12 @@ static void port_own_ramp_program(struct port_own_ramp const *r, struct port_own
 
 /* ---- the states ---- */
 
-/* a stage's picture as a header, its size a few texels: a shape holds of it
-   whether it is linear, whether its sides are powers of two and the whole
-   numbers its channels are out of (port_level_format in
-   graphics_level_tables.c), so a bitmap in any format is one of OWN_FORMATS */
+/* The bitmap formats that shapes tell apart. A stage gets the header of a
+   small stand-in for the game's picture. A shape depends on whether the
+   picture is linear, whether its sides are powers of two and the divisor of
+   each channel, such as 255 for eight bits or 15 for four (port_level_format
+   in graphics_level_tables.c). So a bitmap in any format counts as one of
+   OWN_FORMATS. */
 #define OWN_FORMATS 4
 /* (8-8-8-8, which the compressed blocks count as too, 5-6-5, 4-4-4-4, 1-5-5-5) */
 static unsigned char const port_own_formats[OWN_FORMATS] = {0x06, 0x05, 0x04, 0x02};
@@ -799,11 +820,11 @@ static void port_own_ramp_set(struct port_own_ramp const *ramp, struct D3DBaseTe
 int port_own_passes(int when, int most_rank, int (*pass)(struct port_level_pass const *, void *), void *context)
 {
 	static struct D3DBaseTexture headers[PORT_TEXTURE_STAGES];
-	static struct port_level_saved saved;
+	static struct port_device_saved saved;
 	struct port_own_pass one;
 	int count = 0, rank, go_on = 1;
 	size_t i;
-	port_level_save(&saved);
+	port_device_save(&saved);
 	for (rank = 0; rank <= most_rank && go_on; rank++)
 		for (i = 0; go_on && port_own_pass_at(i, &one); i++)
 		{
@@ -821,6 +842,6 @@ int port_own_passes(int when, int most_rank, int (*pass)(struct port_level_pass 
 			count++;
 			go_on = pass(&told, context);
 		}
-	port_level_restore(&saved);
+	port_device_restore(&saved);
 	return count;
 }

@@ -6,6 +6,9 @@
 #include "game_option_records.h"
 #include "session_options.h"
 
+/* Build the options of a campaign with this many players and return whether the game accepts them.
+   Only the count may be wrong. The fifth player therefore shares index 0, since an index must be from 0 to 3
+   but need not be unique. The IDs differ and are not zero, because the game takes zeros for an empty ID. */
 static bool campaign_is_valid(long players)
 {
 	static s_game_options options;

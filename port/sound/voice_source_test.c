@@ -84,7 +84,8 @@ static void silent_frames(unsigned frames)
     sound_device.frame += frames;
 }
 
-/* A talk begins once the fades of the ones before it are over. */
+/* Lets 10 ms pass without output, so that the fades of earlier talks are over,
+   then feeds the talker. */
 static void talk(unsigned talker, const int16_t *samples, unsigned count)
 {
     silent_frames(tail_samples * ratio);
@@ -199,6 +200,9 @@ static int16_t speech(unsigned i)
 /* Checks that a late talker catches up by trimming pauses without breaking
    words or introducing abrupt steps. The queue starts with 420 ms and gets
    20 ms every 20 ms. After eight seconds it must hold 80 to 120 ms.
+   At least 25 words must have been heard by then, each with more than 98 percent
+   of its energy. The loudest sample must come near the tone's 9,000, and no step
+   may be more than 5 percent steeper than the tone's own.
    A second run starts with a full second of continuous tone to force cuts during speech. */
 static void late_talk(void)
 {
@@ -513,6 +517,7 @@ static void start_of_a_talk(void)
     sound_voice_feed(7, sound_a, lead_samples - 1);
     mix_frames(lead_frames - 1);
     check("short_talk_waits", sound_voice_held(7) == lead_samples - 1, NULL);
+    /* Nothing has played yet. Go back to the moment of the feed and render the talk from there. */
     sound_device.frame -= lead_frames - 1;
     unsigned short_frames = lead_frames + (lead_samples - 1) * ratio + 100;
     mix_frames(short_frames);
@@ -592,7 +597,10 @@ static void one_second_limit(void)
     verdict("one_second_limit_oldest_give_way", differs(left, sound_voice_rate * ratio, want_a, close), -1);
 }
 
-/* With no output one call of the game can cover many mixer blocks. */
+/* Checks that talkers move on at the same pace with no output, where one call of
+   the game can cover many mixer blocks. After 125 ms talker 9, which began at
+   once, has played 1,000 of its 4,800 samples. The voice mail got only 60 ms of
+   sound, so it waited 120 ms and has played the 40 samples of the last 5 ms. */
 static void silent_pace(void)
 {
     LPDIRECTSOUND sound = NULL;
@@ -667,6 +675,8 @@ static void moving_talker(void)
         steepest = fmax(steepest, fmax(fabs(left[i] - last[0]), fabs(right[i] - last[1])));
         last[0] = left[i], last[1] = right[i];
     }
+    /* The shortest glide takes one mixer block, so every step must be smaller than the loudest bin's
+       whole level spread over a block. The third bin gives way to another and counts at its new level. */
     for (unsigned i = 0; i < 4; ++i)
         most = fmax(most, 8000 * pow(10, (i == 2 ? after[2] : fmax(before[i], after[i])) / 2000.0)
                           / sound_block_frames);

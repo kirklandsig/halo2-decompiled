@@ -376,9 +376,10 @@ int port_net_host_is_datagram(int s)
 
 /* ---- the interfaces ---- */
 
-/* Finds the local IPv4 address the host uses to reach to. Returns 0
-   with that address in from, or -1 on failure. Connecting a datagram
-   socket lets the host choose the address without sending anything. */
+/* Finds the local IPv4 address the host uses to reach the address in to.
+   Returns 0 with that address in from, or -1 on failure. Connecting a
+   datagram socket lets the host choose the address without sending
+   anything. */
 int port_net_host_way_to(const unsigned char *to, unsigned char *from)
 {
 	struct sockaddr_in host;

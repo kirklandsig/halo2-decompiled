@@ -2,8 +2,9 @@
 """Check that the port's zlib_pack_buffer wins the Linux link even when
 the game's object comes first.
 
-The game's writer calls two unavailable console compression functions.
-msvc.h marks it weak so the writer in port/library/encode.c takes precedence.
+zlib_pack_buffer is called the writer here. The game's writer calls two
+unavailable console compression functions. msvc.h marks it weak so the
+writer in port/library/encode.c takes precedence.
 Link the game's object ahead of a stand-in for the port's writer,
 then check the weak symbol with nm and check which function runs.
 

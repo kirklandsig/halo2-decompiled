@@ -28,7 +28,7 @@ After the first pass fails, only bipeds in physics mode 2, creatures with bit 4 
 their physics flags and vehicle types 3 and 5 can try the sky. A final ray status of 3
 rules it out. A successful retry still allows the sky to replace the surface sample.
 
-`object_lighting_sample_sky` needs an active view with a valid sky. It adds the directions
+`object_lighting_sample_sky` needs an active view whose sky has a model. It adds the directions
 of lights with power entries, using the first entry of each light for color and power.
 Light 0 supplies the initial color and power if it has an entry. Otherwise both start at
 zero. For each later light with positive power, the game blends towards its color by

@@ -52,7 +52,8 @@ def picture(f):
 
 
 def same_numbers(fa, fb):
-    """The frames both runs kept under one number."""
+    """Compare the frames that both runs kept under the same number. Return the report's lines: the counts, then a line for
+    each such number. FA and FB map a frame's number to its entry in a run's report."""
     both = sorted(set(fa) & set(fb))
     same = [n for n in both if picture(fa[n]) == picture(fb[n])]
     return ["frames kept: %d and %d; kept under the same number in both: %d, of them the same picture (size and checksum): %d" % (

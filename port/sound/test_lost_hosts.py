@@ -1,6 +1,8 @@
 """Test what happens when a sound host stops answering, fails or loses its device.
 Start with failing_host_runs for scripted calls and lost_device_runs for playback across a device loss.
-Each case supplies arguments, settings and a judge. Cases from auto_waits_runs also name the output
+Each case supplies arguments, settings and a judge. outputs_test.c explains the arguments: its modes, such as passes, and
+the steps, such as write:MS. outputs_test_host.h explains the settings that begin with SOUND_STAND_IN_, which
+failing_host_runs writes without that beginning. Cases from auto_waits_runs also name the output
 that becomes available. The judge takes the completed run and the output name and returns a label
 and a list of problems. test_outputs.py starts the runs and calls the judges.
 """
@@ -9,7 +11,7 @@ import re
 
 from test_queue import HOST_WRITE_FRAMES, QUEUE_DEFAULT_MS, frame_steps
 from test_reference import PLUG_IN
-from test_runs import hold_up_problems
+from test_runs import OUTPUT_RESERVE_US, hold_up_problems
 from test_speakers import SERVER_SILENT
 
 # Every call into a host's library is made on the outputs' own thread, and the game waits for it only so long:
@@ -18,12 +20,17 @@ from test_speakers import SERVER_SILENT
 HOST_PATIENCE_MS = 5000
 HOST_GRACE_MS = 3000
 HOST_LATE_MS = 3000
+# queue_close adds the queued sound and the host's reserve to the grace time.
+# A stalled write can leave the whole queue full. Allow less when only the final drain stalls.
+DRAIN_ALLOWANCE_MS = 250
+HELD_WRITE_ALLOWANCE_MS = QUEUE_DEFAULT_MS + OUTPUT_RESERVE_US // 1000
 NAP_MS = 500
 FRAMES_PER_SECOND = 48000
 FRAMES_PER_MS = FRAMES_PER_SECOND // 1000
 BEFORE_SECOND_WRITE_FRAMES = FRAMES_PER_SECOND
 MIN_GAP_FRAMES = FRAMES_PER_SECOND
 MIN_RECOVERED_FRAMES = FRAMES_PER_SECOND // 4
+WRITES_BEFORE_FAILURE = 100
 WRITES_BEFORE_HOLD, HOLD_MS = 20, 9000
 HOLD_NEXT_WRITE = f"{WRITES_BEFORE_HOLD}:{HOLD_MS}"
 SIX_SPEAKERS = {"alsa": "6-6/3,4,7,8,5,6", "pulse": "1,2,3,7,5,6", "windows": "6:3f"}
@@ -96,7 +103,7 @@ class Steps:
 def last_sound_hangs(s):
     s.expect("said", s.said, [left_behind(s.kind)])
     s.expect_opens(True)
-    s.within("the close", s.closes[0], HOST_GRACE_MS, HOST_GRACE_MS + 250)
+    s.within("the close", s.closes[0], HOST_GRACE_MS, HOST_GRACE_MS + DRAIN_ALLOWANCE_MS)
     return f"the last sound's wait never ends: the close came back after {s.closes[0]} ms"
 
 
@@ -124,7 +131,9 @@ def opens_late(s):
 def opens_late_and_is_lost(s):
     s.expect("said", s.said, [UNANSWERED_YET, found_line(s.kind), lost_line(s.kind), found_line(s.kind)])
     s.plays_to(s.wrote[0][1])
-    if not 100 * HOST_WRITE_FRAMES < len(s.numbers) <= 200 * HOST_WRITE_FRAMES:
+    # The stand-in resets its write count on each open. The second host must take at least one frame.
+    before_failure = WRITES_BEFORE_FAILURE * HOST_WRITE_FRAMES
+    if not before_failure < len(s.numbers) <= 2 * before_failure:
         s.problems.append(f"{len(s.numbers)} frames")
     return "a host that opened late and is lost after a second: said, and opened again"
 
@@ -183,7 +192,7 @@ def write_held_up(s, then_plays=True):
     s.expect("said", s.said, [left_behind(s.kind), UNANSWERED])
     expected_opens = (True, False, True) if then_plays else (True, False)
     s.expect_opens(*expected_opens)
-    s.within("the first close", s.closes[0], HOST_GRACE_MS, HOST_GRACE_MS + 300)
+    s.within("the first close", s.closes[0], HOST_GRACE_MS, HOST_GRACE_MS + HELD_WRITE_ALLOWANCE_MS)
     s.within("the second open", s.opens[1][1], 0, 0)
     label = f"a write held up through the close ({s.closes[0]} ms): a device made then is silent, "
     if not then_plays:
@@ -221,7 +230,8 @@ def takes_no_write(s):
 
 
 def asleep(s):
-    """A steady clock counts the sleep on some systems: the wait must go on"""
+    """Check that the open and the close still wait for the host when the PC sleeps for an hour in the middle of each.
+    A steady clock counts the sleep on some systems, so the wait must go on."""
     s.expect("said", s.said, [])
     s.expect_opens(True)
     s.within("the open", s.opens[0][1], 4 * NAP_MS, 4 * NAP_MS)
@@ -261,7 +271,8 @@ def failing_host_runs(kind):
     return [
         case(last_sound_hangs, "open", "write:500", "close", STALL="drain:30000"),
         case(opens_late, "open", answers, "write:5500", "close", STALL=OPENS_LATE, SPEAKERS=SIX_SPEAKERS[kind]),
-        case(opens_late_and_is_lost, "open", answers, "write:5500", "close", STALL=OPENS_LATE, FAIL_AFTER="100"),
+        case(opens_late_and_is_lost, "open", answers, "write:5500", "close", STALL=OPENS_LATE,
+             FAIL_AFTER=str(WRITES_BEFORE_FAILURE)),
         case(answers_late_with_nothing, "open", answers, "write:3500", "set:SOUND_STAND_IN_REFUSE=", "write:2500", "close",
              STALL=OPENS_LATE, REFUSE=kind),
         case(closed_before_it_opened, "open", "close", answers, "sleep:4500", "open", "write:500", "close", STALL=OPENS_LATE),
@@ -298,11 +309,11 @@ def silent_server_run():
 
 
 # A device that goes away (a headset pulled out) or is not there at the start, for LOST_MS while numbered frames come every
-# 20 ms. The output asks for one every second, so one plays again about a second after it can: the frames taken are in
-# order, with one gap: what came meanwhile, but for the newest that the queue kept, and for a device that only stopped, the
-# output's patience of two seconds with it. LOST_SLACK_MS is a busy machine's.
-LOST_FRAMES = 336000
-LOST_AFTER_WRITES = 100
+# 20 ms. The output asks for one every second, so one plays again about a second after it can. The frames taken are in
+# order, with one gap. The gap holds what came meanwhile, without the newest frames, which the queue kept. For a device
+# that only stopped it also holds the output's patience of two seconds (STUCK_PATIENCE_MS). LOST_SLACK_MS is a busy
+# machine's.
+RUN_FRAMES = 7 * FRAMES_PER_SECOND
 LOST_MS = 1500
 LOST_SLACK_MS = 1200
 STUCK_PATIENCE_MS = 2000
@@ -340,8 +351,8 @@ def lost_device(run, kind, how, auto=None):
     most = LOST_MS + 1000 + LOST_SLACK_MS + (STUCK_PATIENCE_MS if how == "stuck" else 0)
     if len(gaps) != 1 or not least * FRAMES_PER_MS <= gaps[0][1] <= most * FRAMES_PER_MS:
         problems.append(f"{len(taken)} frames taken, gaps {gaps[:4]}")
-    if taken[-1:] != [LOST_FRAMES - 1]:
-        problems.append(f"the last frame taken is {taken[-1:]}, not {LOST_FRAMES - 1}")
+    if taken[-1:] != [RUN_FRAMES - 1]:
+        problems.append(f"the last frame taken is {taken[-1:]}, not {RUN_FRAMES - 1}")
     return (f"{'auto, then ' if auto else ''}{kind}: a device gone for {LOST_MS} ms ({LOST_HOW[how]}): found again, and "
             f"played to the end (a gap of {gaps[0][1] // FRAMES_PER_MS if gaps else 0} ms, {run.write_text()})", problems)
 
@@ -350,27 +361,30 @@ def lost_device_runs(kind):
     """Return the device loss and recovery cases for KIND.
     Each case gives the program arguments, settings and a judge that returns a label and a list of problems.
     """
-    runs = [(["passes", LOST_FRAMES, "20"], lost_settings(kind, how), partial(lost_device, how=how))
+    runs = [(["passes", RUN_FRAMES, "20"], lost_settings(kind, how), partial(lost_device, how=how))
             for how in LOST_BY[kind]]
     if kind == "windows":
         def coarse(run, kind):
             label, problems = lost_device(run, kind, "stuck")
             return label + f", every sleep a whole tick of {int(COARSE_TICK_US) / 1000:.1f} ms", problems
-        runs.append((["passes", LOST_FRAMES, "20"], dict(lost_settings(kind, "stuck"), SOUND_TEST_TICK_US=COARSE_TICK_US),
+        runs.append((["passes", RUN_FRAMES, "20"], dict(lost_settings(kind, "stuck"), SOUND_TEST_TICK_US=COARSE_TICK_US),
                      coarse))
     return runs
 
 
 def lost_settings(kind, how):
-    settings = {"SOUND_STAND_IN_LOSE": f"{0 if how in FROM_THE_START else LOST_AFTER_WRITES}:{LOST_MS}:{how}",
+    writes = 0 if how in FROM_THE_START else WRITES_BEFORE_FAILURE
+    settings = {"SOUND_STAND_IN_LOSE": f"{writes}:{LOST_MS}:{how}",
                 "SOUND_STAND_IN_APPEND": "1"}
-    if kind != "windows":       # the Linux libraries are loaded again at each look, and keep the time here
+    # The Linux libraries are loaded again at each look, and keep the time here.
+    # lost_place in outputs_test_host.h accepts only a field exactly 20 characters long.
+    if kind != "windows":
         settings["SOUND_STAND_IN_LOST"] = "0" * 20
     return settings
 
 
 def auto_waits_runs():
     """auto with neither a server nor a card at the start: (arguments, settings, judge, the output that comes)"""
-    return [(["passes", LOST_FRAMES, "20"], dict(lost_settings(comes, "absent"), **extra),
+    return [(["passes", RUN_FRAMES, "20"], dict(lost_settings(comes, "absent"), **extra),
              partial(lost_device, how="absent", auto="pulse"), comes)
             for comes, extra in (("pulse", {}), ("alsa", {"SOUND_STAND_IN_REFUSE": "pulse"}))]

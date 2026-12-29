@@ -3,16 +3,21 @@
 This folder builds the game with run-time checkers and plays it under them, to find faults in the game's code that a PC
 shows and the console hid. Two are clang's own, and the third has its calls from clang and the rest from this folder:
 
-- the **address checker**: a read or a write past the end of a block of memory, of a variable on the stack or of one
+- the **address checker** (clang's AddressSanitizer): a read or a write past the end of a block of memory, of a variable
+  on the stack or of one
   of the port's globals; a use of memory after it was freed; a use of a function's variable after it returned; and,
   with this folder's marks, a use of a record of the game's own pools after it was given back, an access past an entry
   of its page caches or past a block of its heaps, and one of a level's data that is not loaded;
-- the **undefined-behaviour checker**: a shift by the type's width or more, a signed sum that does not fit, a division
+- the **undefined-behavior checker** (clang's UndefinedBehaviorSanitizer): a shift by the type's width or more, a signed
+  sum that does not fit, a division
   by zero, a use of a null pointer, an index past the end of an array, a float too large for the whole number it is
   turned into, a bool that holds neither 0 nor 1; and, by name, a value at an address its type does not allow. With it
   go the promises of the game's own source (`__assume`), which no compiler checks;
-- the **race detector**: memory that two threads use with nothing between them that puts the two in an order. The console
+- the **race detector** (the calls of clang's ThreadSanitizer, with `races.c` in the place of its library): memory that
+  two threads use with nothing between them that puts the two in an order. The console
   had one processor, on which two threads were seldom in each other's way; a PC runs both at once.
+
+From the repository's root:
 
     python3 port/checks/run.py --address --undefined -- --script title --seconds 150 --data DIR
     python3 port/checks/run.py --threads -- --script title --seconds 150 --data DIR
@@ -38,7 +43,9 @@ puts a function in front of each game function that hands such memory out or tak
 
 | File | What it is for |
 | --- | --- |
+| `run.py` | the command: builds the game with the checkers, plays it and has the reports sorted |
 | `reports.py`, `known.tsv` | reads the checkers' reports and sorts them against the list of what is known |
+| `menus.py`, `menus_runner.py` | the menus' paths under the checkers; what puts the checkers into the game of each path |
 | `states.py`, `states_compare.py`, `states_windows.py` | the same play on two builds, or once on a checked one; the comparison; the Windows program |
 | `checks.c`, `marks.h`; `pools.c`, `page_caches.c`, `heaps.c`, `level_data.c` | how the address checker starts; the marks on the game's own memory, a file for each kind |
 | `races.c`, `races_linux.h`, `races_windows.h`; `race_reports.py`, `races_left_out.txt` | the race detector, and what it has of each system; the reader of its reports, and the files it does not look at |
@@ -71,12 +78,17 @@ is, with the checkers in each of its compiler calls, and the reports of all its 
     python3 port/checks/run.py --address --undefined --command -- python3 port/runtime/test.py
     python3 port/checks/run.py --threads --command -- python3 port/runtime/test.py
 
-The exit status says whether a finding is new. The test's own answer counts without the checkers only: the address
+The exit status says whether a finding is new. It is 3 where none is and the test itself failed: then read what it said,
+since a part that did not build has no findings either. The test's own answer counts without the checkers only: the address
 checker takes half a gigabyte of a 32-bit program's addresses, which a test may count, and changes the instructions that
 a test may look for. Three kinds are left out: `float` and `bool`, for which `port/compat/msvc_runtime.c` has functions
 of its own, and the `promises`. The test of `graphics/` runs out of addresses with the address checker; with the other
 it takes 24 minutes and has no finding. A test's parts for Windows do not link with these two and count as failed; the
-race detector goes into them as well.
+race detector goes into them as well. A test builds in a folder of its own name, so one that runs under two checkers at
+once needs a checkout for each. One that builds the whole game, as `online/system_link_test.py` does, needs the words of
+the checked game's build too, each behind its own `--link-arg=`, from `--game-opt` on in what
+`run.py --address --undefined=shift,overflow,divide,null,bounds --build-only --dry-run` says. The race detector does
+without.
 
 `port/compat/two_forms_test.py` and the three tests of limits beside it (`network_limits_test.py`,
 `file_limits_test.py`, `level_limits_test.py`) have findings on purpose, in the forms without the port's part. The logs
@@ -130,8 +142,8 @@ fields that `host/states.cpp` reads must all be in the game's source.
 - The values at odd addresses are counted and sorted and nothing is changed for them.
 - The address checker ends the program at a run's 26th place: list or mend what it found, and run again.
 - The Windows program under the address checker. Under the other it has played the campaign for two and for four and the
-  games of four, by the tick, 15 menu paths of one copy and 12 pairs of two, and nothing was found that Linux had not
-  found.
+  games of four, by the tick, the opening film, 16 menu paths of one copy, with the films over an idle menu, and 12
+  pairs of two, and nothing was found that Linux had not found.
 - The race detector is for an x86, and ARM's looser order of writes shows only in what it finds here. The Windows
   program's start-up is left out of it, and so is its sound on a real device: Wine has none in these runs.
 - The menus draw 5 to 8 frames a second in a run: a script for these runs makes each move a tap.

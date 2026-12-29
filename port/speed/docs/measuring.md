@@ -31,9 +31,10 @@ and that image can be run again without a build:
 
 `--graphics quiet` draws the Vulkan path on a device that answers every call
 at once and draws nothing (`host/quiet_card.c`), so what is left is the main
-thread's own work: subtract `main_time_wait_for_vblank`, the wait for the blank,
-which is no work. The device has no ordered attachment reads, as most players' cards;
-`QUIET_ORDER=1` gives it some. `--game-opt` is how far the game's own files are optimised, 2 unless
+thread's own work. Its wait for the blank (`main_time_wait_for_vblank`) sleeps and
+takes next to no processor time. As on most players' cards, a pass cannot read its own
+colors in the order the pixels are drawn (*ordered attachment reads*); `QUIET_ORDER=1`
+gives the device these reads. `--game-opt` is how far the game's own files are optimised, 2 unless
 told otherwise, as in a player's build; without it the main thread takes half
 as long again.
 
@@ -73,8 +74,8 @@ of the same processors. `--window NAME:697` takes the frames with about 697
 draws. A run that lost a third of its processors to other programs says little
 about a PC of its own: compare runs begun together, and read the times file's
 `cpu` column where the build has one, the main thread's own processor time.
-`--quiet 0.6` keeps only the seconds in which the others took at most 0.6 of
-the held processors, the nearest a shared machine comes to such a PC. Two runs
+`--quiet 0.6` keeps only the seconds in which the others took at most 0.6 of one
+processor, summed over the held ones, the nearest a shared machine comes to such a PC. Two runs
 begun together never get the same processors.
 
 Writing those times costs time itself, on Windows most (a look at the clock is a
@@ -125,9 +126,9 @@ first**, and believe what both say.
 A setting's variable is its name in the code, such as `port_raster_half_value`
 or `port_raster_join_value`; `--cpus 4` holds the runs to four processors,
 `--main` counts the main thread's work alone, and `--graphics quiet` takes the
-Vulkan path (as `run.py`'s). The game waits for its blank without sleeping, so on that path
-a frame that is ready early shows the wait as work: compare where the frames
-come at less than 30 a second, or read the main thread's functions.
+Vulkan path (as `run.py`'s). The wait for the blank sleeps
+(`port/graphics/blank_wait.cpp`), so a frame that is ready early does not show the
+wait as work.
 
 ## Rules worth keeping
 

@@ -29,33 +29,35 @@ static void asked(const char *what, const char *text)
 	write(file, "\n", 1);
 	close(file);
 }
-static const char *next;
+/* What is left of PORT_TEST_ANSWERS. The first MessageBoxA sets it, so a file window has to come after a question. */
+static const char *answers_left;
 int __stdcall MessageBoxA(void *owner, const char *text, const char *title, unsigned int kind)
 {
-	if (!next)
-		next = getenv("PORT_TEST_ANSWERS");
+	if (!answers_left)
+		answers_left = getenv("PORT_TEST_ANSWERS");
 	enum { KIND_OF_BUTTONS = 0xf, YES_AND_NO = 4 };
 	if ((kind & KIND_OF_BUTTONS) == YES_AND_NO)
 	{
+		enum { COPY_LENGTH = sizeof("copy") - 1 };
 		asked("COPY|", text);
-		if (!next || strncmp(next, "copy", 4) != 0)
+		if (!answers_left || strncmp(answers_left, "copy", COPY_LENGTH) != 0)
 			return IDNO;
-		next += next[4] == '|' ? 5 : 4;
+		answers_left += COPY_LENGTH + (answers_left[COPY_LENGTH] == '|');
 		return IDYES;
 	}
 	asked("MESSAGE|", text);
-	return next && *next ? IDOK : IDCANCEL;
+	return answers_left && *answers_left ? IDOK : IDCANCEL;
 }
 int __stdcall GetOpenFileNameA(struct file_window *window)
 {
-	const char *end = strchr(next, '|');
-	size_t length = end ? (size_t)(end - next) : strlen(next);
+	const char *end = strchr(answers_left, '|');
+	size_t length = end ? (size_t)(end - answers_left) : strlen(answers_left);
 	asked("FILE|", window->kinds);
 	if (window->size != FILE_WINDOW_32_BYTES || length >= window->name_size)
 		return 0;
-	memcpy(window->name, next, length);
+	memcpy(window->name, answers_left, length);
 	window->name[length] = 0;
-	next += length + (end != 0);
+	answers_left += length + (end != 0);
 	return 1;
 }
 unsigned long __stdcall CommDlgExtendedError(void) { return 0; }

@@ -1,19 +1,15 @@
 #!/usr/bin/env python3
-"""port/longrun/test.py: the graphics device's counters across 2^32,
-which a run reaches after days, tried in a minute.
+"""port/longrun/test.py: the graphics device's counters across 2^32, which a game reaches after days, tried in a minute or two.
 
     python3 port/longrun/test.py            # every edge, on the host's software Vulkan device where there is one
     python3 port/longrun/test.py --list     # the edges and when a game reaches them
 
-The device's sources are copied to build/port/longrun/ and each counter
-there gets a start value from the environment, just below 2^32 (the port's
-own files are only read). Each run's count must go past the edge. Each drawing
-run must match a normal run's exit status, check results and picture sums. The pace test allows four blanks
-for a frame swap.
-It subtracts the time either the calling thread or the vertical blank thread
-spends ready to run but waiting for a processor. Every run must end. One more run stops the program for
-some seconds, as a PC's sleep does, and counts the vertical blanks that come
-at once after it.
+The port's sources are copied to build/port/longrun/, and each counter in the copy gets a start value from the
+environment, just below 2^32. Every run must end, and its count must go past the edge. Each drawing run (merge_test)
+must match a run from zero in its exit status, check results and picture sums. In the pace test (host/pace_test.cpp)
+showing a frame may take four vertical blanks, not counting the time in which a thread was ready to run and had no
+processor. One more run stops the program for some seconds, as a PC's sleep does, and counts the vertical blanks that
+come at once after it.
 
 The exit status is 0 when every edge holds, 1 when one fails, and 3 when none
 fails but the edges of the Vulkan backend could not be tried here.
@@ -126,7 +122,7 @@ def make_tree():
 
 
 def load_graphics_test():
-    """the device's own test script, on the copy"""
+    """Load the graphics device's own test script from the copy."""
     spec = importlib.util.spec_from_file_location("longrun_graphics_test", TREE / "port" / "graphics" / "test.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -135,7 +131,7 @@ def load_graphics_test():
 
 
 def build(module):
-    """the two programs: {name: path}, or None when something does not build"""
+    """Build the two test programs with MODULE, the device's test script. Return {name: path}, or None if one does not build."""
     log = []
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
         device = pool.submit(module.build_device, log)
@@ -177,12 +173,12 @@ def results(lines):
 
 
 def whole(status, lines):
-    """whether a merge_test run came to its end by itself"""
+    """Return whether a merge_test run came to its end by itself."""
     return status in (0, 1) and any(line.startswith("done ") for line in lines) and bool(results(lines))
 
 
 def stopped(program):
-    """the blanks in the first 0.2 seconds after the stop, or None"""
+    """Have the pace test stop itself and let it go on. Return the blanks in the first 0.2 seconds after that, or None."""
     env = test_settings.fresh()
     p = subprocess.Popen([str(program), "stop"], cwd=TREE, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                          text=True)
@@ -279,6 +275,7 @@ def tell(what, runs, faults):
 
 
 def main():
+    """Build the test programs, run them from zero and from below each edge, and tell which edges hold."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--list", action="store_true", help="say what is counted and when 2^32 comes, run nothing")
     parser.add_argument("--jobs", type=int, default=6, help="runs at a time (default 6)")

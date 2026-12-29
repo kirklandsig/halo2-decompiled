@@ -43,7 +43,7 @@ static int answer(struct call *call)
 #include "learn.h"
 #include "ways.h"
 
-/* Check every return code, including truncation and both float registers. */
+/* Check result_of for every result type code, including truncation and a float in xmm0 or on the x87 stack. */
 static void check_results(void)
 {
 	struct call call = {.whole = 0xabcdef12, .vector = -1.0f, .unit = 0.5};
@@ -82,7 +82,8 @@ static void check_port_way(void)
 	assert(!memcmp(port_way.where, stdcall, sizeof(stdcall)));
 }
 
-/* A global follows both pointer blocks even with scalar arguments between them. */
+/* A global follows both pointer blocks even with scalar arguments between them.
+   check_inputs in console_code_helpers_test.py compares the printed words with the ones noted there. */
 static void check_blocks(void)
 {
 	struct global global = {.port = (unsigned)&global_word, .size = sizeof(global_word)};

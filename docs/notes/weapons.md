@@ -5,7 +5,9 @@ updates the barrels. A trigger can request a shot during the barrel's late recov
 When recovery ends, `weapon_barrel_reset` clears the request unless `keeps_fire_request` is
 set. The barrel decides whether the shot happens.
 
-The unit draws a weapon with `weapon_begin_draw(weapon_index, silent, immediate)`.
+The unit draws a weapon with `weapon_begin_draw(weapon_index, silent, immediate)`. Both flags
+always get the same value. They are set only when a silent switch puts the old weapon away
+at once.
 
 ## Paying for the shot
 
@@ -13,6 +15,9 @@ The unit draws a weapon with `weapon_begin_draw(weapon_index, silent, immediate)
 shot in `shots_due` adds another `rounds_per_shot`. If the magazine can cover one shot
 but not the whole burst, the barrel requests just one. If it cannot cover even one shot,
 `allows_partial_shots` lets the barrel fire with at least `rounds_minimum` rounds loaded.
+
+Above one shot per tick, `weapon_barrel_shot_is_due` adds the full rate to `shots_due` each
+tick, not just the part above one. The barrel then fires one shot per tick more than its rate.
 
 A player-held weapon deducts the requested rounds from its magazine and clamps the count
 at zero. The barrel checks for random battery failure only if it has firing effects and

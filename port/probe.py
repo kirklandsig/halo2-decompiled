@@ -181,9 +181,10 @@ def game_build(args):
 
 def type_check_flags():
     """clang's checks of what it does otherwise than Microsoft's compiler, asked for in the environment so that
-    port/link.py builds the whole game with them too: HALO2_PORT_TYPE_CHECKS is 1, or a list of
-      bool    a bool that holds neither 0 nor 1 (in 1)
-      call    a function called through a pointer of another type (in 1)
+    port/link.py builds the whole game with them too: HALO2_PORT_TYPE_CHECKS is a list of these
+    words, in which 1 stands for bool and call:
+      bool    a bool that holds neither 0 nor 1
+      call    a function called through a pointer of another type
       float   a float too large for the integer it becomes
       stack   a write past a function's variables, which are narrower here
     The runtime (compat/runtime/checks.h) reports them. They are given to the compiler itself, so that no library of
@@ -227,8 +228,11 @@ FLOAT_UNIT = []
 
 
 def float_unit(args):
-    """The program that stands before clang and rounds the game's floats where
-    the console does (compat/float_unit.py). It goes to work on an optimised
+    """Return the words that stand before clang in the command. They start the
+    program that rounds the game's floats where the console does
+    (compat/float_unit.py). The list is empty for a target that is not
+    Microsoft's on x86, without GAME_BUILD=1, and with strip_asm or
+    plain_floats. The program goes to work on an optimized
     object of a game file only, and runs clang as it is for anything else. A
     mark of its own text and of the files it reads is part of the command,
     so that an object it made before a change is not taken for one of today."""
@@ -794,7 +798,7 @@ def windows_decorated_libraries(tools, dll_dir, win, run, objects):
 
 
 def windows_runtime_command(args, obj):
-    """the command that compiles the port's runtime for i686-pc-windows-msvc.
+    """the command that compiles the compiler layer's runtime (msvc_runtime.c in args.compat) for i686-pc-windows-msvc.
     On Windows the runtime calls only plain C functions (no header's form
     of stderr, no thread-local storage: those parts are for an ELF host),
     whose declarations are the same in every C library's headers for 32-bit

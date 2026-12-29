@@ -194,7 +194,9 @@ struct s_pad_move
 	int value;
 };
 
-/* the moves that are due c milliseconds in */
+/* Sets on pad every move of the list that is due c milliseconds in. Buttons
+   add up. For a stick's axis or a pressure button the last move in the list
+   wins. */
 static void pad_moves(unsigned int c, const s_pad_move *moves, long count, s_pad_state *pad)
 {
 	for (long i = 0; i < count; i++)
@@ -313,7 +315,9 @@ static s_kill_volume_list kill_volume_list(void)
 	return list;
 }
 
-/* Starting with index = NONE, advance to each enabled entry with a valid trigger volume. */
+/* Finds the next kill volume that is on and has a valid trigger volume.
+   Returns true and sets index (its place in the list) and volume (its trigger
+   volume). Returns false after the last one. Start with index = NONE. */
 static bool next_active_kill_volume(const s_kill_volume_list &list, long &index, short &volume)
 {
 	while (list.volumes && ++index < list.count && index < KILL_VOLUMES_MOST)

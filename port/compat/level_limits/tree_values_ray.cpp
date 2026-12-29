@@ -1,5 +1,6 @@
 // Tests that a ray, such as a shot, reaches the same surfaces when the level's
-// search tree sets any of the four values carried along the ray.
+// search tree sets any of the four values that the walk carries down a branch.
+// The walk never uses them.
 
 #include "../../../src/havok_surface_tree_raycast.cpp"
 #include "tree_values.h"

@@ -245,6 +245,57 @@ def shared_starts(folder):
     return bad
 
 
+def levels_together(folder):
+    """The way into a campaign level of several, one gamepad that goes once in the middle of it, the way out by the title, and the
+    first player's own campaign after it."""
+    bad = 0
+    for place, row in ((None, 1), (("key", 100), 2)):
+        player, kept = Plans(1, Screens(), Asked(folder)), Kept()
+        kept.place = place
+        player.main_row = lambda *args: ()
+        player.choose = lambda row, screen: [row]
+        player.sign_in = lambda *pads: [pads]
+        player.tap = mock.Mock()
+        steps = list(player.to_level_together(kept, 2, 3, 4))
+        bad += check(steps == [row, (2, 3, 4)] and player.tap.call_count == 1,
+                     "a level for four %s a campaign to resume" % ("beside" if place else "without"), steps)
+    player = Plans(1, Screens(), Asked(folder))
+    player.now, player.game.state = 0, CAMPAIGN
+
+    def walk(seconds, pads):
+        player.now += seconds
+        yield "walk"
+    player.walk, player.until = walk, lambda *args: ()
+    player.stop = player.check_settings = lambda *args: None
+    player.pull = lambda pad, place, asks, held, pauses: [(pad, asks, pauses)]
+    steps = list(player.play_together([1, 2, 3, 4], 360, "level of 4", 180))
+    bad += check(steps == ["walk"] * 4 + [(3, True, True)] + ["walk"] * 4,
+                 "one of four gamepads goes once, in the middle of the level", steps)
+    player.to_level_together = lambda kept, *pads: ["level with %s" % (pads,)]
+    player.in_level = player.played = lambda: ()
+    player.play_together = lambda pads, *args: ["plays"]
+    player.quit_campaign = lambda way_out: ["quits to 0x%x" % way_out]
+    player.begin = lambda kept: ["back to the main menu"]
+    steps = list(player.level_together(Kept(), [1, 2, 3], 60, "level of 3"))
+    bad += check(steps == ["level with (2, 3)", "plays", "quits to 0x%x" % screens.TITLE, "back to the main menu"],
+                 "a level of several is quit to the title, and the first player comes back from there", steps)
+    player, kept, own = Plans(1, Screens(), Asked(folder)), Kept(), ("own", 100)
+
+    def campaign(kept, new, seconds):
+        player.keep_place(kept)
+        kept.place = own if new else kept.place
+        yield "own campaign"
+
+    def level(kept, pads, seconds, place):
+        player.level, player.progress.pending_resume = "shared", ("B", 7, True)     # (as at the end of any level)
+        yield "level for %d" % len(pads)
+    player.campaign, player.level_together, player.to_menu = campaign, level, lambda: ()
+    player.now = player.length + 1                      # (time for one round, which a plan always plays)
+    steps = list(player.levels_together(kept, 4))
+    return bad + check(steps == ["own campaign", "level for 4", "own campaign"] and kept.place == own,
+                       "the own campaign goes on where it was left, not where the level for four was", "%s, %s" % (steps, kept.place))
+
+
 def own_pictures(folder):
     """Check that two starts side by side keep pictures of their own frames."""
     kept = []
@@ -283,4 +334,4 @@ def tick_waits(folder):
 def player(folder):
     return presses(folder) + menus(folder) + faults(folder) + given_up(folder) + plan_stopped(folder) + levels(folder) + \
         days() + room() + button_times() + reconnecting(folder) + walking(folder) + shared_starts(folder) + \
-        own_pictures(folder) + tick_waits(folder)
+        levels_together(folder) + own_pictures(folder) + tick_waits(folder)

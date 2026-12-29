@@ -6,6 +6,13 @@
    It also handles stages that use earlier texels and spans that need the
    single-pixel reader.
 
+   IN holds a span's 25 inputs, a vector each: the first color's four parts
+   from 0, the second color's from 4, stage N's four coordinates from
+   8 + 4 * N, and the fog factor at 24. S holds the registers of the color
+   program as S[register][part]. LIVE has a bit for each lane that holds a
+   pixel of the span. ODD has a bit for each lane whose coordinates or
+   shadow filter needed a separate read.
+
    graphics_wide.c includes this file once for each vector form defined
    in graphics_lanes.h. This file also supplies the steps the stages share.
    The following files handle the texture reads and full-screen passes:
@@ -15,13 +22,19 @@
      graphics_pixel_lanes_levels.h   levels of detail; cube maps, several reads
                                      a pixel, depth maps
      graphics_pixel_lanes_dots.h     the dot-product stages
+     graphics_pixel_lanes_dark.h     how far a row's colors stay as they are, for
+                                     eight lanes only
      graphics_pixel_lanes_passes.h   a pass over the whole screen as one step */
+
+/* graphics_plan_levels.c can stand before this file in one translation unit.
+   It has then included graphics_lanes.h for four lanes already, and
+   PORT_FOUR_LEVEL_MATH is defined. */
 
 #if PORT_WIDE_LANES != 4 || !defined(PORT_FOUR_LEVEL_MATH)
 #include "graphics_lanes.h"
 #endif
 
-/* a lane's own of eight numbers, by its count (0 to 7) */
+/* Give each lane the one of the eight NUMBERS that its COUNT (0 to 7) selects. */
 PORT_W_INLINE wide_vec PORT_W(spread_pick)(float const numbers[8], wide_ivec count)
 {
 #if PORT_WIDE_LANES == 8
@@ -31,8 +44,9 @@ PORT_W_INLINE wide_vec PORT_W(spread_pick)(float const numbers[8], wide_ivec cou
 #endif
 }
 
-/* port_vclamp(v, 0, 1) (two choices as the packed
-   minimum with 1 first, then the packed maximum with 0 first) */
+/* Clamp each lane to 0 through 1, as port_vclamp(v, 0, 1) does. A NaN stays a
+   NaN: the packed minimum and maximum then give their second operand, so
+   the bounds stand first. */
 PORT_W_INLINE wide_vec PORT_W(clamp)(wide_vec v)
 {
 	return port_w_most(port_w_splat(0.0f), port_w_least(port_w_splat(1.0f), v));
@@ -215,7 +229,9 @@ PORT_W_INLINE wide_ivec PORT_W(floor)(wide_vec v, wide_vec *rest)
 #include "graphics_pixel_lanes_flat.h"
 #include "graphics_pixel_lanes_levels.h"
 
-/* the first two of a stage's coordinates AT over q; one over q (a q of 0 counts as 1) */
+/* Divide the first two of a stage's coordinates AT by q and put them in PLACE.
+   Return 1 / q for each lane. q is the fourth coordinate. A q of 0 counts
+   as 1. */
 PORT_W_INLINE wide_vec PORT_W(project)(wide_vec const at[4], wide_vec place[2])
 {
 	wide_vec const one = port_w_splat(1.0f), q = port_w_select(at[3] != port_w_splat(0.0f), at[3], one);
@@ -335,9 +351,10 @@ PORT_W_INLINE int PORT_W(textures)(struct port_pixel_plan const *plan, wide_vec 
 	return odd;
 }
 
-/* what the reads of a stage of mode 1 that is not read would have counted:
-   the lanes that weigh a second level, once a read (PORT_W(sample_of)'s and
-   PORT_W(spread)'s) */
+/* Add to mip_weighed what a flat stage would have added if it had been read,
+   so that a skipped read leaves the counts the same. PORT_W(sample_of) and
+   PORT_W(spread) count each live lane that blends in a second level, once
+   for each of its samples. Other kinds of stage add nothing here. */
 PORT_W_INLINE void PORT_W(count_unread)(struct port_wide_read const *r, wide_vec const lods[PORT_PIXEL_LEVELS], int live)
 {
 	struct port_sampler const *s = r->sampler;
@@ -535,7 +552,9 @@ PORT_W_INLINE int PORT_W(textures_dark)(struct port_pixel_plan const *plan, stru
 
 #include "graphics_pixel_lanes_dots.h"
 
-/* the span through port_wide_alone, up to four pixels of a row at a time */
+/* Shade a span for which PORT_W(levels_of) found a NaN, reading its textures
+   one pixel at a time. port_wide_alone takes up to four pixels of one row
+   at a time. Lanes past the span's LANES pixels get 0 in OUT. */
 static __attribute__((noinline)) void PORT_W(alone)(struct port_pixel_plan *plan, unsigned band, unsigned lanes,
 	struct port_pixel_state *state, int const *columns, int const *rows, wide_vec const *in, wide_vec *out)
 {
@@ -639,8 +658,10 @@ END:
 #undef PORT_DO_C
 }
 
-/* whether the draw has a program for eight, and that program on the registers
-   S. Its code by halves does four pixels, so it runs for each half */
+/* Return 1 if the draw has a color program for eight pixels, as machine code or
+   as a list of steps. PORT_W(program), below, runs it on the registers S and
+   puts the colors in OUT. In the form of two halves the machine code does
+   four pixels, so it runs once for each half. */
 PORT_W_INLINE int PORT_W(has_program)(struct port_pixel_plan const *plan)
 {
 	return plan->code_eight || plan->steps;
@@ -660,9 +681,11 @@ PORT_W_INLINE void PORT_W(program)(struct port_pixel_plan const *plan, wide_vec 
 }
 #endif
 
-/* the program on the registers S through the four-pixel combiners (their
-   code, or the plan's steps), the registers that the textures and colours
-   do not fill given their numbers first */
+/* Run the color program on the registers S with the four-pixel combiners and
+   put the colors in OUT. The combiners are the plan's machine code, or
+   port_span_combine where it has none. First set the registers that the
+   textures and colors do not fill: to 0, to the fog color, and R0's alpha
+   to stage 0's alpha. */
 PORT_W_INLINE void PORT_W(combine)(struct port_pixel_plan *plan, unsigned band, wide_vec (*s)[4], wide_vec *out)
 {
 	unsigned zero;
@@ -744,6 +767,8 @@ PORT_W_INLINE void PORT_W(load_inputs)(struct port_pixel_plan const *plan,
 }
 
 /* Compute the span's colors from its inputs and texture levels.
+   Return 1 if the tests of PORT_W(textures_dark) show that every pixel
+   keeps its color. OUT is then all 0. Otherwise return 0.
    Set DOTS for draws whose stages use earlier texels. PORT_W(dots)
    uses POINT for the coordinates and their changes at each pixel.
    Without POINT, dot-product lookups use level 0. */
@@ -801,8 +826,11 @@ PORT_W_INLINE int PORT_W(shade_of)(struct port_pixel_plan *plan, unsigned band, 
 	return 0;
 }
 
-/* a span's colors from its inputs (as port_wideN_span's) and its levels:
-   its pixels may be of several triangles. Killed pixels have PORT_PIXEL_LEFT_OUT for alpha */
+/* Compute a span's colors from INPUTS, laid out as for port_wideN_span, and
+   LEVELS, as port_wideN_levels gives them. Its pixels may be of several
+   triangles. Killed pixels have PORT_PIXEL_LEFT_OUT for alpha.
+   Return 1 if every pixel keeps its color. COLOURS is then all 0.
+   Otherwise return 0. */
 int PORT_W(shade)(struct port_pixel_plan *plan, unsigned band, unsigned lanes, struct port_pixel_state *state,
 	void const *inputs, void const *levels, void *colours)
 {
@@ -829,7 +857,9 @@ static __attribute__((noinline)) void PORT_W(span_dots)(struct port_pixel_plan *
    those port_pixel_plan_wide leaves out may hold anything.
    COLUMNS and ROWS: the pixels' places in the triangle begun
    (port_wide_triangle_begin). COLOURS: red, green, blue, alpha
-   (PORT_PIXEL_LEFT_OUT for a killed pixel's alpha). */
+   (PORT_PIXEL_LEFT_OUT for a killed pixel's alpha).
+   Return 1 if every pixel keeps its color. COLOURS is then all 0.
+   Otherwise return 0. */
 int PORT_W(span)(struct port_pixel_plan *plan, unsigned band, unsigned lanes, struct port_pixel_state *state,
 	int const *columns, int const *rows, void const *inputs, void *colours)
 {
@@ -843,4 +873,7 @@ int PORT_W(span)(struct port_pixel_plan *plan, unsigned band, unsigned lanes, st
 	return 0;
 }
 
+#if PORT_WIDE_LANES == 8
+#include "graphics_pixel_lanes_dark.h"
+#endif
 #include "graphics_pixel_lanes_passes.h"

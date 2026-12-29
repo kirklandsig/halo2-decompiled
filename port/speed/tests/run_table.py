@@ -131,7 +131,8 @@ def by_time():
 
 
 def threads_busy():
-    """Each thread's busy share from the sampler's thread rows, over a part of the run, and by group."""
+    """Each thread's busy share from the sampler's thread rows, over a part of the run, and by group.
+    A row is (milliseconds of the run, processor ticks so far, milliseconds waited for a processor so far or None)."""
     def made(*records):
         return {thread: {"name": name, "rows": readings} for thread, name, *readings in records}
 
@@ -247,7 +248,8 @@ def queue_notes():
 
 
 def census():
-    """The draws' census: two shapes and a line cut short."""
+    """The census, which counts the draws by their shape: two shapes and a line cut short.
+    drawing_log.CENSUS_FIELDS names the columns."""
     folder = made_run("census")
     folders.write(os.path.join(folder, drawing_log.CENSUS_FILE), (
         "# draws' census: header\n"

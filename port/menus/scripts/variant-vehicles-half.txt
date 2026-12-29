@@ -1,18 +1,18 @@
-# port/menus/scripts/variant-vehicles-half.txt: a scripted gamepad
-# (port/runtime's format) for the vehicles that come back in half the time. The
-# game's code knows that value of setting 0x4b (game_engine_update_map_items), but the menu
-# lists three only, the map's own time, twice as long and never, and none of the
-# built-in variants has it. So a variant of the first game type gets one of the
-# menu's values, and {variant puts 4b-2} (measures/) puts the fourth in its
-# place right before the press that has the game save it. The variant changes
-# nothing else, so the map's own vehicles stand at its places. It is played as a
-# split screen game on two maps which begin with some of their places empty.
-# {variant places NAME} watches those and says after how many seconds each wait
-# ran out. The map names no vehicle for these places, so none comes: the game
-# places nothing and begins the wait again (game_engine_create_map_item), after half of the
-# map's time if the setting works. Each step's comment names the screen the
-# press is meant for and, in brackets, the screen id the game source gives it,
-# with the row in focus (port/menus/README.md). Needs the player's executable
+# This gamepad script checks whether the game halves the wait for vehicles to return.
+# The menu offers only the usual wait, twice as long and never. No built-in
+# variant uses half time. In a new Slayer variant the script picks the last
+# menu value, then {variant puts 4b-2} writes 2 to setting 0x4b just before
+# B saves it. In game_engine_update_map_items, 2 halves the wait.
+#
+# The variant changes nothing else, so the map's own vehicles stand at its places.
+# In two split screen games, {variant places NAME} times the waits at places
+# that start empty. "half-one" names the first map and "half-two" the second.
+# The maps name no vehicle for these places. When the wait ends the game places
+# nothing and starts the wait again (game_engine_create_map_item).
+#
+# Times count seconds from input start. "press a-button 8" holds A for 8 s.
+# Count the first +N from the level's start ("level mark") and later ones from the previous step.
+# [0xdd 1/7] means screen 0xdd with row 1 of 7 in focus. Needs the player's executable
 # for the physics library's start-up values.
 # menus: --seconds 2400 --game-start --cache menus-game --saves-new vehicles-half
 60    press start-button 8    # title screen [0x9 1/1]: start

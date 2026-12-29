@@ -88,6 +88,8 @@ class WindowsSampler(MemorySampler):
     poll() adds the answer to the sample that requested it. Only one request can be pending.
     Samples taken meanwhile, and requests that time out, leave the thread list empty."""
     stops = 0
+    # sample_report.py puts these into its report: what the main thread did in the samples it counts as running, and the
+    # owner it names for a function whose object is not known.
     ran_words = "was in the image's code"
     unowned = "the image"
 

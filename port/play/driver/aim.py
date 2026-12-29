@@ -18,22 +18,38 @@ MAX_AXIS_SPEED = 8.0         # world units per second on any one axis
 MIN_REPORTED_TURN_DEGREES = 3.0
 MIN_SLOWDOWN_TURN_DEGREES = 1.5
 MIN_TURN_SPEED_FRACTION, MAX_TURN_SPEED_FRACTION = 0.3, 1.1
-# the game's ticks from a step of the script to the first turn of the view that a sample shows
+# the game's ticks from a step of the script to the first turn of the view that a sample shows; a negative number, which
+# tests/driver_aim.py sets, stands for a turn in the same frame
 FRAMES = 1.0
 LEAST = 3.0                 # the ticks a push lasts at the least
 CONE = 8.0                  # degrees from a target within which the driver expects aim help to slow the view
-# how far below eye level to aim at a unit that stands at the same height, and at a small creature
-MIDDLE, SMALL_MIDDLE = 0.25, 0.55
+# how far below eye level to aim at a unit that stands at the same height, at a small creature, and at a unit's feet
+MIDDLE, SMALL_MIDDLE, FEET = 0.25, 0.55, 0.6
 
 # what a sample shows: the actor aimed at by its record and its place, and the unit's own
 Seen = collections.namedtuple("Seen", "second record place pos")
+
+
+def degrees_up(place, eye, below):
+    """How far up, or below 0 down, the view points at an enemy at a place, so far below its eye."""
+    return math.degrees(math.atan2(place[2] - eye[2] - below, max(flat(place, eye), MIN_PITCH_DISTANCE)))
 
 
 class Aim:
     """Predict the next look-stick push from previous samples. A fight and a shot on the move keep
     separate histories. Each tracks the last push ("aim"), the last sample ("seen"), the velocities
     of the target and unit ("speed"), the fraction of turn speed left under aim help ("slow") and
-    the requested and measured turns ("turned")."""
+    the requested and measured turns ("turned").
+
+    Of the last push, "at" is the second of its sample, "v" its deflections past the dead zone, "long" its seconds,
+    "held" the seconds each axis has been held as it begins, "view" the view at its sample, "more" the degrees that the
+    push before it still turns, "near" whether the target is within CONE, and "lines" the numbers of the script lines
+    that start and stop it. All pairs are horizontal first."""
+
+    def aims_below(self, squad):
+        """How far below its eye an enemy of that squad is aimed at: the middle of the body, or its feet with rounds that
+        burst, for one that goes past then does its harm on the floor beside it."""
+        return FEET if self.holds_blast() else SMALL_MIDDLE if squad == SWARM else MIDDLE
 
     def felt_after(self, pace):
         """Seconds from a sample until the push it sends turns the view."""
@@ -43,12 +59,10 @@ class Aim:
         """Predict the stick push to aim at target from AIM_STATE, the history that this and the helpers
         below keep of one series of shots: a fight, or a target shot at in passing.
         Return (stick x, stick y, seconds, (current yaw error, current pitch error)) in degrees for both errors."""
-        now, pace, middle = self.now, self.running_pace(), SMALL_MIDDLE if target.squad == SWARM else MIDDLE
+        now, pace, below = self.now, self.running_pace(), self.aims_below(target.squad)
 
         def off(place, eye):
-            distance = max(flat(place, eye), MIN_PITCH_DISTANCE)
-            return (half_turn(bearing(eye, place) - yaw),
-                    math.degrees(math.atan2(place[2] - eye[2] - middle, distance)) - pitch)
+            return half_turn(bearing(eye, place) - yaw), degrees_up(place, eye, below) - pitch
 
         err, speed = off(target.place, pos), self.smoothed_velocities(aim_state, now, target, pos)
         lag, more, held, slow = self.push_before(aim_state, now, yaw, pitch, err, pace)
@@ -72,9 +86,17 @@ class Aim:
         return (*self.look.stick(-v[0], v[1]), push_seconds, err)
 
     @staticmethod
+    def turning(aim_state, yaw, err, pace):
+        """The view's way under the push that aim() has just worked out: (its yaw as the push begins, after what is left of
+        the push before; its yaw at the end, on the target ERR away; the ticks between)."""
+        push = aim_state["aim"]
+        return yaw + push["more"][0], yaw + err[0], max(1, int(math.ceil(push["long"] * pace)))
+
+    @staticmethod
     def smoothed_velocities(aim_state, now, target, pos):
-        """Return six smoothed velocities per second, x, y and z for the target followed by x, y and z for the unit.
-        In a fight, drift predicts the unit's side steps because they can reverse during a push."""
+        """Return six smoothed velocities in world units per second: x, y and z for the target, then for the unit.
+        In a fight ("on" is set) the unit's own count as zero. drift predicts its side steps instead, because they can
+        reverse during a push."""
         last, aim_state["seen"] = aim_state.get("seen"), Seen(now, target.record, target.place, pos)
         if not last or last.record != target.record:
             aim_state["speed"] = (0.0,) * 6
@@ -114,6 +136,7 @@ class Aim:
         # Keep signed frame offsets for same-frame turns. felt_after treats a negative offset as zero.
         lag = self.s.get("lag", LAG) + frame
         if was and 0.0 < now - was["at"] < MAX_PREVIOUS_PUSH_AGE_SECONDS:
+            # (a push whose lines are known but not yet reported as made begins now at the earliest)
             begins = first + frame if first is not None else max(was["at"] + lag, now if "lines" in was else 0.0)
             ends = last + frame if last is not None else begins + was["long"]
             left = min(now + lag, ends) - max(now, begins)

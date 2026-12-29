@@ -1,16 +1,23 @@
-"""{game holds NAME}: whether a running game shows what its variant sets, in one look at its level."""
+"""{game holds NAME}: whether a running game shows what its variant sets, in one look at its level.
+Start with judge_level. docs/measuring.md names the settings by their numbers ("How a game ends")."""
 from measures.game import (
-    ASSAULT, CLOCK_SLACK, CTF, GRENADE_PLACE, JUGGERNAUT, KING, NEUTRAL, NEUTRAL_MODE, ODDBALL, ONE_SIDED,
-    POWER_PLACE, TEAMS_MOST, TERRITORIES, WEAPON_PLACE, Level, has_teams, placed, read_game, settings_of,
-    start_choices)
+    ASSAULT, CARRIED_CAMOUFLAGE, CLOCK_SLACK, CTF, GRENADE_PLACE, JUGGERNAUT, KING, NEUTRAL, NEUTRAL_MODE, ODDBALL,
+    ONE_SIDED, POWER_PLACE, TEAMS_MOST, TERRITORIES, WEAPON_PLACE, Level, has_teams, placed, read_game,
+    settings_of, start_choices)
 from measures.layout import TICKS
-from measures.places import respawn_seconds
+from measures.places import COUNTDOWN_TOLERANCE_SECONDS, respawn_seconds
 from runner import ROOT
 from runner.memory import read_block
 
-SHIELDS = {0: 1.0, 1: 0.0, 2: 3.0}                       # game_engine_get_maximum_shield, by setting 0x13
+# Fields of Level.carried used here alongside CARRIED_CAMOUFLAGE.
+CARRIED_SHIELD, CARRIED_GRENADES, CARRIED_WEAPONS = 0, 2, 3
+TRIPLE_SHIELDS = 2
+SHIELDS = {0: 1.0, 1: 0.0, TRIPLE_SHIELDS: 3.0}         # game_engine_get_maximum_shield, by setting 0x13
 HANDICAPS = {0: 1.0, 1: 0.75, 2: 0.5, 3: 0.25}           # the same, by the player's handicap
-NOTHING = 0xffff                                         # a tag's number that is none
+SHIELD_TOLERANCE, MIN_CHARGING_SHIELD = 0.02, 0.9
+FULL_JUGGERNAUT_SHIELD, MIN_CAMOUFLAGE = 2.99, 0.5
+RESET_WAIT = 1  # Seconds left at a place that has never counted down since game_engine_restart_map_items.
+NO_TAG = 0xffff                                         # Empty entry in the list of weapon tags.
 # The random value of setting 0x53 draws one weapon set for the whole map.
 RANDOM_WEAPON_SET = 19
 WEAPON_SETS = range(2, RANDOM_WEAPON_SET)
@@ -19,7 +26,9 @@ HUDS, HUD_SIZE, HUD_SENSOR = "g_new_hud_drawn_statuses", 0x270, 0x3f
 
 
 class LevelLook:
-    """One look GOT at a running game, for the verdicts of {game holds NAME}."""
+    """One look GOT at a running game, for the verdicts of {game holds NAME}.
+    self.alive maps each player who lives to what Level.carried gives: (shield, camouflage, grenades, the weapons' tags,
+    the place)."""
 
     def __init__(self, probe, got):
         self.probe, self.got, self.level, self.players = probe, got, Level(probe), got["players"]
@@ -107,19 +116,31 @@ def grenades_gone(look):
                if p.names)
 
 
+def judge_shields(look):
+    """Compare each living player's shield with the maximum for the variant, juggernaut status and handicap."""
+    mode, players = look.values[0x13], look.players
+    shield = SHIELDS[mode]
+    want, shields = {}, {}
+    for i, unit in look.alive.items():
+        shields[i] = unit[CARRIED_SHIELD]
+        maximum = shield
+        if i in look.juggernauts:
+            maximum = SHIELDS[TRIPLE_SHIELDS] if look.values[0x47] else min(shield, 1.0)
+        want[i] = maximum * HANDICAPS.get(players[i]["handicap"], 1.0)
+    # A single reading can catch a shield recharging toward the triple limit.
+    # In that mode even one nearly full shield passes, so this cannot prove that all three filled.
+    right = all(abs(amount - want[i]) < SHIELD_TOLERANCE or mode == TRIPLE_SHIELDS and amount > MIN_CHARGING_SHIELD
+                for i, amount in shields.items())
+    return ("shields", "setting 0x13 at %d, handicaps %s: %s" %
+            (mode, " ".join(str(players[i]["handicap"]) for i in shields), " ".join("%g" % n for n in want.values())),
+            " ".join("%.2f" % amount for amount in shields.values()), bool(shields) and right)
+
+
 def judge_bodies(look):
     """What the players who live are like: shields, camouflage, the motion sensor and grenades."""
     values, alive, players, out = look.values, look.alive, look.players, []
     if values[0x13] in SHIELDS:
-        # (game_engine_get_maximum_shield: a juggernaut's own are 3 with setting 0x47, else no more than 1)
-        shield = SHIELDS[values[0x13]]
-        want = {i: ((3.0 if values[0x47] else min(shield, 1.0)) if i in look.juggernauts else shield) *
-                HANDICAPS.get(players[i]["handicap"], 1.0) for i in alive}
-        out.append(("shields", "setting 0x13 at %d, handicaps %s: %s" %
-                               (values[0x13], " ".join(str(players[i]["handicap"]) for i in alive),
-                                " ".join("%g" % want[i] for i in alive)),
-                    " ".join("%.2f" % unit[0] for unit in alive.values()), bool(alive) and all(abs(
-                        unit[0] - want[i]) < 0.02 or values[0x13] == 2 and unit[0] > 0.9 for i, unit in alive.items())))
+        out.append(judge_shields(look))
     probe = look.probe
     sensors = [read_block(probe.mem, probe.at(HUDS) + players[i]["local"] * HUD_SIZE + HUD_SENSOR, 1) for i in alive]
     want = [bool(look.setting(i, 0x49, 0x14)) for i in alive]
@@ -128,11 +149,12 @@ def judge_bodies(look):
                 bool(sensors) and [bool(s and s[0]) for s in sensors] == want))
     want = [bool(look.setting(i, 0x48, 0x15)) for i in alive]
     out.append(("camouflage", " ".join("on" if on else "off" for on in want),
-                " ".join("%.2f" % unit[1] for unit in alive.values()),
-                bool(alive) and [unit[1] > 0.5 for unit in alive.values()] == want))
-    held, gone = [sum(unit[2]) for unit in alive.values()], grenades_gone(look)
+                " ".join("%.2f" % unit[CARRIED_CAMOUFLAGE] for unit in alive.values()),
+                bool(alive) and [unit[CARRIED_CAMOUFLAGE] > MIN_CAMOUFLAGE for unit in alive.values()] == want))
+    grenades = [unit[CARRIED_GRENADES] for unit in alive.values()]
+    held, gone = [sum(counts) for counts in grenades], grenades_gone(look)
     out.append(("grenades", "on" if values[0x58] else "off",
-                " ".join("%d+%d" % tuple(unit[2]) for unit in alive.values()) + (
+                " ".join("%d+%d" % tuple(counts) for counts in grenades) + (
                     ", %d gone from the map's places" % gone if gone else ""),
                 bool(alive) and (all(held) if values[0x58] else sum(held) <= gone)))
     return out
@@ -145,8 +167,8 @@ def judge_hands(look):
         return []
     tags = [(v, listed[starts[v]]) for v in hands if v in starts and starts[v] < len(listed)]
     # (the rules' list has numbers without a weapon: such a hand stays empty)
-    want, lacks = set(tag for _, tag in tags if tag != NOTHING), [v for v, tag in tags if tag == NOTHING]
-    shown = [unit[3] for unit in look.alive.values()]
+    want, lacks = set(tag for _, tag in tags if tag != NO_TAG), [v for v, tag in tags if tag == NO_TAG]
+    shown = [unit[CARRIED_WEAPONS] for unit in look.alive.values()]
     return [("starting weapons", "settings 0x59 at %d, 0x5e at %d%s" % (hands[0], hands[1], "".join(
         " (the map's rules have no weapon %d)" % v for v in lacks)),
              "; ".join(" ".join("number %d" % listed.index(t) if t in listed else "another" for t in held) or "none"
@@ -156,7 +178,10 @@ def judge_hands(look):
 
 
 def judge_weapons(look, choices):
-    """The weapons on the map, and the waits of the places where none stands."""
+    """The weapons on the map, and the waits of the places where none stands.
+    With setting 0x53 at 1 every place must be empty, else no more than a third of them. The random value passes if one
+    of WEAPON_SETS explains all that stands there. Leave out a wait of 1: a place of another game type stays at it
+    (places.watch_map_places)."""
     values, listed = look.values, look.level.listed()
     guns = [p for p in look.level.places((WEAPON_PLACE,)) if any(t in listed for t in p.names)]
     if not guns or not listed:
@@ -175,16 +200,19 @@ def judge_weapons(look, choices):
     ways = WEAPON_SETS if value == RANDOM_WEAPON_SET else [value]
     wrong = min((others(way) for way in ways), key=len)
     empty = sum(p.stands is None for p in guns)
+    allowed_empty = len(guns) // 3
     out = [("weapons on the map", "setting 0x53 at %d" % value, "%d places, %d kinds, %d empty%s" % (
         len(guns), len(set(p.stands for p in guns) - {None}), empty, ", %d not as asked" % len(wrong) if wrong else ""),
-        not wrong and (empty == len(guns) if value == 1 else empty <= len(guns) // 3))]
-    waits = [(respawn_seconds(p.seconds, values[0x57]), p.wait) for p in guns if p.stands is None and p.wait != 1]
+        not wrong and (empty == len(guns) if value == 1 else empty <= allowed_empty))]
+    waits = [(respawn_seconds(p.seconds, values[0x57]), p.wait) for p in guns
+             if p.stands is None and p.wait != RESET_WAIT]
     gone = (look.probe.tick - look.got["began"]) / TICKS
     if waits:       # (the check counts repeating waits from the round's beginning, except for no respawn)
         out.append(("weapon respawn", "setting 0x57 at %d: %s" % (values[0x57], ", ".join(
             sorted(set("never" if s < 0 else "%d s" % s for s, _ in waits)))),
                     "the waits now: %s" % " ".join(map(str, sorted(set(w for _, w in waits)))),
-                    all(w < 0 if s < 0 else min((w + gone) % s, -(w + gone) % s) <= 2 for s, w in waits)))
+                    all(w < 0 if s < 0 else min((w + gone) % s, -(w + gone) % s) <= COUNTDOWN_TOLERANCE_SECONDS
+                        for s, w in waits)))
     return out
 
 
@@ -220,8 +248,9 @@ def is_grown(probe):
         return True
     juggernauts = [Level(probe).carried(p["unit"]) for i, p in got["players"].items()
                    if p["unit"] != -1 and got["juggernauts"] >> i & 1]
-    return any(juggernauts) and all(a[0] > 2.99 or not values[0x47] for a in juggernauts if a) and all(
-        a[1] > 0.5 or not values[0x48] for a in juggernauts if a)
+    return (any(juggernauts)
+            and all(unit[CARRIED_SHIELD] > FULL_JUGGERNAUT_SHIELD or not values[0x47] for unit in juggernauts if unit)
+            and all(unit[CARRIED_CAMOUFLAGE] > MIN_CAMOUFLAGE or not values[0x48] for unit in juggernauts if unit))
 
 
 def clock_within(got, seconds):

@@ -1,5 +1,5 @@
-"""Test the level answer in stand-in levels where gamepad commands move the player and scripts wait for the
-player to enter trigger volumes.
+"""Stand-in levels for the checks of the level answer (player/level.py). Gamepad commands move the player in them, and
+their scripts wait for the player to enter trigger volumes. The checks themselves are in the test files.
 
 Start with level_world_run(). LevelWorld simulates the level. LevelScripts and LevelWatcher supply the
 script threads and watched values. The subclasses add machine and script waits, walls, stairs, changes
@@ -70,7 +70,7 @@ class LevelWatcher:
     def value(self, spec):
         w = self.world
         for g, v in getattr(w, "script_globals", {}).items():
-            # a script global: a byte under three bytes that are not its own
+            # a script global of one byte, read as 32 bits: the upper three bytes are not its own, and all set here
             if spec[0] == scripts_read.script_global_spec(g):
                 return ((v(w.t) if callable(v) else v) & 0xff) - 256
         if hasattr(w, "table"):
@@ -274,6 +274,7 @@ class StandWorld(LevelWorld):
         if self.also:
             got.append(self.other_wait())
         # The machine test is nested one block deeper than the other waits.
+        # 0xffff01d3 names object 467 (0x1d3). 0x3dcccccd is 0.1 as the bits of a float.
         position = script_call(257, ("value", 6, 0xffff01d3))
         condition = script_call(18, position, ("value", 7, 0x3dcccccd))
         thread = waiting_thread(0x00280000, 40, condition)
@@ -361,8 +362,8 @@ class StairWorld(WallWorld):
 
 def stair_level(shift=(0.0, 0.0), island=True):
     """Return the boxes, walls, surfaces, holes and starting point for level_world_run() to build a stair test.
-    The layout follows what the runs show of the room around volume 7 of the next level. The dimensions
-    are for the test.
+    The layout follows what the runs show of the room around volume 7 of the level with 52 trigger volumes
+    (ways/level-way.txt). The dimensions are for the test.
 
     The upper floor is 2.0 above the lowest floor. The trigger box sits on its edge and extends over the
     lower floor. Beside the box, stairs 1.15 wide lead away from it to a landing 1.0 up. Another flight
@@ -477,7 +478,7 @@ class BackWorld(LevelWorld):
 class SaveWorld(BackWorld):
     """Simulate saving a level, quitting to the menu and resuming play.
     When play receives the full saves.SAVE_QUIT sequence, it schedules the menu for 5 seconds later.
-    The trigger volume count then changes to the menu's count. The two saves.SAVE_AGAIN taps
+    The trigger volume count then changes to the menu's count, 3 here. The two saves.SAVE_AGAIN taps
     schedule the return for 10 seconds later. The unit stays where it stood and the game clock
     resumes 300 ticks before the time of departure.
     DEAF gives the number of initial quit requests to ignore, as during a scene."""

@@ -14,12 +14,13 @@ from winplay.player.way_files import way_name
 from winplay.player.way_walk import WAY_REACH, WayWalk, first_file_index, nearest_place, places_at_height
 
 WAYS_KEPT = 60                  # the ways walked that the report keeps
-HURRY = 20.0                    # seconds to avoid distant fights before joining an immediate onward way
+HURRY = 20.0                    # seconds without distant fights after a box whose onward way is walked at once
 ONWARD_DELAY = 6.0             # seconds without a target before trying a nearby onward way on a level with goals
 REST_NEAR = 1.0                 # a "rest" line's place is the way's own place this near it
 # Minimum distances along the remaining way on successive tries, clearance from obstacles and detours per volume.
 DETOUR_ON, DETOUR_CLEAR, DETOURS = (3.0, 8.0, 16.0, 30.0), 0.6, 8
 
+# These numbers tell from the unit's own positions that the floor under it is moving (note_ride, riding).
 # Three positions give two intervals. In both, the unit must move up or down in the same direction
 # by at least RIDE_UP and at least twice the horizontal distance. RIDE_MAX_GAP is in seconds.
 # Ignore height near the moving floor for up to RIDE_FOR seconds and within RIDE_NEAR horizontally.
@@ -38,6 +39,10 @@ RIDE_UP, RIDE_MAX_GAP, RIDE_FOR, RIDE_NEAR = 0.2, 4.0, 45.0, 8.0
 #   rests, presses              the indices of the places it rests at; {index: the switch pressed there} (switches.py)
 #   fails, backs, stuck         the pushes in a row that gained nothing, the steps back a place, the pushes that hardly moved
 #   tries, tried at             the pushes at one place, and that place's index
+#   under, falls                the checks in a row that found the unit far below its leg; the times it joined the way
+#                               again further back after a fall
+#   doors                       {a shut door's index: the second it was first found ahead} (doors.py)
+#   press note                  the note of the switch worked last (switches.py)
 #   aims, leapt, leaps          the pushes at a run-up; the index of the jump just made; {index: the tries of it}
 #   lit, landed                 (second, height, waits) of a unit that may be in the air yet beside a leap's landing; the index
 #                               of a leap that is over before its place: the rest of that leg is walked
@@ -52,7 +57,9 @@ RIDE_UP, RIDE_MAX_GAP, RIDE_FOR, RIDE_NEAR = 0.2, 4.0, 45.0, 8.0
 
 
 class Walking(WayWalk):
-    """The way kept, and how one is begun and ended."""
+    """The way kept, and how one is begun and ended.
+    This is a part of LevelAnswer (level.py). self.kept is the way walked now, or None. self.hop is the note of the wait
+    gone for now. choosing.py lists its fields."""
 
     def fresh(self):
         self.kept, self.kept_notes = None, []   # the way that is walked (way_walk.py); each one's note
@@ -259,8 +266,9 @@ class Walking(WayWalk):
         return away, at
 
     def begin_way(self, vol, count, second, r, on=False):
-        """The way file's way to volume VOL, with those that lead into it, joined at its nearest place or the next.
-        The old way is dropped even when the file has no way, or no place of it is near."""
+        """Put the unit on the way file's way to volume VOL, with those that lead into it, at its nearest place or the next.
+        The way is then in self.kept. The old way is dropped even when the file has no way, or no place of it is near:
+        self.kept is None then. ON marks an onward way, for which join_at() may take the floor to be moving."""
         self.kept = None
         ways = self.ways_here(count)
         if not ways or not ways["ways"].get(vol) or self.frame is None:
@@ -311,7 +319,8 @@ class Walking(WayWalk):
 
     def way_stops(self, ways, linked, places, at):
         """Match rests and switches to the nearest places on the way.
-        Keep rests from AT onward. Keep unpressed switches on the destination's own way even if the unit joins past them."""
+        Keep rests from AT onward. Keep unpressed switches on the destination's own way even if the unit joins past them.
+        Call this only once self.kept has the "runs" of way_legs()."""
         def nearest(q):
             return min(range(len(places)), key=lambda j: math.dist(places[j], q))
         rests, presses = set(), {}

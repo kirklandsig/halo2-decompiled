@@ -1,5 +1,6 @@
 // Tests which vehicle body a rider pushes when getting in or out. The game returns the last rigid body that has
-// any model bodies, or NONE if there is no such body. On the console the search can run forever if the seat's node
+// any model bodies, or NONE if there is no such body. The seat's node does not change the answer. On the console a
+// search for that node's body, whose result nothing uses, can run forever if the seat's node
 // has a parent and neither node has a body.
 
 #include "../../../src/havok_components.cpp"

@@ -30,6 +30,8 @@ WINDOWS_REPLAYS = (("mix-check.wav", ()), ("game-impulse.wav", ("paced",)))
 WHOLE_QUEUE_MS = "2000"     # for the game's capture, which brings up to 1.03 s at once
 
 # The calls of a whole run: the open, and the end with the frames taken
+# PulseAudio prints the stream flags in hex (2000 asks it to adjust latency).
+# Windows prints the default device number 4294967295 before the format, then the callback, its argument and the flags.
 OPENED = {"alsa": ["open default 0 1", "wait 0", ALSA_PAIR_OPENED],
           "pulse": [PULSE_PAIR_OPENED + " 2000"],
           "windows": ["open 4294967295 " + WINDOWS_PAIR_OPENED + " 0 0 0"]}
@@ -84,6 +86,11 @@ def long_runs(runs, kind):
         runs.later(kind, kind, arguments, settings, judge)
 
 
+def messages_unless(run, ok):
+    """Return all messages in order as one problem if the check fails, even when the host said nothing."""
+    return [] if ok else ["said " + " | ".join(run.stderr)]
+
+
 def short_runs(runs, kind):
     """What every output must do, with its library, its device, or neither there"""
     check = runs.check
@@ -99,24 +106,25 @@ def short_runs(runs, kind):
     delay = run.number("BEHIND") / 48
     check(f"{kind}: how far behind the sound is heard counts a wireless headset's own delay ({delay:.0f} ms)",
           [] if 460 <= delay <= 560 else ["not 460 to 560"])
-    run = runs.run(kind, "gap", SOUND_STAND_IN_FAIL_AFTER="3", SOUND_STAND_IN_APPEND="1")
-    whole = run.numbers()[:3 * HOST_WRITE_FRAMES]
+    writes_before_failure = 3
+    run = runs.run(kind, "gap", SOUND_STAND_IN_FAIL_AFTER=str(writes_before_failure), SOUND_STAND_IN_APPEND="1")
+    whole = run.numbers()[:writes_before_failure * HOST_WRITE_FRAMES]
+    reported_loss = "STOPPED" not in run.stdout and run.stderr[:1] == [lost_line(kind)]
     check(f"{kind}: a host that fails: said once, the end does not wait for it",
-          [] if "STOPPED" not in run.stdout and run.stderr[:1] == [lost_line(kind)] and whole and
-          whole == list(range(len(whole))) else ["said " + " | ".join(run.stderr)])
+          messages_unless(run, reported_loss and whole and whole == list(range(len(whole)))))
     run = runs.run(kind, "burst", "480", **{LIBRARY_SETTING[kind]: NO_LIBRARY})
     check(f"{kind}: without its library: silence, said once",
-          [] if run.stderr == [MISSING[kind]] and run.value("ACTIVE") == ["0"] else ["said " + " | ".join(run.stderr)])
+          messages_unless(run, run.stderr == [MISSING[kind]] and run.value("ACTIVE") == ["0"]))
     run = runs.run(kind, "burst", "480", SOUND_STAND_IN_REFUSE="wave" if kind == "windows" else kind)
-    check(f"{kind}: no device: the output waits for one", [] if run.stderr[:1] == [lost_line(kind)] and
-          run.value("ACTIVE") == ["1"] and not run.data else ["said " + " | ".join(run.stderr)])
+    check(f"{kind}: no device: the output waits for one",
+          messages_unless(run, run.stderr[:1] == [lost_line(kind)] and run.value("ACTIVE") == ["1"] and not run.data))
 
 
 def auto_takes(runs, wanted, **settings):
     """What the setting "auto" takes, said once"""
     run = runs.run("auto", "burst", "4800", **settings)
-    problems = [] if run.stderr == [f"sound: auto output: {wanted}" + (NO_WAY if wanted == "silence" else "")] else \
-        ["said " + " | ".join(run.stderr)]
+    expected = f"sound: auto output: {wanted}" + (NO_WAY if wanted == "silence" else "")
+    problems = messages_unless(run, run.stderr == [expected])
     if wanted == "silence":
         problems += [] if run.value("ACTIVE") == ["0"] else ["an output opened"]
     else:
@@ -139,13 +147,13 @@ def start_follow_tests(bench):
 def check_silent_outputs(runs):
     """Check that disabling output is silent and an unknown output gives a warning."""
     off = runs.run("off", "burst", "480")
-    off_problems = ["said " + " | ".join(off.stderr)] if off.stderr else []
+    off_problems = messages_unless(off, not off.stderr)
     if off.value("ACTIVE") != ["0"]:
         off_problems.append("an output opened")
     runs.check("off is silence, and nothing is said of it", off_problems)
     run = runs.run("nowhere", "burst", "480")
     warning = "sound: no output named nowhere, using silence. HALO2_PORT_SOUND_OUTPUT takes auto, pulse or alsa"
-    runs.check("an output that does not exist", [] if run.stderr == [warning] else ["said " + " | ".join(run.stderr)])
+    runs.check("an output that does not exist", messages_unless(run, run.stderr == [warning]))
 
 
 def linux_outputs(bench, check):
@@ -230,10 +238,10 @@ def installed_library(runs):
     run = runs.run("auto", "burst", "480", HALO2_PORT_SOUND_PULSE_LIBRARY=NO_LIBRARY, HALO2_PORT_SOUND_ALSA_LIBRARY="",
                    ALSA_CONFIG_PATH=str(devices))
     runs.check("auto: the installed library lacks its way to the sound server: silence, and where to look",
-               [] if run.stderr == ["sound: auto output: silence" + NO_WAY] else ["said " + " | ".join(run.stderr)])
+               messages_unless(run, run.stderr == ["sound: auto output: silence" + NO_WAY]))
     run = runs.run("alsa", "burst", "480", **settings)
     runs.check("alsa: the installed library, no such device: the output waits for one",
-               [] if run.stderr in ([MISSING["alsa"]], [lost_line("alsa")]) else ["said " + " | ".join(run.stderr)])
+               messages_unless(run, run.stderr in ([MISSING["alsa"]], [lost_line("alsa")])))
     started = runs.start("alsa", ["silent", "passes", 9 * 48000, "20"], **settings)
     sizes = []
     for seconds in (2.5, 4.5):
@@ -284,6 +292,7 @@ def folded_six(frames):
     surround_weight, half_weight, denominator = 181, 128, 256
 
     def folded(i):
+        # Reproduce frame i from six in outputs_test.c. Both rear channels carry the same sample.
         front = (i % 7000 if i % 100 else 20000, -(i % 5000))
         rear = 5 * i % 3000 - 1500 if i % 100 else 32000
         centre, low = 3 * i % 4000, 12345
@@ -333,8 +342,7 @@ def wine_devices(runs):
     for output, first in (("windows", []), ("auto", ["sound: auto output: windows"])):
         run = runs.run(output, "silent", "burst", "4800", HALO2_PORT_SOUND_WINDOWS_LIBRARY=None)
         runs.check(f"{output}: Wine's wave calls without a driver: said so, and waited for a device",
-                   [] if run.stderr == first + [lost_line("windows")] and run.value("ACTIVE") == ["1"]
-                   else ["said " + " | ".join(run.stderr)])
+                   messages_unless(run, run.stderr == first + [lost_line("windows")] and run.value("ACTIVE") == ["1"]))
     config = runs.bench.folder / "null-device.conf"
     config.write_text(NULL_DEVICE_CONFIG)
     device = dict(NULL_DEVICE, ALSA_CONFIG_PATH=str(config))

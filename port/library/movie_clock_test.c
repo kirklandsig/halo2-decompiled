@@ -1,5 +1,8 @@
 /* Supplies a simulated clock and thread scheduler for movie_film_test.c so host load cannot change the timing.
-   Linker wrappers let the tests use the game's player object. Threads take turns in wake order.
+   test.py links with the linker's --wrap for clock_gettime, nanosleep, pthread_create and pthread_join. A call of one
+   of these then reaches the __wrap_ function here, and the name with __real_ in front is the host's own function.
+   So the tests use the game's player object unchanged.
+   One thread runs at a time, in the order of the wake times. When it sleeps, the clock jumps to the next wake time.
    Each read of CLOCK_MONOTONIC also advances the clock by look_ns so a loop that polls without sleeping can finish. */
 #define _GNU_SOURCE
 #include <pthread.h>
@@ -54,8 +57,10 @@ void film_host_sleep(unsigned ms)
 	__real_nanosleep(&time, NULL);
 }
 
-/* Chooses the next thread and wakes the waiters. The caller holds the lock
-   and has already changed its own state from running. */
+/* Gives the turn to the sleeping thread with the earliest wake time and moves the clock on to that time if it is ahead.
+   Every waiting thread wakes to look, and only the chosen one goes on.
+   Ends the program if no thread is asleep, since each then waits for another.
+   The caller holds the lock and has already changed its own state from running. */
 static void hand_on(void)
 {
 	int i, next = -1;

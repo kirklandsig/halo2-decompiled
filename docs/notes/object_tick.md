@@ -48,7 +48,7 @@ Machines can supply their own cluster visibility test. Otherwise the game tests 
 cluster in the object header.
 
 An object inside the active set can activate if it has a cluster and no parent.
-Outside the set, the game leaves client copies alone. For other active objects it
+Outside the set, this check leaves client copies alone. For other active objects it
 requests deletion if the object has the delete-on-deactivation flag. Otherwise it
 makes the object inactive.
 

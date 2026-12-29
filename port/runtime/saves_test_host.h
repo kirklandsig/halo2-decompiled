@@ -2,8 +2,11 @@
    (saves_test.cpp): the host's calls that the runtime makes for a save, by
    their names on each system, and what else the test asks of the host. */
 
+/* The flags of open that are the same on each system: O_RDONLY, O_WRONLY, the
+   access mode mask (O_ACCMODE) and O_TRUNC. HOST_MAKE below is O_CREAT. */
 enum { HOST_READ_ONLY = 0, HOST_WRITE_ONLY = 1, HOST_ACCESS_MASK = 3, HOST_EMPTY = 0x200 };
 enum { HOST_ERROR_BIT = 0x20000000u, /* PORT_ERROR_HOST in runtime.h */
+	/* errno's numbers, in this order: EPERM, EIO, EACCES, EINVAL, ENOSPC */
 	HOST_NOT_ALLOWED = 1, HOST_FAILS = 5,
 	HOST_REFUSED = 13, HOST_NO_CALL = 22, HOST_NO_ROOM = 28 };
 

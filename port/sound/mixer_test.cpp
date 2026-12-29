@@ -58,8 +58,9 @@ static LPDIRECTSOUNDBUFFER buffer(WAVEFORMATEX *wave, void *data, unsigned bytes
     return b;
 }
 
-/* The sound once in a buffer and once in a stream, whole, with the places both
-   tell at its end. */
+/* Plays the SIZE bytes at DATA once from a buffer and once from a stream, COUNT
+   frames each. Checks that both report the end: the buffer has stopped with its
+   cursor at SIZE, and the packet has succeeded with SIZE bytes. */
 static void play_both(WAVEFORMATEX *wave, BYTE *data, DWORD size, unsigned count,
                       const char *buffer_name, const char *stream_name)
 {
@@ -77,8 +78,10 @@ static void play_both(WAVEFORMATEX *wave, BYTE *data, DWORD size, unsigned count
     s->Release();
 }
 
-/* 8 and 16 bits, and the game's compressed blocks of 64 frames, two of them in
-   different levels. Each in one and in two channels. */
+/* Plays 8 and 16 bits and the game's compressed blocks of 64 frames, each in one
+   and in two channels. The two blocks start at different levels. A compressed
+   byte holds two codes of four bits. The bytes here move the sample by one for
+   each code: 0x11 up in the first channel, 0x99 down in the second. */
 static void formats()
 {
     BYTE bytes[] = {0, 255, 128, 127, 1, 254, 11, 128, 255, 127, 0, 0};
@@ -113,7 +116,8 @@ static void formats()
 
 /* A sound at half the output's rate, where every second frame lies between two
    samples: looped, paused, resumed, stopped, and played once more from its
-   second sample. Then one at 44,100 a second. */
+   second sample. Then 147 samples at 44,100 a second, which last exactly 160
+   output frames. */
 static void transport()
 {
     WAVEFORMATEX wave = pcm(16, 1, 24000);
@@ -170,9 +174,10 @@ static void levels()
     device->SetMixBinHeadroom(1, 0);
 }
 
-/* Each bin alone on two speakers, lists of several as the game gives them, a send
-   into another buffer's input, and a sound of two channels, whose sides take the
-   list's bins in turn. */
+/* Tests the fold: how each bin's sound reaches the two speakers of the recording.
+   First each bin alone, then lists of several as the game gives them, a send into
+   another buffer's input, and a sound of two channels, whose sides take the list's
+   bins in turn. */
 static void folds()
 {
     WAVEFORMATEX wave = pcm(16, 1, 48000);
@@ -348,6 +353,22 @@ static void timed_flush()
     s->Release();
 }
 
+/* A pause counts from its own frame. The frames before it are rendered first, even fewer than the step that a new
+   volume waits for (levels). */
+static void pause_at_once()
+{
+    WAVEFORMATEX wave = pcm(16, 1, 48000);
+    LPDIRECTSOUNDSTREAM s = open_stream(device, &wave, 1);
+    short data[2 * sound_step_frames];
+    for (unsigned i = 0; i < 2 * sound_step_frames; ++i) data[i] = 4000;
+    XMEDIAPACKET p = {data, sizeof(data), NULL, NULL, NULL, NULL};
+    s->Process(&p, NULL);
+    advance("before_pause", sound_step_frames - 1);
+    IDirectSoundStream_Pause(s, DSSTREAMPAUSE_PAUSE);
+    render("after_pause", 2);
+    s->Release();
+}
+
 /* The device's own rules for places, without the game's selection of its
    positional processing: the distance, the listener's axes, settings that wait
    for the commit, and a stream that plays into a placed voice. */
@@ -457,6 +478,7 @@ int main(int argc, char **argv)
     packets();
     short_packets();
     timed_flush();
+    pause_at_once();
     positions();
     sum_voices();
     advance("release", 2);

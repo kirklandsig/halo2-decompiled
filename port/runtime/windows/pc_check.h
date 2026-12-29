@@ -61,7 +61,10 @@ int __cdecl _futime64(int file, struct port_file_times *times);
 
 /* ---- results (pc_check_base.c) ---- */
 
-/* how a part ended when it was not by itself */
+/* Exit statuses of a part that ended itself by TerminateProcess.
+   STATUS_TOO_LONG: its time was over (watch in pc_check.c).
+   STATUS_LET_GO: a helper part ended as planned (part_lock_holder), or
+   waited in vain for Ctrl+C to end it (part_break_self). */
 #define STATUS_TOO_LONG 75
 #define STATUS_LET_GO 76
 
@@ -69,8 +72,8 @@ int __cdecl _futime64(int file, struct port_file_times *times);
 #define FAILED 'F'
 #define TO_KNOW 'N'
 #define NOT_CHECKED 'S'
-/* no line of the text: an item of the list for a person this PC does not
-   need */
+/* no line of the text: the number of an item of by-hand.txt, the list of
+   what a person looks at, that has nothing to show on this PC */
 #define NEEDLESS 'B'
 /* no line of its own: this start of the part found a place of the game's
    memory taken, and the program started again: how many times, and by
@@ -86,7 +89,7 @@ int __cdecl _futime64(int file, struct port_file_times *times);
 
 /* a part's result, on its pipe */
 void result(char kind, const char *format, ...) __attribute__((format(printf, 2, 3)));
-/* an item of the list for a person that this PC does not need */
+/* reports that an item of by-hand.txt has nothing to show on this PC (NEEDLESS) */
 void needless(int item);
 /* whether the test has put something in the place of a part of this PC */
 int stands_in(const char *word);
@@ -118,6 +121,8 @@ int own_folder(char *folder, size_t size);
 int find_image(char *image, size_t size);
 int is_folder(const char *path);
 int is_file(const char *path);
+/* a file's attributes as Windows gives them, or NOT_THERE; and whether such
+   attributes say that Windows may have to fetch the file from the net */
 unsigned long attributes(const char *path);
 int on_the_net(unsigned long marks);
 
@@ -133,7 +138,9 @@ const char *saves_words(int kind);
 /* the copy of the game's files written down beside the saves: 1, or 0 when there is none */
 int remembered_copy(char *folder, size_t size);
 
-/* the player's settings file (port/runtime/settings.c) */
+/* The player's settings file (port/runtime/settings.c): its name, "" with
+   none; how much of it could not be used, lines or the whole file; and
+   whether a settings.txt that the game does not read lies beside the program. */
 const char *__cdecl port_settings_file(void);
 unsigned __cdecl port_settings_unusable(void);
 int __cdecl port_settings_beside(void);
@@ -141,6 +148,10 @@ int __cdecl port_settings_beside(void);
 /* ---- Windows's settings (pc_check_base.c) ---- */
 
 #define SETTING_ROOM 2048
+/* Reads a value of the registry as text. Returns 1, or 0 when it cannot be
+   read. OF_PC chooses the PC's keys, 0 the user's. If NAME is NULL, it reads
+   the value at INDEX. The key stays open between calls and is known by the
+   pointer KEY: use a separate string for each key and never change it. */
 int setting_at(int of_pc, const char *key, const char *name, unsigned long index, char *text, size_t size);
 
 /* ---- the parts of check-pc.exe ---- */

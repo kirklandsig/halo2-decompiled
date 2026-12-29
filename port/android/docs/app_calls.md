@@ -64,7 +64,8 @@ Link the bridge to the library, as this app does, or open the library with `RTLD
 - `HALO2_PORT_ROOT`: a private folder that can be written and stays from start to start. Allow 1.5 GB for the copies
   of the maps, and room for the saves.
 
-Hand on `HALO2_PORT_XBE` unchanged when you have one. The library copies the settings before `port_start` returns. Any
+`HALO2_PORT_XBE` names the player's executable where it is not `default.xbe` in that folder. Hand it on unchanged when
+you have one. The library copies the settings before `port_start` returns. Any
 [player's setting](../../docs/settings.md#the-players-settings) can go along in the same way and goes before
 `settings.txt`. This app sends what the player chose on its page Settings, once that was saved: the wide picture
 (`HALO2_PORT_WIDESCREEN`), whether the picture is stretched (`HALO2_PORT_WINDOW_FIT`), the way of shading if the player
@@ -170,12 +171,14 @@ them back once `port_stop` has returned zero. While the game runs it looks wheth
 | 125 | the library's loader found no room for the game, or failed; the reason is in `port_last` |
 | 126 | the picture can no longer be shown |
 
-The app adds results of its own, below zero (`Play.java`). -4 means that it ended the game as a precaution, because the
-Java heap may have come close to the game's memory.
+The app adds results of its own, below zero (`Play.java`). -1 means that the game could not be stopped, -2 that Java could
+not load the library, and -3 that the player's disc image could not be opened any more. -4 means that the app ended the
+game as a precaution, because the Java heap may have come close to the game's memory.
 
 When there was no room, `port_last` also lists what lies below 4 GB, each range as its start and its length in
-hexadecimal, and the larger ones of the Java runtime with Android's names for them. A long list is cut there. The report
-has two things from the bridge instead, taken right before the start:
+hexadecimal, and the larger ones of the Java runtime with Android's names for them. A long list is cut there. The bridge
+puts two things of its own around the library's text, taken right before the start. The report keeps both. It leaves the
+library's list out only when a fixed place was taken (result 2):
 
 - **First of all a line for each fixed place of the game**, `port app: fixed place 0x80060000+3fa0000:`, with the name,
   the range and the rights of what lay there, and whether the game got the place, or why not. Some programs through which

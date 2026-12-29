@@ -66,7 +66,8 @@ int main(int count, char **)
 		printf("blanks in the 0.2 s after the stop: %ld\n", blanks - before);
 		return 0;
 	}
-	/* sixty frames, the longest hand-over in blanks */
+	/* Time sixty calls of D3DDevice_Swap and keep the longest, in blanks (the "hand-over" of the report).
+	   Time spent waiting for a processor is taken off only when a call is over the limit. */
 	char const *text = getenv("LONGRUN_SEED");
 	unsigned seed = text ? (unsigned)atoi(text) : 1;
 	long longest = 0;

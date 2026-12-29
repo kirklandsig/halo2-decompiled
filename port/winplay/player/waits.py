@@ -30,7 +30,9 @@ SLEEP_FINISHED = -1                     # a thread's sleep once it has run to it
 
 
 class Waits:
-    """The waits as read, and the stand for the script whose wait passed last."""
+    """The waits as read, and the stand for the script whose wait passed last.
+    This is a part of LevelAnswer (level.py). Fields and methods not set here, such as self.target, self.kept and
+    self.way_near(), come from that class and its other parts. THREADS are LevelThread tuples (script_threads.py)."""
 
     box = None                      # the box of the volume gone for
 
@@ -47,8 +49,8 @@ class Waits:
     def begin_again(self):
         """What is kept only until the level is set back."""
         self.outs = set()                       # the waits that ask the player to be out of the volume
-        self.waiting_now = {}                   # a script: "structure", "finished" or "other"
-        self.stand_for = None                   # [the script stood for, when its step timer began]
+        self.waiting_now = {}                   # a script's state: waits on the "structure" index, "finished", or "other"
+        self.stand_for = None                   # (the script stood for, when its step timer began)
         self.stand_doing = None                 # what that script did at the newest read
         self.living_first = False               # whether a squad's end was stood for before a far wait
         self.go_on = set()                      # the scripts a stand ended for because the structure has to change
@@ -90,7 +92,8 @@ class Waits:
         return got
 
     def note_carried(self, vol, box, middle, second, r):
-        """Where a carried box is now, and whether it stands."""
+        """Record where the carried box of volume VOL is now and return the box's note.
+        Its "stands" tells whether the box has kept still for CARRIED_FOR seconds."""
         note = self.carried.setdefault(vol, {"object": box["carried by"], "seen": [], "stands": None, "rows": 0})
         seen = note["seen"]
         if not seen or second - seen[-1][0] >= CARRIED_EVERY:

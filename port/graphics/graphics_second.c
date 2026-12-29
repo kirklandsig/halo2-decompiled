@@ -11,9 +11,10 @@
    to `written` may run, those up to `read` have. The writer shows its calls to the reader in bunches
    (port_second_go, at each draw), as most calls only set a state.
 
-   A thread that finds nothing to do looks a while and then sleeps. Each side says that it is about to
-   sleep before it looks a last time, and the other looks for that word after it has moved its count: so
-   no call is left with the reader asleep, nor the game's thread with its calls run. */
+   A thread that finds nothing to do looks a while and then sleeps. No wakeup can get lost. Each side sets
+   a flag before it sleeps (port_second_sleeps, port_second_writer_waiting) and then looks at the other's
+   count once more. The other side moves its count first and looks at the flag after that. So the reader
+   does not sleep while calls wait, and the game's thread does not sleep once its calls have run. */
 
 #define _GNU_SOURCE
 #include <errno.h>
@@ -146,7 +147,8 @@ static void *port_second_main(void *unused)
 
 static void *port_second_begin(void *unused)
 {
-	/* (known to itself before its first call, whenever pthread_create returns) */
+	/* Set the ID here, so that port_second_here works from the thread's first call on, however late
+	   pthread_create returns to the game's thread. */
 	port_second_self = port_this_thread();
 	__atomic_store_n(&port_second_runs, 1, __ATOMIC_RELEASE);
 	return port_second_main(unused);
@@ -212,8 +214,9 @@ static int port_second_has_run(unsigned to)
 
 /* Make the queued calls visible and wait until the reader reaches byte position TO.
    The game's thread handles window events, so it checks for them each time
-   a timed wait expires. As during a long device call, the game holds back
-   vertical blanks beyond a quarter of a second per picture. */
+   a timed wait expires. The wait counts as a stop, as a long device call does
+   (port_stop_begin): the device gives the game at most a quarter of a second's
+   worth of vertical blanks per picture and holds back the rest. */
 static void port_second_run_to(unsigned to)
 {
 	int look;

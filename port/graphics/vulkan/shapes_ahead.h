@@ -59,12 +59,13 @@ static int port_vk_shapes_started;       /* threads begun and not joined yet */
 static int port_vk_shapes_end;           /* they are to end, each after the shape in its hand */
 static int port_vk_shapes_count;         /* entries on the list */
 static int port_vk_shapes_filed;         /* of them the file's, the first */
-static int port_vk_shapes_first;         /* and of those the ones made at the start */
-static int port_vk_own_turn;             /* of the game's own passes, those given a turn before the file's */
-static int port_vk_shapes_listed;        /* those and the game's own passes'; the rest are the level's */
-static int port_vk_own_done;             /* the game's own are on the list, */
-static int port_vk_own_rank = -1;        /* those of at most this rank (-1 none) */
+static int port_vk_shapes_first;         /* how many of the file's are made at the start */
+static int port_vk_own_turn;             /* how many of the game's own passes have a turn before the file's */
+static int port_vk_shapes_listed;        /* the file's and the game's own passes' together: the level's begin at this place */
+static int port_vk_own_done;             /* port_vk_own_begin has run for this device */
+static int port_vk_own_rank = -1;        /* it took the game's own passes of at most this rank (port_vk_own_rank_read; -1 none) */
 static struct port_vk_shape_record port_vk_own_records[PORT_VK_OWN_ROOM];
+/* of the game's own passes: put on the list, made by a thread, taken by a draw */
 static unsigned long port_vk_own_counts[3];
 static int port_vk_shapes_hurry;         /* the game waits for a level: all threads work, else port_vk_shapes_stay */
 static struct
@@ -74,7 +75,7 @@ static struct
 	int state;
 	int level;                           /* one of the level's (a file's that the level's materials have too, as well) */
 	VkPipeline pipeline;
-	uint64_t second, shown;              /* when it came on the list (port_vk_pipelines_give_back) */
+	uint64_t second, shown;              /* when it came on the list: the second, and the presents so far (port_vk_pipelines_give_back) */
 	int asked;                           /* a draw requested it. Its age starts when port_vk_pipelines_held first counts it as ready. */
 	uint32_t open_shape_hash;            /* file entries only (port_vk_level_known) */
 	struct port_vk_shape_record const *record;
@@ -84,8 +85,9 @@ static void port_vk_pipeline_room_read(void);
 static int port_vk_pipeline_room = -1;   /* not read yet */
 static uint64_t port_vk_nanoseconds(void);
 static uint64_t port_vk_shown, port_vk_second;
-/* read from the file, of those made by a thread and taken by a draw,
-   waits for any shape, and attempts to make a pipeline at a draw */
+/* [0] shapes read from the file, [1] of them made by a thread, [2] of those taken by a draw,
+   [3] waits of a draw for a shape of any kind in a thread's hand, [4] attempts to make a
+   pipeline at a draw */
 static unsigned long port_vk_shapes_counts[5];
 /* the level's (port_vulkan_level_counts) */
 static struct port_vulkan_level_counts port_vk_level_now;
@@ -95,7 +97,8 @@ static struct port_vulkan_level_counts port_vk_level_now;
 static int port_vk_shapes_fits(struct port_shader_key const *shape)
 {
 	int stage;
-	/* (the file of a run that made each state its own: no draw comes to them) */
+	/* With port_vk_open_only draws use open shapes alone. A fixed shape that an earlier run
+	   left in the file is of no use then */
 	for (stage = 0; port_vk_open_only && stage < PORT_TEXTURE_STAGES; stage++)
 		if ((shape->fixed[stage] & PORT_FIXED_SET) && !(shape->fixed[stage] & PORT_FIXED_LEVELS_OPEN))
 			return 0;
@@ -207,6 +210,9 @@ static void port_vk_shapes_tell(int index, int state)
 }
 
 static int port_vk_shapes_alive;         /* threads begun that have not ended */
+/* A worker thread. It makes the pipelines on the list one after another, the lowest turn first,
+   and sleeps while there is none for it. It ends when port_vk_shapes_end is set. A thread beyond
+   port_vk_shapes_stay also ends with the level's wait. NUMBER is its place among the threads */
 static void *port_vk_shapes_main(void *number)
 {
 	static unsigned looks;
@@ -289,8 +295,9 @@ static void port_vk_start_workers(int wanted)
 	}
 }
 
-/* threads for the list: one, or as many as a level's hurry is for
-   (port_vk_level_hurry). How many there are; 0 when the system gives none */
+/* Starts threads for the list until there are WANTED of them, PORT_VK_SHAPES_THREADS at most.
+   Returns how many there are, 0 when the system gives none. More than one is for a level that
+   the game waits for (port_vk_level_hurry): port_vk_shapes_hurry is set, and all of them work */
 static int port_vk_shapes_start(int wanted)
 {
 	/* (those of the last level have ended, or end after the one in hand) */
@@ -484,8 +491,10 @@ static int port_vk_shapes_ask(struct port_vk_shape_record const *record, int ind
 	return 1;
 }
 
-/* a draw's first use of a pipeline: 1 with the one the thread made for it.
-   A waiting entry is canceled even on 0 */
+/* Takes the pipeline that a thread made for this shape, at a draw's first use of it. Returns 1
+   with it in *OUT, the caller's from here on, or 0 where there is none. It waits while a thread
+   has the shape in hand. The entry is gone afterwards: one that no thread has begun is canceled,
+   even on 0 */
 static int port_vk_shapes_take(struct port_vk_shape_record const *record, VkPipeline *out)
 {
 	int i = port_vk_shapes_find(record), taken = 0;

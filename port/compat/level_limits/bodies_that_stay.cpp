@@ -1,6 +1,8 @@
-// The number of bodies in the physics world. With 850 of them the game lets some go before it takes another, until 846
-// are left. A level can have more that nobody may take away. In a network game the crates belong to another machine, and
-// a copy of one is only rebuilt.
+// Tests that the game stops looking for bodies to remove when too few may go. With 850 bodies in the physics world it
+// lets some go before it takes another, until 846 are left. A level can have more that nobody may take away. Here crates
+// may go, and objects of the machine kind must stay. The console repeats a search that found nothing, without end.
+// In a network game the host controls the crates. The game only rebuilds its copy of one, which makes no room. The port
+// stops after 32 of those.
 
 #include "../../../src/havok_world.cpp"
 #include "../network_limits/limits.h"

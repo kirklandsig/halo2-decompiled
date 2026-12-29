@@ -4,7 +4,10 @@
    It polls bink_is_frame_pending before the next picture.
    film_file.h reads the film file and movie_decoder.h decodes its packets.
    A feeder thread queues sound. The game thread times the pictures by
-   the sound the player hears, or by the host clock for a silent film. */
+   the sound the player hears, or by the host clock for a silent film.
+   If the disk of the film and of the game's own copies goes away, the film
+   stands still until it is back (film_stands). If only the film's disk goes,
+   the film ends early. */
 #ifdef __linux__
 #define _GNU_SOURCE /* a thread's name */
 #endif
@@ -21,6 +24,7 @@
 #include "../compat/symbol_names.h"
 #include "../platform/sound_device.h"
 #include "../runtime/host_faults.h"
+#include "../runtime/host_waits.h"
 #include "../sound/output.h"
 #include "../runtime/host_input.h"
 #include "film_file.h"
@@ -33,6 +37,8 @@ FILM_DEVICE_CALL(IDirectSoundStream_Pause, 8);
 FILM_DEVICE_CALL(IDirectSoundStream_SetMixBins, 8);
 FILM_DEVICE_CALL(IDirectSoundStream_SetMixBinVolumes, 8);
 extern __typeof__(port_host_fault_stack) port_host_fault_stack FILM_OPTIONAL;
+extern __typeof__(port_host_disc_wait) port_host_disc_wait FILM_OPTIONAL;
+extern __typeof__(port_host_disc_wait_left) port_host_disc_wait_left FILM_OPTIONAL;
 extern __typeof__(sound_output_active) sound_output_active FILM_OPTIONAL;
 extern __typeof__(sound_output_behind) sound_output_behind FILM_OPTIONAL;
 extern __typeof__(port_gamepad_film) port_gamepad_film FILM_OPTIONAL;
@@ -87,7 +93,7 @@ struct film {
     void *block, *buffers_block; /* original addresses before alignment */
     void (__stdcall *release)(void *);
     int from_game, lock_ready;
-    char name[96];
+    char name[260]; /* the game's own for it, by which the file is opened again */
     struct film_file file;
     struct film_decoder pictures, sounds;
     struct film_picture picture; /* the last one decoded */
@@ -103,6 +109,11 @@ struct film {
     double waited;               /* for the sound device to finish a packet */
     uint64_t last_played;
 
+    /* The game thread's wait for a disk that is away. */
+    struct port_disk_wait disk;
+    int stands;                  /* the picture and the sound stand still meanwhile */
+    int disk_error;              /* the last failure's, by errno's number */
+
     /* Sound queue shared by the game thread and the feeder. */
     LPDIRECTSOUNDSTREAM stream;
     unsigned channels;
@@ -117,8 +128,12 @@ struct film {
     unsigned filled;
     uint64_t frames_received; /* includes silence for damaged packets */
     unsigned packet_frames;   /* the last packet's */
+    unsigned sound_file_generation; /* the picture_file_generation when the feeder opened its file */
     pthread_mutex_t lock;    /* guards what follows, between the two threads */
     int stop, feeder_done;
+    int feeder_asks, feeder_error; /* its read has failed: it waits for the game thread, which looks for the disk */
+    unsigned picture_file_generation; /* how often the game thread has opened the file anew */
+    int unreadable;          /* the file is given up */
     unsigned first, pending; /* the oldest slot the device has, and how many */
     uint64_t played;         /* the frames of the slots the device has finished */
 };
@@ -131,12 +146,14 @@ static film_allocate film_allocator;
 static film_release film_releaser;
 static void *film_sound_opener, *film_sound_device;
 
-/* Only dereference handles in this table. Closing a film removes its handle. */
+/* Only dereference handles in this table. The game closes whatever is in its handle, even if the film
+   did not open. Closing a film removes its handle. */
 enum { film_handle_limit = 4 };
 static struct film *film_open[film_handle_limit];
 static pthread_mutex_t film_open_lock = PTHREAD_MUTEX_INITIALIZER;
 
-/* Replace the first slot that holds before while holding the lock.
+/* Puts film into the first slot of film_open whose handle equals before.
+   Takes film_open_lock itself.
    Return 1 if a slot matches and 0 otherwise. NULL denotes a free slot.
    Pass the same handle twice to test whether it is open. */
 static int film_replace_handle(struct film *before, struct film *film)
@@ -211,7 +228,8 @@ static void film_retire_slots(struct film *film)
     }
 }
 
-/* Polling also advances devices without a sound thread. */
+/* Asks the stream for its status and drops the answer.
+   The call also advances devices without a sound thread. */
 static void film_poll_stream(struct film *film)
 {
     DWORD status;
@@ -325,6 +343,46 @@ static int film_feed_packet(struct film *film, uint32_t bytes)
     return 1;
 }
 
+/* Leaves the search for the disk to the game thread, after a read of the feeder's failed with this error. Returns 1 when
+   the game thread has opened the file anew, and 0 if the film closes or its file is given up. */
+static int film_feeder_waits(struct film *film, int error)
+{
+    static const struct timespec moment = {0, film_slot_poll_ns};
+    int asks, given_up;
+    pthread_mutex_lock(&film->lock);
+    film->feeder_error = error;
+    film->feeder_asks = film->picture_file_generation == film->sound_file_generation;
+    pthread_mutex_unlock(&film->lock);
+    do {
+        nanosleep(&moment, NULL);
+        pthread_mutex_lock(&film->lock);
+        asks = film->feeder_asks;
+        given_up = film->stop || film->unreadable;
+        pthread_mutex_unlock(&film->lock);
+    } while (asks && !given_up);
+    return !given_up;
+}
+
+/* Reads a frame's sound packet, as film_file_sound does. If the disk is lost, waits for it. Opens the file anew once the
+   game thread has done so. */
+static int film_feeder_read(struct film *film, uint32_t frame, uint32_t *bytes)
+{
+    do {
+        int good = 1;
+        unsigned opened;
+        pthread_mutex_lock(&film->lock);
+        opened = film->picture_file_generation;
+        pthread_mutex_unlock(&film->lock);
+        if (film->sound_file_generation != opened) {
+            film->sound_file_generation = opened;
+            good = film_file_again(film->name, &film->file.sounds);
+        }
+        if (good && film_file_sound(&film->file, frame, film->sound_buffer, bytes))
+            return 1;
+    } while (errno && film_feeder_waits(film, errno));
+    return 0;
+}
+
 static void *film_feeder(void *given)
 {
     struct film *film = given;
@@ -333,7 +391,7 @@ static void *film_feeder(void *given)
     if (film_has(port_host_fault_stack))
         port_host_fault_stack();
     for (frame = 0; good && frame < film->file.complete_frames; ++frame) {
-        if (!film_file_sound(&film->file, frame, film->sound_buffer, &bytes))
+        if (!film_feeder_read(film, frame, &bytes))
             break;
         if (!bytes)
             continue;
@@ -358,7 +416,7 @@ static void film_sound_start(struct film *film)
 {
     if (!film->stream)
         return;
-    film->stop = film->feeder_done = film->device_stalled = 0;
+    film->stop = film->feeder_done = film->feeder_asks = film->device_stalled = 0;
     film->first = film->pending = film->filled = 0;
     film->filling = NULL;
     film->played = film->last_played = film->frames_received = film->packet_frames = 0;
@@ -374,7 +432,8 @@ static void film_sound_start(struct film *film)
 #endif
 }
 
-/* Join before discarding packets so the feeder cannot submit another. */
+/* Ends the feeder thread, discards the queued packets and resets the sound decoder.
+   Joins the thread before discarding packets so the feeder cannot submit another. */
 static void film_sound_stop(struct film *film)
 {
     if (!film->stream)
@@ -554,12 +613,93 @@ static double film_now(struct film *film)
     return film->heard;
 }
 
+/* ---- A disk that is away ---- */
+
+/* Has the picture and the sound stand still, or go on from the same place. */
+static void film_set_standing(struct film *film, int stands)
+{
+    if (film->stands == stands)
+        return;
+    film->stands = stands;
+    film->last_update = film_host_seconds();
+    if (film->stream && film->running)
+        IDirectSoundStream_Pause(film->stream, stands ? DSSTREAMPAUSE_PAUSE : DSSTREAMPAUSE_RESUME);
+}
+
+/* Looks for the disk once, after a read on either thread that failed with this error. The film stands still until the disk
+   is there and the file open again, or until the file is given up. */
+static void film_look_for_disk(struct film *film, int error)
+{
+    enum port_disk_answer answer = PORT_DISK_FAILS;
+    film_set_standing(film, 1); /* before the look, which takes a moment */
+    if (film_has(port_host_disc_wait))
+        answer = port_host_disc_wait(&film->disk, error);
+    if (answer == PORT_DISK_BACK && !film_file_again(film->name, &film->file.pictures)) {
+        error = errno;
+        answer = PORT_DISK_WAITS; /* the next look says whether this error is the disk's */
+    }
+    film->disk_error = error;
+    film_set_standing(film, answer == PORT_DISK_WAITS);
+    if (film->stands)
+        return;
+    pthread_mutex_lock(&film->lock);
+    film->unreadable = answer == PORT_DISK_FAILS;
+    film->picture_file_generation += answer == PORT_DISK_BACK;
+    film->feeder_asks = 0;
+    pthread_mutex_unlock(&film->lock);
+}
+
+/* Returns 1 while the film stands still because its disk is away. A call looks for the disk, once, if the film stands
+   already or the feeder has asked for it. */
+static int film_stands(struct film *film)
+{
+    int asks = film->stands, error = film->disk_error;
+    if (!asks) {
+        pthread_mutex_lock(&film->lock);
+        asks = film->feeder_asks;
+        error = film->feeder_error;
+        pthread_mutex_unlock(&film->lock);
+    }
+    if (asks)
+        film_look_for_disk(film, error);
+    return film->stands;
+}
+
+/* Opens a film's file and reads its header. If its disk is away, waits as the runtime does for the game's own files. On
+   failure returns 0 and sets *why. */
+static int film_open_with_disk_wait(struct film_file *file, const char *name, const char **why)
+{
+    struct port_disk_wait disk = {0};
+    enum port_disk_answer answer = PORT_DISK_FAILS;
+    while (!film_file_open(file, name, why)) {
+        const int error = errno;
+        do {
+            if (film_has(port_host_disc_wait))
+                answer = port_host_disc_wait(&disk, error);
+        } while (answer == PORT_DISK_WAITS);
+        if (answer == PORT_DISK_FAILS)
+            return 0;
+    }
+    return 1;
+}
+
 /* ---- Pictures ---- */
 
+/* Decodes the next picture of the file. Returns 0 if the film stands still or has ended. */
 static int film_decode_next(struct film *film)
 {
     struct film_parts parts;
-    if (film_file_frame(&film->file, film->decoded, film->picture_buffer, &parts) &&
+    int read, error;
+    for (;;) {
+        read = film_file_frame(&film->file, film->decoded, film->picture_buffer, &parts);
+        error = errno;
+        if (read || !error || film->unreadable)
+            break;
+        film_look_for_disk(film, error);
+        if (film->stands)
+            return 0;
+    }
+    if (read &&
         film_picture_decode(&film->pictures, parts.picture, parts.picture_bytes, film->record.width,
                             film->record.height, &film->picture)) {
         film->have_picture = 1;
@@ -569,14 +709,16 @@ static int film_decode_next(struct film *film)
     /* The decoder may already have released the previous picture. */
     film->have_picture = 0;
     film->ended = 1;
-    film_report_once(film->name, film->decoded >= film->file.complete_frames
+    film_report_once(film->name, !read && error ? "the file can no longer be read: the film ends early"
+        : film->decoded >= film->file.complete_frames
         ? "the file is cut off: the film ends early. Copy the bink folder of your copy of the game again"
         : "the file is damaged: the film ends early. Copy the bink folder of your copy of the game again");
     return 0;
 }
 
-/* Scale the YUV contributions by 256 so conversion needs only adds
-   and a shift per pixel. Only revision k uses the full luma range. */
+/* Fills the tables that turn a pixel's luma and two chroma values into red, green and blue.
+   The entries are scaled by 256 so conversion needs only adds and a shift per pixel.
+   The 128 added to luma rounds the result. Only revision k uses the full luma range. */
 static void film_colours(struct film *film, int full_range)
 {
     int i;
@@ -621,6 +763,7 @@ static void film_release_game_memory(struct film *film)
     void (__stdcall *release)(void *) = film->release;
     void *buffers = film->buffers_block, *block = film->block;
 #ifdef PORT_APP
+    /* Each call ends the run if the address does not fit in the game's four bytes. */
     PORT_APP_WORD(buffers);
     PORT_APP_WORD(block);
 #endif
@@ -635,6 +778,8 @@ static void film_release_game_memory(struct film *film)
    It also handles a partially opened film. */
 static void film_end(struct film *film)
 {
+    if (film_has(port_host_disc_wait_left))
+        port_host_disc_wait_left(&film->disk);
     film_sound_stop(film);
     if (film->stream)
         film_stream_call(film->stream, release)(film->stream);
@@ -665,7 +810,8 @@ int __stdcall BinkSetMemory(film_allocate allocate, film_release release)
     return 0;
 }
 
-/* Save the device and the function address that identifies its sound system. */
+/* Saves the game's sound device and the address of its opener.
+   The player never calls the opener. film_may_sound only tests that neither is NULL. */
 void __stdcall bink_register_sound_opener(void *open, void *device)
     __asm__("?bink_register_sound_opener@@Y" PORT_CC("G") "XPAX0@Z");
 void __stdcall bink_register_sound_opener(void *open, void *device)
@@ -674,7 +820,8 @@ void __stdcall bink_register_sound_opener(void *open, void *device)
     film_sound_device = device;
 }
 
-/* The game passes this address to select the sound device.
+/* Does nothing and returns NULL. The player never calls it.
+   The game passes its address to bink_register_sound_opener to select the sound device.
    film_sound_make opens the stream when the film opens. */
 void *__stdcall bink_on_direct_sound_open(void *device)
     __asm__("?bink_on_direct_sound_open@@Y" PORT_CC("G") "PAXPAX@Z");
@@ -733,7 +880,7 @@ void *__stdcall bink_open_movie(const char *name, DWORD flags)
     (void)flags; /* Disc read flags do not apply to host files. */
     if (!name)
         return NULL;
-    if (!film_file_open(&file, name, &why)) {
+    if (!film_open_with_disk_wait(&file, name, &why)) {
         film_report_once(name, why);
         if (!strcmp(why, "the file is not there"))
             film_report_start(1);
@@ -821,7 +968,8 @@ int __stdcall bink_track_set_bin_volumes(void *movie, DWORD track, DWORD *bins, 
 
 /* Returns 1 while the game must wait for the next picture.
    Returns 0 when the picture is due, the handle is invalid, the film ends
-   or the picture number wraps to 1.
+   or the picture number wraps to 1. It also returns 0 while the film stands
+   still, because the game asks in a loop that draws nothing and reads no button.
    The first wait starts sound and picture time. Picture N is due after N - 1 periods.
    Sleep between polls unless the deadline is close. */
 int __stdcall bink_is_frame_pending(void *movie) __asm__("?bink_is_frame_pending@@Y" PORT_CC("G") "HPAX@Z");
@@ -830,7 +978,7 @@ int __stdcall bink_is_frame_pending(void *movie)
     static const struct timespec moment = {0, film_picture_poll_ns};
     struct film *film = film_from_handle(movie);
     double left;
-    if (!film || film->ended || film->wrapped)
+    if (!film || film->ended || film->wrapped || film_stands(film))
         return 0;
     if (!film->running)
         film_start(film);
@@ -842,18 +990,20 @@ int __stdcall bink_is_frame_pending(void *movie)
     return 1;
 }
 
-/* Decode through the target picture and leave it ready for bink_copy_decoded_frame.
-   Decode intervening pictures without showing them.
+/* Decodes up to the picture that is due by the clock and leaves it ready for bink_copy_decoded_frame.
+   If the film is not behind, that is the picture whose number the record holds.
+   Decodes intervening pictures without showing them, film_skip_limit of them at most.
    Stop catch-up one picture short of the end so the next advance sets
    the number to the last picture, which the game tests for.
    Return 1 if decoding succeeds and skips showing at least one picture.
-   Return 0 otherwise, including when decoding fails. */
+   Return 0 otherwise, including when decoding fails. While the film stands
+   still nothing is decoded. */
 int __stdcall bink_decode_current_frame(void *movie) __asm__("?bink_decode_current_frame@@Y" PORT_CC("G") "HPAX@Z");
 int __stdcall bink_decode_current_frame(void *movie)
 {
     struct film *film = film_from_handle(movie);
     uint32_t number, target;
-    if (!film || film->ended)
+    if (!film || film->ended || film->stands)
         return 0;
     if (film->wrapped)
         film_rewind(film);
@@ -869,21 +1019,27 @@ int __stdcall bink_decode_current_frame(void *movie)
     } else if (!film->running && number > 1) {
         film_start(film); /* a caller that never waits still hears the film */
     }
-    while (film->decoded < target)
-        if (!film_decode_next(film))
+    while (film->decoded < target) {
+        if (film_decode_next(film))
+            continue;
+        if (!film->stands || film->decoded < number)
             return 0;
+        target = film->decoded; /* the last one before the disk went */
+    }
     film->skipped = target - number;
     film->record.last_number = target;
     return film->skipped != 0;
 }
 
-/* Wrap the counter now but rewind only if the game asks for another
-   picture. Report a truncated film as being at its last picture. */
+/* Moves the record's number past the picture decoded last.
+   After the last picture the number wraps to 1 now, but the film rewinds only if the game
+   asks for another picture. A film that ended early is reported as being at its last picture.
+   The number stays as it is while the film stands still before that picture. */
 void __stdcall bink_advance_movie_frame(void *movie) __asm__("?bink_advance_movie_frame@@Y" PORT_CC("G") "XPAX@Z");
 void __stdcall bink_advance_movie_frame(void *movie)
 {
     struct film *film = film_from_handle(movie);
-    if (!film)
+    if (!film || (film->stands && film->decoded < film->record.number))
         return;
     if (film->ended) {
         film->record.number = film->record.frames;

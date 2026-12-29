@@ -1,9 +1,12 @@
 /* port/runtime/host_windows_calls.h: what the files of the Windows host layer
-   share (host_windows.c, host_windows_files.c, host_windows_threads.c): the
-   system's and the C library's calls that more than one of them makes,
-   and the words those take. _beginthread is here too for host_windows.c.
-   Every Windows call here and there is one whose name the game does not use
-   (host_windows.h says why). */
+   share (host_windows*.c): the system's and the C library's calls that more
+   than one of them makes, and the constants those calls take. _beginthread is
+   here too, for host_windows.c alone. port_time_from_units turns the system's
+   file times into seconds since 1970.
+   Every Windows call declared here or in those files has a name that the game
+   does not use (host_windows.h says why).
+   gamepad_windows.c, gamepad_reports.c and gamepad_reports_send.c include this
+   header too. */
 #ifndef PORT_HOST_WINDOWS_CALLS_H
 #define PORT_HOST_WINDOWS_CALLS_H
 
@@ -23,8 +26,9 @@ PORT_IMPORT int __stdcall WideCharToMultiByte(unsigned int code_page, unsigned l
 PORT_IMPORT unsigned long __stdcall GetModuleFileNameW(void *module, unsigned short *name, unsigned long size);
 PORT_IMPORT void *__stdcall CreateFileW(const unsigned short *path, unsigned long access, unsigned long share,
 	void *security, unsigned long disposition, unsigned long flags, void *template_file);
-/* the words of CreateFileW: the rights, shared with everybody, a file that
-   is there; and what it gives where it fails */
+/* Arguments of CreateFileW: the rights to read and to write, sharing with
+   readers, writers and deletes, and opening only a file that exists.
+   PORT_INVALID_HANDLE is what it returns when it fails. */
 #define PORT_ACCESS_READ 0x80000000ul
 #define PORT_ACCESS_WRITE 0x40000000ul
 #define PORT_SHARE_ALL 7ul
@@ -42,7 +46,8 @@ PORT_IMPORT port_library_call __stdcall GetProcAddress(void *library, const char
 
 /* ---- the system's file times ---- */
 
-/* units of 100 ns since 1601, here 1970-01-01 */
+/* the date 1970-01-01 as the system counts it: in units of 100 ns since
+   1601-01-01 */
 #define PORT_UNIX_EPOCH_UNITS 116444736000000000LL
 
 /* Converts Windows time in 100-nanosecond units since January 1, 1601

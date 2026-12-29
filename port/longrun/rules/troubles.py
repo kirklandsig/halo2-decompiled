@@ -10,6 +10,10 @@ RATE = 30                                               # the game's ticks a sec
 WAKE_EXTRA_SECONDS = 1
 WAKE_RATE_MARGIN = 0.15
 WAKE_EXTRA_TICKS = 6
+# How long a close may take. The program cuts its own end off after 15 seconds and says so (port/runtime: program_end_linux.h, and
+# windows/start_exit.h); a level is left and saved before that.
+END_SECONDS, LEVEL_END_SECONDS = 20, 45
+CUT_OFF = "did not finish in"
 
 
 def judge_close(place, seconds, status, lines, usual=-signal.SIGINT):
@@ -21,14 +25,29 @@ def judge_close(place, seconds, status, lines, usual=-signal.SIGINT):
         faults.append("the program did not end")
     elif status != usual:
         faults.append("the program ended with %s, not as at Ctrl+C" % status)
-    if status is not None and seconds > (45 if must_leave_level else 10):
+    if status is not None and seconds > (LEVEL_END_SECONDS if must_leave_level else END_SECONDS):
         faults.append("the program took %.0f s to end" % seconds)
+    if any(CUT_OFF in line for line in lines):
+        faults.append("the program's end was cut off")
     if not any("port window: the window was closed; " in line for line in lines):
         faults.append("the window did not say that it was closed")
     if must_leave_level != any("the window was closed in a campaign level" in line for line in lines):
         faults.append("the level was not left first" if must_leave_level else "a level was left where none is played")
     if any("the level did not end" in line for line in lines):
         faults.append("the level did not end")
+    return faults + crashes(lines)
+
+
+def judge_sign_out(seconds, status, lines, usual, killed):
+    """Check how the program ended when the user signed out of Windows. USUAL is its status when it ends by itself, KILLED the
+    one it gets when Windows has had its answer, or no answer for five seconds, and ends what is left of it."""
+    faults = []
+    if status is None:
+        faults.append("the program did not end")
+    elif status == killed:
+        faults.append("Windows had to end the program after %.0f s" % seconds)
+    elif status != usual:
+        faults.append("the program ended with %s, not by itself" % status)
     return faults + crashes(lines)
 
 
@@ -108,7 +127,8 @@ def judge_found(kept, found):
 
 def judge_killed(status, killed, before, after, unfinished):
     """Check the expected kill status and whether any existing save file disappeared.
-    BEFORE and AFTER map paths to digests. UNFINISHED lists files awaiting their final names.
+    BEFORE and AFTER map paths to digests. UNFINISHED lists the files that still await their final names,
+    complete or not.
     Return the faults and whether to expect the new save on restart. A .port-whole file or
     a changed digest counts as evidence of the new save."""
     faults, new = [], any(name.endswith(WHOLE) for name in unfinished)

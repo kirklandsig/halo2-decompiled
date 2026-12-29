@@ -5,7 +5,8 @@
 #define TEST_NAME "texture cache"
 #include "host_test.h"
 
-/* A copy survives between draws, but only stages of the same draw can skip the update. */
+/* Check when a stage can use a copy of a target as it is. The current draw is number 7, and 6 is an earlier one.
+   A copy survives between draws, but only stages of the same draw can skip the update. */
 static void check_copy(void)
 {
 	struct port_vulkan_image held = {0}, other = {0};
@@ -20,7 +21,9 @@ static void check_copy(void)
 	test_check("the last read must also be current", !port_vk_copy_used_by_draw(&copy, &held, 7));
 }
 
-/* A cube has gaps between faces and levels. The comparison copy omits both and ends with the palette. */
+/* Check which bytes of a cube map are measured, copied and compared. Each of its six faces takes 16 bytes: four texels
+   of level 0 at offset 0 and one texel of level 1 at offset 8. The rest are gaps. Format 0x0b has one byte per texel,
+   an index into the palette. The comparison copy omits the gaps and ends with the palette. */
 static void check_source_bytes(void)
 {
 	BYTE bits[6 * 16] = {0};
@@ -48,7 +51,9 @@ static void check_source_bytes(void)
 		port_vk_memory_compares[PORT_COMPARED_TEXTURE_BYTES] == s.size);
 }
 
-/* Copies with the same source retain its shape and get separate counts for different reasons. */
+/* Check the report of copies from the card back to the game's memory (port_vk_back_kinds).
+   Copies of one image get a row for each reason, here a clear and another target over the same memory.
+   Each row has the shape of the image and its own count. */
 static void check_reports(void)
 {
 	struct port_vulkan_image image = {.width = 5, .height = 3, .pitch = 32, .depth = 1};

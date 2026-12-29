@@ -5,8 +5,9 @@
    tries to collect changes in memory until close so an earlier interruption
    leaves the old file intact. If it cannot collect them, writes go directly
    to disk. A write outside the buffer or a change in file length can also
-   send the collected bytes to disk before close. They stay in memory until
-   then, for a disk that goes away while they are written (save_lost_disk.c). */
+   send the collected bytes to disk before close. The runtime still keeps them
+   in memory until the file closes, to write them again if the disk goes away
+   meanwhile (save_lost_disk.c). */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -30,6 +31,7 @@
 
 #define PORT_SAVE_ROOM_FILE "port~saves.room"
 #define PORT_SAVE_ROOM 0x3ff000 /* a campaign's 0x3fe014 bytes, in whole blocks */
+#define PORT_SAVE_ROOM_WRITE_BYTES 0x10000 /* bytes per write to the reserve */
 /* what the game looks for before a player signs in: 281 blocks of 16 KB
    (minimal_storage_size_in_blocks, window_manager.cpp). With less it shows a
    page whose first choice ends the program */
@@ -39,7 +41,8 @@
 
 static int port_save_room_missing; /* no room kept yet, or given up and not made again */
 
-/* The folder of all saves, of the save that HOST_PATH is a file of: the path without its last two parts. */
+/* Puts the folder that holds all saves in ROOT. HOST_PATH is a file of one save, and ROOT is that path without its last two
+   parts. */
 static void port_save_root_of(const char *host_path, char *root, size_t size)
 {
 	int part;
@@ -64,42 +67,16 @@ int port_save_room_give(const char *host_path)
 	return 1;
 }
 
-/* Creates the reserve if there is room and doing so does not prevent sign-in.
-   Releases an existing reserve if that gives the player enough room to sign in.
-   Write the file because most systems reserve no space for a length alone. */
-void port_save_room_keep(const char *host_root)
+/* Write the reserve in full and remove it if a write or the close fails.
+   Most systems reserve no space for a length alone. */
+static void port_save_write_reserve(const char *path)
 {
-	char path[PORT_SAVE_PATH_SIZE];
-	struct statvfs disk;
-	struct stat status;
-	uint64_t room;
-	char *block;
-	int file, left = PORT_SAVE_ROOM;
-	const int e = errno;
-	snprintf(path, sizeof(path), "%s/" PORT_SAVE_ROOM_FILE, host_root);
-	if (lstat(path, &status) == 0 && status.st_size == PORT_SAVE_ROOM)
-		left = 0;
-	__atomic_store_n(&port_save_room_missing, left != 0, __ATOMIC_RELAXED);
-	if (statvfs(host_root, &disk) != 0)
-	{
-		errno = e;
-		return;
-	}
-	room = (uint64_t)disk.f_bavail * disk.f_frsize;
-	/* never the room that the game misses then: with it the player signs in */
-	if (!left && room < PORT_SAVE_ROOM_WANTED && room + PORT_SAVE_ROOM >= PORT_SAVE_ROOM_WANTED && unlink(path) == 0)
-		__atomic_store_n(&port_save_room_missing, 1, __ATOMIC_RELAXED);
-	/* (no try where it cannot work: it would fill the disk for a moment) */
-	if (!left || room < PORT_SAVE_ROOM || (room >= PORT_SAVE_ROOM_WANTED && room - PORT_SAVE_ROOM < PORT_SAVE_ROOM_WANTED))
-	{
-		errno = e;
-		return;
-	}
-	file = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
-	block = (char *)calloc(1, 0x10000);
+	int left = PORT_SAVE_ROOM;
+	const int file = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+	char *block = (char *)calloc(1, PORT_SAVE_ROOM_WRITE_BYTES);
 	while (file >= 0 && block && left > 0)
 	{
-		const ssize_t n = write(file, block, left < 0x10000 ? (size_t)left : 0x10000);
+		const ssize_t n = write(file, block, left < PORT_SAVE_ROOM_WRITE_BYTES ? (size_t)left : PORT_SAVE_ROOM_WRITE_BYTES);
 		if (n <= 0)
 			break;
 		left -= (int)n;
@@ -111,6 +88,33 @@ void port_save_room_keep(const char *host_root)
 			unlink(path); /* no part of it: the player's own files need the room */
 		else
 			__atomic_store_n(&port_save_room_missing, 0, __ATOMIC_RELAXED);
+	}
+}
+
+/* Creates the reserve if there is room and doing so does not prevent sign-in.
+   Releases an existing reserve if that gives the player enough room to sign in. */
+void port_save_room_keep(const char *host_root)
+{
+	char path[PORT_SAVE_PATH_SIZE];
+	struct statvfs disk;
+	struct stat status;
+	int room_is_reserved;
+	const int e = errno;
+	snprintf(path, sizeof(path), "%s/" PORT_SAVE_ROOM_FILE, host_root);
+	room_is_reserved = lstat(path, &status) == 0 && status.st_size == PORT_SAVE_ROOM;
+	__atomic_store_n(&port_save_room_missing, !room_is_reserved, __ATOMIC_RELAXED);
+	if (statvfs(host_root, &disk) == 0)
+	{
+		const uint64_t room = (uint64_t)disk.f_bavail * disk.f_frsize;
+		if (room_is_reserved)
+		{
+			if (room < PORT_SAVE_ROOM_WANTED && room + PORT_SAVE_ROOM >= PORT_SAVE_ROOM_WANTED && unlink(path) == 0)
+				__atomic_store_n(&port_save_room_missing, 1, __ATOMIC_RELAXED);
+		}
+		/* A partial reserve would fill the disk until we removed it. If sign-in
+		   is possible now, leave enough room for it after making the reserve. */
+		else if (room >= PORT_SAVE_ROOM && (room < PORT_SAVE_ROOM_WANTED || room >= PORT_SAVE_ROOM_WANTED + PORT_SAVE_ROOM))
+			port_save_write_reserve(path);
 	}
 	errno = e;
 }

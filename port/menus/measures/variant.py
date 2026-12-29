@@ -4,6 +4,8 @@ import struct
 from runner.facts import VARIANT_ENGINE
 
 VARIANT_AT, VARIANT_SIZE = 0x13c, 0x130                 # the variant in the game options
+# The numbers are the game's own for its settings. docs/measuring.md says what most of them do ("How a game ends"),
+# docs/screens.md which menu page has each one. 0x1 to 0x9 are the game types' scores to win.
 # game_variant_set_setting's table: where each setting a menu offers is in the variant (and NOT_OFFERED's):
 # "bit" (of a long), "long", "word" or "byte". A type's own settings share
 # the words from +0xf0, so a setting is looked at for its own type only
@@ -27,11 +29,12 @@ TYPE_FLAG_FIELDS = dict((i, ("bit", 0xf0, bit)) for bit, those in enumerate((
     (0x2a, 0x35, 0x3e, 0x44, 0x67), (0x39, 0x42, 0x45, 0x65), (0x46, 0x61), (0x6a, 0x6c, 0x6d), (0x6b, 0x6e)))
     for i in those)
 FIELDS = {**NUMBER_FIELDS, **FLAG_FIELDS, **TYPE_FLAG_FIELDS}
-# SHARED covers the player, vehicle, and weapons and equipment pages. EVERY adds the other common settings.
-# OFFERED adds the settings specific to each engine, including its score limit and team options.
+# SHARED covers the player, vehicle, and weapons and equipment pages. COMMON adds the other common settings.
+# OFFERED adds the settings specific to each engine, including its score limit and team options. Its keys are the game
+# types: 1 Capture the Flag, 2 Slayer, 3 Oddball, 4 King, 7 Juggernaut, 8 Territories, 9 Assault (named in game.py).
 SHARED = (0x5a, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x68, 0x69, 0x4b, 0x4c, 0x4d, 0x4e, 0x4f, 0x51, 0x52, 0x59, 0x5e,
           0x58, 0x53, 0x57, 0x56, 0x54, 0x55)
-EVERY = SHARED + (0x0, 0xa, 0xb, 0xc, 0x18, 0x19, 0x1a)
+COMMON = SHARED + (0x0, 0xa, 0xb, 0xc, 0x18, 0x19, 0x1a)
 OFFERED = {2: (0x2, 0x1c, 0x1d, 0x1e, 0x5b, 0x17, 0x16, 0x6f),
            1: (0x1, 0x32, 0x33, 0x35, 0x34, 0x36, 0x37, 0x38, 0x6a, 0x6b, 0x39, 0x3a, 0x16, 0x6f),
            3: (0x3, 0x2b, 0x2c, 0x2d, 0x66, 0x64, 0x2e, 0x2f, 0x5b, 0x17, 0x16, 0x6f),
@@ -51,7 +54,7 @@ def engine_of(raw):
 def variant_values(raw):
     """Each setting a variant's type offers and its value, from its bytes."""
     out = {}
-    for setting in EVERY + OFFERED.get(engine_of(raw), ()):
+    for setting in COMMON + OFFERED.get(engine_of(raw), ()):
         kind, at = FIELDS[setting][:2]
         value, = struct.unpack_from({"bit": "<I", "long": "<i", "word": "<h", "byte": "<B"}[kind], raw, at)
         out[setting] = value >> FIELDS[setting][2] & 1 if kind == "bit" else value

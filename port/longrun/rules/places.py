@@ -10,7 +10,9 @@ CLOSES = {"closes-menus": ("name", "title", "players", "main", "settings", "cont
           "closes-shared": ("shared loading", "shared game", "shared pause", "statistics")}
 # who begins in the two starts of "gamepads"
 GAMEPADS = ("gamepad first", "keyboard first")
-PLACES = dict(CLOSES, gamepads=GAMEPADS)
+# where the user signs out of Windows, one start after another, and the start that finds what they left
+SIGN_OUTS = ("main menu", "in the level", "the next start")
+PLACES = {**CLOSES, "gamepads": GAMEPADS, "signed-out": SIGN_OUTS}
 CASES = tuple(PLACES) + ("sleep-stop", "sleep-night", "card", "folder-closed", "folder-marked",
                          "folder-no-new", "folder-full", "killed-saving")
 

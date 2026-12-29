@@ -66,6 +66,12 @@ up to 2.3 units a second.
   King of the Hill with 26 and 20 points came back with 26 and 20. When the host leaves, another
   copy leads within 0.6 seconds, and the players left keep their places, points
   and flags.
+- **Another address.** In a game of three copies, PCs were without a network
+  for three seconds and then had another address: two clients at once, one
+  client twice, the host. The game went on for everybody. Players jumped by up
+  to 6 units when the network was back. When the host left after its clients had
+  changed, another copy led in half a second. A client that left, got another
+  address and came back could join again, also as a Windows program.
 - **A slow PC.** At normal speed the game needs 30 ticks a second and runs
   at most two per ordinary frame (`game_time_compute_frame_ticks`). Below
   15 frames a second it falls behind. A slow client affected only its own

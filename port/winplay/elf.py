@@ -18,7 +18,7 @@ ST_TYPE_MASK = 0xf
 STT_FUNC, STT_GNU_IFUNC = 2, 10  # function or indirect function
 NOTE_HEADER = struct.Struct("<III")
 
-LOADED, NOTES = 1, 4            # the kinds of a file's parts: mapped memory, and notes
+LOADED, NOTES = 1, 4            # the kinds of a file's parts, which ELF calls segments: mapped memory, and notes
 CORE = 4                        # the kind of file that a fault's record is
 MAX_READ_BYTES = 64 << 20
 

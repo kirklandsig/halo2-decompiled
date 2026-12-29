@@ -41,12 +41,12 @@ the report says that the run failed, and `run.py` exits with 1.
 | `--xbe FILE` | the player's executable (default: `HALO2_PORT_XBE` from the environment). Without either the game looks for `default.xbe` in COPY |
 | `--drive`, `--drive-opt NAME=VALUE` | the driver beside the run, and its options ([The driver's options](driver.md#the-drivers-options)) |
 | `--menus screens` or `timed` | with `--drive`: each menu press made once its screen is up (the default), or at the script's seconds |
-| `--difficulty easy`, `normal`, `heroic`, `legendary` | the campaign's difficulty. The screen opens on the one chosen last, which a kept cache remembers; `run.py` counts its steps from there. The report gives the difficulty the game played, in capitals when it is another one |
+| `--difficulty easy`, `normal`, `heroic`, `legendary` | the campaign's difficulty. The screen opens on the one chosen last, which a kept cache remembers; `run.py` counts its steps from there. With `--drive` the report gives the difficulty the game played, and says `NOT the one asked for` when it is another one |
 | `--cache NAME` | keeps the game's cache drives (`z:` and `n:`) from run to run ([The lobby's wait for the map copies](scripts.md#the-lobbys-wait-for-the-map-copies)) |
 | `--forget-preferences`, `--freeze-preferences` | with `--cache`: delete the game's preferences file first (its map copies go with it), or put back the one saved the first time (the copies stay) |
 | `--keep-saves NAME`, `--saves-from NAME` | keep the run's saved games, or begin from kept ones ([Runs from a kept save](driver.md#runs-from-a-kept-save)) |
 | `--frames N,N`, `--exact-frame`, `--at S,S`, `--every S`, `--png` | which frames to keep: by number, by second, every so often; with a PNG copy |
-| `--sample S` | `link.py` samples the game every S seconds; the report then has the time per frame by function. With `--drive` it is 0.12 |
+| `--sample S` | `link.py` samples the game every S seconds; the report then has the time per frame by function. With `--drive` S is 0.12 unless you give it, and the driver asks for fewer samples in calm play |
 | `--profile-from S`, `--profile-to S` | the stretch that the time per frame is taken over |
 | `--watch PLACE` | `link.py`'s watch of a place in the game's memory, one value a sample |
 | `--online-loopback BASE,OTHER` | the native network on the loopback address, as above |

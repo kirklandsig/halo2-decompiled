@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""port/winplay/games.py: games of two people on the Windows image, each played to its own end: from the pause screen, by its
+"""port/winplay/games.py: games of a few people on the Windows image, each played to its own end: from the pause screen, by its
 score and by its time limit, with the results screen after it and the next game begun from the same lobby. Either one program
-with the screen split for two, or two programs that meet over the network, the host and its guest.
+with the screen split for two, or programs that meet over the network, a host and its guests.
 
 Driving a copy through the menus, walking and fighting in the map, and reading the session and the results are port/online's:
 this file loads port/online/menu_run.py and menu_fight.py and gives them the plans below, and takes the rows of the lobby's
 game options from port/menus/run.py. What is here is the plans, the step that sets the score and the time limit in the lobby,
-and the account of each game's end. The Wine prefix is the harness's own (run.py's).
+and the account of each game's end. Start with play(), which makes one run: plans() has the steps of each copy, LobbyOptions
+sets the limits in the lobby, and verdict() makes the account. The Wine prefix is the harness's own (run.py's).
 
     python3 port/winplay/games.py --tag T --data DIR --xbe FILE --players split
     python3 port/winplay/games.py --tag T --data DIR --xbe FILE --players network --library ucrtbase
@@ -34,8 +35,9 @@ from winplay.wine import default_prefix, ensure_prefix, prefix_problem, wine_env
 
 # how a game may end, in the order they are played when nothing else is asked
 ENDS = ("pause", "score", "time")
-# the settings of a game's variant, by port/menus/measures/variant.py's numbers: the score to win, whose number is that of the
-# kind of game, and the time limit; with their places in the variant (game_variant_set_setting)
+# SCORE_AT, TIME_AT and KIND_AT are the places of the score to win, the time limit and the kind of game in a game's variant.
+# TIME_SETTING is the time limit's number as a setting. The score to win has another number for each kind of game, the same
+# as the kind's own. The numbers are those of port/menus/measures/variant.py (game_variant_set_setting)
 SCORE_AT, TIME_SETTING, TIME_AT, KIND_AT = 0x50, 0xa, 0x54, 0x44
 SCREEN_LOBBY, SCREEN_SQUAD, SCREEN_OPTIONS, SCREEN_VALUES = 0xe, 0x17, 0xde, 0xdf
 SCREEN_MAIN_MENU = 0x6
@@ -53,10 +55,11 @@ def folder(name, file):
     return load_script("games_%s" % name, os.path.join(ROOT, "port", name, file))
 
 
-# ---- the plans
+# ---- the plans (MR, here and below: port/online/menu_run.py, loaded as a module)
 
 def game_limits(end, score, seconds):
-    """The score to win and the time limit (0: none) for a game that is to end so: the other limit is out of the way."""
+    """The score to win and the time limit (0: none) for a game that is to end so: the other limit is out of the way.
+    (None, None) for a game that is ended from the pause screen: the lobby's limits stay as they are."""
     return {"pause": (None, None), "score": (score, 0), "time": (0, seconds)}[end]
 
 
@@ -215,7 +218,9 @@ class Lobby:
 
 
 class LobbyOptions:
-    """What stands before menu_run.py's Planner (with_options): one more step, ("options", SCORE, TIME). In the leader's lobby
+    """Give menu_run.py's Planner one more step, ("options", SCORE, TIME). with_options() joins the two classes with this one
+    first, so its step() sees each step before Planner's does. Before the first "menu" step it also reads which item of the
+    main menu has the focus. In the leader's lobby
     the running variant's score to win and time limit are set through the squad settings' game options, every move checked in
     the copy's memory."""
 
@@ -378,13 +383,18 @@ def play(args, library, prefix):
     run_menu_run(mr, argv, prefix)
     lines, whole = verdict(args.ends, copies)
     whole = bool(copies) and whole
+    who = "one program, the screen split for two" if args.players == "split" else "%d programs over the network" % (1 + args.guests)
     lines.insert(0, "%s, %s.dll, %s, ends %s: %s, %.0f s" % (
-        name, library, "one program, the screen split for two" if args.players == "split" else "two programs, host and "
-        "guest", ", ".join(args.ends), "WHOLE" if whole else "NOT WHOLE", time.time() - began))
+        name, library, who, ", ".join(args.ends), "WHOLE" if whole else "NOT WHOLE", time.time() - began))
     with open(os.path.join(out, "games.txt"), "w") as f:
         f.write("\n".join(lines) + "\n")
     print("\n".join(lines))
     return whole
+
+
+def guest_names(guests):
+    """The names of the copies that join the host: guest, guest2 and so on."""
+    return ["guest"] + ["guest%d" % n for n in range(2, guests + 1)]
 
 
 def menu_run_words(args, library, out):
@@ -393,7 +403,7 @@ def menu_run_words(args, library, out):
              "--out", out, "--taps", "--seconds", str(args.seconds), "--game-seconds", str(args.game_seconds),
              "--frame-every", str(args.frame_every)]
     words += ["--copy=split=winplay-split", "--make-guests=1", "--guests=1"] if args.players == "split" else \
-        ["--copy=host=winplay-host", "--copy=guest=winplay-guest"]
+        ["--copy=host=winplay-host"] + ["--copy=%s=winplay-guest" % name for name in guest_names(args.guests)]
     if args.drives_from:
         words.append("--root-from=" + args.drives_from)
     if args.keep:
@@ -422,7 +432,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--tag", default="winplay-games", help="the link's tag: build/port/TAG/windows has the images")
     ap.add_argument("--players", choices=("split", "network"), default="split",
-                    help="split: one program for two; network: two programs, host and guest")
+                    help="split: one program for two; network: a program for each player, a host and its guests")
+    ap.add_argument("--guests", type=int, default=1, metavar="N",
+                    help="with --players network: how many programs join the host's game")
     ap.add_argument("--library", choices=LIBRARIES + ("both",), default="msvcrt")
     ap.add_argument("--ends", default=",".join(ENDS), help="how the games end, one after another (pause,score,time)")
     ap.add_argument("--score", type=int, default=5, help="the score to win in a game that ends by it")
@@ -444,6 +456,8 @@ def main():
     args.ends = args.ends.split(",")
     if [e for e in args.ends if e not in ENDS]:
         ap.error("--ends: %s" % ", ".join(ENDS))
+    if args.guests < 1 or args.guests > 1 and args.players == "split":
+        ap.error("--guests: one or more, and with --players network only")
     if not args.data or not args.xbe:
         ap.error("--data and --xbe: a level needs both")
     args.data = os.path.abspath(args.data)

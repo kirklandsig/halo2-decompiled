@@ -20,10 +20,12 @@
 
 #include "window_system.h"
 
-/* the window's style: with a title bar, the system menu and a border to size it by; with no frame at all, for full
-   screen; and visible. Its number for set_long */
+/* the window's style: with a title bar, the system menu and a border to size it by; with no frame at all; that, marked
+   as a window that can be minimised, for full screen (without the mark a desktop does not put it away); and visible.
+   Its number for set_long */
 #define PORT_SYSTEM_STYLE 0x00cf0000u
 #define PORT_SYSTEM_POPUP 0x80000000u
+#define PORT_SYSTEM_FULL_STYLE (PORT_SYSTEM_POPUP | 0x00020000u)
 #define PORT_SYSTEM_VISIBLE 0x10000000u
 #define PORT_SYSTEM_STYLE_INDEX (-16)
 /* for place: the frame changed; the order of the windows kept; the window not made active; its size alone */
@@ -47,8 +49,8 @@ static struct
 	/* of its inside: what the window last asked for itself, or the player's last resizing */
 	unsigned width, height;
 	int asking; /* a placing of the window's own is under way: its messages are not the player's */
-	/* the system gave less than that, and is to be asked again; how often it was for
-	   this size, and in all */
+	/* a retry is due: the system gave less than that, and the limit is not reached; the
+	   retries made for this size; those made in all (asked_again) */
 	int cut, tries;
 	unsigned long asked_again;
 	/* the last reading of the display that gave a size, for a moment when none does */
@@ -77,8 +79,9 @@ static struct
 
 /* ---- the displays ---- */
 
-/* the main display's place on the desktop: the desktop window's
-   rectangle, or the system's metrics when that is empty. (Under Wine's
+/* Gets the main display's place on the desktop: the desktop window's
+   rectangle, or the system's metrics when that is empty. Returns 0 if
+   neither gives a size. (Under Wine's
    desktop without a display driver the width metric can read 0, at about
    half of all readings in a small program, the desktop window's
    rectangle never; docs/desktops.md, "Full screen and the display's size".) */
@@ -131,8 +134,8 @@ int port_system_same(const struct port_system_rect *a, const struct port_system_
 
 /* ---- a size ---- */
 
-/* the density of the display the window is on, or, before it is there, of the main one; 0
-   where the system does not tell */
+/* Gives the density, in dots per inch, of the display the window is on or, before the window
+   is there, of the main display. Returns 0 where the system does not tell. */
 static uint32_t port_system_density(void)
 {
 	if (port_system_window)
@@ -140,8 +143,9 @@ static uint32_t port_system_density(void)
 	return port_system.first_density ? port_system.first_density() : 0;
 }
 
-/* the window's outside for an inside of that size, its corner at 0, 0 or before it by the
-   width of the frame, which is thicker on a denser display */
+/* Gives the window's outer rectangle, frame included, for an inside of this size with its
+   corner at 0, 0. The frame reaches past the inside, so left and top can be negative.
+   The frame is thicker on a denser display. */
 static struct port_system_rect port_system_outer(unsigned width, unsigned height)
 {
 	struct port_system_rect rect = {0, 0, (int32_t)width, (int32_t)height};
@@ -179,6 +183,118 @@ static void port_system_ask(unsigned width, unsigned height)
 	port_system_sizes.tries = 0;
 }
 
+/* Centre one dimension, keeping the left or top edge in reach if the window is too large. */
+static int32_t port_system_centred(int32_t start, int32_t end, int32_t size)
+{
+	const int32_t spare = end - start - size;
+	return spare > 0 ? start + spare / 2 : start;
+}
+
+/* ---- the focus after full screen, under Wine ---- */
+
+/* Under Wine the desktop draws the window's frame. GNOME hides a window that asks for one until the frame is made, and
+   gives the keyboard's focus to the window that was used last before it, which is another program's. So the focus
+   keeper, a window of one pixel in the middle of the game's, is shown first and is that window. As it goes, GNOME gives
+   the focus to the game's window for the same reason. That has to be after the frame is made, and a busy desktop can take
+   more than a second to come to it. So the keeper stays for some milliseconds after a sign. */
+#define PORT_SYSTEM_MINIMISED_MS 300u /* the game's window is minimised: so Wine tells that GNOME has hidden it */
+#define PORT_SYSTEM_IN_FRONT_MS 1200u /* the keeper is in front: GNOME has come to it, but perhaps not to the frame */
+#define PORT_SYSTEM_KEEPER_MS 5000u   /* no sign yet: after the keeper was shown */
+static struct
+{
+	void *window;
+	int at_work;
+	uint32_t goes_in, since; /* it goes GOES_IN milliseconds after SINCE */
+} port_system_keeper;
+
+/* Makes the keeper, hidden, in the middle of WINDOW. */
+static void port_system_make_keeper(const struct port_system_rect *window)
+{
+	if (!port_system_keeper.window)
+		port_system_keeper.window = port_system.create(PORT_SYSTEM_NO_BUTTON, "STATIC", "", PORT_SYSTEM_POPUP,
+			port_system_centred(window->left, window->right, 1), port_system_centred(window->top, window->bottom, 1), 1, 1,
+			NULL, NULL, port_system.module(NULL), NULL);
+}
+
+/* Shows the keeper before the window with the focus gets its frame. */
+static void port_system_begin_keeping(void)
+{
+	if (!port_system_keeper.window)
+		return;
+	port_system.show_window(port_system_keeper.window, PORT_SYSTEM_SHOW);
+	port_system.to_front(port_system_window); /* for Wine: when the keeper is in front again, it is the desktop's doing */
+	port_system_keeper.at_work = 1;
+	port_system_keeper.goes_in = PORT_SYSTEM_KEEPER_MS;
+	port_system_keeper.since = port_system_now();
+}
+
+/* A sign was seen, after which the keeper goes in GOES_IN milliseconds. A weaker one than the last does not count. */
+static void port_system_keeper_sign(uint32_t goes_in)
+{
+	if (goes_in >= port_system_keeper.goes_in)
+		return;
+	port_system_keeper.goes_in = goes_in;
+	port_system_keeper.since = port_system_now();
+}
+
+/* Lets the keeper go when its time has come. Until then the game's window is in front for Wine, which is enough for the
+   keys to reach it: Wine gives them to that one, whichever of the program's windows has the desktop's focus. */
+static void port_system_keep_focus(void)
+{
+	if (!port_system_keeper.at_work || port_system.iconic(port_system_window))
+		return;
+	if (port_system.front() == port_system_keeper.window)
+	{
+		port_system_keeper_sign(PORT_SYSTEM_IN_FRONT_MS);
+		port_system.to_front(port_system_window);
+	}
+	if (port_system_now() - port_system_keeper.since < port_system_keeper.goes_in)
+		return;
+	port_system_keeper.at_work = 0;
+	port_system.show_window(port_system_keeper.window, PORT_SYSTEM_HIDE);
+	if (port_system_keeper.goes_in != PORT_SYSTEM_MINIMISED_MS)
+		port_system_doubt_hold(); /* the frame may have been made meanwhile, without a word */
+}
+
+/* A window that was maximised before full screen is so again after it. GNOME forgets that when it makes the frame later,
+   so under Wine it is asked for again until some time after that. */
+#define PORT_SYSTEM_MAXIMISE_MS 700u /* no longer, or it would overrule the player */
+#define PORT_SYSTEM_MAXIMISE_AGAIN_MS 250u
+static struct
+{
+	int wanted;
+	uint32_t since, asked_at;
+} port_system_maximise;
+
+static void port_system_maximise_again(void)
+{
+	port_system.set_placement(port_system_window, &port_system_full.placement);
+	port_system_maximise.asked_at = port_system_now();
+}
+
+static void port_system_keep_maximised(void)
+{
+	const uint32_t now = port_system_now();
+	struct port_system_placement placement;
+	if (!port_system_maximise.wanted)
+		return;
+	if (port_system_keeper.at_work)
+		port_system_maximise.since = now;
+	if (port_system_full.on || now - port_system_maximise.since >= PORT_SYSTEM_MAXIMISE_MS)
+	{
+		port_system_maximise.wanted = 0;
+		return;
+	}
+	if (now - port_system_maximise.asked_at < PORT_SYSTEM_MAXIMISE_AGAIN_MS || port_system.iconic(port_system_window))
+		return;
+	memset(&placement, 0, sizeof(placement));
+	placement.size = sizeof(placement);
+	if (port_system.get_placement(port_system_window, &placement) && placement.show != PORT_SYSTEM_SHOWN_MAXIMISED)
+		port_system_maximise_again();
+}
+
+/* ---- the player's size ---- */
+
 /* Remember a change in the window's inside size as the player's choice
    when we can measure the main display. Otherwise keep the previous size
    and check for a retry. Ignore changes while minimized or in full screen.
@@ -186,6 +302,8 @@ static void port_system_ask(unsigned width, unsigned height)
 void port_system_size_came(uintptr_t kind)
 {
 	struct port_system_rect inside, display;
+	if (kind == PORT_SYSTEM_MINIMISED)
+		port_system_keeper_sign(PORT_SYSTEM_MINIMISED_MS);
 	if (port_system_sizes.asking || port_system_full.on || kind == PORT_SYSTEM_MINIMISED || !port_system_window)
 		return;
 	if (!port_system_main_display(&display))
@@ -200,7 +318,8 @@ void port_system_size_came(uintptr_t kind)
 	}
 }
 
-/* the window put at the size it should have, its place kept */
+/* Gives the window the remembered inside size without moving it, then checks whether
+   the system cut that size. */
 static void port_system_give_size(void)
 {
 	const struct port_system_rect outer = port_system_outer(port_system_sizes.width, port_system_sizes.height);
@@ -211,7 +330,8 @@ static void port_system_give_size(void)
 	port_system_check_asked();
 }
 
-/* the size that the system cut asked for again, once the display reads a size */
+/* Asks once more for a size that the system cut, once the main display can be measured.
+   Does nothing if no retry is due, in full screen or while minimized. */
 static void port_system_ask_again(void)
 {
 	struct port_system_rect display;
@@ -246,13 +366,6 @@ void port_system_size(unsigned *width, unsigned *height)
 		*width = (unsigned)(inside.right - inside.left);
 		*height = (unsigned)(inside.bottom - inside.top);
 	}
-}
-
-/* Centre one dimension, keeping the left or top edge in reach if the window is too large. */
-static int32_t port_system_centred(int32_t start, int32_t end, int32_t size)
-{
-	const int32_t spare = end - start - size;
-	return spare > 0 ? start + spare / 2 : start;
 }
 
 /* Creates and shows the window at its initial size, centered in the main display's work area when it fits. */
@@ -404,8 +517,10 @@ static void port_system_back_density(void)
 	port_system.set_placement(port_system_window, &port_system_full.placement);
 }
 
-/* a place in the middle of a display's work area, its title bar in reach;
-   0 when all of it is in there as it is */
+/* Centers the window rectangle in a display's work area if any part of it lies outside.
+   Keeps its size. A side longer than the area starts at the left or top edge, so the
+   title bar stays in reach. Returns 1 if the rectangle changed, or 0 if all of it was
+   inside already. */
 static int port_system_bring_in(struct port_system_rect *at, const struct port_system_rect *work)
 {
 	const int32_t width = at->right - at->left, height = at->bottom - at->top;
@@ -418,9 +533,10 @@ static int port_system_bring_in(struct port_system_rect *at, const struct port_s
 	return 1;
 }
 
-/* Brings an off-screen window into the nearest work area on leaving full screen.
+/* On leaving full screen, moves a window that reaches outside the nearest work area into its middle.
    Keeps the player's position if the window is visible on the original display with unchanged bounds.
-   For a maximized window it also checks the position the restore button will give it. */
+   For a maximized window it checks the position the restore button will give it, and the window's own
+   only if no display shows it. */
 static void port_system_find_place(void)
 {
 	struct port_system_monitor monitor;
@@ -444,41 +560,6 @@ static void port_system_find_place(void)
 			PORT_SYSTEM_KEEP_ORDER | PORT_SYSTEM_NO_ACTIVATE);
 }
 
-/* Under Wine the desktop draws the window's frame. As GNOME puts one on the window that has the keyboard's focus, it
-   takes that window for gone and gives the focus to the next one, which is another program's. So the focus keeper, a
-   window of one pixel in the middle of the game's, has the focus while the frame is put on. */
-static void *port_system_focus_keeper;
-
-/* Makes the keeper, hidden, as full screen begins: it has to be there when the focus is lent. */
-static void port_system_make_focus_keeper(const struct port_system_rect *window)
-{
-	if (!port_system_focus_keeper)
-		port_system_focus_keeper = port_system.create(PORT_SYSTEM_NO_BUTTON, "STATIC", "", PORT_SYSTEM_POPUP,
-			port_system_centred(window->left, window->right, 1), port_system_centred(window->top, window->bottom, 1), 1, 1,
-			NULL, NULL, port_system.module(NULL), NULL);
-}
-
-/* Before the frame: gives the focus to the keeper. Returns 0 if there is none. */
-static int port_system_lend_focus(void)
-{
-	if (!port_system_focus_keeper)
-		return 0;
-	port_system.show_window(port_system_focus_keeper, PORT_SYSTEM_SHOW);
-	port_system.to_front(port_system_focus_keeper);
-	port_system_wait(PORT_SYSTEM_DESKTOP_MS);
-	return 1;
-}
-
-/* After the frame: gives the focus back. The keeper is hidden once the game's window has it, since a window that goes
-   while it has the focus gives it to another program's too. */
-static void port_system_take_focus_back(void)
-{
-	port_system_wait(PORT_SYSTEM_DESKTOP_MS);
-	port_system.to_front(port_system_window);
-	port_system_wait(PORT_SYSTEM_DESKTOP_MS);
-	port_system.show_window(port_system_focus_keeper, PORT_SYSTEM_HIDE);
-}
-
 /* Save the window's position and size and ask Windows to cover the
    display without a frame. Return 0 if we cannot get the window's
    outer bounds or the display's bounds. Otherwise return 1 without
@@ -496,27 +577,28 @@ static int port_system_full_on(void)
 		port_system_full.placement.show == PORT_SYSTEM_SHOWN_MAXIMISED;
 	port_system_inside_kept();
 	if (port_system.wine_version)
-		port_system_make_focus_keeper(&port_system_full.outside);
+		port_system_make_keeper(&port_system_full.outside);
 	port_system_full.on = 1;
 	port_system_sizes.cut = 0;
 	port_system_full.waiting = port_system_full.changed = 0;
 	port_system_sizes.asking = 1;
 	port_system.set_long(port_system_window, PORT_SYSTEM_STYLE_INDEX,
-		(int32_t)(PORT_SYSTEM_POPUP | PORT_SYSTEM_VISIBLE));
+		(int32_t)(PORT_SYSTEM_FULL_STYLE | PORT_SYSTEM_VISIBLE));
 	port_system.place(port_system_window, NULL, whole.left, whole.top, whole.right - whole.left,
 		whole.bottom - whole.top, PORT_SYSTEM_FRAME_CHANGED);
 	port_system_sizes.asking = 0;
 	return 1;
 }
 
-/* and back: with its frame, at the size and place it had, maximised if it was */
+/* Leaves full screen: gives the window its frame, size and place back, and maximizes it
+   again if it was. Then fits the size to a changed display density, brings the window onto
+   a display that is still there and checks whether the system cut the size. */
 static void port_system_full_off(void)
 {
 	const struct port_system_rect *outside = &port_system_full.outside;
 	const int width = outside->right - outside->left, height = outside->bottom - outside->top;
 	/* asked before the first change, since the desktop may move the focus at each */
 	const int had_focus = port_system.wine_version && port_system.focus() == port_system_window;
-	int lent = 0;
 	port_system_full.on = 0;
 	port_system_sizes.tries = 0;
 	port_system_sizes.asking = 1;
@@ -526,19 +608,22 @@ static void port_system_full_off(void)
 	if (port_system.wine_version)
 	{
 		port_system_wait(PORT_SYSTEM_DESKTOP_MS);
-		lent = had_focus && port_system_lend_focus();
+		if (had_focus)
+			port_system_begin_keeping();
 	}
 	port_system.set_long(port_system_window, PORT_SYSTEM_STYLE_INDEX,
 		(int32_t)(PORT_SYSTEM_STYLE | PORT_SYSTEM_VISIBLE));
 	port_system.place(port_system_window, NULL, outside->left, outside->top, width, height,
 		PORT_SYSTEM_FRAME_CHANGED | PORT_SYSTEM_KEEP_ORDER);
-	if (lent)
-		port_system_take_focus_back();
 	/* a maximised one is maximised again, and keeps the size and place
 	   it had before that for its restore button; either way it must
 	   be on a display that is still there */
 	if (port_system_full.was_maximised)
-		port_system.set_placement(port_system_window, &port_system_full.placement);
+	{
+		port_system_maximise_again();
+		port_system_maximise.wanted = port_system.wine_version != NULL;
+		port_system_maximise.since = port_system_maximise.asked_at;
+	}
 	port_system_back_density();
 	port_system_find_place();
 	port_system_sizes.asking = 0;
@@ -565,6 +650,8 @@ int port_system_fullscreen_here(int on)
 
 void port_system_place_turn(void)
 {
+	port_system_keep_maximised(); /* first, since its time begins as the focus keeper goes */
+	port_system_keep_focus();
 	if (port_system_full.on)
 		port_system_keep_full();
 	else

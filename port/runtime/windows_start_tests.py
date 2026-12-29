@@ -1,5 +1,6 @@
 """port/runtime/windows_start_tests.py: the tests of the port's Windows start (windows/start.c and the part for each of
-Windows's two C libraries), for windows_tests.py.
+Windows's two C libraries), for windows_tests.py. It also tests what a player starts the game with (launch_windows.c and
+play.cmd), and the helper that runs a Windows program for a set time (windows/run_program.py).
 
 Start with programs(), which builds the four test programs. StartProgram.run() runs the tests for one program.
 Its run_launched() method covers the ways a player starts the game.
@@ -74,7 +75,9 @@ NEW_THREAD_SAID = re.compile(r"^(main|new) thread (0x[0-9a-f]{8}) word (0x[0-9a-
 
 # ---------------------------------------------------------------------------
 # The modes: (the mode, its settings, the exit status, the lines the output must have in this order, the lines it must not
-# have, what the standard error must have: a text, or a list of texts and of patterns that one of its lines must match)
+# have, what the standard error must have: a text, or a list of texts and of patterns that one of its lines must match).
+# Status 3 is the end of a crash and of abort, 5 the end by the time limit. In "timed-return" and "end" the same numbers
+# are the program's own, as every other small one is.
 RUNS = [
     ("", {}, 7,
      ["checks failed: 0", "exit-time atexit registered after on_exit", "exit-time on_exit status 7 data ok",
@@ -690,18 +693,17 @@ ALONE_RUNS = [
     ("by another build's play.cmd", "halo2-port.exe", True, {"HALO2_PORT_START_FILE": "port build: another"}, False, "play-fine",
      "other build"),
 ]
-# the same program behind play.cmd (port/runtime/windows/play.cmd), run by
-# Wine's command interpreter, one after another in one folder up to a None and
-# in the next folder after it, the folders side by side: (the start, the mode,
-# the status it ends with where the mode does not say it, play.cmd's own status, the words
-# it must say, words it must not say, whether a crash is in log.txt
-# afterwards, and whether log-before.txt must hold one). Before PLAY_CLOSED's the folder
-# is as a player leaves it who closed the text window while it told them what
-# is wrong with their files: that log is no game's, and the crash's stays.
-# Before PLAY_HELD's another program opens log-before.txt for a second. In
-# the folders after PLAY_BARE the program has no launch_windows.c in
-# it, so the status is that of a program that Windows did not let begin, or of
-# an older one
+# The runs of the same program behind play.cmd (port/runtime/windows/play.cmd), by Wine's command interpreter. Each row
+# has: the start, the mode, the status the program is to end with (0 where the mode has its own), play.cmd's own status,
+# the words it must say, the words it must not say, whether a crash is in log.txt afterwards, and whether log-before.txt
+# must hold one.
+# The rows up to a None or PLAY_BARE run one after another in one folder, the rows after it in the next. The folders run
+# side by side.
+# After PLAY_BARE the program has no launch_windows.c in it. Its status is then that of a program that Windows did not let
+# begin, or of an older one.
+# Before the row of PLAY_CLOSED the folder is made as a player leaves it who closed the text window while it told them
+# what is wrong with their files. That log is no game's, and the crash's log stays.
+# Before the row of PLAY_HELD another program opens log-before.txt for a second.
 PLAY_HELP = "To ask for help, "
 PLAY_STOPPED = "The game had shown no new picture for a while"
 PLAY_CLOSED = "closed while it spoke"
@@ -797,10 +799,10 @@ def without_port_settings(env):
 
 
 def start_file_problems(launching, bare, library, wine, env):
-    """play.cmd, with the start-up test as the game's program: PLAY_RUNS,
-    one command file for each folder. LAUNCHING is the program with
-    launch_windows.c in it, BARE the one without. (each run's name with what
-    was wrong with it, the log's text)"""
+    """Runs play.cmd for each row of PLAY_RUNS, with the start-up test as
+    the game's program. Returns (each run's name with what was wrong with it,
+    the log's text). One command file makes all the runs of a folder.
+    LAUNCHING is the program with launch_windows.c in it, BARE the one without."""
     start = (tools.ROOT / "port" / "runtime" / "windows" / "play.cmd").read_bytes().replace(b"\n", b"\r\n")
     run_env = without_port_settings(env)
     run_env.update(HALO2_PORT_TEST_LIBRARY=library, LC_ALL="C.UTF-8")
@@ -890,7 +892,7 @@ def second_start_problems(exe, library, wine, env):
     said, first_said = second.stdout.decode(errors="replace"), (folder / "first.out").read_text(errors="replace")
     log.append("$ (under Wine) a second start\n%s\n%s" % (said, first_said))
     wrong = [] if (first_status, second.returncode) == (0, 1) else ["status %s and %s, not 0 and 1" % (first_status, second.returncode)]
-    if "A game started from this folder still runs." not in said:
+    if "A game started from this folder still runs, on this PC or on another one" not in said:
         wrong.append("the second start does not say why it ends")
     if "The game ended by itself." not in first_said:
         wrong.append("the first game did not end by itself")
@@ -900,8 +902,9 @@ def second_start_problems(exe, library, wine, env):
 
 
 def runner_problems(exe, library, env):
-    """RUNNER_RUNS with this program: (each run's name with what was
-    wrong with it, the log's text)"""
+    """Lets run_program.py start and end this program for each row of
+    RUNNER_RUNS. Returns (each run's name with what was wrong with it, the
+    log's text)."""
     spec = importlib.util.spec_from_file_location("port_run_program", tools.ROOT / "port" / "runtime" / RUNNER)
     runner = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(runner)
@@ -1017,8 +1020,9 @@ class StartProgram:
             self.part.say("  FAIL %s: %s" % (name, "; ".join(problems)), True)
 
     def start(self, command, out_path, env, presses=None, **keys):
-        """(the output, the standard error, the status, how many keys were typed). presses: the line to wait for and
-        how many times a key is typed then; keys: which one and when (run_under_wine_terminal)"""
+        """Runs a command under Wine to its end. Returns (the output, the standard error, the status, how many keys were
+        typed). presses: the line to wait for and how many times a key is typed then; keys: which one and when
+        (run_under_wine_terminal)"""
         if presses:
             output, code, typed = tools.run_under_wine_terminal(command, self.part.log, out_path, *presses, env=env, **keys)
         else:
@@ -1106,7 +1110,8 @@ class StartProgram:
 
 
 def programs(build, part):
-    """The four programs; what does not build is said in the part. The library of the "library-" runs lies beside them."""
+    """Builds and returns the four programs. What does not build is said in the part, and so is each line of
+    launch_windows.c that is too wide for a text window. The library of the "library-" runs lies beside them."""
     made = []
     for line in wide_lines():
         part.say("  FAIL the start-up, launch_windows.c: too wide for a text window: %s" % line, True)

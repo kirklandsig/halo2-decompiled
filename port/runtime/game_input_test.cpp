@@ -7,7 +7,9 @@
    stands in for a gamepad, so each check runs the game's code from a host
    event to the state the game's menus and players read (input_current_buttons_and_sticks),
    and from the game's rumble request to the runtime and on to the device.
-   Last, what the game is told as a fourth gamepad joins the keyboard's port.
+   Then it checks what the game is told as a fourth gamepad joins the
+   keyboard's port, and last the type of a gamepad that is plugged in once the
+   player has asked for the slim kind.
    The game file includes <string.h>, so this test needs the compiler
    layer's C headers. */
 
@@ -22,7 +24,8 @@ extern "C" int __cdecl close(int fd);
 
 /* what input_gamepads.cpp needs from the rest of the game: the device
    changes go to input_on_gamepad_change (recorded here), the rumble test reads the
-   game options and game time, and the player slots' vibration setting */
+   game options and game time, and the player slots' vibration setting.
+   In g_changes bit N is a removal on port N, and bit 12 + N an insertion */
 static dword g_changes;
 void input_on_gamepad_change(dword device_changes)
 {

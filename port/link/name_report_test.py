@@ -229,6 +229,7 @@ def check_links_lines(folder, program):
         "".join("port link: frame %s\n" % at for at in (middle, outer, "0xee906cb9"))
     words = "port runtime: the game crashed: a bad address (signal 11), a read of 0x00000010, at %s; callers %s\n" % (inside, middle)
     second = link.replace(inside, place("made_start", 1, LINUX_CODE))
+    # Each crash takes five lines: an empty one, the crash, its function and two callers.
     for what, text, crashes in (("alone", link, 1),
                                 ("behind the runtime's line", words + link, 1),
                                 ("of two games", words + link + second, 2)):
@@ -266,7 +267,7 @@ def check_standstill(folder, program, code):
 
 
 def check_named_from_elsewhere(folder, linux, windows):
-    """The program by a name that counts from the folder the helper is in, which is not the repository's."""
+    """Check that PROGRAM can be a path relative to the current folder, also outside the repository's root."""
     before = os.getcwd()
     os.chdir(folder)
     try:

@@ -149,9 +149,12 @@ static void catch_up(struct talker *t, unsigned frames)
     t->next_cut = quiet ? voice_join : voice_speech_cut_interval;
 }
 
-/* The queue is dry. In the middle of a word its last 10 ms are played
-   backwards as they fade, so that the sound neither stops at a step nor
-   says anything new. */
+/* Ends a talk whose queue ran dry in the block that starts at NOW, and empties
+   the queue. If the last 20 ms were speech, a word broke off. Then the next
+   lead grows, and the last 10 ms go into TAIL to be played backwards as they
+   fade, so that the sound neither stops at a step nor says anything new. After
+   a quiet ending the next lead shrinks. The ring keeps samples that have been
+   played, so the last 20 ms are there even if the queue held less. */
 static void run_dry(struct talker *t, uint64_t now)
 {
     t->broken = spoken(t, loudness(t, t->held + voice_capacity - voice_block, voice_block));
@@ -325,9 +328,10 @@ static unsigned mix_tail(struct talker *t, struct sound_pair *rendered, unsigned
     return from + count;
 }
 
-/* The frame of this block in which a talker that waits begins, FRAMES when
-   it goes on waiting: once it holds its lead, or once its first sample has
-   waited that long. */
+/* Starts a waiting talker once it holds its lead, or once its first sample has
+   waited that long. Gives the frame of this block at which it begins, or FRAMES
+   if it goes on waiting. If its last talk broke off in the middle of a word, the
+   new sound fades in over 5 ms. */
 static unsigned start_when_ready(struct talker *t, uint64_t now, unsigned frames)
 {
     unsigned from = 0, lead = voice_lead_least + t->extra_lead_samples;

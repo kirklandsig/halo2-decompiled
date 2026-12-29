@@ -22,7 +22,8 @@ otherwise. On rejection it selects the denial effect. Each can be an effect, a s
 nothing.
 
 `light_fixture_place_from_scenario` copies the color, intensity, falloff angle and cutoff angle
-in order. The color starts at `0x3c` in the placement and `0x1cc` in the fixture. The callback
-does no group lookup.
+in order. The color starts at `0x3c` in the placement and `0x1cc` in the fixture. The groups
+for power and position come from `device_apply_scenario_placement`, which runs first for every
+device.
 
 [device_control.cpp](../../src/device_control.cpp) · [scenario_light_fixtures.cpp](../../src/scenario_light_fixtures.cpp)

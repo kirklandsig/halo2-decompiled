@@ -11,7 +11,7 @@ from winplay.geometry import BoxParts, cross, flat, volume_centre, volume_local
 from winplay.player.common import LEVEL_CELL
 
 SEARCH_REACH = 48               # the grid reaches so many cells each way from the first
-SEARCH_DOUBT = 2.0              # extra cost per distinct failed approach on the wide grid
+SEARCH_DOUBT = 2.0              # extra cost per failed approach on the wide grid, or of a diagonal one on the fine grid
 SEARCH_SIDES = 3                # failed approaches needed to mark an unvisited place solid on the wide grid
 SEARCH_MARGIN = 0.5             # inset for goal cell centres, capped at a quarter of each box dimension
 GOAL_HEIGHT_MARGIN = 0.1        # vertical inset from the bottom and top of the box
@@ -25,8 +25,10 @@ STEPS = ((1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (-1, 1), (-1, -1), (1, -1))
 
 class WaySearch:
     """The grid the player uses to find a way into a trigger volume by trying steps from place to place.
-    ORIGIN centers the starting cell. AVOID excludes circles. NEAR extends the search radius beyond the box's
-    horizontal half-diagonal. EVERY_SIDE requires failed approaches from all visited neighbors at nearby heights."""
+    ORIGIN centers the starting cell. AVOID excludes circles. NEAR limits the grid to cells no farther than this from
+    the circle around the box. None sets no such limit. EVERY_SIDE takes a place for solid only after failed approaches
+    from all visited neighbors at nearby heights. searching.py makes two grids: the wide one with neither NEAR nor
+    EVERY_SIDE, and the fine one with both."""
 
     def __init__(self, origin, position, forward, up, extents, cell=LEVEL_CELL, reach=SEARCH_REACH, floor=FLOOR_HIGH,
                  near=None, climb=SEARCH_CLIMB, every_side=False, avoid=()):
@@ -49,6 +51,7 @@ class WaySearch:
         self.low = self.high = 0.0  # the unit's height below and above the first floor's, at most
         self.goals = self.goal_cells()
         self.floors = self.goal_floors()
+        # the lowest and the highest floor that an unexplored step may lead to
         self.span = (min([0] + self.floors) - 1, max([0] + self.floors) + 1)
 
     # ---- the grid

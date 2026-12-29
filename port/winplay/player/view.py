@@ -57,7 +57,8 @@ class ViewAnswer(LookTests, Spiral, Reverts):
             part.fresh(self)
 
     def begin_tests(self, phase, second):
-        """From the first look test on, at the start and after a set back."""
+        """Go to PHASE with no look test answered, no push out and no walk made.
+        Used at the start and after a set back. The next push may come from run second SECOND on."""
         self.phase = phase          # waiting, look, try, walk, device or level
                                     # device also runs the volume and level answers. A saved game uses level directly.
         self.answers = 0            # look tests answered
@@ -74,7 +75,7 @@ class ViewAnswer(LookTests, Spiral, Reverts):
         return [ViewRead(s, v[p], v[d]) for i, (s, v) in enumerate(samples) if a <= s <= b and self.keeper.ok(i)]
 
     def newest(self, samples, after=None):
-        """The newest such read, not older than AFTER, or None."""
+        """The newest read of the player's own view as a ViewRead, not older than AFTER, or None."""
         p, d = self.camera
         self.keeper.update(samples)
         for i in range(len(samples) - 1, -1, -1):
@@ -151,8 +152,9 @@ class ViewAnswer(LookTests, Spiral, Reverts):
             answer.problem = "the %s answer stopped at run second %.0f: %s" % (name, second, told_fault(e))
 
     def play_resumed(self, pad, now, second, samples):
-        """A run from a kept save: nothing until the first script is over and the level is there, then the level answer
-        alone."""
+        """Play a run from a kept save: nothing until the first script is over and the level is there, then the level answer
+        alone. The level is known by its count of trigger volumes. A level that is not the way file's is accepted once it
+        has been there for RESUME_OTHER seconds. ways_here() then takes up the way file for it, if there is one."""
         level = self.level
         if self.phase == "waiting":
             count = level.watch_value(VOLUME_COUNT_SPEC)

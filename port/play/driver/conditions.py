@@ -21,7 +21,9 @@ def device_value(reads, n):
 
 class Conditions:
     """Checks whether a condition ends the current step and returns the reason, or None to keep waiting.
-    holds dispatches a (name, arguments...) condition to its until_ method."""
+    holds dispatches a (name, arguments...) condition to its until_ method.
+    After "again", "lost" or "dropped" the wait starts again at its first step. After any other condition it goes on
+    (LaterPlay.step_ends)."""
 
     def holds(self, condition, at):
         name, *numbers = condition
@@ -70,6 +72,7 @@ class Conditions:
         return "%d ticks waited" % (at.tick - at.since) if at.tick - at.since >= n else None
 
     def until_presses(self, at, n):
+        """Whether the button was held at least n times at this step's control, the last time more than 45 ticks ago."""
         use = self.s.get("later_use") or {}
         return "%d presses" % use["all"] if use.get("t", -1) >= at.since and use["all"] >= n and \
                 at.tick - self.s.get("used_at", at.tick) > 45 else None

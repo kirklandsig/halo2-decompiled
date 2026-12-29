@@ -49,13 +49,14 @@ FIRST_TICKS = 150               # ticks a pickup already underway takes priority
 
 # Where the level keeps the unit
 STILL_STEPS = ("hold", "aboard")    # these steps of a level's list keep it where it is, or on what carries it,
-FIRM_FLOOR = ("hall9",)         # but at this goal it waits for a lift on a floor that does not move, and may go for a weapon
+FIRM_FLOOR = ("hall9",)         # but at this goal it waits for a lift on a floor that does not move, and may go for a weapon;
+UNSEEN = ("last12",)            # and at this one the place it is to keep to is out of everybody's sight: the same
 WALK_STEPS = (None, "wait", "stand")    # at these it may walk to something
 BODY_APART = 0.7                # an enemy's body so far from the place the game notes for it: something carries it along
 HELD_RANGE = 14.0               # kept still it cannot go to cover, and fires at an enemy as far off as this;
 STRIKE_RANGE = 2.2              # with nothing to fire it strikes at one so near
 
-Weapon = collections.namedtuple("Weapon", "handle place left")     # one that lies about, and the rounds left in it
+Weapon = collections.namedtuple("Weapon", "handle place left")     # one that lies about. left: its rounds, or hundredths of its charge
 
 
 # ---- what lies about
@@ -85,8 +86,14 @@ def lying(driver, reads):
 # ---- which one to go to
 
 def lately(went, handle, tick):
-    """Whether one was gone to a short while ago."""
+    """Whether the object HANDLE was gone to or given up less than GO_AGAIN ticks ago. WENT maps a handle to that tick."""
     return 0 <= tick - went.get(handle, -GO_AGAIN) < GO_AGAIN
+
+
+def drop_later(went, tick):
+    """Drop what was gone to at a later tick: the level was set back since, and it lies there again."""
+    for handle in [handle for handle, at in went.items() if at > tick]:
+        del went[handle]
 
 
 def beside(place, pos):
@@ -154,9 +161,9 @@ def better_in_hand(driver):
 # ---- where the unit is, and who is there
 
 def step_of(driver, goal):
-    """The first word of the step, "stand" for a "hold" on a FIRM_FLOOR, None at a volume."""
+    """The first word of the step, "stand" for a "hold" on a FIRM_FLOOR or a "keep" to a place UNSEEN, None at a volume."""
     what, *_ = step_at(driver, goal) or (None,)
-    return "stand" if what == "hold" and goal in FIRM_FLOOR else what
+    return "stand" if what == "hold" and goal in FIRM_FLOOR or what == "keep" and goal in UNSEEN else what
 
 
 def forget_trail(driver):
@@ -181,7 +188,8 @@ def carried(driver, reads):
 
 
 def since_when(s, key, handle, tick):
-    """The tick from which the unit has been on its way to one."""
+    """Return the tick since when the unit has been on its way to the object HANDLE, and keep it in s[KEY].
+    The count restarts at TICK for another object, or when the game time has gone back."""
     last, since = s.get(key) or (None, tick)
     if last != handle or since > tick:
         since = tick
@@ -199,7 +207,8 @@ def no_nearer(walk, far, tick):
 
 
 class Arms(Rule):
-    """The driver's look round, and when it counts as dry."""
+    """Finds a weapon for the driver, takes the unit to it and fits its fights to the ammunition that is left.
+    The unit is dry when the weapon in hand reads empty and no rounds are known in the other."""
 
     USES = ("alone", "calm", "dry", "enemy", "fight", "later_go", "later_level", "later_safe", "later_sample", "later_walk",
             "left_in", "log", "make_of", "memory", "middle_line", "middle_of_actor", "pool", "push", "restored",
@@ -222,6 +231,7 @@ class Arms(Rule):
             s["actors"] = carried(self, reads)
             self.follow_on_deck(reads)
         if s.get("later") and tick is not None and pos is not None and "play" in s:
+            drop_later(s.setdefault("loose_went", {}), tick)
             now, other = s.get("rounds") or (None, None)
             have = (now or 0) + (other or 0)
             if now is not None and not s.get("take") and (have <= ROUNDS_LOOK or one_only(self, tick, pos)) and \
@@ -248,7 +258,7 @@ class Arms(Rule):
         tried = s["loose_tried"] = {} if have else dict(
             (h, t) for h, t in s.get("loose_tried", {}).items() if 0 <= tick - t < GO_AGAIN)
         last = s.get("loose")
-        w = choice(found, pos, s.setdefault("loose_went", {}), tick, last.handle if last else None, have)
+        w = choice(found, pos, s["loose_went"], tick, last.handle if last else None, have)
         if w and w.handle not in tried and len(tried) >= VAIN_MOST:
             w = None
         elif w:
@@ -331,6 +341,8 @@ class Arms(Rule):
         # Plan a route to the chosen weapon if the unit cannot walk straight to it. take handles direct pickups.
         # Keep the usual walk when the level requires the unit to stand still, use something or board a car
         # within reach. boarding.py records the start of a boarding attempt in car_since.
+        # The key ("foe", handle) makes the driver treat the way as one to an enemy. Every third time such a way
+        # proves shut, the driver notes the handle in later_left, and the weapon is given up here.
         s, step = self.s, step_of(self, goal)
         w = s.get("loose")
         if w and (step in WALK_STEPS or step == "board" and not s.get("car_since")) and \
@@ -377,8 +389,9 @@ class Arms(Rule):
         return super().shield(seconds, tick, pos, fw)
 
     def restored(self, seconds, tick, pos):
-        # (the driver stands long at a checkpoint it is set back to for the second time; with so few rounds only for its shield,
-        # for what lies near is taken away meanwhile)
+        # With few rounds left, stand at a checkpoint only for the shield.
+        # From the second set back to a save on, the driver stands at least STAND_MORE ticks.
+        # What lies near is taken away meanwhile.
         table = self.parts.set_backs
         usual = table.STAND_MORE
         if few(self):

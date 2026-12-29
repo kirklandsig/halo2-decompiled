@@ -15,8 +15,8 @@
 #include "sound_effects_image.h"
 
 long sound_filter_eq_gain_coefficient(real decibels);
-void program_oscillators(LPDIRECTSOUNDSTREAM, bool, bool, bool);
-void program_envelope(LPDIRECTSOUNDSTREAM, real, real);
+void program_oscillators(LPDIRECTSOUNDSTREAM stream, bool pitch, bool combined, bool extremes);
+void program_envelope(LPDIRECTSOUNDSTREAM stream, real attack_seconds, real release_seconds);
 void program_voice_room(LPDIRECTSOUNDBUFFER);
 void sound_driver_set_reverb(long effect, const s_sound_driver_reverb *room);
 void program_velocity(LPDIRECTSOUNDSTREAM, real, real, real);
@@ -63,8 +63,10 @@ static void submit(LPDIRECTSOUNDSTREAM s, short *data, DWORD bytes)
     CHECK(stream.Process, SUCCEEDED(s->Process(&p, NULL)));
 }
 
-/* A filter's words: 1,200 and 6,000 Hz, with the gains that MODE takes. ENDPOINTS:
-   frequencies and a gain beyond the ends of what the game's writers give. */
+/* Returns a filter's settings as the device takes them: 1,200 and 6,000 Hz, the gains that
+   MODE takes, and 2 for the equalizer's quality, which runs from 0 to 7. With ENDPOINTS the
+   quality is 7, and the frequencies and a gain are beyond the ends of what the game's
+   writers give. */
 static DSFILTERDESC description(DWORD mode, bool endpoints = false)
 {
     DSFILTERDESC d = {mode, endpoints ? 7ul : 2ul};
@@ -81,21 +83,26 @@ static DSFILTERDESC description(DWORD mode, bool endpoints = false)
    rings on after the last sample, and one that two streams share. */
 static void filters()
 {
-    const DWORD modes[] = {DSFILTER_MODE_BYPASS, DSFILTER_MODE_DLS2, DSFILTER_MODE_PARAMEQ,
-                           DSFILTER_MODE_MULTI, DSFILTER_MODE_DLS2};
-    const char *names[] = {"bypass", "lowpass", "equalizer", "combined", "filter_limits"};
-    for (unsigned i = 0; i < 5; ++i) {
-        unsigned channels = modes[i] == DSFILTER_MODE_MULTI ? 1 : 2;
+    struct filter_case { DWORD mode; const char *name; bool endpoints; };
+    const filter_case cases[] = {
+        {DSFILTER_MODE_BYPASS, "bypass", false},
+        {DSFILTER_MODE_DLS2, "lowpass", false},
+        {DSFILTER_MODE_PARAMEQ, "equalizer", false},
+        {DSFILTER_MODE_MULTI, "combined", false},
+        {DSFILTER_MODE_DLS2, "filter_limits", true}
+    };
+    for (const filter_case &test : cases) {
+        unsigned channels = test.mode == DSFILTER_MODE_MULTI ? 1 : 2;
         WAVEFORMATEX wave = pcm(channels);
         short data[192] = {};
         data[0] = 12000;
         if (channels == 2)
             data[9] = -8000;
-        DSFILTERDESC d = description(modes[i], i == 4);
+        DSFILTERDESC d = description(test.mode, test.endpoints);
         LPDIRECTSOUNDSTREAM s = open_stream(device, &wave, 1);
         s->SetFilter(&d);
         submit(s, data, 96 * wave.nBlockAlign);
-        render(names[i], 96);
+        render(test.name, 96);
         s->Release();
     }
 
@@ -158,17 +165,23 @@ static short tone(unsigned index)
    envelope through attack and release, including release during attack. */
 static void modulation()
 {
+    enum { combined_oscillator = 0, pitch_oscillator = 1 };
+    const bool with_pitch = true, without_pitch = false;
+    const bool with_combined = true, without_combined = false;
+    const bool extreme_settings = true, usual_settings = false;
+
     WAVEFORMATEX wave = pcm(1);
     static short data[8192];
     for (unsigned i = 0; i < 8192; ++i)
         data[i] = tone(i);
     LPDIRECTSOUNDSTREAM s = open_stream(device, &wave, 2);
-    program_oscillators(s, true, true, true);
-    const DSLFODESC *p = test_lfo(s, 1), *a = test_lfo(s, 0);
-    CHECK(test.depth_limits, p->dwDelay == 65535 && p->dwDelta == 1023 && p->lPitchModulation == -128 &&
-          a->dwDelta == 1023 && a->lFilterCutOffRange == -128 && a->lAmplitudeModulation == 128);
-    program_oscillators(s, true, false, false);
-    CHECK(test.pitch_settings, p->dwDelay == 3 && p->dwDelta == 512 && p->lPitchModulation == 64);
+    program_oscillators(s, with_pitch, with_combined, extreme_settings);
+    const DSLFODESC *pitch = test_lfo(s, pitch_oscillator);
+    const DSLFODESC *combined = test_lfo(s, combined_oscillator);
+    CHECK(test.depth_limits, pitch->dwDelay == 65535 && pitch->dwDelta == 1023 && pitch->lPitchModulation == -128 &&
+          combined->dwDelta == 1023 && combined->lFilterCutOffRange == -128 && combined->lAmplitudeModulation == 128);
+    program_oscillators(s, with_pitch, without_combined, usual_settings);
+    CHECK(test.pitch_settings, pitch->dwDelay == 3 && pitch->dwDelta == 512 && pitch->lPitchModulation == 64);
     submit(s, data, 257 * 2);
     submit(s, data + 257, sizeof(data) - 257 * 2);
     render("pitch_on", 2109);
@@ -176,20 +189,20 @@ static void modulation()
     render("osc_pause", 47);
     s->Pause(DSSTREAMPAUSE_RESUME);
     render("pitch_resume", 2051);
-    program_oscillators(s, false, false, false);
+    program_oscillators(s, without_pitch, without_combined, usual_settings);
     render("pitch_reset", 64);
     s->Release();
 
     s = open_stream(device, &wave, 1);
-    program_oscillators(s, true, true, false);
-    CHECK(test.combined_settings, test_lfo(s, 0)->lFilterCutOffRange == 24 &&
-          test_lfo(s, 0)->lAmplitudeModulation == -48);
+    program_oscillators(s, with_pitch, with_combined, usual_settings);
+    combined = test_lfo(s, combined_oscillator);
+    CHECK(test.combined_settings, combined->lFilterCutOffRange == 24 && combined->lAmplitudeModulation == -48);
     submit(s, data, sizeof(data));
     render("combined_oscillators", 4096);
     s->Release();
 
     s = open_stream(device, &wave, 1);
-    program_oscillators(s, false, true, false);
+    program_oscillators(s, without_pitch, with_combined, usual_settings);
     DSFILTERDESC mixed = description(DSFILTER_MODE_MULTI);
     s->SetFilter(&mixed);
     submit(s, data, sizeof(data));
@@ -213,8 +226,8 @@ static void modulation()
 
 static short alternating[] = {12000, 0};
 
-/* A source that is hidden, then behind a wall as well, then silent on the direct
-   way. */
+/* Tests the direct path of a sound. It is open while the new settings wait for the commit,
+   then obstructed, then occluded as well, then silent. */
 static void environment()
 {
     WAVEFORMATEX wave = pcm(1);
@@ -434,7 +447,7 @@ static void reverb()
     room_distance(&scene);
 }
 
-/* Accept both endpoints of the rate's tolerance interval. */
+/* Returns true if ACTUAL differs from EXPECTED by no more than TOLERANCE. */
 static constexpr bool rate_in_range(DWORD actual, DWORD expected, DWORD tolerance)
 {
     return actual >= expected - tolerance && actual <= expected + tolerance;
@@ -447,17 +460,17 @@ static_assert(rate_in_range(99, 100, 1) && rate_in_range(101, 100, 1) &&
 static void game_rates()
 {
     static const DWORD rates[] = {22050, 44100, 32000};
-    for (long format = 0; format < 3; ++format) {
+    for (long format = 0; format < NUMBEROF(rates); ++format) {
         WAVEFORMATEX wave = pcm(1);
         wave.nSamplesPerSec = rates[format];
         wave.nAvgBytesPerSec = rates[format] * 2;
         LPDIRECTSOUNDSTREAM s = open_stream(device, &wave, 1);
-        DWORD own = rates[format] * 4096, near_own = own / 10000;
+        DWORD own = rates[format] * 4096, tolerance = own / 10000;
         CHECK(test.own_rate, test_rate(s) == own);
         program_pitch(s, format, 0);
-        CHECK(test.asked_rate, rate_in_range(test_rate(s), own, near_own));
+        CHECK(test.asked_rate, rate_in_range(test_rate(s), own, tolerance));
         program_pitch(s, format, 1200);
-        CHECK(test.game_octave, rate_in_range(test_rate(s), 2 * own, 2 * near_own));
+        CHECK(test.game_octave, rate_in_range(test_rate(s), 2 * own, 2 * tolerance));
         s->Release();
     }
 }

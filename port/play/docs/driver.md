@@ -90,8 +90,15 @@ of the same meaning in the part's file.
   it. A place marked `"jump"` is taken with one push, the jump button, and the
   crouch button in the air, which reaches 1.3 up where a plain jump reaches
   1.08.
-- Where there is nothing beside the floor (`EDGES`, `NARROW`), a fight's steps
-  go only to where there is floor.
+- Where there is nothing beside the floor (`EDGES`, `NARROW`), and everywhere on the later
+  levels, a fight's steps go only to where there is floor. A blow throws the unit up to 1.6,
+  straight back or aslant. So on the later levels a step away from an enemy leaves 2.0 of floor
+  behind the unit where it can, and near an edge it goes along the edge or round the enemy.
+  Nearer than 0.8 to a fall the unit steps in from it, and it dodges to no such place.
+  The map of the floor can draw the outside of a platform like a wall. So a wall with a fall
+  within 2.0 behind it, and no floor before that, counts as a fall itself.
+- The game takes the move stick from the view as it is at each tick. While the view turns,
+  the driver sets the stick again every other tick, or a step would bend (`hold_way`).
 - On numbered goals in the fourth to seventh levels, `shut_in` watches for
   4,500 ticks inside a square 14 across. If the last checkpoint is older than
   the stay and no fight is on, the driver goes back to it by the pause screen,
@@ -100,89 +107,110 @@ of the same meaning in the part's file.
 **The shield.** Under 0.45 of it the unit goes back along the places it came by,
 to the latest where its shield was full, or to a place of `COVER` known to be
 out of sight, and stands until it is full. If it is still hit there it goes on
-to an older of those places. A lift or a fall ends the list of them, for there is
+to an older of those places. A walk back that gains no ground for 60 ticks ends where
+the unit is, and the unit fights from there. A lift or a fall ends the list of them, for there is
 no way back up. Then it walks forward again by the same places, but not to one beside a
 narrow floor of the towers, where it had slipped off, nor to the rim of the ledge before
-the fifth level's platform (`has_floor`).
+the fifth level's platform (`has_floor`). On the later levels it gives that way up where a
+fight has led it to the other side of a pit, and plans a new one.
 
 Some stretches are run instead, with no fight and no way back (`RUSH`): open ground
-where standing costs more than going on. On such a run each push of the stick takes
-over from the last one while that is still held, and the view does not turn first, so
-the unit never stands still between two looks at the game.
+where standing costs more than going on. On such a run each push of the stick takes over
+from the last one while that is still held, and the view does not turn first, so the
+unit never stands still between two looks at the game. A unit that is still hit where it
+went back to, and does no harm from there, runs on as well, for 400 ticks or until its
+shield is full again. A run that passes within 7 of the goal's cover with a low shield
+rests there first (`rests_on_run`).
 
 **After the game restores a checkpoint** the driver takes up the goals again from that
 tick. It normally waits up to 600 ticks for a full shield. On a repeat restore it waits at
 least 300 ticks and turns toward the last hit if it knows where that came from. A shield
 that falls below 0.7 during the wait ends it and cancels the turn. A unit that runs for it
-does not wait if it has 0.6 of its shield.
+does not wait if it has 0.6 of its shield. The game may have made the checkpoint in view
+of enemies. So on a repeat restore the unit goes to a place of `COVER` near it first,
+before any fight, and waits there (`cover_first`).
 
 After two repeat restores in a row that each lost fewer than 400 ticks, `early`
 drops the minimum wait. The unit can fight an enemy that sees it from 14 away
 before the first hit. On counts 5, 9, 13 and so on the driver tries the usual rules again.
 
 **When and whom it fights.** An enemy is an actor of neither the player's team nor a
-friendly one. Normally the driver looks within 9.0. It fights if the unit took a
-hit in the last 150 ticks, an enemy is within 4.0, or three enemies see the unit.
-It reads what each enemy knows (`include/props.h`). It favours nearby enemies that
-see the unit and usually keeps its target until another comes much closer.
-It leaves a target alone if four full bursts do no harm while the target stays
-in place. Where a script waits for the group to fall, the driver can try again.
-A script can also protect an enemy from death for a while: its body then stops just above
-zero. The driver passes over an enemy whose body and shield together are that low, but
-not at zero (`past_harm`).
-Within 2.2 the unit steps back, within 1.5 it strikes a blow. It throws grenades
-at groups or a strong enemy and steps from side to side under fire. The game counts the
-place of whoever sits in a vehicle or at a mounted gun from there, so for these the
-driver takes a point 0.35 below the middle of the body, which the game keeps for the
-world. In a fight it fires at them and does not go to them on foot. Only a goal that
-boards an enemy's vehicle sends the unit there (`later_rides.py`).
+friendly one. Normally the driver looks within 9.0. With a weapon whose rounds burst it
+begins from 16 away, before a group is near, and aims at the feet (`fight_reach`,
+`aims_below`). It fights if the unit took a hit in the last 150 ticks, an enemy is
+within 4.0, or three enemies see the unit. It reads what each enemy knows
+(`include/props.h`). It favours nearby enemies that see the unit and usually keeps its
+target until another comes much closer. It leaves a target alone if four full bursts do
+no harm while the target stays in place. Where a script waits for the group to fall, the
+driver can try again. A script can also protect an enemy from death for a while: its
+body then stops just above zero. The driver passes over an enemy whose body and shield
+together are that low, but not at zero (`past_harm`). Within 2.2 the unit steps back,
+within 1.5 it strikes a blow. It throws grenades at groups or a strong enemy and steps
+from side to side under fire. The game counts the place of whoever sits in a vehicle or
+at a mounted gun from there, so for these the driver takes a point 0.35 below the middle
+of the body, which the game keeps for the world. In a fight it fires at them and does
+not go to them on foot. Only a goal that boards an enemy's vehicle sends the unit there
+(`later_rides.py`).
 
 **Swarms.** From the seventh level on small creatures come by the dozen, run at the unit
 and burst on it, each for a seventh of its shield on easy. A whole swarm is one actor
 without a unit, so `swarms.py` finds the creatures among the level's objects. The unit
-fires at them lower and at arm's length too, for a blow goes over them. It throws them no
-grenade and does not go to look for them. They head straight for their target and ask
-nothing about walls (`src/swarm_creature_steering.cpp`), so in a corner they run against
-one for as long as the target is behind it. That is the original's own.
+fires at them lower and at arm's length too, for a blow goes over them. It throws them
+no grenade and does not go to look for them. It walks on past those on another floor,
+and past all of them once it has nothing left to fire (`out_of_reach`). They head
+straight for their target and ask nothing about walls
+(`src/swarm_creature_steering.cpp`), so in a corner they run against one for as long as
+the target is behind it. That is the original's own.
 
 **Aim.** How the look stick turns the view is the game's own rule
 (`src/input_gamepads.cpp`, `input_gamepad_mapping.cpp` and `player_control_read_gamepad`
-in `src/player_control_gamepad_input.cpp`),
-and the driver does the same sums with numbers read from the running game (`look.py`): a
-dead zone, a stretch of the two axes together, a curve to a share of the look speed, and
-a speeding up while an axis is held. Each sample of a fight works out the push again, to
-where the target will be when the push ends. Three things have to be counted in: the
-time from a written line to the first turn, the slowing of the view near a target (the
-game's aim help), and stands of the game, during which nothing is sent. The unit also
-fires while it walks (`moving`). The move stick has the same dead zone on each axis:
-`move_stick` allows for it, or a walk would go up to 16 degrees beside its way.
+in `src/player_control_gamepad_input.cpp`), and the driver does the same sums with
+numbers read from the running game (`look.py`): a dead zone, a stretch of the two axes
+together, a curve to a share of the look speed, and a speeding up while an axis is held.
+Each sample of a fight works out the push again, to where the target will be when the
+push ends. Three things have to be counted in: the time from a written line to the first
+turn, the slowing of the view near a target (the game's aim help), and stands of the
+game, during which nothing is sent. The unit also fires while it walks (`moving`), but
+at nobody far above or below it while it brings a tilted view back to level, or it would
+never get there. The move stick has the same dead zone on each axis: `move_stick` allows
+for it, or a walk would go up to 16 degrees beside its way.
 
 **Rounds and weapons.** The driver reads the rounds of both weapons, or the charge of an
 energy weapon. The game's own definition of each weapon tells it whether that is a blade,
 and whether it fires once a pull of the trigger and how soon again (`make_of`). Such a
-weapon is pulled as fast as it fires; any other is held. A dry one is changed for the
-other. A blade is carried and drawn only when nothing else is left to fire, and it
-strikes by the blow's button: the trigger's blow is a leap, which can end over an edge.
-From the third to the seventh level the driver looks for a weapon when both are dry, or
-in a lull when the spare is dry and the one in hand has 60 rounds or fewer. A lull has no
+weapon is pulled as fast as it fires; any other is held. An energy weapon that is held too
+long overheats and stays dead for some 75 ticks. So the driver lets go at 0.7 of that heat,
+or sooner if one more shot would overheat it, and fires again at 0.3 (`mind_the_heat`). A
+dry weapon is changed for the other. A blade is carried and drawn only when nothing else is
+left to fire, and it strikes by the blow's button: the trigger's blow is a leap, which can
+end over an edge.
+
+From the third to the seventh level the driver looks for a weapon when both are dry, or in
+a lull when the spare is dry and the one in hand has 60 rounds or fewer. A lull has no
 enemy within 9 on the same floor, for that one may be chasing the unit. It looks on the
 same floor within 7 and checks how much ammunition is left (`WORTH`). `ARMS` gives routes
 to weapons the level keeps, for when both weapons together are down to 200 rounds; after
-two trips in vain to one the driver leaves it alone unless both weapons are dry. In the
-fifth level it holds fire with a weapon that bursts until the view is on the target and
-the target is at least 2 away. With nothing left, or a blade kept in the hand, the unit
-runs on or goes in for blows. While nobody is near or fought it loads a magazine that is
-less than half full, for the game itself loads an empty one only, in the middle of a
-fight. The button that loads is the action button, so it is let be while that is held at
-a control.
+two trips in vain to one the driver leaves it alone unless both weapons are dry. A trip
+whose pushes hardly move the unit has a wall before it and ends, for the walk to the goal
+knows ways round. Out of a cover the unit first goes back the way it came in. A dry unit
+fetches one once nothing has hit it for 60 ticks. At the goals in `RUN_DRY` it goes under
+fire too, and fights only whoever is within 1.2 of it.
+
+In the fifth level the driver holds fire with a weapon that bursts until the view is on
+the target and the target is at least 2 away. With nothing left, or a blade kept in the
+hand, the unit runs on or goes in for blows. While nobody is near or fought it loads a
+magazine that is less than half full, for the game itself loads an empty one only, in the
+middle of a fight. The button that loads is the action button, so it is let be while that
+is held at a control.
 
 **A weapon in each hand.** From the third to the seventh level an unhurt unit whose left
-hand is free takes a second weapon that lies within 3 in such a lull, if the game lets both be held
-together and both fire the same way for a pull of the trigger (`both_hands.py`). It then
-pulls both triggers together. The left trigger throws no grenade meanwhile, and a blow
-would drop the left weapon, so the unit fires at an enemy at arm's length too and strikes
-only once both are empty. It goes to the weapons that the level keeps only then too, for the
-button that changes weapons puts the left one down.
+hand is free takes a second weapon that lies within 3 in such a lull, if the game lets
+both be held together and both fire the same way for a pull of the trigger
+(`both_hands.py`). It then pulls both triggers together. The left trigger throws no
+grenade meanwhile, and a blow would drop the left weapon, so the unit fires at an enemy
+at arm's length too and strikes only once both are empty. It goes to the weapons that
+the level keeps only then too, for the button that changes weapons puts the left one
+down.
 
 **Vehicles.** In the fourth and fifth levels the driver looks near the road for an upright,
 still vehicle of a known kind with nobody driving. It stands beside the driver's door,
@@ -205,7 +233,9 @@ target's distance. It aims where the enemy will be six ticks later if it goes on
 did between the last two looks. If those were more than 30 ticks apart, or at two
 different enemies, it aims where the enemy is now. With no such enemy it fires at
 the nearest one if the view happens to be on it. It avoids shots closer than 5.5
-because the blast can reach the unit.
+because the blast can reach the unit. So the vehicle does not drive into a group: before
+three or more enemies ahead that see the unit it backs off to 10, stands there and
+fires, for 900 ticks at the most (`before_group`).
 
 **Slow stretches.** The driver can look down during a quiet wait or walk to
 give the game less to draw. Outside fights `pace.py` measures the last 15 to

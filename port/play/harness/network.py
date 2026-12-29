@@ -6,6 +6,8 @@ import socket
 # port/online/online_host.c reserves 1003 plus the base between transport starts when it chooses the base itself.
 GAME_PORTS, GAME_PORTS_ADDRESS = range(1000, 1007), "0.0.0.0"
 LOOPBACK_BASE_MAX = 65535 - GAME_PORTS[-1]
+# The bases that port/play's commands take, and those that port/menus takes. No run reads the two lists.
+# tests/runs.py checks them against each other, the commands in the guides and the table in docs/running.md.
 # Keep port/play's bases clear of port/menus' bases. When ports are busy, port/menus/runner/port_bases.py
 # can move all the bases of one call up together by 10, 20, ... 90.
 PLAY_BASES = (47300, 47400, 47500, 47600, 48720, 48820)
@@ -45,6 +47,6 @@ def ports_in_use(base, address=GAME_PORTS_ADDRESS):
 def loopback_env(bases):
     """Return the loopback settings for this copy and the other copies' port bases.
     Broadcasts use this copy's base and the other bases on this machine.
-    Separate broadcast addresses change where the broadcasts go and keep the same bases."""
+    PORT_ONLINE_BROADCAST, which is not set here, changes the addresses they go to and keeps the same bases."""
     return ["PORT_ONLINE_ADDRESS=127.0.0.1", "PORT_ONLINE_PORT_BASE=%d" % bases[0]] + (
         ["PORT_ONLINE_LINK_BASES=" + ",".join(map(str, bases[1:]))] if bases[1:] else [])

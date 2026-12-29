@@ -66,12 +66,12 @@ enum
 	HOW_FACTOR,      /* read: a blend factor port_factor knows */
 	HOW_OPERATION,   /* read: a blend operation port_pixel_begin knows */
 	HOW_STENCIL,     /* read: a stencil operation port_pixel_stencil_word knows */
-	HOW_CULL,        /* read: none, or one of the two turns */
-	HOW_FRONT,       /* read: one of the two turns */
+	HOW_CULL,        /* read: none, clockwise or counterclockwise */
+	HOW_FRONT,       /* read: clockwise or counterclockwise */
 	HOW_DEPTH,       /* read: off, on z, on w */
 	HOW_CLIP,        /* read: 0, bit 0, 0x10 */
 	HOW_ADDRESS,     /* read: wrap, mirror, clamp, border */
-	HOW_FILTER,      /* read: point, linear, the filter along a slant */
+	HOW_FILTER,      /* read: point (1), linear (2), anisotropic (3) */
 	HOW_MIP,         /* read: none, point, linear */
 	HOW_KILL,        /* 0 disables the test. 4 discards pixels whose filtered alpha rounds to byte 0. */
 	HOW_PROGRAM,     /* a word of the pixel program set as a state: goes into the program */
@@ -471,6 +471,8 @@ static DWORD port_passed_switch(DWORD state)
 	}
 }
 
+/* the line primitive between D3DPT_LINELIST (2) and D3DPT_LINESTRIP (4),
+   which D3DPRIMITIVETYPE does not name */
 enum { PASSED_LINE_PRIMITIVE = 3 };
 
 /* Extract the stage's five-bit texture mode from the current pixel program. */
@@ -775,7 +777,8 @@ static void port_passed_unset_write(FILE *file, int stage, unsigned state, struc
 		"a value its reader knows" : "no value its reader knows", row->unset_draws, row->sets);
 }
 
-/* A single unsupported setting puts the entire row in the first group. */
+/* Returns true if the game ever set this state to a value the device does not
+   carry out. One such setting puts the entire row in the report's first group. */
 static int port_passed_unsupported(struct port_passed_row const *row)
 {
 	return row->sets_by[PASSED_VALUE] || row->sets_by[PASSED_OVER];

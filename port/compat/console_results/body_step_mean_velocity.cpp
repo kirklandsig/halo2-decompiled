@@ -1,4 +1,5 @@
 // Checks a rigid body's sweep distance after one tick at the solver's mean velocity, starting from the identity rotation.
+// The mean velocity is the accumulated one times a scale. The scale is 1.0f here, so the two are equal.
 
 #include "../../../src/havok_mean_velocity_integration.cpp"
 #include "check.h"

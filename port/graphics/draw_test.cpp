@@ -119,7 +119,11 @@ static bool backend_holds_expected(void)
    shorter axis spans, that width is width * (long + short / 2) / length.
    The rasterizer rounds corners to 1/256 of a pixel. Within 1/64 of a pixel
    of any edge, the test copies the drawn pixel into the expected frame
-   without checking its value. */
+   without checking its value.
+
+   In the pixel loop, u and v are the offset of the pixel's center from the line's first end, in sixteenths.
+   off is the center's distance from the line, along its distance from that end in the line's direction, and
+   side half the effective width. These three are multiplied by the line's length. */
 static void lines_by_rule(void)
 {
 	static struct { long x[2], y[2], eighths; } lines[48];
@@ -215,6 +219,8 @@ static bool shown_holds_expected(void)
 	return same;
 }
 
+/* The ten counts of port_backend_draw_counts in its order, as read_draw_counts has them filled in as an array.
+   runs counts the vertices through the vertex stage, faults the operations that stage did not know. */
 struct draw_counts
 {
 	unsigned long software, backend, undrawn, triangles, pixels, runs, faults;
@@ -228,7 +234,8 @@ static draw_counts read_draw_counts(void)
 	return c;
 }
 
-/* so many draw calls since, by the backend or in the memory, and none counted as not drawn */
+/* Returns true if exactly `draws` draw calls were drawn since `before` was read and none was counted as not drawn.
+   With the backend on its own count is taken, else the software path's. */
 static bool draws_made(draw_counts const &before, unsigned long draws)
 {
 	draw_counts const after = read_draw_counts();
@@ -257,7 +264,8 @@ static void attributes_place_and_colour(void)
 	g_attributes[9].offset = 16;
 }
 
-/* the device's push pointer, with room before the limit, as the game's own writers take it */
+/* Returns the device's push pointer, with room before the limit, as the game's own writers take it.
+   After writing, push_end stores the pointer past the last word. It does not write a primitive's end word. */
 static DWORD *push_space(void)
 {
 	struct port_device_words const *device = (struct port_device_words const *)D3D__pDevice;
@@ -711,7 +719,8 @@ static void fan_drawn_once(void)
 		none_twice && covered > 10300 && covered < 11300);
 }
 
-/* 300 triangles of flat colours, then colours weighed between corners: a quad with four corner colours, and fans */
+/* Draws triangles with corners anywhere and checks that the vertex stage knew every operation of the program.
+   test.py compares the picture across the runs. */
 static void triangles_anywhere(void)
 {
 	/* 300 triangles anywhere, flat colours */
@@ -1053,7 +1062,8 @@ static void print_vertex_counts(void)
 	/* the blocks whose attributes were read straight into the vertex stage's rows */
 	port_stream_rows_counts(&row_blocks, &rows_checked, &rows_different);
 	printf("stream rows %lu %lu %lu\n", row_blocks, rows_checked, rows_different);
-	/* the blocks run by their program's own code */
+	/* the blocks run by their program's own code; the programs made into code, found again, and refused; the blocks
+	   compared by the check, and those that differed */
 	port_program_code_counts(code);
 	printf("vertex code %lu %lu %lu %lu %lu %lu\n", code[0], code[1], code[2], code[3], code[4], code[5]);
 }
@@ -1084,7 +1094,8 @@ static void seventh_frame(void)
 	print_vertex_counts();
 }
 
-/* the totals, and the device's release */
+/* Prints and checks the totals, then releases the device. Of port_backend_counts, counts[6] has the frames compared
+   with the memory and counts[7] those more than one step apart in a byte. */
 static void totals_and_release(void)
 {
 	draw_counts total = read_draw_counts();

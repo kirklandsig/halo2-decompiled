@@ -1,18 +1,18 @@
 # port/menus/scripts/game-split-screen-two.txt: a scripted gamepad
 # (port/runtime's format) that starts a split screen game with two players and
-# has the second leave it: the slow presses to the main menu, split screen, the
-# second gamepad's sign-in with a new profile (as split-screen-two.txt), A on
-# to the lobby with two players and A on its start entry. In the game (steps
-# counted from the level's start): the second player's start opens its own
-# pause screen (in its own window) and its B closes it; the first player's
-# start and B the same; the second player's start, A on its first entry (quit),
-# whose dialog's first choice (0xa1) signs that player out; the game then ends
-# by itself (18 s later, one player left), and the post-game statistics' B
-# takes the host back to the lobby; B out of the lobby, the sign-in and the
-# main menu's sign-out dialog. Each step in the game is a tap. Needs the
-# player's executable (port/menus/README.md, "Running it"). Nothing is
-# pressed between the leave and the statistics: the game has ended by then, and
-# a press would meet them.
+# has the second leave it. Follow split-screen-two.txt to sign in the second
+# player with a new profile, then start the game from the lobby.
+# The first +SECONDS counts from the level's start. Each later tap counts
+# from the preceding step. Player two opens and closes the pause screen
+# in their own window, then player one does the same.
+# Player two selects Quit and confirms the first choice in the leader's
+# dialog (0xa1). Only that player signs out. With one player left, the
+# game ends after a finish countdown of 7 s on the game's clock.
+# The "about 20 s" below is an estimate on the run's clock, which can vary.
+# Wait for the statistics without pressing anything, since an intervening
+# press could act on that screen. B takes the host back to the lobby.
+# Back out through sign-in and cancel sign-out at the main menu.
+# Needs the player's executable (port/menus/README.md, "Running it").
 # menus: --seconds 1100 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

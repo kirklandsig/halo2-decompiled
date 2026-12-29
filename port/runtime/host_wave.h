@@ -19,10 +19,11 @@ extern "C" {
 
 #define PORT_WAVE_CALL __stdcall
 
-/* Audio format. rate counts sample frames per second, step counts bytes
-   per frame across all channels, and bits counts bits per sample.
-   Plain samples use kind 1 and more 0. Six-channel output uses kind
-   0xfffe and follows the first 18 bytes with 22 more (output_windows.c). */
+/* Audio format. kind is the encoding. rate counts sample frames per second,
+   step counts bytes per frame across all channels, and bits counts bits per
+   sample. more counts the bytes that follow the first 18 bytes.
+   Plain samples use kind 1 (PORT_WAVE_PLAIN), and more is 0. Six-channel
+   output uses kind 0xfffe, and more is 22 (output_windows.c). */
 struct port_wave_format
 {
 	unsigned short kind, channels;
@@ -43,7 +44,9 @@ struct port_wave_block
 	uintptr_t unused;
 };
 
-/* The playback position. Other units can take both words after kind. */
+/* The playback position. kind is its unit. The caller asks for one, such as
+   PORT_WAVE_SAMPLES, and has to look at kind again afterward, since the system
+   may answer in another. Other units can take both words after kind. */
 struct port_wave_position
 {
 	unsigned long kind, samples, unused;

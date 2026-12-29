@@ -11,7 +11,10 @@
 #include "graphics_shader_internal.h"
 
 /* Return row r's offset in floats from the start of the triangle record for flat rows,
-   or from the start of the corner otherwise. */
+   or from the start of the corner otherwise.
+   Rows 0 to 6 are the position, the two colors and the four stages' coordinates. Row 7 has the levels
+   of detail, 8 and 9 the depth or 1/w plane and the numbers after it, 10 the fog factor and the numbers
+   after it, 11 to 22 the coordinates' planes and 23 the z plane (see PORT_CORNER_VECTORS). */
 int port_corner_row(int r)
 {
 	if (r <= 6)
@@ -28,20 +31,21 @@ typedef char port_check_corner_rows[PORT_PIXEL_RECORD_PLANE == 4 && PORT_PIXEL_R
 typedef char port_check_record_vectors[PORT_PIXEL_RECORD % 4 == 0 && PORT_PIXEL_RECORD_LODS % 4 == 0 &&
 	PORT_PIXEL_RECORD_LOD_PLANES % 4 == 0 && PORT_PIXEL_TRIANGLE_FLOATS % 4 == 0 ? 1 : -1];
 
-/* port_vulkan_pick checks for 96 components, including the four for position.
-   If either limit is lower, pass the seven interpolated rows and one integer to the fragment shader.
-   The integer indexes the record's first vector in the corners' buffer, so the fragment shader
-   can fetch the flat rows itself. */
-int port_shader_few;
+/* This is 1 when the device cannot pass all the rows. The vertex shader then passes the seven
+   interpolated rows and one integer to the fragment shader. The integer indexes the record's first
+   vector in the corners' buffer, so the fragment shader can fetch the flat rows itself.
+   port_vulkan_pick sets it when the device's limit for vertex outputs or for fragment inputs
+   is below 96 components, including the four for position. */
+int port_shader_few_outputs;
 
-void port_shader_few_parts(int few)
+void port_shader_set_few_outputs(int few)
 {
-	port_shader_few = few;
+	port_shader_few_outputs = few;
 }
 
 /* Declare the vertex outputs and return the number of IDs written to interface.
    outputs holds each ID at its row number. interface lists the declared IDs without gaps.
-   With port_shader_few, leave zero in outputs for each omitted flat row and put the ID
+   With port_shader_few_outputs, leave zero in outputs for each omitted flat row and put the ID
    of the replacement integer output in *record_vector. That integer gives the index
    of the record's first vector. Otherwise *record_vector is zero. */
 static uint32_t port_vertex_outputs(struct port_spirv *s, uint32_t outputs[PORT_CORNER_VECTORS], uint32_t interface[],
@@ -52,7 +56,7 @@ static uint32_t port_vertex_outputs(struct port_spirv *s, uint32_t outputs[PORT_
 	for (i = 0; i < PORT_CORNER_VECTORS; i++)
 	{
 		outputs[i] = 0;
-		if (port_shader_few && PORT_FLAT_ROW(i))
+		if (port_shader_few_outputs && PORT_FLAT_ROW(i))
 			continue;
 		outputs[i] = port_declare(s, s->p_out_vec4, STORAGE_OUTPUT);
 		interface[n++] = outputs[i];
@@ -63,7 +67,7 @@ static uint32_t port_vertex_outputs(struct port_spirv *s, uint32_t outputs[PORT_
 		if (PORT_FLAT_ROW(i))
 			PORT_OP(s, &s->notes, OP_DECORATE, outputs[i], DECORATION_FLAT);
 	}
-	if (!port_shader_few)
+	if (!port_shader_few_outputs)
 		return n;
 	p_out_int = port_new_id(s);
 	PORT_OP(s, &s->globals, OP_POINTER, p_out_int, STORAGE_OUTPUT, s->t_int);
@@ -123,18 +127,18 @@ uint32_t *port_shader_vertex(size_t *count)
 	PORT_OP(&s, &s.code, OP_LABEL, port_new_id(&s));
 	/* which triangle and which of its corners this is, and where the corner and the record start */
 	index = port_load(&s, s.t_int, vertex_index);
-	triangle = port_binary_int(&s, OP_SDIV, index, port_const_index(&s, 3));
+	triangle = port_binary_int(&s, OP_SDIV, index, port_const_int(&s, 3));
 	which = port_binary_int(&s, OP_ISUB, index,
-		port_binary_int(&s, OP_IMUL, triangle, port_const_index(&s, 3)));
-	start = port_binary_int(&s, OP_IMUL, triangle, port_const_i(&s, PORT_PIXEL_TRIANGLE_FLOATS));
+		port_binary_int(&s, OP_IMUL, triangle, port_const_int(&s, 3)));
+	start = port_binary_int(&s, OP_IMUL, triangle, port_const_bits(&s, PORT_PIXEL_TRIANGLE_FLOATS));
 	corner = port_binary_int(&s, OP_IADD, start,
-		port_binary_int(&s, OP_IMUL, which, port_const_index(&s, PORT_PIXEL_CORNER_FLOATS)));
-	record = port_binary_int(&s, OP_IADD, start, port_const_i(&s, PORT_PIXEL_RECORD));
+		port_binary_int(&s, OP_IMUL, which, port_const_int(&s, PORT_PIXEL_CORNER_FLOATS)));
+	record = port_binary_int(&s, OP_IADD, start, port_const_bits(&s, PORT_PIXEL_RECORD));
 
 	/* The fragment shader addresses the buffer in vectors of four floats. */
 	if (record_vector)
 		PORT_OP(&s, &s.code, OP_STORE, record_vector,
-			port_binary_int(&s, OP_SDIV, record, port_const_index(&s, 4)));
+			port_binary_int(&s, OP_SDIV, record, port_const_int(&s, 4)));
 	for (i = 0; i < PORT_CORNER_VECTORS; i++)
 	{
 		int at = port_corner_row((int)i), c;
@@ -145,8 +149,8 @@ uint32_t *port_shader_vertex(size_t *count)
 		for (c = 0; c < 4; c++)
 		{
 			uint32_t pointer = port_new_id(&s);
-			PORT_OP(&s, &s.code, OP_ACCESS, p_float, pointer, corners, port_const_index(&s, 0),
-				port_binary_int(&s, OP_IADD, PORT_FLAT_ROW(i) ? record : corner, port_const_index(&s, at + c)));
+			PORT_OP(&s, &s.code, OP_ACCESS, p_float, pointer, corners, port_const_int(&s, 0),
+				port_binary_int(&s, OP_IADD, PORT_FLAT_ROW(i) ? record : corner, port_const_int(&s, at + c)));
 			part[c] = port_load(&s, s.t_float, pointer);
 		}
 		PORT_OP(&s, &s.code, OP_CONSTRUCT, s.t_vec4, vector, part[0], part[1], part[2], part[3]);

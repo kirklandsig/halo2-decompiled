@@ -1,5 +1,5 @@
-// The list of the fonts, a text file beside the levels. It names a font for each of 11 uses, and there is room for ten
-// different ones.
+// Tests that the game loads at most ten different fonts. The list of the fonts is a text file beside the levels. It
+// names a font for each of 11 uses. An eleventh different font is not loaded, and the first one stands in for it.
 
 #include "../../../src/font_table_startup.cpp"
 #include "../network_limits/limits.h"

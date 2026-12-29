@@ -49,7 +49,7 @@ def run_alone_test(test):
     output, errors, status = run_test_program(command, test_settings.fresh())
     log.append("$ %s\n%s%s" % (" ".join(map(str, command)), output, errors))
     result = test_result(output, status)
-    checks = [(state, "%s: %s" % (subject, what)) for subject, found in result["calls"].items() for state, what in found]
+    checks = [(state, "%s: %s" % (subject, what)) for subject, found in result["checks"].items() for state, what in found]
     failed = [what for state, what in checks if state == "FAIL"]
     whole = status == 0 and result["done"] and bool(checks)
     lines = ["host/%s, built alone: %d checks pass, %d fail%s" % (

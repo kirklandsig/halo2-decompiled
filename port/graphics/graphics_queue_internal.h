@@ -16,7 +16,8 @@
 
 #include "graphics_queue.h"
 
-/* Read a queue setting that defaults to on and also accepts a check mode. */
+/* Reads the queue setting NAME. Returns 0 (off) for "0", 2 (on, with its
+   check) for "check", and 1 (on) for anything else or when it is not set. */
 static inline __attribute__((always_inline)) int port_raster_check_mode(char const *name)
 {
 	char const *asked = getenv(name);
@@ -63,7 +64,9 @@ enum port_wait_kind
 	PORT_WAIT_PLACE,       /* a free place in the queue */
 	PORT_WAIT_KINDS
 };
-/* until the draws before FIRST are drawn, or every queued one */
+/* port_raster_drain_until waits until the draws before FIRST are drawn. With
+   PORT_WAIT_ALL it ignores FIRST and waits for every queued draw.
+   port_raster_drain is that wait for every draw, counted for the notes. */
 void port_raster_drain_until(unsigned long first, enum port_wait_kind kind);
 void port_raster_drain(void);
 
@@ -83,7 +86,17 @@ extern struct port_raster_rows_queued
 	unsigned long clears, copies, swizzled;   /* the last: swizzled targets put into rows */
 } port_raster_rows_queued;
 
-/* ---- a visibility test's count (graphics_queue_visibility.c) ---- */
+/* ---- a visibility test's count (graphics_queue_visibility.c) ----
+
+   port_raster_visibility_takes returns 1 if the count of a test's draw made
+   now may come later.
+   port_raster_visibility_ask notes that the count of the draw in Q is to
+   come. Call it before port_raster_place_filled.
+   port_raster_visibility_checks returns 1 if the last draw's count is to come
+   and the check is on.
+   port_raster_visibility_compare compares that count with NOW, the count of
+   the same draw made at once. Every queued draw must be drawn first.
+   port_raster_visibility_note prints the tests' line of the queue's notes. */
 
 int port_raster_visibility_takes(void);
 void port_raster_visibility_ask(struct port_raster_queued *q);

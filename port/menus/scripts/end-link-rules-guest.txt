@@ -1,13 +1,13 @@
 # port/menus/scripts/end-link-rules-guest.txt: a scripted gamepad
-# (port/runtime's format) for the guest of a system link game of two copies: by
-# the score, by its time, and as the guest's machine goes without a word (run
-# with end-link-rules-host.txt at the same time: python3 port/menus/run.py
-# end-link-rules-host end-link-rules-guest --parallel). Its program stops in
-# the third game. Each step's comment names the screen the press is meant for
-# and, in brackets, the screen id the game source gives it, with the row in
-# focus; what stands in braces is a reading the runner makes before the step
-# (port/menus/README.md). Needs the player's executable for the physics
-# library's start-up values.
+# (port/runtime's format) for the guest in three system link games. The first ends by score,
+# the second by time and the third when the guest disappears (run with end-link-rules-host.txt).
+# python3 port/menus/run.py end-link-rules-host end-link-rules-guest \
+#     --parallel --ready 90 --pace 0.15 --draw-frames 1s
+# Without teams the results open on page 2. Right from page 6 returns to page 2.
+# In game 3, {game near 285} waits for at most 285 s left in the 300 s round,
+# at least 15 s into play. Then {program stops} ends this copy in place of the unplug step.
+# Brackets give the screen ID and row in focus before a press. See port/menus/docs/measuring.md for the checks.
+# Needs the player's executable for the physics library's start-up values.
 # menus: --seconds 2400 --tag menus-g --online-loopback 51900,51800 --game-start --cache menus-game-g
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

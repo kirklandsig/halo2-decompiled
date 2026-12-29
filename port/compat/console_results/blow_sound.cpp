@@ -1,5 +1,6 @@
-// A blow on a collection of shapes takes its sound from the first child's material. Check that the two virtual
-// calls pass the child key and the buffer in the right argument slots.
+// A blow on a collection of shapes takes its sound from the first child's material. The game asks the collection
+// for the first child's key and then for that child. Check that the second virtual call passes the key and
+// the buffer in the right argument slots.
 
 #include "../../../src/physics_model_shapes.cpp"
 #include "check.h"
@@ -9,6 +10,7 @@ static bool port_child_buffer_given;
 static long port_asked_key;
 static long const port_first_child_key = 0x1234;
 
+/* Every key but zero names a global material here. The game only asks whether the result is null. */
 s_global_material *global_material_get_by_key(long key) { return (s_global_material *)key; }
 
 /* Match the virtual function slots of a shape collection. The empty functions keep the other slots in place. */

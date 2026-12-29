@@ -117,14 +117,16 @@ static void port_level_shape(DWORD bits, int compressed, DWORD width, DWORD heig
 	out->size = out->slice * depth;
 }
 
-/* A zero level count still includes the full-size image. */
+/* Returns the number of levels in a header's whole format word, at least 1.
+   A zero level count still includes the full-size image. */
 static inline __attribute__((always_inline)) DWORD port_container_levels(DWORD format)
 {
 	DWORD const levels = (format >> 16) & 0xf;
 	return levels ? levels : 1;
 }
 
-/* Only cube maps have a separate chain of levels for each of six faces. */
+/* Returns the number of faces from a header's whole format word: 6 for a cube map, else 1.
+   Each face of a cube map has a chain of levels of its own. */
 static inline __attribute__((always_inline)) DWORD port_container_faces(DWORD format)
 {
 	return (format & PORT_FORMAT_CUBEMAP) ? 6 : 1;

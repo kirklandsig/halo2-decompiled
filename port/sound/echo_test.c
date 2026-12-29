@@ -7,8 +7,9 @@
      echo_test KIND DECAY_MS
 
    KIND is "noise", "rumble" (noise with little left over 35 Hz), "late" or
-   "early" (one click, which the room gives back as its late field alone or as
-   its early reflections alone). The sound lasts six seconds, the click one.
+   "early" (one click). The room gives back its early reflections alone for
+   "early" and its late field alone for every other KIND. The sound lasts six
+   seconds, the click one.
    The device is on the test clock with the output and the channels the
    environment names and gets the game's work call every 10 ms. It prints
    ECHO (the sound's frames, the delays of the first reflection and of the
@@ -28,7 +29,7 @@ ENTRY(IDirectSound_Release, 4);
 
 enum { rate = sound_output_rate, step_ms = 10, most_ms = 6000, click_ms = 1000, returns = 4,
        first_return = 15, first_positional = bin_front_left,
-       early_frames = 336, late_frames = 528, level = 4096, rumble_hz = 35 };
+       early_frames = 7 * rate / 1000, late_frames = 11 * rate / 1000, level = 4096, rumble_hz = 35 };
 
 static int16_t sound[most_ms * (rate / 1000)];
 
@@ -54,8 +55,8 @@ static int room_on(int early, unsigned decay_ms)
         return 0;
     test_set_room(first_room_effect, &(const port_dsi3dl2reverb){
         .flDecayTime = (float)decay_ms / 1000, .flDecayHFRatio = 1,
-        .lReflections = early ? 0 : -10000, .flReflectionsDelay = (float)early_frames / rate,
-        .lReverb = early ? -10000 : 0, .flReverbDelay = (float)(late_frames - early_frames) / rate,
+        .lReflections = early ? 0 : sound_silent, .flReflectionsDelay = (float)early_frames / rate,
+        .lReverb = early ? sound_silent : 0, .flReverbDelay = (float)(late_frames - early_frames) / rate,
         .flDiffusion = 100, .flDensity = 100, .flHFReference = 5000});
     return 1;
 }

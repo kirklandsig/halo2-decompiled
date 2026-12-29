@@ -23,7 +23,8 @@ A compressed contact can produce an impact if its radius exceeds `k_real_epsilon
 the vertical component of the ground normal exceeds `slope_none`. The impact uses the
 slip direction and the amount by which slip speed exceeds the ordinary sliding speed,
 even under braking. Each such contact can have its own impact. Contacts with the same
-materials in the same order can share a sound.
+materials in the same order can share a sound. A braking or locked contact never counts as
+rolling.
 
 The cross product of the offset from the center of mass to the contact and the contact
 force gives its torque. Only powered contacts touching the ground affect engine load

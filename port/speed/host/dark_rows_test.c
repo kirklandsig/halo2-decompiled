@@ -1,0 +1,288 @@
+/* port/speed/host/dark_rows_test.c: stretches of a row that a draw's texels leave as they are, found by following the row
+   over the texture (graphics_pixel_lanes_dark.h), a host C test of port/speed/test.py's. It takes graphics_raster.c in whole.
+   Start at main.
+
+   Each draw is made twice on the same memory: every span worked out, then with the stretches left out. Color, depth, stencil
+   and the counts of pixels must be the same.
+
+   A draw is a few triangles, mostly much larger than the target, weighed through 1/w or not, over one or two textures that are
+   0 but for dots, from one in sixty texels to a single one. Each level has dots of its own, so that a wrong level shows. The
+   program adds the texels, or weighs the first one by its alpha. Texels are from a tenth of a pixel to twenty pixels wide,
+   the rows cross them at any angle, and the textures come round or are held at the edge. One triangle in eight reads its
+   textures so far out that a float has few places left for the texel. Some draws have a depth test, write
+   the depth or mark the stencil, take several reads a pixel, or have corners that may not take part: a number that is NaN or
+   infinite, a q other than 1, coordinates millions of texels away.
+
+   Prints "dark_rows: <draws> draws, <pixels> pixels shaded, <left> of them in stretches left out, <wrong> wrong". */
+
+#include <fenv.h>
+#include <math.h>
+#include <stdio.h>
+
+/* the pixels in stretches that were left out, and two counts that one_colour_test.c takes */
+static unsigned long long test_dark_pixels, test_run_pixels, test_groups;
+#define PORT_TEST_STILL(count, pixels) __atomic_add_fetch((count), (pixels), __ATOMIC_RELAXED)
+#include "../../graphics/graphics_raster.c"
+#include "../../graphics/graphics_plan_unchanged.c"
+#include "test_random.h"
+#include "test_target.h"
+
+#define TEST_WIDTH 512
+#define TEST_HEIGHT 24
+#define TEST_WORDS (TEST_WIDTH * TEST_HEIGHT)
+#define TEST_SKIES 12
+#define TEST_SIDE 256
+#define TEST_TRIANGLES 3
+
+/* the target and the depth buffer: before the draw, and after it either way */
+static DWORD test_before[2][TEST_WORDS], test_after[2][2][TEST_WORDS];
+static DWORD __attribute__((aligned(64))) test_texels[TEST_SKIES][2 * TEST_SIDE * TEST_SIDE];
+static struct port_sampler test_skies[TEST_SKIES];
+static struct port_triangle test_triangles[TEST_TRIANGLES];
+static struct port_pixel_state test_pixel;
+static struct port_pixel_counts test_counts[2];
+
+/* Fill texture WHICH: up to four levels of 0 with dots, all of them of one kind. */
+static void test_sky(unsigned which)
+{
+	static unsigned const apart[] = { 60, 500, 500, 4000, 4000, TEST_SIDE * TEST_SIDE };
+	static DWORD const parts[] = { 0xffffffffu, 0xffu, 0xff000000u };
+	struct port_sampler *s = &test_skies[which];
+	DWORD const lit = parts[test_next(3)];
+	unsigned const between = apart[which % 6];
+	unsigned level, k;
+	memset(s, 0, sizeof(*s));
+	s->on = 1;
+	s->kind = PORT_TEXEL_ARGB8888;
+	s->bits = (BYTE *)test_texels[which];
+	s->format = D3DFMT_A8R8G8B8;
+	s->swizzled = 1;
+	s->width = TEST_SIDE >> test_next(6);
+	s->height = TEST_SIDE >> test_next(6);
+	s->depth = 1;
+	s->bytes = 4;
+	s->mip_levels = 1 + test_next(4);
+	test_levels_in_memory(s, 4);
+	for (level = 0; level < s->mip_levels; level++)
+	{
+		DWORD *texels = (DWORD *)(void *)(s->bits + s->mips[level].offset);
+		unsigned const count = s->mips[level].width * s->mips[level].height;
+		for (k = 0; k < count; k++)
+			texels[k] = test_next(between) == 0 ? (test_word() | 0x01010101u) & lit : 0;
+		texels[test_next(count)] = lit;
+	}
+}
+
+/* Choose the textures of STAGES stages and how they are read. */
+static void test_read_skies(unsigned stages)
+{
+	unsigned stage;
+	for (stage = 0; stage < stages; stage++)
+	{
+		struct port_sampler *s = &test_pixel.samplers[stage];
+		*s = test_skies[test_next(TEST_SKIES)];
+		s->address_u = test_next(3) ? D3DTADDRESS_WRAP : D3DTADDRESS_CLAMP;
+		s->address_v = test_next(3) ? D3DTADDRESS_WRAP : D3DTADDRESS_CLAMP;
+		s->mag_filter = D3DTEXF_POINT + (test_next(4) != 0);
+		s->min_filter = D3DTEXF_POINT + (test_next(4) != 0);
+		s->mip_reads = s->mip_levels > 1 && test_next(3);
+		s->mip_filter = s->mip_reads ? D3DTEXF_POINT + (test_next(3) != 0) : D3DTEXF_NONE;
+		if (test_next(6) == 0)
+		{
+			/* (up to four reads a pixel: port_sampler_spread) */
+			s->spread = 4;
+			s->min_filter = s->mag_filter = D3DTEXF_LINEAR;
+		}
+		test_pixel.texture_modes[stage] = PORT_MODE_FLAT;
+	}
+}
+
+/* Choose the program and the blend: the texels' sum added, or the first texel and its alpha times the first color's.
+   test_twice.h explains the words. */
+static void test_program(unsigned stages)
+{
+	D3DPIXELSHADERDEF *p = &test_pixel.definition;
+	test_pixel.on = test_pixel.program = 1;
+	p->PSCombinerCount = TEST_SEPARATE_CONSTANTS | 1;
+	if (stages == 2 || test_next(2))
+	{
+		p->PSRGBInputs[0] = stages == 2 ? 0x08200920 : 0x08200000;
+		p->PSRGBOutputs[0] = 0xc00;
+		test_add_light(&test_pixel);
+		return;
+	}
+	p->PSRGBInputs[0] = 0x08040000;
+	p->PSAlphaInputs[0] = 0x18140000;
+	p->PSRGBOutputs[0] = p->PSAlphaOutputs[0] = 0xc0;
+	p->PSFinalCombinerInputsABCD = TEST_FINAL_COLOR_R0;
+	p->PSFinalCombinerInputsEFG = 0x1c00;   /* (R0's alpha) */
+	test_blend_by_alpha(&test_pixel);
+}
+
+static void test_depth_and_stencil(void)
+{
+	test_near_and_far(&test_pixel);
+	test_pixel.depth = test_next(3) ? D3DZB_USEW : TEST_DEPTH_OFF;
+	test_pixel.depth_function = TEST_CMP_LESS + test_next(7);
+	test_pixel.writes_depth = test_next(4) == 0;
+	if (test_next(2))
+		return;
+	test_pixel.stencil = 1;
+	test_pixel.stencil_function = test_next(4) ? D3DCMP_ALWAYS : TEST_CMP_NEVER + test_next(8);
+	test_pixel.stencil_reference = test_next(4);
+	test_pixel.stencil_mask = 3;
+	test_pixel.stencil_write_mask = 0xff;
+	test_pixel.stencil_fail = test_pixel.stencil_depth_fail = D3DSTENCILOP_KEEP;
+	test_pixel.stencil_pass = test_next(2) ? D3DSTENCILOP_REPLACE : D3DSTENCILOP_KEEP;
+}
+
+/* Make the triangle T: its corners up to REACH targets away, each texture laid over it at an angle of its own. */
+static void test_triangle(struct port_triangle *t, unsigned stages, float reach, int weighed)
+{
+	/* (how many times as far away a corner can be: up to where 1/w is nearly 0) */
+	static float const uneven[] = { 0.5f, 0.5f, 20.0f, 1000.0f, 1e6f };
+	float const far = 20.0f + 1000.0f * test_part(), more = uneven[test_next(5)];
+	unsigned i, stage, part;
+	memset(t, 0, sizeof(*t));
+	for (i = 0; i < 3; i++)
+	{
+		t->x[i] = TEST_WIDTH * (0.5f + reach * (test_part() - 0.5f));
+		t->y[i] = TEST_HEIGHT * (0.5f + 20.0f * reach * (test_part() - 0.5f));
+		t->w[i] = weighed && test_next(3) ? far * (1.0f + more * test_part()) : far;
+		t->z[i] = far;
+		for (part = 0; part < 4; part++)
+			t->color[i][part] = test_part();
+	}
+	for (stage = 0; stage < stages; stage++)
+	{
+		struct port_sampler const *s = &test_pixel.samplers[stage];
+		float const texels = exp2f(7.7f * test_part() - 4.4f), angle = test_next(3) ? 0.3f * test_part() : 6.3f * test_part();
+		float const across = texels * cosf(angle), down = texels * sinf(angle), longer = test_next(3) ? 1.0f : 6.0f;
+		float const from = test_next(8) ? 1000.0f * test_part() : 6e7f * test_part();
+		for (i = 0; i < 3; i++)
+		{
+			t->texture[i][stage][0] = (from + across * t->x[i] - longer * down * t->y[i]) / (float)s->width;
+			t->texture[i][stage][1] = (from + down * t->x[i] + longer * across * t->y[i]) / (float)s->height;
+			t->texture[i][stage][3] = 1.0f;
+		}
+	}
+}
+
+/* Turn the triangle T to the horizon: its right side is so far away that 1/w is nearly 0 there, and would be below 0 a little
+   further on. It is flat enough for edges in 32 bits, and its texture has one level, as deep ones would hide it. */
+static void test_horizon(struct port_triangle *t)
+{
+	struct port_sampler *s = &test_pixel.samplers[0];
+	float const right = TEST_WIDTH * (0.2f + 0.7f * test_part());
+	unsigned i, part;
+	s->spread = s->mip_reads = 0;
+	s->mip_filter = D3DTEXF_NONE;
+	s->min_filter = s->mag_filter;
+	for (i = 0; i < 3; i++)
+	{
+		t->x[i] = i ? right : -100.0f * test_part();
+		t->y[i] = TEST_HEIGHT * (i == 0 ? test_part() : i == 1 ? -0.2f : 1.2f);
+		t->w[i] = i ? 1e8f : 20.0f + 100.0f * test_part();
+		for (part = 0; part < 2; part++)
+			t->texture[i][0][part] = 2.0f * test_part();
+	}
+}
+
+/* Give the triangle T a corner that a stretch cannot be proven over, or one that is only odd. */
+static void test_odd_corner(struct port_triangle *t)
+{
+	static float const odd[] = { __builtin_nanf(""), __builtin_inff(), -__builtin_inff(), 1e13f, 3e6f, -3e6f };
+	unsigned const i = test_next(3);
+	switch (test_next(4))
+	{
+	case 0: t->color[i][test_next(4)] = odd[test_next(4)]; break;
+	case 1: t->texture[i][0][3] = test_next(2) ? 0.5f : -1.0f; break;
+	default: t->texture[i][0][test_next(2)] = odd[test_next(6)]; break;
+	}
+}
+
+static void test_make_draw(void)
+{
+	unsigned const stages = 1 + test_next(2), weighed = test_next(3) != 0;
+	float const reach = test_next(3) == 0 ? 1.5f : test_next(2) ? 6.0f : 60.0f;
+	unsigned k;
+	memset(&test_pixel, 0, sizeof(test_pixel));
+	test_read_skies(stages);
+	test_program(stages);
+	test_depth_and_stencil();
+	for (k = 0; k < TEST_TRIANGLES; k++)
+	{
+		test_triangle(&test_triangles[k], stages, reach, (int)weighed);
+		if (stages == 1 && test_next(6) == 0)
+			test_horizon(&test_triangles[k]);
+		if (test_next(12) == 0)
+			test_odd_corner(&test_triangles[k]);
+	}
+}
+
+/* Make the draw with DARK as the setting, into the memory and the counts of that way. */
+static void test_make(int dark, DWORD mask, int rounding)
+{
+	struct port_target target = test_target_of(test_after[dark][0], TEST_WIDTH, TEST_HEIGHT);
+	struct port_pixel_state pixel = test_pixel;
+	port_pixel_dark_value = dark;
+	memcpy(test_after[dark], test_before, sizeof(test_before));
+	memset(&test_counts[dark], 0, sizeof(test_counts[dark]));
+	pixel.counts = &test_counts[dark];
+	test_depth_in(&pixel, test_after[dark][1], TEST_WIDTH, TEST_HEIGHT);
+	fesetround(rounding);
+	port_raster(&target, test_triangles, TEST_TRIANGLES, 0, 0, TEST_WIDTH, TEST_HEIGHT, mask, &pixel);
+	fesetround(FE_TONEAREST);
+	port_raster_finish();
+}
+
+/* The picture, and depths in blocks so that whole stretches pass the test and others do not. */
+static void test_memory(void)
+{
+	DWORD const far = 1500 + test_next(1000);
+	unsigned k;
+	for (k = 0; k < TEST_WORDS; k++)
+	{
+		test_before[0][k] = test_word();
+		test_before[1][k] = ((k / 90 + k / TEST_WIDTH / 5) % 3 ? 0xffffffu : far) << 8 | test_next(4);
+	}
+}
+
+int main(int argc, char **argv)
+{
+	static int const roundings[] = { FE_TONEAREST, FE_TONEAREST, FE_TONEAREST, FE_TOWARDZERO, FE_UPWARD, FE_DOWNWARD };
+	unsigned const draws = test_count_of(argc, argv, 3000);
+	unsigned long long shaded = 0;
+	unsigned long wrong = 0;
+	unsigned d, k;
+	int dark;
+	port_pixel_dark_mode();
+	dark = port_pixel_dark_value;
+	test_other_row(argc, argv);
+	for (k = 0; k < TEST_SKIES; k++)
+		test_sky(k);
+	for (d = 0; d < draws; d++)
+	{
+		DWORD const mask = test_next(2) ? 0xffffffffu : 0xffffffu;
+		int const rounding = roundings[test_next(6)];
+		test_make_draw();
+		test_memory();
+		test_make(0, mask, rounding);
+		test_make(1, mask, rounding);
+		if (!dark)
+			test_dark_pixels = 0;
+		shaded += test_counts[1].shaded;
+		/* (the texels that were not read are not counted) */
+		if (!port_raster_counts() || port_pixel_wide_mode() == 2)
+			test_counts[1].mip_weighed = test_counts[0].mip_weighed;
+		if ((memcmp(test_after[0], test_after[1], sizeof(test_after[0])) || memcmp(&test_counts[0], &test_counts[1],
+				sizeof(test_counts[0]))) && wrong++ < 5)
+			fprintf(stderr, "dark_rows: draw %u differs: color %d, depth %d, %lu and %lu pixels shaded\n", d,
+				memcmp(test_after[0][0], test_after[1][0], sizeof(test_after[0][0])) != 0,
+				memcmp(test_after[0][1], test_after[1][1], sizeof(test_after[0][1])) != 0, test_counts[0].shaded,
+				test_counts[1].shaded);
+	}
+	printf("dark_rows: %u draws, %llu pixels shaded, %llu of them in stretches left out, %lu wrong\n", draws, shaded,
+		test_dark_pixels, wrong);
+	return wrong != 0;
+}

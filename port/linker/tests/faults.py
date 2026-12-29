@@ -37,6 +37,8 @@ extern port_test_shape port_test_shaped;
 long port_test_shape_word() { return port_test_shaped.words[4]; }
 """
 
+# The kinds of call in calls_test.cpp, in its order. An exit status of 1 to 14 is the place in this list of the first call
+# that moved the stack pointer or gave a wrong float result.
 CALL_ORDER = ["port_test_c", "port_test_std", "port_test_fast", "port_test_cpp_std", "port_test_cpp_fast",
               "port_test_cpp_float", "member", "std_member", "fast_member", "port_test_wide", "port_test_small",
               "port_test_make", "port_test_cpp_make", "port_test_reg_make"]
@@ -178,7 +180,10 @@ def check_first_missing(calls):
 
 
 def check_fault(calls):
-    """A read of a missing global, which lies at address 0, and a write past a null pointer in a program without one."""
+    """Check the reports of a read of a missing global, which lies at address 0, and of a write past a null pointer.
+    The write goes 0x14 bytes past the pointer, in a program with a stand-in for every missing global. In that program a
+    read of a global must cause no fault.
+    The number of arguments picks the case in calls_test.cpp: one reads the globals, three write."""
     link, faults = calls.link, []
     for mode, words, access, address, said in (("stop", ["fault"], "read", range(0x1000), "missing global"),
                                                ("globals", ["fault", "null", "write"], "write", (0x14,), "past a null pointer")):
@@ -289,6 +294,8 @@ def check_time_limit(calls, out):
     one that waits gives the system call, and the program's code on its stack."""
     link, faults = calls.link, []
     # calls_test.cpp selects these two cases by argument count. Two arguments spin and five wait in pause (call 29).
+    # A row of run.threads is (thread ID, is main, system call number, stack pointer, instruction pointer, stack bytes).
+    # The number is -1 for a thread that is in no system call.
     run = link.Run(calls.program("stop"), out, 2, ["fault", "spin"]).go()
     report = calls.fault(run.err)
     main = next((t for t in run.threads if t[1]), (None,) * 6)
@@ -363,7 +370,7 @@ def check_run_order(link, out):
         ("platform: one()", "_one", 0x1001), ("game: two()", "_two", 0x1002)))
     lists = {}
     stand_in = types.SimpleNamespace(args=types.SimpleNamespace(run=1, run_through=True), run_note="",
-                                     list=lambda name, head, rows: lists.update({name: list(rows)}))
+                                     write_list=lambda name, head, rows: lists.update({name: list(rows)}))
     report = link.Report(stand_in, types.SimpleNamespace(ended={}, err=err), out, (None, None, None))
     report.where = lambda at: "0x%08x" % at
     report.row("stack limit", "200 KB", "the run's soft stack limit")
@@ -419,7 +426,10 @@ def check_fault_pages(link):
 
 
 def check_elf_sections(case, link, out):
-    """An extended section count is usable for alignments but left to the tools for symbol lookup."""
+    """Check the offsets, stand-in sizes and alignments read from an ELF object, also with an extended section count.
+    An object with an extended count has 0 as the count in its ELF header and 0xffff as the index of the section names.
+    Section header 0 holds the real numbers. object_alignments follows them. elf_symbols returns None, which leaves the
+    symbols to nm and readelf, and data_offsets finds nothing."""
     folder = fresh(out / "elf-sections")
     source = folder / "offsets.s"
     source.write_text(".data\n.balign 16\n.globl slot\n.type slot,@object\nslot:\n"

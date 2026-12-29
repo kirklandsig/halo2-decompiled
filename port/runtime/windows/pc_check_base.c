@@ -8,9 +8,11 @@
 
 /* ---- results ---- */
 
-/* a part's result, on its pipe */
+/* the C library's call that formats a va_list, for result */
 int __cdecl _vsnprintf(char *buffer, size_t size, const char *format, va_list values);
 
+/* Writes a part's result to its pipe as one line: RESULT_MARK, KIND, a space
+   and the text. A text that does not fit the line is cut. */
 void result(char kind, const char *format, ...)
 {
 	char line[2400];
@@ -87,7 +89,7 @@ int holds(const char *text, const char *name)
 	return 0;
 }
 
-/* four numbers with dots between them */
+/* whether text holds four numbers with dots between them, as a network address has */
 static int holds_address(const char *text)
 {
 	for (; *text; text++)
@@ -193,7 +195,9 @@ const char *__cdecl port_settings_place(void)
 		snprintf(path, sizeof(path), "%s\\settings.txt", folder) < (int)sizeof(path) ? path : NULL;
 }
 
-/* (the player's copy can be the image of the disc: port/runtime/disc_files.h) */
+/* Whether a path names a folder; is_file below: whether it names a file.
+   Both ask port_disc_look, which also knows paths inside the image of a disc,
+   since the player's copy can be one (port/runtime/disc_files.h). */
 int is_folder(const char *path)
 {
 	struct port_disc_status status;
@@ -271,9 +275,10 @@ unsigned long attributes(const char *path)
 	return GetFileAttributesW(wide);
 }
 
-/* the game's program beside this one, halo2-port.exe, else a link's own
-   image-LIBRARY.exe (an older build's file may lie beside the newer one):
-   1, 0 when there is none, or -1 when the folder cannot be listed */
+/* Finds the game's program beside this one: halo2-port.exe, or else an
+   image-LIBRARY.exe, the name that port/link.py gives a Windows program.
+   (An older build's file may lie beside the newer one.) Returns 1, 0 when
+   there is none, or -1 when the folder cannot be listed. */
 int find_image(char *image, size_t size)
 {
 	char own[PATH_ROOM];
@@ -327,6 +332,8 @@ struct settings_calls
 	long (__stdcall *close)(void *key);
 };
 
+/* Returns the registry's calls, or NULL if one of them cannot be found.
+   They are looked up at the first use. */
 static const struct settings_calls *settings(void)
 {
 	static struct settings_calls calls;
@@ -396,7 +403,8 @@ int setting_at(int of_pc, const char *key, const char *name, unsigned long index
 	*text = 0;
 	if (file_name && *file_name)
 	{
-		/* the test's settings, their letters as Windows gives them */
+		/* The test's file in place of the registry. Each line is HKCU|key|name|text or HKLM|key|name|text in UTF-8.
+		   The text is made wide first, so value_text gets its letters as Windows gives them. */
 		static char line[SETTING_ROOM];
 		static port_wide letters_of_line[SETTING_ROOM];
 		char start[400];

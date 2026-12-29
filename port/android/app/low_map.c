@@ -10,7 +10,7 @@
 /* Smaller parts of the Java runtime go without their names in the list of all ranges. */
 #define NAMED_BYTES (16ul << 20)
 
-/* Files whose names are the system's or the app's and say nothing about the player. */
+/* Tells whether a file's name is the system's or the app's, so that it says nothing about the player. */
 static int known_file(const char *path)
 {
 	static const char *const folders[] = {"/memfd:", "/dev/", "/system/", "/system_ext/", "/apex/", "/vendor/",
@@ -40,7 +40,8 @@ static void set_name(struct low_mapping *mapping, const char *from, size_t lengt
 }
 
 /* Names a mapping after the last column of its line: "[anon:NAME]", "[heap]", a file's path or nothing.
-   Files in memory end in " (deleted)", which says nothing here. */
+   Files in memory end in " (deleted)", which says nothing here.
+   The length of NAME is that of the label less sizeof(anonymous): its closing zero counts for the bracket at the end. */
 static void name_mapping(struct low_mapping *mapping, char *label)
 {
 	static const char anonymous[] = "[anon:", memory_file[] = "/memfd:", deleted[] = " (deleted)";
@@ -76,6 +77,8 @@ struct low_map low_map_read(void)
 		struct low_mapping mapping = {0};
 		int label = 0;
 		line[strcspn(line, "\n")] = 0;
+		/* A line has the start and the end, the rights, three columns that are skipped, and the name, if there is one.
+		   label is where the name begins in the line. */
 		if (sscanf(line, "%lx-%lx %4s %*s %*s %*s %n", &mapping.start, &mapping.end, mapping.rights, &label) != 3 ||
 			!label || mapping.start >= FOUR_GB)
 			continue;

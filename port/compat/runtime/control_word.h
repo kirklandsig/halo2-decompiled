@@ -1,5 +1,7 @@
 /* Translate between Microsoft's floating-point control word and the
    x87 registers. _clearfp uses the same exception bits as _control87.
+   Rounding is in bits 0xc00 of the x87 word and 0x300 of Microsoft's.
+   Precision is in 0x300 and 0x30000, infinity control in 0x1000 and 0x40000.
    The game sets the SSE control word separately.
    Part of msvc_runtime.c. */
 
@@ -37,7 +39,7 @@ static unsigned int port_x87_control_from_hardware(unsigned int word)
 {
 	unsigned int result = port_x87_exceptions_from_hardware(word & 0x3f);
 	result |= (word & 0xc00) >> 2; /* rounding */
-	switch (word & 0x300) {        /* precision */
+	switch (word & 0x300) {        /* precision: 0x000 is 24 bits, 0x200 is 53 */
 	case 0x000: result |= 0x20000; break;
 	case 0x200: result |= 0x10000; break;
 	default: break;                /* 64 bits */

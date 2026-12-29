@@ -48,8 +48,8 @@ position as the remembered one.
 
 Outside states 1 and 2, `knowledge_type` 2 (`_knowledge_heard`) calls
 `actor_announce_heard_prop` even if the prop cannot be remembered. It requests a
-spoken line only if the actor belongs to a group that has yet to spot an enemy.
-The line depends on whether this is the first notice.
+spoken line only if the actor belongs to a group that has not spotted an enemy since it was
+last idle. The line depends on whether this is the first notice.
 
 A tracked prop gets a fresh target score even in states 1 and 2.
 

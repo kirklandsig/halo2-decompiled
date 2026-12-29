@@ -90,7 +90,8 @@ def way_lines():
 
 @check
 def way_frame():
-    """A place of the start's frame goes to the world and back, x forward and y left of the start's facing."""
+    """Check that a place of the start's frame goes to the world and back, x forward and y left of the start's facing.
+    Also check the watch that script_global_spec() gives for script global 37."""
     # (a start turned 90 degrees faces the world's +y)
     frame = ([1.5, -2.0, 1.0], math.radians(90.0))
     there = geometry.frame_to_world(frame, [2.0, 1.0, 0.5])
@@ -180,7 +181,9 @@ def way_strip_search():
 
 @check
 def way_start_line():
-    """A start line gives the same places the file's own frame, also with the frame turned a quarter and the places turned back."""
+    """Check that a way file's start line sets the frame of its places.
+    A second run turns the frame a quarter and the places back by as much, so the way lies where it did. Its wait
+    must pass within 30 s of the first run's."""
     lvl = stair_level()
     places, (x, y, z) = stair_places(lvl), lvl["start"]
     # The simulation starts at eye height. The way file records the unit's centre.
@@ -284,7 +287,7 @@ def sill_run(kind, **more):
 def way_jump():
     """A low sill across the way that only a jump passes: a push that gained nothing is followed by one with a jump. A place
     marked as jumped to: every push at it is a crouched jump, the first one over the sill, and none is made at the places
-    before it."""
+    before it. Each push with a jump ends with the stick let go."""
     w, a = sill_run(SillWorld)
     n = first_walk(a)
     assert w.passed and w.crossed and n.get("jumps", 0) >= 1 and n["backs"] <= 1 and not a.level.searches, (

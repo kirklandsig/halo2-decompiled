@@ -33,7 +33,8 @@ head position for a carried item. A plane height of zero or an item index of zer
 the check. An item below the plane triggers a return event and a return.
 
 Either return detonates a planted bomb unless the game is ending. The return clears the
-timer and any bomb charge. It moves the item home only if it finds a spawn marker.
+timer and the ticks of the bomb's charge. Only if it finds a spawn marker does it move the
+item home and clear its flags for away, planted and fully charged.
 
 The flag owner's local players see icon 6 when the flag is held or 5 when it is dropped.
 A planted bomb warns local players on the target team with icon 8.

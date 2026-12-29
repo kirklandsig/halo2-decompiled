@@ -3,6 +3,7 @@
 Start with ready_drivers to build the drivers and ready_drive to run them on a simulated clock.
 The checks cover waits shared by copies of a game, level starts, pictures, films and measurements.
 They also cover moves the runner makes to restore the focus and steps that stop a program.
+The first check is about the table instead: which release of a button counts as the read of a tap.
 """
 import os
 import re
@@ -53,7 +54,8 @@ def ready_drive(drivers, show, until):
 
 
 def write_ready_script(folder, name, text):
-    """Write one copy's script with the two header lines counted by the driver."""
+    """Write TEXT as the script NAME.txt in FOLDER and return its path.
+    Two header lines go before it, so its first step is on line 3."""
     return written(os.path.join(folder, name + ".txt"), "# a copy\n# menus: --seconds 60\n" + textwrap.dedent(text))
 
 
@@ -74,7 +76,9 @@ def ready_drivers(texts, most=20.0):
 
 @check
 def a_tap_release_can_precede_the_logged_tap_by_half_a_second():
-    """Ignore earlier releases and limit the row lookup to the time the runner could have made the tap."""
+    """Check that a tap whose read the runner missed counts as read at the runtime's release of its button.
+    The release may come up to half a second before the logged tap. Earlier ones do not count.
+    The row is looked up no earlier than the runner could have made the tap."""
     press = {"line": 1, "what": "a-button tap", "run second": 2.0}
     releases = {(1, "a-button"): [1.49]}
     assert released_read(press, releases, {}) is None
@@ -318,6 +322,7 @@ def ready_plays_every_script_in_its_groups_order():
     fresh, problems = read_steps(PLAY, path)
     assert fresh[0]["line"] > 0 and not problems, (fresh[0], problems)
     groups, seen = [], set()
+    # A group is a script and the one or two others that its header names after "run with".
     for name in sorted(paths):
         m = re.search(r"\((?:round \d+[;,] )?run with ([\w-]+)\.txt(?:(?:,| and) ([\w-]+)\.txt)?",
                       script_header(paths[name]))
@@ -380,7 +385,8 @@ def make_press_driver(button, screens, times=None, *, clock=None, fields=None, *
 def a_press_waits_for_its_screens_picture():
     """Check that --pictures makes a press wait for a picture even when the file arrives late.
     The frame must begin at least READY_STILL seconds after the screen opens or the previous press,
-    whichever comes later. The step still has a time limit. Without --pictures this wait does not apply."""
+    whichever comes later. The step still has a time limit. Without --pictures this wait does not apply, and both
+    presses come at about 6 s, once the level's first frames are READY_SHOWN seconds old."""
     for wants, late in ((False, 0.0), (True, 0.0), (True, 2.5)):
         came = 1.0
         driver, _ = make_press_driver("a-button", [6, 6], pictures=wants)
@@ -454,7 +460,8 @@ def a_film_holds_the_path_and_is_ended_where_the_game_lets_it():
 @check
 def a_step_is_given_up_though_films_come_in_between():
     """A step whose screen never comes is made without it after its time, also where the game plays a film whenever
-    nobody has pressed for a while."""
+    nobody has pressed for a while. Here the wait of 90 s is interrupted by three films of 5 s, so the step is made at
+    about 105 s."""
     driver, _ = make_press_driver("a-button", [0x6], most=90.0)
     for i in range(1, 60000):
         now = i / 100.0
@@ -509,12 +516,17 @@ def a_menu_on_its_last_choice_is_brought_to_the_scripts_row():
     """
 
     def play(first, again, kept, most=20.0):
-        """The menu opens on row FIRST, and on AGAIN after the settings."""
+        """Play the script on a menu that opens on row FIRST, and on row AGAIN after the settings.
+        KEPT says that the run uses an earlier run's preferences. Return the buttons tapped, a pair (line, whether its
+        row was as expected) for each press of the script, and the table's words."""
         driver, = ready_drivers([("one", text)], most)
         driver.kept = kept
         watch, focus, reads, state = [], [], [], {"seen": 0, "row": first, "top": 9}
 
         def show(name, now, added):
+            """Move the made-up menu by the taps added since the last look.
+            Record what the runner would have read: each tap in READS, each change of screen or row in WATCH and FOCUS.
+            The screen is in window "5.4", a label of runner/screens.py."""
             for at, _, line in added[state["seen"]:]:
                 button = line.split()[-1]
                 reads.append({"button": button, "gamepad": 0, "second": at + 0.02, "before": at + 0.01, "most": 1,
@@ -570,7 +582,9 @@ def a_game_that_went_off_the_list_is_found_again():
     """
 
     def play(gone, back, most=20.0):
-        """The game goes off the list GONE seconds after the first move, and is there again BACK seconds after it."""
+        """Play the script while the game goes off the list GONE seconds after the first move and is there again BACK
+        seconds after that move. With GONE None it stays. Return the buttons tapped, the row that A came on, the lines
+        made without their row, and the table's words."""
         driver, = ready_drivers([("one", text)], most)
         state = {"seen": 0, "row": 1, "moved": None, "on": None}
 

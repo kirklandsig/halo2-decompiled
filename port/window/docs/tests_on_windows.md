@@ -33,6 +33,7 @@ repeat a walk with the seed, step count and thread or drawing method of the fail
     HALO2_PORT_WINDOW_THREAD=1 build/port/window/made_up_walk 1 1500 v
     build/port/window/made_up_library_walk 1 1500 surface v
 
+The word `wine` before `v` walks as under Wine, on a desktop that makes the window's frame late.
 Use `0` to try the Windows calls without the window's own thread, or `renderer` to try
 SDL's renderer. `v` prints each step. A successful walk ends with `no rule broken`
 and `done 0`.

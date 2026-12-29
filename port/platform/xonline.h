@@ -2,8 +2,10 @@
    ids, sign-in, tasks, friends, presence, invitations, mute lists,
    messages, clans (teams), matchmaking, statistics, arbitration, storage,
    feedback and notifications. There is no online service for the port:
-   port/online/online_offline.cpp and, natively, online_native.cpp and
-   online_accounts.cpp answer the calls so that the game carries on without one.
+   port/online/online_offline.cpp answers the calls so that the game carries
+   on without one. In a build with PORT_ONLINE_NATIVE, the native network,
+   online_native.cpp answers start-up and clean-up, and online_accounts.cpp
+   the accounts and sign-in. "Natively" below means that build.
 
    Start at "the calls" for what the game asks and how the port answers
    with and without the native network. The preceding sections give
@@ -94,7 +96,8 @@ typedef XONLINETASK_HANDLE *PXONLINETASK_HANDLE;
 
 /* ---- sign-in ---------------------------------------------------------- */
 
-/* the start-up parameters: empty; transport_start_network_libraries passes a zeroed dword */
+/* the start-up parameters, an incomplete type because nothing reads them;
+   transport_start_network_libraries passes the address of a zeroed dword */
 typedef struct port_xonline_startup_params XONLINE_STARTUP_PARAMS;
 
 /* what the sign-in task ends with (online_task_get_logon_status 0x6cd50) */
@@ -187,7 +190,8 @@ typedef enum port_xonline_request_answer_type
 } XONLINE_REQUEST_ANSWER_TYPE;
 
 /* answers to a game invitation from a friend
-   (online_friends_answer_game_invite 0x8d050: the table is 1, 0, 2) */
+   (online_friends_answer_game_invite 0x8d050 turns the game's own answers
+   0, 1 and 2 into 1, 0 and 2) */
 typedef enum port_xonline_gameinvite_answer_type
 {
 	XONLINE_GAMEINVITE_NO = 0,
@@ -196,7 +200,8 @@ typedef enum port_xonline_gameinvite_answer_type
 } XONLINE_GAMEINVITE_ANSWER_TYPE;
 
 /* answers to an invitation from another player or a clan
-   (online_game_invite_answer 0x8d0b0: the table is 1, 0, 2) */
+   (online_game_invite_answer 0x8d0b0 turns the game's own answers
+   0, 1 and 2 into 1, 0 and 2) */
 typedef enum port_xonline_peer_answer_type
 {
 	XONLINE_PEER_ANSWER_NO = 0,
@@ -492,11 +497,13 @@ typedef struct port_xonline_feedback_params
 /* ---- the calls ---------------------------------------------------------
    Each call returns an HRESULT unless noted. Calls that start a task
    take the address of its handle. Most also take an event, which the
-   game always passes as NULL. For storage transfers the game passes
-   two zeros immediately before the task address. Neither parameter
-   is named as an event.
+   game always passes as NULL. The storage transfers take two zeros in
+   front of the task's address, and nothing in the game says which of
+   them is the event.
    Arguments the game always passes as 0 are declared DWORD. Those it
-   always passes as NULL are declared const void *.
+   always passes as NULL are declared const void *. A parameter named zero
+   or null is one of these. A number after the name is its place among the
+   arguments, counted from 0.
 
    Calling convention: at every call site in the game's compiled code the
    arguments are pushed and the caller never takes them off the stack
@@ -625,7 +632,8 @@ HRESULT __stdcall XOnlineGameInviteSend(DWORD user, WORD count, const XUID *reci
 
 /* mute lists */
 HRESULT __stdcall XOnlineMutelistStartup(HANDLE event, PXONLINETASK_HANDLE task);
-/* Fails the request for the user's mute list and returns no task and no users. */
+/* Asks for the user's mute list: a task, and up to maximum users with their
+   count. The stand-in fails and gives no task and a count of 0. */
 HRESULT __stdcall XOnlineMutelistGet(DWORD user, DWORD maximum, HANDLE event, PXONLINETASK_HANDLE task,
 	XONLINE_MUTELISTUSER *users, DWORD *count);
 HRESULT __stdcall XOnlineMutelistAdd(DWORD user, XUID xuid);
@@ -685,8 +693,8 @@ HRESULT __stdcall XOnlineTeamMemberAnswerRecruit(DWORD user, XUID team, XONLINE_
 	HANDLE event, PXONLINETASK_HANDLE task);
 
 /* matchmaking */
-/* Gives the size in bytes of the matchmaking search results. The stand-in
-   returns zero because only XOnlineMatchSearch uses the size and it fails. */
+/* the bytes that so many search results take. The port answers 0: only
+   XOnlineMatchSearch uses the size, and it fails. */
 DWORD __stdcall XOnlineMatchSearchResultsLen(DWORD maximum_results, DWORD attribute_count,
 	const XONLINE_ATTRIBUTE_SPEC *specs);
 HRESULT __stdcall XOnlineMatchSearch(DWORD procedure, DWORD maximum_results, DWORD attribute_count,
@@ -736,7 +744,8 @@ HRESULT __stdcall XOnlineStorageUploadByServerPath(DWORD facility, DWORD user, c
 	FILETIME expiration, const char *directory, DWORD zero5, DWORD zero6, PXONLINETASK_HANDLE task);
 HRESULT __stdcall XOnlineStorageUploadFromMemory(DWORD facility, DWORD user, const WCHAR *path,
 	FILETIME expiration, const BYTE *buffer, DWORD size, DWORD zero6, DWORD zero7, PXONLINETASK_HANDLE task);
-/* Reports no progress on the storage transfer and returns a failure. */
+/* Gives how much of a storage transfer is done, in hundredths. The stand-in
+   gives 0 and returns a failure. */
 HRESULT __stdcall XOnlineStorageGetProgress(XONLINETASK_HANDLE task, DWORD *hundredths, const void *null2,
 	const void *null3);
 

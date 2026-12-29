@@ -34,7 +34,7 @@
 #include "xhv.h"   /* xonline.h, xtl_net.h and xtl.h come with it */
 #include <time.h>
 #ifdef PORT_ONLINE_NATIVE
-#include "online_host.h"   /* the online service trace, port_net_trace */
+#include "online_host.h"   /* port_net_random, and port_net_trace for the online service trace */
 #endif
 
 /* ---- private helpers -------------------------------------------------- */
@@ -267,8 +267,8 @@ int __stdcall XNetInAddrToXnAddr(IN_ADDR address, XNADDR *result, XNKID *kid)
 }
 #endif
 
-/* the online service's server addresses: no online service natively
-   either, so this stays as it is offline */
+/* Fails and clears the address: there is no server of the online service to
+   reach. There is none natively either, so both builds use this function. */
 int __stdcall XNetTsAddrToInAddr(const TSADDR *address, DWORD service, const XNKID *kid, IN_ADDR *result)
 {
 	(void)address; (void)service; (void)kid;
@@ -347,7 +347,7 @@ int __stdcall XNetQosServiceLookup(DWORD zero0, DWORD zero1, XNQOS **result)
    is needed in the record. port_online_offline_calls copies the record
    out; it is a C name, called with the host's convention.
 
-   With the switch on, each recorded call also goes to the online service
+   With PORT_ONLINE_NATIVE on, each recorded call also goes to the online service
    trace (port_net_trace, online_host.h). With PORT_ONLINE_TRACE on, a
    whole-game run writes the call's name, up to four return addresses and
    its count on the standard error for each function's first 16 calls
@@ -403,14 +403,16 @@ void port_note_call(const void *function, const char *name, const void *frame)
 }
 }
 
-/* in the stand-in's own body, so the trace's frame chain starts with its
-   caller's place in the game's code */
+/* Records one call of the stand-in that uses it, and traces the call in a
+   native build. It must stand in the stand-in's own body, so that the trace's
+   frame chain starts with the caller's place in the game's code. */
 #define PORT_CALLED(function) port_note_call((const void *)&function, #function, __builtin_frame_address(0))
 
 #ifdef PORT_ONLINE_NATIVE
-/* the same record for the online service calls online_accounts.cpp answers
-   natively, so the record counts every call as before and the trace
-   samples them. A C name, called with the host's convention */
+/* Records and traces an online service call that online_accounts.cpp answers
+   natively, as PORT_CALLED does for a stand-in. frame is the frame address of
+   the function that answers. This is a C name, called with the host's
+   convention. */
 extern "C" void __cdecl port_online_note_call(const void *function, const char *name, const void *frame)
 {
 	port_note_call(function, name, frame);
@@ -437,12 +439,13 @@ extern "C" int __cdecl port_online_offline_calls(const void **functions, unsigne
 	return count;
 }
 
-/* the task-starting calls: each fails and hands back no task, and the game
-   usually frees its slot (online_task_close) */
+/* Clears *task, unless task is null, and returns the failure from the
+   stand-in that uses it. Each task-starting call here ends with it. The game
+   then usually frees its slot (online_task_close). */
 #define PORT_NO_TASK(task) do { if (task) *(task) = NULL; return port_offline_failure; } while (0)
 
 /* start-up and sign-in. XOnlineStartup and XOnlineCleanup are
-   online_native.cpp's with the switch on. */
+   online_native.cpp's with PORT_ONLINE_NATIVE on. */
 #ifndef PORT_ONLINE_NATIVE
 HRESULT __stdcall XOnlineStartup(const XONLINE_STARTUP_PARAMS *parameters) { (void)parameters; return port_offline_failure; }
 HRESULT __stdcall XOnlineCleanup(void) { return S_OK; }
@@ -450,7 +453,7 @@ HRESULT __stdcall XOnlineCleanup(void) { return S_OK; }
 
 /* The accounts and sign-in (XOnlineLogon, XOnlineLogonTaskGetResults,
    XOnlineGetUsers, XOnlineTaskContinue and XOnlineTaskClose) are
-   online_accounts.cpp's with the switch on: the same answers
+   online_accounts.cpp's with PORT_ONLINE_NATIVE on: the same answers
    while the port has no accounts, and a sign-in task that ends without a
    service for an account it has. */
 #ifndef PORT_ONLINE_NATIVE
@@ -562,8 +565,8 @@ HRESULT __stdcall XOnlineTitleUpdate(DWORD context) { PORT_CALLED(XOnlineTitleUp
 class CXo;
 CXo *g_pXo = NULL;
 
-/* tasks: none ever starts (with the switch on, only a sign-in task of
-   online_accounts.cpp's, which has these two there) */
+/* Tasks. None ever starts offline. With PORT_ONLINE_NATIVE on, only a
+   sign-in task can start, and online_accounts.cpp has these two calls. */
 
 #ifndef PORT_ONLINE_NATIVE
 /* online_task_continue 0x6c670, only for a task with a handle. Sign-in

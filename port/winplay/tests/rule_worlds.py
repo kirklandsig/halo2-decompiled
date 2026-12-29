@@ -1,4 +1,5 @@
-"""port/winplay/tests/rule_worlds.py: a stand-in driver for testing the boarding and hard stretch rules."""
+"""port/winplay/tests/rule_worlds.py: a stand-in for port/play's driver, for the checks of driver_rules/boarding.py and
+driver_rules/stretches.py."""
 
 from types import SimpleNamespace
 
@@ -7,7 +8,7 @@ from winplay.tests.arms_worlds import SWARM
 
 HERE = (0.0, 0.0, 0.0)
 CAR, HALL, OTHER_CAR, PLAIN, YARD = 1, 0, 2, 3, 4       # indexes into Driver.goals
-BOARDING_SQUAD_9, BOARDING_SQUAD_15 = 137, 60
+BOARDING_SQUAD_9, BOARDING_SQUAD_15 = 137, 60           # the squads in the steps of "board9" and "board15"
 
 
 class Driver:
@@ -35,6 +36,9 @@ class Driver:
 
     def enemy(self, team):
         return team == 3
+
+    def sees(self, a):
+        return a.sight > 0
 
     def middle_of_actor(self, reads, a):
         return reads.get(a.record, a.place)
@@ -87,12 +91,14 @@ class Driver:
 
 
 def parts():
-    """Return fresh level lists so each test can let the rules change them."""
+    """Return a stand-in for the driver's package, as far as the rules go by it.
+    Its level lists are fresh, so each test can let the rules change them."""
     goals = (6073, boarding.BEFORE, 6081, stretches.ENDS, stretches.HALL)
     later = SimpleNamespace(LEVELS={boarding.LEVEL: {"goals": goals, "waits": {}},
                                     79: {"goals": (8000,)}},
                             ALL_GOALS=())
-    return SimpleNamespace(enemies=SimpleNamespace(SWARM=SWARM), levels=SimpleNamespace(later=later))
+    return SimpleNamespace(enemies=SimpleNamespace(SWARM=SWARM), levels=SimpleNamespace(later=later),
+                           later_steps=SimpleNamespace(LEFT_FOR=1500))
 
 
 def unit(*rules, **state):

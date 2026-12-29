@@ -30,8 +30,9 @@ After status 0 or 130 `play.sh` checks the new log for missing sound or music,
 map packs with a fault, settings or keys the game could not use, and a settings
 file beside the program, which it does not read. It shows the lines in one
 message, at most five of each kind, and says how many more the log has. It shows
-fewer when the message would be too tall for a small display, whose edge would
-hide the button. It skips this message in a terminal or if the caller set
+fewer, or only how many there are, when the message would be too tall for a small
+display, whose edge would hide the button. It counts for GNOME's setting of the
+letters' size. It skips this message in a terminal or if the caller set
 `HALO2_PORT_WINDOW`.
 
 Two things are said even in a terminal, and in place of that message:
@@ -45,9 +46,10 @@ message can outlast the game.
 
 ## The log
 
-In `player.c`. Where nobody reads the standard error (the null device, the system's own log, the file in
-which older desktops collect every program's lines), the lines go to `log.txt` in the folder of the saves. The game
-before is in `log-before.txt`, and a second copy that is refused writes `log-second.txt`. A terminal, a pipe or any
+The log is what the program writes to the standard error. `player.c` decides where it goes. Where nobody reads the
+standard error (the null device, the system's own log, the file in which older desktops collect every program's lines),
+the lines go to `log.txt` in the folder of the saves. The log of the game before is in `log-before.txt`, and a second
+copy that is refused writes `log-second.txt`. A terminal, a pipe or any
 other file has a reader and is left alone; a reader that goes away does not end the game. The `play.sh` of a player's
 folder keeps a terminal run's log too, and links the last two beside itself. If the disk with `z:` or `n:` goes away
 and the game has waited until it is back, a log that the port keeps itself goes on behind the lines it has.

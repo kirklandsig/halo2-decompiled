@@ -49,6 +49,9 @@ typedef struct port_alloc_attributes
 extern "C" {
 #endif
 
+/* VirtualAlloc needs MEM_COMMIT in its type and returns NULL on failure.
+   VirtualFree gives back a whole allocation: it takes only size 0 and
+   MEM_RELEASE. It returns TRUE on success. */
 LPVOID WINAPI VirtualAlloc(LPVOID address, SIZE_T size, DWORD allocation_type, DWORD protection);
 BOOL WINAPI VirtualFree(LPVOID address, SIZE_T size, DWORD free_type);
 
@@ -62,8 +65,11 @@ void WINAPI XPhysicalAlloc(SIZE_T size, DWORD address, DWORD alignment, DWORD pr
 void WINAPI XPhysicalProtect(LPVOID address, SIZE_T size, DWORD protection);
 void WINAPI MmFreeContiguousMemory(PVOID address);
 
-/* the game's allocator hooks, and the default heap behind them.
-   Type 1 sound driver requests share one static block. */
+/* XMemAlloc and XMemFree are the game's own (src/xmemalloc_overrides.cpp).
+   They choose an allocator by dwAllocatorId in the attributes: the sound
+   driver's, the voice pool or, for any other, the default heap behind
+   XMemAllocDefault and XMemFreeDefault. Sound driver requests with
+   dwObjectType 1 share one static block. */
 LPVOID WINAPI XMemAlloc(SIZE_T size, DWORD attributes);
 void WINAPI XMemFree(PVOID address, DWORD attributes);
 LPVOID WINAPI XMemAllocDefault(SIZE_T size, DWORD attributes);

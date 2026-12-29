@@ -16,15 +16,21 @@ from test_build import LINK
 from test_clock import device_problems, sound_problems, split_devices, threads_match
 from test_levels import first_audible_frame
 from test_lost_hosts import (
-    BEFORE_SECOND_WRITE_FRAMES, LOST_FRAMES, UNANSWERED, Steps, found_line, left_behind, lost_device, lost_line,
+    BEFORE_SECOND_WRITE_FRAMES, RUN_FRAMES, UNANSWERED, Steps, found_line, left_behind, lost_device, lost_line,
     write_held_up)
 from test_numbers import count_returns, decay_time
-from test_outputs import check_silent_outputs, mixer_through, replay_problems, start_follow_tests
+from test_outputs import check_silent_outputs, messages_unless, mixer_through, replay_problems, start_follow_tests
 from test_queue import Drifted, reported, sent_in_order, split_dry_spells
 from test_reference import PHASE_UNIT, check_spans, interpolated_tone
 from test_runs import Checks, LONGEST_HOLD_UP_US, OutputRun, numbered, wrapped_product_modulo
 from test_speakers import first_nonzero
 from test_windows import WindowsBench
+
+
+def alsa_steps(stdout, numbers=(), stderr=()):
+    """Parse a stand-in ALSA run with the given output and frame numbers and no reported drops."""
+    run = SimpleNamespace(stdout=stdout, numbers=lambda: numbers, counts=lambda kind: (0, 0), stderr=stderr)
+    return Steps(run, "alsa")
 
 
 class SoundChecks(unittest.TestCase):
@@ -83,10 +89,12 @@ class SoundChecks(unittest.TestCase):
         self.assertEqual(first_nonzero([0, 0]), 2)
         self.assertEqual(first_nonzero([0, -1]), 1)
 
+    # The lines that outputs_test.c prints, with the device's number first in each:
+    # OPEN device active milliseconds channels
+    # WROTE device first_frame frame_after_the_last active
+    # CLOSE device milliseconds
     def test_output_lost_during_second_write(self):
-        run = SimpleNamespace(stdout=["OPEN 1 1 0 2", "WROTE 1 0 480 1", "WROTE 1 480 960 0"],
-                              numbers=lambda: [], counts=lambda kind: (0, 0), stderr=[])
-        steps = Steps(run, "alsa")
+        steps = alsa_steps(["OPEN 1 1 0 2", "WROTE 1 0 480 1", "WROTE 1 480 960 0"])
         steps.expect_active_writes()
         self.assertEqual(steps.problems, ["opened, then active: [True, True, False], not [True, True, True]"])
 
@@ -97,8 +105,7 @@ class SoundChecks(unittest.TestCase):
         writes = [f"WROTE 1 0 {first} 1", f"WROTE 1 {first} {last + 1} 1"]
         for frames, whole, passes in (([], False, False), ([0, last], False, False), ([1, last], False, True),
                                       ([1, last], True, False), ([first], False, False), ([first, last], True, True)):
-            run = SimpleNamespace(stdout=writes, numbers=lambda: frames, counts=lambda kind: (0, 0), stderr=[])
-            steps = Steps(run, "alsa")
+            steps = alsa_steps(writes, frames)
             steps.plays_through_second_write(whole)
             self.assertEqual(not steps.problems, passes, (frames, whole))
 
@@ -106,9 +113,8 @@ class SoundChecks(unittest.TestCase):
         lines = ["OPEN 1 1 0 2", "WROTE 1 0 2 1", "CLOSE 1 3000", "OPEN 2 0 0 2"]
         for plays in (False, True):
             third = ["OPEN 3 1 0 2", "WROTE 3 2 4 1"] if plays else []
-            run = SimpleNamespace(stdout=lines + third, numbers=lambda: [0, 1, 2, 3] if plays else [0, 1],
-                                  counts=lambda kind: (0, 0), stderr=[left_behind("alsa"), UNANSWERED])
-            steps = Steps(run, "alsa")
+            frames = [0, 1, 2, 3] if plays else [0, 1]
+            steps = alsa_steps(lines + third, frames, [left_behind("alsa"), UNANSWERED])
             write_held_up(steps, plays)
             self.assertEqual(steps.problems, [])
 
@@ -120,6 +126,13 @@ class SoundChecks(unittest.TestCase):
         self.assertEqual(reported(run, "pulse"), ["said " + counts])
         run.stderr.append(counts.replace("0 frames", "1 frames"))
         self.assertEqual(reported(run, "alsa"), ["said " + " | ".join(run.stderr)])
+
+    def test_output_messages_on_failure(self):
+        run = SimpleNamespace(stderr=["first", "second"])
+        self.assertEqual(messages_unless(run, True), [])
+        self.assertEqual(messages_unless(run, False), ["said first | second"])
+        run.stderr.clear()
+        self.assertEqual(messages_unless(run, False), ["said "])
 
     def test_off_reports_an_open_output_once(self):
         check = Checks("outputs")
@@ -155,7 +168,7 @@ class SoundChecks(unittest.TestCase):
                               write_problems=lambda: [], write_text=lambda: "")
         _, problems = lost_device(run, "alsa", "write")
         self.assertEqual(problems, ["4 frames taken, gaps [(2, 3), (3, -1)]",
-                                    f"the last frame taken is [5], not {LOST_FRAMES - 1}"])
+                                    f"the last frame taken is [5], not {RUN_FRAMES - 1}"])
 
     def test_replay_reports_frames_before_calls(self):
         run = SimpleNamespace(data=numbered(1), plain_calls=lambda: ["close 1"])

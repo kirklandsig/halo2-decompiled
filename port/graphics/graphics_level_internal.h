@@ -62,8 +62,11 @@ void port_level_header_linear(DWORD format, int powers, DWORD *header, DWORD *si
    Return 0 if unavailable, 1 on success or 2 if reducing the bitmap
    can leave a single mip level and require another shape. */
 int port_level_bitmap(DWORD tag, DWORD index, DWORD *header, DWORD *size);
-/* First of the first 256 bitmaps in a different channel precision group,
-   or PORT_LEVEL_NONE if none is found. */
+/* Returns the index of the first bitmap in the tag whose channel precision
+   differs from that of the bitmap at index. Returns PORT_LEVEL_NONE if there
+   is none or index is not in the tag. Looks at the first 256 bitmaps.
+   The formats 5-6-5, 1-5-5-5 and 4-4-4-4 count as one precision each, and
+   all other formats together as one more. */
 DWORD port_level_other(DWORD tag, DWORD index);
 /* Builds a texture header for bitmap index using the handle at byte
    offset at in the render globals. Returns 1 if the header is available
@@ -85,6 +88,7 @@ enum
 #define PORT_LEVEL_BIT(way) (1u << (way))
 
 /* Build the header for an engine-supplied texture in the requested variant.
+   mode is the texture's number in e_engine_texture (shader_pass_records.h).
    Return 0 for no header, 1 for a texture or 2 for a render target that
    the caller must mark in the pass's surfaces mask. */
 int port_level_own(int mode, int way, DWORD *header, DWORD *size);

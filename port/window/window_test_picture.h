@@ -19,7 +19,8 @@ extern "C" {
 
 struct fit { unsigned int x, y, width, height; };
 
-/* the shape: the frame's own, or a third wider with HALO2_PORT_WIDESCREEN=1 */
+/* Give the picture's shape as a ratio of width to height, across to down.
+   It is the frame's own, or a third wider with HALO2_PORT_WIDESCREEN=1. */
 static void shape_of(unsigned int frame_width, unsigned int frame_height, unsigned int *across, unsigned int *down)
 {
 	const char *wide = host_getenv("HALO2_PORT_WIDESCREEN");
@@ -90,7 +91,8 @@ static drawing read_surface(unsigned int window_id)
 		(unsigned int)surface->height, (unsigned int)surface->pitch };
 }
 
-/* Read the renderer's saved pixels, whose rows have no padding. */
+/* Read the pixels of the renderer's last drawing. The window saves them
+   only after port_window_library_keep_drawn(1). Rows have no padding. */
 static drawing read_renderer()
 {
 	drawing area = {};
@@ -458,7 +460,9 @@ static void renderer_fullscreen()
 		shown_right(320, 240, 320 * 4, true));
 }
 
-/* many frames: the window keeps up, the drawing unchanged */
+/* Check that the drawing is still right after 200 more frames, which are
+   shown without saving their pixels. Then check that a hidden window draws
+   nothing and that the first frame after it is shown again is right. */
 static void renderer_keeps_up()
 {
 	struct port_window_status status;
@@ -608,7 +612,11 @@ static void present_noise(unsigned int width, unsigned int height, unsigned int 
 /* Check that the renderer recovers after a brief failure and that once it
    has drawn, only failures while focused count toward fallback to the surface.
    window_test_lost.c makes texture updates fail for *lost frames, or
-   indefinitely for -1. It adds *with to the window flags and clears *without. */
+   indefinitely for -1. It adds *with to the window flags and clears *without.
+
+   The window gives the renderer up after three seconds of failures with the
+   focus. Each frame counts for at most 0.1 seconds, so this takes at least
+   30 frames. The last check accepts 20 to 399. */
 static void mode_lost()
 {
 	struct port_window_status status;
@@ -827,9 +835,11 @@ static void mode_filter()
 		"renderer's)\n", g_filter_most[0], g_filter_most[1]);
 }
 
-/* the frame file the graphics device writes (HALO2_PORT_FRAME_FILE: a
-   54-byte header, then the rows from the bottom one up, four bytes a
-   pixel), shown as the device would hand it over */
+/* Show a frame file as the graphics device would hand its frame over, and
+   check the window's pixels. The device writes the file as a BMP
+   (HALO2_PORT_FRAME_FILE). Its 54-byte header has the width at byte 18,
+   the height at byte 22 and the bits of a pixel at byte 28. The rows
+   follow from the bottom one up, four bytes a pixel. */
 static void mode_frame_file(const char *path)
 {
 	static unsigned char file_bytes[54 + 2048 * 1536 * 4];

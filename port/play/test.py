@@ -4,7 +4,8 @@
     python3 port/play/test.py            # every check
     python3 port/play/test.py -k frames  # the checks whose name has 'frames'
 
-Every HALO2_PORT_DRIVE_* setting is cleared first. Each check has a process of its own, and some of them run side by
+First it clears the caller's settings for the port, its folders and the gamepads, and sets HALO2_PORT_ROOT to the
+tests' own folder, build/play/test-root (test_settings.own). Each check has a process of its own, and some of them run side by
 side. Python 3, standard library only; a check's scratch files go to a folder of its own under build/play, which is
 deleted at its end."""
 import argparse

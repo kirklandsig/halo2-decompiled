@@ -24,7 +24,7 @@ CHANGES_KEPT, ROWS_TOLD = 40, 24                # the changes the report keeps, 
 
 def structure_specs():
     """Return watch specifications for the current structure index, the number of rows in the structure table
-    and the alliances of team 1."""
+    and the teams at peace with the player's team, which is team 1."""
     return [STRUCTURE_NOW, STRUCTURE_COUNT, peace_mask_spec(1)]
 
 

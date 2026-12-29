@@ -3,8 +3,11 @@
    Start at port_row_code_find to see how a program gets its code.
    Start at port_row_code_run to see how a block runs and when it needs the loops.
 
-   The loops in graphics_program_rows.c interpret the plan for every block
-   of vertices. The writers in vertex_code_x86.h and vertex_code_arm64.h
+   The plan lists a program's steps and the rows each step reads and writes
+   (port_row_step and port_row_shape in graphics_program_internal.h). A row
+   is one part of one register for every vertex of a block. The loops in
+   graphics_program_rows.c interpret the plan for every block of vertices.
+   The writers in vertex_code_x86.h and vertex_code_arm64.h
    decide the operations, masks, operand locations and signs once per program.
    The values of constants can still change between draws.
 
@@ -51,7 +54,9 @@ int port_row_code_mode(void)
 	return port_row_code_asked;
 }
 
-/* Select the mode for subsequent blocks and return the previous mode.
+/* Selects the mode for subsequent blocks and returns the previous mode.
+   Mode 0 runs the loops, 1 runs the code, 2 runs both and compares them.
+   After -1 the next port_row_code_mode reads HALO2_PORT_VERTEX_CODE again.
    The next block looks up the selected program again. */
 int port_program_code_choose(int mode)
 {
@@ -173,7 +178,9 @@ static unsigned port_row_kept_work(size_t code)
 	return (unsigned)(code / 4) + 32 * (unsigned)__builtin_popcount(port_row_shape.inputs) + results[port_row_shape.part];
 }
 
-/* the program's words, then the plan's code, at port_row_code_next; a program the writer refuses has no code */
+/* Copies the program's words to port_row_code_next, writes the plan's code after them and moves port_row_code_next past both.
+   If the writer refuses the program, kept->code is NULL and only the words stay.
+   The caller makes the pages writable first. end is the end of the room it has reserved. */
 static void port_row_kept_write(struct port_row_kept *kept, DWORD const *words, unsigned char const *end)
 {
 	size_t const bytes = sizeof(port_program_memory[0]) * kept->count;

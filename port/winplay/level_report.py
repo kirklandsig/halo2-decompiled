@@ -2,7 +2,9 @@
 
 Start with level_text(). It calls the functions below to describe the player's unit, its errands,
 the routes it takes, the scripts it waits for and the changes to the level. It ends with the
-recorded waits and a table of the walk."""
+recorded waits and a table of the walk.
+
+A set back is the level loaded again from a checkpoint. The harness knows it by the game time going back."""
 
 from winplay.player.common import LEVEL_VITALS_EVERY
 from winplay.player.doors import DOOR_NOT_ITSELF, DOOR_ONE_SIDE, DOOR_ONE_SIDE_PLAYER, DOOR_STAYS

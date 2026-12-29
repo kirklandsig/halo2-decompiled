@@ -1,4 +1,8 @@
-"""Check compiler options, test environments and Android packaging without starting a game."""
+"""Test the port's Python tools without starting a game, a compiler or an Android tool.
+
+The tools are probe.py (compiler options), test_settings.py (a test's environment), test_wine_folder.py (a test's
+Wine folder), android/build_app.py (APK alignment) and android/test.py (which steps run, and the picture and film checks).
+"""
 
 import sys
 from pathlib import Path
@@ -9,7 +13,9 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def tool_imports(monkeypatch):
-    """Make the port importable under either pytest launcher and restore the tools' import settings."""
+    """Put the repository's root on the import path, so that "from port import probe" works.
+    This holds for both launchers, pytest and python -m pytest. The tools change sys.path and
+    sys.dont_write_bytecode as they load. Monkeypatch restores both after each test."""
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
     monkeypatch.setattr(sys, "dont_write_bytecode", True)
 
@@ -44,10 +50,12 @@ def test_arm_float_options(monkeypatch):
     from port import probe
 
     monkeypatch.delenv("HALO2_PORT_TYPE_CHECKS", raising=False)
+    # as_written keeps command() from writing changed sources, so its output folder can be None.
     args = probe.settings(target="arm64-32", as_written=True, cc="cdecl")
     assert "-DPORT_PLAIN_FLOATS" not in probe.command(args, "file.cpp", None)
     args.plain_floats = True
     assert probe.command(args, "file.cpp", None).count("-DPORT_PLAIN_FLOATS") == 1
+    # LLVM writes 2**31 as 0x41E0000000000000. From there on a PC's cast gives 0x80000000, and ARM's the nearest integer.
     cast = probe.pc_casts("%i = fptosi float %f to i32")
     assert "fcmp olt float %f, 0x41E0000000000000" in cast
 
@@ -68,6 +76,8 @@ def test_program_headers(tmp_path, monkeypatch):
 
     monkeypatch.setattr(test_settings, "BUILD", tmp_path)
     file = tmp_path / "candidate"
+    # kind is the ELF file type, at offset 16. Programs have 2 (executable) or 3 (shared object, or an executable that
+    # can load at any address). 1 is an object file and 4 a core dump.
     for kind in (1, 2, 3, 4):
         file.write_bytes(b"\x7fELF" + bytes(12) + bytes([kind, 0]))
         assert test_settings.program([file]) == (file if kind in (2, 3) else None)
@@ -94,6 +104,7 @@ def test_prefix_replaces_only_destination(tmp_path):
 def test_apk_alignment(monkeypatch, tmp_path):
     from port.android import link
 
+    # build_app.py says "import link" and means port/android/link.py. Its folder is not on the import path here.
     monkeypatch.setitem(sys.modules, "link", link)
     from port.android import build_app
 
@@ -108,6 +119,7 @@ def test_apk_alignment(monkeypatch, tmp_path):
     base, apk = tmp_path / "base.apk", tmp_path / "game.apk"
     build_app.align_and_sign(run, tools, args, base, apk)
     build_app.verify_apk(run, tools, apk)
+    # Native libraries are aligned to 16 KiB, other files to 4 bytes. With -c zipalign only checks.
     assert commands == [("-P", "16", "4", base, tmp_path / "aligned.apk"), ("-c", "-P", "16", "4", apk)]
 
 
@@ -139,6 +151,7 @@ def test_android_hashes_the_picture_it_compared(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(android.subprocess, "run", lambda *args, **kwargs: None)
     answers = SimpleNamespace(one_processor=lambda: [])
 
+    # compare_bionic_pictures() exits unless the log has the page size and the message about the missing map.
     def run_test(out, name, command):
         size = name.removeprefix("bionic-")
         return f"Bionic page size {size}\nthere is no mainmenu.map "
@@ -149,7 +162,7 @@ def test_android_hashes_the_picture_it_compared(monkeypatch, tmp_path, capsys):
     films = []
     monkeypatch.setattr(android.film_in_app, "make_drive", films.append)
     monkeypatch.setattr(android.film_in_app, "heard", lambda wave: None)
-    # Each file can be read only once.
+    # Each file can be read only once. The hash must come from the bytes that were compared, not from a second read.
     kept = dict(pictures)
     monkeypatch.setattr(Path, "read_bytes", lambda path: pictures.pop(path.name))
     linux = tmp_path / "linux"

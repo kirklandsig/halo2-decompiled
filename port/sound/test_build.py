@@ -1,5 +1,5 @@
-"""What the sound test builds with: the compilers' commands, the game's callers of the device, and the pieces of the game that
-the programs need."""
+"""What the sound test builds with: the compilers' commands, the steps that compile and rename objects, and the pieces of
+the game that the programs need. See inventory for the check of the calls that the game makes to the device."""
 from pathlib import Path
 import re
 import shutil
@@ -25,8 +25,10 @@ GAME_CXX = ["clang++", "--target=i686-pc-windows-msvc-elf", "-fms-compatibility-
 LINK = ["clang", "--target=i686-linux-gnu", "-m32", "-no-pie", "-Wl,--gc-sections"]
 SECTIONS = ["-ffunction-sections", "-fdata-sections"]
 
+# The game's files that the programs with the game's own sound driver link beside the driver (test.py).
 GAME_SUPPORT = ("sound_mixbins", "sound_filter_coefficients", "sound_driver_static_block", "clamped_inverse_lerp",
                 "crc", "sound_cache", "tag_function", "curve_tables")
+# The game reloads its effects when this counter changes. The device defines it and never changes it (device.c).
 RESET_COUNTER = "g_sound_processor_restart_count"
 
 # The stand-ins of the hosts' sound libraries (outputs_test_*.c). For Windows it is a DLL, whose calls go out under
@@ -135,8 +137,9 @@ def inventory(header, nm, callers, log):
 
 
 def check_source_calls(declared, virtual):
-    """Checks the game's source for each declared function and virtual method name followed by an opening parenthesis.
-    Accepts the full or member name and checks for a call on the expected receiver for each virtual method."""
+    """Raise RuntimeError unless the game's source calls every declared function and every virtual method.
+    A call is the full or the member name followed by an opening parenthesis.
+    A virtual method must also be called on the expected receiver."""
     called = set()
     for folder in (ROOT / "src", ROOT / "include"):
         for path in folder.rglob("*"):
@@ -157,6 +160,7 @@ def check_source_calls(declared, virtual):
 
 def link_objects(objects, nm, log):
     """Prepare copies of the objects for the ELF link, replacing @ with ~ in symbol definitions and references.
+    ELF linkers reserve the @ for symbol versions.
     Map each original object to its copy."""
     names = set()
     for obj in objects:
@@ -173,8 +177,10 @@ def link_objects(objects, nm, log):
 
 
 def game_support(game, name, log):
+    # Compiles the game's source file NAME and returns its object.
     # The ratio helper and one virtual send exist only inline in their own
-    # units. Force their ordinary out-of-line copies for the real callers.
+    # units. For these two a small file includes the source and forces
+    # ordinary out-of-line copies for the real callers.
     if name in ("clamped_inverse_lerp", "sound_stream_codecs"):
         path = OUT / ("keep_" + name + ".cpp")
         body = '/* Retain the inline game helper referenced by another unit. */\n'
@@ -192,6 +198,7 @@ def game_support(game, name, log):
 
 
 def startup_constants(game, log):
+    # Compiles a copy of the game's float constants and returns the object.
     # Some game units start a writable global from a read-only constant that
     # src/globals.cpp defines. The tests link those units without that file,
     # so they get its float constants, copied here as the file gives them.

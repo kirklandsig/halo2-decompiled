@@ -1,5 +1,8 @@
 /* Check the drawing queue's two wake-up paths with a fixed idle order.
+   port_pipe_call wakes workers for pieces of work. port_pipe_device_told wakes the device's
+   thread once the draws it waits for are done.
    Include the worker implementation to inspect its counters without starting threads.
+   The build leaves out the queue, so the test defines port_raster_drawn_count, its count of finished draws.
    port/graphics/alone_tests.py builds and runs it. */
 
 #include "../graphics_threads.c"

@@ -7,8 +7,9 @@ import time
 
 # set by a termination request: every run in progress ends the way the guard ends one, and no new one starts
 STOPPING = threading.Event()
-# port/play/run.py started with the interrupt's default action, whatever the runner itself was started with (a shell's
-# background jobs ignore it, and so would link.py: end_game)
+# A small program for "python -c". It gives the interrupt (SIGINT) its default action again and then becomes the command
+# in its arguments, port/play/run.py's. A shell's background jobs ignore the interrupt. Without this link.py would
+# ignore it too, and end_game could not end the run.
 TAKES_INTERRUPT = "import os, signal, sys; signal.signal(signal.SIGINT, signal.SIG_DFL); " \
                   "os.execv(sys.argv[1], sys.argv[1:])"
 STATE, PARENT, STARTED = 0, 1, 19       # in process_fields

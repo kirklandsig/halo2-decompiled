@@ -1,5 +1,6 @@
-// A hit on an object that is attached to another one: the damage goes from the outermost object to the one that was hit.
-// The game has places for 16 of them, and the scripts of a level can attach more in a row.
+// Tests how many objects a hit reaches in a chain of attached objects. The damage goes from the outermost object to the
+// one that was hit. The game has places for 16 of them, and the scripts of a level can attach more in a row. The hit
+// then does not reach the outer ones. A blast skips the chain and hits each object by itself.
 
 #include "../../../src/damage.cpp"
 #include "record_pool_test.h"

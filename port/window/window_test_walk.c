@@ -14,11 +14,16 @@
    The window keeps the size the player gives it and lies on a display.
    Full screen covers its display.
 
-       made_up_walk SEED STEPS [v]
+       made_up_walk SEED STEPS [wine] [v]
 
    A seed always gives the same steps. The first rule broken is printed with the
    steps before it (v: every step as it is made). HALO2_PORT_WINDOW_THREAD says
-   who takes the window's messages, as in the game. */
+   who takes the window's messages, as in the game.
+
+   With wine the program runs under Wine on a desktop that takes its time to make
+   the window's frame after full screen, as GNOME does (desktop_makes_frame). The
+   player goes on meanwhile. Once the desktop is done, the keyboard's focus is
+   where the player is, and the window is maximised if the player made it so. */
 
 #define _GNU_SOURCE
 #include <pthread.h>
@@ -100,6 +105,21 @@ static struct
 	int keys[256];     /* what is down, by the system's number for the key and its side */
 	uint32_t helps[3]; /* the flags of the sticky, the toggle and the filter keys */
 } pc;
+/* the program under Wine: the window that Wine takes for the one in front, and the one that the desktop gives the
+   keyboard's focus to; whether the focus keeper is shown; whether the desktop has the window's frame to make, and when
+   it comes to it; whether the player made the window maximised */
+#define THE_FOCUS_KEEPER ((void *)(uintptr_t)0x40)
+#define ANOTHER_PROGRAM ((void *)(uintptr_t)0x50)
+static uint32_t ticks; /* the system's clock */
+static unsigned wine_seed = 1;
+#define SLOWEST_DESKTOP 3500 /* milliseconds, less than the window waits for it */
+static struct
+{
+	int on;
+	void *front, *focused;
+	int keeper_shown, frame_due, maximised;
+	uint32_t frame_at;
+} wine;
 /* guards pc between the player's thread and the window's */
 static pthread_mutex_t pc_lock = PTHREAD_MUTEX_INITIALIZER;
 
@@ -137,11 +157,13 @@ static void run_sent(void)
 
 enum { WALK_SEND_WAIT_SECONDS = 20 };
 
-/* Return 1 if the window answered in time. The walk allows a busy host
-   20 seconds from before it queues the message. The stuck-thread test
-   in window_test_system.c starts its caller-dependent timeout under the
-   queue lock. On timeout the window thread may still need the message,
-   so leave it allocated. */
+/* Send the window a message and wait for its answer, which goes into *result.
+   Return 1 if the answer came in time. On the thread that opened the window
+   the message is handled at once. The caller's own timeout is not used. The
+   walk allows a busy host 20 seconds from before it queues the message. The
+   stuck-thread test in window_test_system.c starts its caller-dependent
+   timeout under the queue lock. On timeout the window thread may still need
+   the message, so leave it allocated. */
 static intptr_t PORT_SYSTEM_CALL my_send(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam, uint32_t how,
 	uint32_t milliseconds, uintptr_t *result)
 {
@@ -332,15 +354,59 @@ static void *PORT_SYSTEM_CALL my_create(uint32_t extended, const char *class, co
 	int width, int height, void *parent, void *menu, void *instance, void *argument)
 {
 	const rect_t at = {x, y, x + width, y + height};
+	if (strcmp(class, "STATIC") == 0)
+		return THE_FOCUS_KEEPER;
+	wine.front = wine.focused = THE_WINDOW;
 	queue.owner = port_host_thread_id();
 	pc.style = style;
 	pc.at = pc.normal = at;
 	pc.density = USUAL;
 	return THE_WINDOW;
 }
+static void nothing_wanted(void);
+/* Wine takes WINDOW for the one in front, and tells the game's window what that means for it. */
+static void make_front(void *window)
+{
+	const int ours = window == THE_WINDOW;
+	wine.front = window;
+	if (pc.focus == ours)
+		return;
+	pc.focus = ours;
+	if (!ours)
+		nothing_wanted();
+	tell(ours ? PORT_SYSTEM_SET_FOCUS : PORT_SYSTEM_KILL_FOCUS, 0, 0);
+}
+static int PORT_SYSTEM_CALL my_to_front(void *window)
+{
+	if (wine.front == ANOTHER_PROGRAM)
+		return 0;
+	make_front(window);
+	return 1;
+}
+static void *PORT_SYSTEM_CALL my_front(void)
+{
+	return wine.front;
+}
+static int PORT_SYSTEM_CALL my_put_pointer(int x, int y)
+{
+	return 1;
+}
+static const char *my_wine_version(void)
+{
+	return "made up";
+}
 /* (the window that opens has the focus) */
 static int PORT_SYSTEM_CALL my_show(void *window, int how)
 {
+	if (window == THE_FOCUS_KEEPER)
+	{
+		wine.keeper_shown = how == PORT_SYSTEM_SHOW;
+		if (wine.keeper_shown)
+			make_front(THE_FOCUS_KEEPER);
+		if (wine.focused != ANOTHER_PROGRAM)
+			wine.focused = wine.keeper_shown ? THE_FOCUS_KEEPER : THE_WINDOW;
+		return 1;
+	}
 	if (how == PORT_SYSTEM_SHOW)
 	{
 		pc.focus = 1;
@@ -463,6 +529,11 @@ static int32_t PORT_SYSTEM_CALL my_set_long(void *window, int index, int32_t val
 	hold();
 	before = (int32_t)pc.style;
 	pc.style = (uint32_t)value;
+	if (wine.on)
+	{
+		wine.frame_due = !(before & TITLED) && value & TITLED;
+		wine.frame_at = ticks + rand_r(&wine_seed) % SLOWEST_DESKTOP;
+	}
 	let();
 	return before;
 }
@@ -521,10 +592,13 @@ static int PORT_SYSTEM_CALL my_iconic(void *window)
 {
 	return pc.minimised;
 }
+static uint32_t PORT_SYSTEM_CALL my_raw_data(void *input, uint32_t command, void *data, uint32_t *size, uint32_t header)
+{
+	return (uint32_t)-1; /* none to be had */
+}
 static uint64_t PORT_SYSTEM_CALL my_ticks(void)
 {
-	static uint32_t now; /* 60 ms go by at each asking */
-	return __atomic_add_fetch(&now, 60, __ATOMIC_RELAXED);
+	return __atomic_add_fetch(&ticks, 60, __ATOMIC_RELAXED); /* 60 ms go by at each asking */
 }
 static int16_t PORT_SYSTEM_CALL my_key_now(int key)
 {
@@ -606,8 +680,11 @@ static void *made_up_call(void *library, const char *name)
 		{"GetQueueStatus", (void *)my_queue_status}, {"SetThreadExecutionState", (void *)my_execution_state},
 		{"SetProcessDPIAware", (void *)my_plain_aware}, {"DisableProcessWindowsGhosting", (void *)my_no_ghost},
 		{"ImmDisableIME", (void *)my_no_editor},
-		{"GetConsoleWindow", (void *)my_text_window}};
+		{"GetConsoleWindow", (void *)my_text_window}, {"GetForegroundWindow", (void *)my_front},
+		{"SetForegroundWindow", (void *)my_to_front}, {"SetCursorPos", (void *)my_put_pointer}};
 	size_t i;
+	if (strcmp(name, "wine_get_version") == 0)
+		return wine.on ? (void *)my_wine_version : NULL;
 	for (i = 0; i < sizeof(calls) / sizeof(calls[0]); i++)
 		if (strcmp(calls[i].name, name) == 0)
 			return calls[i].call;
@@ -720,9 +797,12 @@ static void nothing_wanted(void)
 	want_shot = 0;
 }
 
-/* the player at another program, or back */
+/* Give the window the focus (back is 1) or take it away to another program (back is 0),
+   and tell the window. Do nothing if it is so already. When the focus goes, the game
+   should have nothing held any more. */
 static void go(int back)
 {
+	wine.front = wine.focused = back ? THE_WINDOW : ANOTHER_PROGRAM;
 	if (pc.focus == back)
 		return;
 	hold();
@@ -765,6 +845,29 @@ static void press(int which, int on)
 	tell(on ? PORT_SYSTEM_KEY_DOWN : PORT_SYSTEM_KEY_UP, key[which].key, key_message_parameter(key[which].scan, on));
 }
 
+/* What GNOME does when it comes to a frame that it was asked for: it hides the window until the frame is there, gives the
+   focus to the window that was used last before it, and forgets that the window was maximised. Wine takes the hidden
+   window for minimised, and for the one in front once it is shown again. */
+static void desktop_makes_frame(void)
+{
+	if (pc.minimised)
+		return;
+	wine.frame_due = 0;
+	if (wine.focused != ANOTHER_PROGRAM)
+	{
+		wine.focused = wine.keeper_shown ? THE_FOCUS_KEEPER : ANOTHER_PROGRAM;
+		if (!wine.keeper_shown)
+			make_front(ANOTHER_PROGRAM);
+	}
+	pc.minimised = 1;
+	tell(PORT_SYSTEM_SIZE, SIZE_MINIMISED, 0);
+	pc.minimised = 0;
+	if (pc.style & MAXIMISED)
+		restore();
+	else
+		placed(1);
+}
+
 /* Present eleven frames and simulate a gamepad read after each one.
    If the window has its own thread, post a timer message after each read
    and wait until that thread has emptied its queue. */
@@ -774,6 +877,8 @@ static void later(void)
 	int i;
 	for (i = 0; i < 11; i++)
 	{
+		if (wine.frame_due && (int32_t)(ticks - wine.frame_at) >= 0)
+			desktop_makes_frame();
 		port_window_present(pixels, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
 		if (before_read)
 			before_read(0);
@@ -818,7 +923,8 @@ static int input_rules(void)
 		"the walk key is held and the game runs" : "the walk key is up and the game walks slowly");
 }
 
-/* With the focus the pointer is hidden and held in the window's inside (not looked at while the
+/* Return 1 if the pointer keeps its rules, or report the first broken one and return 0.
+   With the focus the pointer is hidden and held in the window's inside (not looked at while the
    left button is down, which may be on the title bar). Without it, and while the window is held
    by its title bar, the pointer has the whole desktop. */
 static int pointer_rules(void)
@@ -844,9 +950,11 @@ static int pointer_rules(void)
 	return 1;
 }
 
-/* The window lies on a display and has the size that the player gave it, and full screen covers
-   its display. The size is counted to the eye: a way to another density and back cuts it to whole
-   pixels, so it may be off by a few. */
+/* Return 1 if the window keeps its rules, or report the first broken one and return 0.
+   The window lies on a display and has the size that the player gave it, and full screen covers
+   its display. A minimised window is not looked at. The size is not looked at while the window is
+   maximised or held by its title bar or a border. The size is counted to the eye: a way to another
+   density and back cuts it to whole pixels, so it may be off by a few. */
 #define SIZE_SLACK 8
 static int window_rules(void)
 {
@@ -874,8 +982,27 @@ static int window_rules(void)
 	return 1;
 }
 
+/* The desktop is done with the frame, and the window with what it does because of that. */
+static int wine_is_done(void)
+{
+	return !wine.frame_due && !wine.keeper_shown && !port_system_maximise.wanted;
+}
+
+static int wine_rules(void)
+{
+	if (wine.focused != (pc.focus ? THE_WINDOW : ANOTHER_PROGRAM))
+		return broken("the desktop's focus is not where the player is");
+	if (!pc.minimised && titled() && ((pc.style & MAXIMISED) != 0) != wine.maximised)
+		return broken(wine.maximised ? "the window is not maximised any more" : "the window is maximised");
+	return 1;
+}
+
 static int rules(void)
 {
+	if (wine.on && !wine_is_done())
+		return 1;
+	if (wine.on && !wine_rules())
+		return 0;
 	return pointer_rules() && input_rules() && window_rules() &&
 		((!queue.late && !queue.full) || broken("a call between the two threads was not answered"));
 }
@@ -1031,12 +1158,13 @@ static void press_fullscreen_key(void)
 static void click_maximise_button(void)
 {
 	did("the maximise button");
-	if (pc.minimised || !titled())
+	if (pc.minimised || !titled() || !wine_is_done())
 		return;
-	if (pc.style & MAXIMISED)
-		restore();
-	else
+	wine.maximised = !(pc.style & MAXIMISED);
+	if (wine.maximised)
 		maximise();
+	else
+		restore();
 }
 
 /* Plug or unplug the second display on one attempt in three and tell the window. */
@@ -1147,7 +1275,9 @@ int main(int count, char **words)
 	rect_t inside;
 	setvbuf(stdout, NULL, _IOLBF, 0); /* a run that is stopped from outside shows how far it came */
 	seed = count > 1 ? (unsigned)atoi(words[1]) : 1;
-	every_step = count > 3;
+	wine.on = count > 3 && strcmp(words[3], "wine") == 0;
+	wine_seed = seed;
+	every_step = count > 3 + wine.on;
 	setenv("HALO2_PORT_WINDOW", "1", 1);
 	pc.helps[0] = 0x1fe; /* as on a PC where nobody changed them */
 	pc.helps[1] = 0x1e;

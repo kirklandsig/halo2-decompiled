@@ -102,9 +102,10 @@ PORT_VK_INLINE struct port_vk_query_span port_vk_query_span_of(uint64_t start, u
 	return (struct port_vk_query_span){ first, end - start < left ? (uint32_t)(end - start) : left };
 }
 
-/* the queries after the last one used are reset in the commands being recorded,
-   outside a pass: more than a frame's tests draw, but none whose count is not
-   read yet */
+/* Records the reset that a query needs before it is used again. It covers the queries up to
+   PORT_VULKAN_QUERIES_AHEAD past the last one used, which is more than a frame's tests draw.
+   It stops before a query whose count is not read yet. No render pass may be open, as a reset
+   cannot be inside one */
 static void port_vk_queries_reset(void)
 {
 	uint64_t const reset_limit = port_vk_query_done + PORT_VULKAN_QUERIES;

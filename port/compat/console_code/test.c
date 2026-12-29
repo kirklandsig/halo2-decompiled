@@ -82,8 +82,9 @@ static void tell_causes(struct function const *f, struct trial *input)
 	}
 }
 
-/* Retry this input as we identify bool bytes. Return 1 for a remaining difference, 0 even if a call fails.
-   The function shares a budget of MOST_BOOL_SEARCHES across all its inputs. */
+/* Compare the two functions on the numbered input, which is made in *input. Return 1 if they differ,
+   or 0 if they agree or a call fails. After a difference, look for a byte that is a bool, limit it to 0 or 1
+   and compare again. The function shares a budget of MOST_BOOL_SEARCHES across all its inputs. */
 static int difference_of(struct function const *f, unsigned number, struct trial *input)
 {
 	static int searches;

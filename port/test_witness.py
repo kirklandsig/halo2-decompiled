@@ -2,9 +2,9 @@
 
 Some checks can go by no clock but the PC's: sound that a device takes
 in real time, or two whole games that answer each other. When such a
-    check fails during a delay, the delay may explain the failure. A test
-    then repeats the run a few times at most and reports each retry.
-    A successful retry does not rule out an intermittent fault in the port.
+check fails during a delay, the delay may explain the failure. A test
+then repeats the run a few times at most and reports each retry.
+A successful retry does not rule out an intermittent fault in the port.
 
     with test_witness.Witness() as witness:
         good = run()
@@ -32,7 +32,8 @@ def network_cards():
 class Witness(threading.Thread):
     """Measure the longest delay beyond a requested 5 ms sleep while a test runs.
     If supplied, the function question runs after every fiftieth sleep.
-    Its running time counts toward that sleep's delay."""
+    Its running time counts toward that sleep's delay.
+    saw_a_hold_up says whether the longest delay reached HELD_UP seconds, or another limit given to it."""
     NAP, HELD_UP, NAPS_A_QUESTION = 0.005, 0.03, 50
 
     def __init__(self, question=None):

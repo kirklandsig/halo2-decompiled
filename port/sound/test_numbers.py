@@ -44,6 +44,7 @@ ECHO_FOLDED_DB = (1.4, 2.2)
 ECHO_RUMBLE_DB = 4.0            # maximum gain below 35 Hz with the decay time set to 3 s
 ECHO_COPY_PART = 0.05           # maximum fraction of one speaker's echo energy in a single frame
 ECHO_STANDS_OUT_DB = 6.0        # maximum rise of the loudest millisecond over its neighbours' mean energy
+ECHO_LIKENESS = .2              # maximum absolute correlation between two speakers' late echoes
 ECHO_FIRST_MS = 20              # interval measured from the start of the late field
 ECHO_RETURNS = 150              # minimum frames per speaker within 20 dB of that interval's peak
 FRONT, CENTRE, REAR = (0, 1), (2,), (4, 5)
@@ -103,7 +104,8 @@ def count_returns(heard, delay):
 
 def late_field_density(speakers, delay):
     """Check that a click's late field is dense from the start and differs between speakers.
-    Look for an isolated peak, too few early returns or too much correlation between speakers."""
+    Look for an isolated peak, too few early returns or too much correlation between speakers.
+    Return the check's label and a list of problems."""
     loud = [sum(v * v for heard in speakers for v in heard[i:i + 48]) for i in range(delay, len(speakers[0]) - 48, 48)]
     most = max(range(len(loud)), key=loud.__getitem__)
     around = loud[max(0, most - 10):most] + loud[most + 1:most + 11]
@@ -116,12 +118,13 @@ def late_field_density(speakers, delay):
             f"{likeness:.2f} at most)",
             [text for text, bad in ((f"over {ECHO_STANDS_OUT_DB} dB", over > ECHO_STANDS_OUT_DB),
                                     (f"under {ECHO_RETURNS} returns", returns < ECHO_RETURNS),
-                                    ("too alike", likeness > .2)) if bad])
+                                    ("too alike", likeness > ECHO_LIKENESS)) if bad])
 
 
 # numbers_test.c plays one number at a time over a known sound. The values are ones that a campaign level and split screen
 # games asked for, their ends and some between. A pitch is 4,096 steps an octave from 48,000 frames a second, whatever the
 # sound's own rate; a level is in hundredths of a decibel, silent from -6,400 on; a level for highs holds at 5,000 Hz.
+# CORNERS are the low-pass filter's cutoff words: signed 16-bit numbers, 4,096 steps an octave, with 0 for the highest cutoff.
 NUMBER_MS = 400
 RELEASE_STEP_FRAMES = 512
 OSCILLATOR_TURN_UNITS = 65536
@@ -133,6 +136,9 @@ PITCHES = ((22050, -4597), (32000, -2396)) + tuple(
 LEVELS = (-14, -300, -600, -900, -1400, -2200, -3815, -5527, -6180, -6400)
 CORNERS = (0, 0xffb4, 0xfec6, 0xf589, 0xe898, 0xd540)
 HIGHS = (-18, -73, -141, -616, -889, -1200, -2634)
+# At 100 Hz we compare with the gain at zero frequency. Deeper cuts at 5 kHz lower the filter's
+# cutoff enough to affect even 100 Hz (sound_bands_set in environment.c).
+MIN_HIGHS_FOR_100_HZ = -889
 # numbers_test.c room arguments in order. Levels are in hundredths of a dB and delays in ms.
 # Room level, highs, decay (ms), high-frequency decay ratio (thousandths), early level and delay,
 # late level and delay, diffusion, density, reference frequency (Hz).
@@ -180,7 +186,7 @@ def decay_time(heard, hz):
     return -60 * .05 / slope
 
 
-def loop_level(word, inverse, hz):
+def low_pass_db(word, inverse, hz):
     """Return the low-pass gain at HZ in dB. WORD encodes the step in 4,096 steps per octave.
     INVERSE is the inverse resonance used as damping in filter.c.
     """
@@ -289,10 +295,15 @@ def levels(numbers):
 
 
 def filters(numbers):
+    """Check a stream's low-pass at four frequencies, and that two filters which change nothing leave every sample as it is.
+    The numbers behind "filter" and "bus_filter" are the mode (1 low-pass, 3 parametric), the quality code and two words.
+    The low-pass ignores the quality code. Its words give the cutoff and inverse resonance (0x8000 means 1).
+    For the parametric filter, code 0 gives a quality factor of 1. Its words give the band centre and gain (0 means no change).
+    """
     rows = []
     for hz in (500, 4000, 12000, 18000):
         whole = numbers.tone("volume", hz, 0)
-        rows += [(f"{word:#x} at {hz} Hz", loop_level(word, 1, hz), tone_db(numbers.tone("filter", hz, 1, 0, word, 0x8000), whole))
+        rows += [(f"{word:#x} at {hz} Hz", low_pass_db(word, 1, hz), tone_db(numbers.tone("filter", hz, 1, 0, word, 0x8000), whole))
                  for word in CORNERS]
     numbers.compare("a stream's low-pass", "dB", WITHIN_DB, rows)
     for name, hz, filtered, plain in (
@@ -322,7 +333,9 @@ def source_highs(numbers):
         rows = []
         for hz in (5000, 100):
             whole = numbers.tone("source", hz, *plain)
-            for level in HIGHS if hz == 5000 else [level for level in HIGHS if level >= -889]:
+            for level in HIGHS:
+                if hz == 100 and level < MIN_HIGHS_FOR_100_HZ:
+                    continue
                 settings = plain._replace(**{field: level})
                 got = tone_db(numbers.tone("source", hz, *settings), whole)
                 rows.append((level, level / 100, got) if hz == 5000 else (f"{level} at {hz} Hz", low * level / 100, got))
@@ -330,7 +343,9 @@ def source_highs(numbers):
 
 
 def room(numbers):
-    """The first room. Two runs that differ in one number: what they give back differs by that number alone"""
+    """Check the first room's levels, the delays of its first reflection and its late field, and its decay time.
+    For a level, two runs differ in one number: what they give back differs by that number alone.
+    """
     def returned(settings):
         return numbers.tone("room", 5000, *settings, ms=1000, first=36000)
     whole = returned(ROOM)

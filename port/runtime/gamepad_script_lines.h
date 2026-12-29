@@ -35,7 +35,9 @@ enum port_script_wait
 	PORT_SCRIPT_WAIT_PLAYERS
 };
 
-/* the clocks a time counts on */
+/* The clocks a time counts on: seconds since the script started, the
+   game's reads of the first pad, the game's ticks added up over the
+   levels, and the levels begun. PORT_SCRIPT_CLOCKS is how many there are. */
 enum port_script_clock
 {
 	PORT_SCRIPT_SECONDS,
@@ -139,7 +141,7 @@ struct port_script
 	int previous;
 	/* each clock's count when these lines were read: a now counts from it */
 	double base[PORT_SCRIPT_CLOCKS];
-	int quiet;       /* lines it cannot read not reported (the ports' look) */
+	int quiet;       /* say nothing of lines it cannot read (port_gamepad_script_ports) */
 	unsigned pads;   /* the ports its steps name, by bit */
 	int game_steps;  /* its steps timed on the game's ticks or levels */
 };
@@ -222,8 +224,10 @@ static int port_script_row(const char *word)
 	return (int)row;
 }
 
-/* screen:ID, screen:ID:ROW, the same with maybe, or players:N; 0 when the
-   word is none of them */
+/* Reads a word that names something to wait for into TIME: screen:ID,
+   maybe:ID, either with :ROW after it, or players:N. ID and N are decimal,
+   or hexadecimal after 0x. The caller has cleared TIME. Returns 1, or 0
+   when the word is none of them. */
 static int port_script_waiting(const char *word, struct port_script_time *time)
 {
 	const char *rest = strchr(word, ':');
@@ -440,9 +444,12 @@ static int port_script_parse_pad(char **words, int count, int *pad, const char *
 	return 2;
 }
 
-/* splits the line in place and reads its words into a step (two for a press: its release's time
-   is the hold, after the press); the number of steps it gave, or 0 with
-   *problem set; -1 for a line with nothing on it */
+/* Splits the line in place and reads its words into STEPS, which has room
+   for two. WHEN gets the step's time. A press gives a second step, its
+   release, and HOLD gets the time from the press to it. Returns the number
+   of steps, -1 for a line with nothing on it, or 0 for a line it cannot
+   read. With 0, *problem says why, and *word_at is the word at fault or
+   NULL. */
 static int port_script_parse_line(char *text, struct port_script_step *steps, struct port_script_time *when,
 	struct port_script_time *hold, const char **problem, const char **word_at)
 {
@@ -647,8 +654,11 @@ static int port_script_take_text(struct port_script *script, const char *path, c
 	return lines;
 }
 
-/* reads a script file into steps; the number of lines read as steps, or
-   -1 when the file cannot be read (open errors reported unless quiet) */
+/* Reads a script file into steps. Returns the number of lines read as
+   steps, or -1 when the file cannot be read. With QUIET set, it reports
+   neither a file nor a line that it cannot read. *used and *line are as in
+   port_script_take_text, from the file's start. The caller frees
+   script->steps. */
 static int port_script_read(const char *path, struct port_script *script, int following, long *used, int *line,
 	int quiet)
 {

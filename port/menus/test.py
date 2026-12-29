@@ -8,7 +8,7 @@
 Importing the modules in tests/ registers their @check functions in CHECKS.
 They check scripts, compare the runner's readings with the game's source, and test tables and simulated games.
 Whole runs use stand-ins for the harnesses and the game. Building the stand-in game needs 32-bit clang support.
-The runner clears HALO2_PORT_DRIVE_* before importing the checks."""
+This script clears HALO2_PORT_DRIVE_* before it imports the checks, so that none finds the player's game data."""
 import argparse
 import multiprocessing
 import os
@@ -53,8 +53,8 @@ def run_check(name):
 
 def side_by_side(names, most):
     """Run the checks, MOST at a time, and return their outcomes. Each has a process of its own: what one changes of the
-    runner or the environment never reaches another. This process forks them all and has no second thread. A lock that
-    another thread holds at that moment, the output's while it prints, would stay shut in the new process for good."""
+    runner or the environment never reaches another. This process forks them all, so give it no second thread: a lock
+    that such a thread holds at the fork, the output's while it prints, would stay shut in the new process for good."""
     fork, waiting, going, outcomes = multiprocessing.get_context("fork"), list(names), [], []
     while waiting or going:
         while waiting and len(going) < most:

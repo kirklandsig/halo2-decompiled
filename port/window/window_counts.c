@@ -8,7 +8,7 @@
    port_window_counts_lines logs running totals and measurements since
    the previous report every N frames shown.
 
-   Other window files and system calls report work from any thread.
+   The other window files and the backends report work, from any thread.
    The lock protects updates to the sums. */
 
 #include <pthread.h>

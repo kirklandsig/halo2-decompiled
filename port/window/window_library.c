@@ -5,9 +5,15 @@
    Start with port_window_library_backend at the end of this file. Its open
    and pump entries lead to port_library_open and port_library_pump.
 
+   Much of the part about the mouse is for Wayland desktops. They can lose the
+   captured pointer, or tell its new place in a way that looks like a motion.
+   port_library_motion_came takes the mouse again at the first motion after a change.
+   port_library_take_loose does so with a library made on version 3.
+   port_library_pointer_displaced starts a wait in which no motion counts.
+
    Only the library's video part is started here: the runtime reads gamepads
-   (on Linux, port/runtime/gamepad_evdev.c). Its handlers for the interrupt and termination
-   signals stay off, so that Ctrl+C keeps its meaning. HALO2_PORT_WINDOW_DRIVER picks
+   (on Linux, port/runtime/gamepad_evdev.c). The library's handlers for the interrupt and
+   termination signals stay off, so that Ctrl+C keeps its meaning. HALO2_PORT_WINDOW_DRIVER picks
    the library's video driver; the tests take the dummy and offscreen drivers.
 
    On Windows the window_library C files are empty: window_system.c has the window
@@ -19,7 +25,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
 
 #include "window_library.h"
 
@@ -81,10 +86,11 @@ static int port_library_wants_wayland(void)
 	return version.major > 2 || (version.major == 2 && version.minor >= 30);
 }
 
-/* Starts the library's video: 1, or 0. A stop forgets every setting, so both are made before
-   each start. The library's handlers of the interrupt and termination signals stay off, as
-   with them the interrupt that ends the run (port_window_end) would only be one more event.
-   And a desktop that shows which programs keep the display awake is given the game's name. */
+/* Starts the library's video: 1, or 0. Makes two of the library's settings before each start,
+   since a stop forgets every setting. The first keeps the library's handlers of the interrupt
+   and termination signals off. With them the interrupt that ends the run (port_window_end)
+   would only be one more event. The second gives the game's name to a desktop that shows
+   which programs keep the display awake. */
 static int port_library_try_start(void)
 {
 	port_library.set("SDL_NO_SIGNAL_HANDLERS", "1");
@@ -250,15 +256,19 @@ static int port_library_capture(int on)
 	return done;
 }
 
-/* A Wayland desktop locks the pointer only for a mouse that is there at the capture,
-   and nothing says when it could not, or that a mouse went and came back: the view then
-   stops turning, at the window's edge or at once, and a click goes to another window. So
-   the mouse is taken again at the first motion after a capture, after a new size of the
-   window, after a display came or went and after an input device did. Not at other motions:
-   the desktop takes some hundredths of a second for it, and what the hand does meanwhile is
-   lost. And never while the hand rests: GNOME 46 can crash, with the player's whole session,
-   when the mouse is unplugged just as it is let go and taken.
-   With a library made on version 3 port_library_take_loose does it on a Wayland desktop. */
+/* When the mouse is taken again, and why. port_library_motion_came does it at the first
+   motion after a capture, after a new size of the window, after a display came or went and
+   after an input device did. With a library made on version 3 port_library_take_loose does
+   it on a Wayland desktop.
+
+   A Wayland desktop locks the pointer only for a mouse that is there at the capture. Nothing
+   says when it could not, or that a mouse went and came back. The view then stops turning,
+   at the window's edge or at once, and a click goes to another window.
+
+   The mouse is not taken again at other motions: the desktop takes some hundredths of a
+   second for it, and what the hand does meanwhile is lost. It is never taken while the hand
+   rests: GNOME 46 can crash, with the player's whole session, when the mouse is unplugged
+   just as it is let go and taken. */
 
 /* Releases the mouse and tries to capture it again. Returns 1 if capture succeeds. */
 static int port_library_take_again(void)
@@ -281,23 +291,6 @@ void port_library_hold_again(void)
 	port_library.relative_mouse(1);
 	/* the pointer's own way to that place may wait as a motion, which would turn the view */
 	port_library.forget_events(PORT_LIBRARY_MOUSE_MOTION);
-}
-
-/* Whether an input device came or went since the last look: that changes the folder which the system keeps them in */
-static int port_library_devices_changed(void)
-{
-#ifdef __linux__
-	static struct timespec seen;
-	struct stat folder;
-	int changed;
-	if (stat("/dev/input", &folder) != 0)
-		return 0;
-	changed = folder.st_mtim.tv_sec != seen.tv_sec || folder.st_mtim.tv_nsec != seen.tv_nsec;
-	seen = folder.st_mtim;
-	return changed;
-#else
-	return 0;
-#endif
 }
 
 /* Tries to capture a loose mouse again when the pointer changes position
@@ -337,7 +330,7 @@ static void port_library_take_loose(double now)
 #define PORT_LIBRARY_PAUSE 0.1 /* seconds without a motion, before a mouse can have been plugged in */
 static int port_library_motion_came(double now)
 {
-	const int changed = now - port_library_mouse.moved_at >= PORT_LIBRARY_PAUSE && port_library_devices_changed();
+	const int changed = now - port_library_mouse.moved_at >= PORT_LIBRARY_PAUSE && port_window_devices_changed("/dev/input");
 	const int first = port_library_mouse.captured && (!port_library_mouse.moved_at || changed);
 	port_library_mouse.told = 1;
 	if (first && !port_library_wayland_on_3() && !port_library_take_again())

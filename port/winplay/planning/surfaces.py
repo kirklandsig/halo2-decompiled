@@ -16,10 +16,12 @@ SIGHT_FAR = 16.0        # half-width of the cube of level surfaces cached around
 SIGHT_MOVED = 4.0       # refresh the cache when the eye moves farther than this from the cube's centre
 SIGHT_ENDS = (0.05, 0.25)       # distances to trim from the eye and target ends of a sight line
 # Find the object's collision meshes through its model.
-# Search the first SHAPE_IN bytes of the model for SHAPE_GROUP followed by
+# Search the first SHAPE_IN bytes of the model for SHAPE_GROUP ("coll" in ASCII) followed by
 # the collision model's handle. Each region lists alternate sets of meshes.
 # Read the first set. Each mesh names the node whose matrix places it in
 # the world (see carriers.py).
+# The _AT offsets lead from the collision model to its regions, from a region to its sets (LOOKS),
+# from a set to its meshes and from a mesh to its polygons. Read at most SHAPE_MOST entries of each list.
 SHAPE_GROUP, SHAPE_IN = 0x636f6c6c, 0x100
 SHAPE_REGION_BYTES, SHAPE_MESH_BYTES = 0xc, 0x44
 SHAPE_REGIONS_AT, SHAPE_LOOKS_AT, SHAPE_MESHES_AT, SHAPE_POLYGONS_AT = 0x1c, 4, 4, 4
@@ -124,8 +126,10 @@ class Surfaces:
         self.shapes = {}                        # an object's meshes by its definition's data address
 
     def level(self):
-        """Reads the loaded structure's surfaces, once for each structure: its own mesh and its instances' (Mesh's records,
-        by the source's own constants). Returns why there are none, or None."""
+        """Read the loaded structure's surfaces into self.lots, once for each structure.
+        Return None, or the reason why there are none to use. The surfaces are those of the structure's own mesh and of
+        its instances. An instance is a section's mesh placed by a matrix. The records are those that Mesh reads, by the
+        source's own constants."""
         src, memory = self.source, self.memory
         key = src.Mesh.where(memory)
         if key is None:
@@ -235,8 +239,10 @@ class Surfaces:
         return self.near
 
     def sees(self, req):
-        """Return which points in AT are visible from EYE.
-        Test nearby level surfaces and the moving objects listed in ON."""
+        """Answer the sight request REQ and return the reply, {"id", "sees", "why"}.
+        "sees" tells for each point of REQ's "at" whether it is visible from its "eye". It is None when the level's
+        surfaces cannot be read, with the reason in "why".
+        Test nearby level surfaces and the moving objects listed in "on"."""
         why = self.level()
         if why is not None:
             return {"id": req.get("id"), "sees": None, "why": why}

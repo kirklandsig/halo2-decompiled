@@ -1,4 +1,6 @@
-"""Copies of the objects as the linkers take them: names without '@', and a few definitions and calls changed."""
+"""Copies of the objects as the linkers take them: names without '@', and a few definitions and calls changed.
+port/link.py calls read_objects, then name_for_the_linkers, then copy_objects. The steps between them fill in Renames.
+assembled makes an object from assembly text that the link writes itself."""
 
 import collections
 import json
@@ -134,7 +136,8 @@ def rename_objects(objs, keys, tables, mapping, outdir, jobs, weaken=None, own_m
 
 
 def copies_note(mapping, weaken, own_maps, aside, copied, kept, failed):
-    """What rename_objects did, in a line."""
+    """Return the summary line on what rename_objects did.
+    A name of own_maps that is also in aside is a file's private copy, so it does not count as a called name."""
     count = lambda sets: sum(len(names) for names in sets.values())
     calls = len(set(name for key, names in own_maps.items() for name in names if name not in aside.get(key, ())))
     return "%d names with '@' renamed%s%s%s in %d objects (link-objects/)%s%s" % (

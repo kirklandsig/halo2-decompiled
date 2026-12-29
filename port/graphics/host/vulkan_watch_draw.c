@@ -680,7 +680,7 @@ EXPORT void vkCmdBeginQuery(VkCommandBuffer c, VkQueryPool q, uint32_t k, VkFlag
 	if (f & VK_QUERY_CONTROL_PRECISE_BIT)
 		check_feature(F_PRECISE, "an exact count of pixels");
 	object_use(o);
-	/* (its count would say only whether any pixel passed) */
+	/* (the count of a WATCH_LEAST card would say only whether any pixel passed) */
 	if (option_least)
 		report("a count of pixels asked of a card that has no exact one");
 	if (!in_pass)
@@ -752,7 +752,8 @@ EXPORT void vkCmdCopyQueryPoolResults(VkCommandBuffer c, VkQueryPool q, uint32_t
 	o = object_find(QUERIES, q);
 	into = object_find(BUFFER, b);
 	check_outside_pass("a query's copy");
-	/* A missing destination takes precedence over an invalid query range. */
+	/* Make the checks of checked_query_pool here, with one for the destination between them.
+	   A missing destination takes precedence over an invalid query range. */
 	if (!o || !into || (uint64_t)f + n > o->size)
 	{
 		report(!o ? "a query of a pool that is gone" : !into ? "a copy: a buffer that is gone" :

@@ -1,6 +1,7 @@
 # The C library
 
 This page explains which C library the game calls and where the port supplies its own functions.
+Its last two sections cover values left on the stack and the processor's time stamp counter.
 On x86 the game uses fastcall by default. The small headers in `compat/` declare the C library calls
 `__cdecl` so the game passes their arguments on the stack.
 
@@ -62,7 +63,9 @@ are unknown.
 
 The runtime also supplies the [processor's time stamp counter](#the-processors-time-stamp-counter).
 
-The game also fixes values that would otherwise depend on earlier uses of the stack.
+## Values left on the stack
+
+The game's source sets some values that would otherwise depend on earlier uses of the stack.
 
 - `src/hs_evaluation.cpp` zero-extends byte results and sign-extends short results from script functions.
 - `src/render_single_views.cpp` sets the menu model's fog flag and clears its scaling flag, so it draws clear of
@@ -83,11 +86,11 @@ Here is how the game uses the count.
 | the physics library's clock (`src/havok_processor_clock.cpp`) | measures the counter's rate itself, so it was right with any |
 | the physics library's marks (`include/havok_timer_marks.h` and five files with a copy) | write the count beside the name of each phase of a step, while the library's own profiler is attached. Nothing in the game attaches it |
 
-If the counter resets during sleep, the texture cache treats a negative elapsed time as zero.
-Its wait can then continue until the counter catches up.
+A PC's counter can also reset during sleep. The texture cache treats a negative elapsed time as zero,
+so its wait could then continue until the counter catches up.
 
-`port_time_stamp` in `port/runtime/clock_threads.c` uses the steady clock and counts 11 ticks
-per 15 nanoseconds. On x86 the `rdtsc` macro in `msvc.h` calls `port_time_stamp_in_place`
+The port therefore replaces the count. `port_time_stamp` in `port/runtime/clock_threads.c` uses the
+steady clock and counts 11 ticks per 15 nanoseconds. On x86 the `rdtsc` macro in `msvc.h` calls `port_time_stamp_in_place`
 immediately after the instruction. It replaces the count in EDX:EAX and preserves the other
 registers and flags. On ARM, `x86_rdtsc` calls `port_time_stamp` directly.
 

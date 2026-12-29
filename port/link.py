@@ -68,7 +68,8 @@ def link_objects(link):
     joined_names.list_past(link)
     joined_names.join_names(link)
 
-    # Link the objects alone, then with the host libraries, to see which symbols the libraries supply.
+    # Link the objects alone to read what the program defines, then with the host libraries to see
+    # which names are missing.
     host_link.link_plain(link)
     host_link.link_with_libraries(link)
     undefined.read_symbols_of(link)

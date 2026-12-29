@@ -116,11 +116,12 @@ static void on_limit(int number)
 	if (!port_link_time_end())
 		_exit(99);
 }
-void port_link_map_given_up(const char *path, int ends)
+int port_link_map_given_up(const char *path, int ends)
 {
-	if (is("given up") == ends) /* report while it runs in that case alone, else at the end */
-		return;
+	if ((is("given up") || is("tried again")) == ends) /* report while it runs in these cases alone, else at the end */
+		return 0;
 	say(strstr(path, "one") ? "given up one\n" : strstr(path, "three") ? "given up three\n" : "given up another\n");
+	return is("tried again") && strstr(path, "three"); /* its drive is back */
 }
 void port_link_maps_watch(void (*look)(void))
 {
@@ -243,7 +244,9 @@ void port_test_game(void)
 		stacks();
 	if (is("stops"))
 		stops();
-	if (is("given up"))
+	if (is("given up") || is("tried again"))
+		test_look();
+	if (is("tried again"))
 		test_look();
 	if (is("limit") || is("exit in limit") || is("return in limit"))
 		kill(getpid(), SIGUSR1);
@@ -277,13 +280,15 @@ void port_test_library_thread(void *(*routine)(void *), void *argument)
 }
 """
 
-# The "given up" case reports abandoned maps during the run. The rest except "second interrupt" do so after the handlers.
+# The cases "given up" and "tried again" report abandoned maps during the run, the second one twice: map three is no longer
+# among them then. The rest except "second interrupt" do so after the handlers.
 SLOW, LAST = ["slow begins", "slow done"], ["last function", "given up one", "given up three"]
 # Each case gives its name, expected messages in order and exit status. A negative status names a signal.
 ENDS = (
     ("exit", SLOW + LAST, 7),
     ("return", SLOW + LAST, 0),
     ("given up", LAST[1:] + SLOW + LAST[:1], 7),
+    ("tried again", LAST[1:] + LAST[1:2] + SLOW + LAST[:1], 7),
     ("limit", SLOW + LAST, 5),
     ("interrupt", SLOW + LAST, -signal.SIGINT),
     ("limit in exit", SLOW + LAST, 7),

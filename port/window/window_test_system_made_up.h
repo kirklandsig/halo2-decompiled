@@ -2,7 +2,9 @@
    common, that of window_test_system.c and that of window_test_walk.c: the
    system's numbers, the message queue of the window's thread, and the calls
    whose answer is always the same. Each of the two has its own window, displays,
-   pointer and keyboard. A test includes this after the backend's own files. */
+   pointer and keyboard. A function my_... stands for a call of Windows. The
+   table in made_up_call, in each test, has the Windows name of each.
+   A test includes this after the backend's own files. */
 
 /* ---- the system's numbers ---- */
 
@@ -17,7 +19,7 @@ enum
 	/* flags for SetWindowPos */
 	KEEP_SIZE = 0x1, KEEP_PLACE = 0x2, FRAME_CHANGED = 0x20,
 	/* for SystemParametersInfo: the main display less its task bar; then the
-	   three helps for the keyboard, each asked for and set */
+	   	   keyboard's three accessibility features (here: the helps), each asked for and set */
 	WORK_AREA = 0x30, GET_FILTER_KEYS = 0x32, SET_FILTER_KEYS = 0x33, GET_TOGGLE_KEYS = 0x34, SET_TOGGLE_KEYS = 0x35,
 	GET_STICKY_KEYS = 0x3a, SET_STICKY_KEYS = 0x3b,
 	/* the flags of a help: the player uses it; its shortcut works */
@@ -56,7 +58,7 @@ static struct
 	pthread_cond_t told; /* something below has changed */
 	struct port_system_message posted[QUEUE_ROOM];
 	int count, waiting; /* the messages posted; the window's thread stands in its wait for one */
-	struct sent *sent, **sent_end;
+	struct sent *sent, **sent_end; /* the messages sent, oldest first; where the next is linked in, NULL while there are none */
 	/* the thread that opened the window; the messages sent that were not answered in
 	   time, and those posted for which there was no room */
 	unsigned long owner, late, full;
@@ -141,6 +143,8 @@ static int PORT_SYSTEM_CALL my_post(void *window, uint32_t message, uintptr_t wp
 
 /* ---- the calls whose answer is always the same ---- */
 
+/* The handles 1, 2 and 3 mean nothing. They are only not NULL and not THE_WINDOW. */
+
 static void *made_up_open(const char *name, int flags)
 {
 	return (void *)(uintptr_t)1;
@@ -185,10 +189,6 @@ static int PORT_SYSTEM_CALL my_raw(const struct port_system_raw_device *devices,
 {
 	return 1;
 }
-static uint32_t PORT_SYSTEM_CALL my_raw_data(void *input, uint32_t command, void *data, uint32_t *size, uint32_t header)
-{
-	return (uint32_t)-1; /* none to be had */
-}
 static int PORT_SYSTEM_CALL my_plain_aware(void)
 {
 	return 1;
@@ -203,7 +203,7 @@ static uint32_t PORT_SYSTEM_CALL my_queue_status(uint32_t kinds)
 {
 	return 0xffffffffu;
 }
-/* the program has no text window here (window_test_windows.c has one) */
+/* the program has no text window here (mode_text_window in window_test_windows_pc.h makes one up) */
 static void *PORT_SYSTEM_CALL my_text_window(void)
 {
 	return NULL;

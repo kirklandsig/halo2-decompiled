@@ -16,7 +16,8 @@ LINUX_FILES = ("alsa", "pulse")
 
 
 class WindowsBench:
-    """Build and run the Windows sound tests under Wine. The device links with the runtime's host layer
+    """Build and run the Windows sound tests under Wine. The parts of the test use this class like Bench in
+    test_bench.py, which explains drive and jobs. The device links with the runtime's host layer
     and startup code. One DLL stands in for the system's sound libraries and music decoder.
     Starting the bench clears the Windows build folder."""
     system = "windows"
@@ -92,6 +93,6 @@ class WindowsBench:
         return {name: value for name, value in every.items() if value is not None}
 
     def start(self, name, arguments, **settings):
-        """Starts a program, which goes on while others are checked"""
+        """Start a program in the background. Call finish() on the result to collect its output."""
         return Started([self.wine, self.programs[name], *arguments], self.folder,
                        f"{name}-{next(self.numbers)}", settings, self.settings, self.log, self.drive)

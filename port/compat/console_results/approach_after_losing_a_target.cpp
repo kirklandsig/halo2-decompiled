@@ -1,4 +1,5 @@
 // Checks that an actor without a target cannot start or continue a close approach and does not start aiming.
+// The movement step is called too. It only has to return: its result is not checked.
 
 #include "../../../src/actor_behavior.cpp"
 #include "check.h"

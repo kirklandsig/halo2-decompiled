@@ -13,9 +13,11 @@
 
 enum { patience_ms = 10000 }; /* how long the test waits for a routine that is not called */
 
-/* The routine was called so often, is at work now, and was at work once while the game played. */
+/* CALLS counts the calls of the routine. INSIDE is set while it is at work. TOGETHER is set if it was ever
+   at work while the game played. PLAYING is 0 while the game waits for the driver. */
 static int calls, inside, together, playing = 1;
-/* It takes its time, the game has come back meanwhile, and it makes the work call too. */
+/* SLOW makes the routine take 60 ms. CAME_BACK is set once sound_game_back has returned meanwhile.
+   WORK_CALL_INSIDE makes the routine make the work call too. */
 static int slow, came_back, work_call_inside;
 
 void sound_game_update_waiting(void)
@@ -97,6 +99,7 @@ int main(void)
     check("many short waits are no long one", !short_ones);
     ticks(1);
     wait_for_driver();
+    /* The first tick only notices the wait. The next six count its 60 ms, so the seventh calls the routine. */
     int early = ticks(6), then = ticks(1), after = ticks(10);
     back();
     check("a long one is kept company from its 60th millisecond on", !early && then == 1 && after == 10);

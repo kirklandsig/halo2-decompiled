@@ -1,10 +1,12 @@
 /* port/runtime/host_settings.h: a setting's value, as plain C calls for the
    port's host code.
 
-   A setting's value is the environment's. The few that a player may put
-   into the settings file (settings.txt) are in the settings table too:
-   settings.c reads the file at startup and puts its values into the
-   environment, where the player's own word is not. With neither, the value is the one the reading code has built in.
+   A setting's value is the environment's. A player may put some settings
+   into the settings file (settings.txt) instead. settings_table.h lists all
+   settings and says which of them the file may have. At startup settings.c
+   reads the file and puts its values into the environment. A value that is
+   there already stays, with the few exceptions that settings.c names. With
+   neither, the value is the one the reading code has built in.
 
    The header stands alone and includes no platform type, so host code and game
    objects can include it, and a program without settings.c too. */
@@ -30,8 +32,8 @@ unsigned long PORT_HOST_CALL strtoul(const char *text, char **end, int base);
 extern "C" {
 #endif
 
-/* The value of a setting, or null for the one the caller has built in: also
-   for a setting that is there and empty. A value of the file has been checked
+/* Returns the value of a setting, or null when it is missing or empty. The
+   caller then uses its built-in value. A value of the file has been checked
    against the table; the environment's comes as it is, and the caller says
    what it cannot use. The text belongs to the environment and may change with it.
    Any thread may ask. */

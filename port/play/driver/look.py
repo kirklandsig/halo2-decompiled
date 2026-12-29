@@ -1,6 +1,7 @@
 """How the game turns the view for a push of the look stick, so that the driver can ask how to push for a turn.
 
-The rule is the game's (src/input_gamepads.cpp, player_control_read_gamepad): each axis of the stick loses a dead zone;
+The rule is the game's (src/input_gamepads.cpp, src/input_gamepad_mapping.cpp, and player_control_read_gamepad in
+src/player_control_gamepad_input.cpp): each axis of the stick loses a dead zone;
 the two together are stretched from the stick's round to a square; what is left goes through a curve to a share of the
 player's look speed; and an axis held past a threshold speeds up over some time. Near a target its aim help slows the
 view. The curve, the speeds and the times are read from the running game; none is written down here. The move stick
@@ -17,7 +18,8 @@ CURVE = [SETTINGS + "0x78->0x%x:float4" % (16 * i) for i in range(POINTS // 4)]
 SPEED = "g_input_gamepad_globals+0x0:float2"            # degrees a second, to the side and up
 HELD = "g_player_control_globals->0x8c:float2"          # how long each axis has been held
 VIEW = "g_player_control_globals->0x24:float2"          # the view's own yaw and pitch, in radians
-# near a target the view turns by 1 less the first of these times how near
+# The game's aim help. The first number is how much it slows the view: the turn speed is multiplied by
+# 1 - slowdown * strength, and the strength counts as 1 right at a target. The second number is not used here.
 HELP = SETTINGS + "0x0:float2"
 READS = [VIEW, HELP, COUNT] + list(RAMPS) + CURVE + [SPEED, HELD]
 DEAD = 9000.0 / 32767.0                                 # the dead zone (src/input_gamepads.cpp)
@@ -59,7 +61,8 @@ def least_turn_input(turn, degrees, high, iterations):
 
 
 class Look:
-    """The game's own rule for the look stick, from its settings as they are read (None where they are not)."""
+    """The game's own rule for the look stick. read makes a Look from the settings as they are read, or returns None
+    where one is missing or out of range. Only the aim help may be missing: it then counts as 0."""
 
     def __init__(self, curve, threshold, ramps, speed, aim_help=(0.0, 0.0)):
         self.curve, self.threshold, self.ramps, self.speed = curve, threshold, ramps, speed

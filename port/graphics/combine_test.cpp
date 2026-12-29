@@ -100,7 +100,8 @@ static void random_program(void)
 	program.PSFinalCombinerConstant0 = next();
 	program.PSFinalCombinerConstant1 = next();
 	/* The final combiner gets RGB from A*B + (1 - A)*C + D and alpha from G.
-	   A through D can also read V1 + R0 (14) or E*F (15). In the low byte of EFG,
+	   A through D can also read V1 + R0 (14) or E*F (15). On these four, 0x20
+	   inverts the input. In the low byte of EFG,
 	   0x40 inverts V1, 0x20 inverts R0 and 0x80 clamps their sum to 1. */
 	for (int i = 0; i < 4; i++)
 		program.PSFinalCombinerInputsABCD = program.PSFinalCombinerInputsABCD << 8 | (next() % 4 == 0 ? 0x20 : 0) |

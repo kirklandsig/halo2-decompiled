@@ -26,7 +26,8 @@ enum
 	FAKE_LIST_SWITCH_2 = 512,
 	/* two pads of other makers and a wheel, for the joystick calls */
 	FAKE_LIST_OTHER_MAKERS = 1024,
-	/* the first of the halves in port_fake_switch_pads, the others' bits behind it */
+	/* the first of the four halves and two grip sides in port_fake_switch_pads.
+	   The other five have the next five bits, up to 65536 */
 	FAKE_LIST_HALF_1 = 2048,
 	/* pads whose triggers are buttons, and a flight stick */
 	FAKE_LIST_TWO_STICKS = 131072
@@ -65,8 +66,8 @@ struct fake_report_pad
 	volatile long shorter;          /* so many bytes of a report are not sent */
 	volatile unsigned char report[64];
 	volatile long opened, closed, reads;
-	volatile long wireless;         /* wireless motor reports carry a checksum */
-	volatile long own_form;         /* send long wireless reports, set by the first successful motor write */
+	volatile long wireless;         /* it has no cable: longer reports, a checksum in the motor reports */
+	volatile long own_form;         /* send long wireless reports, set by a wireless pad's first good motor write */
 	volatile long sound_lookups;    /* stick, trigger or direction queries on sound-only reports */
 	volatile long sound_only;       /* mark PlayStation 4 reports as sound only */
 	volatile long refuses;          /* it takes no motor report */
@@ -88,7 +89,8 @@ enum
 	FAKE_SWITCH_PADS
 };
 
-/* Switch command codes. The charging grip test rejects the first device query. */
+/* The commands in the orders that the backend sends a Switch pad. A test can
+   set reject to one of them. The pad then refuses it once. */
 enum
 {
 	FAKE_DEVICE_INFO = 0x02, FAKE_INPUT_MODE = 0x03, FAKE_READ_CALIBRATION = 0x10,
@@ -102,20 +104,21 @@ struct fake_switch_pad
 	volatile long wireless;        /* it has no cable: short reports at first, each for a change */
 	volatile long opening;         /* 1 requests a pause, 2 means open for reading waits until 0, then fails */
 	volatile long reject;          /* answer this order once without doing it */
-	volatile long mute;            /* ignore orders but keep sending input */
+	volatile long mute;            /* answer neither greetings nor orders */
 	volatile long leaves;          /* it goes out of the grip, mute and quiet, once it was told to stay on the cable */
 	volatile long out_kept;        /* another program prevents opening the pad for writing */
 	volatile long quiet;           /* block all reports while the pad remains connected */
 	volatile long device_type;     /* 0 whole pad or empty grip side, 1 left half, 2 right half, higher for other contents */
-	volatile unsigned char keys[3]; /* the bytes of its full report */
-	volatile unsigned short place[4]; /* Each stick axis uses 12 bits. Right and up are positive. */
+	volatile unsigned char keys[3]; /* the three button bytes, 3 to 5 of its full report (layout in gamepad_nintendo.c) */
+	volatile unsigned short place[4]; /* left X, left Y, right X, right Y, 12 bits each. Right and up are positive. */
 	volatile unsigned char makers[18], players[22]; /* factory and player stick calibration data */
 
 	/* The library records these. The test can also start a pad in full mode. */
 	volatile long full;            /* send full reports continuously */
-	/* Counts of cable greetings, speed changes, stay commands and other
-	   orders except lamp commands, then the motor enable flag and the
-	   count of accepted requests to return to short reports. */
+	/* greeted, line and stays count the cable's greetings, speed changes and
+	   commands to stay. asked counts all orders but those for the lamps.
+	   motors_on is 1 once the motors are enabled. shortened counts the
+	   accepted requests to return to short reports. */
 	volatile long greeted, line, stays, asked, motors_on, shortened;
 	volatile long opened, closed, reads, out_opened, out_closed, writes, wrong, motor_reports;
 	volatile long closing;            /* one of its two handles is being closed, which takes a while */
@@ -123,8 +126,9 @@ struct fake_switch_pad
 	volatile long left_step, right_step; /* the motors: 0 to 100, or -1 for a bad encoding */
 	volatile long lamps, lamp_orders;    /* lit lamp bits (0 while blinking) and number of lamp orders */
 
-	/* The library keeps a pending reply, the next output sequence number
-	   and the last short report it compares against. */
+	/* The library keeps these. answer is 1 while the reply in answers waits
+	   to be read. turn is the next output sequence number. sent is the last
+	   short report, which the next one is compared with. */
 	volatile long answer;
 	volatile unsigned char answers[64];
 	volatile long turn;

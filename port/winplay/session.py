@@ -47,7 +47,9 @@ TITLE_RESTARTS = 2                  # so often a run is started again whose firs
 PLACES_REQUEST = "places-request"   # --script-places: the request file, in the run's folder
 PASS_MOST = 0.25                    # seconds to sleep between two passes of the loop, at most
 PACE_FRAMES = 4                     # the pace of the frames is taken from so many of the newest frame notes
-SCRATCH = ("root", "live", "work")  # the folders of a run that go at its end: copies of the user's maps are in them
+# The folders of a run that go at its end: copies of the user's maps are in them. root holds the program's writable drives,
+# live its newest frame, and work is the folder the program runs in
+SCRATCH = ("root", "live", "work")
 # what a run before may have left in the folder
 OLD_FILES = ("stdout.txt", "stderr.txt", "files.tsv", "progress.tsv", "link.out", "gamepad-script.txt", "watch.tsv",
              "answer.tsv", "device.tsv", "volume.tsv", "scripts.tsv", "samples.tsv", "script-bodies.txt",
@@ -73,7 +75,7 @@ class Attempt:
         self.fault = FaultRecord(run.dir) if args.fault_record else None
         self.room = RoomLog(run.path("room.tsv"))
         self.pad, self.answer = None, None
-        self.first_lines = None         # the lines of the run's own script; what the harness adds comes after them
+        self.first_lines = None         # how many lines the script's copy begins with; what the harness adds comes after them
         if run.follow:
             self.make_pad()
         self.progress = []              # (run second, the number of the newest frame), as it changes
@@ -207,7 +209,9 @@ class Attempt:
             self.keeper.poll(second)
 
     def should_restart_for_first_press(self, second):
-        """Whether the run is to be started again: its first press is over, and the title screen cannot have taken it."""
+        """Whether the run is to be started again: its first press is over, and the title screen cannot have taken it.
+        An attempt is judged once. For a lost press, lost_press_at gets the run second it began and lost_why the reason.
+        Run.play_through() starts again when lost_press_at is set."""
         run = self.run
         if not run.auto_delay or self.first_press_judged or not self.title or \
                 len(run.settings["restarts"]) >= TITLE_RESTARTS:

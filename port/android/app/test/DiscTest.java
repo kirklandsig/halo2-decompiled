@@ -1,5 +1,6 @@
-// Test the player's disc image as a document that is open: the list of its files, the sentences about files that are no
-// image, and the copy out of one with its progress, stop and resume.
+// Test DiscImage, which reads the player's disc image from an open document: the list of its files, what the player reads
+// about a file that the game cannot play from, and the copy of its files with progress, stop and resume.
+// Then test map packs that lie beside a disc image, with no copied game files.
 // discs.py makes the images and the same files in a folder. An open file stands in for the document that Android gives.
 package io.github.kirklandsig.halo2port;
 
@@ -56,6 +57,7 @@ final class DiscTest {
                 read.put(path, bytes.toByteArray());
             }
             assert same(read, contents(new File(discs, "files"), ""));
+            // This map is 2056 bytes long (port/test_discs.py). A skip stops at its end.
             InputStream in = image.open("maps/b.map");
             assert in.skip(5000) == 2056 && in.read() == -1;
         }
@@ -88,6 +90,7 @@ final class DiscTest {
             assert said.contains(wanted) : image.getName() + ": " + said;
             count++;
         }
+        // As many as discs.py makes with refused().
         assert count == 8;
         // A document from a cloud can be a pipe, which has no places to read at.
         File pipe = new File(folder, "from a cloud.iso");

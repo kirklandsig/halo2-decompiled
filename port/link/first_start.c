@@ -115,6 +115,25 @@ static int is_file(const char *path)
 	return stat(path, &status) == 0 && S_ISREG(status.st_mode);
 }
 
+/* the last part of a name: a file's name without its folder */
+static const char *last_name(const char *path)
+{
+	const char *last = path + strlen(path);
+	while (last > path && !strchr(SEPARATORS, last[-1]))
+		last--;
+	return last;
+}
+
+/* Cuts the separators at a folder's end off, but for the one of a disk ("C:\", "/"). With two in a row before the next
+   name, a network share's own folder ("\\server\share\") may not be found. */
+static void cut_separators(char *path)
+{
+	size_t length = strlen(path);
+	while (length > 1 && strchr(SEPARATORS, path[length - 1]) && path[length - 2] != ':')
+		length--;
+	path[length] = 0;
+}
+
 /* cuts a name's last part off: what is left is the folder it is in */
 static void cut_last(char *path)
 {
@@ -123,11 +142,9 @@ static void cut_last(char *path)
 		length--;
 	while (length && !strchr(SEPARATORS, path[length - 1]))
 		length--;
-	while (length > 1 && strchr(SEPARATORS, path[length - 1]) && path[length - 2] != ':')
-		length--;
-	if (length)
-		path[length] = 0;
-	else
+	path[length] = 0;
+	cut_separators(path);
+	if (!length)
 		strcpy(path, ".");
 }
 
@@ -154,17 +171,10 @@ static int has_folder(const char *folder, const char *name)
    Both tests ignore case. Returns 0 and leaves path unchanged otherwise. */
 static int is_copy(char *path)
 {
-	char name[NAME];
-	size_t first, last;
 	if (has_folder(path, "maps"))
 		return 1;
 	/* the maps folder itself: its name says so, not another folder's beside it */
-	for (last = strlen(path); last && strchr(SEPARATORS, path[last - 1]); last--)
-		;
-	for (first = last; first && !strchr(SEPARATORS, path[first - 1]); first--)
-		;
-	snprintf(name, sizeof(name), "%.*s", (int)(last - first), path + first);
-	if (strcasecmp(name, "maps") != 0)
+	if (strcasecmp(last_name(path), "maps") != 0)
 		return 0;
 	cut_last(path);
 	return 1;
@@ -266,15 +276,6 @@ static void set_drive_d(struct game_copy *chosen)
 	setenv(DATA_SETTING, chosen->name, 1);
 }
 
-/* a file's name without its folder */
-static const char *last_name(const char *path)
-{
-	const char *last = path + strlen(path);
-	while (last > path && !strchr(SEPARATORS, last[-1]))
-		last--;
-	return last;
-}
-
 /* Copies an image's files to disc_folder, and says how far it is. Once all are there it notes in copied-from.txt which image
    they are from. Answers as take. */
 static int copy_image(const struct port_disc_image *image, const char *name, struct game_copy *copy, char *why, size_t why_size)
@@ -353,6 +354,7 @@ static int take(const char *name, int chosen_now, struct game_copy *copy, char *
 	snprintf(copy->name, sizeof(copy->name), "%s", name);
 	if (is_folder(name))
 	{
+		cut_separators(copy->name);
 		if (is_copy(copy->name))
 			return 0;
 		snprintf(why, why_size, "There is no maps folder in %s.", name);

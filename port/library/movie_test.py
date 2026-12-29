@@ -19,10 +19,16 @@ and how early they appear.
 
 measure(binary, mac, shim, out, drive, log) returns (checks passed, a line on
 them) or raises RuntimeError with the checks that failed.
+binary is the test program linked with the player. mac is the same program with
+the Mac's parts of the player. shim is the library built from
+movie_loader_test.c, which logs or refuses requests for the decoder. out is the
+folder for films and recordings. drive is the game folder or None. log is an
+open text file.
 """
 import math
 import os
 from pathlib import Path
+import random
 import struct
 import subprocess
 import sys
@@ -90,12 +96,14 @@ class Bits:
 
 
 def count_width(count):
-    """Return the width of a plane's count field after the format's adjustment."""
+    """Return the number of bits in a field that counts up to count values.
+    The format adds COUNT_BIAS to the largest count before it takes the width."""
     return (count + COUNT_BIAS).bit_length()
 
 
 def plane(bits, rows, width):
-    """one plane of a picture: rows of blocks, each (SKIP, None), (FILL, value) or (RAW, 64 values)"""
+    """Write one plane of a picture to bits. width is the plane's width in pixels.
+    rows holds rows of blocks, each (SKIP, None), (FILL, value) or (RAW, 64 values)."""
     across = len(rows[0])
     wide = (max(width, 8) + 7) & ~7
     count_bits = count_width(wide >> 3)
@@ -201,7 +209,8 @@ def first_frame_offset(revision, tracks, frames):
 
 def film(pictures, packets=None, width=64, height=48, rate=RATE, revision=b"i", channels=0, places=None, head=()):
     """Return a film as bytes. With sound, packets has one entry per picture, or None for a frame without sound.
-    To make damaged films, places rewrites the frame offsets and head supplies (header word index, value) pairs."""
+    To make damaged films, places rewrites the frame offsets and head supplies (index, value) pairs
+    for the header words that follow the four-byte signature."""
     frames = []
     for i, bits in enumerate(pictures):
         packet = (packets[i] or b"") if channels else None
@@ -243,7 +252,7 @@ def scene(i):
             squares.append(tuple((FILL, value) for value in BARS[index]))
         elif index == 5:    # the picture's number
             squares.append(((FILL, 16 + 4 * (i % 50)), (FILL, 128), (FILL, 128)))
-        elif index == 6:    # given values
+        elif index == 6:    # a value for each pixel: scene_picture fills them in
             squares.append(((RAW, None), (RAW, None), (FILL, 128)))
         elif index == 7:    # written every fourth picture and kept in between
             fresh = i % 4 == 0
@@ -337,6 +346,11 @@ class Cases:
 
     def play(self, path, *words, environment=None, show=True, binary=None):
         """Run the fixture on one film and return its status and output as a record.
+        "notes" lists each call that set the stream's outputs or levels: its kind, the sound frames played by then
+        and the (speaker, level) pairs, with levels in hundredths of a decibel.
+        "outputs" and "levels" are the results of the game's own two calls.
+        "rounds" has the number of pictures shown before each replay.
+        "holds" has the counts of files, threads and memory, by when they were taken: before, open or after.
         measure removes the played= file afterward."""
         for word in words:
             if word.startswith("played="):
@@ -525,6 +539,7 @@ def check_stream_waits_for_the_clock_and_closes(cases, device):
 
 
 # Check that both speakers receive the outputs and levels set by the game.
+# The device gets three calls: the player's own outputs as the film opens, then the game's outputs and its levels.
 def check_stereo_levels_reach_the_device(cases, said):
     cases.check("the game's outputs and levels for two speakers reach the device",
                 said.get("outputs") == "1" and said.get("levels") == "1" and
@@ -860,7 +875,8 @@ def check_stream_refusal(cases, plain):
     check_stream_refusal_is_reported_once(cases, said)
 
 
-# Check that a refused first packet closes the stream and lets the pictures continue.
+# Check that a refused first packet ends the sound and lets the pictures continue.
+# The stream is released when the film closes.
 def check_refused_packet_stops_only_sound(cases, plain):
     said = cases.play(plain, "refusefirst=1", "memory=1", "samples=1")
     device = said.get("device", {})
@@ -1242,6 +1258,98 @@ def check_film_in_a_disc_image(cases, plain, sound_file):
     cases.check("a film that is not in the image is not there", none.get("open") == "no" and "the file is not there" in none["errors"])
 
 
+# ---- a disk that goes away ----
+
+# The disk goes after this picture, for so many looks of so many seconds. The sound is read up to 128 packets ahead, so a
+# later picture would find all of the film's sound read.
+AWAY_AT, LOOKS, LOOK = 5, 30, 0.1
+# More looks than any play here makes: the disk is not back before the film is closed.
+NEVER_BACK = 100000
+# How often the picture that stands is shown again before the game closes the film.
+SHOWN_AGAIN = 5
+
+
+def leave_out_standing_pictures(said):
+    """Keep only the first of the pictures that a play shows several times in a row, as while the film stands still.
+    Return how many were left out and the number of the first picture that stood, or 0."""
+    kept, left_out, stood_at = [], 0, 0
+    for picture in said["pictures"]:
+        if kept and picture["number"] == kept[-1]["number"]:
+            left_out += 1
+            stood_at = stood_at or int(picture["number"])
+        else:
+            kept.append(picture)
+    said["pictures"] = kept
+    return left_out, stood_at
+
+
+def check_film_waits_for_its_disk(cases, plain, sound_file):
+    """The film's disk goes away in the middle and comes back. The picture and the sound stand still meanwhile. After it the
+    pictures go on in order to the last one, and the whole sound is that of a film that nobody disturbed."""
+    for label, at, words in (("", AWAY_AT, ()), (", found gone by the sound's thread", AWAY_AT, ("soundfirst=1",)),
+                             (", without a sound device", AWAY_AT, ("device=0",)), (", on a slow machine", 2, ("pass=120",))):
+        cases.play(plain, "played=%s" % sound_file, *words)
+        undisturbed = sound_file.read_bytes()
+        said = cases.play(plain, "samples=1", "memory=1", "played=%s" % sound_file, "away=%d:%d" % (at, LOOKS), *words)
+        again, stood_at = leave_out_standing_pictures(said)
+        subtract_sleep(said, stood_at, LOOKS * LOOK)
+        problems = find_playback_problems(said, PLAIN_COUNT)
+        if not LOOKS <= again <= LOOKS + 1:
+            problems.append("the picture was shown again %d times" % again)
+        if not finished_cleanly(said) or "ends early" in said["errors"] or said["disk"] != {"returns": "1", "answers": "1", "left": "0"}:
+            problems.append("ended with %s, %s" % (said.get("disk"), said["errors"].strip()))
+        if sound_file.read_bytes() != undisturbed:
+            problems.append("the sound is not that of the whole film")
+        if not words:
+            late, ahead = timing(said)
+            problems += within("pictures behind their time", late, -0.001, WAIT + PACKET + SLACK)
+            problems += within("the sound ahead of the pictures", ahead, -PACKET - SLACK - 0.001, WAIT + PACKET)
+        cases.judged("the film's disk goes away and comes back: the film stands still and then goes on%s" % label, problems)
+
+
+def check_film_waits_as_it_opens(cases, plain):
+    said = cases.play(plain, "samples=1", "away=0:%d" % LOOKS)
+    cases.judged("the disk is away as the film opens: it opens once the disk is back",
+                 find_playback_problems(said, PLAIN_COUNT) + ([said["errors"]] if said["errors"] else []))
+    said = cases.play(plain, "away=0:%d" % LOOKS, "staysaway=1")
+    cases.check("and not at all if the file is given up", said.get("open") == "no" and said["done"] and
+                said["holds"].get("after", {}).get("files") == said["holds"].get("before", {}).get("files"))
+
+
+def check_film_ends_without_its_disk(cases, plain):
+    """A film whose file is given up ends early, once, and is not called damaged. So does one whose disk is back with a part
+    that cannot be read."""
+    line = "the file can no longer be read: the film ends early"
+    place = plain.stat().st_size * 3 // 4
+    for label, words in (("the disk stays away", ("staysaway=1",)), ("the disk is back with a bad part", ("badfrom=%d" % place,))):
+        said = cases.play(plain, "memory=1", "away=%d:%d" % (AWAY_AT, 10), *words)
+        cases.check("%s: the film ends early, and one line says why" % label,
+                    finished_cleanly(said) and said.get("end", {}).get("finished") == "1" and
+                    said["errors"].count(line) == 1 and "damaged" not in said["errors"] and "cut off" not in said["errors"])
+
+
+def check_other_disk_ends_the_film(cases, plain):
+    """Another disk comes back, with a file of the film's name that is none of its pictures: the film ends early and says so
+    once. The player reads by the first file's list, so every size it finds there is wrong."""
+    size = plain.stat().st_size
+    noise, beginning = random.Random(1).randbytes(size), plain.read_bytes()[:size // 8]
+    for label, content in (("of the same length", noise), ("that is shorter", beginning)):
+        other = cases.write("other-%d.film" % len(content), content)
+        said = cases.play(plain, "memory=1", "away=%d:%d" % (AWAY_AT, 10), "other=%s" % other)
+        cases.check("another disk comes back, with a file %s: the film ends early, and one line says so" % label,
+                    finished_cleanly(said) and said.get("end", {}).get("finished") == "1" and
+                    said["errors"].count("the film ends early") == 1)
+
+
+def check_standing_film_can_be_closed(cases, plain):
+    """The game closes the film at a button while the disk is away: the sound's thread ends, and the wait is left."""
+    for clock in ((), ("clock=host",)):
+        said = cases.play(plain, "memory=1", "away=%d:%d" % (AWAY_AT, NEVER_BACK), "skip=%d" % (AWAY_AT + SHOWN_AGAIN), *clock)
+        cases.check("a film that stands still can be closed (%s)" % (clock[0] if clock else "the test's clock"),
+                    finished_cleanly(said) and said["disk"] == {"returns": "0", "answers": "0", "left": "1"} and
+                    said["holds"].get("after", {}).get("threads") == said["holds"].get("before", {}).get("threads"))
+
+
 # Run the film checks in log order and report any failures together.
 def run_cases(cases, drive, mac):
     plain = cases.write("plain.film", plain_film())
@@ -1283,6 +1391,12 @@ def run_cases(cases, drive, mac):
     check_unreadable_films(cases, whole_bytes)
     check_damaged_frames(cases, whole_bytes, sound_file)
     check_film_in_a_disc_image(cases, plain, sound_file)
+
+    check_film_waits_for_its_disk(cases, plain, sound_file)
+    check_film_waits_as_it_opens(cases, plain)
+    check_film_ends_without_its_disk(cases, plain)
+    check_other_disk_ends_the_film(cases, plain)
+    check_standing_film_can_be_closed(cases, plain)
 
     check_film_close_messages(cases, plain)
     check_decoder_search_starts_beside_program(cases, plain)

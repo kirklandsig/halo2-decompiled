@@ -1,4 +1,6 @@
-/* This file tests both directions of the name bridge in check_bridge (../linux_names.py).
+/* This is the port's side of check_bridge (../linux_names.py), which tests both directions
+   of the bridge. The bridge is the jumps and renames that join the game's Linux names to
+   the port's Microsoft names in a link with Linux names.
    It defines the functions that bridge_game_test.cpp calls through the bridge under
    their Microsoft names only, as the runtime's PORT_EXPORT does.
    In the other direction, it calls the game's delete functions by their Microsoft
@@ -12,6 +14,7 @@ unsigned long __attribute__((fastcall)) bridge_f(unsigned long a, unsigned long 
 {
 	return a * 256 + b * 16 + c;
 }
+/* The game declares this one with a single argument, so the bridge must leave it alone. It is never called. */
 unsigned long __attribute__((stdcall)) bridge_bad(unsigned long a, unsigned long b) __asm__("_port_test_bridge_bad@8");
 unsigned long __attribute__((stdcall)) bridge_bad(unsigned long a, unsigned long b) { return a + b; }
 unsigned long __attribute__((stdcall)) bridge_cpp(unsigned long a, char const *b)
@@ -21,8 +24,8 @@ unsigned long __attribute__((stdcall)) bridge_cpp(unsigned long a, char const *b
 	return a * 256 + (unsigned char)b[2];
 }
 /* Test that a call by the Microsoft name reaches the game's operator delete.
-   The game records 0x50 for delete and 0x60 for delete[]. It adds 1 for a
-   nonnull block. The caller returns that record so the test can tell which
+   The game's delete is port_game__ZdlPv below, which records 0x50. Its delete[]
+   is port_game__ZdaPv, which records 0x60. Each adds 1 for a nonnull block. The caller returns that record so the test can tell which
    function ran.
    The page allocator in port/library calls delete by its Microsoft name in
    a link with Microsoft names. This file defines the game's delete as

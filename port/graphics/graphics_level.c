@@ -94,7 +94,9 @@ static unsigned port_level_hash(struct port_level_entry const *e)
 	return hash ^ hash >> 15;
 }
 
-/* a pass kept, or counted at the one like it */
+/* Adds a pass to port_level_entries. If a pass with the same key is there already, adds a use to it
+   and lowers its rank and first implementation to this one's where these are smaller. When the
+   table is full, a new pass is left out and counted in OVER. */
 static void port_level_keep(struct port_level_entry const *e)
 {
 	unsigned slot = port_level_hash(e) % PORT_LEVEL_SLOTS;
@@ -241,19 +243,23 @@ static int port_level_stages(struct port_level_use const *use, unsigned char con
 	return (int)more;
 }
 
-/* A nonempty parts range replaces the program stored directly in the record. */
+/* Returns the range of the parts that the record's pixel program is built from (port_level_program).
+   If the range is empty, the record holds a whole program instead. */
 static struct port_level_range port_level_read_parts(unsigned char const *record)
 {
 	return port_level_range_of(record + 0xf6);
 }
 
-/* the pass kept for up to 64 combinations of its program's parts: the material sets switches 4 and 5, and the
-   rest are tried from zero up (shader_external_index_get) */
+/* Keeps the pass once for each combination of its program's parts, up to 64. Each part has one or more blocks
+   of combiner stages, and a switch selects one of them (shader_external_index_get). The material sets switches
+   4 and 5. For the other switches every block is tried, from block 0 up. Each part that is not at its block 0
+   by such a try adds 2 to the rank. Keeps nothing if a part is missing or the material selects a block that the
+   part does not have. */
 static void port_level_keep_parts(struct port_level_use const *use, unsigned char const *t, struct port_level_range range,
 	int rank, struct port_level_entry *e)
 {
 	DWORD const parts = range.count < 8 ? range.count : 8;
-	DWORD ways[8], choice[8], i, k;            /* a part nobody names has its number of ways, else 0 and the way named */
+	DWORD ways[8], choice[8], i, k;            /* ways: how many blocks of the part to try, 0 if its block is settled; choice: that block */
 	for (i = 0; i < parts; i++)
 	{
 		unsigned char const *b = port_level_entry_of(port_level_table_of(t + 0x20), range.first + i,
@@ -657,6 +663,8 @@ static unsigned port_level_chance(struct port_level_entry const *e, struct port_
 	}
 }
 
+/* A turn is one pass in one of the states its layer can have. ENTRY is the pass's index in
+   port_level_entries. USES and ORDER are copied from there. */
 struct port_level_turn
 {
 	unsigned entry;
@@ -683,7 +691,7 @@ static int port_level_turns(void const *a, void const *b)
 
 /* ---- the calls ---- */
 
-void port_level_save(struct port_level_saved *saved)
+void port_device_save(struct port_device_saved *saved)
 {
 	memcpy(saved->render, D3D__RenderState, sizeof(saved->render));
 	memcpy(saved->stages, D3D__TextureState, sizeof(saved->stages));
@@ -692,7 +700,7 @@ void port_level_save(struct port_level_saved *saved)
 	saved->has_program = port_graphics.has_pixel_shader_program;
 }
 
-void port_level_restore(struct port_level_saved const *saved)
+void port_device_restore(struct port_device_saved const *saved)
 {
 	memcpy(D3D__RenderState, saved->render, sizeof(saved->render));
 	memcpy(D3D__TextureState, saved->stages, sizeof(saved->stages));
@@ -708,9 +716,10 @@ void port_level_state_of(D3DPIXELSHADERDEF *program, struct D3DBaseTexture *text
 	memcpy(textures, port_graphics.textures, sizeof(port_graphics.textures));
 }
 
-/* The level's kind is the word at 0x10 of the level itself: 0 the
-   campaign's, 2 the menus' (the game's own reads: src/loading.cpp's
-   scenario->type, src/online_y_menu_lists.cpp) */
+/* Returns 1 if the loaded level is the menus', and 0 if it is another
+   one or none is loaded. The word at 0x10 of the scenario gives the
+   level's kind: 0 the campaign's, 2 the menus' (the game's own reads:
+   src/loading.cpp's scenario->type, src/online_y_menu_lists.cpp) */
 int port_level_menus(void)
 {
 	unsigned char const *kind = port_level_at((DWORD)(uintptr_t)port_level_scenario + 0x10, 2);
@@ -797,7 +806,9 @@ static unsigned port_level_turns_of(struct port_level_turn *turns)
 	return count;
 }
 
-/* the states of a pass drawn that way, over those port_level_states set */
+/* Changes the states that port_level_states has set to those of this layer and way: the shadow casters' depth
+   test and offset, a target without a depth buffer, and the stencil. The stipple is no state here.
+   port_level_tell passes it on in port_level_pass. */
 static void port_level_way_states(int layer, struct port_level_way const *way)
 {
 	if (layer == PORT_LAYER_SHADOW_CASTERS)
@@ -870,7 +881,7 @@ static void port_level_tell(struct port_level_turn const *turns, unsigned count,
    even if pass stops early. */
 int port_level_passes(int (*pass)(struct port_level_pass const *, void *), void *context)
 {
-	struct port_level_saved *saved = malloc(sizeof(*saved));
+	struct port_device_saved *saved = malloc(sizeof(*saved));
 	struct port_level_turn *turns = NULL;
 	unsigned count = 0;
 	memset(&port_level_told, 0, sizeof(port_level_told));
@@ -886,9 +897,9 @@ int port_level_passes(int (*pass)(struct port_level_pass const *, void *), void 
 	if (turns)
 	{
 		count = port_level_turns_of(turns);
-		port_level_save(saved);
+		port_device_save(saved);
 		port_level_tell(turns, count, pass, context);
-		port_level_restore(saved);
+		port_device_restore(saved);
 	}
 	port_level_told.different = port_level_count;
 	free(turns);

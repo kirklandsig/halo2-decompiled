@@ -18,13 +18,14 @@ OBJECT_KIND_AT = 3  # Byte offset of the kind in level_things.OBJECT_HEADER.
 OBJECT_CARRIER, PLACE_LEFT, PLACE_AT = 0x14, 0x10, 0x40    # what carries an object; a place's rules and its middle
 # a vehicle's: the unit that drives it, and the one that fires its weapon
 SEATS = (0x248, "driver"), (0x24c, "gunner")
-# and the setting that lets it drive (game_engine_carrier_barred_from_vehicles)
+# by game type, the setting that lets the carrier of a flag, bomb or ball drive (game_engine_carrier_barred_from_vehicles)
 RIDES = {CTF: 0x39, ASSAULT: 0x42, ODDBALL: 0x2e}
 
 
 class Vehicle:
     """Track a vehicle and its spawn point. The game records the respawn countdown and the time
-    the vehicle has spent abandoned, both in seconds. A zero countdown means no timer is running."""
+    the vehicle has spent abandoned, both in seconds. A zero countdown means no timer is running.
+    self.first is the index of the object that stood there when this record was made. now() gives the current one."""
 
     def __init__(self, level, index):
         self.index, self.mem, engine = index, level.mem, read_word(level.mem, level.at(ENGINE))
@@ -130,6 +131,7 @@ class Boarding:
         self.tried, self.side, self.first = 0, None, 0.0
         self.steps_off = False                      # whether it goes to where its way up to the vehicle begins
         # Track progress on this approach in game ticks and across approaches to this vehicle in real seconds.
+        # closest is (distance, tick) for this approach, near is (distance, real time) for this vehicle.
         self.begun, self.closest = 0, (math.inf, 0)
         self.near = math.inf, probe.now
 
@@ -368,7 +370,7 @@ class DrivenAway:
     def await_next(self, wait, seconds, late):
         """Watch for the first change of object at the spawn point, even if the point becomes empty.
         Stop at the real-time deadline LATE or 20 game seconds past the expected tick, whichever comes first.
-        If WAIT gives no expected tick, allow 12 game seconds past the longer of the map's delay SECONDS
+        If due(WAIT) gives no expected tick, allow 12 game seconds past the longer of the map's delay SECONDS
         and the abandonment delay, still subject to LATE."""
         while self.first_change is None and self.probe.now < late:
             due = self.due(wait)
@@ -383,7 +385,8 @@ class DrivenAway:
             yield self.probe.ticks(5)
 
     def since(self, tick):
-        """A TICK in seconds after the wait began, and with nobody near."""
+        """Return TICK in words for a verdict: the seconds since the wait began, if it did, and the seconds since
+        somebody was last near the old vehicle."""
         return "%safter %.1f s with nobody near" % (
             "" if self.wait_began is None else "%.1f s after the wait began, " % ((tick - self.wait_began) / TICKS),
             (tick - self.free_since) / TICKS)
@@ -427,8 +430,9 @@ class DrivenAway:
 
 
 def drive_vehicle(probe, units):
-    """The player at the step's gamepad goes to a nearby vehicle at its place, favoring its own height, gets in, drives it
-    UNITS away, gets out and leaves it: when the next one comes to the place, and what becomes of the old one."""
+    """Check when a new vehicle comes to a place whose own was driven UNITS away, and what becomes of the old one.
+    The player at the step's gamepad goes to a nearby vehicle at its place, favoring its own height, gets in, drives it
+    away, gets out and leaves it."""
     began, late = probe.tick, probe.now + PROBE_MOST - FINAL_CHECK_SECONDS
     away = DrivenAway(probe, player_at(probe))
     way = Boarding(probe, away.level, away.walker, away.unit)

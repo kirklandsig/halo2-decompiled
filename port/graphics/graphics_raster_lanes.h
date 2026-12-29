@@ -111,21 +111,28 @@ static __attribute__((noinline)) unsigned PORT_W(covered)(struct port_raster_cor
    are too large for 32 bits), and each group of them loses lanes to the
    edges, the pattern of holes, the depth and the stencil. What is left goes
    to the pixel stage: a whole group at once (whole_out), else behind the
-   lanes that wait until they fill one (part_out). Every step is a part of
-   rows_of's loop, so each form has them all in one function. */
+   lanes that wait until they fill one (part_out). One kind of group is not
+   shaded: where the texels of a group before it have shown that the row
+   keeps its colors, leave_group writes only its depths and stencils. Every
+   step is a part of rows_of's loop, so each form has them all in one
+   function. */
 
 /* the triangle's three edges, in the order the walk takes them (w->order):
    an edge's value at the box's first pixel, what it loses a column and what
-   it gains a row */
+   it gains a row. edges_of sets START, STEP and DOWN only where it has to
+   work in 64 bits. Read them only where FITS is 0, and the NARROW fields
+   only where it is 1 */
 struct PORT_W(edges)
 {
 	long long start[3], step[3], down[3];
 	int top_left[3];
-	/* where the values FIT 32 bits everywhere in the box and two groups to its
-	   right: the same in those, and a group at a time, what its lanes lose,
-	   the value a kept pixel must exceed, and what the next group loses. SMALL: two
-	   groups across at most, so every group of the box is taken; else 1 over
-	   a column's step finds where a row begins and ends */
+	/* FITS: the values fit 32 bits everywhere in the box and two groups to
+	   its right. The NARROW fields are then the three above in 32 bits.
+	   STEPS is what each lane loses against its group's first column.
+	   A kept pixel's value is above EDGE_THRESHOLD. AHEAD is what the next
+	   group loses. SMALL: the box is at most two groups across, so every
+	   group of it is taken. Else OVER_STEP, 1 over a column's step, finds
+	   where a row begins and ends */
 	int fits, small;
 	int narrow_start[3], narrow_step[3], narrow_down[3];
 	double over_step[3];
@@ -224,8 +231,12 @@ PORT_W_INLINE void PORT_W(edges_of)(struct port_raster_wide const *w, struct POR
 	}
 }
 
-/* a row whose edges' values fit 32 bits: the columns may be a few too many at
-   both ends, as each group asks the edges; 0 where the bounds cross */
+/* Narrow R's columns FIRST to LAST to those the edges may keep in ROW, and
+   write the edges' values at the first group's lanes to AT. Return 0 where
+   the bounds cross, so the row has no pixel. This is for edges whose values
+   fit 32 bits. The caller sets FIRST and LAST to the ends of the box. The
+   columns may be a few too many at both ends, as each group asks the edges.
+   With APART 2 the row starts at an even column. */
 PORT_W_INLINE int PORT_W(row_near)(struct port_raster_wide const *w, struct PORT_W(edges) const *e, struct PORT_W(row) *r,
 	long row, int apart)
 {
@@ -345,19 +356,40 @@ PORT_W_INLINE int PORT_W(row_far)(struct port_raster_wide const *w, struct PORT_
 	return 1;
 }
 
-/* the edges' values at the group's lanes as floats, for the shares */
+/* Join LOW's and HIGH's doubles, half a group each, to one vector of floats. */
+#if PORT_WIDE_LANES == 8
+PORT_W_INLINE wide_vec PORT_W(joined_floats)(__m256d low, __m256d high)
+{
+	return (wide_vec)PORT_M(insertf128_ps)(PORT_M(castps128_ps256)(PORT_M(cvtpd_ps)(low)), PORT_M(cvtpd_ps)(high), 1);
+}
+#else
+PORT_W_INLINE wide_vec PORT_W(joined_floats)(__m128d low, __m128d high)
+{
+	return (wide_vec)_mm_movelh_ps(_mm_cvtpd_ps(low), _mm_cvtpd_ps(high));
+}
+#endif
+
+/* Write the edges' values at the group's lanes to EDGE as floats.
+   PORT_W(inputs_of) makes the shares from them: how much of the pixel's
+   inputs comes from the corner opposite each edge. */
 PORT_W_INLINE void PORT_W(row_shares)(struct PORT_W(row) const *r, wide_vec edge[3])
 {
 	int i;
 	for (i = 0; i < 3; i++)
-#if PORT_WIDE_LANES == 8
-		edge[i] = r->narrow ? port_w_float(r->at[i]) : (wide_vec)PORT_M(insertf128_ps)(
-			PORT_M(castps128_ps256)(PORT_M(cvtpd_ps)(r->low[i])), PORT_M(cvtpd_ps)(r->high[i]), 1);
-#else
-		edge[i] = r->narrow ? port_w_float(r->at[i]) :
-			(wide_vec)_mm_movelh_ps(_mm_cvtpd_ps(r->low[i]), _mm_cvtpd_ps(r->high[i]));
-#endif
+		edge[i] = r->narrow ? port_w_float(r->at[i]) : PORT_W(joined_floats)(r->low[i], r->high[i]);
 }
+
+#if PORT_WIDE_LANES == 8
+/* edge I's values at the lanes of the group that lies GROUPS further right */
+PORT_W_INLINE wide_vec PORT_W(share_ahead)(struct PORT_W(row) const *r, struct PORT_W(edges) const *e, int i, int groups)
+{
+	__m256d past;
+	if (r->narrow)
+		return port_w_float(r->at[i] - e->ahead[i] * groups);
+	past = r->over[i] * PORT_M(set1_pd)((double)groups);
+	return PORT_W(joined_floats)(r->low[i] - past, r->high[i] - past);
+}
+#endif
 
 /* Advance all three edge values to the next group of columns. */
 PORT_W_INLINE void PORT_W(row_on)(struct PORT_W(row) *r, struct PORT_W(edges) const *e)
@@ -487,8 +519,10 @@ PORT_W_INLINE void PORT_W(words_back)(struct port_raster_wide const *w, DWORD *d
 			*(DWORD *)((BYTE *)(depths + column + lane) + pixel->depth_pitch) = (DWORD)after[lane];
 }
 
-/* the stencil test, then the depth test: a lane that fails either does its
-   operation on its word. The lanes of BITS that pass both */
+/* Do the stencil test, then the depth test, and return the lanes of BITS
+   that pass both. A lane that fails either does its operation on its word.
+   TEST is the depth's compare. W's TEST_BITS holds the same compare in bits
+   0 to 2 and the stencil's from bit 3 up. */
 PORT_W_INLINE int PORT_W(stencil_passes)(struct port_raster_wide const *w, DWORD *depths, long column, DWORD depth_kind,
 	unsigned test, wide_ivec depth, wide_ivec words, int bits, int apart, struct PORT_W(left_out) *out)
 {
@@ -526,6 +560,92 @@ PORT_W_INLINE int PORT_W(stencil_passes)(struct port_raster_wide const *w, DWORD
 	return bits;
 }
 
+/* Return how many whole groups can be drawn together from the one at COLUMN on, up to column END. */
+PORT_W_INLINE int PORT_W(groups_to)(struct PORT_W(edges) const *e, struct PORT_W(row) const *r, long column, long end)
+{
+	long const groups = (end - column + 1) / PORT_WIDE_LANES;
+	return e->fits ? PORT_W(whole_groups)(r->at, e->ahead, e->edge_threshold, groups) : (int)groups;
+}
+
+#if PORT_WIDE_LANES == 8
+/* The texels of the group P, whose inputs are IN, have just shown that its colors stay as they are. Return the column where
+   this ends in the row: every group that begins between P and that column keeps its colors too. P's own column says that
+   nothing is known of the next groups. GROUPS counts the row's whole groups from P on.
+   This also writes to the triangle's NUMBERS: how far its coordinates reach, and how long no group asks this again. */
+static __attribute__((noinline)) long PORT_W(dark_end)(struct port_raster_wide const *numbers, struct PORT_W(edges) const *e,
+	struct PORT_W(row) const *r, struct PORT_W(waiting) const *p, wide_vec const in[25], int groups)
+{
+	struct port_raster_wide *w = (struct port_raster_wide *)numbers;
+	/* (the groups of parts are the second color's, then a stage's each) */
+	unsigned const coordinates = port_wide_dark_stages(w->band) << 1;
+	long const left = p->column[0], pixels = groups * (long)PORT_WIDE_LANES - 1;
+	struct PORT_W(waiting) last;
+	wide_vec to[25];
+	float way, left_over_w = 1.0f, right_over_w = 1.0f;
+	int i;
+	if (w->dark_wait)
+	{
+		w->dark_wait--;
+		return left;
+	}
+	if (w->dark_reach == PORT_DARK_UNASKED)
+		w->dark_reach = port_raster_dark_reach(w);
+	if (!coordinates || w->dark_reach < 0.0f)
+		return left;
+	*(wide_ivec *)last.column = *(wide_ivec const *)p->column + (groups - 1) * PORT_WIDE_LANES;
+	*(wide_ivec *)last.row = *(wide_ivec const *)p->row;
+	if (w->perspective)
+	{
+		left_over_w = right_over_w = 0.0f;
+		for (i = 0; i < 3; i++)
+		{
+			float const over_w = w->over_w[w->order[(i + 2) % 3]];
+			*(wide_vec *)last.edge[i] = PORT_W(share_ahead)(r, e, i, groups - 1);
+			left_over_w += p->edge[i][0] * over_w;
+			right_over_w += last.edge[i][PORT_WIDE_LANES - 1] * over_w;
+		}
+	}
+	PORT_W(inputs_of)(w, &last, to, PORT_COORDINATE_GROUPS & ~coordinates);
+	way = PORT_W(dark_way)(w->plan, w->band, left, left + pixels, p->row[0], in, to, w->dark_reach);
+	/* WAY is a share of the texels between the row's two ends. Make it a share of the pixels, by 1/w at the left and at the
+	   right end, and take one pixel off for the rounding. */
+	if (way < 1.0f)
+		way = way * left_over_w / (right_over_w + way * (left_over_w - right_over_w)) - 1.0f / (float)pixels;
+	if (way <= 0.0f)
+	{
+		w->dark_pause = w->dark_wait = w->dark_pause < PORT_DARK_PAUSE_MOST ? 2 * w->dark_pause + 1 : PORT_DARK_PAUSE_MOST;
+		return left;
+	}
+	w->dark_pause = 0;
+	return left + (long)(way * (float)pixels) - (PORT_WIDE_LANES - 1) + 1;
+}
+
+/* Draw the whole group P as PORT_W(out) does, in a draw whose texels can leave it as it is, and return the number of pixels
+   written. If the texels do, *UNTIL gets the column where the groups that keep their colors end (PORT_W(dark_end)), at
+   most END. */
+static __attribute__((noinline)) unsigned long PORT_W(out_dark)(struct port_raster_wide const *w,
+	struct PORT_W(edges) const *e, struct PORT_W(row) const *r, struct PORT_W(waiting) const *p, long end, long *until)
+{
+	long const column = p->column[0], most = column + PORT_DARK_GROUPS_MOST * PORT_WIDE_LANES - 1;
+	int const groups = PORT_W(groups_to)(e, r, column, end < most ? end : most);
+	wide_vec in[25], out[4];
+	int unchanged;
+	PORT_W(inputs)(w, p, in);
+	unchanged = PORT_W(span)(w->plan, w->band, PORT_WIDE_LANES, w->pixel, p->column, p->row, in, out);
+	if (unchanged && groups >= PORT_DARK_GROUPS_LEAST)
+		*until = PORT_W(dark_end)(w, e, r, p, in, groups);
+	return PORT_W(finish_shaded)(w, unchanged, p->column, p->row, p->depth, PORT_WIDE_LANES, 1, out);
+}
+#else
+/* With four lanes no group is left out for its texels: draw P alone. */
+PORT_W_INLINE unsigned long PORT_W(out_dark)(struct port_raster_wide const *w, struct PORT_W(edges) const *e,
+	struct PORT_W(row) const *r, struct PORT_W(waiting) const *p, long end, long *until)
+{
+	(void)e, (void)r, (void)end, (void)until;
+	return PORT_W(out)(w, p, PORT_WIDE_LANES, 1);
+}
+#endif
+
 /* Draw a full group and return the number of pixels written. Its pixels
    occupy different places from the waiting pixels, so either order gives
    the same bytes.
@@ -533,9 +653,11 @@ PORT_W_INLINE int PORT_W(stencil_passes)(struct port_raster_wide const *w, DWORD
    no possible overlap with waiting pixels from earlier triangles and
    no depth or stencil test. A single-color triangle or a screen pass
    can then draw several full groups together, up to column END.
-   *RUN gives the number of groups drawn. */
+   *RUN gives the number of groups drawn. With DARK_TEXELS, *DARK_UNTIL
+   is set if the row's next groups are known to keep their colors. */
 PORT_W_INLINE unsigned long PORT_W(whole_out)(struct port_raster_wide const *w, struct PORT_W(edges) const *e,
-	struct PORT_W(row) const *r, struct PORT_W(waiting) *whole, long column, long row, long end, int apart, int free, int *run)
+	struct PORT_W(row) const *r, struct PORT_W(waiting) *whole, long column, long row, long end, int apart, int free, int *run,
+	int dark_texels, long *dark_until)
 {
 	if (apart == 2)
 		return PORT_W(out_apart)(w, whole);
@@ -547,8 +669,7 @@ PORT_W_INLINE unsigned long PORT_W(whole_out)(struct port_raster_wide const *w, 
 		if (w->still != PORT_STILL_BLEND_READY)
 			return PORT_W(out_still)(w, whole);
 		if (free)
-			*run = !e->fits ? (int)((end - column + 1) / PORT_WIDE_LANES) :
-				PORT_W(whole_groups)(r->at, e->ahead, e->edge_threshold, (end - column + 1) / PORT_WIDE_LANES);
+			*run = PORT_W(groups_to)(e, r, column, end);
 		return PORT_W(still_run)(w, column, row, (unsigned long)*run);
 	}
 #if PORT_WIDE_LANES == 8
@@ -557,16 +678,18 @@ PORT_W_INLINE unsigned long PORT_W(whole_out)(struct port_raster_wide const *w, 
 		long last = w->even_most + PORT_WIDE_LANES - 1;
 		if (!free)
 			return PORT_W(out_even)(w, whole);
-		*run = (int)(((end < last ? end : last) - column + 1) / PORT_WIDE_LANES);
-		if (e->fits)
-			*run = PORT_W(whole_groups)(r->at, e->ahead, e->edge_threshold, *run);
+		*run = PORT_W(groups_to)(e, r, column, end < last ? end : last);
 		return PORT_W(even_run)(w, column, row, (unsigned)*run);
 	}
 #endif
+	if (dark_texels)
+		return PORT_W(out_dark)(w, e, r, whole, end, dark_until);
 	return PORT_W(out)(w, whole, PORT_WIDE_LANES, 1);
 }
 
-/* a span of those that wait goes, and those past it move up */
+/* Draw the first span of the pixels that wait and return the number of
+   pixels written. Move the pixels past it to the front and take the span
+   off *PENDING. */
 PORT_W_INLINE unsigned long PORT_W(part_out)(struct port_raster_wide const *w, struct PORT_W(waiting) *waits, unsigned *pending)
 {
 	unsigned long written = PORT_W(out)(w, waits, PORT_WIDE_LANES, 0);
@@ -583,9 +706,13 @@ PORT_W_INLINE unsigned long PORT_W(part_out)(struct port_raster_wide const *w, s
 	return written;
 }
 
-/* SPAN is the width of a group in columns. APART is the step between lanes.
-   BITS marks the surviving lanes. PLACES and DOWN give the horizontal
-   positions and the row's contribution to the depth plane. */
+/* The group of columns that the row loop is at, and what is known of its lanes.
+   COLUMN is its first column and END the last column of the row to check.
+   SPAN is the width of a group in columns. APART is the step between lanes.
+   BITS marks the surviving lanes. DEPTHS is the row's first depth word.
+   COLUMNS holds each lane's column, counted from COLUMN. ROWS_AT holds the
+   row in every lane. PLACES and DOWN give the horizontal positions and the
+   row's contribution to the depth plane. */
 struct PORT_W(group)
 {
 	long column, row, end;
@@ -636,12 +763,13 @@ struct PORT_W(spans)
 	unsigned pending;
 	unsigned long written;
 	int perspective, holes, meets, tested;
+	long dark_until;   /* the row's groups that begin before this column keep their colors */
 };
 
 /* Draw a whole group or queue the surviving lanes and draw any span they complete.
    Return the number of groups to advance, including any drawn in the same run. */
 PORT_W_INLINE int PORT_W(draw_group)(struct port_raster_wide const *w, struct PORT_W(edges) const *e,
-	struct PORT_W(row) const *r, struct PORT_W(group) const *g, struct PORT_W(spans) *s)
+	struct PORT_W(row) const *r, struct PORT_W(group) const *g, struct PORT_W(spans) *s, int dark_texels)
 {
 	wide_vec edge[3];
 	/* Set up the triangle at its first surviving pixel. */
@@ -661,7 +789,7 @@ PORT_W_INLINE int PORT_W(draw_group)(struct port_raster_wide const *w, struct PO
 			for (i = 0; i < 3; i++)
 				*(wide_vec *)whole->edge[i] = edge[i];
 		s->written += PORT_W(whole_out)(w, e, r, whole, g->column, g->row, g->end, g->apart,
-			!s->holes && !s->meets && !s->tested, &run);
+			!s->holes && !s->meets && !s->tested, &run, dark_texels, &s->dark_until);
 		return run;
 	}
 	else
@@ -674,12 +802,27 @@ PORT_W_INLINE int PORT_W(draw_group)(struct port_raster_wide const *w, struct PO
 	}
 }
 
+/* Take the group G, whose colors are known to stay as they are, without shading it: count its pixels and write the depths and
+   stencils that the draw gives them. Return 1 then. Return 0, with nothing done, if G lost lanes to the tests and the draw
+   writes a depth or a stencil, for those are written here for a whole group only. */
+PORT_W_INLINE int PORT_W(leave_group)(struct port_raster_wide const *w, struct PORT_W(group) const *g, struct PORT_W(spans) *s)
+{
+	int const column = (int)g->column, row = (int)g->row;
+	unsigned const lanes = (unsigned)__builtin_popcount((unsigned)g->bits);
+	if (g->bits != PORT_W_ALL && !w->color_alone)
+		return 0;
+	s->written += PORT_W(finish_shaded)(w, 1, &column, &row, (int const *)&g->depth, lanes, 1, NULL);
+	w->pixel->counts->shaded += lanes;
+	PORT_TEST_STILL(&test_dark_pixels, lanes);
+	return 1;
+}
+
 /* Take the group through the tests and draw what is left of it. ACROSS gives the
-   depth's plane at its lanes without the row's part.
+   depth's plane at its lanes without the row's part. DARK_TEXELS: a draw whose texels can leave a pixel as it is.
    Return the number of groups to advance, including any drawn in the same run. */
 PORT_W_INLINE int PORT_W(take_group)(struct port_raster_wide const *w, struct PORT_W(edges) const *e,
 	struct PORT_W(row) const *r, struct PORT_W(group) *g, struct PORT_W(spans) *s, DWORD depth_kind, unsigned test,
-	int stencil, wide_vec across, struct PORT_W(left_out) *out)
+	int stencil, int dark_texels, wide_vec across, struct PORT_W(left_out) *out)
 {
 	PORT_W(keep_covered)(w, e, r, g, s->holes);
 	if (s->meets && g->bits && (PORT_W(waits_here)(w->carry, g->column, g->rows_at, g->apart) & g->bits))
@@ -691,7 +834,9 @@ PORT_W_INLINE int PORT_W(take_group)(struct port_raster_wide const *w, struct PO
 		g->bits = PORT_W(depths_of)(w->pixel, depth_kind, across + g->down, g->bits, &g->depth, out);
 	if (s->tested && g->bits)
 		PORT_W(test_group)(w, g, depth_kind, test, stencil, out);
-	return g->bits ? PORT_W(draw_group)(w, e, r, g, s) : 1;
+	if (!g->bits || (dark_texels && g->column < s->dark_until && PORT_W(leave_group)(w, g, s)))
+		return 1;
+	return PORT_W(draw_group)(w, e, r, g, s, dark_texels);
 }
 
 /* Find the candidate columns for this row and prepare the edges and
@@ -759,9 +904,10 @@ PORT_W_INLINE unsigned long PORT_W(spans_end)(struct port_raster_wide const *w, 
    earlier triangles finished here. It excludes pixels left waiting for
    the next triangle.
    TEST is the depth's compare (port_raster_compare_bits), STENCIL whether the stencil is tested (w->stencil_tests).
-   APART is the distance between columns, 1 normally or 2 for even columns only. */
+   APART is the distance between columns, 1 normally or 2 for even columns only.
+   DARK_TEXELS is set for a draw whose texels can leave whole stretches of a row as they are (PORT_W(out_dark)). */
 PORT_W_INLINE unsigned long PORT_W(rows_of)(struct port_raster_wide const *w, DWORD depth_kind, unsigned test, int stencil,
-	int holes, int apart)
+	int holes, int apart, int dark_texels)
 {
 	struct PORT_W(spans) s;
 	struct PORT_W(edges) e;
@@ -786,10 +932,11 @@ PORT_W_INLINE unsigned long PORT_W(rows_of)(struct port_raster_wide const *w, DW
 		struct PORT_W(row) r;
 		if (!PORT_W(begin_row)(w, &e, &r, &g, s.tested))
 			continue;
+		s.dark_until = w->left;
 		for (g.column = w->left + r.first; g.column <= g.end; g.column += g.span)
 		{
-			int run = PORT_W(take_group)(w, &e, &r, &g, &s, depth_kind, test, stencil, depth0 + dddx * (g.places - fx),
-				&left_out);
+			int run = PORT_W(take_group)(w, &e, &r, &g, &s, depth_kind, test, stencil, dark_texels,
+				depth0 + dddx * (g.places - fx), &left_out);
 			if (run > 1)
 			{
 				int i;
@@ -848,7 +995,7 @@ PORT_W_INLINE unsigned long PORT_W(rows_one_group_of)(struct port_raster_wide co
 	{
 		g.down = port_w_splat(w->dddy * ((float)g.row - w->fy));
 		g.rows_at = port_w_splati(g.row);
-		PORT_W(take_group)(w, &e, &r, &g, &s, D3DZB_USEW, test, 0, across, &left_out);
+		PORT_W(take_group)(w, &e, &r, &g, &s, D3DZB_USEW, test, 0, 0, across, &left_out);
 		g.depths = (DWORD *)((BYTE *)g.depths + pixel->depth_pitch);
 		for (i = 0; i < 3; i++)
 			r.at[i] += down[i];
@@ -873,32 +1020,55 @@ static __attribute__((noinline)) unsigned long PORT_W(rows_one_group)(struct por
    the comparison for the whole loop. */
 static __attribute__((noinline)) unsigned long PORT_W(rows_w_less_equal)(struct port_raster_wide const *w)
 {
-	return PORT_W(rows_of)(w, D3DZB_USEW, PORT_KEEPS_LESS_EQUAL, 0, 0, 1);
+	return PORT_W(rows_of)(w, D3DZB_USEW, PORT_KEEPS_LESS_EQUAL, 0, 0, 1, 0);
 }
 
 /* Draw the triangle's rows with a depth test on w by any other comparison, TEST, and return the pixel count. */
 static __attribute__((noinline)) unsigned long PORT_W(rows_w)(struct port_raster_wide const *w, unsigned test)
 {
-	return PORT_W(rows_of)(w, D3DZB_USEW, test, 0, 0, 1);
+	return PORT_W(rows_of)(w, D3DZB_USEW, test, 0, 0, 1, 0);
 }
 
-/* a draw with a pattern of holes */
+/* Draw the triangle's rows for a draw with a pattern of holes and return the pixel count from PORT_W(rows_of). */
 static __attribute__((noinline)) unsigned long PORT_W(rows_holes)(struct port_raster_wide const *w, unsigned test)
 {
-	return PORT_W(rows_of)(w, w->pixel->depth, test, w->stencil_tests, 1, 1);
+	return PORT_W(rows_of)(w, w->pixel->depth, test, w->stencil_tests, 1, 1, 0);
 }
 
-/* the even columns alone, and most draws' own form of it */
+/* Draw the triangle's rows in the even columns alone, with a depth test on w,
+   no stencil test and no pattern of holes. Return the pixel count from
+   PORT_W(rows_of). Most draws in even columns take this form. */
 static __attribute__((noinline)) unsigned long PORT_W(rows_apart_w)(struct port_raster_wide const *w, unsigned test)
 {
-	return PORT_W(rows_of)(w, D3DZB_USEW, test, 0, 0, 2);
+	return PORT_W(rows_of)(w, D3DZB_USEW, test, 0, 0, 2, 0);
 }
 
+/* Draw the triangle's rows in the even columns alone, by the form that fits
+   the draw, and return the pixel count from PORT_W(rows_of). */
 static __attribute__((noinline)) unsigned long PORT_W(rows_apart)(struct port_raster_wide const *w, unsigned test)
 {
 	if (w->pixel->depth == D3DZB_USEW && !w->stencil_tests && !w->holes)
 		return PORT_W(rows_apart_w)(w, test);
-	return PORT_W(rows_of)(w, w->pixel->depth, test, w->stencil_tests, w->holes != NULL, 2);
+	return PORT_W(rows_of)(w, w->pixel->depth, test, w->stencil_tests, w->holes != NULL, 2, 0);
+}
+
+/* Return 1 if the draw's texels can leave stretches of a row as they are, and the triangle is wide enough to have one. */
+PORT_W_INLINE int PORT_W(takes_dark)(struct port_raster_wide const *w)
+{
+	return PORT_WIDE_LANES == 8 && w->dark_texels && w->right - w->left >= PORT_DARK_GROUPS_LEAST * PORT_WIDE_LANES - 1;
+}
+
+/* a draw whose texels can leave whole stretches of a row as they are, and most draws' own form of it */
+static __attribute__((noinline)) unsigned long PORT_W(rows_dark_w)(struct port_raster_wide const *w, unsigned test)
+{
+	return PORT_W(rows_of)(w, D3DZB_USEW, test, 0, 0, 1, 1);
+}
+
+static __attribute__((noinline)) unsigned long PORT_W(rows_dark)(struct port_raster_wide const *w, unsigned test)
+{
+	if (w->pixel->depth == D3DZB_USEW && !w->stencil_tests)
+		return PORT_W(rows_dark_w)(w, test);
+	return PORT_W(rows_of)(w, w->pixel->depth, test, w->stencil_tests, 0, 1, 1);
 }
 
 /* Draw the triangle's rows in this band by the form that fits the draw, and return the pixel count from PORT_W(rows_of). */
@@ -909,11 +1079,13 @@ static __attribute__((noinline)) unsigned long PORT_W(rows)(struct port_raster_w
 		return PORT_W(rows_apart)(w, test);
 	if (w->holes)
 		return PORT_W(rows_holes)(w, test);
+	if (PORT_W(takes_dark)(w))
+		return PORT_W(rows_dark)(w, test);
 	if (w->pixel->depth == D3DZB_USEW && !w->stencil_tests)
 	{
 		if (!w->half && w->right - w->left < PORT_WIDE_LANES && PORT_W(near)(w))
 			return test == PORT_KEEPS_LESS_EQUAL ? PORT_W(rows_one_group_less_equal)(w) : PORT_W(rows_one_group)(w, test);
 		return test == PORT_KEEPS_LESS_EQUAL ? PORT_W(rows_w_less_equal)(w) : PORT_W(rows_w)(w, test);
 	}
-	return PORT_W(rows_of)(w, w->pixel->depth, test, w->stencil_tests, 0, 1);
+	return PORT_W(rows_of)(w, w->pixel->depth, test, w->stencil_tests, 0, 1, 0);
 }

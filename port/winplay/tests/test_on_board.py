@@ -2,7 +2,10 @@
 
 Start with deck_fight for a full run. Start with level_on_board for tests of individual rules.
 A slope connects the upper deck to the lower deck, where the trigger volume is.
-The only crew member starts below, out of sight from the upper deck."""
+The only crew member starts below, out of sight from the upper deck.
+
+LINES and ROOF hold the deck lines. The first comment of player/deck.py explains their words.
+"face" is the place the unit looks at while it waits."""
 
 import struct
 
@@ -20,7 +23,9 @@ NAMES_POINTER, TAGS_POINTER, SCENARIO_POINTER = 0x800000, 0x800004, 0x800008
 NAMES, TAGS, SCENARIO, VOLUMES, MODEL, NODES, SHIP, DEFINITION = (0x900000 + 0x10000 * k for k in range(8))
 SHIP_NAME_INDEX, SHIP_INDEX = 102, 7
 SHIP_MATRIX_OFFSET, SHIP_NODE_NAME = 0x200, 0x1234
-# the object's frame: its front toward the start, its middle 10 from it, its upper floor at the world's
+# The object's frame: scale, forward, left, up and position. Its front is toward the start, its middle 10 from it.
+# In this frame a unit's centre is at height 3.31 on the upper deck and at 1.55 on the lower deck.
+# 3.31 here is 1.0 in the world, the height of the unit's centre at the start.
 MATRIX = (1.0, 0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 10.0, -2.31)
 UPRIGHT = (1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0)
 
@@ -266,8 +271,9 @@ def deck_sight_and_throws():
 
 @check
 def deck_step_down():
-    """A place under an edge 0.5 before the unit: a push long enough to step off it, with no jump however often it was tried;
-    one as near on the unit's own floor: a short one, and a jump after three that gained nothing."""
+    """Check the push toward a place 0.5 ahead when earlier pushes gained nothing.
+    For a place under an edge the push is long enough to step off it, with no jump however often it was tried.
+    For a place on the unit's own floor the push is short, with a jump after three that gained nothing."""
     lv = level_on_board()
     pushed = []
     lv._push = lambda *a, **k: pushed.append((len(a[6]), k["reads"]))

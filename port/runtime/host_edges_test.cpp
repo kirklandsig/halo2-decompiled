@@ -1,5 +1,6 @@
 /* port/runtime/host_edges_test.cpp: tests of the runtime's edges (files.c,
-   handles.c, clock_threads.c, times.c, paths.c, errors.c, memory.c): a handle
+   file_search.c, handles.c, clock_threads.c, times.c, paths.c, errors.c,
+   memory.c): a handle
    closed while another thread is in a call on it, a stale one, reads and
    writes at and past a file's end, waits with no time and with a little, a
    thread that ends while others wait for it, the odd forms of a path, and
@@ -126,7 +127,9 @@ static bool pipe_holds(int descriptor, int wanted)
 	return waiting == wanted;
 }
 
-/* a read that has half of its bytes when the file is closed and another file is opened */
+/* Checks that a read under way when its file is closed still ends with its
+   own file's bytes. The read has half of its bytes when the file is closed
+   and another file is opened. The other file's position must not move. */
 static void a_read_in_flight(int descriptor)
 {
 	HANDLE other, thread;
@@ -459,7 +462,9 @@ static void many_releases()
 	CloseHandle(g_items);
 }
 
-/* seen by every thread that waits on it, and by a wait that begins after it */
+/* Checks that a thread's end wakes every thread that waits on it, and that
+   a wait that begins after the end returns. Also checks that a wait of 60 ms
+   on a running thread ends after that time. Leaves g_release at 1. */
 static void a_threads_end()
 {
 	g_release = 0;
@@ -487,6 +492,10 @@ static void a_threads_end()
 	CloseHandle(thread);
 }
 
+/* Checks that the handles of 200 threads can be closed while the threads run
+   or end. g_release must be 1, as a_threads_end leaves it, so that each
+   thread ends at once. Also checks that a wait on no handle returns with an
+   error. */
 static void threads_closed_at_once()
 {
 	bool all = true;
@@ -561,7 +570,7 @@ static void pieces_of_a_file(HANDLE file)
 
 /* Checks reads and writes across and past the end of a file, how the
    file grows, and which seeks fail. FILE must contain the 0x3000 bytes
-   that pieces_of_a_file writes. */
+   that pieces_of_a_file writes. It is 0x9000 bytes long afterward. */
 static void past_a_files_end(HANDLE file)
 {
 	DWORD count = 0;
@@ -601,7 +610,8 @@ static void past_a_files_end(HANDLE file)
 /* Checks that reading a write-only file and writing a read-only file
    both fail, transfer zero bytes and set an error. Also checks that a
    read-only file keeps its size, a file handle cannot continue a search,
-   and a closed handle cannot give the file size. */
+   and a closed handle cannot give the file size. The file edges.bin must have
+   the 0x9000 bytes that past_a_files_end leaves. */
 static void the_wrong_way()
 {
 	HANDLE file = test_open("z:\\edges.bin", GENERIC_WRITE, OPEN_EXISTING);
@@ -626,7 +636,8 @@ static void the_wrong_way()
 }
 
 /* Checks that OPEN_ALWAYS preserves the file's size and TRUNCATE_EXISTING
-   empties an existing file but cannot create one. */
+   empties an existing file but cannot create one. The file edges.bin must
+   still have the 0x9000 bytes that past_a_files_end leaves. */
 static void opened_again()
 {
 	HANDLE file = test_open("z:\\edges.bin", GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS);
@@ -679,9 +690,11 @@ static bool make(const char *path)
 #ifdef __ELF__
 #define HOST_RLIMIT_NOFILE 7
 
-/* a host that can open nothing more cannot list a folder either, so a name
-   there in another case cannot be found: the game must hear of an error,
-   not that the file (a save, say) is not there */
+/* Checks that the game hears of an error, and not that a file (a save, say)
+   is not there, when the host can open nothing more. Such a host cannot list
+   a folder either, so a name there in another case cannot be found. The exact
+   name needs no list. The files Names\Inner\File.Bin and kept.bin must be
+   on z: already. */
 static void names_with_no_descriptor()
 {
 	host_limit limits[2], none[2];

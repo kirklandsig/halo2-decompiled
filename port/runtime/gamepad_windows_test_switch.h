@@ -14,7 +14,9 @@
 
 static fake_switch_pad *g_switch_pads;
 
-/* the measure of one stick in the pad's own packing: six numbers of 12 bits */
+/* Packs one stick's measure, its calibration, as the pad stores it: six
+   numbers of 12 bits in nine bytes. They are three pairs of X and Y.
+   put_measures has the order of the pairs, which differs between the sticks. */
 static void put_measure(volatile unsigned char *to, int a, int b, int c, int d, int e, int f)
 {
 	const int numbers[6] = {a, b, c, d, e, f};
@@ -26,8 +28,10 @@ static void put_measure(volatile unsigned char *to, int a, int b, int c, int d, 
 	}
 }
 
-/* what the stand-in's pads were measured to be: least, middle and most of
-   each axis */
+/* Stick calibrations: least, middle and most of each axis, in the order
+   left X, left Y, right X, right Y. switch_ends is the maker's and
+   switch_player is a player's own. switch_common is what the backend uses
+   for a pad that gives neither. */
 static const int switch_ends[4][3] = {{620, 2101, 3490}, {555, 1987, 3333}, {701, 2222, 3601}, {480, 1899, 3207}};
 static const int switch_player[4][3] = {{420, 2040, 3700}, {433, 2060, 3650}, {410, 2011, 3777}, {401, 2077, 3696}};
 static const int switch_common[4][3] = {{500, 2000, 3500}, {500, 2000, 3500}, {500, 2000, 3500}, {500, 2000, 3500}};
@@ -86,7 +90,8 @@ static void switch_keys(int pad, unsigned keys)
 		Sleep(5);
 }
 
-/* Expected motor steps for the game's 16-bit speeds, on whole pads and halves. */
+/* Expected motor steps for the game's 16-bit speeds, on whole pads and halves.
+   A motor has 101 steps of strength: 0 is off and 100 is full strength. */
 enum { STEP_AT_0x1000 = 12, STEP_AT_0x2000 = 18, STEP_AT_0x4000 = 37, STEP_AT_0x8000 = 69 };
 
 static bool switch_motors_reach(int pad, long left, long right)
@@ -129,8 +134,14 @@ static int switch_place(int value, const int ends[3])
 }
 
 /* Each row gives the full report's key bits, the game's digital bits
-   and its analog button index (-1 for none). The last six rows test
-   the two pairs of edge buttons and four combinations of opposing directions. */
+   and its analog button index (-1 for none).
+   The keys, from the lowest bit of each byte:
+     low byte      Y, X, B, A, two edge buttons, R, ZR
+     middle byte   minus, plus, right stick press, left stick press, home,
+                   the picture key
+     high byte     down, up, right, left, two edge buttons, L, ZL
+   The last six rows test the two pairs of edge buttons and four
+   combinations of opposing directions. */
 static const struct { unsigned key; unsigned short digital; int analog; } switch_game_keys[] = {
 	{0x000001, 0, 2}, {0x000002, 0, 3}, {0x000004, 0, 0}, {0x000008, 0, 1}, {0x000040, 0, 4}, {0x000080, 0, 7},
 	{0x000100, 0x20, -1}, {0x000200, 0x10, -1}, {0x000400, 0x80, -1}, {0x000800, 0x40, -1}, {0x001000, 0, -1}, {0x002000, 0, -1},
@@ -222,8 +233,9 @@ static bool switch_pads_there(void *library)
 	return there;
 }
 
-/* the player goes to another program and comes back, as when one opens its
-   window for the pad that was plugged in */
+/* Tells the runtime that the player goes to another program and comes back,
+   as when another program opens its window for the pad that was plugged in.
+   The stand-in calls this while a pad is being opened. */
 static void __cdecl away_and_back(void)
 {
 	port_gamepad_away(ALL_FOUR_PORTS);
@@ -586,8 +598,10 @@ static int run_switch_silent(const char *, void *library)
 	return test_done();
 }
 
-/* A pad goes and comes back at the same path. While Windows is still
-   opening it, the sender must leave it alone. */
+/* "switch-open" checks that the sender leaves a pad alone while Windows is
+   still opening it. The pad goes first and comes back at the same path.
+   Setting opening to 1 makes the stand-in hold the next opening for reading.
+   It sets 2 once it waits there. 0 lets the opening go on, and it fails. */
 static int run_switch_open(const char *, void *library)
 {
 	if (!switch_pads_there(library))
@@ -611,8 +625,9 @@ static int run_switch_open(const char *, void *library)
 	return test_done();
 }
 
-/* both kinds' motors running, and the program ends: through exit, or by a
-   crash. At a crash the stand-in tells of each report it is sent */
+/* g_switch_crash is true when run_switch_end ends the program by a crash
+   and not through exit. switch_heard sets g_switch_over when it runs the
+   final checks, so that they run only once. */
 static bool g_switch_crash;
 static volatile long g_switch_over;
 
@@ -651,14 +666,20 @@ static void __cdecl switch_exit_function(void)
 	switch_end_checks();
 }
 
+/* "switch-end" and "switch-crash" check that the motors of a wired and a
+   wireless pad stop as the program ends, through exit or by a crash.
+   switch_end_checks looks at the result. It runs from an exit function, or
+   at a crash from switch_heard, which the stand-in calls after each report
+   it is sent. */
 static int run_switch_end(const char *mode, void *library)
 {
 	static XINPUT_FEEDBACK first, second;
 	void (__cdecl **heard)(int) = (void (__cdecl **)(int))GetProcAddress(library, "port_fake_switch_hook");
 	if (!switch_pads_there(library) || !heard)
 		return 1;
-	/* (registered before the runtime's stop, so it runs after it) */
 	g_switch_crash = test_same(mode, "switch-crash");
+	/* Exit functions run in reverse order. The runtime registers its motor
+	   stop later, in XInitDevices, so these checks run after that stop. */
 	if (!g_switch_crash)
 		atexit(switch_exit_function);
 	g_switch_pads[1].wireless = 1;

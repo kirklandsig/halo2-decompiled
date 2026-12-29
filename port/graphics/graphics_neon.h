@@ -20,6 +20,8 @@
 
 #include <arm_neon.h>
 
+/* The eight-lane types that graphics_halves.h splits into two halves of
+   four lanes. On a PC the compiler's own headers supply them. */
 typedef float __m256 __attribute__((__vector_size__(32), __aligned__(32), __may_alias__));
 typedef double __m256d __attribute__((__vector_size__(32), __aligned__(32), __may_alias__));
 typedef long long __m256i __attribute__((__vector_size__(32), __aligned__(32), __may_alias__));

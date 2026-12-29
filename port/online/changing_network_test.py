@@ -31,7 +31,8 @@ this machine and the host's network settings stay unchanged.
 The last three measure time and run one at a time. The others run alongside
 them. Needs Linux with user namespaces, the ip command and the port's compiler.
 Output goes to build/port/changing-network/.
-Exit status 0 when no selected part fails. The two tunnel tests count
+Exit status 0 when no selected part fails, 1 when one does or the build
+fails, and 3 when this machine cannot run the test. The two tunnel tests count
 as passes if the system cannot open a tunnel."""
 import argparse
 import concurrent.futures
@@ -96,7 +97,9 @@ def build(online, out):
 
 
 def run(program, part):
-    """One part in a network of its own: (its exit status, what it printed)."""
+    """Run one part in a network of its own. Return its exit status and what it printed.
+    The status is 3 when the part does not end within PART_SECONDS. The parts named here have
+    the loopback interface from the start. others, nobody and none bring it up themselves."""
     loopback = "ip link set lo up; " if part in MEASURING + ["doubles", "taken"] else ""
     env = {k: v for k, v in test_settings.fresh().items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
     try:

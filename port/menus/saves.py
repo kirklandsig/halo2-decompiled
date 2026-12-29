@@ -57,7 +57,7 @@ WHOLE = ".port-whole"
 # During a rename, savename.old-N holds the old name until the save in folder N is whole.
 # N is zero for a deletion.
 OLD_NAME = re.compile(r"savename\.old-([0-9a-f]{8})$", re.I)
-# the runtime's signature (port/runtime/save_signatures.c): SHA-1 over its own prefix,
+# the runtime's signature (port/runtime/save_signatures.c), SIGNATURE bytes long: SHA-1 over its own prefix,
 # a byte that is 0 for a save the player may take along, and the file's bytes
 SIGNATURE_PREFIX = b"port save signature\0\0"
 SIGNATURE = 20
@@ -190,6 +190,8 @@ def verdict(before, now, after):
 
 
 def read_log(path):
+    """Return the steps in the disk library's log at PATH, a tuple for each line: (step number, operation, path within
+    the folder, size, "0" or the error's words, time in milliseconds)."""
     steps = []
     with open(path) as f:
         for line in f:
@@ -233,7 +235,8 @@ def steps_table(keep, log, end=None, start=None):
             now = states[number]
             said = verdict(whole_before, whole(now), whole_after)
             lost += bool(said)
-            # (the file's kind by its place: the name's, the game's, a folder)
+            # (what the step touches, by its place: the name's file, the game's file or a folder. A file's place is
+            # FOLDER/FILE, or u/FOLDER/FILE where the library was given the folder above the drive)
             part = "the name" if place.endswith(NAME_FILE) else "the file" if place.count("/") > 1 or (
                 "/" in place and not place.startswith("u/")) else "the folder"
             lines.append("  before step %-4d %-13s %-10s %6s %-24s %s%s" % (
@@ -328,8 +331,9 @@ def many(source, target, count):
 
 
 def free_folder(drive):
-    """The first free number behind the last save folder in DRIVE that has one, as the runtime names a folder: 8 hex digits
-    in capitals. Names in small letters count as taken, since Windows takes both for one."""
+    """Return the name for one more save folder in DRIVE: the first free number after the highest one there, as the
+    runtime names a folder: 8 hex digits in capitals. After FFFFFFFF it goes on at 00000001. Names in small letters
+    count as taken, since Windows takes both for one."""
     taken = set(n.upper() for n in os.listdir(drive))
     number = max([int(n, 16) for n in taken if re.match(r"[0-9A-F]{8}$", n)] or [0])
     while True:

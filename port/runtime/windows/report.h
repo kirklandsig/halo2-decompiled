@@ -1,6 +1,6 @@
 /* port/runtime/windows/report.h: the calls that make report.txt (report.c) for
    check-pc.exe (pc_check.c), and the texts that pc_check_test.py compares
-   with those of the Linux report. */
+   with those of the Linux report (linux/check-pc.sh). Change both together. */
 #ifndef PORT_WINDOWS_REPORT_H
 #define PORT_WINDOWS_REPORT_H
 
@@ -37,9 +37,11 @@ void port_report_begin(const char *own, const char *saves);
 #define PORT_BUILD_NAME_SIZE 48
 void port_build_named(const char *path, char *name);
 
-/* Writes the full report to PATH. OWN is the program's folder, IMAGE is
-   the path to the game's program ("" for none), and CHECK is the text of
-   the PC check. Returns 0 on success or -1 on failure. */
+/* Writes the full report to PATH. Call port_report_begin first: it records
+   the names to hide and the settings that the report lists.
+   OWN is the program's folder, IMAGE is the path to the game's program (""
+   for none), and CHECK is the text of the PC check. Returns 0 on success or
+   -1 on failure, which may leave a partial file. */
 int port_report_write(const char *path, const char *own, const char *image, const char *check);
 
 #endif

@@ -7,8 +7,9 @@
 The runtime (runtime/checks.h) reports failed assumptions and selected compiler checks as the game runs.
 For calls through a pointer of another type, report_calls looks up function names from the logged
 addresses and groups differences in calling convention, parameter count and widths.
-A match here does not prove the types differ only in name. Unlisted types count as four bytes
-and a caller may discard the result. --list shows every such call.
+If no difference is found, the types may still differ in more than their names. A type that is not in WIDTHS
+of narrow_parameters.py counts as four bytes, and a result that the caller discards is not compared.
+--list shows every call through a pointer of another type, with or without a difference.
 Several logs have to be of one program. It needs nm and llvm-undname."""
 
 import argparse
@@ -23,7 +24,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import narrow_parameters  # noqa: E402
 
-# the lines the runtime writes
+# The lines the runtime writes. The report leaves out float conversions: look for them in the log itself.
+# FLOAT is for msvc_runtime_test.py.
 ASSUME = re.compile(r"port runtime: __assume\(0\) reached at (\S+):(\d+) \((\w+)\): ([^\n]*)")
 BOOL = re.compile(r"port runtime: bool read at (\S+):(\d+) holds 0x([0-9a-f]{2}): true on the console(, false)?")
 FLOAT = re.compile(r"port runtime: float to integer at (\S+):(\d+) of (\S+) to (\d+) bits: 0x([0-9a-f]+) in the console's "

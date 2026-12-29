@@ -366,7 +366,7 @@ class WatchList(object):
     --sample-module file's view.watch). The list only grows, so a sample's values stay in the order of the watches it
     knew."""
     watch_from, watch_addrs, watch_source, watch_log = None, None, None, None
-    watch_shift = 0             # how far the run has the image from its own addresses (WindowsSampler.at)
+    watch_shift = 0             # bytes from the image's linked base to where the run loaded it (set by WindowsSampler.at)
 
     def start_watches(self, image, names, specs, source=None, log=None):
         """The watches the run starts with. image: the file the globals' addresses are read from, or names: {plain name:

@@ -1,24 +1,24 @@
-# port/menus/scripts/variant-types-b.txt: a scripted gamepad (port/runtime's
-# format) for the variant options of the fifth, sixth and seventh game types of
-# the settings' game types list (0x3c; variant-options.txt takes the first).
-# The slow presses to the main menu (those of port/play's campaign-slow.txt, at
-# 60, 105 and 150 s, once the title screen is up), then the settings and their
-# game variants; for each of the three types: A on it (its variant list, 0xf),
-# a new variant (A saves one with the offered name, start on the name keyboard
-# opens the variant editing screen, 0xb2), and the three entries of the editing
-# screen whose category depends on the game type
-# (c_variant_editing_options_list::handle_item: the first, third and fourth;
-# each opens c_variant_category_options_screen, screen 0xdd, and the runner reads the category)
-# opened and closed with B; B saves the variant back to the list and B returns
-# to the game types, then one down to the next type. The new variants are left
-# saved (variants.txt deletes one; the scratch root goes after the run). Then B
-# back out to the main menu. No level is started. Times are seconds after the
-# game's input start-up; each step's comment names the screen the press is
-# meant for and, in brackets, the screen id the game source gives it
-# (port/menus/README.md). A d-pad move is a tap: down for exactly one of the
-# game's reads, so it moves the focus once at any frame rate (the runner
-# appends the taps to the followed script once the game runs;
-# port/menus/README.md).
+# This gamepad script checks the three variant pages that depend on the game type.
+# Rows 5 to 7 in Settings' game types list (0x3c) are Capture the Flag, Assault and Territories.
+# See variant-options.txt for the first type, Slayer.
+#
+# The first three presses follow port/play's campaign-slow.txt to the main menu.
+# For each type, A opens its variant list (0xf). A on the first row saves a new
+# variant with the offered name. Start on the name keyboard opens the editor (0xb2).
+# The editor rows used here match c_variant_editing_options_list::handle_item.
+#   1  Score and rounds
+#   3  Teams
+#   4  The game type's own rules
+# A opens screen 0xdd (c_variant_category_options_screen). The runner reads
+# the category before B closes the page. B saves the variant and B returns to
+# the game types. The variants stay in the scratch folder until the run ends.
+# See variants.txt for deletion. No level is started.
+#
+# Times count seconds from the start of gamepad input. "press a-button 8" holds
+# A for 8 seconds. A tap lasts one game read so the d-pad moves just one row.
+# With --ready the runner waits for the screen and row and sends presses as taps.
+# [0xf 1/5] means screen 0xf with row 1 of 5 in focus before the press.
+# See port/menus/docs/writing_a_path.md for the gamepad script format.
 # menus: --seconds 1435
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

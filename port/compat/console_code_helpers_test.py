@@ -57,10 +57,12 @@ def check_program(folder):
     with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, listing)):
         console = comparison.console_program.Console(program, comparison.same_code.Names([], []))
     assert (console.base, console.size) == (0x100000, 0x4000)
+    # A part is its address, its place in the file, the bytes read from there and whether it can be written.
+    assert console.parts == [(0x101000, 300, 80, 0), (0x102000, 400, 16, 1)]
     # read_function returns the called functions, the variables used, how many instructions do float arithmetic and how many
     # words of the stack the return pops.
-    assert console.parts == [(0x101000, 300, 80, 0), (0x102000, 400, 16, 1)]
     assert console.read_function(0x101000) == ({0x101040}, set(), 0, 2)
+    # works_on gives, for each variable, the farthest byte that the function or one that it calls uses.
     assert console.works_on(0x101000) == {0x102000: 31}
     # A direct call or jump can target address zero. Both scans must follow it.
     console.code[0] = [(0, "test", "ecx,ecx"), (1, "ret", "")]

@@ -188,8 +188,9 @@ class Body:
         return self.what(pointer, depth + 1), 0
 
     def what(self, value, depth=0):
-        """Return a value as what it is read from, so that two reads of one variable are the same. Look through a change of
-        width. A value that is not read from memory stands for itself."""
+        """Return what a value is read from, so that two reads of one variable are the same. A value read from memory gives
+        ("read", base, offset), with the base and the offset of where(). Any other value gives its own name or number.
+        Look through a change of width."""
         line = self.text(value)
         m = LOAD.match(line)
         if m and depth < MAX_LOOKUP_DEPTH:

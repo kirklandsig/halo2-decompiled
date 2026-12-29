@@ -1,5 +1,9 @@
-"""port/winplay/tests/test_structures.py: a level made of several structures: what a script
-waits for by their number, and which change of them the unit goes for."""
+"""Test how the player gets a level to load the structure that a script waits for.
+
+A structure is a part of the level, known by its index. Each row of the level's table of structure changes names a
+trigger volume, the current structure and the one the game loads when the player enters that volume.
+Start with level_structure. level_structure_choices covers which row the player goes for, and level_structure_back
+and level_row_back the rows that lead back."""
 
 from winplay import memory
 from winplay.player import scripts_read, structures
@@ -13,8 +17,9 @@ from winplay.tests.worlds import (
 from winplay.tests.level_worlds import StructureWorld, level_world_run, still_answer, waiting_thread
 
 
-# volumes where the level goes from one structure to another (0 is where it begins), and the table's rows for them.
-# The first, from 0 to 5, leads away and is the nearest
+# The volumes where the level goes from one structure to another, and the table's rows for them: (volume, from, to).
+# The level begins in structure 0, and script 40 waits for structure 2.
+# The first row, from 0 to 5, leads away from 2, and its volume is the nearest.
 STRUCTURE_BOXES = {9: DEFAULT_BOXES[9],
                    20: ((9.0, 6.0, 0.8), 0.0, (1.5, 1.5, 2.0), VOLUME_NONE),
                    21: ((7.0, 8.0, 0.8), 0.0, (1.5, 1.5, 2.0), VOLUME_NONE),
@@ -118,7 +123,7 @@ class WaveWorld(StructureWorld):
     """StructureWorld with a script (46) that begins once the structure is WANTED: it waits for volume WAVE, then for the
     structure index to be 0 again (its waves over, the way back let open). The game time runs 30 ticks a second. For the
     first BEFORE seconds the level before is still read: its script 76 waits for volume WAVE, by its own later clock; script
-    76 of this level sleeps from then on."""
+    76 of this level is dormant from then on (its sleep is -2)."""
 
     def __init__(self, start, boxes, waits, scene_end=20.0, also=None, wave=9, before=0.0, **world):
         StructureWorld.__init__(self, start, boxes, waits, scene_end, also, **world)

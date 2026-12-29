@@ -1,7 +1,7 @@
 /* port/runtime/host_memory.h: memory for the port's host code, as plain C
-   calls: the places at fixed addresses, one block seen at two of them, word
-   of a part of the game's memory that has a new user, and memory for
-   instructions written while the program runs.
+   calls: the places at fixed addresses, one block seen at two of them, a
+   call that tells host code when a part of the game's memory has a new user,
+   and memory for instructions written while the program runs.
 
    C calling convention on both sides and no platform type, so host code
    and a game object can include it alike. */
@@ -39,7 +39,7 @@ struct port_host_place
 {
 	void *start;
 	size_t length;
-	const char *what;
+	const char *what; /* what the place is for, in words: "the game's memory" */
 	int held; /* 1 when the program has it, held or in use */
 };
 /* the list, and its length in *count */

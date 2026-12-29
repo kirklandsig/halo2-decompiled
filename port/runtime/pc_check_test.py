@@ -73,11 +73,19 @@ LETTERS_LOCALE = "C.UTF-8"
 LOCAL = "local J\u00fcrgen \u0418\u0432\u0430\u043d"
 CASE_SECONDS = 400
 
+# Size limits for pc-check.txt and the complete report.txt in the long-log case.
+MAX_CHECK_BYTES = 8000
+REPORT_WIDTH = 96  # windows/pc_check.c wraps both the report and the words for the screen at this width.
+# windows/report.c keeps 96 KB and 384 KB of the long log (FIRST_PART and LAST_PART).
+# Allow room for the other logs, settings and PC check too.
+MAX_REPORT_BYTES = 700000
+
 # the first of the seven ports the game uses, and how far it lies above the setting that moves them
 FIRST_PORT, PORT_STEP = 31000, 1000
 # Leave three unused ports between the seven-port ranges of concurrent cases.
-PORTS_PER_CASE = 7
-FIRST_ALTERNATE_PORT, PORT_RANGE_SPACING = 20000, 10
+PORTS_PER_CASE, PORT_RANGE_SPACING = 7, 10
+# The case with base 19000 holds port 20003, so leave its range out of the pool.
+FIRST_ALTERNATE_PORT = 20010
 # how long the cases that need the game's own ports wait for another program that has them
 PORTS_SECONDS = 600
 
@@ -272,6 +280,16 @@ FOLDER_CHANGES = {
 
 # ---- one run of the check ----
 
+def last_port(first):
+    """The last of the ports of a case that begin at FIRST."""
+    return first + PORTS_PER_CASE - 1
+
+
+def free_ports_line(first):
+    """Return the passing message for the seven ports starting at first."""
+    return GOOD["free"] % (first, last_port(first))
+
+
 def run_environment(folder, card, first_port):
     """the settings of a run: the stand-ins for this host's gamepads, sound and graphics card, and the ports it takes"""
     env = {k: v for k, v in os.environ.items() if not k.startswith(("HALO2_PORT_", "PORT_", "SOUND_STAND_IN_"))
@@ -424,7 +442,7 @@ class CaseRun:
         screen = (self.folder / "screen.txt").read_bytes().decode("latin-1").replace("\r\n", "\n")
         if re.search(rb"[^\x20-\x7e]", raw.replace(b"\r\n", b"")):
             self.problems.append("the text file is not plain letters with Windows's line ends")
-        if len(raw) > 8000 or any(len(line) > 96 for line in text.splitlines()):
+        if len(raw) > MAX_CHECK_BYTES or any(len(line) > REPORT_WIDTH for line in text.splitlines()):
             self.problems.append("the text file is long: %d bytes, longest line %d" % (
                 len(raw), max(map(len, text.splitlines()), default=0)))
         if not screen.startswith(text):
@@ -433,7 +451,7 @@ class CaseRun:
         screen, _, aloud = screen.partition("What is wrong with your game's files (this part is not in pc-check.txt):\n")
         wanted = [words.replace("@DATA@", windows_path(self.made.data)) for words in self.changes.get("aloud", ())]
         if bool(aloud) != bool(wanted) or not all(words in " ".join(aloud.split()) for words in wanted) or \
-                any(len(line) > 96 for line in aloud.splitlines() if FOLDER_WORD not in line and FILE_WORD not in line):
+                any(len(line) > REPORT_WIDTH for line in aloud.splitlines() if FOLDER_WORD not in line and FILE_WORD not in line):
             self.problems.append("the words on the copy at the window's end: %r" % aloud)
         # what to do next, where the game's program is
         if ("double-click halo2-port.exe" in screen) != self.made.program.is_file():
@@ -467,7 +485,7 @@ class CaseRun:
                 self.problems.append("no line \"%s: %s\"" % (label, words))
         for key, words in GOOD.items():
             if key == "free":
-                words %= (self.first_port, last_port(self.first_port))
+                words = free_ports_line(self.first_port)
             there = any(words in w and label == "passed" for label, w in found)
             slow = key == "files" and any("200 small files were written, but" in w for _, w in found)
             if there == (key in self.unwanted) and not slow:
@@ -518,7 +536,9 @@ REPORT_BUILDS = {"as it is": (("test build 5", "test build 5"), "The build's nam
 
 
 class ReportRun:
-    """make-report.cmd as a made-up player starts it, with one of REPORT_RUNS changed"""
+    """Runs make-report.cmd as a made-up player starts it, with the change that how names (one of REPORT_RUNS).
+    problems: what was wrong, once run() has come back. In the run "read only" the program's folder is the
+    player's home too. The report must then call it the port's folder (report_cases.lines)."""
 
     def __init__(self, how, out, first_port):
         self.how, self.first_port, self.problems = how, first_port, []
@@ -602,8 +622,9 @@ class ReportRun:
         if (self.made.own / REPORT).exists():
             self.problems.append("%s was written too" % REPORT)
         self.check_parts(text)
-        if self.how == "a long log" and (len(raw) > 700000 or not re.search(r"^\(\d+ KB of this file are left out here\)$", text, re.M) or
-                                         "a line of the beginning, 0 of (user)" not in text):
+        if self.how == "a long log" and (
+                len(raw) > MAX_REPORT_BYTES or not re.search(r"^\(\d+ KB of this file are left out here\)$", text, re.M) or
+                "a line of the beginning, 0 of (user)" not in text):
             self.problems.append("a long log is not cut as it should be: %d bytes" % len(raw))
 
     def check_parts(self, text):
@@ -680,11 +701,6 @@ def claim_ports(first):
     return claim
 
 
-def last_port(first):
-    """The last of the ports of a case that begin at FIRST."""
-    return first + PORTS_PER_CASE - 1
-
-
 def wait_for_ports(end):
     """waits until no other game or test on this host holds the game's own ports: a run that needs them would tell of that one,
     not of its case. Whether they are free before the time END"""
@@ -754,7 +770,7 @@ class Suite:
         for _ in range(4):
             run = kind(case, OUT / library, first_port)
             run.library = library
-            run.run(images, self.wine, builder.runtime.no_randomisation)
+            run.run(images, self.wine, builder.runtime_tests.no_randomisation)
             if not any("did not come back" in problem for problem in run.problems):
                 break
         return run
@@ -771,6 +787,9 @@ class Suite:
         If no run settles the question and we see the ports in use, record
         the case in self.unchecked and return None. Otherwise keep the
         last failure as a failure of the check itself."""
+        # When the game can switch ranges, the check gives advice. The only
+        # problem recorded may be the missing pass for the original range.
+        free = free_ports_line(FIRST_PORT)
         run, taken = None, False
         for _ in range(4):
             taken = taken or not ports_free(FIRST_PORT)
@@ -778,7 +797,8 @@ class Suite:
             if not wait_for_ports(self.began + PORTS_SECONDS):
                 break
             run = self.one(CaseRun, library, case, FIRST_PORT)
-            if not any("ports the game uses" in problem for problem in run.problems):
+            if not any("ports the game uses" in problem or "ports the game takes first" in problem or free in problem
+                       for problem in run.problems):
                 return run
             taken = taken or not ports_free(FIRST_PORT)
         if run and not taken:

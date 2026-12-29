@@ -15,7 +15,10 @@ there.
 
 docs/menu_run.md explains a run: what a copy is, the files it writes under build/port/TAG/menu-run/NAME/, kept drives,
 profiles, a game to its end, guests, and Windows programs. menu_plans.py has the plans. The runner ends only the copies it
-started, and never a Windows one: that ends itself."""
+started, and never a Windows one: that ends itself.
+
+Start at main, which makes the copies and starts them. follow is the run itself: about once a second Kind.look reads what each
+copy shows, and Planner.step (menu_planner.py) moves its plan on. summary puts together the lines of summary.txt."""
 import argparse
 import glob
 import os
@@ -521,9 +524,11 @@ def follow(args, copies, kinds, cache, until, asked, start):
 
 
 def end_copies(copies, limit, early):
-    """Ends the copies. A Linux copy gets the time limit's signal. No Windows
-    copy is signalled or stopped: when the run ends EARLY each one with a pad is
-    asked to end itself, and at its time limit (LIMIT, by the clock) each does."""
+    """Ends the copies and waits for them. A Linux copy gets the time limit's
+    signal, and is killed if it still runs KILL_AFTER seconds later. No Windows
+    copy is signaled or stopped: when the run ends EARLY each one with a pad is
+    asked to end itself, and at its time limit (LIMIT, by the clock) each does.
+    The wait for them ends WINDOWS_GRACE_SECONDS after that limit."""
     for c in copies:
         if c.proc.poll() is None:
             c.signalled = True

@@ -44,7 +44,8 @@ from runner.script_copies import pace_copy  # noqa: E402
 from runner.scripts import DEFAULTS, check_script, script_paths, script_settings  # noqa: E402
 from runner.tables import kept_table, summary_text, write_whole  # noqa: E402
 from runner.windows_program import build_windows_image, lay_film_decoder  # noqa: E402
-# names this file makes available for reading a lobby's game options
+# names that port/winplay/games.py takes from this file to read a lobby's game options (tests/readings.py checks that they
+# are the ones it uses)
 from runner.facts import SESSION_VARIANT, TAGS, read_option_rows  # noqa: E402, F401
 from runner.memory import read_word  # noqa: E402, F401
 from runner.screens import MANAGER, SCREEN_DETAILS, WINDOWS, read_focus  # noqa: E402, F401
@@ -75,7 +76,7 @@ class Pass:
             print(text, end="" if text.endswith("\n") else "\n", flush=True)
 
     def checked(self, path):
-        """The steps of a script that has nothing wrong with it."""
+        """Returns the steps of the script at PATH. Raises Refused with every problem found in it."""
         steps, problems = check_script(self.play, path)
         if problems:
             raise Refused("\n".join("%s: line %d: %s" % (os.path.relpath(path, ROOT), line, why)

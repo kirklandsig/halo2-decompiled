@@ -35,7 +35,8 @@
      The path can still be mapped if the folder cannot be created;
    - a map pack's files on t: are where the player has put them (map_packs.c).
 
-   port_host_path is also the port's C call for this mapping
+   Start at port_host_path, near the end, which maps one path with the
+   functions above it. It is also the port's C call for this mapping
    (host_paths.h): the compiler layer's fopen maps the game's C-library
    file names with it ("d:\launch.txt" in game_loop.cpp). */
 
@@ -169,7 +170,9 @@ int port_root_folder(char *folder, size_t size)
 	return length < 0 || (size_t)length >= size ? -1 : 0;
 }
 
-/* The drive and the settings file can both be given with backslashes. */
+/* Changes a folder's backslashes to slashes on Windows. Elsewhere it does
+   nothing. The drive and the settings file can both be given with
+   backslashes. */
 static void port_folder_slashes(char *folder)
 {
 #ifdef _WIN32
@@ -238,9 +241,10 @@ void port_make_folders(const char *folder)
 
 /* ---- names in another case ---- */
 
-/* PATH ends in a name that begins at NAME. Where that is missing, one in its
-   folder that differs in case alone takes its place. 0, or -1 (errno set) when
-   the host could not tell */
+/* Gives the last name in PATH the spelling its folder has, where the exact name
+   is missing and one there differs in case alone. NAME is where that last name
+   begins in PATH, right after a slash. Returns 0, also when the folder has no
+   such name, or -1 (errno set) when the host could not tell */
 #ifdef _WIN32
 static int port_match_case(char *path, char *name)
 {
@@ -413,23 +417,23 @@ int PORT_HOST_CALL port_host_path(const char *console_path, char *host_path, siz
 {
 	char letter, component[256];
 	const char *rest = console_path;
-	size_t length, drive_length, pack;
+	size_t length, drive_length, pack_length;
 	int n;
 	if (!console_path || !host_path || size == 0)
 		return port_path_fails(PORT_ERROR_INVALID_PARAMETER, EINVAL);
 	if (!*console_path)
 		return port_path_fails(ERROR_PATH_NOT_FOUND, ENOENT);
 	letter = port_path_drive(rest);
-	pack = port_map_pack_path ? port_map_pack_path(rest, host_path, size) : 0;
-	if (pack)
-		rest += pack;
+	pack_length = port_map_pack_path ? port_map_pack_path(rest, host_path, size) : 0;
+	if (pack_length)
+		rest += pack_length;
 	else
 	{
 		if ((rest[0] | 0x20) == letter && rest[1] == ':')
 			rest += 2;
 		if (port_drive_folder(letter, host_path, size) != 0)
 			return port_path_fails(ERROR_INVALID_NAME, ENAMETOOLONG);
-		port_drive_make(letter, host_path); /* until the folder is found (drives.c) */
+		port_drive_make(letter, host_path); /* a folder once found is not made again (drives.c); without one the path is mapped all the same */
 	}
 	drive_length = length = strlen(host_path);
 	while ((n = port_next_component(&rest, component, sizeof(component))) != 0)

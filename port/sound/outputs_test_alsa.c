@@ -12,7 +12,7 @@ static unsigned opened_channels;
    library's channel conversion off), and what it answers: the fewest and
    most channels, and the maps it offers (each a count and positions). */
 enum { own_channels = 0x20000, fixed_channel_map = 1, max_offered_maps = 4 };
-static struct stand_in_stream asking;
+static struct stand_in_stream query_device;
 struct stand_in_shape { unsigned fewest, most; };
 struct stand_in_map { unsigned channels; unsigned position[8]; };
 struct stand_in_offered { int kind; struct stand_in_map map; };
@@ -46,11 +46,11 @@ int snd_pcm_open(struct stand_in_stream **out, const char *name, int direction, 
     snprintf(line, sizeof(line), "open %s %d %d", name, direction, mode);
     if (mode & own_channels) {
         const char *setting = speakers_setting();
-        asked(line);
+        log_speaker_step(line);
         stall("ask");
         if (refused("alsa") || (setting && !strcmp(setting, "fail")))
             return -EBUSY;
-        *out = &asking;
+        *out = &query_device;
         return 0;
     }
     setup();
@@ -92,25 +92,25 @@ int snd_pcm_set_params(struct stand_in_stream *s, int format, int access, unsign
 
 int snd_pcm_hw_params_malloc(struct stand_in_shape **shape)
 {
-    asked("shape new");
+    log_speaker_step("shape new");
     *shape = calloc(1, sizeof(**shape));
     return *shape ? 0 : -ENOMEM;
 }
 
 void snd_pcm_hw_params_free(struct stand_in_shape *shape)
 {
-    asked("shape free");
+    log_speaker_step("shape free");
     free(shape);
 }
 
 int snd_pcm_hw_params_any(struct stand_in_stream *s, struct stand_in_shape *shape)
 {
     char line[64];
-    if (s != &asking)
+    if (s != &query_device)
         return -EINVAL;
     device_setting(shape);
     snprintf(line, sizeof(line), "channels %u-%u, %u maps", shape->fewest, shape->most, offered_count);
-    asked(line);
+    log_speaker_step(line);
     return 0;
 }
 
@@ -130,9 +130,9 @@ int snd_pcm_hw_params_get_channels_max(const struct stand_in_shape *shape, unsig
 struct stand_in_offered **snd_pcm_query_chmaps(struct stand_in_stream *s)
 {
     char line[32];
-    snprintf(line, sizeof(line), "maps %u", s == &asking ? offered_count : 0);
-    asked(line);
-    if (s != &asking || !offered_count)
+    snprintf(line, sizeof(line), "maps %u", s == &query_device ? offered_count : 0);
+    log_speaker_step(line);
+    if (s != &query_device || !offered_count)
         return NULL;
     struct stand_in_offered **maps = calloc(offered_count + 1, sizeof(*maps));
     for (unsigned i = 0; maps && i < offered_count; ++i) {
@@ -147,7 +147,7 @@ struct stand_in_offered **snd_pcm_query_chmaps(struct stand_in_stream *s)
 
 void snd_pcm_free_chmaps(struct stand_in_offered **maps)
 {
-    asked("maps free");
+    log_speaker_step("maps free");
     for (unsigned i = 0; maps && maps[i]; ++i)
         free(maps[i]);
     free(maps);
@@ -194,7 +194,9 @@ long snd_pcm_writei(struct stand_in_stream *s, const void *data, unsigned long f
     return (long)frames;
 }
 
-/* What it holds not played yet, plus the headset delay (not listed: asked after each successful write). */
+/* Stores in FRAMES how many frames are still to be heard and returns 0.
+   These are the frames not played yet, plus the headset delay. The call
+   stays out of the log because it comes after each successful write. */
 int snd_pcm_delay(struct stand_in_stream *s, long *frames)
 {
     (void)s;
@@ -225,8 +227,8 @@ int snd_pcm_drain(struct stand_in_stream *s)
 
 int snd_pcm_close(struct stand_in_stream *s)
 {
-    if (s == &asking) {
-        asked("close");
+    if (s == &query_device) {
+        log_speaker_step("close");
         return 0;
     }
     finish("close");

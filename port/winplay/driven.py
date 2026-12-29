@@ -14,6 +14,7 @@ Nothing is written into the program's memory.
 
 What a run leaves is build/winplay/NAME/: driven.txt (the account), held.tsv (what the program held of memory, addresses,
 file handles and threads, a row every --record seconds), drive.log (the driver's), followed.txt (the pad's script),
+held.txt (lines of the first script that the driver adds to the pad's script later; not related to held.tsv), stdout.txt,
 stderr.txt and frames/. Python 3, standard library only."""
 
 import argparse
@@ -36,8 +37,6 @@ from winplay.driver_rules.arms import Arms  # noqa: E402
 from winplay.driver_rules.boarding import Boarding  # noqa: E402
 from winplay.driver_rules.checkpoint import Checkpoint  # noqa: E402
 from winplay.driver_rules.last_fight import LastFight  # noqa: E402
-from winplay.driver_rules.level_view import LevelView  # noqa: E402
-from winplay.driver_rules.no_swarm_fight import NoSwarmFight  # noqa: E402
 from winplay.driver_rules.stretches import Stretches  # noqa: E402
 from winplay.drives import saves_folder  # noqa: E402
 from winplay.faults import TIME_STATUS, ErrorReader  # noqa: E402
@@ -53,10 +52,12 @@ SAMPLE = 0.12                   # seconds between two readings: port/play's own 
 WAIT = 0.02                     # and between two looks whether one is due
 GRACE = 120                     # seconds after the program's own time limit before this file ends it
 RECORD = 600                    # seconds between two rows of held.tsv
+DAMAGE_FLAGS, INVULNERABLE = "0x10a:2", 0x80    # in the unit's record: s_damage_object_flags in src/damage.cpp
+LONG_LOOK = 900                 # ticks between two readings from which on another life or level lies between them
 RECORD_HEAD = ("second", "resident MB", "private MB", "addresses MB", "largest free piece MB", "host file handles",
                "threads", "mapped pieces", "server file handles")
-# the later ones ask before the earlier ones
-RULES = (LastFight, Arms, Armoured, Boarding, Stretches, Checkpoint, LevelView, NoSwarmFight)
+# in the order with_rules() adds them: the last one gets the first call
+RULES = (LastFight, Arms, Armoured, Boarding, Stretches, Checkpoint)
 
 
 class View:
@@ -155,6 +156,30 @@ class Record:
             f.write("\t".join("" if v is None else str(v) for v in row) + "\n")
 
 
+class Harm:
+    """Counts the ticks of play, and those of them in which nothing could hurt the player's unit. The game keeps that mark
+    in its checkpoints, so a save made by a run that had set it brings it into the next run, whose wins then prove nothing."""
+
+    def __init__(self, watches):
+        self.flags, self.scene = watches.UNIT + DAMAGE_FLAGS, watches.SCENE
+        self.ticks, self.unhurt, self.last = 0, 0, None
+
+    def look(self, reads, tick):
+        """Count the ticks since the last reading, unless a scene plays or there is no unit."""
+        flags, last = reads.get(self.flags), self.last
+        self.last = tick if isinstance(flags, int) and not reads.get(self.scene) else None
+        if None in (self.last, last) or not 0 < tick - last < LONG_LOOK:
+            return
+        self.ticks += tick - last
+        self.unhurt += tick - last if flags & INVULNERABLE else 0
+
+    def words(self):
+        if self.unhurt:
+            return "nothing could hurt the unit in %d of its %d ticks: what it won then proves nothing" % (
+                self.unhurt, self.ticks)
+        return "the unit could be hurt in all of its %d ticks" % self.ticks
+
+
 def followed_text(play, script, opts, difficulty, kept=False):
     """(the gamepad script the program starts with, the lines held for the driver, the driver's options) for a script of
     port/play's folder. Its menus' presses are left to the driver, which makes each as its screen comes. KEPT: whether the run
@@ -207,6 +232,8 @@ class Sitting:
         beside = os.path.dirname(args.driver)
         self.driver, self.play = load_script("driven_drive", args.driver), load_script("driven_play", os.path.join(beside, "run.py"))
         with_our_rules(self.driver)
+        self.harm = Harm(self.driver.watches)
+        self.driver.WATCHES.append(self.harm.flags)
         script = os.path.join(beside, "scripts", args.script + ".txt") if args.script else None
         self.first, self.lines, self.opts = followed_text(self.play, script, args.opt, args.difficulty, bool(args.saves_from))
         try:
@@ -231,7 +258,8 @@ class Sitting:
         return os.path.join(self.dir, name)
 
     def prepare(self):
-        """The run's folders, its script, the saves it begins with, and Wine's prefix; the program's settings."""
+        """Make the run's folders, its script, the saves it begins with and Wine's prefix.
+        Return the environment the program starts with. End the command if something is missing."""
         args = self.args
         if not os.path.isfile(self.image) or not os.path.isfile(self.map_file):
             fail("no image %s with its map" % os.path.relpath(self.image, ROOT))
@@ -325,6 +353,7 @@ class Sitting:
         self.view.take(lambda address, size: watcher.read_at(address, size) if address and address > 0 and size > 0 else None,
                        round(self.second, 3), watcher.pid, errors)
         self.driver.sample(self.view)
+        self.harm.look(self.view.reads, next(iter(self.view.scripts or ()), None))
         self.took.append(time.monotonic() - began)
         kept = len(self.keeper.kept)
         self.keeper.poll(self.second)
@@ -341,7 +370,8 @@ class Sitting:
         lines = ["%s: %s.dll, tag %s, %s" % (args.name, args.library, args.tag, " ".join(self.opts)),
                  "ended at %.0f s: %s" % (self.second, how),
                  "%d readings, a middle of %.3f s each, the longest %.2f s; the newest game tick %s" % (
-                     len(took), took[len(took) // 2] if took else 0.0, took[-1] if took else 0.0, tick)]
+                     len(took), took[len(took) // 2] if took else 0.0, took[-1] if took else 0.0, tick),
+                 self.harm.words()]
         lines += ["crash: " + c for c in crashes[:5]]
         if self.record.rows:
             lines.append("held, by " + ", ".join(RECORD_HEAD) + ":")

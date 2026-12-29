@@ -1,6 +1,9 @@
 """Check the app's Java calls and constants against its minimum Android API.
 Also check that Play.java and Overlay.java refer to displayCutout()
-and that Play.java refers to setMargins()."""
+and that Play.java refers to setMargins().
+
+Run it in port/android/app as test/api.py OUT. It builds the app's resources into the folder OUT
+and leaves R.java there. run.sh compiles the tests of the pages with that file."""
 
 import os
 from pathlib import Path

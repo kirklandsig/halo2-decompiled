@@ -2,6 +2,7 @@
    Start at present_parameters for device setup and load_own_program for the test vertex program.
    begin_pixel_count starts a visibility test. The sections below the vertex program cover random
    numbers, the order of texels in a swizzled texture, reading pixels back and sampling textures.
+   The last part, from the texture modes on, names the words of a pixel program. Start there at show_register.
    test.h supplies the checks and includes the device's own counts. */
 #ifndef PORT_GRAPHICS_TEST_DRAWING_H
 #define PORT_GRAPHICS_TEST_DRAWING_H
@@ -11,7 +12,9 @@
 #include "graphics_visibility.h"
 #include "graphics_pixel.h"
 
-/* like render_device_configure's block for a display of this size, but with discard and immediate presentation */
+/* Returns the parameters for a device with a lockable 32-bit back buffer of this size and a 24-bit depth buffer with
+   stencil. They are like render_device_configure's block for a display of this size, but with discard and immediate
+   presentation. */
 static inline D3DPRESENT_PARAMETERS present_parameters(DWORD width, DWORD height)
 {
 	D3DPRESENT_PARAMETERS parameters;
@@ -64,7 +67,8 @@ static inline void begin_pixel_count(void *device)
 /* ---- a vertex program of the test's own ----
 
    The game's programs end with the same steps (g_vertex_shader_builtin_code), so these do: the
-   corner's place times constant 10 over its w, plus constant 11. An instruction is four words. */
+   corner's place times constant 10 over its w, plus constant 11. An instruction is four words.
+   The first comment of graphics_program.c lists the fields of those words by their bits. */
 
 enum
 {

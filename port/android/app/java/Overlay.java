@@ -1,4 +1,5 @@
 // Draw the touch controls and follow fingers on the UI thread.
+// Start at onTouchEvent for the fingers, at arrange for the layout and at onDraw for the picture.
 // Send button changes immediately and sample the accumulated drag on a timer.
 // Start at onTouchEvent() for the fingers, at arrange() for the places and at onDraw() for the picture. enable() shows and
 // hides the controls, and showForFinger() brings them back while a gamepad plays.
@@ -27,7 +28,7 @@ final class Overlay extends View implements DisplayManager.DisplayListener {
     private boolean hints = true;   // The player has not moved or looked around in a level yet.
     private boolean mayLook;        // The player can look around now, by the game's own word.
     private boolean skipFinger;     // The next finger to come down presses nothing.
-    private float unit;             // the pixels in a layout unit, or 0 while there is no room for the controls
+    private float unit;         // The pixels per layout unit of Touch, or 0 while there is no room for the controls.             // the pixels in a layout unit, or 0 while there is no room for the controls
 
     // Takes the player's camera speed, 1 for the usual one.
     Overlay(Context context, float cameraSpeed) {
@@ -250,6 +251,8 @@ final class Overlay extends View implements DisplayManager.DisplayListener {
 
     // Draw a label with its middle at x and y. The size is the height of its letters in layout units. They get smaller if
     // the label would be wider than the width, which is in pixels like x and y.
+    // Draw a label with its middle at x and y. size is in layout units, and all other lengths are in pixels.
+    // The label shrinks if it is wider than width.
     private void text(Canvas canvas, String label, float x, float y, float size, float width, int color) {
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(color);

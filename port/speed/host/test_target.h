@@ -8,7 +8,8 @@
 
 #include "../../graphics/graphics.h"
 
-/* Console values shared by the draw tests. Window Z uses the depth after projection. */
+/* The console's values for device states, shared by the draw tests. TEST_DEPTH_Z tests z after projection, where
+   D3DZB_USEW tests w. */
 enum { TEST_DEPTH_OFF = 0, TEST_DEPTH_Z = 1 };
 enum { TEST_LINEAR_ARGB8888 = 0x12 };
 enum { TEST_CMP_NEVER = 0x200, TEST_CMP_LESS = 0x201 };
@@ -20,7 +21,7 @@ enum { TEST_ADDRESS_MIRROR = 2 };
 enum { TEST_SEPARATE_CONSTANTS = 0x1000 | 0x10000 };
 
 /* The final step's two words: the first gives register R0's color, as its input D alone is set, and the second the
-   alpha 1, as its input G is register 0 with its alpha turned over */
+   alpha 1, as its input G is 1 less the alpha of register 0, which is 0 */
 enum { TEST_FINAL_COLOR_R0 = 0x0c, TEST_FINAL_ALPHA_1 = 0x3000 };
 
 /* Has a draw add the color of its program to the picture, as a light does: every pixel's color is register R0's and its

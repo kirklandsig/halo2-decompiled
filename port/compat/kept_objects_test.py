@@ -116,7 +116,8 @@ def check_what_is_not_kept(trial):
 
 
 def check_folders(trial):
-    """Several folders for the kept objects, and one that cannot be used."""
+    """Check that folders are searched in order, that a new object goes into the first, and that a compile works
+    without a usable folder. The variable second names the folder that comes first in the list."""
     second = trial.kept.with_name("a second")
     both = "%s%s%s" % (second, os.pathsep, trial.kept)
     trial.compile("-DNUMBERS=4")

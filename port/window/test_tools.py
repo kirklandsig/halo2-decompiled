@@ -143,8 +143,9 @@ KEYS_TWINS = (
     ("+2r", "down x-button", "down e"),
     ("+2r", "release", "release"),
 )
-# the key script's steps with no twin: the mouse's motion (pixels a second,
-# right and up), the wheel, the map's second keys, a press in seconds
+# the key script's steps with no twin: the mouse's motion (x and y in pixels a
+# second, y down: here to the right and then up), the wheel, the map's second
+# keys, a press in seconds
 KEYS_ALONE = (
     "+6r mouse 500 0", "+10r mouse 0 0", "+4r mouse 0 -250", "+10r mouse 0 0", "+4r wheel up", "+6r wheel down",
     "+6r press enter 2r", "+4r press backspace 2r", "+4r press r 2r", "+4r press c 2r", "+4r press z 2r   # a comment",
@@ -166,6 +167,7 @@ def keys_scripts():
 
 # a read's state as the keys mode writes it (both test programs): its
 # number, the digital buttons, the eight analog buttons, the four stick axes
+# (left x, left y, right x, right y). key_states leaves the number out
 STATE_RE = re.compile(r"^STATE (\d+) ([0-9a-f]{4}) ([0-9a-f]{16}) (-?\d+) (-?\d+) (-?\d+) (-?\d+)$", re.M)
 
 
@@ -266,7 +268,10 @@ def copy_demo(tree):
 
 
 def environment(mode, extra):
-    """the run's settings; deletes and recreates the mode's root"""
+    """Returns the environment of one run: the caller's without CLEARED and the window's settings, with a
+    root folder of the run's own, and with extra put over that. A value of None in extra takes the
+    setting out. Deletes and recreates the root folder. An assert stops the test if the run asks for a
+    window on a driver that could reach a display."""
     root = OUT / "root" / mode
     if root.exists():
         shutil.rmtree(root)

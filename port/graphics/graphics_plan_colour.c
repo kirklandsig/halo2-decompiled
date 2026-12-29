@@ -1,6 +1,7 @@
 /* port/graphics/graphics_plan_colour.c: a draw's colour program (the console's
-   register combiners) from its plan: decoded once a draw, then run for one pixel
-   (port_plan_combine) or for a span of four (port_pixel_plan_span_shade). The same
+   register combiners) from its plan: decoded once a draw (start with
+   port_plan_program_of), then run for one pixel (port_plan_combine) or for a
+   span of four (port_pixel_plan_span_shade). The same
    program as machine code is in graphics_combiners.c and graphics_combiners_eight.c;
    what they do not cover runs here.
 
@@ -104,7 +105,9 @@ static void port_plan_inputs_of(struct port_plan_stage *st, DWORD stage, DWORD r
 /* Finds which result each register lane holds after a stage. It follows the
    plain way's write order, colour before alpha, keeps only the last result
    written to each lane, and groups the surviving writes by register and
-   result. */
+   result. There are eight groups at most, the room in st->write: three
+   results of the color half, two blues copied to alpha and three results of
+   the alpha half. */
 static void port_plan_writes_of(struct port_plan_stage *st, DWORD rgb_out, struct port_plan_outputs color,
 	struct port_plan_outputs alpha)
 {
@@ -160,8 +163,9 @@ static void port_plan_stage_of(struct port_plan_stage *st, D3DPIXELSHADERDEF con
 	int lane;
 	memset(st, 0, sizeof(*st));
 	port_plan_inputs_of(st, i, def->PSRGBInputs[i], def->PSAlphaInputs[i]);
-	/* each half works out a product its outputs or its sum keep; the
-	   lanes of the half that keeps none are worked out and never kept */
+	/* A product is needed when the color half or the alpha half writes it or
+	   a sum of it. All four lanes are then worked out, also those of a half
+	   that writes neither. */
 	st->need_ab = color.ab || color.sum || alpha.ab || alpha.sum;
 	st->need_cd = color.cd || color.sum || alpha.cd || alpha.sum;
 	st->need_sum = color.sum || alpha.sum;
@@ -591,7 +595,8 @@ static inline __attribute__((always_inline)) port_vec port_span_read(port_vec (*
 	return v * st->span_factor[k][lane] + st->span_bias[k][lane];
 }
 
-/* port_plan_input_of's: an input's four parts */
+/* Give an input's four parts for the span: the values known for the whole
+   draw, or the registers read. port_plan_input_of does this for one pixel. */
 static inline __attribute__((always_inline)) void port_span_input(port_vec (*s)[4], struct port_plan_stage const *st,
 	int k, port_vec out[4])
 {
@@ -604,8 +609,9 @@ static inline __attribute__((always_inline)) void port_span_input(port_vec (*s)[
 			out[part] = port_span_read(s, st, k, part);
 }
 
-/* port_plan_product's: the parts' products, a dot product's sum (red
-   plus green, plus blue) in the colour parts */
+/* Multiply two inputs part by part for the span. For a dot product, put the
+   sum (red plus green, plus blue) in the three color parts.
+   port_plan_product does this for one pixel. */
 static inline __attribute__((always_inline)) void port_span_product(port_vec const x[4], port_vec const y[4], int dot,
 	port_vec out[4])
 {
@@ -718,8 +724,10 @@ static inline __attribute__((always_inline)) port_vec port_span_final_input(stru
 	return in.invert ? port_vsplat(1.0f) - value : value;
 }
 
-/* port_plan_combine's steps, part by part: the colour's three parts and
-   the alpha */
+/* Run the stages and the final combiner for the span's four pixels. The stages
+   write their results into the registers s. OUT receives red, green, blue and
+   alpha, a vector of four pixels each. The steps are port_plan_combine's, part
+   by part. */
 void port_span_combine(struct port_pixel_plan const *plan, port_vec (*s)[4], port_vec out[4])
 {
 	port_vec zero = port_vsplat(0.0f), g;

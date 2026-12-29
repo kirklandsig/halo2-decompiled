@@ -27,8 +27,8 @@ final class Report {
     };
     // The game's one line on its way of shading and why it takes it (port/graphics/vulkan/device.h).
     private static final Pattern SHADING = Pattern.compile("(?m)^graphics: the (?:lighter|exact) way of shading,.*$");
-    // How the other lines of a report begin. A line with a '/', '\' or '@' in it stays out, as one on shading does: it may
-    // hold a path.
+    // How the other lines of a report begin. A line with a '/', '\' or '@' in it stays out, because it may hold a path.
+    // The same rule holds for the line on shading.
     private static final String[] KNOWN_STARTS = {
         "port app: heap ", "port app: ended ", "port app: tilting aims ", "port app: no room for ", "port app: abort ",
         "port loader:", "gamepads: ", "sound: ", "film: ", "graphics: drawing in software", "graphics: a slow frame",
@@ -38,13 +38,14 @@ final class Report {
     // The game's result when something held a fixed place in memory that it needs (docs/app_calls.md)
     static final int ADDRESS_IN_USE = 2;
 
-    // Returns the log's lines that go into the text: only diagnostics from known subsystems.
+    // Returns the lines of the log that may go into the report: only diagnostics from known subsystems, without paths.
+    // The lists of the memory below 4 GB are among them only if the game found no room. result is the game's result.
     static String tail(String log, int result) {
         boolean placeTaken = result == ADDRESS_IN_USE;
         boolean noRoom = placeTaken || (result != 0 && (log.contains("no room for") || log.contains("no low address")));
         // Both the app and the library list the memory below 4 GB. The app's list is from right before the start and may be of
         // any length. It is enough when one of the game's fixed places was taken. If room ran out later, the library's list
-        // goes into the text too, since it has what the game itself had taken by then.
+        // goes into the report too, since it has what the game itself had taken by then.
         boolean appRangesSuffice = placeTaken && log.contains(RANGES + " ") && !log.contains(RANGES + " unknown");
         StringBuilder text = new StringBuilder();
         for (String line : log.split("\n")) {
@@ -61,8 +62,9 @@ final class Report {
         return text.toString();
     }
 
-    // Returns what the text may have of a line that is no memory list, or null for nothing.
+    // Returns the part of a line that may go into the report, or null for nothing. The line is no memory list.
     // A path can contain spaces, and the first line of the circular log can start in the middle of a name.
+    // So a line passes only if its form or its beginning is known.
     private static String withoutPaths(String line) {
         if (line.startsWith(PLACE))
             return line.substring(PLACE.length()).matches("[0-9a-f]+\\+[0-9a-f]+: [A-Za-z0-9 ()+,'._-]+") ? line : null;

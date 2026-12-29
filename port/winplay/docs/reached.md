@@ -2,7 +2,8 @@
 
 These are the furthest points reached by two automatic players under Wine. `run.py` uses its own rules
 and way files. `driven.py` uses [the driver from port/play](../../play/docs/driver.md) with the extra rules
-in `driver_rules/`.
+in `driver_rules/`. A *volume* is a box in a level that a script waits for the player to enter. Volumes go by
+number. A *sitting* is one run of the program.
 
 Unless said otherwise the campaign runs below used easy difficulty, the software renderer and one frame drawn in 11.
 From the eighth level on the program could start at a chosen level. Neither C library showed a difference
@@ -26,7 +27,9 @@ in play or a crash or hang in these runs.
 | last | to the ledge over the shore | whole; then its last scenes, the film and the title by themselves | the room at volume 53, the ledge behind it, the hall with seven guards, the last fight |
 
 **With help,** where it is said below, means that nothing could harm the first player's unit and that its enemies fell at
-once. Such a run shows what the program does there, and not that the driver can win.
+once. Such a run shows what the program does there, and not that the driver can win. A saved game keeps the mark of a
+unit that nothing harms, so a run from such a save is one with help too. The account of each run says whether the unit
+could be hurt.
 
 **More than one player on one screen,** by the driver, nobody helped. Two have won the third, fourth and fifth level in
 one sitting, and the sixth and seventh in another. Three and four have gone into the third. The others only follow the
@@ -34,9 +37,9 @@ first one, on foot or in a vehicle, and never fire. A player who falls comes bac
 threatens any of them. If the first player is down for ten seconds, the follower walks back along its trail, over 80
 points of it at most. If the enemies can still see it there, both fall or the sitting ends there.
 
-**Games of two people.** Both split screen and network play were tried. In one sitting a game ended by
-its score, one by its time limit and one from the pause screen. In the network runs both programs showed
-the results in the same second, then returned to the lobby for the next game.
+**Games of a few people.** Both split screen and network play were tried. In one sitting a game ended by
+its score, one by its time limit and one from the pause screen. In the network runs, of two programs and of three, all
+showed the results in the same second, then returned to the lobby for the next game.
 
 **The whole campaign in one sitting.** A trial copy of the game, which is not in this folder, ended each level after
 three minutes with the call that a level's own script uses. One player went so through all fifteen levels to the main
@@ -51,9 +54,10 @@ free piece of addresses. A longer sitting there needs `--graphics software`.
 draw the same frame and are compared. In play from the third level to the last 1,370 frames were compared, and 114 of
 two players on one screen: none was different.
 
-**On normal** the driver plays the first two levels without a life lost. In the third it lost eight on the way to the
-hall before volume 31, where the game makes a checkpoint in sight of two enemies that fly. No life after that one lasted
-a minute, whether the unit ran on, as it does on easy, or stopped to fight.
+**On normal** the driver plays the first two levels without a life lost. In the third it lost ten on the way to volume 35,
+eight of them from the checkpoint before volume 41. It got past the hall before volume 31, where the game makes a
+checkpoint in sight of two enemies that fly, in four of six lives there, and was lost three times on the way from there
+to volume 26. Another unit lost eight lives before that hall and every later one within a minute there.
 
 **On heroic** the driver plays the first two levels without a life lost. In the third, three to five enemies behind a
 corner on the way from volume 16 to 46 took every life. On legendary the eighth to the last level were played with help,
@@ -104,21 +108,29 @@ runs had no audible output.
     a unit that held out until then, 600 to 2,100 ticks (20 to 70 seconds), lost none. Behind it is **the ride over the
     gap**: enemies climb aboard and shove the unit off the car's side, most of all a unit with nothing to fire. So the
     unit first fetches a weapon from the car's deck, and then stands at the car's rear end, where they climb up.
-12. **The twelfth level's last hall**, a bridge five wide with nothing beside it. Volume 74 brings two groups there
-    and volume 75 two more, however many of the first are left. Most lives end there: the armoured ones have their
-    shields back each time the unit steps away to mend its own. Two of the last to come lose next to nothing to shots
-    and blows, those from behind included: units that fought them stood there for ten minutes, or lost a life. The
-    gate behind them opens for whoever walks up to it, and five units of five ran past them to it with no life lost.
-    The fight behind it, ten enemies in two groups, need not be won either: a unit waits on the bridge for the ten
-    minutes that the level's script does, and then runs through to the level's end. Two bridges before that are narrow
-    and have no rail.
+12. **The twelfth level's last hall**, a bridge five wide with nothing beside it but pairs of pillars. Volume 74 brings
+    in up to eleven enemies. Volume 75 brings two armoured ones, who lose next to nothing to shots and blows, and up to
+    four others, fewer if more than four enemies are still alive. All six appear close together, twelve away from the
+    unit. Of 68 lives that met them as they came, 26 got past volume 75, four past volume 18 and two through the gate.
+    What helps is grenades, which lie there by the half dozen, a step back to the pillars, and a checkpoint at volume 75.
+    The game makes that one only if no shot is in the air and nobody strikes or dies anywhere in the level just then.
+    Two units with all three won the hall and the level, one with each C library, in their first and second life there.
+    The fight behind the gate is between two groups and the player, and need not be won. The level goes on once one
+    group is gone, or after ten minutes, which a unit can wait out on the bridge, where nobody sees it. Two bridges
+    before the hall are narrow and have no rail.
 13. **The thirteenth level's slope behind volume 33.** New enemies come down it until the unit is at its top. It ran up
     the whole of it once, with rounds in hand, and lost no life; units that fought there, or came with nothing left to
     fire, lost one after the other. Before that, volume 20 can take many lives too.
-14. **The fourteenth level's ring**, behind its first door: two plates that carry the unit over, a dozen enemies and no
-    checkpoint between, on floors with open sides. A unit steps off them in a fight, as off the bridge to the level's
-    first room. Under that bridge is a floor that no known way leads up from. A unit can live through the fall, and the
-    game makes checkpoints down there too: then only the level begun anew helps.
+14. **The fourteenth level's ring**, behind its first door: two carriers over a deep room, a dozen enemies, and no
+    checkpoint until the second carrier has been left. Its platforms have no rail, and a blow throws the unit up to
+    1.6. Units whose steps took no heed of that lost 18 lives from the door to the bridge behind the ring, at least 12
+    of them by a fall. The driver's steps leave floor behind the unit where they can, and lead it in from an edge: of
+    14 lives that came there so eleven crossed the ring, three were shot and none fell. One unit with each C library
+    has won the whole level in one sitting. What costs lives behind the ring is the room at the bridge's end and the
+    hall of volume 29, where a group closes in. The game makes its checkpoint behind the second carrier only when no
+    shot is in the air; without it a life lost in that room means the ring once more.
+    Under the bridge to the level's first room is a floor that no known way leads up from. A unit can live through that
+    fall, and the game makes checkpoints down there too: then only the level begun anew helps.
 
 ## Never tried
 
@@ -127,4 +139,4 @@ runs had no audible output.
 - A Vulkan driver of a real card. On the software Vulkan driver a run can end by a signal in a thread of the host's
   graphics driver, which Wine cannot report; the software renderer makes no such thread. The driver's own setting for no
   drawing threads, given with `--env`, puts such a fault on the game's thread, where the crash report catches it.
-- More than two players over a network, and two programs on two computers.
+- More than three programs over a network, and programs on two computers.

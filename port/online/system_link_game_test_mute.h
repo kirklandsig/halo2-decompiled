@@ -71,9 +71,9 @@ static bool voice_is_off(long player)
 /* Sets the controller's mute list to contain just player, or clears it
    if player is NONE. The game reads the list in the next frame only
    if the local player has a signed-in account. This function sets the
-   local controller's account flag. The caller must call mute_list_read
+   local controller's account flag. The caller must call mute_list_done
    for the same controller after that frame to clear the flag. */
-static void mute_list(long player, long controller = 0)
+static void set_mute_list(long player, long controller = 0)
 {
 	s_network_session_player *players = (s_network_session_player *)voice_get_players();
 	g_player_slots[controller].live = true;
@@ -87,10 +87,11 @@ static void mute_list(long player, long controller = 0)
 	}
 }
 
-/* Clears the player's account flag after the game reads the mute list. The
-   mute marks stay. With the flag set the game checks whether the account
-   may talk. It allows voice in a system link lobby */
-static void mute_list_read(long controller = 0)
+/* Clears the controller's account flag, which set_mute_list set. Call it once the
+   game has read the list. The mute marks stay. While the flag is set the game
+   checks whether the account may talk. Without the flag there is no such check,
+   and a system link player can talk (voice_port_can_talk 0x536b0) */
+static void mute_list_done(long controller = 0)
 {
 	g_player_slots[controller].live = false;
 }
@@ -105,8 +106,10 @@ static long only_bit(dword mask)
 	return NONE;
 }
 
-/* when the first part begins, by the clock that all copies share: the host says
-   it in the file "mute-from". 0 when it did not within ten seconds */
+/* Returns the shared start time for lobby muting, or zero on timeout.
+   The host writes the time to this game's mute-from file. The ten-second
+   wait starts after file setup. house_mute_from includes setup in its
+   timeout and leaves the final check to its caller. */
 static unsigned int muting_begins(const char *directory)
 {
 	char file[1024];
@@ -164,8 +167,10 @@ static bool muting_talk(unsigned int from, s_mute_part *heard)
 	return marked_yet;
 }
 
-/* Checks how many players mute the host and how many have voice output off
-   in this part. When the host is muted, it also checks that this copy's
+/* Checks that this copy's game has the marks of the part and no others: one
+   player mutes the host in MUTE_HOST, one has its voice output off in
+   MUTE_OUTPUT_OFF, and the other parts have neither.
+   When the host is muted, it also checks that this copy's
    player mutes the host if and only if this copy is the first client.
    muter says whether this is the first client. all is the player mask.
    own and host_player identify this copy's player and the host's player. */
@@ -188,7 +193,10 @@ static void check_mute_marks(long part, const char *what, bool muter, dword all,
 	check(part != MUTE_HOST || (who_muted == own) == muter, "mute: and knows who muted the host");
 }
 
-/* whether this copy heard just those that the marks let it hear */
+/* Checks that this copy heard every other player that the marks let it hear, and
+   nothing of the rest. A player counts as heard if more than nine tenths of its
+   voice frames came and the game took it as talking in more than half of the
+   game's frames */
 static void check_mute_silence(const s_mute_part *part, dword all, long own)
 {
 	long right = 0, others = 0;
@@ -211,7 +219,11 @@ static void check_mute_silence(const s_mute_part *part, dword all, long own)
 		"mute: this copy hears nothing of who is muted for it or has muted it, and of who has the voice off, and hears all others");
 }
 
-/* the four parts */
+/* Runs the four parts in the lobby and checks each one. The host and the clients
+   all call it. It does nothing without PORT_TEST_VOICE and PORT_TEST_MUTE.
+   In each part the first client sets its mute list or its voice output, and then
+   everybody talks. At the end the first client keeps the host's player in
+   muted_in_the_map, for the turns in the map */
 static void voice_muting_in_the_lobby(const char *directory)
 {
 	static const char *const parts[MUTE_PARTS] = {"the first client mutes the host", "nobody is muted", "the first client's voice output is off",
@@ -234,7 +246,7 @@ static void voice_muting_in_the_lobby(const char *directory)
 
 	/* each part: the first client does what is its to do, and everybody talks */
 	unsigned int begin = muting_begins(directory);
-	long state = g_voice_globals.port_outputs[0];
+	long output_before = g_voice_globals.port_outputs[0];
 	for (long part = 0; begin && part < MUTE_PARTS; part++)
 	{
 		unsigned int from = begin + (unsigned int)part * MUTE_PART;
@@ -245,12 +257,12 @@ static void voice_muting_in_the_lobby(const char *directory)
 		}
 		if (muter && part < MUTE_OUTPUT_OFF)
 		{
-			mute_list(part == MUTE_HOST ? host_player : NONE);
+			set_mute_list(part == MUTE_HOST ? host_player : NONE);
 			frame();
-			mute_list_read();
+			mute_list_done();
 		}
 		if (muter && part >= MUTE_OUTPUT_OFF)
-			voice_set_port_output(0, part == MUTE_OUTPUT_OFF ? (long)_voice_output_off : state);
+			voice_set_port_output(0, part == MUTE_OUTPUT_OFF ? (long)_voice_output_off : output_before);
 		s_mute_part heard;
 		if (!muting_talk(from, &heard))
 		{

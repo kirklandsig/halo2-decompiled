@@ -1,4 +1,4 @@
-"""Test the PC checklist, incomplete logs and saves, and name changes interrupted by a power cut.
+"""Test the PC checklist and port retries, incomplete logs and saves, and name changes interrupted by a power cut.
 
 Run with python3 -B port/runtime/output_checks_test.py from the repository root.
 """
@@ -8,11 +8,13 @@ from io import StringIO
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import map_pack_checks
 import output_checks as checks
 import pc_check
+import pc_check_test as pc
+import player_checks
 import power_cut
 
 
@@ -35,6 +37,40 @@ class OutputChecks(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pc_check.by_hand_items()
 
+    def test_excluded_messages(self):
+        for name, _, _, unwanted in pc.CASES:
+            self.assertFalse(set(unwanted) - pc.GOOD.keys(), name)
+
+    def test_port_ranges(self):
+        # Cases run in parallel with the ones that deliberately hold a port.
+        held = {changes["hold port"] for _, changes, _, _ in pc.CASES if "hold port" in changes}
+        for first in pc.Suite({}, None, 1).free:
+            self.assertTrue(held.isdisjoint(range(first, pc.last_port(first) + 1)), first)
+
+    def test_port_retries(self):
+        # When the game finds another range the report gives advice, so the
+        # runner may see only the missing pass for the original range.
+        case = next(case for case in pc.CASES if not case[1])
+        suite = pc.Suite({}, None, 1)
+        conflict = pc.CaseRun(case, self.root, pc.FIRST_PORT)
+        passed = pc.CaseRun(case, self.root, pc.FIRST_PORT)
+        free = pc.GOOD["free"] % (pc.FIRST_PORT, pc.last_port(pc.FIRST_PORT))
+        for problem in ('no line "passed: %s"' % free,
+                        'no line "to know: 1 of the 7 ports the game takes first"',
+                        "failed too: 1 of the 7 ports the game uses"):
+            conflict.problems = [problem]
+            with self.subTest(problem=problem), patch.object(pc, "ports_free", return_value=True), \
+                    patch.object(suite, "one", side_effect=[conflict, passed]):
+                self.assertIs(suite.one_with_the_games_ports("msvcrt", case), passed)
+        with patch.object(pc, "ports_free", return_value=True), patch.object(suite, "one", return_value=conflict) as run:
+            self.assertIs(suite.one_with_the_games_ports("msvcrt", case), conflict)
+            self.assertEqual(run.call_count, 4)
+        self.assertEqual(suite.unchecked, [])
+        with patch.object(pc, "ports_free", return_value=False), patch.object(pc, "wait_for_ports", return_value=True), \
+                patch.object(suite, "one", return_value=conflict):
+            self.assertIsNone(suite.one_with_the_games_ports("msvcrt", case))
+        self.assertEqual(suite.unchecked, ["msvcrt, " + case[0]])
+
     def test_missing_pack_line(self):
         first, second = map_pack_checks.PACK_LINES[0][:2]
         report = StringIO()
@@ -42,6 +78,35 @@ class OutputChecks(unittest.TestCase):
             result = map_pack_checks.pack_line_checks("", "port runtime: map packs: " + first, "")
         self.assertEqual(result[0][0], "FAIL")
         self.assertEqual(report.getvalue(), "  the log has:    \n  instead of:     %s\n" % second)
+
+    def test_current_log(self):
+        run = player_checks.PlayerRun(None, self.root, {})
+        (run.root / "log-before.txt").write_text("old")
+        self.assertEqual(run.full_log(), "")
+        (run.root / "log.txt").write_bytes(b"port runtime: bad byte \xff\n")
+        self.assertEqual(run.full_log(), "port runtime: bad byte \ufffd\n")
+
+    def simulated_run(self, status, written):
+        """Let the desktop checks read a finished run without launching the game."""
+        ways = player_checks.Ways(None, self.root, {})
+        run = ways.new("player")
+        run.status, run.written = status, written
+        ways.new = Mock(return_value=run)
+        run.start = Mock(return_value=run)
+        run.end = Mock(return_value=run)
+        return ways, run
+
+    def test_message_without_log(self):
+        ways, run = self.simulated_run(0, b"")
+        for suffix, expected in (("", "PASS"), ("\n\nThe game's log: ", "FAIL")):
+            run.shown.write_text("zenity\n--text=Message%s\nEND\n" % suffix)
+            (status, _, _), _ = next(ways.no_place())
+            self.assertEqual(status, expected)
+
+    def test_short_crash_report(self):
+        ways, _ = self.simulated_run(99, b"only the last line\n")
+        (status, call, _), _ = next(ways.reported())
+        self.assertEqual((status, call), ("FAIL", "port_fault_last_words"))
 
     def test_unfinished_save(self):
         drive = self.root / "u"
@@ -72,6 +137,8 @@ class OutputChecks(unittest.TestCase):
             extra.chmod(0o700)
 
     def test_omitted_log_bytes(self):
+        # log_test.cpp writes 60010 lines in its mode long, each with a letter, seven digits and 90 more letters.
+        # log_file_checks accepts more than 2000 and fewer than 2700 of them before the cut, and more than 2000 after it.
         written, kept_at_each_end = 60010, 2100
 
         def lines(first):
@@ -97,6 +164,20 @@ class PowerCut(unittest.TestCase):
 
     def take(self, call, *, handle=0, path="", destination="", data=b""):
         self.disk.take(call, handle, 0, len(data), path, destination, data)
+
+    def test_distinct_disks_with_the_same_hash(self):
+        class Contents(bytes):
+            def __hash__(self):
+                return 1
+
+        record = Mock()
+        record.read_bytes.return_value = b"open|1|1|0|old|\nrename|-1|0|0|old|new\nprofile|-1|1|0||\n"
+        images = [{"new": Contents(b"a")}, {"new": Contents(b"b")}]
+        with patch.object(power_cut.Disk, "disks", side_effect=[[], images, images]):
+            cuts = power_cut.cuts(record, "journal")
+        self.assertEqual([(disk, call) for disk, call, _ in cuts], [(image, "2, rename new") for image in images])
+        for _, _, reports in cuts:
+            self.assertEqual([report["profile"] for report in reports], [(0, 0), (1, 0)])
 
     def test_unflushed_files(self):
         self.take("open", handle=1, path="a")

@@ -53,7 +53,9 @@ class Tutorial:
         self.next_level = [s for s in left if s["line"] > mark]
 
     def ticks(self, s):
-        """Read the tick delay N from the step's original +Nt token, even when its absolute time is unknown."""
+        """Return the game ticks from the step before this one to this one.
+        For a stop right after a push, that is how long the push lasts. The number comes from the step's own +Nt token,
+        because its absolute time may be unknown."""
         text = self.lines[s["line"] - 1].split()[0]
         assert s["clock"] == "ticks" and text.startswith("+") and text.endswith("t"), (at(s), text)
         return int(text[1:-1])
@@ -64,7 +66,8 @@ def menu_steps():
 
 
 def full_push(to):
-    """Whether a stick pushed that way is at the edge of its round."""
+    """Whether a stick pushed to this (side, forward) position is at full deflection.
+    The square of its distance from the center must be less than 0.05 away from 1."""
     x, y = (float(v) for v in to)
     return abs(x * x + y * y - 1) < 0.05
 
@@ -130,6 +133,8 @@ def tutorial_device_test():
         assert all(abs(float(v)) <= 0.5 for v in way(s)), at(s) + ": the look past half"
         assert s["clock"] == "seconds" or not t.wait["line"] < s["line"] < t.presses[0]["line"], at(s)
     assert not pushed(t.looks_end), "the look stick left pushed"
+    still = [p for p in t.presses if p["line"] < t.console[0]["line"]]
+    assert len(still) == 14 and all(16 <= t.ticks(p) <= 23 for p in still[1:]), still
     for p in t.presses:
         held = p["words"][1]
         assert p["clock"] == "ticks" and held.endswith("t") and int(held[:-1]) >= 4, at(p)

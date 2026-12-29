@@ -1,4 +1,8 @@
-/* Exercise native start-up with synthetic fixtures and an optional game run. */
+/* The program that startup_test.py starts to test startup.c, which loads the values before main.
+   Its one argument says what has to be true. The exit status is 0 if it is.
+   "valid": the values are those of startup_test.py's made-up executable.
+   Digits: the values are untouched, and port_startup_values_missing gives one of these numbers.
+   "retail": the values are those of the player's own executable, and the game's solver accepts them. */
 #include "havok_solver_dispatch.h"
 
 extern long g_415440;
@@ -34,6 +38,8 @@ static const unsigned long text_address = 0x47f101;
 static const unsigned text_length = 40;
 static const unsigned char sentinel = 0xa5;
 
+/* Fills the values with a sentinel, so that the test can tell whether the loader set them.
+   This has to run before the loader in startup.c: priority 101 comes before the loader's 200. */
 static void __attribute__((constructor(101))) seed_fixture()
 {
     if (getenv("PORT_SYNTHETIC_STARTUP")) {
@@ -46,6 +52,8 @@ static void __attribute__((constructor(101))) seed_fixture()
     }
 }
 
+/* The byte that make_fixture in startup_test.py writes for an address.
+   It is never zero, so the text ends only at its terminator. */
 static unsigned char sample(unsigned long address)
 {
     return 1 + address % 233;
@@ -88,6 +96,8 @@ int main(int argc, char **argv)
     if (!g_46fbf0)
         return 1;
 
+    /* Run the solver once with no operations and no bodies. It checks the start-up values first and returns 0 if it
+       does not accept them, else 1. */
     s_havok_solver_step step = {};
     s_havok_solver_velocity_accumulator last_body = {};
     s_havok_solver_velocity_accumulator pair[2] = {};

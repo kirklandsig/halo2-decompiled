@@ -1,5 +1,7 @@
 // Checks that an actor ends its inspection without requesting that its weapon be raised
-// when its target has no tracking record.
+// when its target has no tracking record. Inspection sends an actor to a position that overlooks the suspected
+// location of a lost target, or to a corner from which it can peek. Without the record the tick ends the
+// inspection, but the controls can still run after it.
 
 #include "../../../src/actor_behavior_inspect.cpp"
 #include "check.h"

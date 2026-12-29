@@ -36,11 +36,13 @@ class Progress:
         self.pending_setback = None    # Pending tick decrease (report, fault, map, tick before the decrease).
 
     def tell(self, what, words, fault=None):
+        """Count that WHAT happened and write it down, with the FAULT if it was one."""
         self.counts[what] = self.counts.get(what, 0) + 1
         self.note("%s: %s%s" % (what, words, "; FAULT " + fault if fault else ""))
         self.faults += bool(fault)
 
     def look(self, seconds, state, where, tick, saved, at):
+        """Hold a look at the game against the one before, and tell what happened to the campaign between them."""
         if state is None or tick is None or at is None:
             return
         was, now = self.last, Look(seconds, state, where, tick, saved, at)

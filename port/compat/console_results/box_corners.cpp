@@ -6,6 +6,7 @@
 
 static void port_test(void)
 {
+	/* Each row holds a box's 16-bit x, y and z coordinates and the console's world coordinates as float bits. */
 	static struct { unsigned short place[3]; unsigned long corner[3]; } const boxes[] =
 	{
 		{ { 17135, 62402, 14207 }, { 0x42512c82, 0x44980d3a, 0x415e7bee } },

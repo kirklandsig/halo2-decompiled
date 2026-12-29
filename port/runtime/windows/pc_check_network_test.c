@@ -1,4 +1,5 @@
-/* Test check-pc's packet checks with simulated sockets on 64-bit Linux.
+/* Test check-pc's packet checks (look_at_packets) with simulated sockets on 64-bit Linux.
+   A run prints nothing. Its exit status is 0, or the line of the CHECK that failed.
    clang -std=c99 -O1 -fms-extensions -Wno-ignored-attributes -Iport/platform \
        -ffunction-sections -fdata-sections -Wl,--gc-sections port/runtime/windows/pc_check_network_test.c \
        -o build/pc_check_network_test && build/pc_check_network_test
@@ -9,15 +10,18 @@
 
 #define CHECK(condition) do { if (!(condition)) return __LINE__; } while (0)
 
+/* The sockets by the numbers that port_net_socket gives them here: 1, 2, 3 and 4 in the order in which look_at_packets asks. */
 enum { STAYS = 1, LEAVES, SECOND, SENDER };
 static struct
 {
 	int sockets, closed[SENDER + 1];
 	int stays_port, leaves_port;	/* the last one that each asked for */
-	int sends, reads_after_close, reads, delays;	/* the reads before SENDER is there, and those after */
+	int sends, reads_after_close, reads, delays;	/* the reads before SENDER is there, those after, and the pauses */
+	/* What main sets for a run: STAYS gets no port; SECOND gets the port of STAYS too; an error comes back after LEAVES
+	   has closed; the reply never comes; the one port that LEAVES can have, 0 for none. */
 	int busy, duplicate, refused, timeout, departure_port;
 	char results[3];
-	int count, invalid;
+	int count, invalid;	/* how many results there are; whether any call was not as it should be */
 } trial;
 
 static const unsigned char this_pc[] = {127, 0, 0, 1};
@@ -34,7 +38,8 @@ int PORT_NET_CALL port_net_socket(int family, int kind)
 	return ++trial.sockets;
 }
 
-/* Normally STAYS gets its third choice. LEAVES can bind only to departure_port. */
+/* Stand in for the bind: check which port each socket asks for and answer whether it gets it.
+   Normally STAYS gets its third choice. LEAVES can bind only to departure_port. */
 int port_net_host_bind(int socket, const struct port_net_address *address, int choosing)
 {
 	int port = port_number(address);

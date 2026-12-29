@@ -4,13 +4,17 @@
     python3 port/menus/packs.py                      # every case, on the Linux program
     python3 port/menus/packs.py whole faults         # some of them
     python3 port/menus/packs.py --windows            # on the Windows program, under Wine
-    python3 port/menus/packs.py whole --pictures     # and keep a picture a second, to look at
+    python3 port/menus/packs.py whole --pictures     # and keep the newest picture of each script line, to look at
 
 Each case makes its packs (made_packs.py) from the player's own maps in a folder of its own in build/menus/packs, starts
 the program on a folder that has them, and plays by a scripted gamepad that waits for each screen: the menu's list, a
 match, back, a second match. Then it holds the log, the levels that began and the maps the matches were played from
-against what the game does with such a pack. The folder goes at the end, with all that came out of the game's files; the
-logs stay. No name of the player's maps is printed.
+against what the game does with such a pack. The folder goes at the end, with the copies of the player's maps in it. The
+logs stay, and so do the pictures of --pictures, which show the player's own game: delete them once you have looked. No
+name of the player's maps is printed.
+
+Start at main. It runs the functions in CASES. Most of them start one or two copies of the game (Copy) and hand them to
+play, which waits for them.
 
 It needs the program as port/link.py leaves it (--image), the player's own copy of the game in HALO2_PORT_DRIVE_D and
 its executable in HALO2_PORT_XBE. Python 3, standard library only."""
@@ -196,7 +200,9 @@ class Packs:
         return os.path.join(self.folder, copy, "t", "content", *names)
 
     def put_map(self, folder, name=FILE_NAME, own_map=None):
-        """A map of a pack: one copy of each of the player's for all packs, under a second name where it stays as it is."""
+        """Puts the map file NAME.map into a pack's FOLDER, from OWN_MAP or else the case's map. The first call for a map
+        copies the player's file. Later calls link to that copy, so its bytes must stay as they are (changed_map makes a
+        file of its own)."""
         path, own_map = os.path.join(folder, name + ".map"), own_map or self.map
         os.makedirs(folder, exist_ok=True)
         if own_map in self.copies:
@@ -297,7 +303,8 @@ class Copy:
     """One run of the program: NAME's drives, script and log are in the case's folder."""
 
     def __init__(self, args, packs, name, script, network=(), picture_at=None):
-        """PICTURE_AT: the comment of a script's line. The last picture before the next line's step is in `picture`."""
+        """Starts the program with SCRIPT. NETWORK: its network settings; without any the network is off. PICTURE_AT: the
+        comment of a script's line. The last picture before the next line's step is in `picture`."""
         self.args, self.packs, self.name = args, packs, name
         self.picture, self.frame = b"", os.path.join(packs.folder, name + ".bmp")
         self.root, self.log = os.path.join(packs.folder, name), os.path.join(packs.folder, name + ".log")
@@ -378,7 +385,8 @@ class Copy:
 
 
 def play(args, copies):
-    """Waits until each copy has made its last step, and a little longer. The faults of the runs."""
+    """Waits until each copy has made its last step, and a little longer, then ends them all. Returns the faults of the
+    runs, an empty list when there are none."""
     until, faults = time.monotonic() + args.most, []
     try:
         while any(copy.step() < len(copy.lines) for copy in copies):
@@ -415,7 +423,7 @@ def shows(picture, colour):
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# The cases. Each gives the faults it found.
+# The cases. Each gives the faults it found. main prints a case's docstring beside its result.
 
 def pack_path(number, name=FILE_NAME):
     return "t:\\content\\%08x\\%s.map" % (FIRST_ID + number, name)
@@ -426,8 +434,9 @@ def wrong_unless(good, words):
 
 
 def played(copy, matches, path, given_up=0):
-    """So many matches began, and the last one was played from the map at PATH. GIVEN_UP: how many did not begin, for
-    want of a map the game can load. The menu is a level too: first of all, after each match and after each of those."""
+    """Returns the faults of COPY, an empty list when MATCHES matches began and the last one was played from the map at
+    PATH. GIVEN_UP: how many did not begin, for want of a map the game can load. The menu is a level too: first of all,
+    after each match and after each of those."""
     began = sum(1 for line in copy.said() if LEVEL_RE.match(line))
     expected = 1 + 2 * matches + given_up
     return (wrong_unless(began == expected, "%s: %d levels began, the menus among them, not %d" % (
@@ -437,7 +446,8 @@ def played(copy, matches, path, given_up=0):
 
 
 def played_several(copy, packs, *numbers):
-    """A match on each of these maps of a pack with several, one after the other, each from the map's own file."""
+    """Returns the faults of COPY, an empty list when it played a match on each of the maps NUMBERS of a pack with several,
+    one after the other, each from the map's own file."""
     wanted = []
     for number in numbers:
         with open(packs.own_map(number), "rb") as f:

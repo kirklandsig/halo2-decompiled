@@ -135,7 +135,8 @@ class Searching:
 
     def begin_fine(self, second, r):
         """The finer search begins where the unit stands. Its floors count from the height the wide search began at, and
-        every place kept in the trail since then is one it has stood in."""
+        every place kept in the trail since then is one it has stood in. The grid reaches across the whole circle of
+        LEVEL_FINE_REACH round the box, from wherever in it the unit stands."""
         box, u = self.box, r["unit centre"]
         extents = box["volume extents"]
         reach = int(math.ceil((2.0 * LEVEL_FINE_REACH + math.hypot(extents[0], extents[1])) / self.fine_cell)) + 2

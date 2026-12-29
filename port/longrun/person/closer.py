@@ -1,4 +1,4 @@
-"""The ways to each place of rules/places.py, and the window closed there."""
+"""The ways to each place of rules/places.py, and the window closed there or the user signed out of Windows."""
 
 from person import screens
 from person.reading import CAMPAIGN
@@ -7,11 +7,22 @@ from rules.places import CLOSES, LEVEL
 
 class Closer:
     def close_at(self, place, kept):
+        """Go to PLACE and close the window there. KEPT gets where the campaign must go on."""
         yield from self.to(place, kept)
         if place in LEVEL:
             kept.place = self.place_of()
         self.note("CLOSE at %s: %s" % (place, self.game.seen()))
         yield from self.close_the_window()
+
+    def signed_out_at(self, place, kept):
+        """Play a level and sign out of Windows in it, or in the main menu once it is saved and left. In the level nothing is
+        saved: what was played since the last save on leaving is lost, and KEPT stays as it is."""
+        yield from self.from_title_to_level(kept)
+        if place == "main menu":
+            yield from self.leave_level(kept)
+        self.note("SIGNS OUT at %s: %s" % (place, self.game.seen()))
+        self.run.sign_out()
+        yield from self.wait(90)
 
     def to(self, place, kept):
         """The way to PLACE from the program's start."""
@@ -47,6 +58,7 @@ class Closer:
         yield from self.wait(2)
 
     def before_the_menu(self, place):
+        """The title, the list of players, or a new player's name with one letter typed."""
         yield from self.title()
         if place != "title":
             yield from self.press("start-button", (screens.PROFILES, screens.MAIN))
@@ -90,14 +102,10 @@ class Closer:
 
     def campaign_of_two(self, kept):
         """A level that two play on one screen. The game never saves one, so the first player's own campaign must stay as it is."""
-        yield from self.main_row(0, screens.CAMPAIGN_OPTIONS)
-        # A saved campaign adds a resume row above the two-player option.
-        yield from self.choose(2 if kept.place else 1, screens.SIGN_IN)
         if kept.second:
             self.known.add(2)
-        yield from self.sign_in(2)
+        yield from self.to_level_together(kept, 2)
         kept.second = True
-        self.tap("a-button")
         yield from self.in_level()
         yield from self.played()
         yield from self.walk(12, [1, 2], fire=False)

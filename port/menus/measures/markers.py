@@ -11,6 +11,10 @@ from runner.memory import read_block
 # the setting that says where a type's things are marked, how high over the thing the marker stands
 # (ctf_build_objective_marker, marker_build_for_item)
 MARKS = {CTF: 0x3a, ASSAULT: 0x43, ODDBALL: 0x2f}
+BALL_ALWAYS, BALL_UNCARRIED = 0, 1
+FLAG_DROPPED, FLAG_ALWAYS, FLAG_WHEN_AWAY = 0, 1, 2
+BOMB_ALWAYS, BOMB_DROPPED, BOMB_WHEN_ARMED = 0, 1, 2
+MARK_NEVER = 3  # Flags and bombs only.
 MARK_HEIGHT = {CTF: 0.8, ASSAULT: 0.1, ODDBALL: 0.1}
 # how much of a stack's end is read; how large a piece of memory with threads' records may be
 STACK_READ, RECORDS_MOST = 0x8000, 0x200000
@@ -24,27 +28,38 @@ DRAWS_FOR, DRAWS_MOST = "game_engine_render_hud_for_player", 0x40
 
 def marker_due(engine, value, side, state, carrier, own):
     """Whether draw_player_hud should show the objective marker to team OWN under setting VALUE.
-    SIDE is the owning team, neutral slot or ball number. STATE holds its flags and CARRIER is the carrier's team or None."""
-    away = bool(state & FLAG_AWAY)
+    SIDE is the owning team, neutral slot or ball number. STATE holds its flags and CARRIER is the carrier's team or None.
+    A team is never shown a marker over what one of its own players carries. Otherwise VALUE means:
+    a ball: 0 always, 1 while nobody carries it, else never;
+    team OWN's own flag: 0 while it lies away from home, 1 always, 2 while it is away from home, 3 never;
+    another team's bomb: 0 always, 1 while it lies away from home, 2 while it is armed, 3 never;
+    a neutral flag or bomb that nobody carries: never with 3, else always;
+    a neutral one that another team carries: a flag with 1 or 2, a bomb with 0, or with 2 while it is armed.
+    Another team's flag and team OWN's own bomb are marked whatever VALUE is."""
     if engine == ODDBALL:
-        return value == 0 and carrier != own or value == 1 and carrier is None
+        return value == BALL_ALWAYS and carrier != own or value == BALL_UNCARRIED and carrier is None
     if carrier == own:
         return False                # (the carrier's own marker shows it then)
     if side == NEUTRAL:
         if carrier is None:
-            return value != 3
-        return value in (1, 2) if engine == CTF else value == 0 or value == 2 and bool(state & ARMED)
-    if taken_by_team(engine, side, own):
-        return True                 # The opposing team's flag or the viewer's own team's bomb.
+            return value != MARK_NEVER
+        away = True  # A carried neutral flag counts as away even without FLAG_AWAY.
+    else:
+        if taken_by_team(engine, side, own):
+            return True                 # The opposing team's flag or the viewer's own team's bomb.
+        away = bool(state & FLAG_AWAY)
+    dropped = away and carrier is None
     if engine == CTF:
-        return value == 1 or value == 0 and away and carrier is None or value == 2 and away
-    return value == 0 or value == 1 and away and carrier is None or value == 2 and bool(state & ARMED)
+        return value == FLAG_ALWAYS or value == FLAG_DROPPED and dropped or value == FLAG_WHEN_AWAY and away
+    return (value == BOMB_ALWAYS or value == BOMB_DROPPED and dropped
+            or value == BOMB_WHEN_ARMED and bool(state & ARMED))
 
 
 def stack_ends(lines, look):
     """Return sorted stack tops from /proc/PID/maps LINES and the memory reader LOOK(address, size).
     Linux labels the main stack [stack]. For Windows threads, look for a record at a page boundary
-    with the stack top at +4, a lower stack address at +8 and the record's own address at +0x18."""
+    with the stack top at +4, a lower stack address at +8 and the record's own address at +0x18.
+    Search only writable mappings of up to RECORDS_MOST bytes that have no name (a sixth word in the line)."""
     out = set()
     for line in lines:
         words = line.split()

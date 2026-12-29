@@ -19,8 +19,9 @@ bool geometry_cache_block_acquire(s_geometry_block_info *, dword) { return true;
 /* the finest level of detail and the next one, and the part of the model that each draws */
 enum { k_near = k_light_transfer_max_detail_level, k_far = k_near - 1, k_near_part = 0, k_far_part = 16 };
 
-// One group has a base color and one column of changes.
-// Each uses nine coefficients per color channel, for 54 input values.
+// A vertex takes its light from a color group, which has a base color and one color change per vertex weight.
+// This model has one group and one weight. The base and the change each use nine coefficients per color
+// channel, for 54 input values.
 // The result holds three base values, one unused slot and three changes.
 enum { k_level_reals = 54, k_node_reals = 7 };
 

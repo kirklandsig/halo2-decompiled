@@ -1,15 +1,15 @@
-# port/menus/scripts/end-link-two-guest.txt: a scripted gamepad (port/runtime's
-# format) for the guest of a system link game of two copies: the guest has two
-# players on one screen; the first game ends by its time; in the second the
-# host's machine goes without a word (run with end-link-two-host.txt at the
-# same time: python3 port/menus/run.py end-link-two-host end-link-two-guest
-# --parallel). After the host is missed this copy hosts and leads, the game
-# goes on with its two players until its time is over, and a third one follows
-# from the same lobby. Each step's comment names the screen the press is meant
-# for and, in brackets, the screen id the game source gives it, with the row in
-# focus; what stands in braces is a reading the runner makes before the step
-# (port/menus/README.md). Needs the player's executable for the physics
-# library's start-up values.
+# Check that two players on the guest's screen can finish a system link game
+# after the host disappears (run with end-link-two-host.txt).
+# python3 port/menus/run.py end-link-two-host end-link-two-guest --parallel --ready 90 --pace 0.15
+# Game one ends on time. In game two the host stops without warning. Once the game
+# detects the loss, this copy hosts and leads. Both players play on until time runs out.
+# Start game three from the same lobby and end it from the pause menu.
+# The results open on page 2 and wrap from 6 back to 2. Page 1 is for teams only
+# (port/menus/docs/measuring.md).
+# In this port/runtime gamepad script, brackets give the expected screen id and
+# focused row. With --ready the braces tell the runner
+# what to check before the press (port/menus/README.md). Needs the player's
+# executable for the physics library's start-up values.
 # menus: --seconds 2400 --tag menus-g --online-loopback 51900,51800 --game-start --cache menus-game-g
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

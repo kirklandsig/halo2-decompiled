@@ -60,7 +60,8 @@ int PORT_TEST_CALL port_test_listen(unsigned short *port)
 	return s;
 }
 
-/* until poll reports an event on the socket: 0, or -1 on timeout or poll failure */
+/* Wait until poll reports an event on the socket, for PORT_TEST_WAIT
+   milliseconds at most. Return 0 on an event or -1 on timeout or poll failure. */
 static int port_test_wait(int s)
 {
 	struct pollfd p;
@@ -178,7 +179,8 @@ int PORT_TEST_CALL port_test_interrupted_wait(int s, int milliseconds)
 		return -1;
 	whole = port_net_wait(1, &s, &wanted, &ready, milliseconds) == 0 && port_test_signals < PORT_TEST_SIGNALS;
 	setitimer(ITIMER_REAL, &none, NULL);
-	/* the action stays: in the emulator the last signal can come after the timer's end */
+	/* the action stays: in the emulator for ARM programs (port/compat/not_x86) the last
+	   signal can come after the timer's end */
 	return whole ? (int)(port_net_milliseconds() - start) : -1;
 }
 
@@ -237,7 +239,8 @@ int PORT_TEST_CALL port_test_wait_child(int child, int milliseconds)
 	}
 }
 
-/* ends the second process at once */
+/* Flush the standard output and end the calling process at once with this exit
+   status. The second process calls it when its part is done. */
 void PORT_TEST_CALL port_test_exit(int code)
 {
 	fflush(stdout);

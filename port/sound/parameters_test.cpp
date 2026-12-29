@@ -1,6 +1,9 @@
-/* The game's writers of a channel's and a voice's settings, with fixed numbers in
-   the place of a sound's own, for processing_test.cpp. This file includes the
-   game's one that has them and stands in its place in that program. */
+/* Calls the game's own functions that set a channel's oscillators, filter and
+   envelope and a voice's room effects, for processing_test.cpp. Fixed numbers
+   take the place of a sound's own. This file includes
+   src/sound_driver_channels.cpp, which alone declares the oscillators' records,
+   and takes that file's place in the program. The functions for the envelope
+   and the room effects are in other files of the game. */
 #include "../../src/sound_driver_channels.cpp"
 
 s_bink_sound_settings *g_sound_driver_globals;
@@ -8,7 +11,8 @@ static s_sound_driver_globals driver;
 
 /* Sets the pitch oscillator, the oscillator that controls filter cutoff
    and volume, or both. If pitch and combined are both false, the driver
-   turns both oscillators off.
+   turns both oscillators off. With combined set, the channel also gets a
+   low-pass filter at 1,200 Hz. Otherwise its filter is turned off.
    The usual settings give a pitch delay of 3 steps, a rate of 512 units
    per step and depths of 64, 24 and -48. The extreme settings exceed
    the device's limits. */
@@ -37,11 +41,11 @@ void program_oscillators(LPDIRECTSOUNDSTREAM stream, bool pitch, bool combined, 
     sound_driver_apply_channel_effects(0, &parameters, true);
 }
 
-void program_envelope(LPDIRECTSOUNDSTREAM stream, real attack, real release)
+void program_envelope(LPDIRECTSOUNDSTREAM stream, real attack_seconds, real release_seconds)
 {
     s_sound_stream channel = {};
     channel.stream = stream;
-    sound_stream_set_envelope(&channel, attack, release);
+    sound_stream_set_envelope(&channel, attack_seconds, release_seconds);
 }
 
 void sound_driver_voice_environment_set(long index, s_decibels attenuation);

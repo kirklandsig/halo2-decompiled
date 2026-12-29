@@ -1,4 +1,5 @@
-/* The game's in-memory music decoder: its callback and two method slots over music.c. */
+/* The game's in-memory music decoder: the object that the game creates with its read callback, and the two
+   methods it calls through the object's table. music.c does the reading and decoding. */
 #include "music.h"
 #include <stdlib.h>
 
@@ -12,7 +13,8 @@ struct XWmaFileMediaObject {
     struct sound_music *music;
 };
 
-/* c_wma_codec::release_decoder drops the object from slot 1 and then frees its chunks. */
+/* Ends the music and frees the decoder. c_wma_codec::release_decoder calls this through slot 1 of the
+   table and then frees its chunks. */
 static void METHOD release(struct XWmaFileMediaObject *decoder)
 {
     sound_music_end(decoder->music);
@@ -20,6 +22,8 @@ static void METHOD release(struct XWmaFileMediaObject *decoder)
 }
 
 /* Reads decoded music into the output packet and reports the bytes written.
+   Returns E_FAIL if there is an input packet, no output packet, or a size
+   without a buffer. Otherwise returns S_OK, even at the end of the music.
    Request whole stereo frames of four bytes each so a short result means
    the chunk ends. c_wma_codec::get_packet checks the signed result and
    completed length. */

@@ -1,7 +1,9 @@
-/* port/speed/host/named_corners_test.c: a draw made from its different vertices
-   (port_assemble_named in graphics_triangles_named.c) against the device's way with
-   the whole list of triangles. A host C test of port/speed/test.py's. It links
-   without the pixel stage, whose counts are its own.
+/* port/speed/host/named_corners_test.c: checks that port_assemble_named
+   (graphics_triangles_named.c) makes the same triangles as the device's longer
+   way. The short way keeps each vertex of a draw once and names a triangle by
+   three vertex numbers. The longer way writes every triangle out in full. A
+   host C test of port/speed/test.py's. It links without the pixel stage, so it
+   has port_pixel_counts of its own.
 
    Start at test_one. It calls port_assemble_named with the vertices and
    test_device with the list written out. It then checks the counts and
@@ -57,15 +59,17 @@ enum { TEST_CLIP_DEFAULT = 0, TEST_CLIP_ENABLED = 1, TEST_CLAMP_DEPTH = 0x10 };
 struct port_pixel_counts port_pixel_counts;
 static float test_near;      /* the depth test's near plane; 0 takes the default of 1 */
 
-/* the device's near plane (graphics_target_draw.c) */
+/* Picks a draw's near plane at random. Sets test_near to 0, which stands for
+   the default of 1, or to 0.05. Returns the distance at which the device then
+   cuts (graphics_target_draw.c). */
 static float test_new_near(void)
 {
 	test_near = test_next(2) ? 0.0f : 0.05f;
 	return test_near > 0.0f ? test_near : 1.0f;
 }
 
-/* a corner with any numbers but a place on a window SPREAD wide, begun ASIDE
-   of its edge, at or past the NEAR plane */
+/* Fills a corner with random numbers. Its x and y lie from -ASIDE to SPREAD
+   less ASIDE, its z within the depth range, and its w is NEAR or more. */
 static void test_corner(struct port_vertex_out *v, float spread, float aside, float near)
 {
 	float *parts = (float *)v;
@@ -96,7 +100,9 @@ static void test_triangle(struct port_vertex_out const *v, unsigned const place[
 	}
 }
 
-/* a corner that a cut touches, or one with no place */
+/* Changes one number of a corner so that a cut touches it or it has no place.
+   An x, z or w may be infinite or NaN, w may lie at or behind the eye or before
+   the NEAR plane, x or y past the guard lines, or z outside the depth range. */
 static void test_spoil(struct port_vertex_out *v, float near)
 {
 	switch (test_next(16))
@@ -114,7 +120,9 @@ static void test_spoil(struct port_vertex_out *v, float near)
 	}
 }
 
-/* the device's step of a place (graphics_target_draw.c) */
+/* Rounds a place to the device's grid of 1/256 of a pixel
+   (graphics_target_draw.c). A place 1048576 or more from 0, or NaN, stays as
+   it is. */
 static float test_step(float at)
 {
 	float const steps = (at - 0.5f) * 256.0f;
@@ -287,7 +295,7 @@ static void test_random_draw(struct test_draw *d)
 	d->kind = (D3DPRIMITIVETYPE)kinds[test_next(sizeof(kinds) / sizeof(kinds[0]))];
 	d->no_triangle = test_next(40) == 0;
 	if (d->no_triangle && test_next(2))
-		d->kind = (D3DPRIMITIVETYPE)(1 + test_next(3));   /* points, lines, primitive 3 */
+		d->kind = (D3DPRIMITIVETYPE)(1 + test_next(3));   /* points, lines, or 3, a kind that port_assemble does not know */
 	else if (d->no_triangle)
 		d->count = test_next(3);
 	d->depth = (int)test_next(TEST_DEPTH_MODES);

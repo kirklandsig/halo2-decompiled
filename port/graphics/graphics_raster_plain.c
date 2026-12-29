@@ -4,10 +4,19 @@
    each row's columns, tests each pixel, computes its inputs and sends
    it to the pixel stage or writes its color directly.
 
-   A draw goes this way where its pixels cannot go side by side
-   (graphics_raster_lanes.h): with no pixel stage or no plan, with a stencil that
-   waits for the alpha test, past the edge of its depth buffer. It is also what
-   the check of the wide walk compares it with. */
+   Pixels come here when they cannot go side by side (graphics_raster_lanes.h).
+   port_raster_band sends a whole draw this way when it has no pixel stage or
+   no plan, when the plan is not wide (port_pixel_plan_wide), when its stencil
+   test waits for the alpha test, while port_close_map is kept, and when
+   HALO2_PORT_RASTER_BAND is not 1. A single triangle comes here when its box
+   reaches past the edge of the depth buffer, or when a texture of one color
+   may not give that color (port_raster_alike_holds).
+   HALO2_PORT_PIXEL_WIDE=check draws a band this way too and compares the
+   wide walk with it.
+
+   The mode in this file is HALO2_PORT_RASTER_BAND: 0 the plain calculations,
+   1 the faster ones, 2 (check) both, compared. The check keeps the plain
+   results. */
 
 #include <limits.h>
 #include <math.h>
@@ -17,7 +26,10 @@
 
 /* ---- a pixel's steps after its colour ---- */
 
-/* a colour part to its byte: less the nudge, to the nearest */
+/* Convert a color part from 0 to 1 to the nearest byte. PORT_RASTER_NUDGE
+   (graphics_raster.h) is subtracted first, so a value halfway between two
+   bytes goes to the lower one. After that, a value at or below 0 or a NaN
+   gives 0, and a value at or above 1 gives 255. */
 static DWORD port_byte(float value)
 {
 	value -= PORT_RASTER_NUDGE;
@@ -56,7 +68,8 @@ static int port_depth_stencil_test(struct port_pixel_state const *pixel, DWORD *
 	return 1;
 }
 
-/* the check's map of close calls (PORT_CLOSE_, graphics_raster.h): a byte for a pixel. The
+/* The map of close calls for the check of the Vulkan backend (HALO2_PORT_GRAPHICS_CHECK): a byte
+   of PORT_CLOSE_ bits for each pixel, NULL without the check (graphics_raster.h). The
    drawing threads work on rows of their own, so no two write one byte. */
 unsigned char *port_close_map;
 
@@ -88,11 +101,14 @@ static inline DWORD port_word_nearest(float const value[4])
 	return ((DWORD)bytes[3] << 24) | ((DWORD)bytes[0] << 16) | ((DWORD)bytes[1] << 8) | (DWORD)bytes[2];
 }
 
-/* a pixel's steps after its colour (the shaded colour with the pixel
-   stage, else the weighed one): the alpha test and the blend, the late
-   tests, the depth's and the stencil's writes, then the colour word's
-   bytes the mask covers; 1 when the pixel is written. A pixel of a span
-   comes here after the span is shaded. */
+/* Finish a pixel whose color is known. Return 1 if it is written. VALUE is
+   the shaded color, or the weighed one with no pixel stage. The steps are
+   the alpha test and the blend, the stencil and depth tests if they wait
+   for the alpha test (stencil_late), the depth and stencil writes, then the
+   bytes of the color word that MASK covers. NEAREST packs the color with
+   port_word_nearest. CHECKING is set under the plan's check, which then
+   also compares the two ways to pack. A pixel of a span comes here after
+   the span is shaded. */
 static inline __attribute__((always_inline)) int port_raster_pixel_out(struct port_pixel_state *pixel,
 	struct port_pixel_plan *plan, unsigned band, long column, long row, DWORD *pixels, DWORD mask, DWORD *depth_word,
 	DWORD depth, float value[4], int nearest, int checking)
@@ -159,19 +175,25 @@ static unsigned long port_raster_span_out(struct port_pixel_state *pixel, struct
 
 /* ---- a pixel's depth and stencil tests ----
 
-   HALO2_PORT_RASTER_BAND (graphics_raster_list.c): the tests in line, each compare
-   function as three bits once a band (port_raster_compare_bits), so the early tests
-   skip port_depth_stencil_test and, through it, port_compare's switch. */
+   port_raster_tests runs a pixel's stencil test, then its depth test. In mode 1
+   (HALO2_PORT_RASTER_BAND, graphics_raster_list.c) the tests are inline. Each compare
+   function becomes three bits once a band (port_raster_compare_bits), so the early
+   tests skip port_depth_stencil_test and, through it, port_compare's switch.
+
+   Bit 0 is the answer for a value above the reference, bit 1 for an equal value and
+   bit 2 for a value below it. The stencil test passes the stencil reference as the
+   value and the stored stencil as the reference. */
 
 static inline __attribute__((always_inline)) int port_raster_compares(unsigned bits, DWORD value, DWORD reference)
 {
 	return (int)((bits >> (((unsigned)(value < reference) << 1) | (unsigned)(value == reference))) & 1u);
 }
 
-/* port_depth_stencil_test's steps with the functions' bits (BITS: the
-   depth function's in bits 0 to 2, the stencil function's in 3 to 5): 0
-   when both pass, 1 when the stencil test fails, 2 when the depth test
-   does; the word after its stencil operation */
+/* Run the stencil test, then the depth test, inline. Return 0 when both
+   pass, 1 when the stencil test fails and 2 when the depth test fails.
+   A failed test does its stencil operation on WORD. The steps are those of
+   port_depth_stencil_test, but the caller counts the failures. BITS holds
+   the depth function's bits in 0 to 2 and the stencil function's in 3 to 5. */
 static inline __attribute__((always_inline)) int port_raster_tests_word(struct port_pixel_state const *pixel,
 	DWORD *word, DWORD depth, unsigned bits)
 {
@@ -260,9 +282,16 @@ static __attribute__((noinline)) void port_raster_part_planes_other(int mode, st
 
 /* ---- a triangle a column after another ---- */
 
-/* its numbers for each pixel: a part is the first corner's plus its changes
-   across and down times the pixel's distance from it (the centre at the whole
-   pixel), or, weighed through 1/w, each corner's times the corner's share */
+/* A triangle's numbers for the plain walk, and the pixel the walk is at. A
+   part is one float of the pixel stage's inputs (port_part). At a pixel it is
+   the first corner's value plus its changes across and down times the pixel's
+   distance from that corner (the center at the whole pixel). Weighed through
+   1/w, it is the sum of each corner's value times that corner's share.
+
+   Parts go in groups of four: group 0 is the second color, groups 1 to 4 are
+   the coordinates of stages 0 to 3. CORNER, GROUP_DX and GROUP_DY hold only
+   the groups that are read, in the order of the walk's list (w.groups).
+   PARTS is indexed by the group's own number. */
 struct port_raster_plain
 {
 	port_vec color[3], color_dx, color_dy;
@@ -272,8 +301,8 @@ struct port_raster_plain
 	long long edge_step[3];                              /* an edge's value falls by this from a column to the next */
 	int edge_top_left[3];
 	struct port_lod_planes lods;
-	int lod_per_pixel, waiting;                          /* its levels at each pixel; and a span's at once */
-	/* the pixel it is at */
+	int lod_per_pixel, waiting;                          /* levels of detail are worked out at each pixel; they wait until the span works them out together */
+	/* the pixel the walk is at: its parts, its weighed color and its fog factor */
 	union
 	{
 		port_vec v[5];
@@ -494,8 +523,9 @@ static inline int port_raster_plain_tests(struct port_raster_walk const *k, long
 			if (pixel->depth_offset)
 				d += pixel->depth_offset_units;
 		}
-		/* Below 16777215.5, conversion through a signed integer truncates
-		   the same way. For NaN, use the lowest signed integer's bits,
+		/* Round the depth to a whole number of 24 bits: add a half and
+		   truncate. Below 16777215.5, conversion through a signed integer
+		   truncates as an unsigned one does. For NaN, use the lowest signed integer's bits,
 		   as the lane code does (port_whole_of explains why). The depth
 		   test reads those bits as unsigned 0x80000000, above every
 		   24-bit depth in the buffer. */

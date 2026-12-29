@@ -4,6 +4,7 @@
 #define PORT_ANDROID_TILT_H
 /* Reads the player's settings, once at the game's start. */
 void port_android_tilt_settings(void);
-/* Takes what the phone was turned by since the game's last read, for the picture that this read is for. */
+/* Takes how far the phone was turned since the read before, and keeps it until the game asks for it. Call it at each
+   read of the first player's pad. After a long time without a read the turn is dropped. */
 void port_android_tilt_read(void);
 #endif

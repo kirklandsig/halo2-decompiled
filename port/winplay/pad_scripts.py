@@ -51,7 +51,8 @@ def timed_script(play, script):
 
 
 def step_in_ticks(step):
-    """STEP (action, words[, time]) with each hold or time in reads given in the game's ticks."""
+    """STEP (action, words[, time]) with each hold or time in reads of the gamepad ("3r") given in the game's ticks ("6t"):
+    STEP_READ_TICKS ticks for each read."""
     def ticks(word):
         return re.sub(r"^(\+?)(\d+)r$", lambda m: "%s%dt" % (m.group(1), int(m.group(2)) * STEP_READ_TICKS), word)
     return (step[0], [ticks(w) for w in step[1]]) + tuple(ticks(w) for w in step[2:])
@@ -178,7 +179,12 @@ def difficulty_lines(lines, name):
 
 
 def delayed_script(script, delay, out, hold=0.0, then=None, difficulty=None):
-    """The copy of SCRIPT (None: an empty one) written to OUT. On a busy machine the game's first screens come later than a
+    """Write the copy of SCRIPT (None: an empty one) that a run reads to OUT, and return OUT.
+    Times in seconds come DELAY seconds later, and presses last at least HOLD seconds. The taps for DIFFICULTY and the rounds
+    of the second script THEN are added at the end. then["first_line"] is set to the second script's first line in the copy.
+    Of a followed THEN only that line is set, and its rounds are added as the run goes.
+
+    The delay and the hold have a reason. On a busy machine the game's first screens come later than a
     script expects, and a press before its screen is lost; and the menus draw a frame every few seconds only, so that a short
     press can fall between two reads of the gamepad."""
     with open(script or os.devnull) as f:

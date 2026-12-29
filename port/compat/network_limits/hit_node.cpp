@@ -14,6 +14,7 @@ static s_object_header_datum headers[2];
 
 /* The entities of the message are the objects of the same number. */
 long simulation_entity_get_object(long entity) { return entity; }
+/* The game only asks whether the projectile has a tag, so any address will do. */
 void *cache_tag_get_in_group(long, long) { return headers; }
 
 static long attached_to, effect_at;

@@ -8,7 +8,10 @@ Nobody here has compared the game's picture on a console with the port's.
 Put the camera straight in front of the television and photograph each view twice.
 Use two players on a split screen where the table asks for two. For those tests keep both views in the picture.
 
-| Where, and what to do | What this device draws | What would show that it is wrong |
+The color sign in the table is a setting that has a texture's bytes read as signed numbers.
+The game sets it for the water's ripples.
+
+| Where, and what to do | What the port draws | What would show that it is wrong |
 | --- | --- | --- |
 | Colour sign: in the shallow creek of a small canyon, looking along it and down at the water | reflections torn into closed rings and tongues that wander to both sides alike, from the first picture on that is not black | all of the reflection pushed to one side |
 | Colour sign: at that creek's bank, a boulder standing in the water before you | the boulder's mirrored edge wavers about one place | it wavers beside that place |

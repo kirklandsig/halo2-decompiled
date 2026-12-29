@@ -63,7 +63,7 @@ __attribute__((constructor)) static void start(void)
 
 /* ---- how far the clock is put forward ---- */
 
-#define LOOKS 20 /* divisions of a second used to decide when to read the file anew */
+#define LOOKS 20 /* parts of a second: the file is read again when the clock has come to another part */
 static int ahead;     /* seconds */
 static int looked_at; /* when the file was read last, counted in looks */
 

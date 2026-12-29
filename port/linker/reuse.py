@@ -47,7 +47,8 @@ def refused_for_source(codes, logs, root=None):
 
 
 def made_before(text):
-    """(a log without its last line that says what the object was made of, that digest or None)."""
+    """Splits a compile log into its text and the digest on its last line (MADE_LINE), which says what the object was
+    made of. Returns (text, digest), or the log as it is and None when it does not end with such a line."""
     at = text.rfind(MADE_LINE)
     if at < 0 or (at and text[at - 1] != "\n") or not text.endswith("\n"):
         return text, None
@@ -56,6 +57,7 @@ def made_before(text):
 
 def refused_before(text):
     """Returns the syntax probe's output from an earlier compile log marked as a source failure, or None.
+    Leaves out the probe's command, the first line after PROBE_LINE.
     Takes the log after made_before removes its digest line."""
     if not text.endswith("\n" + REFUSED_LINE + "\n") or PROBE_LINE not in text:
         return None
@@ -240,7 +242,9 @@ def command_key(words, tag_dir=None):
 
 
 def reuse_record(cmd, tag_dir, kind="", digest="", made=None):
-    """The text of the record beside an object: its command, how it was built, a unit's digest, and what it was made of."""
+    """The text of the record beside an object: its command, how it was built, a digest, and what it was made of.
+    kind says in words how it was built, or is empty. digest is that of the text of a source file the link generates
+    (inline_units.py). It is stored under "text" and is empty for a file of the tree. made is made_of's digest."""
     return json.dumps({"command": command_key(cmd, tag_dir), "kind": kind, "text": digest, "made": made}) + "\n"
 
 

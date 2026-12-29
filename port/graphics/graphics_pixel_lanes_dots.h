@@ -143,8 +143,11 @@ PORT_W_INLINE void PORT_W(push)(DWORD stage, wide_vec const at[4], wide_vec cons
 	place[2] = place[1];
 }
 
-/* Mode 11 needs stage 3's dot product before stage 2 writes its texture register.
-   Stage 3 will read its source again after that write. */
+/* Put the direction in which mode 11 reads its cube map in NORMAL: the dot
+   products of stages 1, 2 and 3. DOTS has the first two. Stage 3's is worked
+   out here from its source TEXEL and its MAPPING, because mode 11 needs it
+   before stage 2 writes its texture register. THIRD_VECTOR gets the vector
+   that TEXEL maps to. Stage 3 will read its source again after that write. */
 PORT_W_INLINE void PORT_W(dot_normal)(wide_vec const *in, wide_vec const dots[PORT_TEXTURE_STAGES],
 	wide_vec const texel[4], DWORD mapping, int odd, wide_vec third_vector[3], wide_vec normal[3])
 {
@@ -155,7 +158,7 @@ PORT_W_INLINE void PORT_W(dot_normal)(wide_vec const *in, wide_vec const dots[PO
 }
 
 /* Mode 12 reflects the eye vector about the normal formed by the three dot products.
-   The fourth coordinate of each stage supplies one component of the eye vector. */
+   The fourth coordinates of stages 1 to 3 are the three components of the eye vector. */
 PORT_W_INLINE void PORT_W(reflect_eye)(wide_vec const *in, wide_vec const dots[PORT_TEXTURE_STAGES],
 	wide_vec reflection[3])
 {

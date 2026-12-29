@@ -23,7 +23,8 @@ a search gives them in the order of their folders' names, so the game lists the 
   [folder of the maps' copies](files.md#when-a-drive-fails) is away too, the game stands still in any case: the save waits
   with it, and is written anew once the disk is back. For one failed write that is tried five times at most, in case the
   disk goes away again and again (`port_save_written_again` in `save_lost_disk.c`).
-  A new profile, another name, a delete and the list of the saves wait too. Saves on a disk of their own
+  A new profile, another name, a delete and the list of the saves wait too, also when the disk goes in the middle of the
+  call. A folder that such a call had only begun is removed before it is made again. Saves on a disk of their own
   (`HALO2_PORT_DRIVE_U`) do not wait: the write fails.
   The old save stays as long as the new one goes to a second file. Where the disk has no room for that, the save is
   written over the old one, on either disk: if the disk goes away in the middle and does not come back, neither of the
@@ -36,16 +37,18 @@ a search gives them in the order of their folders' names, so the game lists the 
   listed where another program holds the name. After an end in between it has its name back at the next start.
   Before the delete the game copies the campaign to the new save, and it treats a campaign that it cannot open as missing.
   So if the new save has no campaign, the runtime moves the old save's there before the old save goes
-  (`port_save_bring_campaign`).
+  (`port_save_bring_campaign`). Files there that the game does not know move too, such as the player's own copy of a
+  campaign.
 - **A new save that cannot be made** (a full disk, no room for another open file) leaves nothing, and the game says so.
 - **A delete** takes the name first and finishes at the next start when it was cut off or a file was held. The removal of
   an unfinished save goes the same way. While another program holds the
   name the save stays, whole. The game takes no notice, so the runtime tells the player.
 - **Two saves of one name.** The game asks for a save and deletes it by its name alone, and offers "Halo0001" to the
-  first player on every PC. When the saves of two PCs lie in one folder, the program's start gives the later one another
-  name before the game sees it ("Halo0001 2"), and the log says which folder that is (`save_names.c`). Once the game has
+  first player on every PC. When the saves of two PCs lie in one folder, the program's start puts a number behind the
+  display name of the later one before the game sees it ("Halo0001 2"), and the log says which folder that is (`save_names.c`). Once the game has
   a save it has the name in its memory too and would ask for the save by the old one, so that name stays.
-- **A copy that comes while the game runs** gets the number at the next search, before the game sees it. That holds for a
+- **A copy that comes while the game runs** gets such a number behind its display name at the next search, before the
+  game sees it. That holds for a
   copy whose folder comes first too: the name stands for the save that the game has had longer (`port_save_comes_first`).
   The game remembers a player by the name alone. With that name on the copy it would sign the player in there after the
   next level and write the settings into it. So a copy that cannot have another name yet is not in the game's list. All
@@ -55,7 +58,24 @@ a search gives them in the order of their folders' names, so the game lists the 
   a search leave it out of the list if another save has its name (`port_save_leave_unfinished`). Otherwise the copy
   could take the name from the player's own save at a start, if that save's folder is behind the copy's in the order of
   their names. A number for the copy could not go into the file that is still to come, and the game would keep no change
-  of the copy until the program's next start.
+  of the copy until the program's next start. A sync program may write a file under a name of its own until it is whole,
+  such as `~syncthing~profile.tmp`. So only the names that the game opens count as a save's own file
+  (`port_save_is_own_file`). Any other file is left alone, and counts as the player's when a folder is to be cleared
+  away.
+- **Links, and folders that OneDrive keeps the same.** Where the player has put a link in the place of a save's file, the
+  file it leads to is written in place, since a new one beside it would replace the link. Windows marks the files that
+  OneDrive keeps as it marks links. `port_is_link` asks what the mark is for, so that saves there are replaced as safely as
+  anywhere else.
+- **A save that goes while the game uses it**, as when it is deleted on the other of two PCs that share a synced folder.
+  What was played in the level would be lost, since the game says nothing when the campaign cannot be written. So the
+  runtime keeps each save's name and own file in memory, as they were last whole on the disk. When the game writes to a
+  save whose folder, name or own file is gone, `port_save_known_mend` in `save_known.c` makes these anew, before the
+  write and once more after it, and the log says so. A folder that goes during the write takes the new file with it. That
+  file is then written again from memory (`port_save_written_again`). The campaign that went is not kept: there is none
+  until the game writes one, which it does as a level begins and as the player leaves it. Until the game writes to such
+  a save, the menus do not list it. After a match in which nothing was written the game gives the save up
+  (`saved_game_refresh_profile_index`). A new save never gets the folder number of one that went, because the game may
+  still write there.
 - **The name inside a save's file.** The game shows and saves a profile or a game type under the name in its own file.
   Where that is not the name beside it, the next write is a new name for the save, and when that name is taken the game
   deletes the save that has it. So a number goes into both places, and the start gives a save whose two names differ the

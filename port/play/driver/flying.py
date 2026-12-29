@@ -23,7 +23,9 @@ def reverse_if_stalled(flight, tick, ticks, moved, ahead):
 
 class Flying:
     """A flight's state: "line" its places, "i" the one it goes to, "tick" and "last" when and where it was last seen,
-    "slow" how long it has stood, "back" the tick until which it goes backward."""
+    "slow" how long it has stood, "back" the tick until which it goes backward, "out" the tick of the last press to get
+    out. In the seventh level "sag" is how far under the line it aims, "stood" the tick of its last stall, and "away"
+    the tick until which it heads for an earlier place."""
 
     # ---- for every flight
 
@@ -111,7 +113,7 @@ class Flying:
                 self.log("%.1f s t%d: in volume 80 at %s: its waits are on, and back" % (
                     seconds, tick, self.where(pos)))
             line, places = level6.FLIGHT, range(len(level6.FLIGHT))
-            if not s["globals"].get(27):    # (there and back: whether it has been there says which half to begin on)
+            if not s["globals"].get(27):    # (there by the first five places, back by the rest: whether it has been there says which half to begin on)
                 line = level6.LOOK_ROUND
                 places = range(len(level6.FLIGHT) - 2, len(line)) if self.peeked() else range(5)
         r = s.get("fly")
@@ -143,7 +145,8 @@ class Flying:
             seconds, tick, self.where(pos), tick - r["t0"]))
 
     def fly_places(self, tick, pos, r, ticks, moved):
-        """The sixth level's flight, from place to place, slower toward the last one."""
+        """The sixth level's flight, from place to place, slower toward the last one: into the hall from 20 before its last
+        bend on, but to the landing only on the last 12 of the way, for some twenty fire at it there."""
         line, last = r["line"], len(r["line"]) - 1
         while r["i"] < last and math.dist(pos, line[r["i"]]) < (6.0 if r["i"] < last - 1 else 4.0):
             r["i"] += 1
@@ -152,8 +155,12 @@ class Flying:
         if r["i"] == last and (far < 2.0 or flat(pos, to) < 3.0 and pos[2] < to[2] + 1.1):
             self.lands(tick, pos, r)
             return
-        self.steer(tick, pos, r, to, 1.0 if far > 20.0 or r["i"] < last - 1 else 0.6
-                   if far > 8.0 else 0.35, ticks, moved)
+        if line == level6.FLIGHT:
+            left, slow, slower = far + (math.dist(to, line[last]) if r["i"] < last else 0.0), 12.0, 6.0
+        else:
+            left, slow, slower = far, 20.0, 8.0
+        self.steer(tick, pos, r, to, 1.0 if left > slow or r["i"] < last - 1 else 0.6 if left > slower else 0.35,
+                   ticks, moved)
 
     def fly_line(self, seconds, tick, pos, r, ticks, moved):
         """Follow the seventh level's flight path between its waypoints and into the hall.

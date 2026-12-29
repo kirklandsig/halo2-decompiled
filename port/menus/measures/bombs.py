@@ -6,6 +6,7 @@ import math
 
 from measures.carrying import (
     WALK_CLEAR, goals, let_fall, nearest_goal, reach_of, set_out, step_aside, way_home)
+from measures.flags import GOAL_NEAR
 from measures.game import (
     ARMED, CARRIED_POSITION, FLAG_AWAY, PLANTED, Level, carries_something, held_by, player_at,
     read_game, settings_of, slot_state)
@@ -16,9 +17,9 @@ from measures.walking import Walker
 AFTER_APPROACH = 80
 PLANT_SECONDS = 60
 BLAST_SECONDS = 60
-# What charge_bomb begins with: no tick at which the charge began, no charge, and no distance from the goal yet. The distance
-# is read on the way, also for a bomb that never charges.
-NOTHING_READ_YET = None, -1, (math.inf, 0.0)
+# What charge_bomb begins with: no tick at which the charge began, no charge, no distance from the goal yet and no height
+# beside it. Both are read on the way, also for a bomb that never charges.
+NOTHING_READ_YET = None, -1, (math.inf, 0.0), 0.0
 CLEAR = 1       # The least distance beyond the reach that counts as out of it. The player aims for WALK_CLEAR.
 
 
@@ -36,18 +37,17 @@ def arm_bomb(probe, asked, ends):
     me, values = player_at(probe), settings_of(got)[0]
     thing, side = held_by(got, me)
     points = got["players"][me]["score"]
-    first, charge, near = NOTHING_READ_YET
+    first, charge, near, height = NOTHING_READ_YET
     if thing != -1:
         most = asked * TICKS if ends == "falls" else math.inf
-        first, charge, near = yield from charge_bomb(probe, walker, me, side, most)
+        first, charge, near, height = yield from charge_bomb(probe, walker, me, side, most)
     charged = first is not None
     if charged:
         approach = "after %.0f s" % ((probe.tick - began) / TICKS)
     elif thing == -1:
         approach = "no bomb"
     else:
-        distance, height = near
-        approach = "%.1f from it at the nearest, %.1f %s it" % (distance, abs(height), "above" if height > 0 else "below")
+        approach = "%.1f from it at the nearest, %s it; at the end %s it" % (near[0], *map(above_or_below, (near[1], height)))
     out = [("the bomb", "its carrier comes to the other side's goal", approach, charged)]
     if charged and ends == "falls":
         out += yield from drop_charged_bomb(probe, walker, me, thing, side, charge)
@@ -63,14 +63,19 @@ def arm_bomb(probe, asked, ends):
     probe.said(out)
 
 
+def above_or_below(height):
+    return "%.1f %s" % (abs(height), "above" if height > 0 else "below")
+
+
 def charge_bomb(probe, walker, me, side, most):
-    """Brings SIDE's bomb to the other side's goal and stands there until it is armed, or has MOST ticks of its charge.
-    Gives (the tick at which its charge began, or None; the charge; (how near the
-    player came, how far above the goal it was then))."""
+    """Brings SIDE's bomb to the other side's goal and stands still where its charge grows and it can be planted, until it
+    is armed or has MOST ticks of its charge.
+    Gives (the tick at which its charge began, or None; the charge; (how near the player came, how far above the goal it
+    was then); how far above it the player was at the end)."""
     level, late, aside = Level(probe), probe.now + WALK_MOST - AFTER_APPROACH, {}
     got = read_game(probe.mem, probe.at)
     team = got["players"][me]["team"]
-    first, charge, near = NOTHING_READ_YET
+    first, charge, near, height = NOTHING_READ_YET
     yield from set_out(probe, me, goals(probe, got, team, False))
     while probe.now < late:
         got = read_game(probe.mem, probe.at)
@@ -78,7 +83,9 @@ def charge_bomb(probe, walker, me, side, most):
         # (once it is armed the next tick plants it, if the player stands near enough: both may lie between two looks)
         if state & (ARMED | PLANTED) or not got or got["finish"] or not carries_something(got, me):
             break
-        # (the tick at which it began, by the charge it has: outside it loses three ticks for each)
+        grows = charge_ticks > charge
+        # (When the charge began: one tick back for each tick of charge. Out of reach the bomb loses three ticks of
+        # charge in each tick, so the start is worked out again whenever the charge has fallen.)
         if charge_ticks < 0:
             first = None
         elif first is None or charge_ticks < charge:
@@ -91,21 +98,26 @@ def charge_bomb(probe, walker, me, side, most):
             yield probe.ticks(10)
             continue
         position = mine[CARRIED_POSITION]
-        place, reach, down, up = nearest_goal(places, position)
-        near = min(near, (math.dist(place, position), position[2] - place[2]))
+        place = nearest_goal(places, position)[0]
+        far = math.dist(place, position)
+        height = position[2] - place[2]
+        near = min(near, (far, height))
         step_aside(probe, got, me, place, aside)
-        if math.dist(place[:2], position[:2]) < 0.6 * reach and -down < position[2] - place[2] < up:
+        # (somebody who cannot get out of the way may stand in the middle: then the zone's edge must do)
+        if grows and far < GOAL_NEAR:
             walker.stop()
         else:
             walker.step(position, walker.via(position, place), 0.2)
         yield probe.ticks(2)
     for one in [walker] + list(aside.values()):
         one.stop()
-    return first, charge, near
+    return first, charge, near, height
 
 
 def drop_charged_bomb(probe, walker, me, thing, side, charge):
-    """The player lets its bomb fall and walks off: what is left of its CHARGE, and the seconds until it goes home."""
+    """Make the player drop its bomb and walk out of its reach. Return four verdicts: whether the bomb falls, whether its
+    charge stays or goes as setting 0x61 says, the seconds until it goes home, and whether the player gets away.
+    CHARGE is what the bomb had before the drop, in ticks."""
     got = read_game(probe.mem, probe.at)
     values, engine = settings_of(got) if got else ({}, None)
     home = goals(probe, got, got["players"][me]["team"], True) if got else []

@@ -3,7 +3,7 @@
    file and in a folder of the driver's own.
 
    The file: what is written comes back whole, for the same card and driver
-   alone. With any of its bytes turned, cut off at any length or a byte too
+   alone. With a bit of any byte flipped, cut off at any length or a byte too
    long it gives nothing and is gone. Bytes with an invalid driver header,
    too few bytes or too many are not written, and the old file stays when
    a new one cannot be written. With the setting at 0 nothing is read,
@@ -32,6 +32,8 @@
 #define TEST_NAME "code"
 #include "host_test.h"
 
+/* the port's own folder, the kept file, the file that a new one is written to before it takes the kept
+   file's place, and the driver's folder; then the reads and child processes so far, for the last line */
 static char root[600], path[700], beside[720], folder[700];
 static unsigned long tries;
 
@@ -76,7 +78,8 @@ static void put(void const *bytes, long size)
 	fclose(file);
 }
 
-/* the driver's bytes that the checks below write: SMALL is this card's */
+/* the driver's bytes that the checks below write: SMALL stays the same, for this card. The checks fill OTHER
+   anew, for this card or another */
 static unsigned char small[1000], other[1000];
 
 /* no file yet, one that is written, and a newer one in its place */
@@ -234,7 +237,8 @@ static void *reader(void *missed)
 }
 
 /* Checks whether the driver gets the expected cache folder and size limit.
-   The child sets name to value first if name is not NULL. It calls port_code_folder
+   The child sets name to value first if name is not NULL. It starts THREADS readers of
+   the environment, at most four, that run meanwhile. It calls port_code_folder
    twice in either case. Each case needs its own process because the port chooses
    the folder once per run.
    Returns 1 if the settings match and CODE_TEST_FOLDER remains present, or 0 otherwise.

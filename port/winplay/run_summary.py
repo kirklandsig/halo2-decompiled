@@ -24,7 +24,7 @@ def kept_frames(play, kept):
     frames, before = [], None
     for number, second, path, why in kept:
         try:
-            counts, rows = play.frame_numbers(path), play.bmp_pixels(path)[2]
+            counts, rows = play.picture_counts(path), play.bmp_pixels(path)[2]
         except (OSError, ValueError):
             continue
         counts.update({"number": number, "second": second, "file": os.path.relpath(path, ROOT), "why": why,
@@ -76,6 +76,9 @@ def thread_lines(lines):
 def summarise(run_dir, settings, places, letters, script_steps, status, harness_stop, reader_lines, started,
               launched, progress, code=None, record=None):
     """Build the report summary from the run's output, exit status and frame progress.
+    letters is port/play's MapLetters, which puts a letter in the place of each map's name. places names
+    addresses by the image's map. harness_stop is the harness's reason for ending the run, or None.
+    code and record are the image's code and the host's fault record for find_stop(), or None.
     reader_lines holds (time, text) pairs from stderr, including the runtime's gamepad notes.
     Run seconds start when the harness reads the call to main (started), or at process launch
     (launched) if that line never arrives. progress holds (run second, frame number) pairs."""

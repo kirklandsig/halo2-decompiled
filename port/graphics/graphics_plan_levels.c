@@ -97,7 +97,9 @@ static inline __attribute__((always_inline)) void port_save_pixel_points(struct 
 }
 
 /* Return the larger of the squared changes in texels across and down
-   for each flat stage. Each lane takes the same steps in the same order
+   for each flat stage. A flat stage is one in planes->stages: its level
+   comes from the changes of its own u and v, not from a direction in a
+   cube map or from dot products. Each lane takes the same steps in the same order
    as port_pixel_lods_at. Unused lanes read zero planes supplied by
    port_pixel_plan_lods_triangle and their results are discarded. */
 static inline __attribute__((always_inline)) port_vec port_measure_flat_rho(struct port_plan_band const *b,
@@ -334,7 +336,9 @@ static inline __attribute__((always_inline)) float port_size(float a)
 	return __builtin_fabsf(a);
 }
 
-/* For each cube direction component P, take the magnitude of P'Q - Q'P at one edge of the box. */
+/* Return |P'Q - Q'P| at one edge of the box for each component of a cube map's direction.
+   A component is P/Q: P is its plane over w (p) and Q the plane of 1/w (q). P' and Q' are their
+   changes across or down one pixel (dp, dq). port_pixel_plan_near says why the edges are enough. */
 static inline __attribute__((always_inline)) __m128 port_cube_change_at(__m128 dp, float q, __m128 dq, __m128 p,
 	__m128 absolute_value_mask)
 {
@@ -342,7 +346,10 @@ static inline __attribute__((always_inline)) __m128 port_cube_change_at(__m128 d
 	return _mm_and_ps(change, absolute_value_mask);
 }
 
-/* Cube maps use the box edges in pixels relative to the plane origin. */
+/* The box as port_cube_near takes it, in pixels relative to the plane origin.
+   x and y hold the two edges each way, far_x and far_y the greatest distance each way.
+   over is one over the least 1/w in the box, so no w in the box is larger. allowance times the
+   sizes of a change's terms is what rounding can add to that change. */
 struct port_cube_box
 {
 	float x[2], y[2], far_x, far_y, over, allowance;
@@ -368,6 +375,7 @@ static inline __attribute__((always_inline)) int port_cube_near(float const p[4]
 	__m128 at_y0 = _mm_add_ps(p0, _mm_mul_ps(p2, _mm_set1_ps(y[0]))),
 		at_y1 = _mm_add_ps(p0, _mm_mul_ps(p2, _mm_set1_ps(y[1])));
 	__m128 at_x0 = _mm_add_ps(p0, x0), at_x1 = _mm_add_ps(p0, x1);
+	/* a to d: the direction's components over w at the box's four corners; then the least and the greatest of the four */
 	__m128 a = _mm_add_ps(at_y0, x0), b = _mm_add_ps(at_y0, x1), c = _mm_add_ps(at_y1, x0), d = _mm_add_ps(at_y1, x1);
 	__m128 low = _mm_min_ps(_mm_min_ps(a, b), _mm_min_ps(c, d)), high = _mm_max_ps(_mm_max_ps(a, b), _mm_max_ps(c, d));
 	__m128 size1 = _mm_and_ps(p1, absolute_value_mask), size2 = _mm_and_ps(p2, absolute_value_mask);
@@ -395,7 +403,9 @@ static inline __attribute__((always_inline)) int port_cube_near(float const p[4]
 	down = _mm_add_ps(_mm_mul_ps(down, overs), _mm_mul_ps(allowance, _mm_add_ps(size2, _mm_mul_ps(far, size_q2))));
 	_mm_store_ps(change_bounds[0], across);
 	_mm_store_ps(change_bounds[1], down);
-	/* (one over w at the pixel divides both, and so leaves the quotient) */
+	/* The loop adds the largest change to each of the other two and sums the two squares, multiplied
+	   out. That is never less than (|u'| + |a'|)^2 + (|v'| + |a'|)^2.
+	   (One over w at the pixel divides both, and so leaves the quotient.) */
 	bound = half_face_size * 1.00001f / least;
 	bound *= bound;
 	for (i = 0; i < 2; i++)
@@ -410,8 +420,14 @@ static inline __attribute__((always_inline)) int port_cube_near(float const p[4]
 	return 1;
 }
 
-/* The box and its 1/w plane, shared by all flat stages. Lanes hold the changes
-   in u and v across the box followed by the changes in u and v down it. */
+/* The box and its 1/w plane, shared by all flat stages. The first two lanes are for the
+   changes of u and v across one pixel, the last two for their changes down one pixel.
+   A lane's own way is across in the first two and down in the last two.
+   along: the change of 1/w along the lane's way.
+   at0, at1: 1/w at the box's two edges the other way, without the part along the lane's way.
+   d0, d1: the distances of these two edges from the plane origin.
+   far1, far2: the greatest distance along the lane's way, and the other way.
+   overs, allowance: those of struct port_cube_box, in every lane. */
 struct port_flat_box
 {
 	__m128 along, at0, at1, d0, d1, far1, far2, overs, allowance;

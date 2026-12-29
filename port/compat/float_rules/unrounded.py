@@ -1,5 +1,8 @@
-"""port/compat/float_rules/unrounded.py: part of a compiler pass over LLVM's text form (__init__.py): the new text of a
-function, and of a whole file, with what lies on the float unit in double."""
+"""This part of the compiler pass in __init__.py writes the new text of a function, and of a whole file, in which the
+results that lie on the float unit are doubles.
+
+convert takes a file and calls rewrite for each function. rewrite has the order of all the steps of the pass.
+Unrounded then writes the function's lines."""
 
 import re
 
@@ -13,9 +16,13 @@ from float_rules.waiting import in_memory, lasting, read_back
 
 def rewrite(lines, whole, needed, in_place=IN_PLACE):
     """Return the rewritten function and the number of results given a double form. This includes values on the float
-    unit and calls that return a rounded float. Add the names of the required LLVM intrinsics to needed."""
+    unit and calls that return a rounded float. Add the names of the required LLVM intrinsics to needed.
+    whole is true for a file that the console builds without SSE. in_place has the names of the functions whose calls
+    let waiting values stay on the float unit."""
     if not any("float" in line or "fdiv" in line for line in lines):
         return lines, 0
+    # equal_results and divisions fill these with names: floats that two equal conversions gave, divisors that share an
+    # inverse, and floats that a root, a sine or the like takes twice
     repeated, divisors, asked = set(), set(), set()
     for form in (named, bits_as_floats, returns, arms, signs, branches, in_floats):
         lines = form(lines)
@@ -38,7 +45,9 @@ class Unrounded:
     def __init__(self, function, on, stored, whole, needed):
         self.f, self.on, self.needed = function, on, needed
         before, self.after = lasting(function, on)
+        # memory: the lines whose results are stored. direct: (line, use) where the use can still read the unrounded result
         self.memory, self.direct = in_memory(function, on, stored, (before, self.after))
+        # by name: the line that stores it in its field, and the one use behind that still reads it unrounded, or None
         self.back = read_back(function, on) if whole else {}
         self.exact = set()       # values of which the double form of the rounded float is asked for
 
@@ -46,6 +55,7 @@ class Unrounded:
         return '%"' + plain(name) + '.unrounded"'
 
     def widened(self, name):
+        """Return the name of the double form of the rounded float, and note that exact_forms has to write it."""
         self.exact.add(name)
         return '%"' + plain(name) + '.exact"'
 
@@ -62,12 +72,15 @@ class Unrounded:
         return i in self.on and i not in self.memory and name in self.after[b] and name not in self.back
 
     def wide(self, name, at):
+        """Return the double that line at reads for name: the unrounded value if it is still there, else the rounded float
+        in its double form. A constant stays as it is."""
         if not name.startswith("%"):
             return name
         return self.unrounded(name) if self.is_there(name, at) else self.widened(name)
 
     def text(self):
         out = [self.line(i) for i in range(len(self.f.lines))]
+        # (only now: line() has noted in exact what is asked for)
         behind = self.exact_forms()
         text, late = [], []      # late: what a block's phis need, behind the last of them
         for i, new in enumerate(out):
@@ -162,6 +175,8 @@ def convert(text, whole=False):
             line = FLOAT_RESULT.sub(r"\1double \2", line)
         out.append(line)
         i += 1
+    # clang was told to leave fabs a call, so that the rules can recognize it (READING in compiling.py). Here the call
+    # becomes the intrinsic.
     text, absolute = re.subn(r"\bdouble @fabs\((?=double .*\) *(?:#\d+)?$)", "double @llvm.fabs.f64(", "\n".join(out), flags=re.M)
     if absolute:
         needed.add("fabs")

@@ -9,7 +9,7 @@ from driver import state
 from tests.common import HERE, check
 from winplay import driver_rules
 
-NAMING = {"looks_again": 0, "since_when": 1}        # what keeps a tick under a key given to it, as which of its arguments
+NAMING = {"looks_again": 0, "since_when": 1}        # {who writes the key passed to it: the index of that argument}
 CHANGES = {"add", "append", "clear", "discard", "extend", "pop", "remove", "update"}    # what changes a value in place
 
 

@@ -11,10 +11,12 @@ from person.things import Things
 from person.vehicles import Vehicles
 from person.walking import Walking
 from rules.keys import slower, turned
-from rules.presses import AIM, BY_PAD, FULL, HELD_E, OWN
+from rules.presses import AIM_DEGREES_PER_PIXEL, BY_PAD, FULL, HELD_E, OWN
 from rules.troubles import RATE
 
 AIM_TOLERANCE_DEGREES = 0.7
+HOLD_TICKS = 21                 # 0.7 seconds of the game's time, longer than the fifth of a second that parts a hold from a tap
+LAST_LINES = 40                 # of the program's log: more than it writes between two readings
 
 
 class AtTheKeyboard(Vehicles, Things, Walking, Player):
@@ -28,10 +30,10 @@ class AtTheKeyboard(Vehicles, Things, Walking, Player):
         self.tried = []             # (the inputs of a press, what was wrong with it or None), each in turn
 
     def made(self, last):
-        """Return whether the last 40 log lines include the window's report for the last script line.
-        A press counts only when the window reports the key release."""
+        """Return whether the window has reported LAST, the last line given to its key script: for a press, that the key is up
+        again."""
         mark = re.compile(r"key script: .*\(line %d,.*%s$" % (self.lines_said, " up" if " press " in last else ""))
-        return any(mark.search(line) for line in self.run.lines()[-40:])
+        return any(mark.search(line) for line in self.run.lines()[-LAST_LINES:])
 
     def do(self, inputs, lines, rule, by_pad=()):
         """Run the key script LINES and optional gamepad script BY_PAD together.
@@ -70,10 +72,9 @@ class AtTheKeyboard(Vehicles, Things, Walking, Player):
         while self.now < pad_wait_until or (self.now < key_deadline and lines and not self.made(lines[-1])):
             yield
             seen.append(Reading(self.game))
-        # (a throw, a weapon that is loaded, and a fall take a second or two of the game's time)
-        tick, end = self.game.tick or 0, self.now + 40
-        yield from self.wait(1.5)
-        while self.now < end and not self.game.paused and (self.game.tick or 0) < tick + 2.5 * RATE:
+        # (a throw, a weapon that is loaded, and a fall take a second or two of the game's time; a jump's top may come at once)
+        tick, least, most = self.game.tick or 0, self.now + 1.5, self.now + 40
+        while self.now < least or (self.now < most and not self.game.paused and (self.game.tick or 0) < tick + 2.5 * RATE):
             yield
             seen.append(Reading(self.game))
         # Ticks stop during a pause. Wait for a change of screen or focused row instead.
@@ -88,11 +89,11 @@ class AtTheKeyboard(Vehicles, Things, Walking, Player):
             self.fault("%s: %s" % (inputs, wrong))
 
     def hold(self, key):
-        """Hold the key for 21 game ticks (0.7 seconds), with a 30-second timeout.
-        A press that begins and ends between keyboard reads counts as a tap."""
+        """Hold KEY for HOLD_TICKS of the game, or for 30 seconds of a game that hardly moves. By the PC's clock a hold could begin
+        and end between two of the game's looks at the keyboard, which makes it a tap."""
         self.say("+0 down " + key)
         tick = self.game.tick or 0
-        yield from self.until(lambda: (self.game.tick or 0) >= tick + 21, 30)
+        yield from self.until(lambda: (self.game.tick or 0) >= tick + HOLD_TICKS, 30)
         self.say("+0 up " + key)
 
     def one_by_one(self, presses):
@@ -135,7 +136,7 @@ class AtTheKeyboard(Vehicles, Things, Walking, Player):
             raise GaveUp("the mouse's steps were not made")
         yield from self.wait(2)
         (began, _), (ended, _) = steps()[-2:]
-        way = (float(ended) - float(began)) * AIM
+        way = (float(ended) - float(began)) * AIM_DEGREES_PER_PIXEL
         left, up = turned(before, Reading(self.game))
         wrong = None if math.dist((left, up), (-across * way, -down * way)) < AIM_TOLERANCE_DEGREES else \
             "the view turned %.2f to the left and %.2f up, and the mouse's way is %.2f and %.2f" % (

@@ -1,4 +1,6 @@
-"""suite.py with a stand-in for the runner, docs/paths.md's lists of paths and screens, and test.py itself."""
+"""Check suite.py on a stand-in for run.py, the lists of paths and screens in docs/paths.md, and test.py itself.
+Start with the_set_plays_every_path_three_copies_at_most. It plays a whole set through play_stand_in_set, in which
+SET_RUNNER takes the place of run.py and starts no game."""
 import glob
 import json
 import os
@@ -61,8 +63,10 @@ def the_set_has_every_path_with_its_partners():
             raise AssertionError("%s was taken" % wrong)
 
 
-# a stand-in for run.py as suite.py starts it: each path's table is written as its plan asks (NAME: a letter a run: g
-# good, w a press read on another screen, n no table at all), and each run's start and end are noted
+# A stand-in for run.py as suite.py starts it. It writes each path's table as the path's plan asks and notes the start and
+# the end of each run (set_log reads the notes). A plan has a letter for each run, and its last letter stands for all
+# later runs: g good, w a press read on another screen, n no table at all, s waits until it is stopped. A path without a
+# plan is good.
 SET_RUNNER = textwrap.dedent("""\
     import argparse, json, os, signal, sys, time
     ap = argparse.ArgumentParser()
@@ -126,6 +130,8 @@ def play_stand_in_set(d, plans, *extra, wait=True, env=None):
 
 
 def set_log(d):
+    """The notes that SET_RUNNER made in D, in their order: [what, second, names, caches, tags, pace, windows, began].
+    WHAT is "start", "end", "stopped" or "relink". BEGAN is the kernel's own start time of the run."""
     with open(os.path.join(d, "log")) as f:
         return [json.loads(line) for line in f]
 

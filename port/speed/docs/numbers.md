@@ -16,6 +16,10 @@ many draws of glass, fog and light lie over each other. No single kind of draw
 stands out in them: walls, and what is laid over them, are the work. Water is
 not among them.
 
+In the first level's outdoor scenes, which are not as slow, two kinds of draw over
+the whole view take a third to a half of a frame: a see-through layer, and lights
+added to the picture.
+
 **The main thread** took 6 to 12 ms a frame in play for its own work, and 9 to
 18 ms in the busiest tenth of the frames. More drawing threads cannot share that
 work. About two thirds went on turning the game's calls into draws,
@@ -27,7 +31,8 @@ corners took 7.6% off this thread in the first level's steady scene (22.3 to
 [stand-in](../host/quiet_card.c) in place of the Vulkan driver. It
 accepts the commands and draws nothing. These times leave out the work
 of a real driver and card. They were measured with ordered attachment
-reads (`QUIET_ORDER=1` today).
+reads: a pass can read its own colors in the order the pixels are drawn.
+`QUIET_ORDER=1` turns these reads on.
 
 In a player's build the main thread took 12 to 13 ms a frame in the
 first level's steady scene (570 draws) and 15 to 21 ms in the opening

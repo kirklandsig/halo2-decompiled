@@ -358,6 +358,7 @@ def a_step_names_its_row():
     report = {"summary": {"reached": {"seconds": 30.0}, "gamepad": [
         {"line": 1, "run second": 10.0, "what": "a-button down", "note": ""}]}}
     watch = [(0.0, {"5.4": 6}, {})]
+    # A focus reading is [second, window, screen ID, row, rows]. Window 5.4 is channel 5's shared one (runner/screens.py).
     # (the press's own reading, at 10.1 s, already shows the row it moved to)
     reads = [{"button": "a-button", "gamepad": 0, "second": 10.1, "most": 1, "top": 6, "before": 10.05}]
     focus = [[1.0, "5.4", 6, 1, 5], [9.0, "5.4", 6, 4, 5], [10.1, "5.4", 6, 5, 5]]
