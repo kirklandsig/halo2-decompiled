@@ -41,7 +41,8 @@ struct s_havok_swept_shape_owner
 };
 
 // Expands the child's bounding box to cover one step of the owner's linear motion.
-// The contact speed threshold does not apply. Without an owner in a world, the bounds remain those of the child.
+// It does this at any speed, while contact queries ignore the motion of a body below speed_threshold.
+// Without an owner in a world, the bounds remain those of the child.
 // @retail 0x2dbe10
 void c_havok_swept_shape::get_bounds(void *transform, float tolerance, s_havok_swept_bounds *out)
 {

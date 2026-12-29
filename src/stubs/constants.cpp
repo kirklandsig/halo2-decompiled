@@ -8,5 +8,6 @@
 CONSOLE_ONLY(extern long const g_sound_source_default_gain = 0;)
 
 // Counts how often the sound library on the disc had to restart the console's sound processors. The version of the
-// library that this build links with has no such counter, and the PC version's own sound library has one.
-CONSOLE_ONLY(extern "C" unsigned long g_sound_processor_restart_count = 0;)
+// library that this build links with has no such counter. The PC version has it in its own sound library and never
+// links this file, but the whole-game build for the console does.
+extern "C" unsigned long g_sound_processor_restart_count = 0;

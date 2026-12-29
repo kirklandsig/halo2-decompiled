@@ -3,7 +3,9 @@
 Run pytest tests/test_game_build.py. The tests replace sdk_tools.run_once
 so they can check failures and timeouts without running the linker.
 """
+import re
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -52,3 +54,14 @@ def test_tool_propagates_timeout_without_retrying(tmp_path, monkeypatch):
     with pytest.raises(subprocess.TimeoutExpired):
         game_build.tool('Link.Exe', [], str(tmp_path))
     assert len(calls) == 1
+
+
+def test_the_whole_game_build_finds_what_the_stand_ins_hide_from_it():
+    """The whole-game build defines GAME_BUILD, so it skips CONSOLE_ONLY in src/stubs. The game's own source has to
+    define such a value for it. Otherwise the link ends with an unresolved symbol, which no check of a function sees."""
+    source = Path(game_build.ROOT, 'src')
+    hidden = [name for path in sorted(source.glob('stubs/*.cpp'))
+              for name in re.findall(r'^CONSOLE_ONLY\([^=\n]*?(\w+)\s*=', path.read_text(encoding='utf-8'), re.M)]
+    assert hidden, 'src/stubs hides nothing any more: this test can go'
+    game = '\n'.join(path.read_text(encoding='utf-8') for path in source.glob('*.cpp'))
+    assert [name for name in hidden if not re.search(rf'PORT_ONLY\([^=\n]*\b{name}\s*=', game)] == []

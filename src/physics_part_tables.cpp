@@ -79,8 +79,8 @@ c_tag_shape *s_tag_shape_table::get_shape(long index)
 	return &spheres[index].placement;
 }
 
-/* The sphere and its base classes. All three shapes share the functions of c_part_registry.
-   The sphere and capsule also share those of c_radius_part.
+/* The sphere and its base classes. All three shapes share the functions of c_named_tag_shape.
+   The sphere and capsule also share those of c_radius_tag_shape.
    get_support and gather pass the direction and index addresses as longs. The library reads neither,
    since a sphere has a single vertex at its origin. */
 CHECK_LAYOUT(offsetof(c_physics_sphere_shape, radius) == offsetof(c_havok_sphere_cast_view, radius));

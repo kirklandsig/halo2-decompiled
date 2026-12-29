@@ -24,18 +24,26 @@ Libraries are not decompiled: the C runtime, Direct3D, DirectSound, Xbox Live,
 Bink and the rest of the SDK. A console build links the SDK's own libraries,
 and the native port replaces them (see [Native port](#native-port)).
 
-## Latest whole-game build (2026-12-27)
+## Latest whole-game build (2026-12-29)
 
 Run `python tools/game_build.py --stubs --data` with the SDK and retail XBE.
 Run `python tools/game_build.py` without options for unresolved symbols.
 Reachability is measured separately.
 
-- **Named globals.** Of 2767 globals, 2667 match, 92 match apart from an
+- **Named globals.** Of 2762 globals, 2662 match, 92 match apart from an
   unverified pointer and 8 differ. No verified pointer is wrong.
 - **Source files.** The 1929 files include 4 stub files. The build keeps
   the out-of-line copies of inline functions the game calls.
 - `g_sound_driver_channel_silence` still shows as differing. It holds retail's
   value; the comparison takes in 16 bytes after it.
+- **A link that failed for a day and a half.** From the evening of 2026-12-27
+  on, this build ended with one unresolved symbol, a counter that only the
+  disc's sound library has: its stand-in in `src/stubs/constants.cpp` was
+  hidden from this build. The check of the functions cannot see that. A test in
+  `tests/test_game_build.py` looks for it now.
+- **One starting value that got lost and is back.**
+  `g_impact_matching_normal_cosine` is worked out at startup again, as in
+  retail (#1936).
 - **Calls into the port.** Some code between `#if GAME_BUILD` and `#endif`
   asks the native port something. The header that declares such a call also has
   to answer in a program without the port, or this build stops. It did for two
